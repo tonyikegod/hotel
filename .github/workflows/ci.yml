@@ -22,10 +22,13 @@ jobs:
           go-version: "1.24"
           cache: true
 
-      # Fails if go.sum is missing or out of date, so a dependency can never
-      # change without being committed.
-      - name: Verify modules
-        run: go mod verify
+      # Fails if go.mod/go.sum are missing an entry or out of date, so a
+      # dependency can never change without being committed. Then check the
+      # downloaded modules match the hashes in go.sum.
+      - name: Check go.mod and go.sum are committed and tidy
+        run: |
+          go mod tidy -diff
+          go mod verify
 
       - name: gofmt
         run: |
