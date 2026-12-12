@@ -300,13 +300,74 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `HMS_PAYSTACK_WEBHOOK_SECRET`, `HMS_TELEGRAM_TOKEN` and `HMS_TELEGRAM_BOT`.
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 
-**Backups:** copy `/var/lib/hms` off the server. Use Litestream for
-continuous replication to object storage, or a nightly `sqlite3 <db> "VACUUM
-INTO '/backup/x.db'"` for each file. The VPS copy of each hotel is also that
-hotel's off-site backup.
+**Backups:** see [Backups](#backups). The VPS backs itself up every night
+into `/var/lib/hms/backups`; copy that folder off the server too.
 
 **Hotel PC:** keep it on an inverter or UPS. When it is off, online booking
 pauses.
+
+## Backups
+
+**Every night, on both machines.** At 03:00 Lagos time the VPS copies
+`control.db` and every hotel's database, and each hotel PC copies its own
+`hotel.db`. If the machine was off at 03:00 (a power cut, or the PC is
+switched off at night), the backup runs two minutes after it starts again.
+
+- **Where:** `<data>/backups/YYYY-MM-DD/`, for example
+  `/var/lib/hms/backups/2026-12-12/` on the VPS or
+  `C:\HMS\data\backups\2026-12-12\` on a hotel PC. Choose another folder
+  with `-backup-dir DIR` or `HMS_BACKUP_DIR`; `off` turns nightly backups off.
+- **How long:** the last 7 nights, plus the newest copy of each of the 4 weeks
+  before that (about five weeks in all). Older copies are deleted, but only
+  after a backup that fully worked, so a full disk never eats the history.
+- **How:** SQLite `VACUUM INTO`, which makes a consistent copy while staff keep
+  working. Each copy is checked after it is written. Hotels that have not been
+  used since the VPS started are backed up too.
+- **If one hotel's file is damaged,** the others are still backed up, and the
+  problem is written to `ERRORS.txt` in that night's folder and to the log.
+
+**"Back up now" at the hotel.** Admins see Setup → Backups on the hotel PC.
+It shows the last backup and any error. **Back up now** makes a copy at once.
+To copy to a USB drive, plug it in and type its folder as the PC sees it (for
+example `E:\`); the copy goes into `E:\HMS-backups\YYYY-MM-DD\`. Nothing on
+the drive is ever deleted. Every manual backup goes in the activity log.
+The nightly copy sits on the same disk as the data, so a USB copy now and
+then is what saves a hotel whose PC is stolen or whose disk dies.
+
+Cloud-only hotels have no button: the VPS backs them up.
+
+**Backups contain secrets:** staff password hashes, Tuya device keys and the
+hotel PC's link token. Files are created with permission `0600` and folders
+with `0700`, so only the account running HMS can read them. On Windows these
+permissions don't apply, so keep `C:\HMS` and any USB drive away from guests
+and casual users. When you copy backups off the VPS, store them encrypted.
+
+### Restore
+
+Stop HMS, then restore into a **new, empty** folder:
+
+```bash
+# A hotel PC (a hotel.db copy, or that night's folder)
+hms restore -from E:\HMS-backups\2026-12-12\hotel.db -data C:\HMS\data-restored
+# The VPS (that night's folder: control.db plus tenants/)
+hms restore -from /var/lib/hms/backups/2026-12-12 -data /var/lib/hms-restored
+```
+
+Then point the service at the new folder (or rename the folders) and start it.
+The restore checks every file first, and refuses a folder that already holds
+anything, so it can never overwrite a live hotel.
+
+- **Hotel PC linked to the cloud:** if the internet works, restoring from the
+  VPS copy (see *Replacing a dead or stolen hotel PC*) is usually newer than
+  a local backup. If you restore a local backup that is *older* than the VPS
+  copy, the hotel PC keeps working but stops uploading, and Setup → Online
+  booking says why. Otherwise the two copies would quietly disagree. Contact
+  support to merge them.
+- **VPS:** after a restore, each hotel PC uploads whatever is newer when it
+  reconnects. Anything that lives only on the VPS goes back to that night:
+  cloud-only hotels' work, sign-ups, and hotel PCs paired since then (pair
+  them again). **Online payments taken since that night are not in the
+  restored `control.db`:** check them against the Paystack dashboard.
 
 ## API
 
@@ -330,6 +391,7 @@ GET  /reports/summary?from=&to=     A    occupancy, revenue, ADR, RevPAR, daily,
 GET  /audit                         A
 GET  /staff   POST /staff   POST /staff/{id}       A
 POST /settings/online-booking       A    {enabled}
+GET  /backup   POST /backup {folder} A   hotel PC only: last backup, "Back up now" (folder empty = nightly folder)
 
 Bar, kitchen and stock (roles: S = admin, frontdesk, pos · K = S + kitchen · T = admin, store)
 GET  /outlets  /menu?outlet_id=     all     POST: A
@@ -388,6 +450,7 @@ Run `go test ./...`. Highlights:
 - **Bar and kitchen:** a bar order goes through the kitchen screen, is paid in cash or charged to a room, and stock moves with every sale, void and count.
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
+- **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
@@ -402,3 +465,4 @@ Run `go test ./...`. Highlights:
 4. **WhatsApp confirmations.** These need approved templates.
 5. **Finer permissions.** For example, a supervisor role.
 6. **Maintenance.** Change-log compaction, `hms.local` discovery, and auto-update.
+7. **Off-site VPS backups.** Upload each night's folder to S3-compatible storage (`HMS_BACKUP_S3_*`, signed by hand with the standard library).
