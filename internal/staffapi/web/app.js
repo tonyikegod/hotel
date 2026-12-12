@@ -22,6 +22,8 @@ function app() {
     login: { username: '', password: '' },
     pw: null,
     chg: null, cor: null, corForm: null,
+    invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
+    invoices: [], invf: { from: '', to: '', status: '' }, lastReceipt: null,
     cal: null, calFrom: '', calDays: 14, calByRoom: {}, calDates: [], calFree: [], calBg: '',
 
     dash: null,
@@ -152,6 +154,7 @@ function app() {
         case 'booking': return this.loadFolio();
         case 'register': return this.loadRegister();
         case 'calendar': return this.loadCalendar();
+        case 'invoices': return this.loadInvoices();
         case 'new': return this.prepNew();
         case 'reports': return this.loadReport();
         case 'setup': return this.loadSetup();
@@ -212,6 +215,7 @@ function app() {
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
       if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
       if (!this.cor) this.loadCheckoutRules();
+      if (this.folio) this.bookingInvoices = (await this.api('GET', '/invoices?booking=' + this.param).catch(() => [])) || [];
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
@@ -310,6 +314,48 @@ function app() {
       if (r) this.cor = r;
     },
     overstaying(b) { return !!(this.dash && this.dash.overstays && this.dash.overstays.includes(b.ref)); },
+
+    // ---- invoices and receipts ----
+    async loadInvSettings() { if (!this.invs) this.invs = await this.api('GET', '/settings/invoice').catch(() => null); return this.invs; },
+    async makeInvoice() {
+      const inv = await this.run(() => this.api('POST', `/bookings/${this.param}/invoices`, { bill_to: this.billTo }), 'Invoice made');
+      if (!inv) return;
+      this.billTo = ''; this.showBillTo = false;
+      this.bookingInvoices = [inv, ...this.bookingInvoices];
+      this.printInvoice(inv);
+    },
+    async printInvoice(inv) {
+      if (!inv.snapshot) inv = await this.run(() => this.api('GET', '/invoices/' + inv.number));
+      if (inv) this.printDoc({ kind: 'invoice', inv }, 'size: A4 portrait; margin: 14mm');
+    },
+    async invoiceStatus(inv, status) {
+      let reason = '';
+      if (status === 'void') { reason = prompt('Why is invoice ' + inv.number + ' being voided?'); if (!reason) return; }
+      const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + status);
+      if (r) this.load();
+    },
+    async loadInvoices() {
+      if (!this.invf.from) { this.invf.from = this.today.slice(0, 8) + '01'; this.invf.to = this.today; }
+      const q = new URLSearchParams(this.invf);
+      this.invoices = (await this.run(() => this.api('GET', '/invoices?' + q))) || [];
+    },
+    invoiceSum(list, status) { return list.filter(i => i.status === status).reduce((n, i) => n + i.total_kobo, 0); },
+    invItems(f) { return f.lines.filter(l => l.kind === 'charge' || l.kind === 'discount'); },
+    invPayments(f) { return f.lines.filter(l => l.kind === 'payment' || l.kind === 'refund'); },
+    async loadInvForm() {
+      const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
+      this.invsForm = { header: s.header, footer: s.footer, receipt_width: String(s.receipt_width) };
+    },
+    async saveInvSettings() {
+      const f = this.invsForm;
+      const r = await this.run(() => this.api('POST', '/settings/invoice', { header: f.header, footer: f.footer, receipt_width: Number(f.receipt_width) }), 'Invoice and receipt details saved');
+      if (r) this.invs = r;
+    },
+    async printReceipt(o) {
+      const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
+      this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
+    },
+    receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
 
     // ---- booking calendar ----
     async loadCalendar() {
@@ -455,10 +501,13 @@ function app() {
       this.registerList = (await this.run(() => this.api('GET', `/register?from=${this.rg.from}&to=${this.rg.to}`))) || [];
     },
     registerGuests() { return this.registerList.reduce((n, e) => n + e.adults + e.children, 0); },
-    printDoc(doc, landscape) {
+    // page: true = A4 landscape, false = A4 portrait, or any @page CSS
+    // (receipts leave the paper size to the thermal printer).
+    printDoc(doc, page) {
       let st = document.getElementById('page-size');
       if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.appendChild(st); }
-      st.textContent = '@page { size: A4 ' + (landscape ? 'landscape' : 'portrait') + '; margin: 12mm }';
+      const css = typeof page === 'string' ? page : 'size: A4 ' + (page ? 'landscape' : 'portrait') + '; margin: 12mm';
+      st.textContent = '@page { ' + css + ' }';
       this.printing = { ...doc, printed: new Date().toISOString() };
       document.body.classList.add('printing-doc');
       this.$nextTick(() => window.print());
@@ -485,6 +534,7 @@ function app() {
       if (this.can('admin')) this.staff = (await this.run(() => this.api('GET', '/staff'))) || [];
       this.loadRegSetup(true);
       this.loadCorForm();
+      this.loadInvForm();
       this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true };
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];
       this.taxes = (await this.run(() => this.api('GET', '/taxes'))) || [];
@@ -543,7 +593,7 @@ function app() {
     },
     async payOrder(method) {
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/pay`, { method }), 'Paid ' + naira(this.order.total_kobo));
-      if (o) { this.order = null; this.loadPos(); }
+      if (o) { this.lastReceipt = o; this.order = null; this.loadPos(); }
     },
     async startCharge() {
       this.inHouse = (await this.run(() => this.api('GET', '/in-house'))) || [];
@@ -552,7 +602,7 @@ function app() {
     async chargeOrder() {
       if (!this.chargeRef) return;
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/charge`, { booking_ref: this.chargeRef }), 'Charged to room');
-      if (o) { this.order = null; this.inHouse = []; this.loadPos(); }
+      if (o) { this.lastReceipt = o; this.order = null; this.inHouse = []; this.loadPos(); }
     },
     async voidOrder() {
       if (!confirm('Void the whole order? Stock is put back.')) return;

@@ -59,6 +59,7 @@
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
+      <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
@@ -304,6 +305,33 @@
         </div>
       </div>
 
+      <div class="card noprint" x-show="folio.booking.status!=='hold'">
+        <div class="spread">
+          <h2>Invoices</h2>
+          <div class="row">
+            <button class="btn sm ghost" x-show="!showBillTo" @click="showBillTo=true">Bill a company…</button>
+            <button class="btn sm" @click="makeInvoice()" :disabled="busy">Make invoice</button>
+          </div>
+        </div>
+        <label x-show="showBillTo">Bill to (company name and address)
+          <textarea x-model="billTo" rows="2" placeholder="Zenith Oil Ltd&#10;5 Broad Street, Lagos"></textarea></label>
+        <p class="muted small" x-show="!bookingInvoices.length">An invoice is a numbered copy of the bill as it is now. If the bill changes later, void it and make a new one.</p>
+        <table x-show="bookingInvoices.length">
+          <tr><th>Number</th><th>Made</th><th>Bill to</th><th class="right">Total</th><th>Status</th><th></th></tr>
+          <template x-for="i in bookingInvoices" :key="i.number"><tr :class="i.status==='void' && 'void'">
+            <td class="mono" x-text="i.number"></td><td x-text="fmtTime(i.created_at)"></td>
+            <td class="small" x-text="(i.bill_to || i.guest_name).split('\n')[0]"></td>
+            <td class="right mono" x-text="naira(i.total_kobo)"></td>
+            <td><span class="chip" :class="{paid:'checked_in', unpaid:'hold', void:''}[i.status]" x-text="i.status"></span></td>
+            <td class="right"><div class="row" style="justify-content:flex-end">
+              <button class="btn sm ghost" @click="printInvoice(i)">Print</button>
+              <button class="btn sm ghost" x-show="i.status==='unpaid'" @click="invoiceStatus(i,'paid')">Mark paid</button>
+              <button class="btn sm ghost" x-show="i.status!=='void' && can('admin')" @click="invoiceStatus(i,'void')">Void</button>
+            </div></td>
+          </tr></template>
+        </table>
+      </div>
+
       <form class="card noprint" x-show="folio.booking.status!=='hold'" @submit.prevent="addLine()">
         <h2>Post to bill</h2>
         <div class="form">
@@ -491,6 +519,43 @@
     </div>
     </template>
 
+    <!-- ---------- INVOICES ---------- -->
+    <template x-if="view==='invoices'">
+    <div>
+      <h1>Invoices</h1>
+      <form class="card row" @submit.prevent="loadInvoices()">
+        <label>From <input type="date" x-model="invf.from" required></label>
+        <label>To <input type="date" x-model="invf.to" required></label>
+        <label>Status <select x-model="invf.status" @change="loadInvoices()"><option value="">All</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="void">Void</option></select></label>
+        <button class="btn" :disabled="busy">Show</button>
+      </form>
+      <div class="stats" x-show="invoices.length">
+        <div class="stat"><div class="v" x-text="invoices.filter(i=>i.status!=='void').length"></div><div class="l">Invoices</div></div>
+        <div class="stat"><div class="v mono" style="color:var(--warn)" x-text="naira(invoiceSum(invoices,'unpaid'))"></div><div class="l">Unpaid</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(invoiceSum(invoices,'paid'))"></div><div class="l">Paid</div></div>
+      </div>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!invoices.length">No invoices for these dates.</p>
+        <table x-show="invoices.length">
+          <tr><th>Number</th><th>Made</th><th>Guest / bill to</th><th>Booking</th><th class="right">Total</th><th>Status</th><th></th></tr>
+          <template x-for="i in invoices" :key="i.number"><tr :class="i.status==='void' && 'void'">
+            <td class="mono" x-text="i.number"></td><td x-text="fmtTime(i.created_at)"></td>
+            <td><span x-text="(i.bill_to || i.guest_name).split('\n')[0]"></span><div class="muted small" x-show="i.bill_to" x-text="i.guest_name"></div></td>
+            <td><a :href="'#/booking/' + i.booking_ref" class="mono" x-text="i.booking_ref"></a></td>
+            <td class="right mono" x-text="naira(i.total_kobo)"></td>
+            <td><span class="chip" :class="{paid:'checked_in', unpaid:'hold', void:''}[i.status]" x-text="i.status"></span>
+              <div class="muted small" x-show="i.void_reason" x-text="i.void_reason"></div></td>
+            <td class="right"><div class="row" style="justify-content:flex-end">
+              <button class="btn sm ghost" @click="printInvoice(i)">Print</button>
+              <button class="btn sm ghost" x-show="i.status==='unpaid'" @click="invoiceStatus(i,'paid')">Mark paid</button>
+              <button class="btn sm ghost" x-show="i.status==='paid'" @click="invoiceStatus(i,'unpaid')">Mark unpaid</button>
+            </div></td>
+          </tr></template>
+        </table>
+      </div>
+    </div>
+    </template>
+
     <!-- ---------- GUEST REGISTER ---------- -->
     <template x-if="view==='register'">
     <div>
@@ -542,6 +607,7 @@
         <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
         <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
         <button class="btn sm" :class="tab!=='checkin' && 'ghost'" @click="tab='checkin'">Check-in &amp; out</button>
+        <button class="btn sm" :class="tab!=='invoices' && 'ghost'" @click="tab='invoices'">Invoices &amp; receipts</button>
       </div>
 
       <div x-show="tab==='types'">
@@ -733,6 +799,19 @@
         </div>
       </div></template>
 
+      <template x-if="invsForm"><div x-show="tab==='invoices'" class="card">
+        <h2>Invoices and receipts</h2>
+        <p class="muted">Printed under the hotel's name on every invoice and bar or restaurant receipt.</p>
+        <div class="form" style="margin-top:8px">
+          <label class="wide">Address and contacts (one per line)
+            <textarea x-model="invsForm.header" rows="3" placeholder="12 Marina Road, Lagos&#10;0803 000 0000 · info@hotel.ng&#10;TIN 12345678-0001"></textarea></label>
+          <label class="wide">Footer (bank details, thank-you note)
+            <textarea x-model="invsForm.footer" rows="3" placeholder="Pay to: GTBank 0123456789 (Grand View Hotel Ltd)&#10;Thank you for staying with us"></textarea></label>
+          <label>Receipt paper <select x-model="invsForm.receipt_width"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
+          <button class="btn" @click="saveInvSettings()" :disabled="busy">Save</button>
+        </div>
+      </div></template>
+
       <div x-show="tab==='settings'" class="card">
         <h2>Online booking</h2>
         <p class="muted" x-show="status.mode==='edge' && !status.paired">This computer is not connected to the cloud yet, so the hotel's web page cannot take bookings.</p>
@@ -781,7 +860,17 @@
               <div><strong x-text="o.label || o.ref"></strong><div class="muted small" x-text="o.lines.filter(l=>!l.voided).length + ' item(s) · ' + o.staff_name"></div></div>
               <span class="mono" x-text="naira(o.total_kobo)"></span>
             </div></template>
-            <p class="muted small" style="margin-top:14px" x-text="'Closed today: ' + closed.filter(o=>o.status!=='void').length + ' orders · ' + naira(closedTotal())"></p>
+            <div class="note" x-show="lastReceipt" style="margin-top:12px">
+              <div class="spread"><span x-text="lastReceipt ? (lastReceipt.status==='charged' ? 'Charged to room ' + lastReceipt.room_number : 'Paid') + ' · ' + (lastReceipt.label || lastReceipt.ref) + ' · ' + naira(lastReceipt.total_kobo) : ''"></span>
+                <div class="row"><button class="btn sm" @click="printReceipt(lastReceipt)">Print receipt</button><button class="btn sm ghost" @click="lastReceipt=null">✕</button></div></div>
+            </div>
+            <details style="margin-top:14px">
+              <summary class="muted small" x-text="'Closed today: ' + closed.filter(o=>o.status!=='void').length + ' orders · ' + naira(closedTotal())"></summary>
+              <template x-for="o in closed" :key="o.ref"><div class="order-row">
+                <div><span x-text="o.label || o.ref"></span><div class="muted small" x-text="receiptTitle(o) + (o.room_number ? ' ' + o.room_number : o.method ? ' · ' + method(o.method) : '') + ' · ' + fmtTime(o.closed_at)"></div></div>
+                <div class="row"><span class="mono" x-text="naira(o.total_kobo)"></span><button class="btn sm ghost" @click.stop="printReceipt(o)" x-show="o.status!=='void'">Print</button></div>
+              </div></template>
+            </details>
           </div></template>
 
           <template x-if="order"><div>
@@ -806,7 +895,10 @@
                 <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select></label>
               <div class="row"><button class="btn" @click="chargeOrder()" :disabled="busy || !chargeRef">Charge to room</button><button class="btn ghost" @click="inHouse=[]">Cancel</button></div>
             </div>
-            <button class="btn sm danger" style="margin-top:14px" x-show="can('admin')" @click="voidOrder()">Void order</button>
+            <div class="row" style="margin-top:14px">
+              <button class="btn sm ghost" x-show="order.total_kobo>0" @click="printReceipt(order)">Print bill</button>
+              <button class="btn sm danger" x-show="can('admin')" @click="voidOrder()">Void order</button>
+            </div>
           </div></template>
         </div>
       </div>
@@ -1016,6 +1108,55 @@
     </table>
     <p x-text="printing.list.length + ' check-in(s), ' + printing.list.reduce((n, e) => n + e.adults + e.children, 0) + ' guest(s).'"></p>
     <div class="sign"><div>Manager's signature and stamp</div><div>Date</div></div>
+  </div>
+  </template>
+
+  <template x-if="printing && printing.kind==='invoice'">
+  <div class="invoice" x-data="{ s: printing.inv.snapshot, f: printing.inv.snapshot.folio, b: printing.inv.snapshot.folio.booking }">
+    <div class="doc-head">
+      <div><h1 x-text="s.hotel"></h1><div class="pre small" x-text="s.header"></div></div>
+      <div class="right"><div class="inv-title">INVOICE</div><div class="mono" x-text="printing.inv.number"></div>
+        <div class="small" x-text="'Date: ' + fmtDate(s.issued_on)"></div></div>
+    </div>
+    <div class="stamp" x-show="printing.inv.status!=='unpaid'" x-text="printing.inv.status.toUpperCase()"></div>
+    <div class="inv-parties">
+      <div><small>Bill to</small><div class="pre" x-text="printing.inv.bill_to || b.guest.name"></div>
+        <div class="small" x-show="printing.inv.bill_to" x-text="'Guest: ' + b.guest.name"></div>
+        <div class="small" x-show="!printing.inv.bill_to" x-text="[b.guest.phone, b.guest.email].filter(Boolean).join(' · ')"></div></div>
+      <div><small>Stay</small><div x-text="'Booking ' + b.ref + ' · Room ' + b.room_number + ' (' + b.room_type + ')'"></div>
+        <div x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out) + ' · ' + nights(b.check_in, b.check_out) + ' night(s)'"></div></div>
+    </div>
+    <table class="inv-table">
+      <tr><th>Item</th><th class="right">Amount</th></tr>
+      <tr><td x-text="'Room ' + b.room_number + ', ' + nights(b.check_in, b.check_out) + ' night(s)'"></td><td class="right" x-text="naira(f.room_kobo)"></td></tr>
+      <template x-for="l in invItems(f)" :key="l.id"><tr><td x-text="l.description"></td>
+        <td class="right" x-text="(l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td></tr></template>
+      <template x-for="t in f.taxes" :key="t.name"><tr><td x-text="t.name + ' ' + (t.rate_bp/100) + '%'"></td><td class="right" x-text="naira(t.amount_kobo)"></td></tr></template>
+      <tr class="sum"><td>Total</td><td class="right" x-text="naira(printing.inv.total_kobo)"></td></tr>
+      <template x-for="l in invPayments(f)" :key="l.id"><tr><td x-text="(l.kind==='refund' ? 'Refund' : 'Paid') + ' · ' + method(l.method) + ' · ' + fmtTime(l.created_at)"></td>
+        <td class="right" x-text="(l.kind==='payment' ? '−' : '') + naira(l.amount_kobo)"></td></tr></template>
+      <tr class="sum"><td>Balance due</td><td class="right" x-text="naira(Math.max(printing.inv.balance_kobo, 0))"></td></tr>
+    </table>
+    <div class="pre small" style="margin-top:8mm" x-text="s.footer"></div>
+  </div>
+  </template>
+
+  <template x-if="printing && printing.kind==='receipt'">
+  <div class="receipt" :class="'w' + printing.w">
+    <div class="c"><b x-text="hotel"></b></div>
+    <div class="c pre" x-text="printing.s.header"></div>
+    <div class="c rt" x-text="receiptTitle(printing.o).toUpperCase()"></div>
+    <div x-text="printing.o.outlet + ' · ' + (printing.o.label || printing.o.ref)"></div>
+    <div x-text="fmtTime(printing.o.closed_at || printing.printed) + ' · ' + printing.o.staff_name"></div>
+    <hr>
+    <template x-for="l in printing.o.lines.filter(l => !l.voided)" :key="l.id"><div class="rl">
+      <span x-text="l.qty + '× ' + l.name"></span><span x-text="naira(l.qty * l.price_kobo)"></span></div></template>
+    <hr>
+    <div class="rl tot"><span>TOTAL</span><span x-text="naira(printing.o.total_kobo)"></span></div>
+    <div x-show="printing.o.status==='paid'" x-text="'Paid by ' + method(printing.o.method)"></div>
+    <div x-show="printing.o.status==='charged'" x-text="'Charged to room ' + printing.o.room_number + ' · ' + printing.o.guest_name"></div>
+    <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
+    <div class="c" x-text="printing.o.ref"></div>
   </div>
   </template>
 </div>
