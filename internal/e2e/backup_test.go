@@ -2,12 +2,14 @@ package e2e
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -248,5 +250,46 @@ func TestRestoredCurrentBackupResumesSync(t *testing.T) {
 	})
 	if v, _ := pc2.srv.Hotel.Meta(context.Background(), edge.MetaRestoredBackupSeq); v != "" {
 		t.Fatalf("restore marker not cleared: %q", v)
+	}
+}
+
+func TestVPSBackupUploadsOffSite(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]int{}
+	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPut || !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=key-id/") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		mu.Lock()
+		got[r.URL.Path] = len(body)
+		mu.Unlock()
+	}))
+	defer s3.Close()
+
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Start()
+	s, err := cloud.New(cloud.Config{DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, BackupDir: filepath.Join(t.TempDir(), "b"),
+		BackupS3: &backup.S3{Endpoint: s3.URL, Region: "auto", Bucket: "hms-backups", Prefix: "vps1",
+			AccessKey: "key-id", SecretKey: "secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = s
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); ts.Close(); s.Close() })
+	s.Start(ctx)
+	signup(t, ts.URL, "citylodge", "cloud")
+
+	res, err := s.Backup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != res.Files || got["/hms-backups/vps1/"+lagosToday()+"/control.db"] == 0 {
+		t.Fatalf("uploaded %v, want %d files", got, res.Files)
 	}
 }

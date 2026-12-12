@@ -12,6 +12,8 @@ Group=hms
 # HMS_SMTP_HOST=...  HMS_SMTP_PORT=587  HMS_SMTP_USER=...  HMS_SMTP_PASS=...  HMS_SMTP_FROM=bookings@yourdomain.com
 # Nightly backups go to /var/lib/hms/backups by default. To use another folder set
 # HMS_BACKUP_DIR=/srv/hms-backups and add that folder to ReadWritePaths below.
+# Off-site copy: HMS_BACKUP_S3_ENDPOINT=https://...  HMS_BACKUP_S3_REGION=...  HMS_BACKUP_S3_BUCKET=...
+#                HMS_BACKUP_S3_PREFIX=...  HMS_BACKUP_S3_ACCESS_KEY=...  HMS_BACKUP_S3_SECRET_KEY=...
 EnvironmentFile=/etc/hms/env
 ExecStart=/usr/local/bin/hms cloud -data /var/lib/hms -listen 127.0.0.1:8080 -domain hms.example.com -public-url https://hms.example.com -trust-proxy
 Restart=always

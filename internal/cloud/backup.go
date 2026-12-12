@@ -19,6 +19,15 @@ func (s *Server) startBackups(ctx context.Context) {
 		At:      s.cfg.BackupAt,
 		Log:     s.log,
 	}
+	if up := s.cfg.BackupS3; up != nil {
+		s.backups.After = func(ctx context.Context, r backup.Result) error {
+			n, err := up.UploadDir(ctx, r.Dir)
+			if err == nil {
+				s.log.Info("backup uploaded off-site", "bucket", up.Bucket, "files", n)
+			}
+			return err
+		}
+	}
 	go s.backups.Loop(ctx)
 }
 

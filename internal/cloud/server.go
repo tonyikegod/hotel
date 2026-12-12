@@ -64,6 +64,8 @@ type Config struct {
 	// BackupAt is the time after Lagos midnight (default 03:00).
 	BackupDir string
 	BackupAt  time.Duration
+	// BackupS3 also uploads each nightly backup off the VPS (optional).
+	BackupS3 *backup.S3
 }
 
 // Server is the VPS application.

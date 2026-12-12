@@ -31,6 +31,10 @@ type Job struct {
 	// Now is the clock (tests replace it).
 	Now func() time.Time
 	Log *slog.Logger
+	// After runs after each successful nightly backup, for example to
+	// upload it off the machine. Its error is reported but does not undo
+	// the local backup.
+	After func(ctx context.Context, r Result) error
 
 	once sync.Once
 	run  sync.Mutex // one backup at a time: nightly and "Back up now" never overlap
@@ -48,7 +52,9 @@ type Status struct {
 	LastError string    `json:"last_error,omitempty"`
 	ErrorAt   time.Time `json:"error_at,omitzero"`
 	Next      time.Time `json:"next,omitzero"`
-	Nightly   bool      `json:"nightly"`
+	// UploadError is set when the off-site copy of the last backup failed.
+	UploadError string `json:"upload_error,omitempty"`
+	Nightly     bool   `json:"nightly"`
 }
 
 // defaults fills in unset fields once, however many goroutines use the job.
@@ -144,6 +150,18 @@ func (j *Job) write(ctx context.Context, dir string, prune bool) (Result, error)
 	j.last.LastOK, j.last.LastDir, j.last.LastBytes = res.At, res.Dir, res.Bytes
 	j.last.LastError, j.last.ErrorAt = "", time.Time{}
 	j.mu.Unlock()
+	if prune && j.After != nil {
+		uerr := j.After(ctx, res)
+		j.mu.Lock()
+		j.last.UploadError = ""
+		if uerr != nil {
+			j.last.UploadError = uerr.Error()
+		}
+		j.mu.Unlock()
+		if uerr != nil {
+			j.Log.Error("off-site backup copy", "err", uerr)
+		}
+	}
 	j.Log.Info("backup done", "dir", res.Dir, "files", res.Files, "bytes", res.Bytes)
 	return res, nil
 }

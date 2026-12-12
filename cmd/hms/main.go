@@ -21,6 +21,7 @@ import (
 	_ "time/tzdata" // time zones on Windows hotel PCs too
 
 	"hms/internal/auth"
+	"hms/internal/backup"
 	"hms/internal/cloud"
 	"hms/internal/edge"
 	"hms/internal/hotel"
@@ -56,7 +57,8 @@ func usage() {
             (set HMS_SECRET to a random string of 32+ characters;
              HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
-             HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages)
+             HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
+             HMS_BACKUP_S3_ENDPOINT/_REGION/_BUCKET/_PREFIX/_ACCESS_KEY/_SECRET_KEY to copy backups off the VPS)
   hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
             (bring a hotel over from the old MySQL system; stop the hotel server first)
@@ -98,6 +100,14 @@ func runCloud(args []string) error {
 	if host := os.Getenv("HMS_SMTP_HOST"); host != "" {
 		cfg.Mail = &cloud.Mailer{Host: host, Port: os.Getenv("HMS_SMTP_PORT"), User: os.Getenv("HMS_SMTP_USER"),
 			Pass: os.Getenv("HMS_SMTP_PASS"), From: os.Getenv("HMS_SMTP_FROM")}
+	}
+	if bucket := os.Getenv("HMS_BACKUP_S3_BUCKET"); bucket != "" {
+		cfg.BackupS3 = &backup.S3{Endpoint: os.Getenv("HMS_BACKUP_S3_ENDPOINT"), Region: os.Getenv("HMS_BACKUP_S3_REGION"),
+			Bucket: bucket, Prefix: os.Getenv("HMS_BACKUP_S3_PREFIX"),
+			AccessKey: os.Getenv("HMS_BACKUP_S3_ACCESS_KEY"), SecretKey: os.Getenv("HMS_BACKUP_S3_SECRET_KEY")}
+		if cfg.BackupDir == "" {
+			return errors.New("HMS_BACKUP_S3_* uploads the nightly backup, so nightly backups must be on (not -backup-dir off)")
+		}
 	}
 	if tok := os.Getenv("HMS_TELEGRAM_TOKEN"); tok != "" {
 		cfg.Telegram = &cloud.Telegram{Token: tok}

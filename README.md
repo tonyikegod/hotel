@@ -299,6 +299,7 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `/etc/hms/env`. The main ones are `HMS_SECRET`, `HMS_PAYSTACK_SECRET`,
 `HMS_PAYSTACK_WEBHOOK_SECRET`, `HMS_TELEGRAM_TOKEN` and `HMS_TELEGRAM_BOT`.
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
+For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
 
 **Backups:** see [Backups](#backups). The VPS backs itself up every night
 into `/var/lib/hms/backups`; copy that folder off the server too.
@@ -325,6 +326,26 @@ switched off at night), the backup runs two minutes after it starts again.
   used since the VPS started are backed up too.
 - **If one hotel's file is damaged,** the others are still backed up, and the
   problem is written to `ERRORS.txt` in that night's folder and to the log.
+
+**Off-site copy of the VPS backups (optional).** A backup on the same disk
+as the data does not survive that disk. Set these on the VPS and each
+night's folder is also uploaded to S3-compatible storage (AWS S3,
+Cloudflare R2, Backblaze B2, Wasabi or MinIO):
+
+| Variable | Example |
+|---|---|
+| `HMS_BACKUP_S3_ENDPOINT` | `https://s3.eu-west-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` |
+| `HMS_BACKUP_S3_REGION` | `eu-west-1` (`auto` for R2; default `us-east-1`) |
+| `HMS_BACKUP_S3_BUCKET` | `hms-backups` (setting this turns uploads on) |
+| `HMS_BACKUP_S3_PREFIX` | `vps1` (optional folder in the bucket) |
+| `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` | a key that can only write to that bucket |
+
+- **Where files go:** `<prefix>/YYYY-MM-DD/control.db` and `<prefix>/YYYY-MM-DD/tenants/<id>.db`.
+- **Failures:** if an upload fails, the local backup is still kept, and the error goes to the log.
+- **Old copies:** HMS does not delete anything in the bucket. Set a lifecycle rule on the bucket, for example "delete after 35 days".
+- **Security:** keep the bucket private and switch on its encryption. Only `https` endpoints are accepted.
+
+Hotel PCs never upload anywhere. Their off-site copy is the VPS copy, and a USB drive.
 
 **"Back up now" at the hotel.** Admins see Setup → Backups on the hotel PC.
 It shows the last backup and any error. **Back up now** makes a copy at once.
@@ -465,4 +486,3 @@ Run `go test ./...`. Highlights:
 4. **WhatsApp confirmations.** These need approved templates.
 5. **Finer permissions.** For example, a supervisor role.
 6. **Maintenance.** Change-log compaction, `hms.local` discovery, and auto-update.
-7. **Off-site VPS backups.** Upload each night's folder to S3-compatible storage (`HMS_BACKUP_S3_*`, signed by hand with the standard library).
