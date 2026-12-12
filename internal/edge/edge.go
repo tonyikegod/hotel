@@ -127,7 +127,12 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			pw = auth.RandomToken(9)
 			s.GeneratedPassword = pw
 		}
-		if _, err := h.CreateStaff(ctx, "admin", pw, "admin"); err != nil {
+		id, err := h.CreateStaff(ctx, "admin", pw, "admin")
+		if err == nil && cfg.AdminPassword == "" {
+			// A generated password is shown once on screen: replace it at first login.
+			err = h.RequirePasswordChange(ctx, id)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("create admin: %w", err)
 		}
 	}

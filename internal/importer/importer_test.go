@@ -147,8 +147,12 @@ func TestImportOldHotel(t *testing.T) {
 	if _, ok := roles["admin"]; ok {
 		t.Fatal("old admin should clash with the existing admin, not replace it")
 	}
-	if _, err := h.CheckStaff(ctx, "amaka", res.Logins[0].Password); err != nil && res.Logins[0].Username == "amaka" {
-		t.Fatal(err)
+	// Printed passwords work once, and must be replaced at first login.
+	for _, l := range res.Logins {
+		st, err := h.CheckStaff(ctx, l.Username, l.Password)
+		if err != nil || !st.MustChangePassword {
+			t.Fatalf("imported login %s: %v %+v", l.Username, err, st)
+		}
 	}
 
 	// Everything is in the change log for the VPS copy.

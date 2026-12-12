@@ -20,6 +20,7 @@ function app() {
     view: '', param: '', busy: false, error: '', toasts: [],
     theme: localStorage.getItem('hms_theme') || 'dark',
     login: { username: '', password: '' },
+    pw: null,
 
     dash: null,
     board: [], tile: null, hkNote: '',
@@ -66,6 +67,7 @@ function app() {
       }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/auth/login') { this.logout(); throw new Error('Please log in again'); }
+      if (res.status === 403 && data.code === 'password_change_required') this.loadMe();
       if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; throw e; }
       return data;
     },
@@ -104,6 +106,7 @@ function app() {
         const r = await this.api('GET', '/me');
         this.me = r.staff; this.hotel = r.hotel; this.today = r.today;
         document.title = r.hotel + ' · HMS';
+        if (this.me.must_change_password) this.pw = { current: '', next: '', again: '', err: '' };
         this.refreshStatus();
       } catch (e) { }
     },
@@ -123,7 +126,7 @@ function app() {
 
     // ---- routing: #/view/param ----
     route() {
-      if (!this.me) return;
+      if (!this.me || this.me.must_change_password) return;
       const parts = location.hash.replace(/^#\/?/, '').split('/');
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
@@ -531,6 +534,36 @@ function app() {
       if (ok) this.loadSetup();
     },
     editStaff(s) { this.editing = { ...s, password: '' }; },
+    lockedTime(s) { return s.locked_until ? new Date(s.locked_until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; },
+    async unlockStaff(s) {
+      if (await this.run(() => this.api('POST', `/staff/${s.id}/unlock`), s.username + ' can log in again')) { this.editing = null; this.loadSetup(); }
+    },
+    async signOutStaff(s) {
+      if (!confirm('Sign ' + s.username + ' out on every phone and computer?')) return;
+      if (await this.run(() => this.api('POST', `/staff/${s.id}/sign-out`), s.username + ' is signed out everywhere')) this.editing = null;
+    },
+
+    // ---- own password ----
+    openPassword() { this.pw = { current: '', next: '', again: '', err: '' }; },
+    async changePassword() {
+      const p = this.pw;
+      p.err = '';
+      if (p.next !== p.again) { p.err = 'The two new passwords are not the same.'; return; }
+      this.busy = true;
+      try {
+        const r = await this.api('POST', '/auth/password', { current: p.current, new: p.next });
+        const forced = this.me.must_change_password;
+        this.token = r.token; localStorage.setItem(KEY, r.token);
+        this.me = r.staff; this.pw = null;
+        this.toast('Password changed. Any other phones or computers are signed out.');
+        if (forced) { location.hash = '#/' + this.home(); this.route(); }
+      } catch (e) { p.err = e.message; }
+      finally { this.busy = false; }
+    },
+    async signOutEverywhere() {
+      if (!confirm('Sign out on every phone and computer, including this one?')) return;
+      if (await this.run(() => this.api('POST', '/auth/sign-out-everywhere'))) { this.pw = null; this.logout(); }
+    },
     async saveStaff() {
       const s = this.editing;
       const ok = await this.run(() => this.api('POST', '/staff/' + s.id, { full_name: s.full_name, role: s.role, active: s.active, password: s.password }), 'Staff updated');
