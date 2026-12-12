@@ -18,3 +18,7 @@ snapshot.json
 /hms.exe
 /dist/
 *.exe
+
+# Backups hold secrets (password hashes, device keys, link tokens)
+backups/
+HMS-backups/
