@@ -1,0 +1,25 @@
+<!--
+  Windows service for the hotel server, using WinSW (https://github.com/winsw/winsw).
+  Put these three files in C:\HMS:
+    hms.exe            (GOOS=windows GOARCH=amd64 go build -o hms.exe ./cmd/hms)
+    hms-service.exe    (WinSW-x64.exe from the WinSW releases page, renamed)
+    hms-service.xml    (this file)
+  install.ps1 does the rest.
+-->
+<service>
+  <id>hms-hotel</id>
+  <name>HMS Hotel Server</name>
+  <description>Hotel management server. Works without internet; syncs with the cloud when online.</description>
+  <executable>%BASE%\hms.exe</executable>
+  <arguments>edge -data "%BASE%\data" -listen :8080</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

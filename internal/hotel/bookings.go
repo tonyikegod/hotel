@@ -1,0 +1,624 @@
+package hotel
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+)
+
+// Guest details captured with a booking.
+type Guest struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+	Email string `json:"email"`
+}
+
+// Booking as shown to staff, owners and guests.
+type Booking struct {
+	ID            int64  `json:"id"`
+	Ref           string `json:"ref"`
+	RoomID        int64  `json:"room_id"`
+	RoomNumber    string `json:"room_number"`
+	RoomTypeID    int64  `json:"room_type_id"`
+	RoomType      string `json:"room_type"`
+	GuestID       int64  `json:"guest_id"`
+	Guest         Guest  `json:"guest"`
+	CheckIn       string `json:"check_in"`
+	CheckOut      string `json:"check_out"`
+	Status        string `json:"status"`
+	Source        string `json:"source"`
+	HoldExpiresAt string `json:"hold_expires_at,omitempty"`
+	TotalKobo     int64  `json:"total_kobo"`
+	PaymentRef    string `json:"payment_ref,omitempty"`
+	CancelReason  string `json:"cancel_reason,omitempty"`
+	CreatedAt     string `json:"created_at"`
+	// Taxes on the room charge, and room + taxes (single-booking views only).
+	TaxKobo        int64 `json:"tax_kobo,omitempty"`
+	GrandTotalKobo int64 `json:"grand_total_kobo,omitempty"`
+}
+
+// HoldRequest is an online booking attempt. RequestID makes it idempotent:
+// sending the same request twice returns the same hold.
+type HoldRequest struct {
+	RequestID  string `json:"request_id"`
+	RoomTypeID int64  `json:"room_type_id"`
+	CheckIn    string `json:"check_in"`
+	CheckOut   string `json:"check_out"`
+	Guest      Guest  `json:"guest"`
+}
+
+// DeskBooking is a booking made by staff at the front desk.
+type DeskBooking struct {
+	RoomID   int64  `json:"room_id"`
+	CheckIn  string `json:"check_in"`
+	CheckOut string `json:"check_out"`
+	Guest    Guest  `json:"guest"`
+	// RateKobo per night; 0 means the room type's rate.
+	RateKobo int64 `json:"rate_kobo"`
+	// CheckInNow books and checks the guest in straight away (walk-in).
+	CheckInNow bool `json:"check_in_now"`
+	// Optional payment taken at booking time.
+	DepositKobo   int64  `json:"deposit_kobo"`
+	DepositMethod string `json:"deposit_method"`
+	By            Actor  `json:"-"`
+}
+
+// TypeAvailability is a room type with how many rooms are free.
+type TypeAvailability struct {
+	RoomType
+	Free         int   `json:"free"`
+	Nights       int   `json:"nights"`
+	TotalKobo    int64 `json:"total_kobo"`     // room charge for the stay
+	AvgNightKobo int64 `json:"avg_night_kobo"` // TotalKobo / Nights
+	TaxKobo      int64 `json:"tax_kobo"`
+	GrandKobo    int64 `json:"grand_kobo"` // what the guest pays
+}
+
+// A booking blocks its room when it is confirmed, checked in, or an
+// unexpired hold. The single "?" is the current time.
+const blocking = `(b.status IN ('confirmed','checked_in') OR (b.status = 'hold' AND b.hold_expires_at > ?))`
+
+// Two stays overlap when each starts before the other ends. Check-out day is
+// free for the next guest.
+const overlaps = `b.check_in < ? AND b.check_out > ?`
+
+// Availability counts free rooms per room type for a stay.
+func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onlineOnly bool) ([]TypeAvailability, error) {
+	nights, err := h.stay(checkIn, checkOut, onlineOnly)
+	if err != nil {
+		return nil, err
+	}
+	now := ts(h.now())
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online,
+		  (SELECT COUNT(*) FROM rooms r
+		    WHERE r.room_type_id = rt.id AND r.active = 1 AND r.hk_status != 'out_of_order'
+		      AND NOT EXISTS (SELECT 1 FROM bookings b
+		        WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`))
+		FROM room_types rt
+		WHERE (? = 0 OR rt.sell_online = 1)
+		ORDER BY rt.rate_kobo, rt.id`, checkOut, checkIn, now, onlineOnly)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TypeAvailability
+	for rows.Next() {
+		var a TypeAvailability
+		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.Capacity, &a.RateKobo, &a.WeekendRateKobo, &a.SellOnline, &a.Free); err != nil {
+			return nil, err
+		}
+		a.Nights = nights
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		q, err := h.QuoteStay(ctx, out[i].ID, checkIn, checkOut)
+		if err != nil {
+			return nil, err
+		}
+		out[i].TotalKobo, out[i].TaxKobo, out[i].GrandKobo = q.RoomKobo, q.TaxKobo, q.GrandKobo
+		out[i].AvgNightKobo = q.RoomKobo / int64(nights)
+	}
+	return out, nil
+}
+
+func freeRoomOfType(tx *sql.Tx, typeID int64, in, out, now string, excludeBooking int64) (int64, error) {
+	var id int64
+	err := tx.QueryRow(`SELECT r.id FROM rooms r
+		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
+		  AND NOT EXISTS (SELECT 1 FROM bookings b
+		    WHERE b.room_id = r.id AND b.id != ? AND `+overlaps+` AND `+blocking+`)
+		ORDER BY r.number LIMIT 1`, typeID, excludeBooking, out, in, now).Scan(&id)
+	return id, err
+}
+
+func roomIsFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking int64) (bool, error) {
+	var one int
+	err := tx.QueryRow(`SELECT 1 FROM bookings b
+		WHERE b.room_id = ? AND b.id != ? AND `+overlaps+` AND `+blocking+` LIMIT 1`,
+		roomID, excludeBooking, out, in, now).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return false, err
+}
+
+func validGuest(g Guest) (Guest, error) {
+	g.Name = strings.TrimSpace(g.Name)
+	g.Phone = strings.TrimSpace(g.Phone)
+	g.Email = strings.TrimSpace(g.Email)
+	if g.Name == "" {
+		return g, invalid("guest name is required")
+	}
+	if g.Phone == "" && g.Email == "" {
+		return g, invalid("guest phone or email is required")
+	}
+	if len(g.Name) > 120 || len(g.Phone) > 40 || len(g.Email) > 160 {
+		return g, invalid("guest details are too long")
+	}
+	return g, nil
+}
+
+func insertGuest(tx *sql.Tx, now time.Time, g Guest) (int64, error) {
+	res, err := tx.Exec(`INSERT INTO guests (name, phone, email, updated_at) VALUES (?, ?, ?, ?)`,
+		g.Name, g.Phone, g.Email, ts(now))
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	return id, logChange(tx, now, "guests", id)
+}
+
+// Hold reserves a room of the requested type for ttl while the guest pays.
+// This is the only way an online booking starts, and it runs on whichever
+// machine is the hotel's source of truth.
+func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (Booking, error) {
+	if req.RequestID == "" || len(req.RequestID) > 100 {
+		return Booking{}, invalid("request_id is required")
+	}
+	guest, err := validGuest(req.Guest)
+	if err != nil {
+		return Booking{}, err
+	}
+	if _, err := h.stay(req.CheckIn, req.CheckOut, true); err != nil {
+		return Booking{}, err
+	}
+	var id int64
+	err = h.write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(`SELECT id FROM bookings WHERE request_id = ?`, req.RequestID).Scan(&id)
+		if err == nil {
+			return nil // already handled: return the same hold
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		var sellOnline bool
+		err = tx.QueryRow(`SELECT sell_online FROM room_types WHERE id = ?`, req.RoomTypeID).Scan(&sellOnline)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !sellOnline) {
+			return invalid("that room type cannot be booked online")
+		}
+		if err != nil {
+			return err
+		}
+		_, total, err := priceStay(tx, req.RoomTypeID, req.CheckIn, req.CheckOut)
+		if err != nil {
+			return err
+		}
+		now := h.now()
+		roomID, err := freeRoomOfType(tx, req.RoomTypeID, req.CheckIn, req.CheckOut, ts(now), 0)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrSoldOut
+		}
+		if err != nil {
+			return err
+		}
+		guestID, err := insertGuest(tx, now, guest)
+		if err != nil {
+			return err
+		}
+		ref, err := newRef(tx)
+		if err != nil {
+			return err
+		}
+		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
+			hold_expires_at, total_kobo, request_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?)`,
+			ref, roomID, guestID, req.CheckIn, req.CheckOut, ts(now.Add(ttl)),
+			total, req.RequestID, ts(now), ts(now))
+		if err != nil {
+			return err
+		}
+		id, _ = res.LastInsertId()
+		return logChange(tx, now, "bookings", id)
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	return h.bookingBy(ctx, "b.id = ?", id)
+}
+
+// Confirm turns a hold into a confirmed booking once the guest has paid (or
+// chosen to pay at the hotel). If the payment arrives after the hold expired,
+// the room is kept if it is still free; otherwise another free room of the
+// same type is used; otherwise the booking is marked for refund.
+//
+// paidKobo > 0 records the online payment on the guest's bill in the same
+// step, so a payment can never be lost between two writes.
+func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo int64) (Booking, error) {
+	lost := false
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		var id, roomID, typeID int64
+		var status, in, out, holdExp, reason string
+		err := tx.QueryRow(`SELECT b.id, b.room_id, r.room_type_id, b.status, b.check_in, b.check_out,
+				COALESCE(b.hold_expires_at, ''), b.cancel_reason
+			FROM bookings b JOIN rooms r ON r.id = b.room_id WHERE b.ref = ?`, ref).
+			Scan(&id, &roomID, &typeID, &status, &in, &out, &holdExp, &reason)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		now := h.now()
+		if paidKobo > 0 {
+			if err := recordPayment(tx, now, id, paidKobo, "paystack", paymentRef, "Online payment", Actor{Name: "online"}); err != nil {
+				return err
+			}
+		}
+		switch {
+		case status == "confirmed" || status == "checked_in" || status == "checked_out":
+			return nil // already confirmed: confirming twice is harmless
+		case status == "hold":
+		case status == "cancelled" && reason == "hold_expired":
+		default:
+			if paidKobo > 0 {
+				// Paid, but the booking was cancelled meanwhile. The payment is
+				// on the bill (negative balance), so staff see a refund is due.
+				lost = true
+				return nil
+			}
+			return ErrNotHeld
+		}
+		if status != "hold" || holdExp <= ts(now) {
+			free, err := roomIsFree(tx, roomID, in, out, ts(now), id)
+			if err != nil {
+				return err
+			}
+			if !free {
+				other, err := freeRoomOfType(tx, typeID, in, out, ts(now), id)
+				if errors.Is(err, sql.ErrNoRows) {
+					lost = true
+					_, err = tx.Exec(`UPDATE bookings SET status = 'cancelled', cancel_reason = 'paid_after_expiry',
+						payment_ref = ?, hold_expires_at = NULL, updated_at = ? WHERE id = ?`, paymentRef, ts(now), id)
+					if err != nil {
+						return err
+					}
+					return logChange(tx, now, "bookings", id)
+				}
+				if err != nil {
+					return err
+				}
+				roomID = other
+			}
+		}
+		_, err = tx.Exec(`UPDATE bookings SET status = 'confirmed', room_id = ?, hold_expires_at = NULL,
+			payment_ref = ?, cancel_reason = '', updated_at = ? WHERE id = ?`, roomID, paymentRef, ts(now), id)
+		if err != nil {
+			return err
+		}
+		return logChange(tx, now, "bookings", id)
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	b, err := h.GetBooking(ctx, ref)
+	if err == nil && lost {
+		err = ErrHoldLost
+	}
+	return b, err
+}
+
+// Release cancels a hold (guest abandoned payment).
+func (h *Hotel) Release(ctx context.Context, ref string) (Booking, error) {
+	return h.transition(ctx, ref, []string{"hold"}, "cancelled", "released")
+}
+
+// ExpireHolds cancels holds whose time is up. Run it every few seconds.
+func (h *Hotel) ExpireHolds(ctx context.Context) (int, error) {
+	n := 0
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		now := h.now()
+		rows, err := tx.Query(`SELECT id FROM bookings WHERE status = 'hold' AND hold_expires_at <= ?`, ts(now))
+		if err != nil {
+			return err
+		}
+		var ids []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		for _, id := range ids {
+			if _, err := tx.Exec(`UPDATE bookings SET status = 'cancelled', cancel_reason = 'hold_expired',
+				updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+				return err
+			}
+			if err := logChange(tx, now, "bookings", id); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
+	})
+	return n, err
+}
+
+// CreateDeskBooking books a specific room at the front desk.
+func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, error) {
+	guest, err := validGuest(d.Guest)
+	if err != nil {
+		return Booking{}, err
+	}
+	nights, err := h.stay(d.CheckIn, d.CheckOut, false)
+	if err != nil {
+		return Booking{}, err
+	}
+	if d.DepositKobo < 0 || (d.DepositKobo > 0 && !validMethod(d.DepositMethod)) {
+		return Booking{}, invalid("deposit needs a payment method: cash, pos, transfer or other")
+	}
+	if d.RateKobo < 0 {
+		return Booking{}, invalid("rate cannot be negative")
+	}
+	var id int64
+	err = h.write(ctx, func(tx *sql.Tx) error {
+		var typeID int64
+		var active bool
+		var hk string
+		err := tx.QueryRow(`SELECT r.room_type_id, r.active, r.hk_status FROM rooms r WHERE r.id = ?`, d.RoomID).Scan(&typeID, &active, &hk)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !active) {
+			return invalid("unknown or inactive room")
+		}
+		if err == nil && hk == "out_of_order" {
+			return invalid("that room is out of order")
+		}
+		if err != nil {
+			return err
+		}
+		// A rate typed at the desk overrides the price list for every night.
+		total := d.RateKobo * int64(nights)
+		if d.RateKobo == 0 {
+			if _, total, err = priceStay(tx, typeID, d.CheckIn, d.CheckOut); err != nil {
+				return err
+			}
+		}
+		now := h.now()
+		free, err := roomIsFree(tx, d.RoomID, d.CheckIn, d.CheckOut, ts(now), 0)
+		if err != nil {
+			return err
+		}
+		if !free {
+			return ErrConflict
+		}
+		guestID, err := insertGuest(tx, now, guest)
+		if err != nil {
+			return err
+		}
+		ref, err := newRef(tx)
+		if err != nil {
+			return err
+		}
+		status := "confirmed"
+		if d.CheckInNow {
+			status = "checked_in"
+		}
+		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
+			total_kobo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'desk', ?, ?, ?)`,
+			ref, d.RoomID, guestID, d.CheckIn, d.CheckOut, status, total, ts(now), ts(now))
+		if err != nil {
+			return err
+		}
+		id, _ = res.LastInsertId()
+		if err := logChange(tx, now, "bookings", id); err != nil {
+			return err
+		}
+		if d.DepositKobo > 0 {
+			return recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
+		}
+		return nil
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	b, err := h.bookingBy(ctx, "b.id = ?", id)
+	if err == nil && b.Status == "checked_in" {
+		h.roomEvent(b.RoomID, "check_in")
+	}
+	return b, err
+}
+
+// CheckIn, CheckOut, Cancel and NoShow move a booking through its life.
+func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
+	b, err := h.transition(ctx, ref, []string{"confirmed"}, "checked_in", "")
+	if err == nil {
+		h.roomEvent(b.RoomID, "check_in")
+	}
+	return b, err
+}
+
+// CheckOut requires the bill to be settled unless force is set (manager
+// override), and marks the room dirty for housekeeping.
+func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, error) {
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		var id, roomID int64
+		var status string
+		err := tx.QueryRow(`SELECT id, room_id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &roomID, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != "checked_in" {
+			return &Error{"bad_state", "a " + status + " booking cannot become checked_out"}
+		}
+		f, err := folioTotals(tx, id, status)
+		if err != nil {
+			return err
+		}
+		if f.BalanceKobo > 0 && !force {
+			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo)}
+		}
+		now := h.now()
+		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+			return err
+		}
+		if err := logChange(tx, now, "bookings", id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE rooms SET hk_status = 'dirty', updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'`, ts(now), roomID); err != nil {
+			return err
+		}
+		return logChange(tx, now, "rooms", roomID)
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	b, err := h.GetBooking(ctx, ref)
+	if err == nil {
+		h.roomEvent(b.RoomID, "check_out")
+	}
+	return b, err
+}
+
+func (h *Hotel) Cancel(ctx context.Context, ref, reason string) (Booking, error) {
+	if reason == "" {
+		reason = "cancelled_by_staff"
+	}
+	return h.transition(ctx, ref, []string{"hold", "confirmed"}, "cancelled", reason)
+}
+
+func (h *Hotel) NoShow(ctx context.Context, ref string) (Booking, error) {
+	return h.transition(ctx, ref, []string{"confirmed"}, "no_show", "")
+}
+
+func (h *Hotel) transition(ctx context.Context, ref string, from []string, to, reason string) (Booking, error) {
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		var id int64
+		var status string
+		err := tx.QueryRow(`SELECT id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		ok := false
+		for _, f := range from {
+			ok = ok || f == status
+		}
+		if !ok {
+			return &Error{"bad_state", "a " + status + " booking cannot become " + to}
+		}
+		now := h.now()
+		if _, err := tx.Exec(`UPDATE bookings SET status = ?, cancel_reason = ?, hold_expires_at = NULL,
+			updated_at = ? WHERE id = ?`, to, reason, ts(now), id); err != nil {
+			return err
+		}
+		return logChange(tx, now, "bookings", id)
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	return h.GetBooking(ctx, ref)
+}
+
+const bookingSelect = `SELECT b.id, b.ref, b.room_id, r.number, r.room_type_id, t.name, b.guest_id,
+	g.name, g.phone, g.email, b.check_in, b.check_out, b.status, b.source,
+	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.created_at
+	FROM bookings b
+	JOIN rooms r ON r.id = b.room_id
+	JOIN room_types t ON t.id = r.room_type_id
+	JOIN guests g ON g.id = b.guest_id`
+
+func scanBooking(s interface{ Scan(...any) error }) (Booking, error) {
+	var b Booking
+	err := s.Scan(&b.ID, &b.Ref, &b.RoomID, &b.RoomNumber, &b.RoomTypeID, &b.RoomType, &b.GuestID,
+		&b.Guest.Name, &b.Guest.Phone, &b.Guest.Email, &b.CheckIn, &b.CheckOut, &b.Status, &b.Source,
+		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CreatedAt)
+	return b, err
+}
+
+func (h *Hotel) bookingBy(ctx context.Context, where string, arg any) (Booking, error) {
+	b, err := scanBooking(h.db.QueryRowContext(ctx, bookingSelect+" WHERE "+where, arg))
+	if errors.Is(err, sql.ErrNoRows) {
+		return b, ErrNotFound
+	}
+	if err == nil {
+		h.fillTax(&b)
+	}
+	return b, err
+}
+
+// GetBooking finds a booking by its reference.
+func (h *Hotel) GetBooking(ctx context.Context, ref string) (Booking, error) {
+	return h.bookingBy(ctx, "b.ref = ?", ref)
+}
+
+// ListBookings returns bookings whose stay overlaps [from, to), optionally
+// filtered by status, newest check-in first.
+func (h *Hotel) ListBookings(ctx context.Context, from, to, status string) ([]Booking, error) {
+	if _, err := h.stay(from, to, false); err != nil {
+		return nil, err
+	}
+	rows, err := h.db.QueryContext(ctx, bookingSelect+`
+		WHERE b.check_in < ? AND b.check_out > ? AND (? = '' OR b.status = ?)
+		ORDER BY b.check_in DESC, b.id DESC LIMIT 1000`, to, from, status, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Booking
+	for rows.Next() {
+		b, err := scanBooking(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// FreeRooms lists the rooms that can be booked for a stay (front desk).
+func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room, error) {
+	if _, err := h.stay(checkIn, checkOut, false); err != nil {
+		return nil, err
+	}
+	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note
+		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
+		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
+		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`)
+		ORDER BY t.rate_kobo, r.number`, checkOut, checkIn, ts(h.now()))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Room{}
+	for rows.Next() {
+		var r Room
+		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

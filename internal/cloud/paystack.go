@@ -1,0 +1,150 @@
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha512"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Paystack is a minimal client for the two calls we need, plus webhook
+// verification.
+type Paystack struct {
+	Secret string // sk_live_... / sk_test_...
+	// WebhookSecret is the whsec_ signing secret for the newer
+	// Paystack-Signature header (optional; the older header is also accepted).
+	WebhookSecret string
+	BaseURL       string // default https://api.paystack.co
+	Client        *http.Client
+}
+
+func (p *Paystack) enabled() bool { return p != nil && p.Secret != "" }
+
+func (p *Paystack) call(ctx context.Context, method, path string, body, out any) error {
+	base := p.BaseURL
+	if base == "" {
+		base = "https://api.paystack.co"
+	}
+	client := p.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.Secret)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("paystack: %w", err)
+	}
+	defer resp.Body.Close()
+	var env struct {
+		Status  bool            `json:"status"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&env); err != nil {
+		return fmt.Errorf("paystack: bad response (%d)", resp.StatusCode)
+	}
+	if !env.Status || resp.StatusCode >= 300 {
+		return fmt.Errorf("paystack: %s", env.Message)
+	}
+	return json.Unmarshal(env.Data, out)
+}
+
+// Initialize starts a checkout and returns the page to send the guest to.
+func (p *Paystack) Initialize(ctx context.Context, email string, amountKobo int64, reference, callbackURL, subaccount string, meta map[string]any) (string, error) {
+	body := map[string]any{
+		"email":        email,
+		"amount":       strconv.FormatInt(amountKobo, 10),
+		"currency":     "NGN",
+		"reference":    reference,
+		"callback_url": callbackURL,
+		"metadata":     meta,
+	}
+	if subaccount != "" {
+		body["subaccount"] = subaccount
+	}
+	var out struct {
+		AuthorizationURL string `json:"authorization_url"`
+	}
+	if err := p.call(ctx, http.MethodPost, "/transaction/initialize", body, &out); err != nil {
+		return "", err
+	}
+	if out.AuthorizationURL == "" {
+		return "", fmt.Errorf("paystack: no checkout URL returned")
+	}
+	return out.AuthorizationURL, nil
+}
+
+// Verify asks Paystack for the final state of a transaction.
+func (p *Paystack) Verify(ctx context.Context, reference string) (status string, amountKobo int64, err error) {
+	var out struct {
+		Status string `json:"status"`
+		Amount int64  `json:"amount"`
+	}
+	err = p.call(ctx, http.MethodGet, "/transaction/verify/"+url.PathEscape(reference), nil, &out)
+	return out.Status, out.Amount, err
+}
+
+// VerifyWebhook checks a webhook's signature. It accepts the newer
+// Paystack-Signature header (t=<unix>,v1=<key id>:<hex>, HMAC-SHA512 of
+// "t.body" with the whsec_ secret, within 5 minutes) and the older
+// X-Paystack-Signature (HMAC-SHA512 of the body with the secret key).
+func (p *Paystack) VerifyWebhook(body []byte, h http.Header, now time.Time) bool {
+	if sig := h.Get("Paystack-Signature"); sig != "" && p.WebhookSecret != "" {
+		var t string
+		var candidates []string
+		for _, field := range strings.Split(sig, ",") {
+			k, v, ok := strings.Cut(strings.TrimSpace(field), "=")
+			if !ok {
+				continue
+			}
+			switch k {
+			case "t":
+				t = v
+			case "v1":
+				if _, hexSig, ok := strings.Cut(v, ":"); ok {
+					candidates = append(candidates, hexSig)
+				}
+			}
+		}
+		ts, err := strconv.ParseInt(t, 10, 64)
+		if err != nil || now.Sub(time.Unix(ts, 0)).Abs() > 5*time.Minute {
+			return false
+		}
+		want := hmacHex(p.WebhookSecret, []byte(t+"."+string(body)))
+		for _, c := range candidates {
+			if hmac.Equal([]byte(c), []byte(want)) {
+				return true
+			}
+		}
+		return false
+	}
+	if sig := h.Get("X-Paystack-Signature"); sig != "" && p.Secret != "" {
+		return hmac.Equal([]byte(strings.ToLower(sig)), []byte(hmacHex(p.Secret, body)))
+	}
+	return false
+}
+
+func hmacHex(key string, msg []byte) string {
+	m := hmac.New(sha512.New, []byte(key))
+	m.Write(msg)
+	return hex.EncodeToString(m.Sum(nil))
+}

@@ -1,0 +1,24 @@
+{{template "head" .Tenant.Name}}
+{{if eq .Payment.Status "paid"}}
+<meta http-equiv="refresh" content="10">
+<h1>Payment received</h1>
+<section class="card">
+  <p>We have your payment of <strong>{{naira .Payment.AmountKobo}}</strong> (ref {{.Payment.Reference}}).</p>
+  <p>We are confirming your room with {{.Tenant.Name}}. Their system is offline right now, so this can take a few minutes. This page refreshes by itself.</p>
+  <p class="muted">Booking reference: <span class="ref">{{.Payment.BookingRef}}</span></p>
+</section>
+{{else if eq .Payment.Status "refund_needed"}}
+<h1>Payment received, room no longer available</h1>
+<section class="card">
+  <p>Your payment of <strong>{{naira .Payment.AmountKobo}}</strong> arrived after the room you chose was taken.</p>
+  <p>{{.Tenant.Name}} has been told and will refund you or offer another room.{{with .Tenant.Phone}} You can call them on <a href="tel:{{.}}">{{.}}</a>.{{end}}</p>
+  <p class="muted">Payment reference: {{.Payment.Reference}}</p>
+</section>
+{{else}}
+<h1>Payment not completed</h1>
+<section class="card">
+  <p>Your payment did not go through, so no money was taken and no room is booked.</p>
+  <p><a href="{{.Base}}">Try again</a>{{with .Tenant.Phone}} or call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
+</section>
+{{end}}
+{{template "foot"}}

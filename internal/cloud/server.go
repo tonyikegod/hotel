@@ -1,0 +1,387 @@
+// Package cloud is the VPS side: signups, each hotel's public booking page,
+// the owner API, and the link that hotel servers dial into.
+package cloud
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"hms/internal/auth"
+	"hms/internal/hotel"
+	"hms/internal/link"
+	"hms/internal/staffapi"
+)
+
+// Config for the VPS server.
+type Config struct {
+	DataDir string
+	// BaseDomain is the platform domain without port, e.g. "hms.example.com".
+	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
+	BaseDomain string
+	// PublicURL is how users reach the platform, e.g. "https://hms.example.com".
+	PublicURL string
+	// Secret signs owner sessions. At least 32 characters.
+	Secret string
+	// TrustProxy uses X-Forwarded-For for client IPs (set when behind Caddy).
+	TrustProxy bool
+
+	// Paystack enables "pay now" for hotels that have a subaccount.
+	Paystack *Paystack
+
+	Lease      time.Duration // default link.Lease
+	PollWait   time.Duration // default link.PollWait
+	HoldTTL    time.Duration // default 15 minutes
+	RPCTimeout time.Duration // default 8 seconds
+	// DeliveryEvery is how often paid bookings are retried for offline hotels.
+	DeliveryEvery time.Duration // default 10 seconds
+
+	// Telegram enables owner alerts. TelegramBot is the bot's @username,
+	// shown to owners when they set alerts up.
+	Telegram          *Telegram
+	TelegramBot       string
+	AlertEvery        time.Duration // default 30 seconds
+	OfflineAlertAfter time.Duration // default 10 minutes
+	SummaryAt         time.Duration // morning summary time after local midnight; default 8h
+
+	// Guest confirmations (either or both).
+	SMS  *Termii
+	Mail *Mailer
+}
+
+// Server is the VPS application.
+type Server struct {
+	cfg     Config
+	control *Control
+	hub     *Hub
+	signer  *auth.Signer
+	tmpl    *template.Template
+	limiter *rateLimiter
+	alerts  *alerter
+	guests  *guestSender
+	log     *slog.Logger
+	mux     *http.ServeMux
+
+	mu     sync.Mutex
+	hotels map[int64]*hotel.Hotel
+	staff  map[int64]*staffapi.API
+}
+
+// New opens the databases and builds the routes.
+func New(cfg Config) (*Server, error) {
+	if cfg.Lease == 0 {
+		cfg.Lease = link.Lease
+	}
+	if cfg.PollWait == 0 {
+		cfg.PollWait = link.PollWait
+	}
+	if cfg.HoldTTL == 0 {
+		cfg.HoldTTL = 15 * time.Minute
+	}
+	if cfg.RPCTimeout == 0 {
+		cfg.RPCTimeout = 8 * time.Second
+	}
+	if cfg.DeliveryEvery == 0 {
+		cfg.DeliveryEvery = 10 * time.Second
+	}
+	if cfg.AlertEvery == 0 {
+		cfg.AlertEvery = 30 * time.Second
+	}
+	if cfg.OfflineAlertAfter == 0 {
+		cfg.OfflineAlertAfter = 10 * time.Minute
+	}
+	if cfg.SummaryAt == 0 {
+		cfg.SummaryAt = 8 * time.Hour
+	}
+	cfg.BaseDomain = strings.ToLower(cfg.BaseDomain)
+	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	signer, err := auth.NewSigner(cfg.Secret)
+	if err != nil {
+		return nil, fmt.Errorf("HMS_SECRET: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "tenants"), 0o750); err != nil {
+		return nil, err
+	}
+	control, err := openControl(filepath.Join(cfg.DataDir, "control.db"))
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		cfg:     cfg,
+		control: control,
+		hub:     newHub(cfg.Lease),
+		signer:  signer,
+		tmpl:    parseTemplates(),
+		limiter: newRateLimiter(8, time.Minute),
+		log:     slog.Default(),
+		hotels:  map[int64]*hotel.Hotel{},
+		staff:   map[int64]*staffapi.API{},
+	}
+	s.alerts = newAlerter(cfg.Telegram, s.log.Warn)
+	s.guests = newGuestSender(cfg.SMS, cfg.Mail, s.log.Warn)
+	s.routes()
+	return s, nil
+}
+
+// Close closes every open database.
+func (s *Server) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, h := range s.hotels {
+		h.Close()
+	}
+	s.control.close()
+}
+
+// hotelDB opens (once) the hotel's database file on the VPS.
+func (s *Server) hotelDB(t Tenant) (*hotel.Hotel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h := s.hotels[t.ID]; h != nil {
+		return h, nil
+	}
+	h, err := hotel.Open(filepath.Join(s.cfg.DataDir, "tenants", fmt.Sprintf("%d.db", t.ID)))
+	if err != nil {
+		return nil, err
+	}
+	s.hotels[t.ID] = h
+	return h, nil
+}
+
+// staffAPI is the staff app of a cloud-only hotel.
+func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if api := s.staff[t.ID]; api != nil {
+		return api, nil
+	}
+	id := t.ID
+	current := func(ctx context.Context) Tenant {
+		cur, err := s.control.TenantByID(ctx, id)
+		if err != nil {
+			return t
+		}
+		return cur
+	}
+	api := staffapi.New(staffapi.Options{
+		Hotel: h, Signer: s.signer, TenantID: id, Log: s.log,
+		HotelName: func(ctx context.Context) string { return current(ctx).Name },
+		Status: func(ctx context.Context) map[string]any {
+			return map[string]any{"mode": "cloud", "paired": true, "online": true,
+				"online_booking_live": current(ctx).BookingEnabled, "slug": current(ctx).Slug}
+		},
+		OnlineBooking:    func(ctx context.Context) bool { return current(ctx).BookingEnabled },
+		SetOnlineBooking: func(ctx context.Context, on bool) error { return s.control.SetBookingEnabled(ctx, id, on) },
+	})
+	s.staff[id] = api
+	return api, nil
+}
+
+func (s *Server) routes() {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /{$}", s.landing)
+	m.HandleFunc("POST /signup", s.signup)
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+
+	// Path-style hotel pages: /h/<slug>/...
+	m.HandleFunc("GET /h/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/h/"+r.PathValue("slug")+"/", http.StatusMovedPermanently)
+	})
+	m.HandleFunc("/h/{slug}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		t, err := s.control.TenantBySlug(r.Context(), r.PathValue("slug"))
+		if err != nil {
+			s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Hotel not found", "Text": "Check the web address and try again."})
+			return
+		}
+		s.serveHotel(w, r, t, "/h/"+t.Slug, "/"+r.PathValue("rest"))
+	})
+
+	// Paystack server-to-server notifications.
+	m.HandleFunc("POST /paystack/webhook", s.paystackWebhook)
+
+	// Hotel servers.
+	m.HandleFunc("POST "+link.PathPair, s.edgePair)
+	m.HandleFunc("GET "+link.PathPoll, s.edgeAuth(s.edgePoll))
+	m.HandleFunc("POST "+link.PathReply, s.edgeAuth(s.edgeReply))
+	m.HandleFunc("GET "+link.PathState, s.edgeAuth(s.edgeState))
+	m.HandleFunc("POST "+link.PathChanges, s.edgeAuth(s.edgeChanges))
+	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
+
+	// Hotel owners (remote dashboard).
+	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
+	m.HandleFunc("GET /owner/{$}", s.ownerPage)
+	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
+	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
+	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))
+	m.HandleFunc("GET /owner/api/board", s.ownerAuth(s.ownerBoard))
+	m.HandleFunc("GET /owner/api/audit", s.ownerAuth(s.ownerAudit))
+	m.HandleFunc("GET /owner/api/status", s.ownerAuth(s.ownerStatus))
+	m.HandleFunc("GET /owner/api/report", s.ownerAuth(s.ownerReport))
+	m.HandleFunc("GET /owner/api/bookings", s.ownerAuth(s.ownerBookings))
+	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
+	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
+	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
+	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
+	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
+	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
+	s.mux = m
+}
+
+// ServeHTTP sends <slug>.<base domain> to that hotel's pages and everything
+// else to the platform routes.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "same-origin")
+	if slug, ok := s.subdomain(r.Host); ok {
+		t, err := s.control.TenantBySlug(r.Context(), slug)
+		if err != nil {
+			s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Hotel not found", "Text": "Check the web address and try again."})
+			return
+		}
+		s.serveHotel(w, r, t, "", r.URL.Path)
+		return
+	}
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) subdomain(hostport string) (string, bool) {
+	host := strings.ToLower(hostport)
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = strings.ToLower(h)
+	}
+	suffix := "." + s.cfg.BaseDomain
+	if s.cfg.BaseDomain == "" || !strings.HasSuffix(host, suffix) {
+		return "", false
+	}
+	slug := strings.TrimSuffix(host, suffix)
+	if slug == "" || strings.Contains(slug, ".") || slug == "www" {
+		return "", false
+	}
+	return slug, true
+}
+
+// HotelURL is the public address of a hotel's page.
+func (s *Server) HotelURL(slug string) string {
+	if s.cfg.BaseDomain != "" && !strings.Contains(s.cfg.PublicURL, "localhost") && !strings.Contains(s.cfg.PublicURL, "127.0.0.1") {
+		scheme := "https"
+		if strings.HasPrefix(s.cfg.PublicURL, "http://") {
+			scheme = "http"
+		}
+		return scheme + "://" + slug + "." + s.cfg.BaseDomain + "/"
+	}
+	return s.cfg.PublicURL + "/h/" + slug + "/"
+}
+
+// ---- helpers ----
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return &hotel.Error{Code: "invalid", Msg: "bad JSON: " + err.Error()}
+	}
+	return nil
+}
+
+// statusFor maps business errors to HTTP status codes.
+func statusFor(err error) int {
+	switch hotel.CodeOf(err) {
+	case "invalid":
+		return http.StatusBadRequest
+	case "not_found":
+		return http.StatusNotFound
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held":
+		return http.StatusConflict
+	case "offline", "closed":
+		return http.StatusServiceUnavailable
+	case "timeout":
+		return http.StatusGatewayTimeout
+	}
+	if errors.Is(err, context.Canceled) {
+		return 499
+	}
+	return http.StatusInternalServerError
+}
+
+func (s *Server) writeErr(w http.ResponseWriter, err error) {
+	status := statusFor(err)
+	msg := err.Error()
+	if status == http.StatusInternalServerError {
+		s.log.Error("request failed", "err", err)
+		msg = "something went wrong"
+	}
+	writeJSON(w, status, map[string]string{"code": hotel.CodeOf(err), "error": msg})
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.cfg.TrustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// rateLimiter allows n events per window per key. It stops one visitor from
+// holding every room with fake bookings.
+type rateLimiter struct {
+	mu     sync.Mutex
+	n      int
+	window time.Duration
+	hits   map[string]*bucket
+}
+
+type bucket struct {
+	start time.Time
+	count int
+}
+
+func newRateLimiter(n int, window time.Duration) *rateLimiter {
+	return &rateLimiter{n: n, window: window, hits: map[string]*bucket{}}
+}
+
+func (l *rateLimiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if len(l.hits) > 10_000 {
+		for k, b := range l.hits {
+			if now.Sub(b.start) > l.window {
+				delete(l.hits, k)
+			}
+		}
+	}
+	b := l.hits[key]
+	if b == nil || now.Sub(b.start) > l.window {
+		l.hits[key] = &bucket{start: now, count: 1}
+		return true
+	}
+	b.count++
+	return b.count <= l.n
+}

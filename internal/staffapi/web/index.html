@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HMS</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script src="app.js"></script>
+<script defer src="alpine.min.js"></script>
+</head>
+<body x-data="app()" x-init="init()">
+
+<!-- ============ LOGIN ============ -->
+<template x-if="!me">
+<div class="login">
+  <div class="card">
+    <h1>Staff login</h1>
+    <p class="muted small">Hotel management system</p>
+    <form @submit.prevent="doLogin()">
+      <label>Username <input x-model="login.username" autocomplete="username" required autofocus></label>
+      <label>Password <input type="password" x-model="login.password" autocomplete="current-password" required></label>
+      <div class="err" x-show="error" x-text="error"></div>
+      <button class="btn">Log in</button>
+    </form>
+  </div>
+</div>
+</template>
+
+<!-- ============ APP ============ -->
+<template x-if="me">
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div>
+    <nav class="nav">
+      <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
+      <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
+      <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
+      <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
+      <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
+      <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
+      <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
+      <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk') && status.power_control">Power</a>
+      <a href="#/reports" :class="view==='reports' && 'on'" x-show="can('admin')">Reports</a>
+      <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
+      <a href="#/audit" :class="view==='audit' && 'on'" x-show="can('admin')">Activity log</a>
+    </nav>
+    <div class="foot">
+      <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
+      <a href="#" @click.prevent="setTheme()" x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></a> ·
+      <a href="#" @click.prevent="logout()">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div class="printonly"><h1 x-text="hotel"></h1></div>
+      <span class="pill" :class="link().cls"><i></i><span x-text="link().text"></span></span>
+      <div class="row">
+        <span class="muted small" x-show="status.changes_waiting_upload > 0" x-text="status.changes_waiting_upload + ' changes waiting to upload'"></span>
+        <button class="btn sm" x-show="can('admin','frontdesk')" @click="go('new')">+ New booking</button>
+      </div>
+    </div>
+
+    <!-- ---------- TODAY ---------- -->
+    <template x-if="view==='today' && dash">
+    <div>
+      <div class="stats">
+        <div class="stat"><div class="v" x-text="dash.in_house + ' / ' + dash.rooms"></div><div class="l">In house</div></div>
+        <div class="stat"><div class="v" x-text="dash.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
+        <div class="stat"><div class="v" x-text="dash.arrivals.length"></div><div class="l">Arrivals</div></div>
+        <div class="stat"><div class="v" x-text="dash.departures.length"></div><div class="l">Departures</div></div>
+        <div class="stat"><div class="v" x-text="dash.dirty"></div><div class="l">Rooms to clean</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(dash.payments_today_kobo)"></div><div class="l">Received today</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(dash.pos_sales_today_kobo)"></div><div class="l" x-text="'Bar &amp; restaurant · ' + dash.open_orders + ' open'"></div></div>
+      </div>
+      <div class="note" x-show="dash.low_stock > 0 && can('admin')"><a href="#/stock" x-text="dash.low_stock + ' stock item(s) are running low.'"></a></div>
+      <div class="note" x-show="dash.online_holds > 0" x-text="dash.online_holds + ' online guest(s) are paying right now; their rooms are held.'"></div>
+
+      <div class="card">
+        <h2>Arrivals</h2>
+        <p class="muted" x-show="!dash.arrivals.length">No more arrivals today.</p>
+        <div class="tablewrap" x-show="dash.arrivals.length"><table>
+          <tr><th>Guest</th><th>Room</th><th>Nights</th><th>Source</th><th></th></tr>
+          <template x-for="b in dash.arrivals" :key="b.ref"><tr>
+            <td><a :href="'#/booking/'+b.ref" x-text="b.guest.name"></a><div class="muted small" x-text="b.guest.phone"></div></td>
+            <td x-text="b.room_number + ' · ' + b.room_type"></td>
+            <td x-text="nights(b.check_in,b.check_out)"></td>
+            <td><span class="chip" :class="b.source" x-text="b.source"></span><span class="chip no_show" x-show="b.check_in < dash.date">late</span></td>
+            <td class="right"><button class="btn sm ok" @click="act(b.ref,'check-in')" :disabled="busy">Check in</button></td>
+          </tr></template>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h2>Departures</h2>
+        <p class="muted" x-show="!dash.departures.length">No departures due.</p>
+        <div class="tablewrap" x-show="dash.departures.length"><table>
+          <tr><th>Guest</th><th>Room</th><th>Due out</th><th></th></tr>
+          <template x-for="b in dash.departures" :key="b.ref"><tr>
+            <td x-text="b.guest.name"></td><td x-text="b.room_number"></td><td x-text="fmtDate(b.check_out)"></td>
+            <td class="right"><button class="btn sm" @click="go('booking', b.ref)">Bill &amp; check out</button></td>
+          </tr></template>
+        </table></div>
+      </div>
+    </div>
+    </template>
+
+    <!-- ---------- ROOM BOARD ---------- -->
+    <template x-if="view==='rooms'">
+    <div>
+      <div class="spread"><h1>Rooms</h1><button class="btn ghost sm" @click="load()">Refresh</button></div>
+      <div class="legend">
+        <span style="--c:var(--ok)" x-text="'Vacant ' + boardCount('vacant')"></span>
+        <span style="--c:var(--accent)" x-text="'Occupied ' + boardCount('occupied')"></span>
+        <span style="--c:var(--warn)" x-text="'Due out / arriving ' + (boardCount('due_out') + boardCount('arriving'))"></span>
+        <span style="--c:var(--bad)" x-text="'Out of order ' + boardCount('out_of_order')"></span>
+      </div>
+      <p class="muted" x-show="!board.length">No rooms yet. An admin can add them under Setup.</p>
+      <div class="tiles">
+        <template x-for="t in board" :key="t.id">
+          <div class="tile" :class="t.state" @click="openTile(t)">
+            <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
+            <div class="muted small" x-text="t.type_name"></div>
+            <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
+            <div class="small" x-show="!t.current && t.arrival" x-text="t.arrival && ('Arriving: ' + t.arrival.guest)"></div>
+            <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
+          </div>
+        </template>
+      </div>
+
+      <template x-if="tile">
+      <div class="overlay" @click.self="tile=null">
+        <div class="drawer">
+          <div class="spread"><h1 x-text="'Room ' + tile.number"></h1><button class="btn ghost sm" @click="tile=null">Close</button></div>
+          <p class="muted" x-text="tile.type_name + ' · ' + label(tile.state)"></p>
+          <template x-if="tile.current"><div class="card">
+            <h3>In the room</h3>
+            <div x-text="tile.current.guest"></div>
+            <div class="muted small" x-text="fmtDate(tile.current.check_in) + ' → ' + fmtDate(tile.current.check_out)"></div>
+            <button class="btn sm ghost" style="margin-top:8px" x-show="can('admin','frontdesk')" @click="go('booking', tile.current.ref)">Open booking</button>
+          </div></template>
+          <template x-if="tile.arrival"><div class="card">
+            <h3>Arriving today</h3>
+            <div x-text="tile.arrival.guest"></div>
+            <button class="btn sm ghost" style="margin-top:8px" x-show="can('admin','frontdesk')" @click="go('booking', tile.arrival.ref)">Open booking</button>
+          </div></template>
+          <h2>Housekeeping</h2>
+          <p>Now: <span class="chip" :class="tile.hk_status" x-text="label(tile.hk_status)"></span></p>
+          <label>Note <input x-model="hkNote" placeholder="e.g. towels missing, AC leaking"></label>
+          <div class="row" style="margin-top:12px">
+            <button class="btn ok" @click="setHK('clean')" :disabled="busy">Clean</button>
+            <button class="btn ghost" @click="setHK('dirty')" :disabled="busy">Dirty</button>
+            <button class="btn ghost" @click="setHK('inspected')" :disabled="busy">Inspected</button>
+            <button class="btn danger" @click="setHK('out_of_order')" :disabled="busy">Out of order</button>
+          </div>
+        </div>
+      </div>
+      </template>
+    </div>
+    </template>
+
+    <!-- ---------- BOOKINGS ---------- -->
+    <template x-if="view==='bookings'">
+    <div>
+      <h1>Bookings</h1>
+      <form class="card form" @submit.prevent="loadBookings()">
+        <label>Search <input x-model="bf.q" placeholder="Name, phone or BK-…"></label>
+        <label>From <input type="date" x-model="bf.from"></label>
+        <label>To <input type="date" x-model="bf.to"></label>
+        <label>Status <select x-model="bf.status">
+          <option value="">All</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option>
+          <option value="checked_out">Checked out</option><option value="hold">Online hold</option>
+          <option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+        <button class="btn">Show</button>
+      </form>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!bookings.length">No bookings found.</p>
+        <table x-show="bookings.length">
+          <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
+          <template x-for="b in bookings" :key="b.ref"><tr class="click" @click="go('booking', b.ref)">
+            <td class="mono" x-text="b.ref"></td>
+            <td x-text="b.guest.name"></td>
+            <td x-text="b.room_number"></td>
+            <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+            <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
+            <td class="right mono" x-text="naira(b.total_kobo)"></td>
+          </tr></template>
+        </table>
+      </div>
+    </div>
+    </template>
+
+    <!-- ---------- BOOKING + BILL ---------- -->
+    <template x-if="view==='booking' && folio">
+    <div>
+      <div class="spread">
+        <div>
+          <h1 x-text="folio.booking.guest.name"></h1>
+          <div class="muted" x-text="folio.booking.ref + ' · Room ' + folio.booking.room_number + ' (' + folio.booking.room_type + ')'"></div>
+        </div>
+        <div class="row noprint">
+          <span class="chip" :class="folio.booking.status" x-text="label(folio.booking.status)"></span>
+          <template x-if="folio.booking.status==='confirmed'"><div class="row">
+            <button class="btn ok" @click="act(folio.booking.ref,'check-in')" :disabled="busy">Check in</button>
+            <button class="btn ghost" @click="act(folio.booking.ref,'no-show')" :disabled="busy">No-show</button>
+            <button class="btn danger" @click="cancelBooking(folio.booking.ref)" :disabled="busy">Cancel</button>
+          </div></template>
+          <template x-if="folio.booking.status==='checked_in'">
+            <button class="btn ok" @click="checkOut(folio)" :disabled="busy">Check out</button>
+          </template>
+          <button class="btn ghost" @click="window.print()">Print bill</button>
+        </div>
+      </div>
+
+      <div class="stats" style="margin-top:16px">
+        <div class="stat"><div class="v" x-text="fmtDate(folio.booking.check_in)"></div><div class="l">Check-in</div></div>
+        <div class="stat"><div class="v" x-text="fmtDate(folio.booking.check_out)"></div><div class="l" x-text="nights(folio.booking.check_in, folio.booking.check_out) + ' night(s)'"></div></div>
+        <div class="stat"><div class="v" x-text="folio.booking.guest.phone || '—'"></div><div class="l" x-text="folio.booking.guest.email || 'Phone'"></div></div>
+        <div class="stat"><div class="v mono" :style="folio.balance_kobo>0 ? 'color:var(--warn)' : folio.balance_kobo<0 ? 'color:var(--bad)' : 'color:var(--ok)'" x-text="naira(Math.abs(folio.balance_kobo))"></div>
+          <div class="l" x-text="folio.balance_kobo>0 ? 'Balance due' : folio.balance_kobo<0 ? 'Refund owed to guest' : 'Settled'"></div></div>
+      </div>
+
+      <div class="card tablewrap">
+        <h2>Bill</h2>
+        <table>
+          <tr><th>Date</th><th>Item</th><th>By</th><th class="right">Amount</th><th class="noprint"></th></tr>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="'Room ' + folio.booking.room_number + ', ' + nights(folio.booking.check_in, folio.booking.check_out) + ' night(s)'"></td><td></td>
+            <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
+          <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
+            <td x-text="fmtTime(l.created_at)"></td>
+            <td><span x-text="l.description"></span> <span class="muted small" x-show="l.reference" x-text="'· ' + l.reference"></span>
+              <div class="muted small" x-show="l.voided" x-text="'Voided: ' + l.void_reason"></div></td>
+            <td class="muted small" x-text="l.staff_name"></td>
+            <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
+            <td class="right noprint"><button class="btn sm ghost" x-show="can('admin') && !l.voided" @click="voidLine(l.id)">Void</button></td>
+          </tr></template>
+          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%'"></td><td></td>
+            <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
+          <tr><th colspan="3">Total charges</th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
+          <tr><th colspan="3">Paid</th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
+          <tr><th colspan="3">Balance</th><th class="right mono" x-text="naira(folio.balance_kobo)"></th><th class="noprint"></th></tr>
+        </table>
+      </div>
+
+      <form class="card noprint" x-show="folio.booking.status!=='hold'" @submit.prevent="addLine()">
+        <h2>Post to bill</h2>
+        <div class="form">
+          <label>Type <select x-model="line.kind">
+            <option value="payment">Payment</option><option value="charge">Charge (laundry, bar…)</option>
+            <option value="discount" :disabled="!can('admin')">Discount (admin)</option><option value="refund" :disabled="!can('admin')">Refund (admin)</option></select></label>
+          <label x-show="line.kind==='payment'||line.kind==='refund'">Method <select x-model="line.method">
+            <option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <label>Amount (₦) <input x-model="line.amount" inputmode="decimal" required></label>
+          <label>Description <input x-model="line.description" :required="line.kind==='charge'||line.kind==='discount'" placeholder="Optional for payments"></label>
+          <label x-show="line.kind==='payment'">Reference <input x-model="line.reference" placeholder="POS slip / transfer ref"></label>
+          <button class="btn" :disabled="busy">Post</button>
+        </div>
+      </form>
+    </div>
+    </template>
+
+    <!-- ---------- NEW BOOKING ---------- -->
+    <template x-if="view==='new' && nb">
+    <div>
+      <h1>New booking</h1>
+      <form class="card" @submit.prevent="createBooking()">
+        <div class="form">
+          <label>Check-in <input type="date" x-model="nb.check_in" @change="if(nb.check_out<=nb.check_in) nb.check_out=addDaysJS(nb.check_in,1); loadFree()" required></label>
+          <label>Check-out <input type="date" x-model="nb.check_out" @change="loadFree()" required></label>
+          <label>Room <select x-model="nb.room_id" @change="pickRoom()" required>
+            <option value="">Choose a free room…</option>
+            <template x-for="r in freeRooms" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name + (r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
+          </select></label>
+          <label>Special rate per night (₦) <input x-model="nb.rate" inputmode="decimal" placeholder="Leave empty for price list"></label>
+        </div>
+        <p class="muted small" x-text="freeRooms.length + ' room(s) free for these dates'"></p>
+        <template x-if="quote && !nb.rate"><div class="small muted">
+          <span x-text="quote.nights.map(n => fmtDate(n.date) + ' ' + naira(n.rate_kobo) + (n.why!=='standard' ? ' (' + n.why + ')' : '')).join(' · ')"></span>
+        </div></template>
+        <h2 style="margin-top:16px">Guest</h2>
+        <div class="form">
+          <label>Full name <input x-model="nb.name" required></label>
+          <label>Phone <input x-model="nb.phone" type="tel"></label>
+          <label>Email <input x-model="nb.email" type="email"></label>
+        </div>
+        <h2 style="margin-top:16px">Payment now (optional)</h2>
+        <div class="form">
+          <label>Amount (₦) <input x-model="nb.deposit" inputmode="decimal"></label>
+          <label>Method <select x-model="nb.deposit_method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <label class="check" x-show="nb.check_in===today"><input type="checkbox" x-model="nb.check_in_now"> Check the guest in now</label>
+        </div>
+        <div class="spread" style="margin-top:16px">
+          <div><span class="muted">Room </span><strong class="mono" x-text="naira(nbTotal())"></strong>
+            <span class="muted" x-text="' for ' + nights(nb.check_in, nb.check_out) + ' night(s)'"></span>
+            <span class="muted small" x-show="quote && quote.taxes.length" x-text="' + ' + (quote ? quote.taxes.map(t => t.name).join(' & ') : '') + ' on the bill'"></span></div>
+          <button class="btn" :disabled="busy || !nb.room_id">Create booking</button>
+        </div>
+      </form>
+    </div>
+    </template>
+
+    <!-- ---------- REPORTS ---------- -->
+    <template x-if="view==='reports'">
+    <div>
+      <div class="spread"><h1>Reports</h1>
+        <label class="row" style="flex-direction:row;align-items:center">Month <input type="month" x-model="month" @change="loadReport()"></label></div>
+      <template x-if="report"><div>
+        <div class="stats">
+          <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(report.adr_kobo)"></div><div class="l">Average rate (ADR)</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(report.revpar_kobo)"></div><div class="l">RevPAR</div></div>
+          <div class="stat"><div class="v" x-text="report.sold_room_nights + ' / ' + report.available_room_nights"></div><div class="l">Room nights sold</div></div>
+          <div class="stat"><div class="v" x-text="report.arrivals"></div><div class="l" x-text="report.online_arrivals + ' booked online'"></div></div>
+          <div class="stat"><div class="v mono" x-text="naira(report.pos_sales_kobo)"></div><div class="l" x-text="Object.entries(report.pos_by_outlet).map(([k,v]) => k + ' ' + naira(v)).join(' · ') || 'Bar &amp; restaurant'"></div></div>
+        </div>
+        <div class="card">
+          <h2>Occupancy by day</h2>
+          <div class="bars">
+            <template x-for="d in report.daily" :key="d.date"><div :style="'height:' + Math.max(d.occupancy_pct, 1) + '%'" :title="fmtDate(d.date) + ': ' + d.occupancy_pct + '% · ' + naira(d.revenue_kobo)"></div></template>
+          </div>
+          <div class="axis"><span x-text="fmtDate(report.from)"></span><span x-text="fmtDate(report.daily[report.daily.length-1]?.date)"></span></div>
+        </div>
+        <div class="card">
+          <h2>Money received</h2>
+          <p class="muted" x-show="!Object.keys(report.payments).length">No payments in this month.</p>
+          <table x-show="Object.keys(report.payments).length">
+            <template x-for="[m, v] in Object.entries(report.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template>
+            <tr><th>Total</th><th class="right mono" x-text="naira(Object.values(report.payments).reduce((a,b)=>a+b,0))"></th></tr>
+          </table>
+          <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
+        </div>
+      </div></template>
+    </div>
+    </template>
+
+    <!-- ---------- SETUP ---------- -->
+    <template x-if="view==='setup'">
+    <div>
+      <h1>Setup</h1>
+      <div class="row" style="margin:12px 0 16px">
+        <button class="btn sm" :class="tab!=='types' && 'ghost'" @click="tab='types'">Room types</button>
+        <button class="btn sm" :class="tab!=='rooms' && 'ghost'" @click="tab='rooms'">Rooms</button>
+        <button class="btn sm" :class="tab!=='rates' && 'ghost'" @click="tab='rates'">Seasons &amp; taxes</button>
+        <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
+        <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
+        <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
+      </div>
+
+      <div x-show="tab==='types'">
+        <div class="card tablewrap">
+          <table><tr><th>Type</th><th>Sleeps</th><th>Online</th><th class="right">Rate / night</th><th class="right">Fri &amp; Sat</th></tr>
+            <template x-for="t in types" :key="t.id"><tr class="click" @click="editType(t)">
+              <td><span x-text="t.name"></span><div class="muted small" x-text="t.description"></div></td>
+              <td x-text="t.capacity"></td><td x-text="t.sell_online ? 'Yes' : 'No'"></td><td class="right mono" x-text="naira(t.rate_kobo)"></td>
+              <td class="right mono" x-text="t.weekend_rate_kobo ? naira(t.weekend_rate_kobo) : 'same'"></td></tr></template>
+          </table>
+        </div>
+        <form class="card" @submit.prevent="saveType()">
+          <h2 x-text="rt.id ? 'Edit ' + rt.name : 'Add room type'"></h2>
+          <div class="form">
+            <label>Name <input x-model="rt.name" required placeholder="Standard, Deluxe…"></label>
+            <label>Rate per night (₦) <input x-model="rt.rate" inputmode="decimal" required></label>
+            <label>Fri &amp; Sat nights (₦, optional) <input x-model="rt.weekend" inputmode="decimal" placeholder="Same as rate"></label>
+            <label>Sleeps <input type="number" min="1" x-model="rt.capacity"></label>
+            <label>Description <input x-model="rt.description" placeholder="Queen bed, AC, Wi-Fi"></label>
+            <label class="check"><input type="checkbox" x-model="rt.sell_online"> Sell online</label>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="rt.id" @click="loadSetup()">New</button></div>
+          </div>
+        </form>
+      </div>
+
+      <div x-show="tab==='rooms'">
+        <div class="card tablewrap">
+          <table><tr><th>Room</th><th>Type</th><th>Status</th><th>In use</th></tr>
+            <template x-for="r in rooms" :key="r.id"><tr class="click" @click="editRoom(r)">
+              <td x-text="r.number"></td><td x-text="r.type_name"></td><td><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td><td x-text="r.active ? 'Yes' : 'No'"></td></tr></template>
+          </table>
+        </div>
+        <form class="card" @submit.prevent="saveRoom()">
+          <h2 x-text="rm.id ? 'Edit room ' + rm.number : 'Add room'"></h2>
+          <p class="muted" x-show="!types.length">Add a room type first.</p>
+          <div class="form">
+            <label>Room number <input x-model="rm.number" required></label>
+            <label>Type <select x-model="rm.room_type_id" required><template x-for="t in types" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select></label>
+            <label class="check"><input type="checkbox" x-model="rm.active"> In use</label>
+            <div class="row"><button class="btn" :disabled="busy || !types.length">Save</button><button type="button" class="btn ghost" x-show="rm.id" @click="loadSetup()">New</button></div>
+          </div>
+        </form>
+      </div>
+
+      <div x-show="tab==='rates'">
+        <div class="card tablewrap">
+          <h2>Seasons</h2>
+          <p class="muted small">Change prices for holidays, events or quiet months. A season for one room type beats a season for all types.</p>
+          <table x-show="seasons.length"><tr><th>Season</th><th>Nights</th><th>Room type</th><th class="right">Price</th></tr>
+            <template x-for="x in seasons" :key="x.id"><tr class="click" @click="editSeason(x)" :class="!x.active && 'void'">
+              <td x-text="x.name"></td><td x-text="fmtDate(x.start_date) + ' – ' + fmtDate(x.end_date)"></td><td x-text="typeName(x.room_type_id)"></td>
+              <td class="right mono" x-text="x.rate_kobo ? naira(x.rate_kobo) + ' fixed' : (x.adjust_pct > 0 ? '+' : '') + x.adjust_pct + '%'"></td></tr></template>
+          </table>
+        </div>
+        <form class="card" @submit.prevent="saveSeason()">
+          <h2 x-text="se.id ? 'Edit ' + se.name : 'Add season'"></h2>
+          <div class="form">
+            <label>Name <input x-model="se.name" required placeholder="Christmas, Easter, Detty December…"></label>
+            <label>First night <input type="date" x-model="se.start_date" required></label>
+            <label>Last night <input type="date" x-model="se.end_date" required></label>
+            <label>Room type <select x-model="se.room_type_id"><option value="">All room types</option>
+              <template x-for="t in types" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select></label>
+            <label>Change (%) <input type="number" x-model="se.adjust_pct" placeholder="20 = 20% more"></label>
+            <label>…or fixed price (₦) <input x-model="se.rate" inputmode="decimal" placeholder="Leave empty to use %"></label>
+            <label class="check"><input type="checkbox" x-model="se.active"> Active</label>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="se.id" @click="loadSetup()">New</button></div>
+          </div>
+        </form>
+        <div class="card tablewrap">
+          <h2>Taxes &amp; charges on bills</h2>
+          <table x-show="taxes.length"><tr><th>Name</th><th>Rate</th><th>Charged on</th><th>For stays from</th></tr>
+            <template x-for="x in taxes" :key="x.id"><tr class="click" @click="editTax(x)" :class="!x.active && 'void'">
+              <td x-text="x.name"></td><td x-text="(x.rate_bp/100) + '%'"></td>
+              <td x-text="x.applies_to==='all' ? 'Room + extras' : 'Room only'"></td>
+              <td x-text="fmtDate(x.effective_from) + (x.effective_to ? ' until ' + fmtDate(x.effective_to) : '')"></td></tr></template>
+          </table>
+          <p class="muted small">A tax applies to stays that check in on or after its start date. Stopping a tax never changes bills it already applied to.</p>
+          <p class="muted small" x-show="!taxes.length">No taxes yet. Bills and online prices show the room price only.</p>
+        </div>
+        <form class="card" @submit.prevent="saveTax()">
+          <h2 x-text="tx.id ? 'Edit ' + tx.name : 'Add tax or charge'"></h2>
+          <div class="form">
+            <label>Name <input x-model="tx.name" required placeholder="VAT, Service charge, Consumption tax"></label>
+            <label>Rate (%) <input x-model="tx.pct" inputmode="decimal" required placeholder="7.5"></label>
+            <label>Charged on <select x-model="tx.applies_to"><option value="all">Room + extras</option><option value="rooms">Room only</option></select></label>
+            <label>For stays checking in from <input type="date" x-model="tx.effective_from"></label>
+            <label class="check"><input type="checkbox" x-model="tx.active"> In force</label>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="tx.id" @click="loadSetup()">New</button></div>
+          </div>
+        </form>
+      </div>
+
+      <div x-show="tab==='menu'">
+        <form class="card form" @submit.prevent="saveOutlet()">
+          <label>Outlet (bar, restaurant…) <input x-model="ol.name" required></label>
+          <label class="check"><input type="checkbox" x-model="ol.active"> Open</label>
+          <button class="btn" :disabled="busy" x-text="ol.id ? 'Save outlet' : 'Add outlet'"></button>
+          <div class="row"><template x-for="o in outlets" :key="o.id"><button type="button" class="btn sm ghost" @click="ol={...o}" x-text="o.name + (o.active ? '' : ' (closed)')"></button></template></div>
+        </form>
+        <div class="card tablewrap">
+          <table><tr><th>Item</th><th>Outlet</th><th>Category</th><th>Kitchen</th><th>Uses stock</th><th class="right">Price</th></tr>
+            <template x-for="m in allMenu" :key="m.id"><tr class="click" @click="editMenu(m)" :class="!m.active && 'void'">
+              <td x-text="m.name"></td><td x-text="outletName(m.outlet_id)"></td><td x-text="m.category"></td>
+              <td x-text="m.kitchen ? 'Yes' : ''"></td><td class="small" x-text="m.stock_item_id ? qty(m.stock_qty) + ' × ' + stockName(m.stock_item_id) : ''"></td>
+              <td class="right mono" x-text="naira(m.price_kobo)"></td></tr></template>
+          </table>
+        </div>
+        <form class="card" @submit.prevent="saveMenu()">
+          <h2 x-text="om.id ? 'Edit ' + om.name : 'Add menu item'"></h2>
+          <p class="muted" x-show="!outlets.length">Add an outlet first.</p>
+          <div class="form">
+            <label>Outlet <select x-model="om.outlet_id" required><template x-for="o in outlets" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+            <label>Name <input x-model="om.name" required placeholder="Star lager, Pepper soup…"></label>
+            <label>Category <input x-model="om.category" placeholder="Beer, Food, Soft drinks…"></label>
+            <label>Price (₦) <input x-model="om.price" inputmode="decimal" required></label>
+            <label>Takes from stock <select x-model="om.stock_item_id"><option value="">Nothing</option>
+              <template x-for="s in stock" :key="s.id"><option :value="s.id" x-text="s.name + ' (' + s.unit + ')'"></option></template></select></label>
+            <label x-show="om.stock_item_id">Amount per sale <input x-model="om.stock_qty" inputmode="decimal"></label>
+            <label class="check"><input type="checkbox" x-model="om.kitchen"> Kitchen prepares it</label>
+            <label class="check"><input type="checkbox" x-model="om.active"> On sale</label>
+            <div class="row"><button class="btn" :disabled="busy || !outlets.length">Save</button><button type="button" class="btn ghost" x-show="om.id" @click="loadSetup()">New</button></div>
+          </div>
+        </form>
+      </div>
+
+      <div x-show="tab==='staff'">
+        <div class="card tablewrap">
+          <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th></tr>
+            <template x-for="s in staff" :key="s.id"><tr class="click" @click="editStaff(s)">
+              <td x-text="s.username"></td><td x-text="s.full_name"></td><td x-text="s.role"></td><td x-text="s.active ? 'Yes' : 'No'"></td></tr></template>
+          </table>
+        </div>
+        <form class="card" @submit.prevent="addStaff()">
+          <h2>Add staff</h2>
+          <div class="form">
+            <label>Username <input x-model="sf.username" required></label>
+            <label>Full name <input x-model="sf.full_name"></label>
+            <label>Role <select x-model="sf.role"><option value="frontdesk">Front desk</option><option value="housekeeping">Housekeeping</option><option value="pos">Bar / restaurant cashier</option><option value="kitchen">Kitchen</option><option value="store">Storekeeper</option><option value="admin">Admin</option></select></label>
+            <label>Password <input type="password" x-model="sf.password" minlength="8" required></label>
+            <button class="btn" :disabled="busy">Add</button>
+          </div>
+        </form>
+        <template x-if="editing">
+        <div class="overlay" @click.self="editing=null"><div class="drawer">
+          <div class="spread"><h1 x-text="editing.username"></h1><button class="btn ghost sm" @click="editing=null">Close</button></div>
+          <form @submit.prevent="saveStaff()" style="display:flex;flex-direction:column;gap:12px">
+            <label>Full name <input x-model="editing.full_name"></label>
+            <label>Role <select x-model="editing.role"><option value="frontdesk">Front desk</option><option value="housekeeping">Housekeeping</option><option value="pos">Bar / restaurant cashier</option><option value="kitchen">Kitchen</option><option value="store">Storekeeper</option><option value="admin">Admin</option></select></label>
+            <label class="check"><input type="checkbox" x-model="editing.active"> Can log in</label>
+            <label>New password (leave empty to keep) <input type="password" x-model="editing.password" minlength="8"></label>
+            <button class="btn" :disabled="busy">Save</button>
+          </form>
+        </div></div>
+        </template>
+      </div>
+
+      <div x-show="tab==='settings'" class="card">
+        <h2>Online booking</h2>
+        <p class="muted" x-show="status.mode==='edge' && !status.paired">This computer is not connected to the cloud yet, so the hotel's web page cannot take bookings.</p>
+        <p x-show="status.mode==='edge' && status.paired">Web bookings are taken only while this computer is online. Right now: <strong x-text="status.online ? 'online' : 'offline'"></strong>.</p>
+        <p class="muted small" x-show="status.last_contact" x-text="'Last contact with cloud: ' + fmtTime(status.last_contact)"></p>
+        <div class="err" x-show="status.link_error" x-text="status.link_error"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn ok" @click="toggleOnline(true)" x-show="!status.online_booking_enabled">Turn online booking on</button>
+          <button class="btn danger" @click="toggleOnline(false)" x-show="status.online_booking_enabled">Turn online booking off</button>
+        </div>
+      </div>
+    </div>
+    </template>
+
+    <!-- ---------- BAR & RESTAURANT ---------- -->
+    <template x-if="view==='pos'">
+    <div>
+      <div class="spread">
+        <h1>Bar &amp; restaurant</h1>
+        <div class="row"><template x-for="o in outlets" :key="o.id"><button class="btn sm" :class="(!outlet || outlet.id!==o.id) && 'ghost'" @click="pickOutlet(o)" x-text="o.name"></button></template></div>
+      </div>
+      <p class="muted" x-show="!outlets.length">No outlets yet. An admin can add a bar or restaurant and its menu under Setup.</p>
+      <div class="pos" x-show="outlet">
+        <div>
+          <div class="row" style="margin-bottom:12px">
+            <button class="btn sm" :class="cat && 'ghost'" @click="cat=''">All</button>
+            <template x-for="c in cats()" :key="c"><button class="btn sm" :class="cat!==c && 'ghost'" @click="cat=c" x-text="c"></button></template>
+          </div>
+          <div class="menu-grid">
+            <template x-for="m in shownMenu()" :key="m.id">
+              <button class="menu-btn" @click="addItem(m)" :disabled="busy"><span x-text="m.name"></span><small class="mono" x-text="naira(m.price_kobo)"></small></button>
+            </template>
+          </div>
+          <p class="muted" x-show="!menu.length">This outlet has no menu items yet.</p>
+        </div>
+
+        <div class="card order-panel">
+          <template x-if="!order"><div>
+            <h2>Open orders</h2>
+            <form class="row" @submit.prevent="newOrder()" style="margin-bottom:12px">
+              <input class="grow" x-model="newLabel" placeholder="Table 4, Pool, Room 101…">
+              <button class="btn" :disabled="busy">New order</button>
+            </form>
+            <p class="muted small" x-show="!orders.length">No open orders. Tap a menu item to start one.</p>
+            <template x-for="o in orders" :key="o.ref"><div class="order-row" @click="order=o">
+              <div><strong x-text="o.label || o.ref"></strong><div class="muted small" x-text="o.lines.filter(l=>!l.voided).length + ' item(s) · ' + o.staff_name"></div></div>
+              <span class="mono" x-text="naira(o.total_kobo)"></span>
+            </div></template>
+            <p class="muted small" style="margin-top:14px" x-text="'Closed today: ' + closed.filter(o=>o.status!=='void').length + ' orders · ' + naira(closedTotal())"></p>
+          </div></template>
+
+          <template x-if="order"><div>
+            <div class="spread"><h2 x-text="order.label || order.ref"></h2><button class="btn sm ghost" @click="order=null; inHouse=[]">Back</button></div>
+            <p class="muted small" x-text="(order.label ? order.ref + ' · ' : '') + order.staff_name"></p>
+            <template x-for="l in liveLines()" :key="l.id"><div class="order-row">
+              <div><span x-text="l.qty + '× ' + l.name"></span>
+                <span class="chip" :class="{new:'hold',preparing:'confirmed',ready:'checked_in',served:''}[l.kitchen_status]" x-show="l.kitchen_status!=='none'" x-text="l.kitchen_status"></span>
+                <div class="muted small" x-show="l.note" x-text="l.note"></div></div>
+              <div class="row"><span class="mono" x-text="naira(l.qty*l.price_kobo)"></span><button class="btn sm ghost" @click="voidItem(l)" title="Remove">✕</button></div>
+            </div></template>
+            <p class="muted" x-show="!liveLines().length">Tap menu items to add them.</p>
+            <div class="spread" style="margin:14px 0"><strong>Total</strong><strong class="mono" style="font-size:1.3rem" x-text="naira(order.total_kobo)"></strong></div>
+            <div class="row" x-show="order.total_kobo>0 && !inHouse.length">
+              <button class="btn ok" @click="payOrder('cash')" :disabled="busy">Cash</button>
+              <button class="btn ok" @click="payOrder('pos')" :disabled="busy">POS / card</button>
+              <button class="btn ok" @click="payOrder('transfer')" :disabled="busy">Transfer</button>
+              <button class="btn ghost" @click="startCharge()" :disabled="busy">Charge to room</button>
+            </div>
+            <div x-show="inHouse.length" style="display:flex;flex-direction:column;gap:10px">
+              <label>Guest <select x-model="chargeRef"><option value="">Choose room…</option>
+                <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select></label>
+              <div class="row"><button class="btn" @click="chargeOrder()" :disabled="busy || !chargeRef">Charge to room</button><button class="btn ghost" @click="inHouse=[]">Cancel</button></div>
+            </div>
+            <button class="btn sm danger" style="margin-top:14px" x-show="can('admin')" @click="voidOrder()">Void order</button>
+          </div></template>
+        </div>
+      </div>
+    </div>
+    </template>
+
+    <!-- ---------- KITCHEN ---------- -->
+    <template x-if="view==='kitchen'">
+    <div>
+      <div class="spread"><h1>Kitchen</h1><span class="muted small">Updates every 5 seconds</span></div>
+      <p class="muted" x-show="!tickets.length">Nothing to prepare.</p>
+      <div class="tickets">
+        <template x-for="o in tickets" :key="o.ref"><div class="ticket">
+          <div class="spread"><strong x-text="o.label || o.ref"></strong><span class="muted small" x-text="o.outlet + ' · ' + minutesAgo(o.created_at) + ' min'"></span></div>
+          <template x-for="l in o.lines" :key="l.id"><div class="ticket-line">
+            <div><div class="big" x-text="l.qty + '× ' + l.name"></div><div class="warn-text" x-show="l.note" x-text="l.note"></div></div>
+            <button class="btn" :class="l.kitchen_status==='ready' ? 'ok' : ''" @click="advance(l)" :disabled="busy" x-text="nextStep(l.kitchen_status)[1]"></button>
+          </div></template>
+        </div></template>
+      </div>
+    </div>
+    </template>
+
+    <!-- ---------- STOCK ---------- -->
+    <template x-if="view==='stock'">
+    <div>
+      <div class="spread"><h1>Stock</h1><span class="chip cancelled" x-show="lowCount()" x-text="lowCount() + ' running low'"></span></div>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!stock.length">No stock items yet. Add drinks, ingredients and supplies below.</p>
+        <table x-show="stock.length"><tr><th>Item</th><th class="right">On hand</th><th class="right">Reorder at</th><th class="right">Unit cost</th><th></th></tr>
+          <template x-for="it in stock" :key="it.id"><tr class="click" @click="openItem(it)" :class="!it.active && 'void'">
+            <td x-text="it.name"></td>
+            <td class="right mono" :style="it.on_hand < 0 ? 'color:var(--bad)' : ''" x-text="qty(it.on_hand) + ' ' + it.unit"></td>
+            <td class="right mono" x-text="qty(it.reorder_level)"></td>
+            <td class="right mono" x-text="it.cost_kobo ? naira(it.cost_kobo) : ''"></td>
+            <td><span class="chip cancelled" x-show="it.low">Low</span></td></tr></template>
+        </table>
+      </div>
+      <form class="card" @submit.prevent="saveStockItem()">
+        <h2 x-text="si.id ? 'Edit ' + si.name : 'Add stock item'"></h2>
+        <div class="form">
+          <label>Name <input x-model="si.name" required placeholder="Star lager, Rice (50kg)…"></label>
+          <label>Unit <input x-model="si.unit" placeholder="bottle, kg, pcs"></label>
+          <label>Reorder when at or below <input x-model="si.reorder_level" inputmode="decimal"></label>
+          <label>Unit cost (₦) <input x-model="si.cost" inputmode="decimal"></label>
+          <label class="check"><input type="checkbox" x-model="si.active"> In use</label>
+          <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="si.id" @click="loadStock()">New</button></div>
+        </div>
+      </form>
+
+      <template x-if="item">
+      <div class="overlay" @click.self="item=null"><div class="drawer">
+        <div class="spread"><h1 x-text="item.name"></h1><button class="btn ghost sm" @click="item=null">Close</button></div>
+        <p><span class="big mono" x-text="qty(item.on_hand) + ' ' + item.unit"></span> <span class="muted">on hand</span></p>
+        <form class="card" @submit.prevent="moveItem()" style="display:flex;flex-direction:column;gap:10px">
+          <div class="row">
+            <button type="button" class="btn sm" :class="mv.kind!=='receive' && 'ghost'" @click="mv.kind='receive'">Receive</button>
+            <button type="button" class="btn sm" :class="mv.kind!=='issue' && 'ghost'" @click="mv.kind='issue'">Issue</button>
+            <button type="button" class="btn sm" :class="mv.kind!=='count' && 'ghost'" @click="mv.kind='count'">Count</button>
+          </div>
+          <label x-text="mv.kind==='count' ? 'Counted on the shelf' : 'Quantity'"></label>
+          <input x-model="mv.qty" inputmode="decimal" required>
+          <label>Note <input x-model="mv.note" :required="mv.kind==='issue'" :placeholder="mv.kind==='issue' ? 'To: Bar, Kitchen, Housekeeping…' : mv.kind==='receive' ? 'Supplier / invoice' : 'Night count, monthly count…'"></label>
+          <button class="btn" :disabled="busy">Save</button>
+          <button type="button" class="btn ghost sm" @click="editStockItem(item)">Edit item details</button>
+        </form>
+        <h2>History</h2>
+        <table><template x-for="m in moves" :key="m.id"><tr>
+          <td class="small" x-text="fmtTime(m.created_at)"></td>
+          <td><span x-text="label(m.kind)"></span><div class="muted small" x-text="[m.note, m.ref, m.staff_name].filter(Boolean).join(' · ')"></div></td>
+          <td class="right mono" :style="m.qty<0 ? 'color:var(--warn)' : 'color:var(--ok)'" x-text="(m.qty>0?'+':'') + qty(m.qty)"></td>
+          <td class="right mono muted" x-text="qty(m.on_hand_after)"></td></tr></template></table>
+      </div></div>
+      </template>
+    </div>
+    </template>
+
+    <!-- ---------- POWER ---------- -->
+    <template x-if="view==='power'">
+    <div>
+      <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="can('admin')" @click="newDevice()">+ Add device</button></div>
+      <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!devices.length">No devices yet. An admin can add them, or import the devices.json file from the tinytuya wizard.</p>
+        <table x-show="devices.length"><tr><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
+          <template x-for="d in devices" :key="d.id"><tr>
+            <td><a href="#" x-show="can('admin')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!can('admin')" x-text="d.name"></span>
+              <div class="muted small" x-text="d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
+              <div class="small" style="color:var(--bad)" x-show="d.last_error" x-text="d.last_error"></div></td>
+            <td x-text="d.room_number || '—'"></td>
+            <td><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="d.state"></span></td>
+            <td class="small" x-text="d.last_seen ? fmtTime(d.last_seen) : 'never'"></td>
+            <td class="right"><div class="row" style="justify-content:flex-end">
+              <button class="btn sm ok" @click="switchDevice(d, true)" :disabled="busy">On</button>
+              <button class="btn sm ghost" @click="switchDevice(d, false)" :disabled="busy">Off</button>
+              <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
+          </tr></template>
+        </table>
+      </div>
+      <div class="card" x-show="can('admin')">
+        <h2>Import from tinytuya</h2>
+        <p class="muted small">Run <code>python -m tinytuya wizard</code> once on any computer, then choose the devices.json it creates. Devices whose name contains a room number (e.g. "Room 101 breaker") are linked to that room.</p>
+        <input type="file" accept=".json,application/json" @change="importDevices($event)">
+      </div>
+      <template x-if="pd">
+      <div class="overlay" @click.self="pd=null"><div class="drawer">
+        <div class="spread"><h1 x-text="pd.id ? pd.name : 'Add device'"></h1><button class="btn ghost sm" @click="pd=null">Close</button></div>
+        <form @submit.prevent="saveDevice()" style="display:flex;flex-direction:column;gap:12px">
+          <label>Name <input x-model="pd.name" required placeholder="Room 101 breaker"></label>
+          <label>Room <select x-model="pd.room_id"><option value="">No room</option>
+            <template x-for="r in rooms" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name"></option></template></select></label>
+          <label>Device ID <input x-model="pd.device_id" required></label>
+          <label>Local key <input type="password" x-model="pd.local_key" :required="!pd.id" :placeholder="pd.id ? 'Leave empty to keep' : '16 characters'"></label>
+          <label>IP address <input x-model="pd.ip" placeholder="192.168.1.50"></label>
+          <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.3">3.3</option></select></label>
+          <label>Switch data point <input x-model="pd.switch_dp"></label>
+          <label class="check"><input type="checkbox" x-model="pd.auto"> On at check-in, off at check-out</label>
+          <p class="muted small">Give the device a fixed IP in the router, so it can always be found.</p>
+          <button class="btn" :disabled="busy">Save</button>
+        </form>
+      </div></div>
+      </template>
+    </div>
+    </template>
+
+    <!-- ---------- AUDIT ---------- -->
+    <template x-if="view==='audit'">
+    <div>
+      <h1>Activity log</h1>
+      <div class="card tablewrap">
+        <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
+          <template x-for="e in audit" :key="e.id"><tr>
+            <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
+            <td><span x-text="label(e.action)"></span> <a class="mono" x-show="e.subject.startsWith('BK-')" :href="'#/booking/'+e.subject" x-text="e.subject"></a><span x-show="!e.subject.startsWith('BK-')" x-text="e.subject"></span></td>
+            <td class="muted small" x-text="e.details"></td></tr></template>
+        </table>
+      </div>
+    </div>
+    </template>
+  </main>
+</div>
+</template>
+
+<div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
+</body>
+</html>

@@ -1,0 +1,201 @@
+package hotel
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"time"
+)
+
+var hkStatuses = map[string]bool{"clean": true, "dirty": true, "inspected": true, "out_of_order": true}
+
+// SetHousekeeping updates a room's cleaning state and returns its number.
+func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note string) (string, error) {
+	if !hkStatuses[status] {
+		return "", invalid("status must be clean, dirty, inspected or out_of_order")
+	}
+	note = strings.TrimSpace(note)
+	if len(note) > 200 {
+		return "", invalid("note is too long")
+	}
+	var number string
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE rooms SET hk_status = ?, hk_note = ?, updated_at = ? WHERE id = ?`,
+			status, note, ts(h.now()), roomID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if err := tx.QueryRow(`SELECT number FROM rooms WHERE id = ?`, roomID).Scan(&number); err != nil {
+			return err
+		}
+		return logChange(tx, h.now(), "rooms", roomID)
+	})
+	return number, err
+}
+
+// BoardBooking is the booking shown on a room tile.
+type BoardBooking struct {
+	Ref      string `json:"ref"`
+	Guest    string `json:"guest"`
+	CheckIn  string `json:"check_in"`
+	CheckOut string `json:"check_out"`
+	Status   string `json:"status"`
+}
+
+// BoardRoom is one tile on the room board.
+type BoardRoom struct {
+	Room
+	// State: vacant | occupied | due_out | arriving | out_of_order
+	State   string        `json:"state"`
+	Current *BoardBooking `json:"current,omitempty"`
+	Arrival *BoardBooking `json:"arrival,omitempty"`
+}
+
+// RoomBoard shows every room today: who is in it, who arrives, and whether
+// it is clean.
+func (h *Hotel) RoomBoard(ctx context.Context) ([]BoardRoom, error) {
+	rooms, err := h.ListRooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	today := h.Today()
+	rows, err := h.db.QueryContext(ctx, `SELECT b.room_id, b.ref, g.name, b.check_in, b.check_out, b.status
+		FROM bookings b JOIN guests g ON g.id = b.guest_id
+		WHERE (b.status = 'checked_in') OR (b.status = 'confirmed' AND b.check_in = ?)`, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	current := map[int64]*BoardBooking{}
+	arriving := map[int64]*BoardBooking{}
+	for rows.Next() {
+		var roomID int64
+		var b BoardBooking
+		if err := rows.Scan(&roomID, &b.Ref, &b.Guest, &b.CheckIn, &b.CheckOut, &b.Status); err != nil {
+			return nil, err
+		}
+		if b.Status == "checked_in" {
+			current[roomID] = &b
+		} else {
+			arriving[roomID] = &b
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]BoardRoom, 0, len(rooms))
+	for _, r := range rooms {
+		br := BoardRoom{Room: r, Current: current[r.ID], Arrival: arriving[r.ID], State: "vacant"}
+		switch {
+		case r.HKStatus == "out_of_order":
+			br.State = "out_of_order"
+		case br.Current != nil && br.Current.CheckOut <= today:
+			br.State = "due_out"
+		case br.Current != nil:
+			br.State = "occupied"
+		case br.Arrival != nil:
+			br.State = "arriving"
+		}
+		out = append(out, br)
+	}
+	return out, nil
+}
+
+// Today is the front-desk dashboard.
+type Today struct {
+	Date              string    `json:"date"`
+	Rooms             int       `json:"rooms"`
+	InHouse           int       `json:"in_house"`
+	OccupancyPct      float64   `json:"occupancy_pct"`
+	Dirty             int       `json:"dirty"`
+	OutOfOrder        int       `json:"out_of_order"`
+	OnlineHolds       int       `json:"online_holds"`
+	PaymentsTodayKobo int64     `json:"payments_today_kobo"`
+	PosSalesTodayKobo int64     `json:"pos_sales_today_kobo"`
+	OpenOrders        int       `json:"open_orders"`
+	LowStock          int       `json:"low_stock"`
+	Arrivals          []Booking `json:"arrivals"`
+	Departures        []Booking `json:"departures"`
+}
+
+// TodayView builds the dashboard for the hotel's current local date.
+func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
+	t := Today{Date: h.Today()}
+	err := h.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM rooms WHERE active = 1),
+		(SELECT COUNT(*) FROM rooms WHERE active = 1 AND hk_status = 'dirty'),
+		(SELECT COUNT(*) FROM rooms WHERE active = 1 AND hk_status = 'out_of_order'),
+		(SELECT COUNT(*) FROM bookings WHERE status = 'checked_in'),
+		(SELECT COUNT(*) FROM bookings WHERE status = 'hold' AND hold_expires_at > ?)`, ts(h.now())).
+		Scan(&t.Rooms, &t.Dirty, &t.OutOfOrder, &t.InHouse, &t.OnlineHolds)
+	if err != nil {
+		return t, err
+	}
+	if t.Rooms > 0 {
+		t.OccupancyPct = round1(100 * float64(t.InHouse) / float64(t.Rooms))
+	}
+	from, to := h.dayBoundsUTC(t.Date)
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN kind = 'payment' THEN amount_kobo
+		WHEN kind = 'refund' THEN -amount_kobo END), 0) FROM folio_lines
+		WHERE voided = 0 AND created_at >= ? AND created_at < ?`, from, to).Scan(&t.PaymentsTodayKobo); err != nil {
+		return t, err
+	}
+	// Bar and restaurant: money taken on the spot counts as received today.
+	var posPaid int64
+	if err := h.db.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(CASE WHEN status = 'paid' THEN total_kobo END), 0),
+		COALESCE(SUM(CASE WHEN status IN ('paid','charged') THEN total_kobo END), 0),
+		(SELECT COUNT(*) FROM orders WHERE status = 'open'),
+		(SELECT COUNT(*) FROM stock_items WHERE active = 1 AND on_hand <= reorder_level)
+		FROM orders WHERE closed_at >= ? AND closed_at < ?`, from, to).
+		Scan(&posPaid, &t.PosSalesTodayKobo, &t.OpenOrders, &t.LowStock); err != nil {
+		return t, err
+	}
+	t.PaymentsTodayKobo += posPaid
+	if t.Arrivals, err = h.listWhere(ctx, `b.status = 'confirmed' AND b.check_in <= ?`, t.Date); err != nil {
+		return t, err
+	}
+	t.Departures, err = h.listWhere(ctx, `b.status = 'checked_in' AND b.check_out <= ?`, t.Date)
+	return t, err
+}
+
+// dayBoundsUTC turns a local date into the UTC timestamps that bound it.
+func (h *Hotel) dayBoundsUTC(date string) (string, string) {
+	d, _ := time.ParseInLocation(dateLayout, date, h.Location)
+	return ts(d), ts(d.AddDate(0, 0, 1))
+}
+
+func (h *Hotel) listWhere(ctx context.Context, where string, args ...any) ([]Booking, error) {
+	rows, err := h.db.QueryContext(ctx, bookingSelect+" WHERE "+where+" ORDER BY r.number LIMIT 500", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Booking{}
+	for rows.Next() {
+		b, err := scanBooking(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// SearchBookings finds bookings by reference, guest name or phone.
+func (h *Hotel) SearchBookings(ctx context.Context, q string) ([]Booking, error) {
+	q = strings.TrimSpace(q)
+	if len(q) < 2 {
+		return []Booking{}, nil
+	}
+	like := "%" + strings.NewReplacer("%", "", "_", "").Replace(q) + "%"
+	return h.listWhere(ctx, `b.ref LIKE ? OR g.name LIKE ? OR g.phone LIKE ?`, like, like, like)
+}
+
+// InHouse lists checked-in guests (for "charge to room").
+func (h *Hotel) InHouse(ctx context.Context) ([]Booking, error) {
+	return h.listWhere(ctx, `b.status = 'checked_in'`)
+}

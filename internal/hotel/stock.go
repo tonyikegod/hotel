@@ -1,0 +1,191 @@
+package hotel
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"math"
+	"strings"
+	"time"
+)
+
+// StockItem is something the store holds.
+type StockItem struct {
+	ID           int64   `json:"id"`
+	Name         string  `json:"name"`
+	Unit         string  `json:"unit"`
+	OnHand       float64 `json:"on_hand"`
+	ReorderLevel float64 `json:"reorder_level"`
+	CostKobo     int64   `json:"cost_kobo"`
+	Active       bool    `json:"active"`
+	Low          bool    `json:"low"`
+}
+
+// StockMove is one change to a stock count.
+type StockMove struct {
+	ID          int64   `json:"id"`
+	Kind        string  `json:"kind"`
+	Qty         float64 `json:"qty"`
+	OnHandAfter float64 `json:"on_hand_after"`
+	Note        string  `json:"note"`
+	Ref         string  `json:"ref"`
+	StaffName   string  `json:"staff_name"`
+	CreatedAt   string  `json:"created_at"`
+}
+
+func round3(f float64) float64 { return math.Round(f*1000) / 1000 }
+
+// SaveStockItem creates (ID 0) or updates an item. The count on hand only
+// changes through stock moves.
+func (h *Hotel) SaveStockItem(ctx context.Context, it StockItem) (StockItem, error) {
+	it.Name = strings.TrimSpace(it.Name)
+	it.Unit = strings.TrimSpace(it.Unit)
+	if it.Name == "" {
+		return it, invalid("item name is required")
+	}
+	if it.Unit == "" {
+		it.Unit = "pcs"
+	}
+	if it.ReorderLevel < 0 || it.CostKobo < 0 {
+		return it, invalid("reorder level and cost cannot be negative")
+	}
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		now := h.now()
+		if it.ID == 0 {
+			res, err := tx.Exec(`INSERT INTO stock_items (name, unit, reorder_level, cost_kobo, active, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?)`, it.Name, it.Unit, it.ReorderLevel, it.CostKobo, it.Active, ts(now))
+			if err != nil {
+				if strings.Contains(err.Error(), "UNIQUE") {
+					return invalid("%s already exists", it.Name)
+				}
+				return err
+			}
+			it.ID, _ = res.LastInsertId()
+		} else {
+			res, err := tx.Exec(`UPDATE stock_items SET name = ?, unit = ?, reorder_level = ?, cost_kobo = ?, active = ?,
+				updated_at = ? WHERE id = ?`, it.Name, it.Unit, it.ReorderLevel, it.CostKobo, it.Active, ts(now), it.ID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+		}
+		return logChange(tx, now, "stock_items", it.ID)
+	})
+	return it, err
+}
+
+const stockSelect = `SELECT id, name, unit, on_hand, reorder_level, cost_kobo, active FROM stock_items`
+
+func (h *Hotel) stockWhere(ctx context.Context, where string, args ...any) ([]StockItem, error) {
+	rows, err := h.db.QueryContext(ctx, stockSelect+" WHERE "+where+" ORDER BY name", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []StockItem{}
+	for rows.Next() {
+		var it StockItem
+		if err := rows.Scan(&it.ID, &it.Name, &it.Unit, &it.OnHand, &it.ReorderLevel, &it.CostKobo, &it.Active); err != nil {
+			return nil, err
+		}
+		it.OnHand = round3(it.OnHand)
+		it.Low = it.Active && it.OnHand <= it.ReorderLevel
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// ListStock lists all stock items.
+func (h *Hotel) ListStock(ctx context.Context) ([]StockItem, error) {
+	return h.stockWhere(ctx, "1 = 1")
+}
+
+// LowStock lists active items at or below their reorder level.
+func (h *Hotel) LowStock(ctx context.Context) ([]StockItem, error) {
+	return h.stockWhere(ctx, "active = 1 AND on_hand <= reorder_level")
+}
+
+// moveStock changes a count inside an existing transaction.
+func moveStock(tx *sql.Tx, now time.Time, itemID int64, delta float64, kind, note, ref string, by Actor) error {
+	var onHand float64
+	err := tx.QueryRow(`SELECT on_hand FROM stock_items WHERE id = ?`, itemID).Scan(&onHand)
+	if errors.Is(err, sql.ErrNoRows) {
+		return invalid("unknown stock item")
+	}
+	if err != nil {
+		return err
+	}
+	after := round3(onHand + delta)
+	if _, err := tx.Exec(`UPDATE stock_items SET on_hand = ?, updated_at = ? WHERE id = ?`, after, ts(now), itemID); err != nil {
+		return err
+	}
+	if err := logChange(tx, now, "stock_items", itemID); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`INSERT INTO stock_moves (stock_item_id, kind, qty, on_hand_after, note, ref, staff_name, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, itemID, kind, round3(delta), after, note, ref, by.Name, ts(now))
+	if err != nil {
+		return err
+	}
+	id, _ := res.LastInsertId()
+	return logChange(tx, now, "stock_moves", id)
+}
+
+// MoveStock records a delivery (receive), a transfer out (issue) or a
+// physical count (count: qty is what was counted).
+func (h *Hotel) MoveStock(ctx context.Context, itemID int64, kind string, qty float64, note string, by Actor) (StockItem, error) {
+	note = strings.TrimSpace(note)
+	if qty < 0 || (kind != "count" && qty == 0) {
+		return StockItem{}, invalid("quantity must be more than zero")
+	}
+	if kind == "issue" && note == "" {
+		return StockItem{}, invalid("say where the stock is going (e.g. Bar, Kitchen, Housekeeping)")
+	}
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		var delta float64
+		switch kind {
+		case "receive":
+			delta = qty
+		case "issue":
+			delta = -qty
+		case "count":
+			var onHand float64
+			if err := tx.QueryRow(`SELECT on_hand FROM stock_items WHERE id = ?`, itemID).Scan(&onHand); err != nil {
+				return ErrNotFound
+			}
+			delta = qty - onHand
+		default:
+			return invalid("kind must be receive, issue or count")
+		}
+		return moveStock(tx, h.now(), itemID, delta, kind, note, "", by)
+	})
+	if err != nil {
+		return StockItem{}, err
+	}
+	list, err := h.stockWhere(ctx, "id = ?", itemID)
+	if err != nil || len(list) == 0 {
+		return StockItem{}, ErrNotFound
+	}
+	return list[0], nil
+}
+
+// StockMoves lists an item's history, newest first.
+func (h *Hotel) StockMoves(ctx context.Context, itemID int64) ([]StockMove, error) {
+	rows, err := h.db.QueryContext(ctx, `SELECT id, kind, qty, on_hand_after, note, ref, staff_name, created_at
+		FROM stock_moves WHERE stock_item_id = ? ORDER BY id DESC LIMIT 200`, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []StockMove{}
+	for rows.Next() {
+		var m StockMove
+		if err := rows.Scan(&m.ID, &m.Kind, &m.Qty, &m.OnHandAfter, &m.Note, &m.Ref, &m.StaffName, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

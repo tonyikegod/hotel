@@ -1,0 +1,23 @@
+# /etc/systemd/system/hms.service  (the VPS)
+[Unit]
+Description=HMS cloud
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hms
+Group=hms
+# HMS_SECRET=...  HMS_PAYSTACK_SECRET=...  HMS_PAYSTACK_WEBHOOK_SECRET=...  HMS_TELEGRAM_TOKEN=...  HMS_TELEGRAM_BOT=@YourHMSBot
+# HMS_TERMII_KEY=...  HMS_TERMII_SENDER=...  HMS_TERMII_CHANNEL=dnd  HMS_TERMII_URL=https://...
+# HMS_SMTP_HOST=...  HMS_SMTP_PORT=587  HMS_SMTP_USER=...  HMS_SMTP_PASS=...  HMS_SMTP_FROM=bookings@yourdomain.com
+EnvironmentFile=/etc/hms/env
+ExecStart=/usr/local/bin/hms cloud -data /var/lib/hms -listen 127.0.0.1:8080 -domain hms.example.com -public-url https://hms.example.com -trust-proxy
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hms
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,138 @@
+// Package auth has password hashing and signed session tokens, using only
+// the Go standard library.
+package auth
+
+import (
+	"crypto/hmac"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Iterations for PBKDF2-HMAC-SHA256 (OWASP guidance). Tests lower it.
+var Iterations = 600_000
+
+var b64 = base64.RawURLEncoding
+
+// HashPassword returns "pbkdf2-sha256$iter$salt$hash".
+func HashPassword(password string) (string, error) {
+	if len(password) < 8 {
+		return "", errors.New("password must be at least 8 characters")
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	key, err := pbkdf2.Key(sha256.New, password, salt, Iterations, 32)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", Iterations, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
+}
+
+// CheckPassword reports whether password matches the stored hash.
+func CheckPassword(stored, password string) bool {
+	parts := strings.Split(stored, "$")
+	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
+		return false
+	}
+	iter, err := strconv.Atoi(parts[1])
+	if err != nil || iter < 1 {
+		return false
+	}
+	salt, err1 := b64.DecodeString(parts[2])
+	want, err2 := b64.DecodeString(parts[3])
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	got, err := pbkdf2.Key(sha256.New, password, salt, iter, len(want))
+	if err != nil {
+		return false
+	}
+	return subtle.ConstantTimeCompare(got, want) == 1
+}
+
+// RandomToken returns n random bytes, base64url encoded.
+func RandomToken(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return b64.EncodeToString(b)
+}
+
+// HashToken is used to store API tokens and pairing codes: only the hash is
+// kept, so a leaked database does not leak working tokens.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// Claims carried in a session token.
+type Claims struct {
+	Kind     string `json:"k"`           // "owner" or "staff"
+	TenantID int64  `json:"t,omitempty"` // which hotel (owners)
+	UserID   int64  `json:"u"`
+	Role     string `json:"r,omitempty"`
+	Expires  int64  `json:"e"`
+}
+
+// Signer signs and verifies session tokens with HMAC-SHA256.
+type Signer struct{ key []byte }
+
+// NewSigner refuses short or missing secrets, so a forgotten setting can
+// never fall back to a guessable default key.
+func NewSigner(secret string) (*Signer, error) {
+	if len(secret) < 32 {
+		return nil, errors.New("secret must be at least 32 characters")
+	}
+	return &Signer{key: []byte(secret)}, nil
+}
+
+// Sign returns a token valid for ttl.
+func (s *Signer) Sign(c Claims, ttl time.Duration) string {
+	c.Expires = time.Now().Add(ttl).Unix()
+	body, _ := json.Marshal(c)
+	payload := b64.EncodeToString(body)
+	return payload + "." + b64.EncodeToString(s.mac(payload))
+}
+
+// Verify checks the signature and expiry.
+func (s *Signer) Verify(token string) (Claims, error) {
+	var c Claims
+	payload, sig, ok := strings.Cut(token, ".")
+	if !ok {
+		return c, errors.New("malformed token")
+	}
+	got, err := b64.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, s.mac(payload)) {
+		return c, errors.New("bad signature")
+	}
+	body, err := b64.DecodeString(payload)
+	if err != nil || json.Unmarshal(body, &c) != nil {
+		return c, errors.New("malformed token")
+	}
+	if time.Now().Unix() > c.Expires {
+		return c, errors.New("token expired")
+	}
+	return c, nil
+}
+
+func (s *Signer) mac(payload string) []byte {
+	m := hmac.New(sha256.New, s.key)
+	m.Write([]byte(payload))
+	return m.Sum(nil)
+}
+
+// BearerToken extracts the token from an Authorization header value.
+func BearerToken(header string) string {
+	if t, ok := strings.CutPrefix(header, "Bearer "); ok {
+		return strings.TrimSpace(t)
+	}
+	return ""
+}

@@ -1,0 +1,558 @@
+// Package staffapi is the staff app (API + web screens) for one hotel. The
+// hotel server mounts it at "/", and the VPS mounts it at
+// /h/<slug>/staff/ for cloud-only hotels. Same code, same screens.
+package staffapi
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"hms/internal/auth"
+	"hms/internal/hotel"
+)
+
+//go:embed web
+var webFS embed.FS
+
+// Options wires the API to one hotel.
+type Options struct {
+	Hotel  *hotel.Hotel
+	Signer *auth.Signer
+	// TenantID is 0 on a hotel server. On the VPS it is the hotel's ID, and
+	// a staff token only works for the hotel that issued it.
+	TenantID int64
+	// HotelName for the screens.
+	HotelName func(ctx context.Context) string
+	// Status adds connection details to /api/v1/status.
+	Status func(ctx context.Context) map[string]any
+	// OnlineBooking reads and sets the hotel's own online-booking switch.
+	OnlineBooking    func(ctx context.Context) bool
+	SetOnlineBooking func(ctx context.Context, on bool) error
+	// Power switches room breakers. Only the hotel server has it (devices
+	// are on the hotel's own network); nil on the VPS.
+	Power PowerControl
+	Log   *slog.Logger
+}
+
+// PowerControl switches and checks smart breakers.
+type PowerControl interface {
+	Switch(ctx context.Context, id int64, on bool, by string) error
+	Check(ctx context.Context, id int64) (string, error)
+}
+
+// API is an http.Handler.
+type API struct {
+	o   Options
+	mux *http.ServeMux
+}
+
+type handler func(http.ResponseWriter, *http.Request, hotel.Staff)
+
+// New builds the routes.
+func New(o Options) *API {
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	a := &API{o: o}
+	m := http.NewServeMux()
+
+	static, _ := fs.Sub(webFS, "web")
+	files := http.FileServer(http.FS(static))
+	m.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
+		files.ServeHTTP(w, r)
+	}))
+
+	everyone := []string{"admin", "frontdesk", "housekeeping", "pos", "kitchen", "store"}
+	rooms := []string{"admin", "frontdesk", "housekeeping"}
+	desk := []string{"admin", "frontdesk"}
+	admin := []string{"admin"}
+	sell := []string{"admin", "frontdesk", "pos"}
+	cook := []string{"admin", "frontdesk", "pos", "kitchen"}
+	store := []string{"admin", "store"}
+
+	m.HandleFunc("POST /api/v1/auth/login", a.login)
+	m.HandleFunc("GET /api/v1/me", a.with(everyone, a.me))
+	m.HandleFunc("GET /api/v1/status", a.with(everyone, a.status))
+	m.HandleFunc("GET /api/v1/today", a.with(desk, a.today))
+	m.HandleFunc("GET /api/v1/board", a.with(rooms, a.board))
+	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
+
+	m.HandleFunc("GET /api/v1/room-types", a.with(rooms, a.listRoomTypes))
+	m.HandleFunc("POST /api/v1/room-types", a.with(admin, a.saveRoomType))
+	m.HandleFunc("GET /api/v1/rooms", a.with(rooms, a.listRooms))
+	m.HandleFunc("POST /api/v1/rooms", a.with(admin, a.saveRoom))
+
+	m.HandleFunc("GET /api/v1/availability", a.with(desk, a.availability))
+	m.HandleFunc("GET /api/v1/free-rooms", a.with(desk, a.freeRooms))
+	m.HandleFunc("GET /api/v1/quote", a.with(desk, a.quote))
+	m.HandleFunc("GET /api/v1/seasons", a.with(desk, a.listSeasons))
+	m.HandleFunc("POST /api/v1/seasons", a.with(admin, a.saveSeason))
+	m.HandleFunc("GET /api/v1/taxes", a.with(everyone, a.listTaxes))
+	m.HandleFunc("POST /api/v1/taxes", a.with(admin, a.saveTax))
+	m.HandleFunc("GET /api/v1/bookings", a.with(desk, a.listBookings))
+	m.HandleFunc("GET /api/v1/bookings/search", a.with(desk, a.searchBookings))
+	m.HandleFunc("POST /api/v1/bookings", a.with(desk, a.createBooking))
+	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(admin, a.voidLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
+
+	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
+	m.HandleFunc("POST /api/v1/outlets", a.with(admin, a.saveOutlet))
+	m.HandleFunc("GET /api/v1/menu", a.with(everyone, a.listMenu))
+	m.HandleFunc("POST /api/v1/menu", a.with(admin, a.saveMenuItem))
+	m.HandleFunc("GET /api/v1/in-house", a.with(sell, a.inHouse))
+	m.HandleFunc("GET /api/v1/orders/open", a.with(sell, a.openOrders))
+	m.HandleFunc("GET /api/v1/orders/closed", a.with(sell, a.closedOrders))
+	m.HandleFunc("POST /api/v1/orders", a.with(sell, a.openOrder))
+	m.HandleFunc("GET /api/v1/orders/{ref}", a.with(sell, a.getOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/items", a.with(sell, a.addItem))
+	m.HandleFunc("POST /api/v1/orders/{ref}/lines/{id}/void", a.with(sell, a.voidOrderLine))
+	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(sell, a.payOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/charge", a.with(sell, a.chargeOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(admin, a.voidOrder))
+	m.HandleFunc("GET /api/v1/kitchen", a.with(cook, a.kitchen))
+	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(cook, a.kitchenStatus))
+	m.HandleFunc("GET /api/v1/stock", a.with(store, a.listStock))
+	m.HandleFunc("POST /api/v1/stock", a.with(store, a.saveStock))
+	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(store, a.moveStock))
+	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(store, a.stockMoves))
+
+	m.HandleFunc("GET /api/v1/power", a.with(desk, a.listPower))
+	m.HandleFunc("POST /api/v1/power", a.with(admin, a.savePower))
+	m.HandleFunc("POST /api/v1/power/import", a.with(admin, a.importPower))
+	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(desk, a.switchPower))
+	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(desk, a.checkPower))
+
+	m.HandleFunc("GET /api/v1/reports/summary", a.with(admin, a.report))
+	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
+	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
+	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}", a.with(admin, a.updateStaff))
+	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
+	a.mux = m
+	return a
+}
+
+func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	a.mux.ServeHTTP(w, r)
+}
+
+// ---- plumbing ----
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// readJSON decodes the body; an empty body leaves v unchanged.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return &hotel.Error{Code: "invalid", Msg: "bad JSON: " + err.Error()}
+	}
+	return nil
+}
+
+func (a *API) fail(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch hotel.CodeOf(err) {
+	case "invalid":
+		status = http.StatusBadRequest
+	case "not_found":
+		status = http.StatusNotFound
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due":
+		status = http.StatusConflict
+	}
+	msg := err.Error()
+	if status == http.StatusInternalServerError {
+		a.o.Log.Error("staff api", "err", err)
+		msg = "something went wrong"
+	}
+	writeJSON(w, status, map[string]string{"code": hotel.CodeOf(err), "error": msg})
+}
+
+func (a *API) ok(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// with checks the token, re-reads the staff record (so disabling someone or
+// changing their role takes effect at once) and checks the role.
+func (a *API) with(roles []string, next handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := a.o.Signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
+		if err != nil || c.Kind != "staff" || c.TenantID != a.o.TenantID {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		st, err := a.o.Hotel.GetStaff(r.Context(), c.UserID)
+		if err != nil || !st.Active {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		for _, role := range roles {
+			if st.Role == role {
+				next(w, r, st)
+				return
+			}
+		}
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "your role cannot do this"})
+	}
+}
+
+func actor(st hotel.Staff) hotel.Actor { return hotel.Actor{ID: st.ID, Name: st.Display()} }
+
+func (a *API) record(r *http.Request, st hotel.Staff, action, subject, details string) {
+	if err := a.o.Hotel.Audit(r.Context(), actor(st), action, subject, details); err != nil {
+		a.o.Log.Error("audit", "err", err)
+	}
+}
+
+func monthRange(h *hotel.Hotel, r *http.Request) (string, string) {
+	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	if from != "" && to != "" {
+		return from, to
+	}
+	today, _ := time.Parse("2006-01-02", h.Today())
+	first := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	return first.Format("2006-01-02"), first.AddDate(0, 1, 0).Format("2006-01-02")
+}
+
+// ---- handlers ----
+
+func (a *API) login(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	st, err := a.o.Hotel.CheckStaff(r.Context(), req.Username, req.Password)
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		return
+	}
+	token := a.o.Signer.Sign(auth.Claims{Kind: "staff", TenantID: a.o.TenantID, UserID: st.ID, Role: st.Role}, 14*time.Hour)
+	a.record(r, st, "login", st.Username, "")
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "staff": st})
+}
+
+func (a *API) me(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	name := ""
+	if a.o.HotelName != nil {
+		name = a.o.HotelName(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"staff": st, "hotel": name, "today": a.o.Hotel.Today()})
+}
+
+func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	out := map[string]any{}
+	if a.o.Status != nil {
+		out = a.o.Status(r.Context())
+	}
+	if a.o.OnlineBooking != nil {
+		out["online_booking_enabled"] = a.o.OnlineBooking(r.Context())
+	}
+	out["power_control"] = a.o.Power != nil
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *API) today(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	t, err := a.o.Hotel.TodayView(r.Context())
+	a.ok(w, t, err)
+}
+
+func (a *API) board(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	b, err := a.o.Hotel.RoomBoard(r.Context())
+	a.ok(w, b, err)
+}
+
+func (a *API) housekeeping(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		Status string `json:"status"`
+		Note   string `json:"note"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	number, err := a.o.Hotel.SetHousekeeping(r.Context(), id, req.Status, req.Note)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	a.record(r, st, "housekeeping", "room "+number, req.Status+" "+req.Note)
+	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
+}
+
+func (a *API) listRoomTypes(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.ListRoomTypes(r.Context(), false)
+	if list == nil {
+		list = []hotel.RoomType{}
+	}
+	a.ok(w, list, err)
+}
+
+func (a *API) saveRoomType(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var rt hotel.RoomType
+	if err := readJSON(w, r, &rt); err != nil {
+		a.fail(w, err)
+		return
+	}
+	rt, err := a.o.Hotel.SaveRoomType(r.Context(), rt)
+	if err == nil {
+		a.record(r, st, "room_type_saved", rt.Name, "rate "+strconv.FormatInt(rt.RateKobo/100, 10))
+	}
+	a.ok(w, rt, err)
+}
+
+func (a *API) listRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.ListRooms(r.Context())
+	if list == nil {
+		list = []hotel.Room{}
+	}
+	a.ok(w, list, err)
+}
+
+func (a *API) saveRoom(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var room hotel.Room
+	if err := readJSON(w, r, &room); err != nil {
+		a.fail(w, err)
+		return
+	}
+	room, err := a.o.Hotel.SaveRoom(r.Context(), room)
+	if err == nil {
+		a.record(r, st, "room_saved", "room "+room.Number, "")
+	}
+	a.ok(w, room, err)
+}
+
+func (a *API) availability(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	q := r.URL.Query()
+	list, err := a.o.Hotel.Availability(r.Context(), q.Get("check_in"), q.Get("check_out"), false)
+	a.ok(w, list, err)
+}
+
+func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	q := r.URL.Query()
+	list, err := a.o.Hotel.FreeRooms(r.Context(), q.Get("check_in"), q.Get("check_out"))
+	a.ok(w, list, err)
+}
+
+func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	from, to := monthRange(a.o.Hotel, r)
+	list, err := a.o.Hotel.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
+	if list == nil {
+		list = []hotel.Booking{}
+	}
+	a.ok(w, list, err)
+}
+
+func (a *API) searchBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.SearchBookings(r.Context(), r.URL.Query().Get("q"))
+	a.ok(w, list, err)
+}
+
+func (a *API) createBooking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var d hotel.DeskBooking
+	if err := readJSON(w, r, &d); err != nil {
+		a.fail(w, err)
+		return
+	}
+	d.By = actor(st)
+	b, err := a.o.Hotel.CreateDeskBooking(r.Context(), d)
+	if err == nil {
+		a.record(r, st, "booking_created", b.Ref, b.Guest.Name+" room "+b.RoomNumber+" "+b.CheckIn+"→"+b.CheckOut)
+	}
+	a.ok(w, b, err)
+}
+
+func (a *API) folio(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	f, err := a.o.Hotel.Folio(r.Context(), r.PathValue("ref"))
+	a.ok(w, f, err)
+}
+
+func (a *API) addLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var l hotel.FolioLine
+	if err := readJSON(w, r, &l); err != nil {
+		a.fail(w, err)
+		return
+	}
+	if (l.Kind == "discount" || l.Kind == "refund") && st.Role != "admin" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can give discounts or refunds"})
+		return
+	}
+	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
+	if err == nil {
+		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10))
+	}
+	a.ok(w, f, err)
+}
+
+func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	f, err := a.o.Hotel.VoidFolioLine(r.Context(), r.PathValue("ref"), id, req.Reason, actor(st))
+	if err == nil {
+		a.record(r, st, "folio_void", r.PathValue("ref"), "line "+r.PathValue("id")+": "+req.Reason)
+	}
+	a.ok(w, f, err)
+}
+
+func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	ctx, ref, action := r.Context(), r.PathValue("ref"), r.PathValue("action")
+	var req struct {
+		Force  bool   `json:"force"`
+		Reason string `json:"reason"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	var b hotel.Booking
+	var err error
+	switch action {
+	case "check-in":
+		b, err = a.o.Hotel.CheckIn(ctx, ref)
+	case "check-out":
+		if req.Force && st.Role != "admin" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money"})
+			return
+		}
+		b, err = a.o.Hotel.CheckOut(ctx, ref, req.Force)
+	case "cancel":
+		b, err = a.o.Hotel.Cancel(ctx, ref, strings.TrimSpace(req.Reason))
+	case "no-show":
+		b, err = a.o.Hotel.NoShow(ctx, ref)
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown action"})
+		return
+	}
+	if err == nil {
+		details := req.Reason
+		if req.Force {
+			details = "forced with balance owing"
+		}
+		a.record(r, st, strings.ReplaceAll(action, "-", "_"), ref, details)
+	}
+	a.ok(w, b, err)
+}
+
+func (a *API) report(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	from, to := monthRange(a.o.Hotel, r)
+	rep, err := a.o.Hotel.Report(r.Context(), from, to)
+	a.ok(w, rep, err)
+}
+
+func (a *API) audit(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.ListAudit(r.Context(), 300)
+	a.ok(w, list, err)
+}
+
+func (a *API) listStaff(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.ListStaff(r.Context())
+	a.ok(w, list, err)
+}
+
+func (a *API) createStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var req struct {
+		Username string `json:"username"`
+		FullName string `json:"full_name"`
+		Password string `json:"password"`
+		Role     string `json:"role"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	id, err := a.o.Hotel.CreateStaffNamed(r.Context(), req.Username, req.FullName, req.Password, req.Role)
+	if err == nil {
+		a.record(r, st, "staff_created", req.Username, req.Role)
+	}
+	a.ok(w, map[string]any{"id": id}, err)
+}
+
+func (a *API) updateStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		FullName string `json:"full_name"`
+		Role     string `json:"role"`
+		Active   bool   `json:"active"`
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	err := a.o.Hotel.UpdateStaff(r.Context(), hotel.Staff{ID: id, FullName: req.FullName, Role: req.Role, Active: req.Active}, req.Password)
+	if err == nil {
+		details := req.Role
+		if !req.Active {
+			details += " (disabled)"
+		}
+		if req.Password != "" {
+			details += " password reset"
+		}
+		a.record(r, st, "staff_updated", "staff "+r.PathValue("id"), details)
+	}
+	a.ok(w, map[string]any{"id": id}, err)
+}
+
+func (a *API) setOnlineBooking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	if a.o.SetOnlineBooking == nil {
+		a.fail(w, &hotel.Error{Code: "invalid", Msg: "not available"})
+		return
+	}
+	err := a.o.SetOnlineBooking(r.Context(), req.Enabled)
+	if err == nil {
+		a.record(r, st, "online_booking", "", strconv.FormatBool(req.Enabled))
+	}
+	a.ok(w, map[string]bool{"enabled": req.Enabled}, err)
+}
+
+// Assets returns the shared static files (styles, fonts, Alpine.js) so other
+// pages, like the owner dashboard, look the same.
+func Assets() http.Handler {
+	static, _ := fs.Sub(webFS, "web")
+	return http.FileServer(http.FS(static))
+}

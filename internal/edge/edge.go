@@ -1,0 +1,204 @@
+// Package edge is the server that runs at the hotel. It is the source of
+// truth for that hotel: it works with no internet, and while it is online it
+// keeps the VPS copy up to date and answers online booking requests.
+package edge
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"hms/internal/auth"
+	"hms/internal/hotel"
+	"hms/internal/link"
+	"hms/internal/staffapi"
+)
+
+// Config for a hotel server.
+type Config struct {
+	DataDir string
+	// CloudURL is the platform, e.g. https://hms.example.com. It is saved at
+	// pairing time, so it only needs to be given once.
+	CloudURL string
+	// PairCode is the one-time code from signup (or the owner dashboard).
+	PairCode string
+	// Restore fills this (empty) machine from the VPS copy after pairing:
+	// for replacing a hotel PC that died or was stolen.
+	Restore bool
+	// Label names this machine in the owner's dashboard.
+	Label string
+	// AdminPassword for the first staff account; random if empty.
+	AdminPassword string
+	// HoldTTL is how long an online hold keeps a room while the guest pays.
+	HoldTTL time.Duration
+	// PollWait must match the VPS (default link.PollWait).
+	PollWait time.Duration
+	// Client is the HTTP client for the VPS (default has sensible timeouts).
+	Client *http.Client
+
+	// Power control: switch-off delay after check-out (default 2 minutes),
+	// how often to check empty rooms (default 10 minutes), and the device
+	// port (default 6668; tests change it).
+	PowerOffDelay   time.Duration
+	PowerSweepEvery time.Duration
+	TuyaPort        int
+}
+
+// Server is the hotel server.
+type Server struct {
+	cfg    Config
+	Hotel  *hotel.Hotel
+	signer *auth.Signer
+	client *http.Client
+	log    *slog.Logger
+	api    *staffapi.API
+	power  *power
+	notify chan struct{}
+
+	// GeneratedPassword is set when the first admin password was generated
+	// and must be shown to the person installing the system.
+	GeneratedPassword string
+
+	mu         sync.Mutex
+	lastPollOK time.Time
+	linkErr    string
+	pushedSeq  int64
+}
+
+// New opens the hotel database, creates the first admin and, when given a
+// pairing code, pairs with the VPS.
+func New(ctx context.Context, cfg Config) (*Server, error) {
+	if cfg.HoldTTL == 0 {
+		cfg.HoldTTL = 15 * time.Minute
+	}
+	if cfg.PollWait == 0 {
+		cfg.PollWait = link.PollWait
+	}
+	if cfg.Client == nil {
+		cfg.Client = &http.Client{Timeout: cfg.PollWait + 20*time.Second}
+	}
+	if cfg.Label == "" {
+		cfg.Label, _ = os.Hostname()
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
+		return nil, err
+	}
+	h, err := hotel.Open(filepath.Join(cfg.DataDir, "hotel.db"))
+	if err != nil {
+		return nil, err
+	}
+	if cfg.PowerOffDelay == 0 {
+		cfg.PowerOffDelay = 2 * time.Minute
+	}
+	if cfg.PowerSweepEvery == 0 {
+		cfg.PowerSweepEvery = 10 * time.Minute
+	}
+	s := &Server{cfg: cfg, Hotel: h, client: cfg.Client, log: slog.Default(), notify: make(chan struct{}, 1)}
+	s.power = newPower(s, cfg.PowerOffDelay)
+	h.OnChange = s.kick
+	h.OnRoomEvent = s.power.roomEvent
+
+	// Session secret: generated once, kept only on this machine.
+	secret, err := h.Meta(ctx, "session_secret")
+	if err != nil {
+		return nil, err
+	}
+	if secret == "" {
+		secret = auth.RandomToken(32)
+		if err := h.SetMeta(ctx, "session_secret", secret); err != nil {
+			return nil, err
+		}
+	}
+	if s.signer, err = auth.NewSigner(secret); err != nil {
+		return nil, err
+	}
+
+	if n, err := h.StaffCount(ctx); err != nil {
+		return nil, err
+	} else if n == 0 {
+		pw := cfg.AdminPassword
+		if pw == "" {
+			pw = auth.RandomToken(9)
+			s.GeneratedPassword = pw
+		}
+		if _, err := h.CreateStaff(ctx, "admin", pw, "admin"); err != nil {
+			return nil, fmt.Errorf("create admin: %w", err)
+		}
+	}
+
+	if cfg.PairCode != "" {
+		if cfg.CloudURL == "" {
+			return nil, errors.New("-cloud is required with -pair")
+		}
+		if err := s.pair(ctx); err != nil {
+			return nil, fmt.Errorf("pairing failed: %w", err)
+		}
+		if cfg.Restore {
+			if err := s.restore(ctx); err != nil {
+				return nil, fmt.Errorf("restore failed: %w", err)
+			}
+		}
+	} else if cfg.Restore {
+		return nil, errors.New("-restore needs -cloud and a new -pair code from the owner dashboard")
+	}
+	s.routes()
+	return s, nil
+}
+
+// Close closes the database.
+func (s *Server) Close() error { return s.Hotel.Close() }
+
+// ServeHTTP serves the staff app on the hotel network.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.api.ServeHTTP(w, r)
+}
+
+// Start runs the background work: hold expiry always; and, once paired,
+// the poll loop (online bookings + presence) and the push loop (VPS copy).
+func (s *Server) Start(ctx context.Context) {
+	go s.expiryLoop(ctx)
+	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
+	if url, token := s.linkConfig(ctx); url != "" && token != "" {
+		go s.pollLoop(ctx)
+		go s.pushLoop(ctx)
+	} else {
+		s.log.Info("not paired with the cloud: running offline-only, online booking is off")
+	}
+}
+
+func (s *Server) kick() {
+	select {
+	case s.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) expiryLoop(ctx context.Context) {
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := s.Hotel.ExpireHolds(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("expire holds", "err", err)
+		} else if n > 0 {
+			s.log.Info("expired online holds", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Online reports whether the VPS can currently reach this hotel.
+func (s *Server) Online() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.lastPollOK.IsZero() && time.Since(s.lastPollOK) < link.Lease
+}

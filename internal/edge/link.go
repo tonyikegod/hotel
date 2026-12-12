@@ -1,0 +1,288 @@
+package edge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"strings"
+	"time"
+
+	"hms/internal/hotel"
+	"hms/internal/link"
+)
+
+var errUnauthorized = errors.New("the VPS rejected this hotel server's token (was another machine paired?)")
+
+func (s *Server) linkConfig(ctx context.Context) (string, string) {
+	url, _ := s.Hotel.Meta(ctx, "cloud_url")
+	token, _ := s.Hotel.Meta(ctx, "edge_token")
+	return url, token
+}
+
+// do calls the VPS. body and out may be nil.
+func (s *Server) do(ctx context.Context, method, path string, body, out any) error {
+	base, token := s.linkConfig(ctx)
+	if base == "" {
+		base = s.cfg.CloudURL
+	}
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized && path != link.PathPair {
+		return errUnauthorized
+	}
+	if resp.StatusCode >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&e)
+		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, e.Error)
+	}
+	if path != link.PathPair {
+		s.setLink(true, nil) // any answer from the VPS means we are reachable
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
+	}
+	io.Copy(io.Discard, resp.Body)
+	return nil
+}
+
+func (s *Server) pair(ctx context.Context) error {
+	var pr link.PairResponse
+	err := s.do(ctx, http.MethodPost, link.PathPair, link.PairRequest{Code: s.cfg.PairCode, Label: s.cfg.Label}, &pr)
+	if err != nil {
+		return err
+	}
+	for k, v := range map[string]string{
+		"cloud_url":   strings.TrimRight(s.cfg.CloudURL, "/"),
+		"edge_token":  pr.Token,
+		"tenant_slug": pr.TenantSlug,
+		"tenant_name": pr.TenantName,
+	} {
+		if err := s.Hotel.SetMeta(ctx, k, v); err != nil {
+			return err
+		}
+	}
+	s.log.Info("paired with the cloud", "hotel", pr.TenantName, "slug", pr.TenantSlug)
+	return nil
+}
+
+// restore downloads the VPS copy into this empty machine.
+func (s *Server) restore(ctx context.Context) error {
+	client := *s.client
+	client.Timeout = 5 * time.Minute // a big hotel can be a few MB
+	saved := s.client
+	s.client = &client
+	defer func() { s.client = saved }()
+	var snap link.Snapshot
+	if err := s.do(ctx, http.MethodGet, link.PathSnapshot, nil, &snap); err != nil {
+		return err
+	}
+	if err := s.Hotel.Restore(ctx, snap.Rows, snap.LastSeq); err != nil {
+		return err
+	}
+	s.log.Info("restored from the cloud copy", "rows", len(snap.Rows), "seq", snap.LastSeq)
+	return nil
+}
+
+func (s *Server) setLink(ok bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ok {
+		s.lastPollOK = time.Now()
+		s.linkErr = ""
+	} else if err != nil {
+		s.linkErr = err.Error()
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+// backoff grows to max with jitter, so 200 hotels coming back after an ISP
+// outage do not all reconnect in the same second.
+func backoff(attempt int, max time.Duration) time.Duration {
+	d := time.Second << min(attempt, 6)
+	if d > max {
+		d = max
+	}
+	return d/2 + rand.N(d/2+1)
+}
+
+// pollLoop keeps one request open to the VPS. That open request is what
+// makes the VPS treat the hotel as online; the VPS also uses it to pass
+// online booking requests here.
+func (s *Server) pollLoop(ctx context.Context) {
+	fails := 0
+	for ctx.Err() == nil {
+		var pr link.PollResponse
+		err := s.do(ctx, http.MethodGet, link.PathPoll, nil, &pr)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			s.setLink(false, err)
+			fails++
+			wait := backoff(fails, 30*time.Second)
+			if errors.Is(err, errUnauthorized) {
+				wait = time.Minute
+			}
+			s.log.Warn("cloud unreachable; online booking paused", "err", err, "retry_in", wait.Round(time.Second))
+			sleep(ctx, wait)
+			continue
+		}
+		if fails > 0 {
+			s.log.Info("cloud reachable again; online booking resumed")
+		}
+		fails = 0
+		s.setLink(true, nil)
+		if len(pr.Requests) == 0 {
+			continue
+		}
+		resps := make([]link.Response, 0, len(pr.Requests))
+		for _, req := range pr.Requests {
+			resps = append(resps, s.handle(ctx, req))
+		}
+		if err := s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil); err != nil {
+			// The VPS caller will time out; any hold we made expires by itself.
+			s.log.Warn("could not send replies", "err", err)
+		}
+	}
+}
+
+// handle runs one request from the VPS against the local database.
+func (s *Server) handle(ctx context.Context, req link.Request) link.Response {
+	var result any
+	var err error
+	switch req.Method {
+	case link.MethodHold:
+		var p hotel.HoldRequest
+		if err = json.Unmarshal(req.Params, &p); err == nil {
+			if off, _ := s.Hotel.Meta(ctx, "online_booking"); off == "off" {
+				err = hotel.ErrClosed
+			} else {
+				result, err = s.Hotel.Hold(ctx, p, s.cfg.HoldTTL)
+			}
+		}
+	case link.MethodConfirm:
+		var p link.ConfirmParams
+		if err = json.Unmarshal(req.Params, &p); err == nil {
+			result, err = s.Hotel.Confirm(ctx, p.Ref, p.PaymentRef, p.AmountKobo)
+		}
+	case link.MethodRelease:
+		var p link.RefParams
+		if err = json.Unmarshal(req.Params, &p); err == nil {
+			result, err = s.Hotel.Release(ctx, p.Ref)
+		}
+	case link.MethodAvailability:
+		var p link.AvailabilityParams
+		if err = json.Unmarshal(req.Params, &p); err == nil {
+			result, err = s.Hotel.Availability(ctx, p.CheckIn, p.CheckOut, true)
+		}
+	default:
+		err = &hotel.Error{Code: "invalid", Msg: "unknown method " + req.Method}
+	}
+	resp := link.Response{ID: req.ID}
+	if err != nil {
+		resp.Code = hotel.CodeOf(err)
+		resp.Error = err.Error()
+		if resp.Code == "internal" {
+			s.log.Error("online request failed", "method", req.Method, "err", err)
+			resp.Error = "the hotel's system had an internal error"
+		}
+		return resp
+	}
+	resp.Result, _ = json.Marshal(result)
+	return resp
+}
+
+// pushLoop ships the change log to the VPS copy, oldest first. Each batch is
+// acknowledged with the last change the VPS has applied, so nothing is lost
+// or applied twice across disconnects.
+func (s *Server) pushLoop(ctx context.Context) {
+	fails := 0
+	for ctx.Err() == nil {
+		var st link.State
+		if err := s.do(ctx, http.MethodGet, link.PathState, nil, &st); err != nil {
+			fails++
+			sleep(ctx, backoff(fails, 30*time.Second))
+			continue
+		}
+		local, _ := s.Hotel.LastChangeSeq(ctx)
+		if st.LastSeq > local {
+			// The VPS has changes this machine does not: it was probably
+			// restored from an old backup. Do not overwrite the VPS copy.
+			s.mu.Lock()
+			s.linkErr = fmt.Sprintf("the cloud copy is ahead of this machine (cloud %d, local %d). If this PC replaced another, "+
+				"run: hms edge -data <new empty folder> -cloud <url> -pair <new code> -restore", st.LastSeq, local)
+			s.mu.Unlock()
+			s.log.Error("cloud copy is ahead of this hotel server; not pushing", "cloud", st.LastSeq, "local", local)
+			sleep(ctx, 5*time.Minute)
+			continue
+		}
+		s.mu.Lock()
+		s.pushedSeq = st.LastSeq
+		s.mu.Unlock()
+		break
+	}
+
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	for {
+		for ctx.Err() == nil {
+			s.mu.Lock()
+			after := s.pushedSeq
+			s.mu.Unlock()
+			batch, err := s.Hotel.ChangesAfter(ctx, after, 500)
+			if err != nil || len(batch) == 0 {
+				break
+			}
+			var st link.State
+			if err := s.do(ctx, http.MethodPost, link.PathChanges, link.ChangeBatch{Changes: batch}, &st); err != nil {
+				break // offline: try again on the next tick
+			}
+			if st.LastSeq <= after {
+				break // VPS did not move forward; avoid a tight loop
+			}
+			s.mu.Lock()
+			s.pushedSeq = st.LastSeq
+			s.mu.Unlock()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.notify:
+		case <-tick.C:
+		}
+	}
+}

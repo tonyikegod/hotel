@@ -1,0 +1,310 @@
+package hotel
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// replicated lists the tables (and columns) that the VPS keeps a copy of.
+// Staff passwords and local settings are deliberately not in this list.
+var replicated = map[string][]string{
+	"room_types": {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
+	"seasons":    {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
+	"taxes":      {"id", "name", "rate_bp", "applies_to", "active", "effective_from", "effective_to", "updated_at"},
+	"rooms":      {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "updated_at"},
+	"guests":     {"id", "name", "phone", "email", "updated_at"},
+	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
+		"hold_expires_at", "total_kobo", "request_id", "payment_ref", "cancel_reason", "created_at", "updated_at"},
+	"folio_lines": {"id", "booking_id", "kind", "description", "amount_kobo", "method", "reference",
+		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at"},
+	"audit_log":   {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
+	"outlets":     {"id", "name", "active", "updated_at"},
+	"stock_items": {"id", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
+	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
+	"menu_items": {"id", "outlet_id", "name", "category", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
+		"active", "updated_at"},
+	"orders": {"id", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
+		"staff_name", "created_at", "closed_at", "updated_at"},
+	"order_lines": {"id", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
+		"voided", "created_at", "updated_at"},
+	// local_key is deliberately missing: device keys stay at the hotel.
+	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
+		"last_error", "last_seen", "updated_at"},
+}
+
+// replicatedOrder lists the tables parents-first, for full snapshots.
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "folio_lines", "audit_log",
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices"}
+
+// Change is one entry of the change log.
+type Change struct {
+	Seq       int64           `json:"seq"`
+	Entity    string          `json:"entity"`
+	EntityID  int64           `json:"entity_id"`
+	Op        string          `json:"op"`
+	Data      json.RawMessage `json:"data"`
+	CreatedAt string          `json:"created_at"`
+}
+
+// logChange snapshots a row into the change log, inside the same transaction
+// as the change itself, so the log can never miss or invent a change.
+func logChange(tx *sql.Tx, now time.Time, table string, id int64) error {
+	cols, ok := replicated[table]
+	if !ok {
+		return fmt.Errorf("table %s is not replicated", table)
+	}
+	vals := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	q := "SELECT " + strings.Join(cols, ", ") + " FROM " + table + " WHERE id = ?"
+	if err := tx.QueryRow(q, id).Scan(ptrs...); err != nil {
+		return fmt.Errorf("snapshot %s %d: %w", table, id, err)
+	}
+	row := make(map[string]any, len(cols))
+	for i, c := range cols {
+		v := vals[i]
+		if b, ok := v.([]byte); ok {
+			v = string(b)
+		}
+		row[c] = v
+	}
+	data, err := json.Marshal(row)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO changes (entity, entity_id, op, data, created_at) VALUES (?, ?, 'upsert', ?, ?)`,
+		table, id, string(data), ts(now))
+	return err
+}
+
+// ChangesAfter returns up to limit changes with seq > after, oldest first.
+func (h *Hotel) ChangesAfter(ctx context.Context, after int64, limit int) ([]Change, error) {
+	rows, err := h.db.QueryContext(ctx, `SELECT seq, entity, entity_id, op, data, created_at
+		FROM changes WHERE seq > ? ORDER BY seq LIMIT ?`, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Change
+	for rows.Next() {
+		var c Change
+		var data string
+		if err := rows.Scan(&c.Seq, &c.Entity, &c.EntityID, &c.Op, &data, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		c.Data = json.RawMessage(data)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// LastChangeSeq is the newest change-log position. After a restore the log
+// is empty but continues from the restored position (kept in sqlite_sequence).
+func (h *Hotel) LastChangeSeq(ctx context.Context) (int64, error) {
+	var seq int64
+	err := h.db.QueryRowContext(ctx, `SELECT MAX(
+		COALESCE((SELECT MAX(seq) FROM changes), 0),
+		COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'changes'), 0))`).Scan(&seq)
+	return seq, err
+}
+
+// Snapshot exports every replicated row (parents first) and the change-log
+// position they represent. Used to rebuild a hotel server from the VPS copy.
+func (h *Hotel) Snapshot(ctx context.Context) ([]Change, int64, error) {
+	h.mu.Lock() // a consistent picture: no batch is applied half-way through
+	defer h.mu.Unlock()
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback()
+	var last int64
+	var v string
+	if err := tx.QueryRow(`SELECT value FROM meta WHERE key = 'replica_seq'`).Scan(&v); err == nil {
+		last, _ = strconv.ParseInt(v, 10, 64)
+	}
+	var out []Change
+	for _, table := range replicatedOrder {
+		cols := replicated[table]
+		rows, err := tx.Query("SELECT " + strings.Join(cols, ", ") + " FROM " + table + " ORDER BY id")
+		if err != nil {
+			return nil, 0, err
+		}
+		for rows.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				rows.Close()
+				return nil, 0, err
+			}
+			row := make(map[string]any, len(cols))
+			var id int64
+			for i, c := range cols {
+				val := vals[i]
+				if b, ok := val.([]byte); ok {
+					val = string(b)
+				}
+				if c == "id" {
+					id, _ = val.(int64)
+				}
+				row[c] = val
+			}
+			data, _ := json.Marshal(row)
+			out = append(out, Change{Entity: table, EntityID: id, Op: "upsert", Data: data})
+		}
+		rows.Close()
+	}
+	return out, last, nil
+}
+
+// Restore loads a snapshot into an empty hotel database and continues the
+// change log from the snapshot's position, so the VPS copy stays in step.
+func (h *Hotel) Restore(ctx context.Context, rows []Change, lastSeq int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM room_types) + (SELECT COUNT(*) FROM bookings) + (SELECT COUNT(*) FROM changes)`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return invalid("this computer already has hotel data; restore into a new, empty data folder")
+	}
+	for _, c := range rows {
+		if err := applyOne(tx, c); err != nil {
+			return fmt.Errorf("restore %s %d: %w", c.Entity, c.EntityID, err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM sqlite_sequence WHERE name = 'changes'`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO sqlite_sequence (name, seq) VALUES ('changes', ?)`, lastSeq); err != nil {
+		return err
+	}
+	if err := setMetaTx(tx, "restored_at_seq", strconv.FormatInt(lastSeq, 10)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ReplicaSeq is the last change this replica has applied.
+func (h *Hotel) ReplicaSeq(ctx context.Context) (int64, error) {
+	v, err := h.Meta(ctx, "replica_seq")
+	if err != nil || v == "" {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
+// ApplyChanges applies a batch from the hotel server to this replica. It is
+// idempotent: changes at or below the stored position are skipped, so a
+// batch that is sent twice (for example after a dropped connection) is safe.
+func (h *Hotel) ApplyChanges(ctx context.Context, changes []Change) (int64, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var last int64
+	var v string
+	err = tx.QueryRow(`SELECT value FROM meta WHERE key = 'replica_seq'`).Scan(&v)
+	switch {
+	case err == sql.ErrNoRows:
+	case err != nil:
+		return 0, err
+	default:
+		last, _ = strconv.ParseInt(v, 10, 64)
+	}
+
+	for _, c := range changes {
+		if c.Seq <= last {
+			continue
+		}
+		if err := applyOne(tx, c); err != nil {
+			return 0, fmt.Errorf("change %d (%s %d): %w", c.Seq, c.Entity, c.EntityID, err)
+		}
+		last = c.Seq
+	}
+	if err := setMetaTx(tx, "replica_seq", strconv.FormatInt(last, 10)); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return last, nil
+}
+
+func applyOne(tx *sql.Tx, c Change) error {
+	allowed, ok := replicated[c.Entity]
+	if !ok {
+		return fmt.Errorf("unknown entity %q", c.Entity)
+	}
+	switch c.Op {
+	case "delete":
+		_, err := tx.Exec("DELETE FROM "+c.Entity+" WHERE id = ?", c.EntityID)
+		return err
+	case "upsert":
+	default:
+		return fmt.Errorf("unknown op %q", c.Op)
+	}
+
+	dec := json.NewDecoder(strings.NewReader(string(c.Data)))
+	dec.UseNumber()
+	var row map[string]any
+	if err := dec.Decode(&row); err != nil {
+		return err
+	}
+	var cols, marks, sets []string
+	var args []any
+	for _, col := range allowed { // whitelist: only known columns are written
+		v, present := row[col]
+		if !present {
+			continue
+		}
+		if n, ok := v.(json.Number); ok {
+			if i, err := n.Int64(); err == nil {
+				v = i
+			} else if f, err := n.Float64(); err == nil {
+				v = f
+			} else {
+				return fmt.Errorf("bad number in %s", col)
+			}
+		}
+		switch v.(type) {
+		case nil, string, int64, float64, bool:
+		default:
+			return fmt.Errorf("unsupported value in %s", col)
+		}
+		cols = append(cols, col)
+		marks = append(marks, "?")
+		if col != "id" {
+			sets = append(sets, col+" = excluded."+col)
+		}
+		args = append(args, v)
+	}
+	if row["id"] == nil {
+		return fmt.Errorf("row has no id")
+	}
+	q := "INSERT INTO " + c.Entity + " (" + strings.Join(cols, ", ") + ") VALUES (" +
+		strings.Join(marks, ", ") + ") ON CONFLICT(id) DO UPDATE SET " + strings.Join(sets, ", ")
+	_, err := tx.Exec(q, args...)
+	return err
+}

@@ -1,0 +1,315 @@
+package cloud
+
+import (
+	"context"
+	"embed"
+	"html/template"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"hms/internal/auth"
+	"hms/internal/hotel"
+	"hms/internal/link"
+)
+
+//go:embed templates/*.html
+var templatesFS embed.FS
+
+func parseTemplates() *template.Template {
+	return template.Must(template.New("").Funcs(template.FuncMap{
+		"naira": Naira,
+		"date":  prettyDate,
+	}).ParseFS(templatesFS, "templates/*.html"))
+}
+
+// Naira formats kobo as ₦12,345 (or ₦12,345.50).
+func Naira(kobo int64) string {
+	neg := kobo < 0
+	if neg {
+		kobo = -kobo
+	}
+	whole := strconv.FormatInt(kobo/100, 10)
+	var b strings.Builder
+	for i, ch := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(ch)
+	}
+	out := "₦" + b.String()
+	if k := kobo % 100; k != 0 {
+		out += "." + strconv.FormatInt(100+k, 10)[1:]
+	}
+	if neg {
+		out = "-" + out
+	}
+	return out
+}
+
+func prettyDate(s string) string {
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return s
+	}
+	return t.Format("Mon 2 Jan 2006")
+}
+
+func (s *Server) page(w http.ResponseWriter, status int, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := s.tmpl.ExecuteTemplate(w, name+".html", data); err != nil {
+		s.log.Error("template", "name", name, "err", err)
+	}
+}
+
+// ---- platform pages ----
+
+func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
+	s.page(w, http.StatusOK, "landing", map[string]any{"BaseDomain": s.cfg.BaseDomain, "Form": map[string]string{"Mode": "edge"}})
+}
+
+func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
+	if !s.limiter.allow("signup|" + s.clientIP(r)) {
+		s.page(w, http.StatusTooManyRequests, "message", map[string]any{"Title": "Slow down", "Text": "Too many attempts. Try again in a minute."})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	r.ParseForm()
+	in := SignupInput{
+		Name: r.FormValue("name"), Slug: r.FormValue("slug"), Phone: r.FormValue("phone"),
+		City: r.FormValue("city"), Email: r.FormValue("email"), Password: r.FormValue("password"),
+		Mode: r.FormValue("mode"),
+	}
+	t, err := s.control.CreateTenant(r.Context(), in)
+	if err != nil {
+		form := map[string]string{"Name": in.Name, "Slug": in.Slug, "Phone": in.Phone, "City": in.City, "Email": in.Email, "Mode": in.Mode}
+		s.page(w, statusFor(err), "landing", map[string]any{"BaseDomain": s.cfg.BaseDomain, "Error": err.Error(), "Form": form})
+		return
+	}
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	data := map[string]any{"Tenant": t, "URL": s.HotelURL(t.Slug), "PublicURL": s.cfg.PublicURL,
+		"OwnerURL": s.cfg.PublicURL + "/owner/"}
+	if t.Mode == "cloud" {
+		// Cloud-only hotels use the staff app on the VPS; the owner's
+		// password starts as the first admin's password.
+		if _, err := h.CreateStaffNamed(r.Context(), "admin", "Owner", in.Password, "admin"); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		data["StaffURL"] = s.HotelURL(t.Slug) + "staff/"
+	}
+	if t.Mode == "edge" {
+		code, err := s.control.NewPairingCode(r.Context(), t.ID, 24*time.Hour)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		data["Code"] = code
+	}
+	s.page(w, http.StatusCreated, "signup_done", data)
+}
+
+// ---- a hotel's public pages ----
+
+func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, prefix, path string) {
+	switch {
+	case path == "/staff":
+		http.Redirect(w, r, prefix+"/staff/", http.StatusFound)
+	case strings.HasPrefix(path, "/staff/"):
+		if t.Mode != "cloud" {
+			s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Staff app is at the hotel",
+				"Text": "This hotel runs its own server. Open the staff app on the hotel network."})
+			return
+		}
+		api, err := s.staffAPI(t)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		http.StripPrefix(prefix+"/staff", api).ServeHTTP(w, r)
+	case path == "/" && r.Method == http.MethodGet:
+		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
+	case path == "/book" && r.Method == http.MethodPost:
+		s.bookForm(w, r, t, prefix)
+	case path == "/pay/return" && r.Method == http.MethodGet:
+		s.payReturn(w, r, t, prefix)
+	case path == "/api/availability" && r.Method == http.MethodGet:
+		s.apiAvailability(w, r, t)
+	case path == "/api/book" && r.Method == http.MethodPost:
+		s.apiBook(w, r, t)
+	default:
+		s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Page not found", "Text": "That page does not exist."})
+	}
+}
+
+// bookingOpen says whether this hotel can take an online booking right now.
+func (s *Server) bookingOpen(t Tenant) (bool, string) {
+	switch {
+	case !t.BookingEnabled:
+		return false, "The hotel has switched online booking off for now."
+	case t.Mode == "edge" && !s.hub.Online(t.ID):
+		return false, "Online booking is paused because the hotel's system is offline."
+	}
+	return true, ""
+}
+
+func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, errMsg string, status int) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	in, out := r.FormValue("check_in"), r.FormValue("check_out")
+	if in == "" {
+		in = h.Today()
+	}
+	if out == "" || out <= in {
+		if d, err := time.Parse("2006-01-02", in); err == nil {
+			out = d.AddDate(0, 0, 1).Format("2006-01-02")
+		}
+	}
+	open, why := s.bookingOpen(t)
+	data := map[string]any{
+		"Tenant": t, "Base": prefix + "/", "Open": open, "ClosedReason": why,
+		"CheckIn": in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
+		"RequestID": auth.RandomToken(12), "Form": r.PostForm, "PayOnline": s.payOnline(t),
+	}
+	// Availability shown here comes from the VPS copy and may be a few seconds
+	// old. The hotel's own server makes the final check when the guest books.
+	opts, err := h.Availability(r.Context(), in, out, true)
+	if err != nil {
+		if data["Error"] == "" {
+			data["Error"] = err.Error()
+		}
+	} else {
+		data["Options"] = opts
+		if len(opts) > 0 {
+			data["Nights"] = opts[0].Nights
+		}
+	}
+	s.page(w, status, "hotel", data)
+}
+
+// holdRoom asks the hotel's source of truth to hold a room. For hotels with
+// their own server the VPS never decides: the hotel server does.
+func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
+	if open, _ := s.bookingOpen(t); !open {
+		if !t.BookingEnabled {
+			return hotel.Booking{}, hotel.ErrClosed
+		}
+		return hotel.Booking{}, ErrOffline
+	}
+	if t.Mode == "cloud" {
+		h, err := s.hotelDB(t)
+		if err != nil {
+			return hotel.Booking{}, err
+		}
+		return h.Hold(ctx, req, s.cfg.HoldTTL)
+	}
+	var b hotel.Booking
+	err := s.hub.Call(ctx, t.ID, link.MethodHold, req, &b, s.cfg.RPCTimeout)
+	return b, err
+}
+
+// placeBooking makes a pay-at-hotel booking: hold, then confirm at once.
+func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
+	b, err := s.holdRoom(ctx, t, req)
+	if err != nil {
+		return b, err
+	}
+	if t.Mode == "cloud" {
+		h, err := s.hotelDB(t)
+		if err != nil {
+			return b, err
+		}
+		return h.Confirm(ctx, b.Ref, "pay_at_hotel", 0)
+	}
+	err = s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
+	return b, err
+}
+
+func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	r.ParseForm()
+	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
+		s.hotelPage(w, r, t, prefix, "Too many booking attempts. Please wait a minute or call the hotel.", http.StatusTooManyRequests)
+		return
+	}
+	typeID, _ := strconv.ParseInt(r.FormValue("room_type_id"), 10, 64)
+	req := hotel.HoldRequest{
+		RequestID:  r.FormValue("request_id"),
+		RoomTypeID: typeID,
+		CheckIn:    r.FormValue("check_in"),
+		CheckOut:   r.FormValue("check_out"),
+		Guest:      hotel.Guest{Name: r.FormValue("name"), Phone: r.FormValue("phone"), Email: r.FormValue("email")},
+	}
+	if req.RequestID == "" {
+		req.RequestID = auth.RandomToken(12)
+	}
+	if r.FormValue("pay") == "online" && s.payOnline(t) {
+		url, err := s.startPayment(r.Context(), t, req, s.HotelURL(t.Slug)+"pay/return")
+		if err != nil {
+			s.hotelPage(w, r, t, prefix, err.Error(), statusFor(err))
+			return
+		}
+		http.Redirect(w, r, url, http.StatusSeeOther)
+		return
+	}
+	b, err := s.placeBooking(r.Context(), t, req)
+	if err != nil {
+		msg := err.Error()
+		if statusFor(err) == http.StatusInternalServerError {
+			s.log.Error("booking", "tenant", t.ID, "err", err)
+			msg = "Something went wrong. Please try again or call the hotel."
+		}
+		s.hotelPage(w, r, t, prefix, msg, statusFor(err))
+		return
+	}
+	s.alert(t, bookingAlert(b, false))
+	s.tellGuest(t, b, "confirmed")
+	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
+}
+
+func (s *Server) apiAvailability(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	opts, err := h.Availability(r.Context(), r.URL.Query().Get("check_in"), r.URL.Query().Get("check_out"), true)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	open, why := s.bookingOpen(t)
+	writeJSON(w, http.StatusOK, map[string]any{"booking_open": open, "closed_reason": why, "options": opts})
+}
+
+func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
+	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "rate_limited", "error": "too many attempts"})
+		return
+	}
+	var req hotel.HoldRequest
+	if err := readJSON(w, r, &req, 32<<10); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if req.RequestID == "" {
+		req.RequestID = auth.RandomToken(12)
+	}
+	b, err := s.placeBooking(r.Context(), t, req)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.alert(t, bookingAlert(b, false))
+	s.tellGuest(t, b, "confirmed")
+	writeJSON(w, http.StatusOK, b)
+}

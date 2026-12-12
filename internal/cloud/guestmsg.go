@@ -1,0 +1,262 @@
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/smtp"
+	"strings"
+	"time"
+
+	"hms/internal/auth"
+	"hms/internal/hotel"
+)
+
+// Termii sends SMS (https://developer.termii.com).
+type Termii struct {
+	APIKey  string
+	Sender  string // approved sender ID
+	Channel string // "dnd" (transactional, needs DND approval) or "generic"
+	BaseURL string // from your Termii dashboard, e.g. https://api.ng.termii.com
+	Client  *http.Client
+}
+
+func (t *Termii) enabled() bool { return t != nil && t.APIKey != "" && t.Sender != "" }
+
+// NigerianNumber turns 0803..., +234803... or 234803... into 234803...
+func NigerianNumber(p string) string {
+	var b strings.Builder
+	for _, c := range p {
+		if c >= '0' && c <= '9' {
+			b.WriteRune(c)
+		}
+	}
+	d := b.String()
+	switch {
+	case strings.HasPrefix(d, "234") && len(d) == 13:
+		return d
+	case strings.HasPrefix(d, "0") && len(d) == 11:
+		return "234" + d[1:]
+	case len(d) == 10 && (d[0] == '7' || d[0] == '8' || d[0] == '9'):
+		return "234" + d
+	}
+	if strings.HasPrefix(p, "+") && len(d) >= 8 { // other countries in full international form
+		return d
+	}
+	return ""
+}
+
+func (t *Termii) Send(ctx context.Context, to, text string) error {
+	base := t.BaseURL
+	if base == "" {
+		base = "https://api.ng.termii.com"
+	}
+	channel := t.Channel
+	if channel == "" {
+		channel = "generic"
+	}
+	body, _ := json.Marshal(map[string]string{"api_key": t.APIKey, "to": to, "from": t.Sender, "sms": text,
+		"type": "plain", "channel": channel})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/sms/send", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := t.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("termii: %w", err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		MessageID string `json:"message_id"`
+		Message   string `json:"message"`
+	}
+	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
+	if resp.StatusCode >= 300 || out.MessageID == "" {
+		return fmt.Errorf("termii: %d %s", resp.StatusCode, out.Message)
+	}
+	return nil
+}
+
+// Mailer sends email over SMTP (port 587 STARTTLS, or 465 TLS).
+type Mailer struct {
+	Host, Port, User, Pass string
+	From                   string // bookings@yourdomain.com
+}
+
+func (m *Mailer) enabled() bool { return m != nil && m.Host != "" && m.From != "" }
+
+func (m *Mailer) Send(ctx context.Context, to, fromName, subject, body string) error {
+	port := m.Port
+	if port == "" {
+		port = "587"
+	}
+	addr := net.JoinHostPort(m.Host, port)
+	msg := "From: " + mime.QEncoding.Encode("utf-8", fromName) + " <" + m.From + ">\r\n" +
+		"To: <" + to + ">\r\n" +
+		"Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n" +
+		"Date: " + time.Now().Format(time.RFC1123Z) + "\r\n" +
+		"Message-ID: <" + auth.RandomToken(12) + "@" + domainOf(m.From) + ">\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
+		strings.ReplaceAll(body, "\n", "\r\n") + "\r\n"
+	var a smtp.Auth
+	if m.User != "" {
+		a = smtp.PlainAuth("", m.User, m.Pass, m.Host)
+	}
+	if port != "465" {
+		return smtp.SendMail(addr, a, m.From, []string{to}, []byte(msg)) // upgrades to TLS when offered
+	}
+	d := tls.Dialer{Config: &tls.Config{ServerName: m.Host}}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	c, err := smtp.NewClient(conn, m.Host)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if a != nil {
+		if err := c.Auth(a); err != nil {
+			return err
+		}
+	}
+	if err := c.Mail(m.From); err != nil {
+		return err
+	}
+	if err := c.Rcpt(to); err != nil {
+		return err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write([]byte(msg)); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+func domainOf(addr string) string {
+	if i := strings.LastIndex(addr, "@"); i >= 0 {
+		return addr[i+1:]
+	}
+	return "localhost"
+}
+
+// guestJob is one message to a guest.
+type guestJob struct {
+	phone, email, hotel, subject, sms, mail string
+}
+
+type guestSender struct {
+	sms  *Termii
+	mail *Mailer
+	q    chan guestJob
+	log  func(string, ...any)
+}
+
+func newGuestSender(sms *Termii, mail *Mailer, log func(string, ...any)) *guestSender {
+	g := &guestSender{sms: sms, mail: mail, q: make(chan guestJob, 500), log: log}
+	if sms.enabled() || mail.enabled() {
+		go g.run()
+	}
+	return g
+}
+
+func (g *guestSender) run() {
+	for j := range g.q {
+		for attempt := 1; attempt <= 3; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			var errs []string
+			if to := NigerianNumber(j.phone); to != "" && g.sms.enabled() && j.sms != "" {
+				if err := g.sms.Send(ctx, to, j.sms); err != nil {
+					errs = append(errs, err.Error())
+				} else {
+					j.sms = "" // do not resend on retry
+				}
+			}
+			if strings.Contains(j.email, "@") && g.mail.enabled() && j.mail != "" {
+				if err := g.mail.Send(ctx, j.email, j.hotel, j.subject, j.mail); err != nil {
+					errs = append(errs, err.Error())
+				} else {
+					j.mail = ""
+				}
+			}
+			cancel()
+			if len(errs) == 0 {
+				break
+			}
+			g.log("guest message failed", "err", strings.Join(errs, "; "), "attempt", attempt)
+			time.Sleep(time.Duration(attempt) * 5 * time.Second)
+		}
+	}
+}
+
+func shortDate(d string) string {
+	t, err := time.Parse("2006-01-02", d)
+	if err != nil {
+		return d
+	}
+	return t.Format("2 Jan")
+}
+
+// tellGuest queues a confirmation for an online booking.
+func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
+	if !t.NotifyGuests || (!s.cfg.SMS.enabled() && !s.cfg.Mail.enabled()) {
+		return
+	}
+	total := b.GrandTotalKobo
+	if total == 0 {
+		total = b.TotalKobo
+	}
+	phone := ""
+	if t.Phone != "" {
+		phone = " Questions: " + t.Phone
+	}
+	// SMS stays in the plain GSM alphabet ("N" not "₦") so it fits one
+	// 160-character part instead of several 70-character Unicode parts.
+	smsMoney := strings.Replace(Naira(total), "₦", "N", 1)
+	var sms, subject, mail string
+	switch kind {
+	case "confirmed", "paid":
+		pay := "Pay at the hotel: " + Naira(total) + "."
+		smsPay := "Pay at hotel " + smsMoney + "."
+		if kind == "paid" {
+			pay = "Paid online: " + Naira(total) + ". Thank you."
+			smsPay = "Paid " + smsMoney + ". Thank you."
+		}
+		sms = fmt.Sprintf("%s: booking %s confirmed. %s, %s-%s. %s%s", t.Name, b.Ref, b.RoomType,
+			shortDate(b.CheckIn), shortDate(b.CheckOut), smsPay, phone)
+		subject = "Your booking at " + t.Name + " (" + b.Ref + ")"
+		mail = fmt.Sprintf("Dear %s,\n\nYour booking is confirmed.\n\nReference: %s\nRoom: %s\nCheck-in: %s\nCheck-out: %s\n%s\n\n"+
+			"Please show your reference at the front desk.\n\n%s\n%s %s\n", b.Guest.Name, b.Ref, b.RoomType,
+			prettyDate(b.CheckIn), prettyDate(b.CheckOut), pay, t.Name, t.City, t.Phone)
+	case "refund":
+		sms = fmt.Sprintf("%s: your payment of %s arrived after the room was taken. The hotel will refund you or offer another room.%s",
+			t.Name, smsMoney, phone)
+		subject = "About your payment to " + t.Name
+		mail = fmt.Sprintf("Dear %s,\n\nYour payment of %s reached us after the room you chose had been taken.\n"+
+			"%s has been told and will refund you or offer another room.\n\n%s %s\n", b.Guest.Name, Naira(total), t.Name, t.Name, t.Phone)
+	default:
+		return
+	}
+	select {
+	case s.guests.q <- guestJob{phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
+	default:
+		s.log.Warn("guest message queue full")
+	}
+}

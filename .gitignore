@@ -1,0 +1,20 @@
+# Data: every hotel's database stays on its own machine
+data/
+data-cloud/
+data-hotel/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets and device keys
+.env
+.env.*
+devices.json
+tinytuya.json
+snapshot.json
+
+# Builds
+/hms
+/hms.exe
+/dist/
+*.exe

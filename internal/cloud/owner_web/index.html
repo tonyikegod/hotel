@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+<script>
+const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
+const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const label = s => (s || '').replace(/_/g, ' ');
+const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
+
+function owner() {
+  return {
+    token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
+    st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [],
+    code: '', sub: '', chat: '', busy: false, toasts: [],
+    naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
+
+    async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
+    async api(method, path, body) {
+      const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
+      if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+      return data;
+    },
+    toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 4000); },
+    async login() {
+      this.error = '';
+      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
+      catch (e) { this.error = e.message; }
+    },
+    logout() { this.token = ''; this.st = null; localStorage.removeItem('hms_owner'); },
+    async loadStatus() {
+      try {
+        this.st = await this.api('GET', '/status');
+        this.sub = this.sub || this.st.tenant.paystack_subaccount;
+        this.chat = this.chat || this.st.tenant.telegram_chat_id;
+      } catch (e) { }
+    },
+    async testTelegram() {
+      this.busy = true;
+      try { await this.api('POST', '/telegram-test'); this.toast('Test message sent. Check Telegram.'); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async refresh() {
+      await this.loadStatus();
+      if (!this.st) return;
+      if (!this.month) this.month = new Date().toISOString().slice(0, 7);
+      await this.show(this.tab);
+    },
+    range() {
+      const from = this.month + '-01';
+      const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1);
+      return 'from=' + from + '&to=' + d.toISOString().slice(0, 10);
+    },
+    async show(tab) {
+      this.tab = tab;
+      try {
+        if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
+        if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
+        if (tab === 'rooms') this.board = await this.api('GET', '/board');
+        if (tab === 'payments') this.payments = await this.api('GET', '/payments');
+        if (tab === 'activity') this.audit = await this.api('GET', '/audit');
+      } catch (e) { this.toast(e.message, true); }
+    },
+    pill() {
+      const s = this.st; if (!s) return { cls: '', text: '' };
+      if (s.tenant.mode === 'cloud') return { cls: 'ok', text: 'Cloud hotel · online' };
+      if (s.online) return { cls: 'ok', text: 'Hotel system online' };
+      return { cls: 'bad', text: s.last_seen ? 'Hotel system offline since ' + fmtTime(s.last_seen) : 'Hotel system not connected yet' };
+    },
+    refunds() { return this.payments.filter(p => p.status === 'refund_needed'); },
+    async save(body, msg) {
+      this.busy = true;
+      try { await this.api('POST', '/settings', body); this.toast(msg); await this.loadStatus(); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async newCode() {
+      try { this.code = (await this.api('POST', '/pairing-code')).code; } catch (e) { this.toast(e.message, true); }
+    },
+  };
+}
+</script>
+<script defer src="assets/alpine.min.js"></script>
+</head>
+<body x-data="owner()" x-init="init()">
+
+<template x-if="!st">
+<div class="login"><div class="card">
+  <h1>Owner dashboard</h1>
+  <p class="muted small">Your hotel's figures from anywhere</p>
+  <form @submit.prevent="login()">
+    <label>Email <input type="email" x-model="email" required autocomplete="username"></label>
+    <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
+    <div class="err" x-show="error" x-text="error"></div>
+    <button class="btn">Log in</button>
+  </form>
+</div></div>
+</template>
+
+<template x-if="st">
+<div class="main" style="max-width:1200px;margin:0 auto">
+  <div class="top">
+    <div>
+      <h1 x-text="st.tenant.name"></h1>
+      <a class="small" :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a>
+    </div>
+    <div class="row">
+      <span class="pill" :class="pill().cls"><i></i><span x-text="pill().text"></span></span>
+      <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></span></span>
+      <a href="#" class="small" @click.prevent="logout()">Log out</a>
+    </div>
+  </div>
+
+  <div class="row" style="margin-bottom:16px">
+    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['settings','Settings']]" :key="k">
+      <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v"></button>
+    </template>
+    <span class="grow"></span>
+    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='overview'||tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
+  </div>
+  <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
+  <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Online payments.'"></div>
+
+  <template x-if="tab==='overview' && today && report"><div>
+    <h3>Today</h3>
+    <div class="stats">
+      <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>
+      <div class="stat"><div class="v" x-text="today.arrivals.length"></div><div class="l">Arrivals to come</div></div>
+      <div class="stat"><div class="v" x-text="today.departures.length"></div><div class="l">Departures due</div></div>
+      <div class="stat"><div class="v" x-text="today.out_of_order"></div><div class="l">Out of order</div></div>
+      <div class="stat"><div class="v" x-text="naira(today.payments_today_kobo)"></div><div class="l">Received today</div></div>
+      <div class="stat"><div class="v" x-text="naira(today.pos_sales_today_kobo)"></div><div class="l">Bar &amp; restaurant today</div></div>
+    </div>
+    <h3>This month</h3>
+    <div class="stats">
+      <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.adr_kobo)"></div><div class="l">Average rate</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.revpar_kobo)"></div><div class="l">RevPAR</div></div>
+      <div class="stat"><div class="v" x-text="report.online_arrivals + ' / ' + report.arrivals"></div><div class="l">Arrivals booked online</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.pos_sales_kobo)"></div><div class="l" x-text="Object.entries(report.pos_by_outlet).map(([k,v]) => k + ' ' + naira(v)).join(' · ') || 'Bar &amp; restaurant'"></div></div>
+    </div>
+    <div class="card">
+      <h2>Occupancy by day</h2>
+      <div class="bars"><template x-for="d in report.daily" :key="d.date"><div :style="'height:' + Math.max(d.occupancy_pct, 1) + '%'" :title="fmtDate(d.date) + ': ' + d.occupancy_pct + '%'"></div></template></div>
+      <div class="axis"><span x-text="fmtDate(report.from)"></span><span x-text="fmtDate(report.daily[report.daily.length-1]?.date)"></span></div>
+    </div>
+    <div class="card">
+      <h2>Money received this month</h2>
+      <table>
+        <template x-for="[m, v] in Object.entries(report.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template>
+        <tr><th>Total</th><th class="right mono" x-text="naira(Object.values(report.payments).reduce((a,b)=>a+b,0))"></th></tr>
+      </table>
+      <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
+    </div>
+  </div></template>
+
+  <template x-if="tab==='bookings'"><div class="card tablewrap">
+    <p class="muted" x-show="!bookings.length">No bookings this month.</p>
+    <table x-show="bookings.length">
+      <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
+      <template x-for="b in bookings" :key="b.ref"><tr>
+        <td class="mono" x-text="b.ref"></td><td x-text="b.guest.name"></td><td x-text="b.room_number"></td>
+        <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+        <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
+        <td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
+    </table>
+  </div></template>
+
+  <template x-if="tab==='rooms'"><div class="tiles">
+    <template x-for="t in board" :key="t.id"><div class="tile" :class="t.state" style="cursor:default">
+      <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
+      <div class="muted small" x-text="t.type_name"></div>
+      <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
+      <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
+    </div></template>
+  </div></template>
+
+  <template x-if="tab==='payments'"><div class="card tablewrap">
+    <p class="muted" x-show="!payments.length">No online payments yet.</p>
+    <table x-show="payments.length">
+      <tr><th>When</th><th>Guest</th><th>Booking</th><th>Status</th><th class="right">Amount</th></tr>
+      <template x-for="p in payments" :key="p.reference"><tr>
+        <td class="small" x-text="fmtTime(p.created_at)"></td>
+        <td><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
+        <td class="mono" x-text="p.booking_ref"></td>
+        <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
+          <div class="muted small" x-show="p.status==='paid'">Waiting for the hotel's system to come online</div></td>
+        <td class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
+    </table>
+  </div></template>
+
+  <template x-if="tab==='activity'"><div class="card tablewrap">
+    <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
+      <template x-for="e in audit" :key="e.id"><tr>
+        <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
+        <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
+    </table>
+  </div></template>
+
+  <template x-if="tab==='settings'"><div>
+    <div class="card">
+      <h2>Online booking</h2>
+      <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>
+      <div class="row">
+        <button class="btn danger" x-show="st.tenant.booking_enabled" @click="save({booking_enabled:false}, 'Online booking switched off')" :disabled="busy">Switch online booking off</button>
+        <button class="btn ok" x-show="!st.tenant.booking_enabled" @click="save({booking_enabled:true}, 'Online booking switched on')" :disabled="busy">Switch online booking on</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Online payment (Paystack)</h2>
+      <p class="muted" x-show="!st.paystack">Online payment is not set up on this platform yet.</p>
+      <template x-if="st.paystack"><div>
+        <p class="muted">Guests can pay when they book. Money settles to your bank through your Paystack subaccount.</p>
+        <div class="form">
+          <label>Subaccount code <input x-model="sub" placeholder="ACCT_…"></label>
+          <div class="row">
+            <button class="btn" @click="save({paystack_subaccount: sub, pay_online: true}, 'Online payment is on')" :disabled="busy">Save and turn on</button>
+            <button class="btn ghost" x-show="st.tenant.pay_online" @click="save({pay_online: false}, 'Online payment is off')" :disabled="busy">Turn off</button>
+          </div>
+        </div>
+        <p class="small" x-text="st.tenant.pay_online ? 'Status: guests can pay online.' : 'Status: guests pay at the hotel.'"></p>
+      </div></template>
+    </div>
+    <div class="card" x-show="st.guest_sms || st.guest_email">
+      <h2>Messages to guests</h2>
+      <p class="muted">Guests who book online get their confirmation by <span x-text="[st.guest_sms && 'SMS', st.guest_email && 'email'].filter(Boolean).join(' and ')"></span>, with your phone number.</p>
+      <div class="row">
+        <button class="btn danger" x-show="st.tenant.notify_guests" @click="save({notify_guests:false}, 'Guest messages off')" :disabled="busy">Turn off</button>
+        <button class="btn ok" x-show="!st.tenant.notify_guests" @click="save({notify_guests:true}, 'Guest messages on')" :disabled="busy">Turn on</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Telegram alerts</h2>
+      <p class="muted" x-show="!st.telegram">Alerts are not set up on this platform yet.</p>
+      <template x-if="st.telegram"><div>
+        <p class="muted">Get new online bookings, payments, refunds, "hotel offline" warnings and a summary every morning at 8:00.</p>
+        <ol class="muted small">
+          <li>In Telegram, open <strong x-text="st.telegram_bot || 'our bot'"></strong> and press <strong>Start</strong>.</li>
+          <li>Message <strong>@userinfobot</strong> to see your chat ID (a number), and paste it here.</li>
+        </ol>
+        <div class="form">
+          <label>Chat ID <input x-model="chat" inputmode="numeric" placeholder="123456789"></label>
+          <div class="row">
+            <button class="btn" @click="save({telegram_chat_id: chat}, chat ? 'Telegram alerts on' : 'Telegram alerts off')" :disabled="busy">Save</button>
+            <button class="btn ghost" x-show="st.tenant.telegram_chat_id" @click="testTelegram()" :disabled="busy">Send test message</button>
+          </div>
+        </div>
+      </div></template>
+    </div>
+    <div class="card" x-show="st.tenant.mode==='edge'">
+      <h2>Hotel computer</h2>
+      <p class="muted">Connect a new or replacement computer at the hotel. The old one stops being able to sell rooms as soon as the new one connects.</p>
+      <button class="btn ghost" @click="newCode()">Get a connection code</button>
+      <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
+    </div>
+  </div></template>
+</div>
+</template>
+<div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
+</body>
+</html>

@@ -1,0 +1,255 @@
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"hms/internal/hotel"
+)
+
+// Telegram sends messages through the platform's bot.
+type Telegram struct {
+	Token   string // from @BotFather
+	BaseURL string // default https://api.telegram.org
+	Client  *http.Client
+}
+
+func (t *Telegram) enabled() bool { return t != nil && t.Token != "" }
+
+// Send posts a plain-text message to a chat.
+func (t *Telegram) Send(ctx context.Context, chatID, text string) error {
+	base := t.BaseURL
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	client := t.Client
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	body, _ := json.Marshal(map[string]any{"chat_id": chatID, "text": text, "disable_web_page_preview": true})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/bot"+t.Token+"/sendMessage", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("telegram: %w", err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
+	}
+	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
+	if !out.OK {
+		return fmt.Errorf("telegram: %s", out.Description)
+	}
+	return nil
+}
+
+// alerter queues messages so a slow Telegram never slows a booking down.
+type alerter struct {
+	tg  *Telegram
+	q   chan [2]string
+	log func(msg string, args ...any)
+}
+
+func newAlerter(tg *Telegram, log func(string, ...any)) *alerter {
+	a := &alerter{tg: tg, q: make(chan [2]string, 500), log: log}
+	if tg.enabled() {
+		go a.run()
+	}
+	return a
+}
+
+func (a *alerter) send(chatID, text string) {
+	if !a.tg.enabled() || chatID == "" {
+		return
+	}
+	select {
+	case a.q <- [2]string{chatID, text}:
+	default:
+		a.log("alert queue full; dropping message")
+	}
+}
+
+func (a *alerter) run() {
+	for m := range a.q {
+		for attempt := 0; attempt < 3; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			err := a.tg.Send(ctx, m[0], m[1])
+			cancel()
+			if err == nil {
+				break
+			}
+			a.log("telegram send failed", "err", err, "attempt", attempt+1)
+			time.Sleep(time.Duration(attempt+1) * 3 * time.Second)
+		}
+	}
+}
+
+// alert sends a message to a hotel's owner, if they turned alerts on.
+func (s *Server) alert(t Tenant, text string) {
+	if t.TelegramChatID == "" {
+		if cur, err := s.control.TenantByID(context.Background(), t.ID); err == nil {
+			t = cur
+		}
+	}
+	s.alerts.send(t.TelegramChatID, t.Name+"\n"+text)
+}
+
+func bookingAlert(b hotel.Booking, paid bool) string {
+	how := "Pay at hotel"
+	if paid {
+		how = "Paid online"
+	}
+	total := b.GrandTotalKobo
+	if total == 0 {
+		total = b.TotalKobo
+	}
+	return fmt.Sprintf("New online booking %s\n%s · %s\n%s → %s\n%s (%s)",
+		b.Ref, b.Guest.Name, b.Guest.Phone, prettyDate(b.CheckIn), prettyDate(b.CheckOut), Naira(total), how)
+}
+
+// watchAlerts tells owners when their hotel's system has been offline for a
+// while and when it comes back, and sends the morning summary.
+func (s *Server) watchAlerts(ctx context.Context) {
+	if !s.cfg.Telegram.enabled() {
+		return
+	}
+	var mu sync.Mutex
+	offline := map[int64]bool{}
+	tick := time.NewTicker(s.cfg.AlertEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		tenants, err := s.control.TenantsWithAlerts(ctx)
+		if err != nil {
+			continue
+		}
+		for _, t := range tenants {
+			if t.Mode == "edge" {
+				seen := s.hub.LastSeen(t.ID)
+				down := !seen.IsZero() && !s.hub.Online(t.ID) && time.Since(seen) > s.cfg.OfflineAlertAfter
+				mu.Lock()
+				switch {
+				case down && !offline[t.ID]:
+					offline[t.ID] = true
+					s.alert(t, fmt.Sprintf("Hotel system OFFLINE since %s (Lagos time). Online booking is paused. "+
+						"Check the hotel computer, its power and the internet.", seen.In(lagos()).Format("15:04")))
+				case !down && offline[t.ID] && s.hub.Online(t.ID):
+					delete(offline, t.ID)
+					s.alert(t, "Hotel system is back ONLINE. Online booking has resumed.")
+				}
+				mu.Unlock()
+			}
+			s.maybeSummary(ctx, t)
+		}
+	}
+}
+
+func lagos() *time.Location {
+	if loc, err := time.LoadLocation("Africa/Lagos"); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
+// maybeSummary sends yesterday's figures once a day after SummaryAt.
+func (s *Server) maybeSummary(ctx context.Context, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		return
+	}
+	now := h.Now().In(h.Location)
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, h.Location)
+	if now.Sub(midnight) < s.cfg.SummaryAt {
+		return
+	}
+	today := now.Format("2006-01-02")
+	if t.LastSummary == today {
+		return
+	}
+	text, err := s.summaryText(ctx, t, h, today)
+	if err != nil {
+		s.log.Error("summary", "tenant", t.Slug, "err", err)
+		return
+	}
+	if ok, _ := s.control.ClaimSummary(ctx, t.ID, today); ok {
+		s.alert(t, text)
+	}
+}
+
+func (s *Server) summaryText(ctx context.Context, t Tenant, h *hotel.Hotel, today string) (string, error) {
+	d, _ := time.Parse("2006-01-02", today)
+	yesterday := d.AddDate(0, 0, -1).Format("2006-01-02")
+	rep, err := h.Report(ctx, yesterday, today)
+	if err != nil {
+		return "", err
+	}
+	tv, err := h.TodayView(ctx)
+	if err != nil {
+		return "", err
+	}
+	var received int64
+	for _, v := range rep.Payments {
+		received += v
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Morning summary for %s\n\n", prettyDate(yesterday))
+	fmt.Fprintf(&b, "Occupancy: %.0f%% (%d of %d rooms)\n", rep.OccupancyPct, rep.SoldRoomNights, rep.Rooms)
+	fmt.Fprintf(&b, "Room revenue: %s\n", Naira(rep.RevenueKobo))
+	if rep.PosSalesKobo > 0 {
+		outlets := make([]string, 0, len(rep.PosByOutlet))
+		for name, v := range rep.PosByOutlet {
+			outlets = append(outlets, name+" "+Naira(v))
+		}
+		sort.Strings(outlets)
+		fmt.Fprintf(&b, "Bar & restaurant: %s (%s)\n", Naira(rep.PosSalesKobo), strings.Join(outlets, ", "))
+	}
+	fmt.Fprintf(&b, "Money received: %s\n", Naira(received))
+	if rep.Cancelled+rep.NoShows > 0 {
+		fmt.Fprintf(&b, "Cancelled: %d · No-shows: %d\n", rep.Cancelled, rep.NoShows)
+	}
+	fmt.Fprintf(&b, "\nToday: %d arriving, %d leaving, %d in house\n", len(tv.Arrivals), len(tv.Departures), tv.InHouse)
+	if tv.OutOfOrder > 0 {
+		fmt.Fprintf(&b, "Out of order rooms: %d\n", tv.OutOfOrder)
+	}
+	if low, err := h.LowStock(ctx); err == nil && len(low) > 0 {
+		names := []string{}
+		for i, it := range low {
+			if i == 6 {
+				names = append(names, fmt.Sprintf("+%d more", len(low)-6))
+				break
+			}
+			names = append(names, fmt.Sprintf("%s (%s %s)", it.Name, trimFloat(it.OnHand), it.Unit))
+		}
+		fmt.Fprintf(&b, "Low stock: %s\n", strings.Join(names, ", "))
+	}
+	if n, _ := s.control.CountRefundsNeeded(ctx, t.ID); n > 0 {
+		fmt.Fprintf(&b, "Refunds waiting: %d online payment(s)\n", n)
+	}
+	if t.Mode == "edge" && !s.hub.Online(t.ID) {
+		b.WriteString("\nNote: the hotel system is offline now; these figures are from its last sync.\n")
+	}
+	return b.String(), nil
+}
+
+func trimFloat(f float64) string {
+	s := fmt.Sprintf("%.2f", f)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return s
+}

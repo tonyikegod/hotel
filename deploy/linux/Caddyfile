@@ -1,0 +1,9 @@
+# /etc/caddy/Caddyfile — wildcard needs the DNS challenge, so build Caddy with
+# your DNS provider plugin, e.g.  xcaddy build --with github.com/caddy-dns/cloudflare
+hms.example.com, *.hms.example.com {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+	encode gzip
+	reverse_proxy 127.0.0.1:8080
+}

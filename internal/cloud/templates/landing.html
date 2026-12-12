@@ -1,0 +1,27 @@
+{{template "head" "Hotel management for your hotel"}}
+<h1>Run your hotel, online and offline</h1>
+<p class="muted">Rooms, bookings and reports that keep working when the internet goes down, plus your own booking page.</p>
+
+{{with .Error}}<div class="error">{{.}}</div>{{end}}
+
+<form class="card" method="post" action="/signup">
+  <h2>Create your hotel</h2>
+  <div class="grid">
+    <label>Hotel name <input name="name" required maxlength="100" value="{{.Form.Name}}"></label>
+    <label>Web address
+      <input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]" maxlength="40" placeholder="grandview" value="{{.Form.Slug}}">
+      {{with .BaseDomain}}<span>yourname.{{.}}</span>{{end}}
+    </label>
+    <label>Phone (shown to guests) <input name="phone" type="tel" maxlength="40" value="{{.Form.Phone}}"></label>
+    <label>City <input name="city" maxlength="60" value="{{.Form.City}}"></label>
+    <label>Owner email <input name="email" type="email" required maxlength="160" value="{{.Form.Email}}"></label>
+    <label>Password <input name="password" type="password" required minlength="8"></label>
+  </div>
+  <p><strong>Plan</strong></p>
+  <label class="radio"><input type="radio" name="mode" value="edge" {{if ne .Form.Mode "cloud"}}checked{{end}}>
+    <span><strong>Offline + online.</strong> Runs on a computer at your hotel and keeps working without internet. Online booking pauses while you are offline.</span></label>
+  <label class="radio"><input type="radio" name="mode" value="cloud" {{if eq .Form.Mode "cloud"}}checked{{end}}>
+    <span><strong>Cloud only.</strong> Nothing to install. Needs internet at the front desk.</span></label>
+  <p><button>Create hotel</button></p>
+</form>
+{{template "foot"}}

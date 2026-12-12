@@ -1,0 +1,237 @@
+// Command hms runs either side of the system:
+//
+//	hms cloud   the VPS: signups, booking pages, owner API, hotel links
+//	hms edge    the hotel server: staff API on the hotel network, works offline
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"syscall"
+	"time"
+	_ "time/tzdata" // time zones on Windows hotel PCs too
+
+	"hms/internal/auth"
+	"hms/internal/cloud"
+	"hms/internal/edge"
+	"hms/internal/hotel"
+	"hms/internal/importer"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	var err error
+	switch os.Args[1] {
+	case "cloud":
+		err = runCloud(os.Args[2:])
+	case "edge":
+		err = runEdge(os.Args[2:])
+	case "import":
+		err = runImport(os.Args[2:])
+	default:
+		usage()
+	}
+	if err != nil {
+		slog.Error("stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, `usage:
+  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy]
+            (set HMS_SECRET to a random string of 32+ characters;
+             HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
+             HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
+             HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages)
+  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW]
+  hms import -dump old_hotel.sql [-data DIR] [-dry-run]
+            (bring a hotel over from the old MySQL system; stop the hotel server first)`)
+	os.Exit(2)
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func runCloud(args []string) error {
+	fs := flag.NewFlagSet("cloud", flag.ExitOnError)
+	data := fs.String("data", env("HMS_DATA", "./data-cloud"), "data directory")
+	listen := fs.String("listen", env("HMS_LISTEN", "127.0.0.1:8080"), "listen address (Caddy proxies to this)")
+	domain := fs.String("domain", env("HMS_BASE_DOMAIN", ""), "platform domain for <slug>.<domain> pages")
+	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
+	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
+	fs.Parse(args)
+
+	cfg := cloud.Config{
+		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
+		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
+	}
+	if key := os.Getenv("HMS_PAYSTACK_SECRET"); key != "" {
+		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
+	}
+	if key := os.Getenv("HMS_TERMII_KEY"); key != "" {
+		cfg.SMS = &cloud.Termii{APIKey: key, Sender: os.Getenv("HMS_TERMII_SENDER"), Channel: os.Getenv("HMS_TERMII_CHANNEL"),
+			BaseURL: os.Getenv("HMS_TERMII_URL")}
+	}
+	if host := os.Getenv("HMS_SMTP_HOST"); host != "" {
+		cfg.Mail = &cloud.Mailer{Host: host, Port: os.Getenv("HMS_SMTP_PORT"), User: os.Getenv("HMS_SMTP_USER"),
+			Pass: os.Getenv("HMS_SMTP_PASS"), From: os.Getenv("HMS_SMTP_FROM")}
+	}
+	if tok := os.Getenv("HMS_TELEGRAM_TOKEN"); tok != "" {
+		cfg.Telegram = &cloud.Telegram{Token: tok}
+		cfg.TelegramBot = os.Getenv("HMS_TELEGRAM_BOT")
+	}
+	s, err := cloud.New(cfg)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s.Start(ctx)
+	slog.Info("cloud listening", "addr", *listen, "public_url", *publicURL, "domain", *domain, "paystack", cfg.Paystack != nil)
+	return serve(ctx, *listen, s)
+}
+
+func runEdge(args []string) error {
+	fs := flag.NewFlagSet("edge", flag.ExitOnError)
+	data := fs.String("data", env("HMS_DATA", "./data-hotel"), "data directory")
+	listen := fs.String("listen", env("HMS_LISTEN", ":8080"), "listen address on the hotel network")
+	cloudURL := fs.String("cloud", env("HMS_CLOUD_URL", ""), "platform URL (needed only when pairing)")
+	pair := fs.String("pair", "", "one-time pairing code from signup or the owner dashboard")
+	adminPW := fs.String("admin-password", "", "password for the first admin account (default: random)")
+	restore := fs.Bool("restore", false, "fill this new, empty machine from the cloud copy (replacing a dead hotel PC)")
+	setupOnly := fs.Bool("setup-only", false, "pair (and restore) then exit, without serving; used by installers")
+	fs.Parse(args)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
+	s, err := edge.New(ctx, edge.Config{DataDir: *data, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
+		Restore: *restore, TuyaPort: tuyaPort})
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if s.GeneratedPassword != "" {
+		fmt.Printf("\n  First login:  username admin   password %s\n  Write this down and change it.\n\n", s.GeneratedPassword)
+	}
+	if *setupOnly {
+		fmt.Println("  Setup complete. Start the HMS service (or run without -setup-only).")
+		return nil
+	}
+	s.Start(ctx)
+	slog.Info("hotel server listening", "addr", *listen)
+	return serve(ctx, *listen, s)
+}
+
+func serve(ctx context.Context, addr string, h http.Handler) error {
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second, // above the 20 s long poll
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shut, done := context.WithTimeout(context.Background(), 25*time.Second)
+	defer done()
+	if err := srv.Shutdown(shut); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return nil
+}
+
+func runImport(args []string) error {
+	fs := flag.NewFlagSet("import", flag.ExitOnError)
+	dump := fs.String("dump", "", "SQL export of the old system (mysqldump or phpMyAdmin)")
+	data := fs.String("data", env("HMS_DATA", "./data-hotel"), "hotel server data directory")
+	dry := fs.Bool("dry-run", false, "only show what would be imported")
+	fs.Parse(args)
+	if *dump == "" {
+		return errors.New("give the export file with -dump")
+	}
+	f, err := os.Open(*dump)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	d, err := importer.ParseDump(f)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", *dump, err)
+	}
+	if err := os.MkdirAll(*data, 0o750); err != nil {
+		return err
+	}
+	h, err := hotel.Open(filepath.Join(*data, "hotel.db"))
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	ctx := context.Background()
+	if n, _ := h.StaffCount(ctx); n == 0 && !*dry {
+		pw := auth.RandomToken(9)
+		if _, err := h.CreateStaff(ctx, "admin", pw, "admin"); err != nil {
+			return err
+		}
+		fmt.Printf("Created admin login: admin / %s\n", pw)
+	}
+	res, err := importer.Run(ctx, h, d, *dry)
+	if err != nil {
+		return err
+	}
+	if *dry {
+		fmt.Println("Dry run: nothing written. This would be imported:")
+	} else {
+		fmt.Println("Imported:")
+	}
+	keys := make([]string, 0, len(res.Counts))
+	for k := range res.Counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Printf("  %-12s %d\n", k, res.Counts[k])
+	}
+	if len(res.Warnings) > 0 {
+		fmt.Println("\nPlease check:")
+		for _, w := range res.Warnings {
+			fmt.Println("  - " + w)
+		}
+	}
+	if len(res.Logins) > 0 {
+		fmt.Println("\nStaff logins (old passwords cannot be moved; give each person theirs and ask them to change it):")
+		for _, l := range res.Logins {
+			fmt.Printf("  %-16s %-12s %s   (%s)\n", l.Username, l.Role, l.Password, l.Name)
+		}
+	}
+	if !*dry {
+		fmt.Println("\nNext: start the hotel server. If it is paired, everything uploads to the cloud copy automatically.")
+	}
+	return nil
+}

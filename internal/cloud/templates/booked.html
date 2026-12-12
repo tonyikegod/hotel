@@ -1,0 +1,17 @@
+{{template "head" .Tenant.Name}}
+<h1>Booking confirmed</h1>
+<p class="muted">{{.Tenant.Name}}{{with .Tenant.Phone}} · <a href="tel:{{.}}">{{.}}</a>{{end}}</p>
+<section class="card">
+  <p class="muted">Your booking reference</p>
+  <p class="ref">{{.Booking.Ref}}</p>
+  <div class="grid">
+    <div><p class="muted">Guest</p><p>{{.Booking.Guest.Name}}</p></div>
+    <div><p class="muted">Room</p><p>{{.Booking.RoomType}}</p></div>
+    <div><p class="muted">Check-in</p><p>{{date .Booking.CheckIn}}</p></div>
+    <div><p class="muted">Check-out</p><p>{{date .Booking.CheckOut}}</p></div>
+    <div><p class="muted">Total{{if gt .Booking.TaxKobo 0}} incl. taxes{{end}}</p><p class="price">{{if gt .Booking.GrandTotalKobo 0}}{{naira .Booking.GrandTotalKobo}}{{else}}{{naira .Booking.TotalKobo}}{{end}}</p></div>
+    <div><p class="muted">Payment</p><p>{{if .Paid}}Paid online{{else}}Pay at the hotel{{end}}</p></div>
+  </div>
+</section>
+<p>Keep your reference and show it at the front desk. <a href="{{.Base}}">Back to {{.Tenant.Name}}</a></p>
+{{template "foot"}}
