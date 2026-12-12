@@ -4,7 +4,7 @@ You are continuing development of a **multi-tenant hotel management system
 (HMS) written in Go**. Read this whole file before changing anything. It holds
 the product context, the architecture, the rules that must never break, and
 recipes for common changes. README.md covers setup and deployment for
-operators.
+operators. BACKLOG.md lists the work still to do.
 
 ---
 
@@ -342,22 +342,11 @@ A change is finished only when all of these hold:
 - the Windows installer on a real PC,
 - a build with `modernc.org/sqlite` (`go.sum` may be missing; see section 4).
 
-**Roadmap, in priority order:**
-1. **Pilot hardening.** Commit `go.sum`. Test on real hardware with one
-   hotel. Load-test the VPS with 200 simulated hotels: polls, change pushes
-   and public page views.
-2. **Tax report.** VAT and service charge collected per period, for
-   remittance.
-3. **Finer permissions.** A supervisor role; voids and discounts above a
-   limit need approval.
-4. **Change-log compaction.** Prune `changes` rows the VPS has confirmed.
-5. **`hms.local` discovery.** Staff devices find the hotel server through
-   mDNS.
-6. **Auto-update** of the hotel server, with signed releases.
-7. **Tuya protocol 3.4** and energy use per room.
-8. **WhatsApp confirmations**, which need approved templates.
-9. **Channel manager / OTA sync.** Booking.com and others. This must respect
-   rule 2.
+**What's next: see `BACKLOG.md`.** It lists every remaining task (T01–T46),
+covering features the old Python system had, launch needs and the roadmap.
+Each task has its priority, its dependencies, what to build, and when it
+counts as done. It also explains how to claim a task so that two agents never
+work on the same one. Do P0 tasks first.
 
 ## 10. How to work with the owner
 
