@@ -39,6 +39,8 @@ func main() {
 		err = runEdge(os.Args[2:])
 	case "import":
 		err = runImport(os.Args[2:])
+	case "restore":
+		err = runRestore(os.Args[2:])
 	default:
 		usage()
 	}
@@ -50,14 +52,17 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy]
+  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
             (set HMS_SECRET to a random string of 32+ characters;
              HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
              HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages)
-  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW]
+  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
-            (bring a hotel over from the old MySQL system; stop the hotel server first)`)
+            (bring a hotel over from the old MySQL system; stop the hotel server first)
+  hms restore -from BACKUP -data DIR
+            (put a backup back into a new, empty data folder; BACKUP is a hotel.db copy
+             or a backup folder such as backups/2026-12-12; refuses a folder that has data)`)
 	os.Exit(2)
 }
 
@@ -75,11 +80,13 @@ func runCloud(args []string) error {
 	domain := fs.String("domain", env("HMS_BASE_DOMAIN", ""), "platform domain for <slug>.<domain> pages")
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
+	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	fs.Parse(args)
 
 	cfg := cloud.Config{
 		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
+		BackupDir: backupFolder(*backupDir, *data),
 	}
 	if key := os.Getenv("HMS_PAYSTACK_SECRET"); key != "" {
 		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
@@ -117,13 +124,14 @@ func runEdge(args []string) error {
 	adminPW := fs.String("admin-password", "", "password for the first admin account (default: random)")
 	restore := fs.Bool("restore", false, "fill this new, empty machine from the cloud copy (replacing a dead hotel PC)")
 	setupOnly := fs.Bool("setup-only", false, "pair (and restore) then exit, without serving; used by installers")
+	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
 	s, err := edge.New(ctx, edge.Config{DataDir: *data, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
-		Restore: *restore, TuyaPort: tuyaPort})
+		Restore: *restore, TuyaPort: tuyaPort, BackupDir: backupFolder(*backupDir, *data)})
 	if err != nil {
 		return err
 	}
@@ -138,6 +146,18 @@ func runEdge(args []string) error {
 	s.Start(ctx)
 	slog.Info("hotel server listening", "addr", *listen)
 	return serve(ctx, *listen, s)
+}
+
+// backupFolder turns the -backup-dir flag into a folder: empty means
+// <data>/backups, "off" disables nightly backups.
+func backupFolder(flagValue, data string) string {
+	switch flagValue {
+	case "":
+		return filepath.Join(data, "backups")
+	case "off":
+		return ""
+	}
+	return flagValue
 }
 
 func serve(ctx context.Context, addr string, h http.Handler) error {
@@ -232,6 +252,33 @@ func runImport(args []string) error {
 	}
 	if !*dry {
 		fmt.Println("\nNext: start the hotel server. If it is paired, everything uploads to the cloud copy automatically.")
+	}
+	return nil
+}
+
+func runRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	from := fs.String("from", "", "backup to restore: a hotel.db copy, or a backup folder (backups/YYYY-MM-DD)")
+	data := fs.String("data", "", "new, empty data folder to restore into")
+	fs.Parse(args)
+	if *from == "" || *data == "" {
+		return errors.New("give both -from BACKUP and -data DIR")
+	}
+	ctx := context.Background()
+	res, err := edge.RestoreBackup(ctx, *from, *data)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Restored %d file(s) into %s:\n", len(res.Files), *data)
+	for _, f := range res.Files {
+		fmt.Println("  " + f)
+	}
+	if res.Kind == "hotel" {
+		fmt.Println("\nNext: start the hotel server with -data " + *data + ".")
+		fmt.Println("If this hotel is linked to the cloud and the internet works, restoring from the cloud copy")
+		fmt.Println("(hms edge -cloud URL -pair NEW-CODE -restore) is usually newer than a local backup.")
+	} else {
+		fmt.Println("\nNext: start hms cloud with -data " + *data + ". Hotel servers upload anything newer when they reconnect.")
 	}
 	return nil
 }

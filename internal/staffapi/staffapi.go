@@ -40,7 +40,10 @@ type Options struct {
 	// Power switches room breakers. Only the hotel server has it (devices
 	// are on the hotel's own network); nil on the VPS.
 	Power PowerControl
-	Log   *slog.Logger
+	// Backups is the hotel PC's "Back up now"; nil on the VPS, which backs
+	// up every hotel itself.
+	Backups Backups
+	Log     *slog.Logger
 }
 
 // PowerControl switches and checks smart breakers.
@@ -137,6 +140,9 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/power/import", a.with(admin, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(desk, a.switchPower))
 	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(desk, a.checkPower))
+
+	m.HandleFunc("GET /api/v1/backup", a.with(admin, a.backupStatus))
+	m.HandleFunc("POST /api/v1/backup", a.with(admin, a.backupNow))
 
 	m.HandleFunc("GET /api/v1/reports/summary", a.with(admin, a.report))
 	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))

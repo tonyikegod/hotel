@@ -31,8 +31,9 @@ func (s *Server) routes() {
 			}
 			return s.Hotel.SetMeta(ctx, "online_booking", v)
 		},
-		Power: s.power,
-		Log:   s.log,
+		Power:   s.power,
+		Backups: s.backup,
+		Log:     s.log,
 	})
 }
 
@@ -46,6 +47,9 @@ func (s *Server) linkStatus(ctx context.Context) map[string]any {
 	pending := last - s.pushedSeq
 	lastPoll := s.lastPollOK
 	linkErr := s.linkErr
+	if s.syncBlocked != "" {
+		linkErr = s.syncBlocked
+	}
 	s.mu.Unlock()
 	var lastContact string
 	if !lastPoll.IsZero() {

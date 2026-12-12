@@ -346,6 +346,7 @@
         <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
         <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
         <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
+        <button class="btn sm" :class="tab!=='backup' && 'ghost'" @click="tab='backup'; loadBackup()" x-show="bk.available">Backups</button>
       </div>
 
       <div x-show="tab==='types'">
@@ -512,6 +513,26 @@
           <button class="btn ok" @click="toggleOnline(true)" x-show="!status.online_booking_enabled">Turn online booking on</button>
           <button class="btn danger" @click="toggleOnline(false)" x-show="status.online_booking_enabled">Turn online booking off</button>
         </div>
+      </div>
+
+      <div x-show="tab==='backup' && bk.available" class="card">
+        <h2>Backups</h2>
+        <p>This computer copies the hotel's data every night<span x-show="bk.status.dir"> into <span class="mono" x-text="bk.status.dir"></span></span>. The last 7 nights and one copy a week for 4 more weeks are kept.</p>
+        <p class="muted small" x-show="!bk.status.nightly">Nightly backups are switched off on this computer.</p>
+        <p x-show="bk.status.last_ok">Last backup: <strong x-text="fmtTime(bk.status.last_ok)"></strong></p>
+        <p class="muted" x-show="!bk.status.last_ok">No backup yet.</p>
+        <p class="muted small" x-show="bk.status.next" x-text="'Next nightly backup: ' + fmtTime(bk.status.next)"></p>
+        <div class="err" x-show="bk.status.last_error" x-text="'Last backup failed: ' + bk.status.last_error"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" @click="backupNow('')" :disabled="busy || !bk.status.dir">Back up now</button>
+        </div>
+        <h2 style="margin-top:20px">Copy to a USB drive or another folder</h2>
+        <p class="muted small">Plug in the drive, then type its folder as this computer sees it, for example <span class="mono">E:\</span>. A folder called HMS-backups is made inside it. Keep the drive somewhere safe: backups contain staff logins and device keys.</p>
+        <form class="row" @submit.prevent="backupNow(bkFolder)">
+          <input x-model="bkFolder" placeholder="E:\" style="flex:1;min-width:160px" required>
+          <button class="btn" :disabled="busy">Back up to this folder</button>
+        </form>
+        <p class="muted small" x-show="bkLast" x-text="'Saved to ' + bkLast"></p>
       </div>
     </div>
     </template>
