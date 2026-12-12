@@ -40,8 +40,8 @@ CREATE TABLE `rooms` (
 ) ENGINE=InnoDB;
 INSERT INTO `rooms` VALUES (1,1,'101',1,'occupied',NULL),(2,1,'102',1,'dirty','Bathroom tap; needs fixing'),(3,2,'201',2,'available',NULL),(4,2,'202',2,'maintenance','AC leaking'),(5,3,'301',3,'reserved',NULL),(6,9,'999',9,'available','orphan room');
 
-CREATE TABLE `guests` (`id` int NOT NULL AUTO_INCREMENT, `first_name` varchar(80), `last_name` varchar(80), `email` varchar(150), `phone` varchar(30), `nationality` varchar(60), PRIMARY KEY (`id`));
-INSERT INTO `guests` VALUES (1,'Chidi \"CJ\"','Okafor','chidi@example.com','+2348031234567','Nigerian'),(2,'Siobhan','O\'Brien',NULL,'+447700900123','Irish'),(3,'Amina','Bello','','+2348059876543',NULL);
+CREATE TABLE `guests` (`id` int NOT NULL AUTO_INCREMENT, `first_name` varchar(80), `last_name` varchar(80), `email` varchar(150), `phone` varchar(30), `nationality` varchar(60), `address` text, `id_type` varchar(30), `id_number` varchar(40), PRIMARY KEY (`id`));
+INSERT INTO `guests` VALUES (1,'Chidi \"CJ\"','Okafor','chidi@example.com','+2348031234567','Nigerian','12 Allen Avenue,\n Ikeja, Lagos','national_id','12345678901'),(2,'Siobhan','O\'Brien',NULL,'+447700900123','Irish',NULL,'international passport','pa1234567'),(3,'Amina','Bello','','+2348059876543',NULL,NULL,NULL,NULL);
 
 CREATE TABLE `bookings` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -57,15 +57,20 @@ CREATE TABLE `bookings` (
   `total_amount` decimal(12,2) DEFAULT '0.00',
   `paid_amount` decimal(12,2) DEFAULT '0.00',
   `special_requests` text,
+  `adults` int DEFAULT '1',
+  `children` int DEFAULT '0',
+  `purpose_of_visit` varchar(120) DEFAULT NULL,
+  `id_type` varchar(30) DEFAULT NULL,
+  `id_number` varchar(40) DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 );
-INSERT INTO `bookings` (`id`,`booking_ref`,`guest_id`,`room_id`,`room_type_id`,`check_in`,`check_out`,`status`,`source`,`room_rate`,`total_amount`,`paid_amount`,`special_requests`,`created_at`) VALUES
-(10,'BK-1A2B3C4D',1,1,1,'2026-12-10','2026-12-14','checked_in','walk_in',25000.00,100000.00,60000.00,'Late check-out, please','2026-12-10 13:05:00'),
-(11,'BK-5E6F7A8B',2,5,3,'2026-12-20','2026-12-23','confirmed','website',65000.00,195000.00,0.00,NULL,'2026-12-01 08:30:00'),
-(12,'BK-9C0D1E2F',3,3,2,'2026-11-02','2026-11-04','checked_out','walk_in',40000.00,80000.00,80000.00,NULL,'2026-11-02 12:00:00'),
-(13,'BK-DUPLICATE',1,NULL,1,'2026-12-24','2026-12-25','pending','phone',25000.00,25000.00,0.00,NULL,'2026-12-05 10:00:00'),
-(14,'BK-9C0D1E2F',99,2,1,'2026-12-28','2026-12-28','reserved','phone',25000.00,25000.00,0.00,NULL,'2026-12-06 10:00:00');
+INSERT INTO `bookings` (`id`,`booking_ref`,`guest_id`,`room_id`,`room_type_id`,`check_in`,`check_out`,`status`,`source`,`room_rate`,`total_amount`,`paid_amount`,`special_requests`,`adults`,`children`,`purpose_of_visit`,`id_type`,`id_number`,`created_at`) VALUES
+(10,'BK-1A2B3C4D',1,1,1,'2026-12-10','2026-12-14','checked_in','walk_in',25000.00,100000.00,60000.00,'Late check-out, please',2,1,'Business',NULL,NULL,'2026-12-10 13:05:00'),
+(11,'BK-5E6F7A8B',2,5,3,'2026-12-20','2026-12-23','confirmed','website',65000.00,195000.00,0.00,NULL,1,0,'Holiday',NULL,NULL,'2026-12-01 08:30:00'),
+(12,'BK-9C0D1E2F',3,3,2,'2026-11-02','2026-11-04','checked_out','walk_in',40000.00,80000.00,80000.00,NULL,1,0,'Wedding','drivers licence','lag-123-ab','2026-11-02 12:00:00'),
+(13,'BK-DUPLICATE',1,NULL,1,'2026-12-24','2026-12-25','pending','phone',25000.00,25000.00,0.00,NULL,1,0,NULL,NULL,NULL,'2026-12-05 10:00:00'),
+(14,'BK-9C0D1E2F',99,2,1,'2026-12-28','2026-12-28','reserved','phone',25000.00,25000.00,0.00,NULL,1,0,NULL,NULL,NULL,'2026-12-06 10:00:00');
 
 CREATE TABLE `payments` (`id` int NOT NULL AUTO_INCREMENT, `booking_id` int, `folio_id` int, `guest_id` int, `pos_order_id` int, `amount` decimal(12,2), `currency` varchar(3), `method` varchar(30), `status` varchar(20), `reference` varchar(100), `notes` text, `received_by` int, `created_at` datetime, PRIMARY KEY (`id`));
 INSERT INTO `payments` VALUES (1,10,1,1,NULL,50000.00,'NGN','cash','completed',NULL,NULL,2,'2026-12-10 13:10:00'),(2,10,1,1,NULL,10000.00,'NGN','bank_transfer','completed','TRF-778',NULL,2,'2026-12-11 09:00:00'),(3,12,2,3,NULL,80000.00,'NGN','card','completed','POS-1192',NULL,2,'2026-11-02 12:05:00'),(4,11,NULL,2,NULL,195000.00,'NGN','paystack','pending','PSK-x',NULL,NULL,'2026-12-01 08:31:00'),(5,NULL,NULL,NULL,77,4500.00,'NGN','cash','completed',NULL,NULL,4,'2026-12-11 20:00:00');
@@ -87,3 +92,6 @@ CREATE TABLE `users` (`id` int, `role_id` int, `first_name` varchar(60), `last_n
 INSERT INTO `users` VALUES (1,1,'Owner','Boss','owner@hotel.ng',NULL,'admin','$2b$12$abc',1),(2,2,'Amaka','Nwosu','amaka@hotel.ng',NULL,'amaka','$2b$12$def',1),(3,3,'Joy','Okon',NULL,NULL,'joy','$2b$12$ghi',1),(4,4,'Emeka','Obi',NULL,NULL,'emeka','$2b$12$jkl',1),(5,5,'Bisi','Ade',NULL,NULL,'chef','$2b$12$mno',1),(6,2,'Former','Staff',NULL,NULL,'gone','$2b$12$pqr',0);
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 -- Dump completed on 2026-12-12  7:00:00
+
+CREATE TABLE `parking_registry` (`id` int NOT NULL AUTO_INCREMENT, `booking_id` int, `plate_number` varchar(20), `status` varchar(20), PRIMARY KEY (`id`));
+INSERT INTO `parking_registry` VALUES (1,10,'kja 123 xy','active');

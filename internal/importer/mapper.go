@@ -227,11 +227,18 @@ func Plan(d *Dump) (hotel.ImportData, []staffPlan, []string) {
 	}
 
 	guests := map[int64]bool{}
+	guestAt := map[int64]int{} // guest ID -> index in data.Guests
 	var maxGuest int64
 	for _, r := range d.rows("guests") {
 		g := hotel.ImportGuest{ID: r.id("id"), Guest: hotel.Guest{
 			Name:  strings.TrimSpace(r.s("first_name") + " " + r.s("last_name")),
-			Phone: r.s("phone", "phone_number", "mobile"), Email: r.s("email")}}
+			Phone: r.s("phone", "phone_number", "mobile"), Email: r.s("email")},
+			Details: tidyGuest(hotel.GuestDetails{
+				IDType:      idType(r.s("id_type", "guest_id_type", "identification_type")),
+				IDNumber:    r.s("id_number", "guest_id_number", "identification_number"),
+				Nationality: r.s("nationality", "guest_nationality", "country"),
+				Address:     r.s("address", "guest_address", "home_address"),
+				Company:     r.s("company", "company_name", "organization", "organisation")})}
 		if g.Name == "" {
 			g.Name = r.s("full_name", "name")
 		}
@@ -243,18 +250,26 @@ func Plan(d *Dump) (hotel.ImportData, []staffPlan, []string) {
 		}
 		guests[g.ID] = true
 		maxGuest = max(maxGuest, g.ID)
+		guestAt[g.ID] = len(data.Guests)
 		data.Guests = append(data.Guests, g)
 	}
 	unknownGuest := int64(0)
 
 	bookings := map[int64]bool{}
+	bookingAt := map[int64]int{} // booking ID -> index in data.Bookings
 	refs := map[string]bool{}
 	oddStatus := map[string]int{}
 	for _, r := range d.rows("bookings", "reservations") {
 		b := hotel.ImportBooking{ID: r.id("id"), Ref: r.s("booking_ref", "reference", "ref", "booking_code", "confirmation_code"),
 			RoomID: r.id("room_id"), GuestID: r.id("guest_id"),
 			CheckIn: date(r.s("check_in", "check_in_date", "arrival_date")), CheckOut: date(r.s("check_out", "check_out_date", "departure_date")),
-			TotalKobo: money(r.s("total_amount", "total", "amount")), CreatedAt: stamp(r.s("created_at"))}
+			TotalKobo: money(r.s("total_amount", "total", "amount")), CreatedAt: stamp(r.s("created_at")),
+			Stay: tidyStay(hotel.StayDetails{
+				Purpose:      r.s("purpose_of_visit", "purpose", "visit_purpose"),
+				ArrivingFrom: r.s("arriving_from", "coming_from", "arrival_from"),
+				GoingTo:      r.s("going_to", "next_destination", "destination"),
+				VehiclePlate: r.s("car_plate", "vehicle_plate", "plate_number", "vehicle_number"),
+				Adults:       int(r.id("adults", "num_adults")), Children: int(r.id("children", "num_children"))})}
 		if b.ID == 0 {
 			continue
 		}
@@ -293,8 +308,26 @@ func Plan(d *Dump) (hotel.ImportData, []staffPlan, []string) {
 		if b.TotalKobo < 0 {
 			b.TotalKobo = 0
 		}
+		// The old system sometimes kept the ID on the booking only.
+		if i, ok := guestAt[b.GuestID]; ok && data.Guests[i].Details.IDNumber == "" {
+			if num := r.s("id_number"); num != "" {
+				data.Guests[i].Details.IDNumber = num
+				data.Guests[i].Details.IDType = idType(r.s("id_type"))
+				data.Guests[i].Details = tidyGuest(data.Guests[i].Details)
+			}
+		}
 		bookings[b.ID] = true
+		bookingAt[b.ID] = len(data.Bookings)
 		data.Bookings = append(data.Bookings, b)
+	}
+	// Car plates from the old parking register.
+	for _, r := range d.rows("parking_registry") {
+		if i, ok := bookingAt[r.id("booking_id")]; ok && data.Bookings[i].Stay.VehiclePlate == "" {
+			data.Bookings[i].Stay = tidyStay(hotel.StayDetails{
+				Purpose: data.Bookings[i].Stay.Purpose, ArrivingFrom: data.Bookings[i].Stay.ArrivingFrom,
+				GoingTo: data.Bookings[i].Stay.GoingTo, VehiclePlate: r.s("plate_number", "plate"),
+				Adults: data.Bookings[i].Stay.Adults, Children: data.Bookings[i].Stay.Children})
+		}
 	}
 	for s, n := range oddStatus {
 		warnf("%d booking(s) had status %q; imported as confirmed", n, s)
@@ -441,4 +474,49 @@ func Run(ctx context.Context, h *hotel.Hotel, d *Dump, dryRun bool) (Result, err
 		fmt.Sprintf("%d rooms, %d guests, %d bookings, %d bill lines, %d stock items, %d menu items",
 			len(data.Rooms), len(data.Guests), len(data.Bookings), len(data.Lines), len(data.Stock), len(data.Menu)))
 	return res, nil
+}
+
+// idType maps the old system's ID document names to the new ones.
+func idType(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch {
+	case s == "":
+		return ""
+	// Most specific first: "international passport" contains "national".
+	case strings.Contains(s, "passport"):
+		return "passport"
+	case strings.Contains(s, "driv"):
+		return "drivers_licence"
+	case strings.Contains(s, "vot"), strings.Contains(s, "pvc"):
+		return "voters_card"
+	case strings.Contains(s, "nin"), strings.Contains(s, "national"):
+		return "nin"
+	}
+	return "other"
+}
+
+// cut squeezes spaces and shortens s to at most n characters.
+func cut(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// tidyGuest keeps imported details within the limits the desk works with.
+func tidyGuest(g hotel.GuestDetails) hotel.GuestDetails {
+	g.IDNumber = strings.ToUpper(cut(g.IDNumber, 40))
+	if g.IDNumber != "" && g.IDType == "" {
+		g.IDType = "other"
+	}
+	g.Nationality, g.Address, g.Company = cut(g.Nationality, 60), cut(g.Address, 300), cut(g.Company, 120)
+	return g
+}
+
+func tidyStay(s hotel.StayDetails) hotel.StayDetails {
+	s.Purpose, s.ArrivingFrom, s.GoingTo = cut(s.Purpose, 120), cut(s.ArrivingFrom, 120), cut(s.GoingTo, 120)
+	s.VehiclePlate = strings.ToUpper(cut(s.VehiclePlate, 20))
+	s.Adults, s.Children = min(max(s.Adults, 1), 20), min(max(s.Children, 0), 20)
+	return s
 }
