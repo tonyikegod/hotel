@@ -112,6 +112,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(admin, a.voidLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/change", a.with(desk, a.changeStay))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/late-checkout", a.with(desk, a.lateCheckout))
 	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
 	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
@@ -152,6 +154,8 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/staff/{id}/unlock", a.with(admin, a.unlockStaff))
 	m.HandleFunc("POST /api/v1/staff/{id}/sign-out", a.with(admin, a.signOutStaff))
 	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
+	m.HandleFunc("GET /api/v1/settings/checkout", a.with(desk, a.getCheckoutRules))
+	m.HandleFunc("POST /api/v1/settings/checkout", a.with(admin, a.setCheckoutRules))
 	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
 	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
 	a.mux = m
@@ -191,7 +195,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied":
 		status = http.StatusConflict
 	}
 	msg := err.Error()
@@ -393,7 +397,7 @@ func (a *API) availability(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 
 func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	q := r.URL.Query()
-	list, err := a.o.Hotel.FreeRooms(r.Context(), q.Get("check_in"), q.Get("check_out"))
+	list, err := a.o.Hotel.FreeRoomsExcept(r.Context(), q.Get("check_in"), q.Get("check_out"), q.Get("except"))
 	a.ok(w, list, err)
 }
 

@@ -162,6 +162,35 @@ which the import prints.
 either all of it lands or none of it does. Once the hotel server is paired,
 everything uploads to the VPS copy.
 
+## Changing a stay, late check-out and overstays
+
+**Change stay**, on any booked or in-house stay, moves the dates or the room
+in one step. The room must be free for the new nights.
+
+**For a guest already in:**
+- Only the departure date and the room can change.
+- A room where another guest is still checked in can't be used.
+- The old room is marked for cleaning, and room power follows the guest.
+
+**Price, with a preview before saving:**
+- **Keep** (the default): nights that stay keep what the guest pays now,
+  added nights come from the price list, and removed nights come off at the
+  stay's average rate.
+- **Price list for the whole stay:** for upgrades.
+- **Special rate:** one rate for every night.
+
+**History.** The booking holds the new dates, room and room charge, so
+occupancy, revenue and taxes stay right. Every change is kept and printed on
+the bill under "Changes to the stay": what changed, who changed it and why.
+
+**Check-out time and late check-out.** Under Setup → Check-in & out, set the
+check-out time and a late check-out fee: a fixed amount, or a percentage of
+one night of the stay. **Late check-out** adds the fee to the bill once per
+stay.
+
+**Overstays.** Guests still in after the check-out time are flagged on Today.
+To charge the extra nights, change the stay.
+
 ## Booking calendar
 
 **Calendar** shows every room down the side and 2 weeks or 30 days across.
@@ -394,6 +423,10 @@ GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
 GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
+POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
+POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
+GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /free-rooms?…&except=REF       AF   rooms free for a change to that booking; occupied = a guest still in
 POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
 GET  /bookings/{ref}                AF   booking + bill lines + totals
 POST /bookings/{ref}/folio          AF   {kind: charge|payment|discount*|refund*, amount_kobo, method, description, reference}  *A
@@ -463,6 +496,13 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Stay changes:**
+  - Extend, shorten, move the arrival and move rooms, with exact naira amounts for each pricing choice. A preview saves nothing.
+  - A taken room is refused, and a room with a guest still checked in is refused for check-in, walk-ins and moves.
+  - A guest moved out of a room leaves it dirty, and power follows them.
+  - The history reaches the VPS copy, and revenue follows the change.
+  - The late fee works as a fixed amount or a percentage, once only.
+  - Overstays are flagged by date and by check-out time.
 - **Booking calendar:**
   - The right stays are drawn: cancelled bookings and expired online holds are left out.
   - Stays crossing the edges of the view are included.

@@ -119,6 +119,9 @@ type Today struct {
 	LowStock          int       `json:"low_stock"`
 	Arrivals          []Booking `json:"arrivals"`
 	Departures        []Booking `json:"departures"`
+	// Overstays are departures past the hotel's check-out time (or date).
+	Overstays    []string `json:"overstays"` // booking refs
+	CheckoutTime string   `json:"checkout_time"`
 }
 
 // TodayView builds the dashboard for the hotel's current local date.
@@ -159,6 +162,20 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 		return t, err
 	}
 	t.Departures, err = h.listWhere(ctx, `b.status = 'checked_in' AND b.check_out <= ?`, t.Date)
+	if err != nil {
+		return t, err
+	}
+	rules, err := h.CheckoutRules(ctx)
+	if err != nil {
+		return t, err
+	}
+	t.CheckoutTime, t.Overstays = rules.CheckoutTime, []string{}
+	nowHM := h.now().In(h.Location).Format("15:04")
+	for _, d := range t.Departures {
+		if overstaying(d, t.Date, nowHM, rules.CheckoutTime) {
+			t.Overstays = append(t.Overstays, d.Ref)
+		}
+	}
 	return t, err
 }
 
