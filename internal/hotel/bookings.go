@@ -65,7 +65,10 @@ type DeskBooking struct {
 	// Registration details, optional unless the guest is checked in now and
 	// the hotel has made some of them compulsory.
 	Registration *Registration `json:"registration,omitempty"`
-	By           Actor         `json:"-"`
+	// GuestID books a returning guest on their existing profile; Guest then
+	// updates their name and contact details.
+	GuestID int64 `json:"guest_id,omitempty"`
+	By      Actor `json:"-"`
 }
 
 // TypeAvailability is a room type with how many rooms are free.
@@ -186,8 +189,8 @@ func validGuest(g Guest) (Guest, error) {
 
 func insertGuest(tx *sql.Tx, now time.Time, g Guest, d GuestDetails) (int64, error) {
 	res, err := tx.Exec(`INSERT INTO guests (name, phone, email, id_type, id_number, nationality, address, company,
-		updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, ts(now))
+		phone_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, phoneKey(g.Phone), ts(now))
 	if err != nil {
 		return 0, err
 	}
@@ -449,7 +452,12 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 				return err
 			}
 		}
-		guestID, err := insertGuest(tx, now, guest, reg.GuestDetails)
+		guestID := d.GuestID
+		if guestID > 0 {
+			err = updateReturningGuest(tx, now, guestID, guest, reg.GuestDetails, d.Registration != nil)
+		} else {
+			guestID, err = insertGuest(tx, now, guest, reg.GuestDetails)
+		}
 		if err != nil {
 			return err
 		}

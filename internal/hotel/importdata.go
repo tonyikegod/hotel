@@ -90,8 +90,8 @@ func (h *Hotel) Import(ctx context.Context, d ImportData, by Actor) (map[string]
 		for _, g := range d.Guests {
 			d := g.Details
 			if err := exec("guests", g.ID, `INSERT INTO guests (id, name, phone, email, id_type, id_number, nationality,
-				address, company, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				g.ID, g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, ts(now)); err != nil {
+				address, company, phone_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				g.ID, g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, phoneKey(g.Phone), ts(now)); err != nil {
 				return err
 			}
 		}
