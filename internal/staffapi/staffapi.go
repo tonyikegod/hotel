@@ -107,6 +107,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/taxes", a.with(admin, a.saveTax))
 	m.HandleFunc("GET /api/v1/bookings", a.with(desk, a.listBookings))
 	m.HandleFunc("GET /api/v1/bookings/search", a.with(desk, a.searchBookings))
+	m.HandleFunc("GET /api/v1/calendar", a.with(desk, a.calendar))
 	m.HandleFunc("POST /api/v1/bookings", a.with(desk, a.createBooking))
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
