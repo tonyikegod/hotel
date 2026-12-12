@@ -45,8 +45,14 @@ var IDTypes = map[string]string{
 	"other":           "Other",
 }
 
+// RegField is a registration field the hotel can make compulsory.
+type RegField struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
 // RegistrationFields can be made compulsory before check-in, in display order.
-var RegistrationFields = []struct{ Key, Label string }{
+var RegistrationFields = []RegField{
 	{"id_type", "ID type"},
 	{"id_number", "ID number"},
 	{"nationality", "Nationality"},
