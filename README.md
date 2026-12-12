@@ -191,6 +191,45 @@ stay.
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
 
+## Closing the day (night audit)
+
+**Close the day** (front desk and admins) closes each hotel day once it is
+over, from midnight, one day at a time and oldest first. Before closing, the
+page shows:
+
+- the day's figures (rooms sold, room revenue, bar and restaurant, money
+  received by method), from the same calculation as Reports;
+- **Didn't arrive:** guests due by that day who never checked in. The desk
+  ticks those who are not coming. They become no-shows and their rooms are
+  freed. Guests left unticked stay booked and are listed again the next night;
+- **Still in after their departure date**;
+- a warning when bar or restaurant orders are still open.
+
+Closing freezes the figures, records the no-shows and the lists, and writes
+an entry in the activity log. A day closes once only. After that, nothing
+more can be added to it: bill lines and bar sales are always dated now, and
+if the computer's clock goes back past a closed day they are refused with a
+message to check the clock. Money already paid online is always recorded.
+To correct a closed day, add a discount or refund to today's bill. Each
+closed day can be printed as an end-of-day report for the night auditor and
+manager to sign.
+
+**Automatic close.** An admin can switch on an automatic close at a time from
+00:00 to 11:59. Each day it closes every day that is over and still open,
+catching up if the computer was off. It never marks no-shows by itself:
+guests who didn't arrive stay booked and are listed for the desk. Hotels with
+their own PC close the day on that PC; for hotels without one, the VPS does it.
+
+**Today page.** Once a hotel has closed a day, Today reminds the desk when
+the previous day hasn't been closed yet. With the automatic close on, the
+reminder only appears if the close has fallen behind.
+
+**Owner's morning summary.** Once a day is closed, the Telegram summary uses
+the figures it was closed with. It also says who closed the day, and lists
+the no-shows, the guests left open and the overstays. If the hotel closes
+days but hasn't closed yesterday, the summary says the figures may still
+change.
+
 ## Guests
 
 **Guests page.** Lists the most recent guests first. Search by name, email,
@@ -363,7 +402,8 @@ Owners then get:
 - "hotel system OFFLINE" after 10 minutes without contact, and "back ONLINE" when it returns,
 - a morning summary at 08:00 Lagos time: yesterday's occupancy, room revenue,
   bar sales and money received, today's arrivals and departures, low stock,
-  and waiting refunds.
+  and waiting refunds. Once the hotel has closed yesterday, the summary uses
+  the closed figures and lists no-shows and overstays.
 
 ## Staff logins and passwords
 
@@ -475,6 +515,11 @@ GET  /calendar?from=&days=          AF   rooms + stays touching those days (defa
 POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
 POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
 GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /day-close                     AF   next day to close: {date, ready, behind, last_closed, not_arrived, overstays, open_orders, totals, settings, recent}
+POST /day-close                     AF   {date, no_shows: [ref]} -> the close (409 if not the next day, not over yet, or a no-show is no longer waiting)
+GET  /day-closes/{date}             AF   a closed day: frozen totals, no_shows, not_arrived, overstays
+GET  /settings/day-close            AF   {auto, time}      POST: A (time 00:00–11:59)
+     day_closed (409): a bill line or sale would land on a closed day
 POST /bookings/{ref}/invoices       AF   {bill_to} -> numbered invoice with a snapshot of the bill
 GET  /invoices?from=&to=&status=&booking=   AF      GET /invoices/{number}  AF (with snapshot)
 POST /invoices/{number}/status      AF   {status: paid|unpaid}; {status: void, reason}: A
@@ -553,6 +598,13 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Closing the day:**
+  - Days close in order, once only. Ten desks closing at the same moment produce one close.
+  - The frozen figures match Reports for that day, with the no-shows included.
+  - Only the guests the desk ticks become no-shows. A ticked guest who has just checked in stops the close.
+  - With the clock set back to a closed day, bill lines and bar sales are refused, but online payments are still recorded.
+  - The automatic close waits for its time, catches up missed days, and marks no no-shows.
+  - It runs on the hotel PC for edge hotels and on the VPS for cloud-only hotels. The close reaches the VPS copy and the owner's morning summary.
 - **Invoices:**
   - 20 invoices made at the same moment get numbers 1 to 20, with no gaps or repeats.
   - Numbers start again each year, and a void invoice's number is never reused.

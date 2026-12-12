@@ -185,6 +185,8 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
   .grc td.big{font-size:13pt;font-weight:600}
   .grc td.tall{height:16mm}
   .decl{margin:6mm 0 0;font-size:10pt}
+  .close-doc h3{font-size:11pt;margin:6mm 0 1mm;color:#000}
+  .close-doc .inv-table td:last-child{text-align:right}
   .sign{display:flex;gap:12mm;margin-top:16mm}
   .sign div{flex:1;border-top:1px solid #000;padding-top:1.5mm;font-size:9pt}
   .reg-table{width:100%;border-collapse:collapse;font-size:8pt}
