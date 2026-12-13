@@ -191,6 +191,31 @@ stay.
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
 
+## Invoices and receipts
+
+**Invoices.** **Make invoice** on a booking saves a numbered copy of the bill as
+it is now.
+
+- **Numbers:** they run in order for each hotel and year (`INV-2026-00001`),
+  with no gaps even when two desks invoice at the same moment. A number is
+  never reused.
+- **Billing a company:** type its name and address under **Bill a company**,
+  and the guest's name still shows on the invoice.
+- **Status:** an invoice is paid or unpaid; the front desk can mark it either
+  way. Only an admin can **void** one, with a reason.
+- **When the bill changes:** the invoice doesn't change with it. Void it and
+  make a new one.
+- **Invoices page:** lists invoices by date and status, with unpaid and paid
+  totals.
+
+**Printing.**
+- **Invoices** print on A4, with the hotel's address, contacts and tax number
+  at the top and bank details at the bottom (set in Setup → Invoices &
+  receipts). They are stamped PAID or VOID.
+- **Bar and restaurant receipts** print on 80 mm or 58 mm thermal paper. Use
+  **Print bill** on an open order, **Print receipt** right after payment, or
+  print from *Closed today*.
+
 ## Booking calendar
 
 **Calendar** shows every room down the side and 2 weeks or 30 days across.
@@ -426,6 +451,10 @@ GET  /calendar?from=&days=          AF   rooms + stays touching those days (defa
 POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
 POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
 GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+POST /bookings/{ref}/invoices       AF   {bill_to} -> numbered invoice with a snapshot of the bill
+GET  /invoices?from=&to=&status=&booking=   AF      GET /invoices/{number}  AF (with snapshot)
+POST /invoices/{number}/status      AF   {status: paid|unpaid}; {status: void, reason}: A
+GET  /settings/invoice              AFP  {header, footer, receipt_width: 58|80}      POST: A
 GET  /free-rooms?…&except=REF       AF   rooms free for a change to that booking; occupied = a guest still in
 POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
 GET  /bookings/{ref}                AF   booking + bill lines + totals
@@ -496,6 +525,12 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Invoices:**
+  - 20 invoices made at the same moment get numbers 1 to 20, with no gaps or repeats.
+  - Numbers start again each year, and a void invoice's number is never reused.
+  - Invoices are snapshots that later bill changes don't touch, and voided lines never appear.
+  - Paid, unpaid and void (with reason) work; only an admin can void.
+  - Invoices reach the VPS copy.
 - **Stay changes:**
   - Extend, shorten, move the arrival and move rooms, with exact naira amounts for each pricing choice. A preview saves nothing.
   - A taken room is refused, and a room with a guest still checked in is refused for check-in, walk-ins and moves.

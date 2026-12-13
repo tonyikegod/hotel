@@ -25,6 +25,8 @@ var replicated = map[string][]string{
 	"folio_lines": {"id", "booking_id", "kind", "description", "amount_kobo", "method", "reference",
 		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at"},
 	"audit_log": {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
+	"invoices": {"id", "number", "year", "seq", "booking_id", "bill_to", "snapshot", "total_kobo", "balance_kobo",
+		"status", "paid_at", "void_reason", "staff_name", "created_at", "updated_at"},
 	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
 	"outlets":     {"id", "name", "active", "updated_at"},
@@ -42,7 +44,7 @@ var replicated = map[string][]string{
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
-var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "folio_lines", "audit_log",
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices"}
 
 // Change is one entry of the change log.

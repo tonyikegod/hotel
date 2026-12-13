@@ -59,7 +59,7 @@ apply to every task here.
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
 | T12 | Booking calendar (rooms × dates) | P1 | M | – | [x] |
 | T13 | Guest profiles and stay history | P1 | S | T07 | [ ] |
-| T14 | Invoices and receipts (printable, numbered) | P1 | M | – | [ ] |
+| T14 | Invoices and receipts (printable, numbered) | P1 | M | – | [x] |
 | T15 | Roles and permissions matrix + supervisor approvals | P1 | L | T06 | [ ] |
 | T16 | Staff shifts and cashier close-out | P1 | M | T15 | [ ] |
 | T17 | Night audit / end of day | P1 | M | T10 | [ ] |
@@ -511,6 +511,11 @@ same group at the same time:
   - Copy these settings to the VPS so the public page and messages can use
     them.
   - Add "Send a test message" buttons to the owner dashboard.
+  - Move the settings that are now kept only on the hotel PC (in `meta`) into
+    the shared profile, so a restored PC keeps them:
+    - check-in rules (T07);
+    - check-out time and late fee (T10);
+    - invoice header, footer and receipt width (T14).
 - **Done when.** Tests show settings save and appear on the VPS copy.
 - **Watch.**
   - Rule 4: settings that guests can see go into a new replicated
