@@ -37,9 +37,9 @@ func init() { sql.Register("sqlite", Driver{}) }
 type Driver struct{}
 
 // Open accepts the same DSN shape the app uses with modernc.org/sqlite:
-// "path?_pragma=name(value)&_pragma=...".
+// "path?_txlock=immediate&_pragma=name(value)&_pragma=...".
 func (Driver) Open(dsn string) (driver.Conn, error) {
-	path, pragmas := parseDSN(dsn)
+	path, pragmas, begin := parseDSN(dsn)
 	cpath := C.CString(path)
 	defer C.free(unsafe.Pointer(cpath))
 	var db *C.sqlite3
@@ -51,7 +51,7 @@ func (Driver) Open(dsn string) (driver.Conn, error) {
 		}
 		return nil, err
 	}
-	c := &conn{db: db}
+	c := &conn{db: db, begin: begin}
 	for _, p := range pragmas {
 		if err := c.exec("PRAGMA " + p); err != nil {
 			c.Close()
@@ -61,9 +61,10 @@ func (Driver) Open(dsn string) (driver.Conn, error) {
 	return c, nil
 }
 
-func parseDSN(dsn string) (string, []string) {
+func parseDSN(dsn string) (string, []string, string) {
 	path, query, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
 	var pragmas []string
+	begin := "BEGIN"
 	if q, err := url.ParseQuery(query); err == nil {
 		for _, p := range q["_pragma"] {
 			if name, val, ok := strings.Cut(p, "("); ok {
@@ -71,11 +72,20 @@ func parseDSN(dsn string) (string, []string) {
 			}
 			pragmas = append(pragmas, p)
 		}
+		switch strings.ToLower(q.Get("_txlock")) { // as modernc.org/sqlite
+		case "immediate":
+			begin = "BEGIN IMMEDIATE"
+		case "exclusive":
+			begin = "BEGIN EXCLUSIVE"
+		}
 	}
-	return path, pragmas
+	return path, pragmas, begin
 }
 
-type conn struct{ db *C.sqlite3 }
+type conn struct {
+	db    *C.sqlite3
+	begin string // BEGIN, BEGIN IMMEDIATE or BEGIN EXCLUSIVE (_txlock)
+}
 
 func (c *conn) errf(rc C.int) error {
 	return fmt.Errorf("sqlite: %s (code %d)", C.GoString(C.sqlite3_errmsg(c.db)), int(rc))
@@ -115,7 +125,7 @@ func (c *conn) Close() error {
 }
 
 func (c *conn) Begin() (driver.Tx, error) {
-	if err := c.exec("BEGIN"); err != nil {
+	if err := c.exec(c.begin); err != nil {
 		return nil, err
 	}
 	return tx{c}, nil
