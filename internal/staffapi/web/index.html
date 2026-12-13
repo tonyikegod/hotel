@@ -58,6 +58,7 @@
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
+      <a href="#/guests" :class="(view==='guests'||view==='guest') && 'on'" x-show="can('admin','frontdesk')">Guests</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
       <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
@@ -224,7 +225,8 @@
       <div class="spread">
         <div>
           <h1 x-text="folio.booking.guest.name"></h1>
-          <div class="muted" x-text="folio.booking.ref + ' · Room ' + folio.booking.room_number + ' (' + folio.booking.room_type + ')'"></div>
+          <div class="muted"><span x-text="folio.booking.ref + ' · Room ' + folio.booking.room_number + ' (' + folio.booking.room_type + ')'"></span>
+            · <a class="noprint" :href="'#/guest/' + folio.booking.guest_id">Guest profile</a></div>
         </div>
         <div class="row noprint">
           <span class="chip" :class="folio.booking.status" x-text="label(folio.booking.status)"></span>
@@ -407,9 +409,20 @@
         </div></template>
         <h2 style="margin-top:16px">Guest</h2>
         <div class="form">
-          <label>Full name <input x-model="nb.name" required></label>
-          <label>Phone <input x-model="nb.phone" type="tel"></label>
+          <label>Full name <input x-model="nb.name" required @input.debounce.400ms="findReturning()"></label>
+          <label>Phone <input x-model="nb.phone" type="tel" @input.debounce.400ms="findReturning()"></label>
           <label>Email <input x-model="nb.email" type="email"></label>
+        </div>
+        <div class="note" x-show="nbGuest" style="margin-top:8px">
+          <div class="spread"><span x-text="nbGuest ? 'Returning guest · ' + nbGuest.stays + ' stay(s)' + (nbGuest.last_stay ? ', last ' + fmtDate(nbGuest.last_stay) : '') + (nbGuest.notes ? ' · ' + nbGuest.notes : '') : ''"></span>
+            <button type="button" class="btn sm ghost" @click="forgetGuest()">Not this guest</button></div>
+        </div>
+        <div class="card" x-show="!nb.guest_id && nbMatches.length" style="margin-top:8px;padding:10px 12px">
+          <h3 style="margin:0 0 6px">Stayed before?</h3>
+          <template x-for="g in nbMatches" :key="g.id"><div class="spread small" style="padding:4px 0;border-top:1px solid var(--line)">
+            <span x-text="g.name + ' · ' + (g.phone || g.email) + ' · ' + g.stays + ' stay(s)' + (g.last_stay ? ', last ' + fmtDate(g.last_stay) : '')"></span>
+            <button type="button" class="btn sm" @click="useGuest(g)">Use this guest</button>
+          </div></template>
         </div>
         <div class="spread" style="margin-top:16px">
           <h2 style="margin:0">Registration <span class="muted small" x-show="!walkInNeedsReg()">(optional now, needed at check-in)</span></h2>
@@ -516,6 +529,106 @@
           </div>
         </template>
       </div>
+    </div>
+    </template>
+
+    <!-- ---------- GUESTS ---------- -->
+    <template x-if="view==='guests'">
+    <div>
+      <h1>Guests</h1>
+      <form class="card row" @submit.prevent="loadGuests()">
+        <input class="grow" x-model="gq" placeholder="Name, phone, email or ID number" @input.debounce.400ms="loadGuests()">
+        <button class="btn" :disabled="busy">Search</button>
+      </form>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!guestList.length" x-text="gq ? 'No guest matches.' : 'No guests yet.'"></p>
+        <table x-show="guestList.length">
+          <tr><th>Guest</th><th>Phone</th><th>ID</th><th class="right">Stays</th><th>Last stay</th><th class="right">Paid</th></tr>
+          <template x-for="g in guestList" :key="g.id"><tr class="click" @click="go('guest', g.id)">
+            <td class="nowrap"><span x-text="g.name"></span><div class="muted small clip" x-show="g.company || g.notes" :title="g.notes" x-text="[g.company, g.notes].filter(Boolean).join(' · ')"></div></td>
+            <td class="nowrap" x-text="g.phone || g.email"></td>
+            <td class="small" x-text="g.id_type ? idTypeName(g.id_type) + ' ' + g.id_number : '—'"></td>
+            <td class="right" x-text="g.stays"></td>
+            <td class="nowrap" x-text="g.last_stay ? fmtDate(g.last_stay) : '—'"></td>
+            <td class="right mono nowrap" x-text="naira(g.paid_kobo)"></td>
+          </tr></template>
+        </table>
+        <p class="muted small" x-show="!gq && guestList.length">Most recent guests first. Search to find anyone else.</p>
+      </div>
+    </div>
+    </template>
+
+    <template x-if="view==='guest' && guest">
+    <div>
+      <div class="spread">
+        <div><h1 x-text="guest.name"></h1>
+          <div class="muted" x-text="[guest.phone, guest.email, guest.company].filter(Boolean).join(' · ')"></div></div>
+        <div class="row"><button class="btn ghost" @click="editGuest()">Edit details</button>
+          <button class="btn" @click="go('new')">New booking</button></div>
+      </div>
+      <div class="stats" style="margin-top:14px">
+        <div class="stat"><div class="v" x-text="guest.stays"></div><div class="l">Stays</div></div>
+        <div class="stat"><div class="v" x-text="guest.last_stay ? fmtDate(guest.last_stay) : '—'"></div><div class="l">Last arrival</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(guest.paid_kobo)"></div><div class="l">Paid, all stays</div></div>
+      </div>
+      <div class="card">
+        <h2>Details</h2>
+        <div class="kv">
+          <div><small>ID</small><span x-text="guest.details.id_type ? idTypeName(guest.details.id_type) + ' · ' + guest.details.id_number : '—'"></span></div>
+          <div><small>Nationality</small><span x-text="guest.details.nationality || '—'"></span></div>
+          <div class="wide"><small>Home address</small><span x-text="guest.details.address || '—'"></span></div>
+          <div class="wide"><small>Notes</small><span style="white-space:pre-line" x-text="guest.notes || '—'"></span></div>
+        </div>
+      </div>
+      <div class="card tablewrap">
+        <h2>Stays</h2>
+        <table>
+          <tr><th>Booking</th><th>Stay</th><th>Room</th><th>Status</th><th class="right">Room charge</th></tr>
+          <template x-for="b in guest.bookings" :key="b.ref"><tr class="click" @click="go('booking', b.ref)">
+            <td class="mono nowrap" x-text="b.ref"></td><td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+            <td x-text="b.room_number"></td><td><span class="chip" :class="b.status" x-text="label(b.status)"></span></td>
+            <td class="right mono nowrap" x-text="naira(b.total_kobo)"></td></tr></template>
+        </table>
+      </div>
+      <div class="card" x-show="guest.duplicates.length">
+        <h2>Same phone number, separate record</h2>
+        <p class="muted small">These look like the same person booked as a new guest. An admin can merge them into this record.</p>
+        <template x-for="d in guest.duplicates" :key="d.id"><div class="spread" style="padding:6px 0;border-top:1px solid var(--line)">
+          <span x-text="d.name + ' · ' + d.phone + ' · ' + d.stays + ' stay(s)'"></span>
+          <div class="row"><a class="btn sm ghost" :href="'#/guest/' + d.id">Open</a>
+            <button class="btn sm" x-show="can('admin')" @click="mergeInto(d)">Merge into this guest</button></div>
+        </div></template>
+      </div>
+      <div class="card" x-show="can('admin')">
+        <h2>Merge another record into this guest</h2>
+        <input x-model="mergeQ" placeholder="Search by name, phone or ID number" @input.debounce.400ms="findMerge()">
+        <template x-for="d in mergeHits" :key="d.id"><div class="spread small" style="padding:6px 0;border-top:1px solid var(--line)">
+          <span x-text="d.name + ' · ' + (d.phone || d.email) + ' · ' + d.stays + ' stay(s)'"></span>
+          <button class="btn sm" @click="mergeInto(d)">Merge into this guest</button>
+        </div></template>
+      </div>
+      <template x-if="ge">
+      <div class="overlay" @click.self="ge=null">
+        <form class="drawer" @submit.prevent="saveGuest()">
+          <div class="spread"><h1>Guest details</h1><button type="button" class="btn ghost sm" @click="ge=null">Close</button></div>
+          <div class="form">
+            <label class="wide">Full name <input x-model="ge.name" required></label>
+            <label>Phone <input x-model="ge.phone" type="tel"></label>
+            <label>Email <input x-model="ge.email" type="email"></label>
+            <label>ID type <select x-model="ge.details.id_type"><option value="">—</option>
+              <template x-for="t in idTypeList" :key="t[0]"><option :value="t[0]" :selected="ge.details.id_type===t[0]" x-text="t[1]"></option></template></select></label>
+            <label>ID number <input x-model="ge.details.id_number"></label>
+            <label>Nationality <input x-model="ge.details.nationality"></label>
+            <label>Company <input x-model="ge.details.company"></label>
+            <label class="wide">Home address <input x-model="ge.details.address"></label>
+            <label class="wide">Notes (preferences, VIP, anything the desk should know)
+              <textarea x-model="ge.notes" rows="3"></textarea></label>
+          </div>
+          <div class="row" style="margin-top:14px"><button class="btn ok" :disabled="busy">Save</button>
+            <button type="button" class="btn ghost" @click="ge=null">Cancel</button></div>
+        </form>
+      </div>
+      </template>
     </div>
     </template>
 

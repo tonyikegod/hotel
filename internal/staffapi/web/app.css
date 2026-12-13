@@ -71,6 +71,8 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr.click{cursor:pointer} tr.click:hover td{background:var(--card2)}
 tr.void td{color:var(--muted);text-decoration:line-through}
 .tablewrap{overflow-x:auto}
+.nowrap{white-space:nowrap}
+.clip{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--text2)}
 input,select,textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line2);border-radius:9px;padding:9px 11px;min-width:0}

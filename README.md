@@ -191,6 +191,30 @@ stay.
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
 
+## Guests
+
+**Guests page.** Lists the most recent guests first. Search by name, email,
+company, ID number or phone number. A phone number can be typed any way:
+"0803 123 4567", "+234 803 123 4567" and "08031234567" all find the same guest.
+
+**Guest profile.** Shows the guest's stays, the date of their last arrival,
+what they have paid across all stays, their ID and address, and notes for the
+desk (for example "prefers a quiet room"). The front desk and admins can edit
+the details and notes; the change is written to the activity log, without the
+ID number.
+
+**Returning guests.** On New booking, as the desk types a name or phone
+number, guests who have stayed before are offered. **Use this guest** fills in
+their contact details and ID, shows their notes, and puts the new stay on the
+same profile.
+
+**Merging duplicates.** When the same person was booked twice as a new guest,
+the profile shows the other record with the same phone number. An admin can
+merge it: its bookings move to this guest, empty details are filled in from
+it, notes are joined, and the merge is written to the activity log. The old
+record stops appearing in searches, and links to it open the guest it was
+merged into. Merges can't be undone.
+
 ## Invoices and receipts
 
 **Invoices.** **Make invoice** on a booking saves a numbered copy of the bill as
@@ -456,7 +480,11 @@ GET  /invoices?from=&to=&status=&booking=   AF      GET /invoices/{number}  AF (
 POST /invoices/{number}/status      AF   {status: paid|unpaid}; {status: void, reason}: A
 GET  /settings/invoice              AFP  {header, footer, receipt_width: 58|80}      POST: A
 GET  /free-rooms?…&except=REF       AF   rooms free for a change to that booking; occupied = a guest still in
-POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
+POST /bookings                      AF   {room_id, check_in, check_out, guest, guest_id?, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
+GET  /guests?q=&limit=              AF   newest first; q matches name, email, company, ID number or phone (any format)
+GET  /guests/{id}                   AF   profile: details, notes, stays, duplicates (same phone); a merged id opens the guest it went into
+POST /guests/{id}                   AF   {name, phone, email, notes, details: {id_type, id_number, nationality, address, company}}
+POST /guests/{id}/merge             A    {from_id}: moves that guest's bookings here; final
 GET  /bookings/{ref}                AF   booking + bill lines + totals
 POST /bookings/{ref}/folio          AF   {kind: charge|payment|discount*|refund*, amount_kobo, method, description, reference}  *A
 POST /bookings/{ref}/folio/{id}/void A   {reason}

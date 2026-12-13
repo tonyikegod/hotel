@@ -22,6 +22,7 @@ function app() {
     login: { username: '', password: '' },
     pw: null,
     chg: null, cor: null, corForm: null,
+    guestList: [], gq: '', guest: null, ge: null, mergeQ: '', mergeHits: [], nbMatches: [], nbGuest: null,
     invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
     invoices: [], invf: { from: '', to: '', status: '' }, lastReceipt: null,
     cal: null, calFrom: '', calDays: 14, calByRoom: {}, calDates: [], calFree: [], calBg: '',
@@ -134,7 +135,7 @@ function app() {
       const parts = location.hash.replace(/^#\/?/, '').split('/');
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
-      this.tile = null; this.editing = null; this.chg = null;
+      this.tile = null; this.editing = null; this.chg = null; this.ge = null;
       this.load();
     },
     go(view, param) { location.hash = '#/' + view + (param ? '/' + encodeURIComponent(param) : ''); },
@@ -155,6 +156,8 @@ function app() {
         case 'register': return this.loadRegister();
         case 'calendar': return this.loadCalendar();
         case 'invoices': return this.loadInvoices();
+        case 'guests': return this.loadGuests();
+        case 'guest': return this.loadGuest();
         case 'new': return this.prepNew();
         case 'reports': return this.loadReport();
         case 'setup': return this.loadSetup();
@@ -357,6 +360,54 @@ function app() {
     },
     receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
 
+    // ---- guests ----
+    async loadGuests() {
+      this.guestList = (await this.run(() => this.api('GET', '/guests?q=' + encodeURIComponent(this.gq)))) || [];
+    },
+    async loadGuest() {
+      this.mergeQ = ''; this.mergeHits = [];
+      const p = await this.run(() => this.api('GET', '/guests/' + this.param));
+      if (!p) return;
+      if (String(p.id) !== this.param) { history.replaceState(null, '', '#/guest/' + p.id); this.param = String(p.id); }
+      this.guest = p;
+    },
+    editGuest() {
+      const g = this.guest;
+      this.ge = { name: g.name, phone: g.phone, email: g.email, notes: g.notes, details: { ...g.details } };
+    },
+    async saveGuest() {
+      const p = await this.run(() => this.api('POST', '/guests/' + this.guest.id, this.ge), 'Guest saved');
+      if (p) { this.guest = p; this.ge = null; }
+    },
+    async findMerge() {
+      if (this.mergeQ.trim().length < 2) { this.mergeHits = []; return; }
+      const list = (await this.api('GET', '/guests?limit=8&q=' + encodeURIComponent(this.mergeQ)).catch(() => [])) || [];
+      this.mergeHits = list.filter(g => g.id !== this.guest.id);
+    },
+    async mergeInto(other) {
+      if (!confirm('Move every booking of ' + other.name + ' (' + other.stays + ' stay(s)) onto ' + this.guest.name + ', and merge the two records?')) return;
+      const p = await this.run(() => this.api('POST', `/guests/${this.guest.id}/merge`, { from_id: other.id }), 'Guests merged');
+      if (p) { this.guest = p; this.mergeQ = ''; this.mergeHits = []; }
+    },
+    // New booking: offer a returning guest as the desk types a name or phone.
+    async findReturning() {
+      const n = this.nb;
+      if (!n || n.guest_id) return;
+      const digits = (n.phone || '').replace(/\D/g, '');
+      const q = digits.length >= 6 ? n.phone : (n.name || '').trim().length >= 3 ? n.name : '';
+      this.nbMatches = q ? ((await this.api('GET', '/guests?limit=5&q=' + encodeURIComponent(q)).catch(() => [])) || []) : [];
+    },
+    async useGuest(g) {
+      const p = await this.run(() => this.api('GET', '/guests/' + g.id));
+      if (!p) return;
+      const n = this.nb;
+      n.guest_id = p.id; n.name = p.name; n.phone = p.phone; n.email = p.email;
+      Object.assign(n.reg, { id_type: p.details.id_type, id_number: p.details.id_number, nationality: p.details.nationality,
+        address: p.details.address, company: p.details.company });
+      this.nbGuest = p; this.nbMatches = [];
+    },
+    forgetGuest() { this.nb.guest_id = 0; this.nbGuest = null; this.findReturning(); },
+
     // ---- booking calendar ----
     async loadCalendar() {
       if (!this.calFrom) this.calFrom = addDays(this.today, -1);
@@ -403,7 +454,8 @@ function app() {
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
-        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false };
+        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0 };
+      this.nbMatches = []; this.nbGuest = null;
       this.loadRegSetup();
       const [roomId, date] = (this.param || '').split('|');
       if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -439,7 +491,7 @@ function app() {
         guest: { name: n.name, phone: n.phone, email: n.email }, rate_kobo: toKobo(n.rate),
         check_in_now: n.check_in === this.today && n.check_in_now,
         deposit_kobo: toKobo(n.deposit), deposit_method: toKobo(n.deposit) > 0 ? n.deposit_method : '',
-        registration: this.regBody(n.reg) };
+        registration: this.regBody(n.reg), guest_id: n.guest_id || 0 };
       const b = await this.run(() => this.api('POST', '/bookings', body), 'Booking created');
       if (b) this.go('booking', b.ref);
     },
@@ -473,7 +525,10 @@ function app() {
     pr(k) { return (this.printing && this.printing.r && this.printing.r[k]) || ''; },
     isReq(k) { return !!(this.rs && this.rs.required.includes(k)); },
     star(k) { return this.isReq(k) ? ' *' : ''; },
-    idTypeName(t) { return (this.rs && this.rs.id_types[t]) || (t ? label(t) : ''); },
+    idTypeName(t) {
+      const known = this.idTypeList.find(x => x[0] === t);
+      return (this.rs && this.rs.id_types[t]) || (known && known[1]) || (t ? label(t) : '');
+    },
     regMissing(f) {
       if (!this.rs || !f) return [];
       return this.rs.fields.filter(x => this.rs.required.includes(x.key) && !String(f[x.key] || '').trim()).map(x => x.label);

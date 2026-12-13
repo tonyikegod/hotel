@@ -18,7 +18,7 @@ var replicated = map[string][]string{
 	"taxes":      {"id", "name", "rate_bp", "applies_to", "active", "effective_from", "effective_to", "updated_at"},
 	"rooms":      {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "updated_at"},
 	"guests": {"id", "name", "phone", "email", "id_type", "id_number", "nationality", "address", "company",
-		"updated_at"},
+		"notes", "phone_key", "merged_into", "updated_at"},
 	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
 		"hold_expires_at", "total_kobo", "request_id", "payment_ref", "cancel_reason", "purpose", "arriving_from",
 		"going_to", "vehicle_plate", "adults", "children", "checked_in_at", "created_at", "updated_at"},
