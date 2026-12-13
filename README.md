@@ -682,6 +682,11 @@ What happens:
 
 ## Deploy on the VPS
 
+**How big a VPS?** One vCPU and 2 GB is plenty for 200 hotels. In the load
+test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
+at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
+`cmd/hmsload` to run the test again.
+
 Caddy in front gives every hotel `https://<slug>.hms.example.com`. A wildcard
 certificate needs the DNS challenge, so build Caddy with your DNS provider's
 plugin (for example `xcaddy build --with github.com/caddy-dns/cloudflare`).
@@ -1023,6 +1028,11 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Load test (`cmd/hmsload`, [docs/load-test.md](docs/load-test.md)):**
+  - 200 and 400 real hotel servers ran against one VPS on one CPU core, with guests viewing pages and booking.
+  - Every hotel came back within 19 seconds of a VPS restart.
+  - After all of it, 400 of 400 hotels' VPS copies matched their own databases.
+  - It found a "database is locked" failure for transactions that read before they write; every database now uses `BEGIN IMMEDIATE`, covered by `TestReadThenWriteWaitsForOtherWriters`.
 - **Hotel profile:**
   - Settings saved the old way, on the hotel PC only, are copied into the profile by the upgrade.
   - Contact details are checked. Logos are shrunk, and transparency is kept.
@@ -1098,7 +1108,6 @@ Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
-2. **A 200-hotel load test (T02)**.
-3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
-4. **Alerts sent from the hotel (T28–T30)**.
+2. **Real-world pilot checks (T09)**, and the load test again with the real SQLite driver once T01 is done.
+3. **Daily email and weekly digest (T30)**, and **room power incidents and schedules (T31, T32)**.
 5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.

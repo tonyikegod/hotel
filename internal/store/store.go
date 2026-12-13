@@ -18,7 +18,13 @@ import (
 //   - synchronous=FULL makes every commit durable even if power is cut a
 //     millisecond later. Bookings and payments are worth the tiny cost.
 //   - A small page cache keeps memory flat with hundreds of hotel files open.
-const pragmas = "?_pragma=busy_timeout(10000)" +
+//   - Transactions start with BEGIN IMMEDIATE (_txlock), taking the write
+//     lock at once. With the default BEGIN, a transaction that reads and
+//     then writes fails straight away with "database is locked" if another
+//     connection wrote in between, instead of waiting for busy_timeout
+//     (TestReadThenWriteWaitsForOtherWriters; found by the T02 load test).
+const pragmas = "?_txlock=immediate" +
+	"&_pragma=busy_timeout(10000)" +
 	"&_pragma=foreign_keys(1)" +
 	"&_pragma=journal_mode(WAL)" +
 	"&_pragma=synchronous(FULL)" +

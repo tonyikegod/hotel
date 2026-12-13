@@ -47,7 +47,7 @@ apply to every task here.
 | ID | Task | Pri | Size | Depends on | Done |
 |---|---|---|---|---|---|
 | T01 | Lock the SQLite dependency, add CI and release builds | P0 | S | – | [ ] |
-| T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [ ] |
+| T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [x] |
 | T03 | Platform admin console (super-admin) | P0 | M | – | [x] |
 | T04 | Hotel subscriptions (platform billing) | P0 | M | T03 | [x] |
 | T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
@@ -139,6 +139,9 @@ same group at the same time:
   example idle hotel databases not closing, or goroutines or a mutex growing
   per hotel.
 - **Watch.** Rule 13. Set file limits (`ulimit -n`) in `deploy/linux/hms.service`.
+- **Done (13 Dec 2026).** See `docs/load-test.md`. Measured with the cgo
+  development driver; run `cmd/hmsload` again with `modernc.org/sqlite` once
+  T01 is done.
 
 ### T03: Platform admin console (super-admin)
 - **Why.** You, the platform operator, have no screen to see or manage all
