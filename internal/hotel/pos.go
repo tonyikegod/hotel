@@ -587,6 +587,9 @@ func (h *Hotel) SetKitchenStatus(ctx context.Context, lineID int64, status strin
 		if _, err := tx.Exec(`UPDATE order_lines SET kitchen_status = ?, updated_at = ? WHERE id = ?`, status, ts(now), lineID); err != nil {
 			return err
 		}
-		return logChange(tx, now, "order_lines", lineID)
+		if err := logChange(tx, now, "order_lines", lineID); err != nil || status != "ready" {
+			return err
+		}
+		return h.notifyDishReady(tx, now, lineID) // T27
 	})
 }

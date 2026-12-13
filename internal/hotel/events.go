@@ -45,7 +45,7 @@ func (h *Hotel) event(tx *sql.Tx, now time.Time, kind, subject, details string) 
 		return err
 	}
 	h.eventPending = true
-	return nil
+	return h.noteFromEvent(tx, now, kind, subject, details) // T27: staff notifications
 }
 
 // RecordEvent records an event on its own, for things that are not already

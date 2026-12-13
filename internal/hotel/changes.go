@@ -56,11 +56,19 @@ var replicated = map[string][]string{
 	"events": {"id", "kind", "subject", "details", "created_at"},
 	"expenses": {"id", "date", "category", "description", "amount_kobo", "method", "paid_by", "receipt_ref", "voided",
 		"void_reason", "staff_id", "staff_name", "created_at", "updated_at"},
+	"hk_tasks": {"id", "date", "room_id", "staff_id", "staff_name", "status", "assigned_by", "started_at", "done_at", "note",
+		"inspected_at", "inspected_by", "inspect_note", "sent_back", "created_at", "updated_at"},
+	"amenity_standards": {"id", "room_type_id", "stock_item_id", "qty", "updated_at"},
+	"hk_supplies":       {"id", "task_id", "room_id", "staff_id", "staff_name", "stock_item_id", "qty", "unit_cost_kobo", "created_at"},
+	"maintenance_requests": {"id", "room_id", "area", "title", "details", "priority", "status", "out_of_order", "reported_by",
+		"assigned_staff_id", "assigned_to", "assigned_at", "started_at", "done_at", "done_by", "resolution", "cost_kobo",
+		"created_at", "updated_at"},
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses",
+	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
 
 // Change is one entry of the change log.
 type Change struct {

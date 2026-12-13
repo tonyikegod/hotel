@@ -63,6 +63,8 @@ h3{font-size:.95rem;font-weight:600;margin:0 0 8px;color:var(--text2)}
 .chip.confirmed,.chip.inspected{background:var(--info-bg);color:var(--info)}
 .chip.checked_in,.chip.clean,.chip.occupied{background:var(--ok-bg);color:var(--ok)}
 .chip.cancelled,.chip.no_show,.chip.out_of_order{background:var(--bad-bg);color:var(--bad)}
+.chip.urgent{background:var(--bad-bg);color:var(--bad)}.chip.high,.chip.open{background:var(--warn-bg);color:var(--warn)}.chip.assigned,.chip.in_progress{background:var(--info-bg);color:var(--info)}
+.chip.to_clean,.chip.cleaning{background:var(--warn-bg);color:var(--warn)}.chip.done{background:var(--ok-bg);color:var(--ok)}
 .chip.online{background:var(--acc-bg);color:var(--accent2)}
 
 table{width:100%;border-collapse:collapse}
@@ -256,3 +258,13 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 /* Profit by month (T20) */
 .pbar{height:10px;border-radius:0 4px 4px 0;background:var(--ok);min-width:2px}
 .pbar.loss{background:var(--bad)}
+
+/* The bell (T27) */
+.bell{position:relative}
+.bell .count{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--bad);color:#fff;font-size:.72rem;line-height:18px;text-align:center}
+.bellpanel{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:360px;max-width:calc(100vw - 28px);max-height:70vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.note-item{display:flex;gap:6px;align-items:flex-start;border-top:1px solid var(--line);padding:8px 0}
+.note-open{flex:1;display:flex;flex-direction:column;gap:2px;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.note-item .t{font-weight:500}
+.note-item.unread .t{font-weight:700}
+.note-item.unread .t::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
