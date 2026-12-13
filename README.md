@@ -434,12 +434,31 @@ are not copied to the VPS. After restoring a replaced PC, import
 Owners then get:
 
 - each online booking (paid or pay-at-hotel),
+- each check-in at the hotel (see below),
 - any refund needed,
 - "hotel system OFFLINE" after 10 minutes without contact, and "back ONLINE" when it returns,
 - a morning summary at 08:00 Lagos time: yesterday's occupancy, room revenue,
   bar sales and money received, today's arrivals and departures, low stock,
   and waiting refunds. Once the hotel has closed yesterday, the summary uses
   the closed figures and lists no-shows and overstays.
+
+### Alerts that start at the hotel
+
+The hotel PC never sends Telegram, SMS or email itself: it works offline
+and must not depend on outside services. Instead, when something worth an
+alert happens (for now, a guest checking in), the hotel records an **event**
+in the same step, in an `events` table that is copied to the VPS with
+everything else. The VPS sends the alert.
+
+- **Offline.** Events made while the hotel's internet is down wait on the
+  hotel PC and are sent when it reconnects, marked "Delayed: this happened at
+  14:05 while the hotel was offline". Events more than **6 hours** old by then
+  are not sent at all, so an owner is not flooded after a long outage.
+- **Never twice.** The VPS remembers the last event it sent for each hotel, so
+  repeated uploads, a VPS restart or a hotel PC reconnecting never send an
+  alert again. (If the VPS crashes at the exact moment of sending, that one
+  alert can be lost instead.)
+- **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
 
 ## Staff logins and passwords
 
@@ -801,6 +820,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
 - **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
