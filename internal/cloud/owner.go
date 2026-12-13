@@ -378,3 +378,17 @@ func (s *Server) ownerAudit(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	writeJSON(w, http.StatusOK, list)
 }
+
+func (s *Server) ownerEnergy(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	list, err := h.Energy(r.Context(), r.URL.Query().Get("day"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}

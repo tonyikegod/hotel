@@ -801,7 +801,7 @@ How it works:
 ## Room power (Tuya breakers and plugs)
 
 The hotel server switches Tuya devices over the hotel network, so it works
-with no internet. Protocols 3.5 and 3.3 are supported. The protocol code is
+with no internet. Protocols 3.5, 3.4 and 3.3 are supported. The protocol code is
 checked against the open-source tinytuya library in
 `internal/tuya/tuya_test.go`.
 
@@ -813,7 +813,9 @@ checked against the open-source tinytuya library in
    are linked to that room.
 3. Give each device a fixed IP address in the router.
 
-**Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery also recognises 3.1 and 3.4 devices, which cannot be switched yet.
+**Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery shows 3.1 devices for information only.
+
+**Room electricity** is available under Power for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
 
 **What happens**
 
@@ -1448,6 +1450,7 @@ GET  /quote?room_type_id=&check_in=&check_out=   AF   nightly prices, taxes, tot
 GET  /seasons  /taxes                              POST: A   {…, effective_from}
 GET  /power                          AF   devices (keys never returned)
 GET  /power/discovered  A
+GET  /power/energy?day=YYYY-MM-DD  A  (owner equivalent GET /owner/api/energy)
 POST /power   POST /power/import (devices.json body)   A
 POST /power/{id}/switch {on}   POST /power/{id}/check  AF
 ```
@@ -1615,7 +1618,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. The **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+5. **Hotel data export (T44)**, then the rest of P2 (T36–T40, T42, T43 and T46) and the **user guide (T45)**.
 
 ## allhotel.ng
 

@@ -191,6 +191,7 @@ func New(o Options) *API {
 
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
 	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
+	m.HandleFunc("GET /api/v1/power/energy", a.with(hotel.PermPowerManage, a.powerEnergy))
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))

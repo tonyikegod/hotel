@@ -23,7 +23,7 @@ func TestAgainstTinytuyaDevice(t *testing.T) {
 	if err := (&exec.Cmd{Path: py, Args: []string{py, "-c", "import tinytuya"}, Env: env}).Run(); err != nil {
 		t.Skip("tinytuya not importable; set HMS_TINYTUYA_PATH")
 	}
-	for i, version := range []string{"3.5", "3.3"} {
+	for i, version := range []string{"3.5", "3.3", "3.4"} {
 		t.Run(version, func(t *testing.T) {
 			port := 17668 + i
 			script, _ := filepath.Abs("testdata/fake_device.py")
@@ -86,7 +86,7 @@ func TestFramesRoundTrip(t *testing.T) {
 }
 
 func TestGoFakeDevice(t *testing.T) {
-	for _, v := range []string{"3.5", "3.3"} {
+	for _, v := range []string{"3.5", "3.3", "3.4"} {
 		f, err := StartFake("dev1", "0123456789abcdef", v)
 		if err != nil {
 			t.Fatal(err)

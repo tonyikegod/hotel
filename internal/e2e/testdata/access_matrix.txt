@@ -41,6 +41,7 @@ GET /api/v1/outlets  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/permissions  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/discovered  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/power/energy  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/incidents  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/power/schedules  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/profile  +admin +frontdesk +housekeeping +pos +kitchen +store

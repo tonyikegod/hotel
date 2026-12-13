@@ -6,6 +6,17 @@ const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', pa
 
 function owner() {
   return {
+    energyDay: '', energyRows: null,
+    async loadEnergy() {
+      this.energyRows = null;
+      const path = '/energy?day=' + encodeURIComponent(this.energyDay);
+      try { this.energyRows = await this.api('GET', path); }
+      catch (e) { this.toast(e.message, true); }
+    },
+    energyReading(e) {
+      return [this.fmtTime(e.last), e.watts != null && e.watts.toFixed(1) + ' W',
+        e.volts != null && e.volts.toFixed(1) + ' V', e.amps != null && e.amps.toFixed(3) + ' A'].filter(Boolean).join(' · ');
+    },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],

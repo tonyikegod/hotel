@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-// FakeDevice emulates a Tuya plug on 127.0.0.1 for tests (3.5 or 3.3).
+// FakeDevice emulates a Tuya plug on 127.0.0.1 for tests (3.5, 3.4 or 3.3).
 // The client side is checked against tinytuya in tuya_test.go; this fake
 // exists so other packages can test power control without hardware.
 type FakeDevice struct {
@@ -89,6 +89,8 @@ func (f *FakeDevice) serve(c net.Conn) {
 		body := append([]byte{0, 0, 0, 0}, payload...) // return code 0
 		if f.Version == "3.5" {
 			c.Write(pack6699(key, seq, cmd, body))
+		} else if f.Version == "3.4" {
+			c.Write(pack34(key, seq, cmd, payload, true))
 		} else {
 			c.Write(pack55AA(seq, cmd, body))
 		}
@@ -110,6 +112,10 @@ func (f *FakeDevice) serve(c net.Conn) {
 			x := make([]byte, 16)
 			for i := range x {
 				x[i] = local[i] ^ remote[i]
+			}
+			if f.Version == "3.4" {
+				key = ecbEncrypt(real, x)[:16]
+				continue
 			}
 			block, _ := aes.NewCipher(real)
 			gcm, _ := cipher.NewGCM(block)
@@ -189,6 +195,10 @@ func (f *FakeDevice) readClient(c net.Conn, key []byte) (uint32, []byte, bool) {
 	body := make([]byte, n)
 	if _, err := io.ReadFull(c, body); err != nil {
 		return 0, nil, false
+	}
+	if f.Version == "3.4" {
+		msg, err := unpack34(key, hdr, body, false)
+		return msg.cmd, msg.payload, err == nil
 	}
 	if crc32.ChecksumIEEE(append(hdr, body[:n-8]...)) != binary.BigEndian.Uint32(body[n-8:]) {
 		return 0, nil, false

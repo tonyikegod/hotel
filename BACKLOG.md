@@ -86,7 +86,7 @@ apply to every task here.
 | T38 | Change-log compaction | P2 | S | – | [ ] |
 | T39 | `hms.local` discovery on the hotel network | P2 | S | – | [ ] |
 | T40 | Auto-update with signed releases | P2 | M | T01 | [ ] |
-| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |
+| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [x] |
 | T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
 | T43 | WhatsApp confirmations | P2 | M | – | [ ] |
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [ ] |

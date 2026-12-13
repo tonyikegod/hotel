@@ -2261,11 +2261,22 @@
           <div class="spread">
             <div style="overflow-wrap:anywhere"><strong x-text="d.name || d.device_id"></strong>
               <p class="small" x-text="d.ip + ' · Tuya ' + d.version"></p></div>
-            <button class="btn sm" x-show="['3.3','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to room</button>
-            <span class="small muted" x-show="!['3.3','3.5'].includes(d.version)">Discovery only</span>
+            <button class="btn sm" x-show="['3.3','3.4','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to room</button>
+            <span class="small muted" x-show="!['3.3','3.4','3.5'].includes(d.version)">Discovery only</span>
           </div>
         </template>
       </div>
+    <template x-if="has('power.manage')"><section class="card">
+      <h2>Room electricity</h2>
+      <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
+      <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-model="energyDay"></label>
+        <button class="btn sm" :disabled="busy">Show usage</button></form>
+      <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
+      <template x-for="e in energyRows || []" :key="e.room"><div class="subcard">
+        <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
+        <span class="small muted" x-text="energyReading(e)"></span>
+      </div></template>
+    </section></template>
       <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
       <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
         <h2>Needs attention</h2>
@@ -2372,7 +2383,7 @@
           <label>Device ID <input x-model="pd.device_id" required></label>
           <label>Local key <input type="password" x-model="pd.local_key" :required="!pd.id" :placeholder="pd.id ? 'Leave empty to keep' : '16 characters'"></label>
           <label>IP address <input x-model="pd.ip" placeholder="192.168.1.50"></label>
-          <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.3">3.3</option></select></label>
+          <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.4">3.4</option><option value="3.3">3.3</option></select></label>
           <label>Switch data point <input x-model="pd.switch_dp"></label>
           <label>Type <select x-model="pd.kind"><option value="">Guess from the name</option><option value="ac">AC</option><option value="lights">Lights</option><option value="socket">Socket</option><option value="other">Other</option></select></label>
           <label class="check"><input type="checkbox" x-model="pd.auto"> On at check-in, off at check-out</label>
