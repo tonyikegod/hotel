@@ -584,6 +584,67 @@ errors.
 - `TestSetupTabsAreSiblings` and `TestOfflineHandbook`;
 - every new file listed in `staff-sw.js`.
 
+## 11a. Phase 1: what was built (PR #63)
+
+- **Look:** the green and lime tokens in `app.css` (light and dark, follows
+  the device until someone picks), 16 px body text, 44 px controls, one
+  visible focus ring, no animation under reduced motion. Older colour names
+  now point at the new tokens, so every screen already wears the new look
+  before its own phase.
+- **Frame:** a grouped menu (Front desk, Rooms & cleaning, Bar & kitchen,
+  Store, Money, Reports, Setup) that scrolls, so nothing is cut off; links
+  are shown by permission (`has()`), never by role name. Top bar: search
+  ("Find a guest, room or booking code": rooms from the room board,
+  bookings and guests from the existing search answers), connection status,
+  help for the screen, the bell and an account menu. Phones get a bottom
+  bar with 4 shortcuts and Menu, which opens as a sheet.
+- **Home:** "What do you want to do?" tiles from permissions, with today's
+  numbers from `/today` and `/board`; alerts with what to do; a short
+  summary for people who can see reports.
+- **Start screen:** admins and the front desk start on Home. People with
+  one main job start on it, so no job takes an extra tap: cook → Kitchen,
+  waiter → Bar & restaurant, housekeeper → My rooms, storekeeper → Stock.
+  Home is the first button in their bottom bar. Phases 3 and 4 bring those
+  jobs onto Home itself.
+- **Shared pieces:** `confirmAsk()` (a dialog, a sheet on phones) replaces
+  all 14 browser "OK/Cancel" boxes, each now naming the room and amount;
+  toasts can carry Undo; the supervisor PIN step uses the same calm dialog
+  (same fields, same retry); `paged()`/`pageInfo()` for lists; `fmtDate`
+  ("Sun 13 Dec"), `fmtClock` ("2:57 pm"), `fmtTime` and `naira` in one
+  place, in Lagos time; icons in `web/icons.svg`.
+- **Fixed on the way:** the Stock screen crashed for people who can only
+  ask the store (a missing number). It was a one-line fix, so it went in
+  now rather than waiting for Phase 4.
+
+**Checks (`tools/uicheck/uicheck.py`, 360 and 1280 px, light and dark,
+all six people):**
+
+| | Before (main) | After Phase 1 |
+|---|---:|---:|
+| Screens checked | 232 | 256 (Home added) |
+| Console errors | 16 screens (Stock crash) | 0 |
+| Sideways scrolling | 0 | 0 |
+| Overlapping text | 0 | 0 |
+| Tap targets under 40 px | 136 screens | 40 screens (calendar bars, folded sections; Phases 2–6) |
+| Text under 14 px | 6,030 pieces | 356 pieces (calendar, charts; Phases 2 and 5) |
+
+**Tap counts** (counted by the script on a 360 px phone, from the screen
+the person lands on after logging in; a drop-down is 2 taps). These replace
+the hand counts in section 10.
+
+| Job | Before | After | Fields typed |
+|---|---:|---:|---|
+| Walk-in check-in | 5 | **4** | 3 → 3 |
+| Take a payment | 5 | **3** | 2 → 2 |
+| Check-out (guest owes) | 6 | **4** | 2 → 2 |
+| Mark a room clean | 3 | 3 | 0 → 0 (Phase 3) |
+| Waiter order to a table | 4 | 4 | 0 → 0 (Phase 4) |
+| Close a cash shift | 3 | **2** | 1 → 1 |
+
+**Size:** staff app HTML + JS + CSS + icons went from 350,276 to about
+398,000 bytes (+14%). The budget is +20% for the whole redesign, so later
+phases must replace old markup rather than add to it.
+
 ## 12. Follow-ups that need new data (not done here; now T57–T59)
 
 Screens only: no Go handler, API answer, permission or database change in

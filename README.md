@@ -144,6 +144,18 @@ export HMS_SECRET=$(openssl rand -base64 32)
 # owner dashboard: http://127.0.0.1:8080/owner/
 ```
 
+To look at every staff screen the way staff will (all roles, phone to big
+screen, light and dark), and to count the taps for six everyday jobs, run
+the dev-only checker. It starts its own demo hotel; never point it at a real
+one. It needs Python, Playwright and Chrome:
+
+```bash
+python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uicheck/out/
+python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
+```
+
+Words on screen follow `docs/ui-words.md`; the look follows `docs/design.md`.
+
 ## Online payment (Paystack)
 
 1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
