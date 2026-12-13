@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/http"
 	"net/smtp"
@@ -97,6 +98,39 @@ type Mailer struct {
 func (m *Mailer) enabled() bool { return m != nil && m.Host != "" && m.From != "" }
 
 func (m *Mailer) Send(ctx context.Context, to, fromName, subject, body string) error {
+	return m.send(ctx, to, fromName, subject,
+		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"+crlf(body)+"\r\n")
+}
+
+// SendHTML sends an email with an HTML part and a plain-text part, so mail
+// apps that can't show HTML (and spam filters, which prefer both) still get
+// the whole message.
+func (m *Mailer) SendHTML(ctx context.Context, to, fromName, subject, text, html string) error {
+	b := "hms-" + auth.RandomToken(12)
+	body := "Content-Type: multipart/alternative; boundary=\"" + b + "\"\r\n\r\n" +
+		"--" + b + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" +
+		quotedPrintable(text) + "\r\n" +
+		"--" + b + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" +
+		quotedPrintable(html) + "\r\n" +
+		"--" + b + "--\r\n"
+	return m.send(ctx, to, fromName, subject, body)
+}
+
+// quotedPrintable keeps lines short (SMTP allows 998 characters) whatever
+// the content, which matters for HTML written on few lines.
+func quotedPrintable(s string) string {
+	var b strings.Builder
+	w := quotedprintable.NewWriter(&b)
+	w.Write([]byte(crlf(s)))
+	w.Close()
+	return b.String()
+}
+
+func crlf(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+}
+
+func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string) error {
 	port := m.Port
 	if port == "" {
 		port = "587"
@@ -107,8 +141,7 @@ func (m *Mailer) Send(ctx context.Context, to, fromName, subject, body string) e
 		"Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n" +
 		"Date: " + time.Now().Format(time.RFC1123Z) + "\r\n" +
 		"Message-ID: <" + auth.RandomToken(12) + "@" + domainOf(m.From) + ">\r\n" +
-		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
-		strings.ReplaceAll(body, "\n", "\r\n") + "\r\n"
+		"MIME-Version: 1.0\r\n" + content
 	var a smtp.Auth
 	if m.User != "" {
 		a = smtp.PlainAuth("", m.User, m.Pass, m.Host)

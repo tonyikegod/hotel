@@ -69,6 +69,11 @@ const (
 type PowerControl interface {
 	Switch(ctx context.Context, id int64, on bool, by string) error
 	Check(ctx context.Context, id int64) (string, error)
+	// Clean switches an empty room's power on for cleaning, for a while (T31).
+	Clean(ctx context.Context, roomID int64, by hotel.Actor) (hotel.PowerAllowance, error)
+	// RoomOff and Bulk switch several devices, one at a time (T32).
+	RoomOff(ctx context.Context, roomID int64, by string) ([]hotel.PowerResult, error)
+	Bulk(ctx context.Context, ids []int64, on bool, by string) ([]hotel.PowerResult, error)
 }
 
 // API is an http.Handler.
@@ -158,6 +163,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
 	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
+	a.groupRoutes(m, desk) // groups.go: group and multi-room bookings
 	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
 
 	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
@@ -186,6 +192,8 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/power/import", a.with(admin, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(desk, a.switchPower))
 	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(desk, a.checkPower))
+	a.powerIncidentRoutes(m, rooms, desk) // T31
+	a.powerBulkRoutes(m, desk, admin)     // T32
 
 	m.HandleFunc("GET /api/v1/backup", a.with(admin, a.backupStatus))
 	m.HandleFunc("POST /api/v1/backup", a.with(admin, a.backupNow))
@@ -197,6 +205,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/taxes", a.with(admin, a.taxReport))
 	m.HandleFunc("GET /api/v1/reports/sources", a.with(admin, a.sourcesReport))
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(admin, a.reportCSV))
+	a.expenseRoutes(m, desk, admin) // expenses.go: expenses and the profit view
 	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))

@@ -47,7 +47,7 @@ apply to every task here.
 | ID | Task | Pri | Size | Depends on | Done |
 |---|---|---|---|---|---|
 | T01 | Lock the SQLite dependency, add CI and release builds | P0 | S | – | [ ] |
-| T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [ ] |
+| T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [x] |
 | T03 | Platform admin console (super-admin) | P0 | M | – | [x] |
 | T04 | Hotel subscriptions (platform billing) | P0 | M | T03 | [x] |
 | T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
@@ -56,7 +56,7 @@ apply to every task here.
 | T08 | Security hardening and tenant-isolation tests | P0 | M | – | [x] |
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
 | T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [x] |
-| T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
+| T11 | Group and multi-room bookings | P1 | M | T10 | [x] |
 | T12 | Booking calendar (rooms × dates) | P1 | M | – | [x] |
 | T13 | Guest profiles and stay history | P1 | S | T07 | [x] |
 | T14 | Invoices and receipts (printable, numbered) | P1 | M | – | [x] |
@@ -65,7 +65,7 @@ apply to every task here.
 | T17 | Night audit / end of day | P1 | M | T10 | [x] |
 | T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [ ] |
 | T19 | Maintenance requests | P1 | S | – | [ ] |
-| T20 | Expenses and profit view | P1 | S | – | [ ] |
+| T20 | Expenses and profit view | P1 | S | – | [x] |
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
@@ -75,9 +75,9 @@ apply to every task here.
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [x] |
 | T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [x] |
-| T30 | Daily email report and weekly digest | P1 | S | T28 | [ ] |
-| T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [ ] |
-| T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [ ] |
+| T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |
+| T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
+| T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
 | T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
 | T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
@@ -139,6 +139,9 @@ same group at the same time:
   example idle hotel databases not closing, or goroutines or a mutex growing
   per hotel.
 - **Watch.** Rule 13. Set file limits (`ulimit -n`) in `deploy/linux/hms.service`.
+- **Done (13 Dec 2026).** See `docs/load-test.md`. Measured with the cgo
+  development driver; run `cmd/hmsload` again with `modernc.org/sqlite` once
+  T01 is done.
 
 ### T03: Platform admin console (super-admin)
 - **Why.** You, the platform operator, have no screen to see or manage all

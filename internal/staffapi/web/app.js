@@ -92,6 +92,7 @@ const tipX = (n, w, i) => Math.min(Math.max(CH.l + frame(w, n).slot * (i + .5), 
 
 function app() {
   return {
+    ...powerPage(),
     token: localStorage.getItem(KEY) || '',
     me: null, hotel: '', today: '', status: {},
     view: '', param: '', busy: false, error: '', toasts: [],
@@ -124,6 +125,8 @@ function app() {
     bk: { available: false, status: {} }, bkFolder: '', bkLast: '',
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
+    ...groupsPage(), // groups.js: group and multi-room bookings
+    ...expensesPage(), // expenses.js: expenses and the profit view
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
@@ -229,7 +232,7 @@ function app() {
           this.kitchenTimer = setInterval(() => this.loadKitchen(true), 5000);
           return;
         case 'stock': return this.loadStock();
-        case 'power': return this.loadPower();
+        case 'power': return this.loadPowerAll();
         case 'today':
           this.dash = await this.run(() => this.api('GET', '/today'));
           this.dcToday = await this.api('GET', '/day-close').catch(() => null);
@@ -245,7 +248,10 @@ function app() {
         case 'guests': return this.loadGuests();
         case 'guest': return this.loadGuest();
         case 'new': return this.prepNew();
+        case 'groups': return this.loadGroups();
+        case 'group': return this.loadGroup();
         case 'reports': return this.loadReport();
+        case 'expenses': return this.loadExpenses();
         case 'setup': return this.loadSetup();
         case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;
       }
@@ -752,7 +758,7 @@ function app() {
       if (this.rdata[t] && this.rdata[t]._key === key) return;
       const { from, to } = this.period();
       const path = { rooms: '/reports/summary', money: '/reports/payments', sales: '/reports/sales',
-        tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources' }[t];
+        tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources', profit: '/reports/profit' }[t];
       const d = await this.run(() => this.api('GET', path + (t === 'stock' ? '' : `?from=${from}&to=${to}`)));
       if (d && key === this.rkey()) { d._key = key; this.rdata = { ...this.rdata, [t]: d }; }
     },

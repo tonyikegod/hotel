@@ -18,6 +18,10 @@ EnvironmentFile=/etc/hms/env
 ExecStart=/usr/local/bin/hms cloud -data /var/lib/hms -listen 127.0.0.1:8080 -domain hms.example.com -public-url https://hms.example.com -trust-proxy
 Restart=always
 RestartSec=5
+# Each hotel PC holds a long poll open, and each hotel's database uses up to
+# three files while busy, so 400 hotels need well over the old default of
+# 1,024 open files (see docs/load-test.md).
+LimitNOFILE=65536
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/var/lib/hms

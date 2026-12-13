@@ -34,6 +34,9 @@ type Booking struct {
 	PaymentRef    string `json:"payment_ref,omitempty"`
 	CancelReason  string `json:"cancel_reason,omitempty"`
 	CreatedAt     string `json:"created_at"`
+	// GroupID and GroupName are set for a room booked as part of a group.
+	GroupID   int64  `json:"group_id,omitempty"`
+	GroupName string `json:"group_name,omitempty"`
 	// Taxes on the room charge, and room + taxes (single-booking views only).
 	TaxKobo        int64 `json:"tax_kobo,omitempty"`
 	GrandTotalKobo int64 `json:"grand_total_kobo,omitempty"`
@@ -68,6 +71,8 @@ type DeskBooking struct {
 	// GuestID books a returning guest on their existing profile; Guest then
 	// updates their name and contact details.
 	GuestID int64 `json:"guest_id,omitempty"`
+	// GroupID adds the room to an existing group booking (T11).
+	GroupID int64 `json:"group_id,omitempty"`
 	By      Actor `json:"-"`
 }
 
@@ -388,7 +393,13 @@ func (h *Hotel) ExpireHolds(ctx context.Context) (int, error) {
 
 // CreateDeskBooking books a specific room at the front desk.
 func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, error) {
+	// A room added to a group with no guest named is booked under the
+	// group's contact (filled in below).
+	onContact := d.GroupID > 0 && d.GuestID == 0 && strings.TrimSpace(d.Guest.Name) == ""
 	guest, err := validGuest(d.Guest)
+	if onContact {
+		guest, err = Guest{}, nil
+	}
 	if err != nil {
 		return Booking{}, err
 	}
@@ -419,80 +430,23 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 	}
 	var id int64
 	err = h.write(ctx, func(tx *sql.Tx) error {
-		var typeID int64
-		var active bool
-		var hk string
-		err := tx.QueryRow(`SELECT r.room_type_id, r.active, r.hk_status FROM rooms r WHERE r.id = ?`, d.RoomID).Scan(&typeID, &active, &hk)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && !active) {
-			return invalid("unknown or inactive room")
-		}
-		if err == nil && hk == "out_of_order" {
-			return invalid("that room is out of order")
-		}
-		if err != nil {
-			return err
-		}
-		// A rate typed at the desk overrides the price list for every night.
-		total := d.RateKobo * int64(nights)
-		if d.RateKobo == 0 {
-			if _, total, err = priceStay(tx, typeID, d.CheckIn, d.CheckOut); err != nil {
+		if d.GroupID > 0 {
+			var contact sql.NullInt64
+			if err := tx.QueryRow(`SELECT guest_id FROM booking_groups WHERE id = ?`, d.GroupID).Scan(&contact); errors.Is(err, sql.ErrNoRows) {
+				return invalid("that group doesn't exist")
+			} else if err != nil {
 				return err
 			}
-		}
-		now := h.now()
-		free, err := roomIsFree(tx, d.RoomID, d.CheckIn, d.CheckOut, ts(now), 0)
-		if err != nil {
-			return err
-		}
-		if !free {
-			return ErrConflict
-		}
-		if d.CheckInNow {
-			if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
-				return err
+			if onContact {
+				if !contact.Valid {
+					return invalid("guest name is required")
+				}
+				d.GuestID = contact.Int64
 			}
 		}
-		guestID := d.GuestID
-		if guestID > 0 {
-			err = updateReturningGuest(tx, now, guestID, guest, reg.GuestDetails, d.Registration != nil)
-		} else {
-			guestID, err = insertGuest(tx, now, guest, reg.GuestDetails)
-		}
-		if err != nil {
-			return err
-		}
-		ref, err := newRef(tx)
-		if err != nil {
-			return err
-		}
-		status, checkedInAt := "confirmed", ""
-		if d.CheckInNow {
-			status, checkedInAt = "checked_in", ts(now)
-		}
-		st := reg.StayDetails
-		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
-			total_kobo, purpose, arriving_from, going_to, vehicle_plate, adults, children, checked_in_at,
-			created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'desk', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ref, d.RoomID, guestID, d.CheckIn, d.CheckOut, status, total, st.Purpose, st.ArrivingFrom, st.GoingTo,
-			st.VehiclePlate, st.Adults, st.Children, checkedInAt, ts(now), ts(now))
-		if err != nil {
-			return err
-		}
-		id, _ = res.LastInsertId()
-		if err := logChange(tx, now, "bookings", id); err != nil {
-			return err
-		}
-		if d.CheckInNow { // a walk-in is checked in here, not through CheckIn
-			if err := h.checkInEvent(tx, now, id, ref); err != nil {
-				return err
-			}
-		} else if err := h.bookingEvent(tx, now, EventDeskBooking, id, ref, ""); err != nil {
-			return err
-		}
-		if d.DepositKobo > 0 {
-			return h.recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
-		}
-		return nil
+		var err error
+		id, _, err = h.bookRoom(tx, h.now(), d, guest, reg, nights, true)
+		return err
 	})
 	if err != nil {
 		return Booking{}, err
@@ -502,6 +456,102 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 		h.roomEvent(b.RoomID, "check_in")
 	}
 	return b, err
+}
+
+// bookRoom books one room inside a write transaction: the availability
+// check and the insert happen together (rule 3). CreateDeskBooking books one
+// room this way, CreateGroupBooking several. The guest details are already
+// checked; d.GroupID, if set, must exist. alert records the usual "new
+// booking" or "check-in" event; a group records one event for all its rooms.
+func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, reg Registration, nights int, alert bool) (int64, string, error) {
+	var typeID int64
+	var active bool
+	var hk, number string
+	err := tx.QueryRow(`SELECT r.room_type_id, r.active, r.hk_status, r.number FROM rooms r WHERE r.id = ?`, d.RoomID).
+		Scan(&typeID, &active, &hk, &number)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !active) {
+		return 0, "", invalid("unknown or inactive room")
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	if hk == "out_of_order" {
+		return 0, "", invalid("room %s is out of order", number)
+	}
+	// A rate typed at the desk overrides the price list for every night.
+	total := d.RateKobo * int64(nights)
+	if d.RateKobo == 0 {
+		if _, total, err = priceStay(tx, typeID, d.CheckIn, d.CheckOut); err != nil {
+			return 0, "", err
+		}
+	}
+	free, err := roomIsFree(tx, d.RoomID, d.CheckIn, d.CheckOut, ts(now), 0)
+	if err != nil {
+		return 0, "", err
+	}
+	if !free {
+		if d.GroupID > 0 {
+			return 0, "", &Error{"conflict", "room " + number + " is no longer free for those dates"}
+		}
+		return 0, "", ErrConflict
+	}
+	if d.CheckInNow {
+		if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
+			return 0, "", err
+		}
+	}
+	guestID := d.GuestID
+	if guestID > 0 {
+		if guest.Name != "" { // a group room on its contact leaves the guest as they are
+			err = updateReturningGuest(tx, now, guestID, guest, reg.GuestDetails, d.Registration != nil)
+		}
+	} else {
+		guestID, err = insertGuest(tx, now, guest, reg.GuestDetails)
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	ref, err := newRef(tx)
+	if err != nil {
+		return 0, "", err
+	}
+	status, checkedInAt := "confirmed", ""
+	if d.CheckInNow {
+		status, checkedInAt = "checked_in", ts(now)
+	}
+	var group any
+	if d.GroupID > 0 {
+		group = d.GroupID
+	}
+	st := reg.StayDetails
+	res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
+		total_kobo, purpose, arriving_from, going_to, vehicle_plate, adults, children, checked_in_at, group_id,
+		created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'desk', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ref, d.RoomID, guestID, d.CheckIn, d.CheckOut, status, total, st.Purpose, st.ArrivingFrom, st.GoingTo,
+		st.VehiclePlate, st.Adults, st.Children, checkedInAt, group, ts(now), ts(now))
+	if err != nil {
+		return 0, "", err
+	}
+	id, _ := res.LastInsertId()
+	if err := logChange(tx, now, "bookings", id); err != nil {
+		return 0, "", err
+	}
+	if alert {
+		if d.CheckInNow { // a walk-in is checked in here, not through CheckIn
+			err = h.checkInEvent(tx, now, id, ref)
+		} else {
+			err = h.bookingEvent(tx, now, EventDeskBooking, id, ref, "")
+		}
+		if err != nil {
+			return 0, "", err
+		}
+	}
+	if d.DepositKobo > 0 {
+		if err := h.recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By); err != nil {
+			return 0, "", err
+		}
+	}
+	return id, ref, nil
 }
 
 // CheckIn, CheckOut, Cancel and NoShow move a booking through its life.
@@ -647,17 +697,19 @@ func (h *Hotel) transition(ctx context.Context, ref string, from []string, to, r
 
 const bookingSelect = `SELECT b.id, b.ref, b.room_id, r.number, r.room_type_id, t.name, b.guest_id,
 	g.name, g.phone, g.email, b.check_in, b.check_out, b.status, b.source,
-	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.created_at
+	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.created_at,
+	COALESCE(b.group_id, 0), COALESCE(bg.name, '')
 	FROM bookings b
 	JOIN rooms r ON r.id = b.room_id
 	JOIN room_types t ON t.id = r.room_type_id
-	JOIN guests g ON g.id = b.guest_id`
+	JOIN guests g ON g.id = b.guest_id
+	LEFT JOIN booking_groups bg ON bg.id = b.group_id`
 
 func scanBooking(s interface{ Scan(...any) error }) (Booking, error) {
 	var b Booking
 	err := s.Scan(&b.ID, &b.Ref, &b.RoomID, &b.RoomNumber, &b.RoomTypeID, &b.RoomType, &b.GuestID,
 		&b.Guest.Name, &b.Guest.Phone, &b.Guest.Email, &b.CheckIn, &b.CheckOut, &b.Status, &b.Source,
-		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CreatedAt)
+		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CreatedAt, &b.GroupID, &b.GroupName)
 	return b, err
 }
 
