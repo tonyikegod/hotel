@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HMS</title>
-<meta name="theme-color" content="#111119">
+<meta name="theme-color" content="#0f5c4d">
 <link rel="icon" href="192.png">
 <link rel="apple-touch-icon" href="192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,6 +19,7 @@
 <script src="roles.js"></script>
 <script src="shifts.js"></script>
 <script src="pos_extras.js"></script>
+<script src="shell.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -28,8 +29,7 @@
 <template x-if="!me">
 <div class="login">
   <div class="card">
-    <h1>Staff login</h1>
-    <p class="muted small">Hotel management system</p>
+    <div class="brand" style="padding:0 0 16px"><span class="mark" aria-hidden="true">H</span><div><h1 style="font-size:inherit;margin:0">Staff login</h1><small>Hotel management system</small></div></div>
     <form @submit.prevent="doLogin()">
       <label>Username <input x-model="login.username" autocomplete="username" required autofocus></label>
       <label>Password <input type="password" x-model="login.password" autocomplete="current-password" required></label>
@@ -63,76 +63,88 @@
 <!-- ============ APP ============ -->
 <template x-if="me && !me.must_change_password">
 <div class="shell">
-  <div class="pocket noprint">
-    <button class="btn ghost" aria-controls="staff-menu" :aria-expanded="drawer" @click="drawer=!drawer" x-text="drawer?'Close':'☰ Menu'"></button>
-    <a :href="'#/'+home()" x-text="can('housekeeping')?'My rooms':can('kitchen')?'Kitchen':'Home'" @click="drawer=false"></a>
-    <a href="#/maintenance" @click="drawer=false">Repairs</a>
-    <a href="#/rooms" x-show="has('rooms.view')" @click="drawer=false">Rooms</a>
-  </div>
-  <aside class="side" id="staff-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false">
-    <div class="brand"><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div>
+  <div class="menu-scrim noprint" x-show="drawer" @click="drawer=false"></div>
+  <aside class="side" id="staff-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu">
+    <div class="brand"><span class="mark" aria-hidden="true" x-text="(hotel || 'H').slice(0,1)"></span><div><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div></div>
     <nav class="nav" @click="drawer=false">
-      <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
-      <a href="#/hk" :class="view==='hk' && 'on'" x-show="can('admin','frontdesk','housekeeping')" x-text="can('housekeeping') ? 'My rooms' : 'Housekeeping'"></a>
-      <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
-      <a href="#/parking" :class="view==='parking' && 'on'" x-show="has('parking.manage')">Parking</a>
-      <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
-      <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
-      <a href="#/new" :class="view==='new' && 'on'" x-show="has('booking.manage')">New booking</a>
-      <a href="#/groups" :class="(view==='groups'||view==='group') && 'on'" x-show="can('admin','frontdesk')">Groups</a>
-      <a href="#/guests" :class="(view==='guests'||view==='guest') && 'on'" x-show="can('admin','frontdesk')">Guests</a>
-      <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
-      <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
-      <a href="#/close" :class="view==='close' && 'on'" x-show="can('admin','frontdesk')">Close the day</a>
-      <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
-      <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="has('kitchen.work') || has('roomservice.dispatch') || has('kitchen.report')">Kitchen</a>
-      <a href="#/stock" :class="view==='stock' && 'on'" x-show="has('stock.manage') || has('stock.request')">Stock</a>
-      <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
-      <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
-      <a href="#/shifts" :class="view==='shifts' && 'on'" x-show="has('shift.own')">Cash shift</a>
-      <a href="#/expenses" :class="view==='expenses' && 'on'" x-show="can('admin','frontdesk')">Expenses</a>
-      <a href="#/reports" :class="view==='reports' && 'on'" x-show="has('report.view')">Reports</a>
-      <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
-      <a href="#/audit" :class="view==='audit' && 'on'" x-show="has('audit.view')">Activity log</a>
-      <a href="help/" target="_blank" rel="noopener">Help</a>
-      <a href="#/computer" :class="view==='computer' && 'on'" x-show="status.mode==='edge' && has('computer.view')">Hotel PC</a>
+      <template x-for="s in navMenu()" :key="s.sec">
+        <div style="display:contents">
+          <div class="navsec" x-show="s.sec" x-text="s.sec"></div>
+          <template x-for="i in s.items" :key="i.href">
+            <a :href="'#/' + i.href" :class="navOn(i) && 'on'" :aria-current="navOn(i) ? 'page' : null"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + i.icon"/></svg><span x-text="i.text"></span></a>
+          </template>
+        </div>
+      </template>
+      <div class="acct">
+      <div class="navsec">Help and account</div>
+      <a :href="helpLink()" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="icons.svg#help"/></svg><span>Help for this screen</span></a>
+      <a href="#" @click.prevent="installStaff()"><svg class="i" aria-hidden="true"><use href="icons.svg#download"/></svg><span>Add to Home Screen</span></a>
+      <a href="#" @click.prevent="setTheme()"><svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></a>
+      <a href="#" @click.prevent="openPassword()"><svg class="i" aria-hidden="true"><use href="icons.svg#key"/></svg><span>Password</span></a>
+      <a href="#" @click.prevent="logout()"><svg class="i" aria-hidden="true"><use href="icons.svg#logout"/></svg><span>Log out</span></a>
+      </div>
     </nav>
-    <div class="foot" @click="drawer=false">
-      <button class="btn sm ghost" @click="installStaff()">Add to Home Screen</button>
-      <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
-      <a href="#" @click.prevent="setTheme()" x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></a> ·
-      <a href="#" @click.prevent="openPassword()">Password</a> ·
-      <a href="#" @click.prevent="logout()">Log out</a>
+    <div class="foot">
+      <div class="who" aria-hidden="true"><span class="av" x-text="initials()"></span><span><span x-text="me.full_name || me.username"></span><small x-text="roleName()"></small></span></div>
     </div>
   </aside>
 
   <main class="main">
-    <div class="top">
+    <div class="top" :class="find.phone && 'searching'">
       <div class="printonly"><h1 x-text="hotel"></h1></div>
-      <span class="pill" :class="link().cls"><i></i><span x-text="link().text"></span></span>
-      <div class="row">
+      <div class="phonetitle" :class="find.phone && 'closed'" x-text="title()"></div>
+      <div class="find rel" x-show="canFind()" :class="!find.phone && 'closed'" @click.outside="find.open=false">
+        <label class="search"><span class="sr">Search</span><svg class="i" aria-hidden="true"><use href="icons.svg#search"/></svg>
+          <input id="find-q" type="search" x-model="find.q" @input="findInput()" @keydown="findKey($event)" @focus="find.open = find.q.trim().length > 0"
+            placeholder="Find a guest, room or booking code" autocomplete="off" role="combobox" aria-controls="find-hits" :aria-expanded="find.open">
+          <button type="button" class="iconbtn" x-show="find.phone" @click="findClose()" aria-label="Close search"><svg class="i" aria-hidden="true"><use href="icons.svg#x"/></svg></button>
+        </label>
+        <div class="hits" id="find-hits" role="listbox" x-show="find.open">
+          <template x-for="(h, k) in findHits()" :key="h.key">
+            <button type="button" class="hit" role="option" :class="k===find.sel && 'sel'" :aria-selected="k===find.sel" @click="findPick(h)">
+              <svg class="i" aria-hidden="true"><use :href="'icons.svg#' + h.icon"/></svg><span><span x-text="h.text"></span><br><small x-text="h.sub"></small></span>
+            </button>
+          </template>
+          <p class="muted small" style="margin:8px 10px" x-show="!findHits().length" x-text="find.q.trim().length < 2 || find.busy ? 'Keep typing…' : 'Nothing found for “' + find.q.trim() + '”.'"></p>
+        </div>
+      </div>
+      <div class="tools">
+        <button class="iconbtn phoneonly" x-show="canFind() && !find.phone" @click="findPhone()" aria-label="Search"><svg class="i" aria-hidden="true"><use href="icons.svg#search"/></svg></button>
+        <span class="status" :class="link().cls" :title="link().text"><i></i><span class="txt" x-text="link().text"></span><span class="sr" x-text="link().text"></span></span>
         <span class="muted small" x-show="status.changes_waiting_upload > 0" x-text="status.changes_waiting_upload + ' changes waiting to upload'"></span>
-        <div class="bell" x-init="startBell()" @keydown.escape.window="bell.open=false">
-          <button class="btn sm ghost" @click="toggleBell($event)" aria-haspopup="true" :aria-expanded="bell.open"
-            :aria-label="bell.unread ? 'Notifications, ' + bell.unread + ' unread' : 'Notifications'">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-            <span class="count" x-show="bell.unread > 0" x-text="bell.unread > 99 ? '99+' : bell.unread"></span>
-          </button>
-          <div class="bellpanel" x-show="bell.open" :style="bellStyle()" @click.outside="bell.open=false" role="dialog" aria-label="Notifications">
-            <div class="spread"><strong>Notifications</strong>
-              <button class="btn sm ghost" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="busy">Mark all as read</button></div>
-            <p class="muted small" x-show="!bell.items.length">Nothing new.</p>
-            <template x-for="n in bell.items" :key="n.id"><div class="note-item" :class="!n.read && 'unread'">
-              <button class="note-open" @click="bellGo(n)">
-                <span class="t" x-text="n.title"></span>
-                <span class="small" x-show="n.body" x-text="n.body"></span>
-                <span class="muted small" x-text="bellAgo(n.created_at)"></span>
-              </button>
-              <button class="btn sm ghost" @click="bellRemove(n)" :aria-label="'Remove: ' + n.title" title="Remove">×</button>
-            </div></template>
+        <a class="iconbtn" :href="helpLink()" target="_blank" rel="noopener" aria-label="Help for this screen" title="Help for this screen"><svg class="i" aria-hidden="true"><use href="icons.svg#help"/></svg></a>
+          <div class="bell" x-init="startBell()" @keydown.escape.window="bell.open=false">
+            <button class="iconbtn" @click="toggleBell($event)" aria-haspopup="true" :aria-expanded="bell.open"
+              :aria-label="bell.unread ? 'Notifications, ' + bell.unread + ' unread' : 'Notifications'">
+              <svg class="i" aria-hidden="true"><use href="icons.svg#bell"/></svg>
+              <span class="count" x-show="bell.unread > 0" x-text="bell.unread > 99 ? '99+' : bell.unread"></span>
+            </button>
+            <div class="bellpanel" x-show="bell.open" :style="bellStyle()" @click.outside="bell.open=false" role="dialog" aria-label="Notifications">
+              <div class="spread"><strong>Notifications</strong>
+                <button class="btn sm ghost" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="busy">Mark all as read</button></div>
+              <p class="muted small" x-show="!bell.items.length">Nothing new.</p>
+              <template x-for="n in bell.items" :key="n.id"><div class="note-item" :class="!n.read && 'unread'">
+                <button class="note-open" @click="bellGo(n)">
+                  <span class="t" x-text="n.title"></span>
+                  <span class="small" x-show="n.body" x-text="n.body"></span>
+                  <span class="muted small" x-text="bellAgo(n.created_at)"></span>
+                </button>
+                <button class="btn sm ghost" @click="bellRemove(n)" :aria-label="'Remove: ' + n.title" title="Remove">×</button>
+              </div></template>
+            </div>
+          </div>
+        <div class="rel deskonly" @keydown.escape="userOpen=false" @click.outside="userOpen=false">
+          <button class="iconbtn" @click="userOpen=!userOpen" aria-haspopup="true" :aria-expanded="userOpen" aria-label="Your account"><span class="who" style="padding:0;min-height:0"><span class="av" x-text="initials()"></span></span></button>
+          <div class="menu-pop" x-show="userOpen" @click="userOpen=false">
+            <div class="who" style="cursor:default"><span><span x-text="me.full_name || me.username"></span><small x-text="roleName()"></small></span></div>
+            <hr>
+            <button class="hit" @click="setTheme()"><svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></button>
+            <button class="hit" @click="openPassword()"><svg class="i" aria-hidden="true"><use href="icons.svg#key"/></svg><span>Password</span></button>
+            <button class="hit" @click="installStaff()"><svg class="i" aria-hidden="true"><use href="icons.svg#download"/></svg><span>Add to Home Screen</span></button>
+            <hr>
+            <button class="hit" @click="logout()"><svg class="i" aria-hidden="true"><use href="icons.svg#logout"/></svg><span>Log out</span></button>
           </div>
         </div>
-        <button class="btn sm" x-show="has('booking.manage')" @click="go('new')">+ New booking</button>
       </div>
     </div>
 
@@ -172,6 +184,37 @@
             </div>
           </div>
         </template>
+      </section>
+    </template>
+
+    <!-- ---------- HOME: what do you want to do? (T53, shell.js) ---------- -->
+    <template x-if="view==='home'">
+      <section>
+        <div class="hello"><h1 x-text="greeting()"></h1><p x-text="fmtDate(today) + ' · What do you want to do?'"></p></div>
+        <template x-for="(al, k) in alerts()" :key="k">
+          <div class="alert" :class="al.cls" role="status"><svg class="i" aria-hidden="true"><use href="icons.svg#alert"/></svg><span><span x-text="al.text"></span> <a x-show="al.href" :href="'#/' + al.href" x-text="al.link"></a></span></div>
+        </template>
+        <div class="jobs">
+          <template x-for="(j, k) in jobs()" :key="j.title">
+            <a class="job" :class="k===0 && 'first'" :href="'#/' + j.href">
+              <span class="ic"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + j.icon"/></svg></span>
+              <b x-text="j.title"></b><small x-text="j.note"></small>
+            </a>
+          </template>
+        </div>
+        <p class="muted" x-show="!jobs().length">Use the menu to find your screens. If something you need is missing, ask a manager.</p>
+        <template x-if="homeData.today && has('report.view')">
+          <div>
+            <h2>Today so far</h2>
+            <div class="stats">
+              <div class="stat"><div class="v mono" x-text="Math.round(homeData.today.occupancy_pct) + '%'"></div><div class="l" x-text="homeData.today.in_house + ' of ' + homeData.today.rooms + ' rooms in use'"></div></div>
+              <div class="stat"><div class="v mono" x-text="naira(homeData.today.payments_today_kobo)"></div><div class="l">Paid on bills today</div></div>
+              <div class="stat"><div class="v mono" x-text="naira(homeData.today.pos_sales_today_kobo)"></div><div class="l">Bar and restaurant today</div></div>
+              <div class="stat"><div class="v mono" x-text="homeData.today.dirty"></div><div class="l">Rooms to clean</div></div>
+            </div>
+          </div>
+        </template>
+        <p class="muted small" x-show="navMenu().length > 1">Everything else is in the menu<span class="deskonly"> on the left</span>.</p>
       </section>
     </template>
 
@@ -2591,6 +2634,12 @@
     </div>
     </template>
   </main>
+  <nav class="bottombar noprint" aria-label="Shortcuts">
+    <template x-for="b in shortcuts()" :key="b.href">
+      <a :href="'#/' + b.href" :class="view===b.href && !drawer && 'on'" @click="drawer=false"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + b.icon"/></svg><span x-text="b.text"></span></a>
+    </template>
+    <button type="button" :class="drawer && 'on'" aria-controls="staff-menu" :aria-expanded="drawer" @click="drawer=!drawer"><svg class="i" aria-hidden="true"><use href="icons.svg#menu"/></svg><span x-text="drawer ? 'Close' : 'Menu'"></span></button>
+  </nav>
 </div>
 </template>
 
@@ -2753,13 +2802,13 @@
 
 <!-- ============ OWN PASSWORD ============ -->
 <template x-if="approval">
-<div class="overlay" @click.self="approvalCancel()">
-  <form class="drawer narrow" @submit.prevent="approvalSubmit()" style="display:flex;flex-direction:column;gap:12px">
-    <h1>Supervisor approval</h1>
-    <p x-text="approval.msg"></p>
+<div class="overlay center" @click.self="approvalCancel()" @keydown.escape.window="approvalCancel()">
+  <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="ap-title" @submit.prevent="approvalSubmit()">
+    <h2 id="ap-title">A supervisor needs to approve this</h2>
+    <p class="muted" x-text="approval.msg"></p>
     <label>Supervisor's username <input x-model="approval.username" autocomplete="off" autocapitalize="none" required x-init="$el.focus()"></label>
     <label>Their PIN <input type="password" x-model="approval.pin" inputmode="numeric" autocomplete="off" required minlength="4" maxlength="8"></label>
-    <div class="row"><button class="btn">Approve</button><button type="button" class="btn ghost" @click="approvalCancel()">Cancel</button></div>
+    <div class="acts"><button type="button" class="btn ghost" @click="approvalCancel()">Cancel</button><button class="btn">Approve</button></div>
   </form>
 </div>
 </template>
@@ -2794,6 +2843,17 @@
 </div>
 </template>
 
-<div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
+<div class="toasts" role="status" aria-live="polite"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'"><span x-text="t.msg"></span><button class="btn sm" x-show="t.undo" @click="toastUndo(t)">Undo</button></div></template></div>
+
+<!-- ============ CONFIRM (T53): before money or anything that cannot be undone ============ -->
+<template x-if="ask">
+<div class="overlay center" @click.self="askDone(false)" @keydown.escape.window="askDone(false)">
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
+    <h2 id="ask-title" x-text="ask.title"></h2>
+    <p class="muted" x-show="ask.body" x-text="ask.body"></p>
+    <div class="acts"><button type="button" class="btn ghost" @click="askDone(false)" x-text="ask.no"></button><button type="button" class="btn" :class="ask.danger && 'danger solid'" @click="askDone(true)" x-text="ask.yes" x-init="$nextTick(() => $el.focus())"></button></div>
+  </div>
+</div>
+</template>
 </body>
 </html>
