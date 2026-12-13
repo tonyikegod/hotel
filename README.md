@@ -492,6 +492,21 @@ checked against the open-source tinytuya library in
 **What happens**
 
 - **Check-in and check-out:** power goes on at check-in and off 2 minutes after check-out.
+- **Device types:** each device is an AC, lights, a socket or other. The type
+  is guessed from its name ("Room 101 AC") and can be changed. Under **What
+  switches off at check-out**, an admin chooses which types go off when a
+  guest leaves (all of them by default). Types left on, such as a fridge
+  socket, are not reported when on in an empty room.
+- **Room all-off:** one button per room switches off every device in it.
+- **Several at once:** tick devices on the Power page and switch them on or
+  off together. Devices are always switched one at a time, and any that do
+  not answer are named.
+- **Schedules:** switch a device on and off at the same hotel times every
+  day, for example corridor lights from 18:00 to 06:00. Each switch happens
+  once, so a device switched by hand is left alone until its next time. If
+  the hotel PC was off at that time, the switch is made when it is back, up
+  to 12 hours late. A device on because of its schedule is not reported as
+  tamper.
 - **Checks:** every 10 minutes the hotel PC checks each device in turn, one at a time.
 - **Power for cleaning:** housekeeping (and the front desk) can switch an
   empty room's power on from the Power page. It goes off again by itself
@@ -1096,6 +1111,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Power all-off, bulk, types and schedules (three fake breakers):** room all-off switches both room devices off and is logged; several devices switch together; with only AC chosen, check-out switches the AC off and leaves the lights on without reporting tamper; a schedule whose time has just passed switches the corridor lights on, once. A unit test fires a schedule at 18:00 and 06:00 Lagos time (17:00 and 05:00 UTC), catches up after the PC was off, and skips switches more than 12 hours old.
 - **Power incidents (fake Tuya breaker):** cleaning power comes on, is not reported while it runs, and goes off by itself; a second one for the same room is refused, and housekeeping cannot switch devices directly; power switched on again opens one tamper incident and one alert, resolved when the power goes off; staff resolving one while the power stays on stops it reopening until the power has been off; a check-in resolves it; a breaker that stops answering is marked unreachable after 3 checks with one alert, and a restart of the hotel PC does not alert again. Unit tests cover the 3-in-a-row rule, recovery, and the cleaning checks.
 - **Every alert:** against the fake Telegram: a desk booking, check-in, desk payment, late check-out, check-out, an overstay found at Close the day, low stock (once only), a room out of order, staff login (off by default, then on), power on in an empty room and a power device that stops answering (with a fake Tuya breaker); a switched-off alert is never sent; quiet hours make non-urgent alerts silent and leave urgent ones loud; bad settings are refused; test email, SMS and Telegram arrive.
 - **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
