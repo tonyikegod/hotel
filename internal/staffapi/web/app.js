@@ -340,13 +340,13 @@ function app() {
     },
 
     // ---- room board ----
-    cars: [], car: {plate:'',vehicle:'',ref:''}, carQuery:'', roomNotes:[], roomNote:'',
+    cars: [], car: {plate:'',vehicle:'',ref:'',visitor:''}, carQuery:'', roomNotes:[], roomNote:'',
     async loadCars() {
       this.cars = (await this.run(() => this.api('GET','/parking?q='+encodeURIComponent(this.carQuery)))) || [];
     },
     async logCar(id) {
       if (await this.run(() => this.api('POST', id ? '/parking/'+id+'/leave' : '/parking', id ? {} : this.car), 'Parking register updated')) {
-        this.car = {plate:'',vehicle:'',ref:''}; this.carQuery=''; this.loadCars();
+        this.car = {plate:'',vehicle:'',ref:'',visitor:''}; this.carQuery=''; this.loadCars();
       }
     },
     async setDND() {

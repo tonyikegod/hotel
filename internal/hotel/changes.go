@@ -15,7 +15,7 @@ import (
 var replicated = map[string][]string{
 	"room_blocks":   {"id", "room_id", "feed_id", "uid", "channel", "check_in", "check_out", "updated_at"},
 	"room_notes":    {"id", "room_id", "note", "author", "created_at"},
-	"parking":       {"id", "plate", "vehicle", "booking_id", "logged_by", "created_at"},
+	"parking":       {"id", "plate", "vehicle", "booking_id", "visitor", "logged_by", "created_at"},
 	"parking_exits": {"id", "parking_id", "logged_by", "created_at"},
 	"room_types":    {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
 	"seasons":       {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},

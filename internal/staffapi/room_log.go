@@ -50,16 +50,20 @@ func (a *API) roomDND(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 }
 func (a *API) parking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	if r.Method == "POST" {
-		var req struct{ Plate, Vehicle, Ref string }
+		var req struct{ Plate, Vehicle, Ref, Visitor string }
 		if err := readJSON(w, r, &req); err != nil {
 			a.fail(w, err)
 			return
 		}
-		if err := a.o.Hotel.Park(r.Context(), req.Plate, req.Vehicle, req.Ref, actor(st)); err != nil {
+		if err := a.o.Hotel.Park(r.Context(), req.Plate, req.Vehicle, req.Ref, req.Visitor, actor(st)); err != nil {
 			a.fail(w, err)
 			return
 		}
-		a.record(r, st, "parking_in", req.Ref, "")
+		subject := req.Ref
+		if subject == "" {
+			subject = "visitor"
+		}
+		a.record(r, st, "parking_in", subject, "")
 	}
 	v, err := a.o.Hotel.Parking(r.Context(), r.URL.Query().Get("q"))
 	a.ok(w, v, err)

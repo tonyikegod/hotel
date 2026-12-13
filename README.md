@@ -1625,9 +1625,9 @@ The short BK- reference doubles as a verification code. The confirmation page an
 
 ## Room privacy and parking
 
-In Rooms, set Do not disturb to pause cleaning and remove the room from pending counts. Clear it to resume work. Checkout clears it automatically. Desk and housekeeping can add signed, dated notes. Parking links a car to a confirmed or checked-in booking. Search by plate, vehicle, guest, room or booking. Leave search blank for cars still here.
+In Rooms, set Do not disturb to pause cleaning and remove the room from pending counts. Clear it to resume work. Checkout clears it automatically. Desk and housekeeping can add signed, dated notes. Parking links a car to a confirmed or checked-in booking, or to a visitor's name when there is no booking. Search by plate, vehicle, guest, visitor, room or booking. Leave search blank for cars still here.
 
-Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{id}/dnd`, GET/POST `/parking` and POST `/parking/{id}/leave`. Desk and admin get `rooms.dnd` and `parking.manage` by default.
+Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{id}/dnd`, GET/POST `/parking` (`{plate, vehicle, ref}` for a guest or `{plate, vehicle, visitor}` for a visitor) and POST `/parking/{id}/leave`. Desk and admin get `rooms.dnd` and `parking.manage` by default.
 
 ## Download hotel data
 

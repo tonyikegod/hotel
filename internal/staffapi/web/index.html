@@ -575,7 +575,8 @@
       <form class="card form" @submit.prevent="logCar(0)">
         <label>Plate <input required x-model="car.plate" placeholder="ABC 123 XY"></label>
         <label>Vehicle <input required x-model="car.vehicle" placeholder="Silver Honda"></label>
-        <label>Booking code <input required x-model="car.ref" placeholder="BK-…"></label>
+        <label>Guest's booking code <input x-model="car.ref" placeholder="BK-…"></label>
+        <label x-show="!car.ref">Or visitor's name <input x-model="car.visitor" :required="!car.ref" placeholder="For a visitor's car"></label>
         <button class="btn" :disabled="busy">Log arrival</button>
       </form>
       <form class="card form" @submit.prevent="loadCars()">
@@ -585,9 +586,9 @@
       <p x-show="!cars.length" class="muted">No matching cars.</p>
       <template x-for="v in cars" :key="v.id"><div class="card">
         <h2 x-text="v.plate+' · '+v.vehicle"></h2>
-        <p x-text="v.guest+' · Room '+v.room+' · '+v.ref"></p>
-        <p class="small" x-text="'In '+v.in+' · '+v.logged_by"></p>
-        <p class="small" x-show="v.out" x-text="'Out '+v.out+' · '+v.released_by"></p>
+        <p x-text="v.ref ? v.guest+' · Room '+v.room+' · '+v.ref : 'Visitor: '+v.visitor"></p>
+        <p class="small" x-text="'In '+fmtTime(v.in)+' · '+v.logged_by"></p>
+        <p class="small" x-show="v.out" x-text="'Out '+fmtTime(v.out)+' · '+v.released_by"></p>
         <button class="btn ghost" x-show="!v.out" @click="logCar(v.id)" :disabled="busy">Log departure</button>
       </div></template>
     </div></template>

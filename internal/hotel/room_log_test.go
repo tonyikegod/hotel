@@ -40,8 +40,8 @@ func TestRoomPrivacyAndParking(t *testing.T) {
 	if !task.DND {
 		t.Fatal("missing DND")
 	}
-	check(h.Park(ctx, "ABC-123", "Blue Honda", b.Ref, desk))
-	if h.Park(ctx, "abc123", "Honda", b.Ref, desk) == nil {
+	check(h.Park(ctx, "ABC-123", "Blue Honda", b.Ref, "", desk))
+	if h.Park(ctx, "abc123", "Honda", b.Ref, "", desk) == nil {
 		t.Fatal("duplicate")
 	}
 	cars, err := h.Parking(ctx, "abc 123")
@@ -100,5 +100,38 @@ func TestRoomLogUpgrade(t *testing.T) {
 	var dnd bool
 	if err := db.QueryRow("SELECT dnd FROM rooms WHERE number='101'").Scan(&dnd); err != nil || dnd {
 		t.Fatal(err, dnd)
+	}
+}
+
+// Visitors' cars (no booking) can be logged, found, released and restored.
+func TestVisitorParking(t *testing.T) {
+	ctx := context.Background()
+	h, c, _, _, _, desk, _, _ := hkSetup(t)
+	if h.Park(ctx, "KJA 555 XY", "Black Lexus", "", "", desk) == nil {
+		t.Fatal("a car needs a booking code or a visitor's name")
+	}
+	if err := h.Park(ctx, "KJA 555 XY", "Black Lexus", "", "Mr Okon (meeting)", desk); err != nil {
+		t.Fatal(err)
+	}
+	cars, err := h.Parking(ctx, "")
+	if err != nil || len(cars) != 1 || cars[0].Visitor != "Mr Okon (meeting)" || cars[0].Ref != "" || cars[0].Plate != "KJA555XY" {
+		t.Fatal(cars, err)
+	}
+	if found, _ := h.Parking(ctx, "okon"); len(found) != 1 {
+		t.Fatal("visitor not found by name")
+	}
+	if err := h.LeaveParking(ctx, cars[0].ID, desk); err != nil {
+		t.Fatal(err)
+	}
+	rows, seq, err := h.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := newTestHotel(t, c)
+	if err := target.Restore(ctx, rows, seq); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := target.Parking(ctx, "KJA555"); err != nil || len(again) != 1 || again[0].Visitor != "Mr Okon (meeting)" || again[0].Out == "" {
+		t.Fatal(again, err)
 	}
 }
