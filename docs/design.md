@@ -5,9 +5,24 @@ then a light polish of the public and allhotel.ng pages, so the three look
 like one product and anyone on the staff can do their daily work in a few
 taps without training.
 
-**Status: Phase 0 (review and plan). Waiting for the owner's OK on the
-questions at the end.** No app code has changed yet. Code starts after the
-"Merge lanes 1–4 (T21–T46) with fixes" PR is on main.
+**Status: approved by the owner on Sun 13 Dec (see "Decisions" below).** No
+app code has changed yet. Code starts after the "Merge lanes 1–4 (T21–T46)
+with fixes" PR is on main.
+
+## Decisions
+
+The owner answered the questions in section 13:
+
+1. **Colours: yes.** The staff app moves to the allhotel.ng green, lime and
+   warm paper.
+2. **Light or dark: follow the device** the first time (light on most
+   phones and PCs). The light/dark switch stays, and a person's own choice is
+   remembered as today.
+3. **Home tiles: as listed** in section 5.
+4. **New data:** the two follow-ups in section 12 are opened as separate
+   tasks (T54 and T55), not built inside this redesign.
+5. **Page every list, on every screen** (the owner's addition). See "Lists
+   and paging" in section 7. Server-side paging is a third follow-up (T56).
 
 Contents:
 1. How this review was done
@@ -385,6 +400,21 @@ to 16.3:1, and secondary text 6.2 to 9.0:1.
   toast messages with Undo where the API allows it.
 - **Empty states** say what to do next, with a button. While a screen loads,
   grey placeholders show where things will appear.
+- **Lists and paging (every list, every screen).**
+  - Each list shows 25 rows at a time on desktop and 20 on phones, with
+    "Previous · Page 2 of 5 · Next" under it and the total ("48 bookings").
+  - A list keeps its page while staff open an item and come back.
+  - Lists that are searched or filtered go back to page 1 when the search
+    changes.
+  - Live screens (the kitchen, My rooms, the bell) show the newest first,
+    with "Show older" instead of numbered pages, so a new ticket never
+    jumps a cook to another page.
+  - Printed views (the guest register, reports, the cash handover) print
+    every row, not one page.
+  - This is done in the screen code from the lists the server already sends.
+    The server still cuts some lists short (for example the last 50
+    expenses, 50 kitchen tickets, 100 parking entries); T56 adds real paging
+    on the server so phones download less and older records can be reached.
 - **Tables turn into cards under 700 px.** On phones, each step and form ends
   in a bar of buttons stuck to the bottom of the screen.
 - **Icons:** one local SVG sprite file (`web/icons.svg`), about 25 icons in
@@ -553,7 +583,7 @@ errors.
 - `TestSetupTabsAreSiblings` and `TestOfflineHandbook`;
 - every new file listed in `staff-sw.js`.
 
-## 12. Follow-ups that need new data (not done here)
+## 12. Follow-ups that need new data (not done here; now T54–T56)
 
 Screens only: no Go handler, API answer, permission or database change in
 this work. These would make the screens better and need the owner's OK as
@@ -566,10 +596,16 @@ separate tasks:
 2. **Plain names for Activity log actions** from the server, or a fixed list
    kept in the screen code. The screen-code list can be done now; a server
    list would stay right when new actions are added.
+3. **Paging on the server** for long lists (bookings, guests, expenses,
+   invoices, the Activity log, parking, kitchen history, stock moves,
+   shifts), so phones download one page at a time and records past today's
+   fixed limits can be reached.
 
-## 13. Questions for the owner
+The owner agreed to open all three as separate tasks: **T54** (balance owed
+per in-house guest), **T55** (plain names in the Activity log) and **T56**
+(paging on the server).
 
-If there's no answer, I'll go ahead with the recommendation.
+## 13. Questions for the owner (answered; see "Decisions" at the top)
 
 1. **Colours.** Move the staff app from purple and black to the allhotel.ng
    green, lime and warm paper, as in the mocks? *Recommended: yes, so staff,

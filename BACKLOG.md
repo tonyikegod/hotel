@@ -99,6 +99,9 @@ apply to every task here.
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
 | T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
+| T54 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
+| T55 | Plain names for Activity log actions | P2 | S | – | [ ] |
+| T56 | Paging on the server for long lists | P2 | M | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -777,6 +780,37 @@ code:
 - **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
   passing for every role at 360–1920 px in light and dark, fewer taps for the
   six counted jobs, and CI green.
+
+### T54: Balance owed per in-house guest for the front desk
+- **Build.** Add each in-house guest's bill balance (kobo) to `/today` or
+  `/in-house`, so the home tile "Take payment" can say "3 guests owe
+  ₦64,500" and list them without opening every bill. Agreed by the owner
+  during T53 Phase 0 (`docs/design.md`, section 12).
+- **Watch.** Rule 13: one query, not one bill calculation per guest per
+  request if it can be avoided; limit the list. Access matrix unchanged.
+- **Done when.** The balance is in the answer, tested with exact kobo, and
+  the T53 home tile uses it.
+
+### T55: Plain names for Activity log actions
+- **Build.** Show actions in the Activity log in plain words ("Signed in",
+  "Gave a discount of ₦850 on table 1") instead of internal names
+  ("login", "pos_discount"). Either the server sends a label with each entry
+  or the screen keeps a fixed list; prefer the server, so new actions are
+  covered.
+- **Done when.** Every action recorded today has a plain label, with a test
+  that fails when a new action has none.
+
+### T56: Paging on the server for long lists
+- **Build.** Page long lists on the server (bookings, guests, expenses,
+  invoices, the Activity log, parking, kitchen history, stock moves,
+  shifts): a page size and a cursor or page number, and the total. Today
+  the server sends a capped list (some at 50 or 100 rows) and the screens
+  page it themselves (T53).
+- **Watch.** Rule 13 (limit and paginate lists). Keep the current answers
+  working for older screens, or change screen and server together; access
+  matrix unchanged.
+- **Done when.** Each list can reach its oldest record a page at a time, with
+  tests for the first, middle and last page.
 
 ---
 
