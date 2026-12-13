@@ -22,6 +22,7 @@ import (
 
 	"hms/internal/auth"
 	"hms/internal/hotel"
+	"hms/internal/tuya"
 )
 
 //go:embed web
@@ -67,6 +68,8 @@ const (
 
 // PowerControl switches and checks smart breakers.
 type PowerControl interface {
+	ImportProject(context.Context, tuya.Project) (int, error)
+	ForgetProject(context.Context) error
 	Discovered(context.Context) ([]hotel.PowerDevice, error)
 	Switch(ctx context.Context, id int64, on bool, by string) error
 	Check(ctx context.Context, id int64) (string, error)
@@ -192,6 +195,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
 	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
 	m.HandleFunc("GET /api/v1/power/energy", a.with(hotel.PermPowerManage, a.powerEnergy))
+	m.HandleFunc("POST /api/v1/power/project", a.with(hotel.PermPowerManage, a.tuyaSetup))
+	m.HandleFunc("DELETE /api/v1/power/project", a.with(hotel.PermPowerManage, a.tuyaSetup))
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))

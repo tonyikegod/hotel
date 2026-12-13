@@ -2,6 +2,16 @@
 // Joined into app() with one line ("...powerPage(),") to keep merges small.
 function powerPage() {
   return {
+    async importProject(form) {
+      const data = form ? Object.fromEntries(new FormData(form)) : {};
+      if (form) form.reset();
+      const result = await this.run(() => this.api('POST', '/power/project', data));
+      if (result) this.toast(result.devices + ' devices saved. Check them in Power.');
+    },
+    async forgetProject() {
+      if (!confirm('Delete the Tuya project login from this PC? Device keys will stay.')) return;
+      await this.run(() => this.api('DELETE', '/power/project'), 'Tuya login removed');
+    },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;

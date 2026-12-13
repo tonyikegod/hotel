@@ -1,4 +1,5 @@
 DELETE /api/v1/notifications/{id}  +admin +frontdesk +housekeeping +pos +kitchen +store
+DELETE /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -135,6 +136,7 @@ POST /api/v1/power  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/bulk  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/import  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/incidents/{id}/resolve  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/cleaning  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/off  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/schedules  +admin -frontdesk -housekeeping -pos -kitchen -store

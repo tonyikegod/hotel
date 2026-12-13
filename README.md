@@ -817,6 +817,8 @@ checked against the open-source tinytuya library in
 
 **Room electricity** is available under Power for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
 
+**Optional Tuya setup** on the hotel PC. In Setup → Get keys from Tuya cloud, enter the project region, access ID and secret from the linked Tuya IoT developer project. Save and import devices contacts Tuya over HTTPS on demand. This is the only direct outside service used by the PC during setup. It stores the login locally. New devices start with automatic switching off. Under Power, verify each room, local IP, protocol (3.5 unless detected) and switch before enabling it. Importing again updates only keys on existing devices. Use Delete saved login afterwards. The switches continue to work offline. Protect local backups, which can include prior logins and device keys. Check any Tuya account fees before enabling cloud access.
+
 **What happens**
 
 - **Check-in and check-out:** power goes on at check-in and off 2 minutes after check-out.
@@ -1451,6 +1453,7 @@ GET  /seasons  /taxes                              POST: A   {…, effective_fro
 GET  /power                          AF   devices (keys never returned)
 GET  /power/discovered  A
 GET  /power/energy?day=YYYY-MM-DD  A  (owner equivalent GET /owner/api/energy)
+POST /power/project   DELETE /power/project  A  (hotel PC only)
 POST /power   POST /power/import (devices.json body)   A
 POST /power/{id}/switch {on}   POST /power/{id}/check  AF
 ```
@@ -1618,7 +1621,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. The **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T36–T40, T42, T43 and T46) and the **user guide (T45)**.
+5. **Hotel data export (T44)**, then the rest of P2 (T36–T40, T43 and T46) and the **user guide (T45)**.
 
 ## allhotel.ng
 
