@@ -263,6 +263,7 @@ func (s *Server) routes() {
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
 	m.HandleFunc("GET /owner/owner.js", s.ownerJS)
+	m.HandleFunc("GET /owner/owner_page.js", s.ownerPageJS)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))
@@ -277,6 +278,10 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
+	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
+	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
+	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
+	m.HandleFunc("DELETE /owner/api/photos/{id}", s.ownerAuth(s.ownerPhotoDelete))
 	s.mux = m
 }
 
@@ -290,8 +295,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		websec.HSTS(w)
 	}
 	limit := int64(MaxBody)
-	if strings.HasPrefix(r.URL.Path, "/edge/v1/") {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/edge/v1/"):
 		limit = MaxEdgeBody // change-log pushes from hotel PCs
+	case r.URL.Path == "/owner/api/photos":
+		limit = MaxPhotoUpload + 4096 // a photo for the booking page
 	}
 	if !websec.LimitBody(w, r, limit) {
 		return

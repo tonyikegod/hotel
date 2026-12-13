@@ -71,7 +71,7 @@ apply to every task here.
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
-| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [ ] |
+| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [ ] |
 | T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [ ] |

@@ -6,6 +6,25 @@
 <title>Owner dashboard</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/app.css">
+<style>
+/* Booking page tab (T26) */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,170px));gap:12px;margin:10px 0}
+.photo{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.photo button{align-self:flex-start}
+.photo a{display:block;width:100%}
+.photo img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--card2)}
+.photo.add{width:100%;aspect-ratio:4/3;border:2px dashed var(--line2);border-radius:10px;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);text-align:center;padding:8px}
+.photo.add:hover,.photo.add:focus-within{border-color:var(--accent);color:var(--text)}
+.photo.add.busy{opacity:.6;cursor:progress}
+.photo-type h3{margin:18px 0 0;font-size:1rem}
+.page-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;align-items:start}
+.page-form label{display:flex;flex-direction:column;gap:6px}
+.page-form .full{grid-column:1/-1}
+@media(max-width:700px){.page-form{grid-template-columns:1fr}}
+@media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<script src="owner_page.js"></script>
 <script src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 </head>
@@ -39,7 +58,7 @@
   </div>
 
   <div class="row" style="margin-bottom:16px">
-    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['settings','Settings']]" :key="k">
+    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['page','Booking page'],['settings','Settings']]" :key="k">
       <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v"></button>
     </template>
     <span class="grow"></span>
@@ -123,6 +142,72 @@
         <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
         <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
     </table>
+  </div></template>
+
+  <template x-if="tab==='page'"><div x-init="loadPage()">
+    <p class="muted" x-show="!pg">Loading…</p>
+    <template x-if="pg"><div>
+    <div class="card">
+      <h2>About your hotel</h2>
+      <p class="muted small">Guests see this on your booking page: <a :href="pg.preview_url" target="_blank" rel="noopener">open it</a>. The first lines of the description also show in Google results and when someone shares the link.</p>
+      <form class="page-form" @submit.prevent="savePage()">
+        <label class="full">Description <textarea rows="5" maxlength="2000" x-model="pgForm.description" placeholder="A quiet hotel five minutes from the airport, with a pool, restaurant and 24-hour power."></textarea>
+          <span class="muted small" x-text="pgForm.description.length + ' / 2,000'"></span></label>
+        <label>Amenities, one per line <textarea rows="6" x-model="pgForm.amenities" placeholder="Free Wi-Fi&#10;24-hour power&#10;Swimming pool&#10;Restaurant and bar&#10;Free parking"></textarea></label>
+        <label>Hotel policies <textarea rows="6" maxlength="3000" x-model="pgForm.policies" placeholder="Valid ID is required at check-in.&#10;No smoking in the rooms.&#10;Free cancellation up to 24 hours before arrival."></textarea></label>
+        <label>Map link <input x-model="pgForm.map_url" inputmode="url" placeholder="https://maps.app.goo.gl/…">
+          <span class="muted small">In Google Maps, find your hotel, press Share and copy the link. Left empty, the page searches the map for your address.</span></label>
+        <label>WhatsApp number <input x-model="pgForm.whatsapp" inputmode="tel" placeholder="0803 123 4567">
+          <span class="muted small">Adds a "Chat on WhatsApp" button.</span></label>
+        <div class="full"><button class="btn" :disabled="busy">Save</button></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Cover photo</h2>
+      <p class="muted small">The large photo at the top of your page, also used when the link is shared. A wide photo of the outside or the lobby works best.</p>
+      <div class="photo-grid">
+        <template x-if="pg.cover"><figure class="photo">
+          <a :href="photoURL(pg.cover, 1600)" target="_blank" rel="noopener"><img :src="photoURL(pg.cover, 400)" alt="Cover photo"></a>
+          <button class="btn sm ghost" @click="deletePhoto(pg.cover)">Delete</button>
+        </figure></template>
+        <label class="photo add" :class="uploading==='cover' && 'busy'">
+          <span x-text="uploading==='cover' ? 'Uploading…' : (pg.cover ? 'Replace cover' : 'Add cover photo')"></span>
+          <input type="file" accept="image/jpeg,image/png,image/gif" class="sr-only" @change="upload($event, 'cover')" :disabled="!!uploading">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Room photos</h2>
+      <p class="muted small" x-text="'Up to ' + pg.limits.per_room_type + ' photos for each room type. Large photos are shrunk automatically.'"></p>
+      <p class="muted" x-show="!pg.room_types.length">Add room types first: they come from your hotel system.</p>
+      <template x-for="rt in pg.room_types" :key="rt.id"><div class="photo-type">
+        <h3 x-text="rt.name + ' (' + rt.photos.length + ' of ' + pg.limits.per_room_type + ')'"></h3>
+        <div class="photo-grid">
+          <template x-for="p in rt.photos" :key="p.id"><figure class="photo">
+            <a :href="photoURL(p, 1600)" target="_blank" rel="noopener"><img :src="photoURL(p, 400)" :alt="rt.name + ' photo'" loading="lazy"></a>
+            <button class="btn sm ghost" @click="deletePhoto(p)">Delete</button>
+          </figure></template>
+          <label class="photo add" x-show="rt.photos.length < pg.limits.per_room_type" :class="uploading==='room'+rt.id && 'busy'">
+            <span x-text="uploading==='room'+rt.id ? 'Uploading…' : 'Add photos'"></span>
+            <input type="file" accept="image/jpeg,image/png,image/gif" multiple class="sr-only" @change="upload($event, 'room', rt.id)" :disabled="!!uploading">
+          </label>
+        </div>
+      </div></template>
+      <template x-if="pg.orphans.length"><div class="photo-type">
+        <h3>Photos of room types that no longer exist</h3>
+        <p class="muted small">Guests don't see these. Delete them to free space.</p>
+        <div class="photo-grid">
+          <template x-for="p in pg.orphans" :key="p.id"><figure class="photo">
+            <img :src="photoURL(p, 400)" alt="Unused photo" loading="lazy">
+            <button class="btn sm ghost" @click="deletePhoto(p)">Delete</button>
+          </figure></template>
+        </div>
+      </div></template>
+      <p class="muted small" x-text="'Space used: ' + pg.usage.photos + ' of ' + pg.limits.photos + ' photos, ' + mb(pg.usage.bytes) + ' of ' + mb(pg.limits.bytes) + '.'"></p>
+    </div>
+    </div></template>
   </div></template>
 
   <template x-if="tab==='settings'"><div>

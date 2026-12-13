@@ -210,7 +210,7 @@ func TestPublicPagesShowOnlyTheirHotel(t *testing.T) {
 		}
 		if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
 			for _, tag := range inlineScript.FindAllString(body, -1) {
-				if !strings.Contains(tag, "src=") {
+				if !strings.Contains(tag, "src=") && !strings.Contains(tag, `type="application/ld+json"`) { // search-engine data is never run
 					t.Errorf("%s%s has an inline script", p.host, p.path)
 				}
 			}
@@ -246,7 +246,7 @@ func TestSecurityHeadersAndBodyLimits(t *testing.T) {
 			t.Errorf("%s: HSTS %q, want it %v", path, h.Get("Strict-Transport-Security"), hsts)
 		}
 		for _, tag := range inlineScript.FindAllString(body, -1) {
-			if !strings.Contains(tag, "src=") {
+			if !strings.Contains(tag, "src=") && !strings.Contains(tag, `type="application/ld+json"`) { // search-engine data is never run
 				t.Errorf("%s has an inline script", path)
 			}
 		}

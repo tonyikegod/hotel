@@ -1,4 +1,4 @@
-{{template "head" .Tenant.Name}}
+{{template "pagehead" (private .Tenant.Name)}}
 <h1>Booking confirmed</h1>
 <p class="muted">{{.Tenant.Name}}{{with .Tenant.Phone}} · <a href="tel:{{.}}">{{.}}</a>{{end}}</p>
 <section class="card">

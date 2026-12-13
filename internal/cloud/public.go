@@ -21,8 +21,11 @@ var templatesFS embed.FS
 
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
-		"naira": Naira,
-		"date":  prettyDate,
+		"naira":   Naira,
+		"date":    prettyDate,
+		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
+		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
+		"inc":     func(i int) int { return i + 1 },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -141,6 +144,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.bookForm(w, r, t, prefix)
 	case path == "/logo" && r.Method == http.MethodGet:
 		s.hotelLogo(w, r, t)
+	case strings.HasPrefix(path, "/media/") && r.Method == http.MethodGet:
+		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:
 		s.payReturn(w, r, t, prefix)
 	case path == "/api/availability" && r.Method == http.MethodGet:
@@ -184,8 +189,10 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	open, why := s.bookingOpen(t)
 	c := s.contactFor(r.Context(), t)
+	content, meta := s.publicContent(r.Context(), t, c)
 	data := map[string]any{
 		"Tenant": t, "Base": prefix + "/", "Open": open, "ClosedReason": why, "Contact": c,
+		"Page": content, "Meta": meta,
 		"CheckIn": in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
 		"RequestID": auth.RandomToken(12), "Form": r.PostForm, "PayOnline": s.payOnline(t),
 	}

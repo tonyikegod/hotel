@@ -79,7 +79,8 @@
           <div class="muted small" x-text="h.slug + (h.city ? ' · ' + h.city : '')"></div>
           <div class="muted small" x-text="h.owner_email"></div></td>
         <td><span class="pill" :class="seen(h).cls"><i></i><span x-text="seen(h).text"></span></span></td>
-        <td class="right mono" x-text="h.stats_error ? '?' : h.rooms" :title="h.stats_error"></td>
+        <td class="right mono"><span x-text="h.stats_error ? '?' : h.rooms" :title="h.stats_error"></span>
+          <div class="muted small" x-show="h.photos" x-text="h.photos + ' photos · ' + (h.photo_bytes / 1048576).toFixed(1) + ' MB'"></div></td>
         <td class="right mono" x-text="h.stats_error ? '?' : h.bookings_month"></td>
         <td x-text="paystack(h.paystack)"></td>
         <td><span class="chip" :class="h.suspended ? 'cancelled' : (h.booking_open ? 'checked_in' : 'hold')"

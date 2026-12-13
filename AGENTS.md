@@ -224,7 +224,9 @@ and ask the owner.
       build step, no npm and no framework.
     - No inline `<script>` blocks or `on…=` attributes: the content security
       policy blocks them (`internal/websec`). Put code in a `.js` file next
-      to the page. Public pages run no script at all.
+      to the page. Public pages run no script at all. The one exception is
+      search-engine data (`<script type="application/ld+json">`), which
+      browsers never run.
 13. **Performance budget.** Aim for 200 hotels on a small VPS:
     - Nothing should cost CPU per hotel while that hotel is idle. Avoid
       per-hotel timers, so loop over hotels from one goroutine instead.

@@ -10,6 +10,7 @@ function owner() {
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
+    ...ownerPage(), // owner_page.js: the Booking page tab
 
     async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
     async api(method, path, body) {

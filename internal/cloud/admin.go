@@ -122,6 +122,8 @@ type adminHotel struct {
 	OfflineLong     bool   `json:"offline_long"` // hotel PC silent for 24 hours or more, or never connected
 	Rooms           int    `json:"rooms"`
 	BookingsMonth   int    `json:"bookings_month"`
+	Photos          int    `json:"photos"`      // booking-page photos (T26)
+	PhotoBytes      int64  `json:"photo_bytes"` // disk they use on the VPS
 	StatsError      string `json:"stats_error,omitempty"`
 	Paystack        string `json:"paystack"` // ready, no_subaccount, off
 	BookingOpen     bool   `json:"booking_open"`
@@ -177,10 +179,15 @@ func (s *Server) allRows(r *http.Request) ([]adminHotel, time.Time, error) {
 		ids[i] = t.ID
 	}
 	stats, at := s.hotelStatsFor(ctx, ids, r.URL.Query().Get("fresh") == "1")
+	media, err := s.control.MediaUsage(ctx)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
 	now := time.Now()
 	rows := make([]adminHotel, len(tenants))
 	for i, t := range tenants {
 		rows[i] = s.adminRow(t, owners[t.ID], stats[t.ID], now)
+		rows[i].Photos, rows[i].PhotoBytes = media[t.ID].Photos, media[t.ID].Bytes
 	}
 	return rows, at, nil
 }
