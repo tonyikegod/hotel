@@ -28,6 +28,8 @@ type Room struct {
 	Active     bool   `json:"active"`
 	HKStatus   string `json:"hk_status"`
 	HKNote     string `json:"hk_note"`
+	// Occupied: another guest is still checked in (only filled by FreeRooms).
+	Occupied bool `json:"occupied,omitempty"`
 }
 
 // SaveRoomType creates (ID 0) or updates a room type.

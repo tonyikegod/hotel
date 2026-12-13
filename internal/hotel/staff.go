@@ -5,8 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
+	"time"
 
 	"hms/internal/auth"
+)
+
+// Login protection.
+const (
+	MaxFailedLogins = 5
+	LockFor         = 15 * time.Minute
 )
 
 // Roles.
@@ -22,11 +30,27 @@ const roleList = "admin, frontdesk, housekeeping, pos, kitchen or store"
 
 // Staff is a login on the hotel's system.
 type Staff struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	FullName string `json:"full_name"`
-	Role     string `json:"role"`
-	Active   bool   `json:"active"`
+	ID                 int64  `json:"id"`
+	Username           string `json:"username"`
+	FullName           string `json:"full_name"`
+	Role               string `json:"role"`
+	Active             bool   `json:"active"`
+	MustChangePassword bool   `json:"must_change_password"`
+	LockedUntil        string `json:"locked_until,omitempty"` // UTC; only while locked
+	// TokenVersion is carried in login tokens; a token with an older
+	// version is refused. Never sent to the browser.
+	TokenVersion int64 `json:"-"`
+}
+
+const staffCols = `id, username, full_name, role, active, must_change_password, locked_until, token_version`
+
+func (h *Hotel) scanStaff(row interface{ Scan(...any) error }) (Staff, error) {
+	var s Staff
+	err := row.Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &s.MustChangePassword, &s.LockedUntil, &s.TokenVersion)
+	if s.LockedUntil != "" && s.LockedUntil <= ts(h.now()) {
+		s.LockedUntil = "" // the lock has run out
+	}
+	return s, err
 }
 
 // Display is the name shown on bills and in the audit log.
@@ -78,29 +102,74 @@ func (h *Hotel) CreateStaffNamed(ctx context.Context, username, fullName, passwo
 	return res.LastInsertId()
 }
 
-// CheckStaff verifies a login.
+// CheckStaff verifies a login. After MaxFailedLogins wrong passwords in a
+// row the login is locked for LockFor, even with the right password.
 func (h *Hotel) CheckStaff(ctx context.Context, username, password string) (Staff, error) {
-	var s Staff
+	username = strings.ToLower(strings.TrimSpace(username))
 	var hash string
-	err := h.db.QueryRowContext(ctx, `SELECT id, username, full_name, role, active, pass_hash FROM staff WHERE username = ?`,
-		strings.ToLower(strings.TrimSpace(username))).Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &hash)
+	var failed int
+	row := h.db.QueryRowContext(ctx, `SELECT `+staffCols+`, pass_hash, failed_logins FROM staff WHERE username = ?`, username)
+	var s Staff
+	err := row.Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &s.MustChangePassword, &s.LockedUntil,
+		&s.TokenVersion, &hash, &failed)
 	if errors.Is(err, sql.ErrNoRows) {
-		return s, invalid("wrong username or password")
-	}
-	if err != nil {
-		return s, err
-	}
-	if !s.Active || !auth.CheckPassword(hash, password) {
+		auth.CheckPassword(fakeHash(), password) // same work as a real login, so timing gives nothing away
 		return Staff{}, invalid("wrong username or password")
 	}
+	if err != nil {
+		return Staff{}, err
+	}
+	now := h.now()
+	if s.LockedUntil > ts(now) {
+		return Staff{}, lockedError(s.LockedUntil, h.Location)
+	}
+	if !auth.CheckPassword(hash, password) || !s.Active {
+		if !s.Active {
+			return Staff{}, invalid("wrong username or password")
+		}
+		failed++
+		lockedUntil := ""
+		if failed >= MaxFailedLogins {
+			failed, lockedUntil = 0, ts(now.Add(LockFor))
+		}
+		h.mu.Lock()
+		_, err := h.db.ExecContext(ctx, `UPDATE staff SET failed_logins = ?, locked_until = ? WHERE id = ?`, failed, lockedUntil, s.ID)
+		h.mu.Unlock()
+		if err != nil {
+			return Staff{}, err
+		}
+		if lockedUntil != "" {
+			h.Audit(ctx, Actor{Name: "system"}, "login_locked", s.Username, "5 wrong passwords; locked for 15 minutes")
+			return Staff{}, lockedError(lockedUntil, h.Location)
+		}
+		return Staff{}, invalid("wrong username or password")
+	}
+	if failed > 0 || s.LockedUntil != "" {
+		h.mu.Lock()
+		_, err := h.db.ExecContext(ctx, `UPDATE staff SET failed_logins = 0, locked_until = '' WHERE id = ?`, s.ID)
+		h.mu.Unlock()
+		if err != nil {
+			return Staff{}, err
+		}
+	}
+	s.LockedUntil = ""
 	return s, nil
+}
+
+// fakeHash is checked for unknown usernames so they take as long as real ones.
+var fakeHash = sync.OnceValue(func() string { h, _ := auth.HashPassword("not-a-real-password"); return h })
+
+func lockedError(until string, loc *time.Location) error {
+	at := until
+	if t, err := time.Parse(time.RFC3339, until); err == nil {
+		at = t.In(loc).Format("15:04")
+	}
+	return &Error{"locked", "Too many wrong passwords. Try again after " + at + ", or ask an admin to unlock your login."}
 }
 
 // GetStaff loads one staff member (used to re-check role and active status).
 func (h *Hotel) GetStaff(ctx context.Context, id int64) (Staff, error) {
-	var s Staff
-	err := h.db.QueryRowContext(ctx, `SELECT id, username, full_name, role, active FROM staff WHERE id = ?`, id).
-		Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active)
+	s, err := h.scanStaff(h.db.QueryRowContext(ctx, `SELECT `+staffCols+` FROM staff WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	}
@@ -109,15 +178,15 @@ func (h *Hotel) GetStaff(ctx context.Context, id int64) (Staff, error) {
 
 // ListStaff lists all staff.
 func (h *Hotel) ListStaff(ctx context.Context) ([]Staff, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT id, username, full_name, role, active FROM staff ORDER BY active DESC, username`)
+	rows, err := h.db.QueryContext(ctx, `SELECT `+staffCols+` FROM staff ORDER BY active DESC, username`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []Staff{}
 	for rows.Next() {
-		var s Staff
-		if err := rows.Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active); err != nil {
+		s, err := h.scanStaff(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -154,8 +223,10 @@ func (h *Hotel) UpdateStaff(ctx context.Context, s Staff, newPassword string) er
 			return invalid("keep at least one active admin")
 		}
 	}
-	res, err := tx.Exec(`UPDATE staff SET full_name = ?, role = ?, active = ?, updated_at = ? WHERE id = ?`,
-		strings.TrimSpace(s.FullName), s.Role, s.Active, ts(h.now()), s.ID)
+	// Disabling a login ends its sessions straight away.
+	res, err := tx.Exec(`UPDATE staff SET full_name = ?, role = ?, active = ?, updated_at = ?,
+		token_version = token_version + (CASE WHEN active = 1 AND ? = 0 THEN 1 ELSE 0 END) WHERE id = ?`,
+		strings.TrimSpace(s.FullName), s.Role, s.Active, ts(h.now()), s.Active, s.ID)
 	if err != nil {
 		return err
 	}
@@ -163,11 +234,82 @@ func (h *Hotel) UpdateStaff(ctx context.Context, s Staff, newPassword string) er
 		return ErrNotFound
 	}
 	if hash != "" {
-		if _, err := tx.Exec(`UPDATE staff SET pass_hash = ? WHERE id = ?`, hash, s.ID); err != nil {
+		// A password set by an admin is temporary: the person must choose
+		// their own at next login, and every old session ends.
+		if _, err := tx.Exec(`UPDATE staff SET pass_hash = ?, must_change_password = 1, failed_logins = 0,
+			locked_until = '', token_version = token_version + 1, password_changed_at = ? WHERE id = ?`,
+			hash, ts(h.now()), s.ID); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// ChangeOwnPassword lets staff replace their password. It clears a forced
+// change and signs the person out everywhere else; the caller issues a new
+// token with the returned version.
+func (h *Hotel) ChangeOwnPassword(ctx context.Context, id int64, current, next string) (Staff, error) {
+	var hash string
+	if err := h.db.QueryRowContext(ctx, `SELECT pass_hash FROM staff WHERE id = ? AND active = 1`, id).Scan(&hash); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Staff{}, ErrNotFound
+		}
+		return Staff{}, err
+	}
+	if !auth.CheckPassword(hash, current) {
+		return Staff{}, invalid("your current password is wrong")
+	}
+	if current == next {
+		return Staff{}, invalid("choose a password different from the current one")
+	}
+	newHash, err := auth.HashPassword(next)
+	if err != nil {
+		return Staff{}, invalid("%s", err.Error())
+	}
+	h.mu.Lock()
+	_, err = h.db.ExecContext(ctx, `UPDATE staff SET pass_hash = ?, must_change_password = 0, failed_logins = 0,
+		locked_until = '', token_version = token_version + 1, password_changed_at = ?, updated_at = ? WHERE id = ?`,
+		newHash, ts(h.now()), ts(h.now()), id)
+	h.mu.Unlock()
+	if err != nil {
+		return Staff{}, err
+	}
+	return h.GetStaff(ctx, id)
+}
+
+// RequirePasswordChange makes the person choose a new password at next login
+// (used for passwords that were generated or handed over on paper).
+func (h *Hotel) RequirePasswordChange(ctx context.Context, id int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, err := h.db.ExecContext(ctx, `UPDATE staff SET must_change_password = 1 WHERE id = ?`, id)
+	return err
+}
+
+// UnlockStaff clears a lock from too many wrong passwords.
+func (h *Hotel) UnlockStaff(ctx context.Context, id int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	res, err := h.db.ExecContext(ctx, `UPDATE staff SET failed_logins = 0, locked_until = '' WHERE id = ?`, id)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return err
+}
+
+// SignOutEverywhere ends every session of a staff member on every device.
+func (h *Hotel) SignOutEverywhere(ctx context.Context, id int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	res, err := h.db.ExecContext(ctx, `UPDATE staff SET token_version = token_version + 1 WHERE id = ?`, id)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return err
 }
 
 // AuditEntry is one line of the audit log.

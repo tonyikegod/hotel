@@ -62,7 +62,13 @@ type DeskBooking struct {
 	// Optional payment taken at booking time.
 	DepositKobo   int64  `json:"deposit_kobo"`
 	DepositMethod string `json:"deposit_method"`
-	By            Actor  `json:"-"`
+	// Registration details, optional unless the guest is checked in now and
+	// the hotel has made some of them compulsory.
+	Registration *Registration `json:"registration,omitempty"`
+	// GuestID books a returning guest on their existing profile; Guest then
+	// updates their name and contact details.
+	GuestID int64 `json:"guest_id,omitempty"`
+	By      Actor `json:"-"`
 }
 
 // TypeAvailability is a room type with how many rooms are free.
@@ -149,6 +155,22 @@ func roomIsFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking in
 	return false, err
 }
 
+// roomStillOccupied refuses to put a guest into a room where another guest
+// is still checked in, such as one who has not left by check-out time.
+func roomStillOccupied(tx *sql.Tx, roomID, exceptBooking int64) error {
+	var guest, number string
+	err := tx.QueryRow(`SELECT g.name, r.number FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
+		WHERE b.room_id = ? AND b.status = 'checked_in' AND b.id != ? LIMIT 1`, roomID, exceptBooking).Scan(&guest, &number)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return &Error{"room_occupied", "room " + number + " still has a guest checked in (" + guest +
+		"). Check them out first, or choose another room."}
+}
+
 func validGuest(g Guest) (Guest, error) {
 	g.Name = strings.TrimSpace(g.Name)
 	g.Phone = strings.TrimSpace(g.Phone)
@@ -165,9 +187,10 @@ func validGuest(g Guest) (Guest, error) {
 	return g, nil
 }
 
-func insertGuest(tx *sql.Tx, now time.Time, g Guest) (int64, error) {
-	res, err := tx.Exec(`INSERT INTO guests (name, phone, email, updated_at) VALUES (?, ?, ?, ?)`,
-		g.Name, g.Phone, g.Email, ts(now))
+func insertGuest(tx *sql.Tx, now time.Time, g Guest, d GuestDetails) (int64, error) {
+	res, err := tx.Exec(`INSERT INTO guests (name, phone, email, id_type, id_number, nationality, address, company,
+		phone_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, phoneKey(g.Phone), ts(now))
 	if err != nil {
 		return 0, err
 	}
@@ -218,7 +241,7 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 		if err != nil {
 			return err
 		}
-		guestID, err := insertGuest(tx, now, guest)
+		guestID, err := insertGuest(tx, now, guest, GuestDetails{})
 		if err != nil {
 			return err
 		}
@@ -267,7 +290,7 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 		}
 		now := h.now()
 		if paidKobo > 0 {
-			if err := recordPayment(tx, now, id, paidKobo, "paystack", paymentRef, "Online payment", Actor{Name: "online"}); err != nil {
+			if err := recordOnlinePayment(tx, now, id, paidKobo, paymentRef); err != nil {
 				return err
 			}
 		}
@@ -379,6 +402,21 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 	if d.RateKobo < 0 {
 		return Booking{}, invalid("rate cannot be negative")
 	}
+	reg := Registration{StayDetails: StayDetails{Adults: 1}}
+	if d.Registration != nil {
+		if reg, err = validRegistration(*d.Registration); err != nil {
+			return Booking{}, err
+		}
+	}
+	if d.CheckInNow {
+		required, err := h.RequiredRegistration(ctx)
+		if err != nil {
+			return Booking{}, err
+		}
+		if err := checkRegistration(reg, required); err != nil {
+			return Booking{}, err
+		}
+	}
 	var id int64
 	err = h.write(ctx, func(tx *sql.Tx) error {
 		var typeID int64
@@ -409,7 +447,17 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 		if !free {
 			return ErrConflict
 		}
-		guestID, err := insertGuest(tx, now, guest)
+		if d.CheckInNow {
+			if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
+				return err
+			}
+		}
+		guestID := d.GuestID
+		if guestID > 0 {
+			err = updateReturningGuest(tx, now, guestID, guest, reg.GuestDetails, d.Registration != nil)
+		} else {
+			guestID, err = insertGuest(tx, now, guest, reg.GuestDetails)
+		}
 		if err != nil {
 			return err
 		}
@@ -417,13 +465,16 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 		if err != nil {
 			return err
 		}
-		status := "confirmed"
+		status, checkedInAt := "confirmed", ""
 		if d.CheckInNow {
-			status = "checked_in"
+			status, checkedInAt = "checked_in", ts(now)
 		}
+		st := reg.StayDetails
 		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
-			total_kobo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'desk', ?, ?, ?)`,
-			ref, d.RoomID, guestID, d.CheckIn, d.CheckOut, status, total, ts(now), ts(now))
+			total_kobo, purpose, arriving_from, going_to, vehicle_plate, adults, children, checked_in_at,
+			created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'desk', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ref, d.RoomID, guestID, d.CheckIn, d.CheckOut, status, total, st.Purpose, st.ArrivingFrom, st.GoingTo,
+			st.VehiclePlate, st.Adults, st.Children, checkedInAt, ts(now), ts(now))
 		if err != nil {
 			return err
 		}
@@ -432,7 +483,7 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 			return err
 		}
 		if d.DepositKobo > 0 {
-			return recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
+			return h.recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
 		}
 		return nil
 	})
@@ -447,8 +498,46 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 }
 
 // CheckIn, CheckOut, Cancel and NoShow move a booking through its life.
+// CheckIn refuses while registration fields the hotel requires are empty.
 func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
-	b, err := h.transition(ctx, ref, []string{"confirmed"}, "checked_in", "")
+	required, err := h.RequiredRegistration(ctx)
+	if err != nil {
+		return Booking{}, err
+	}
+	err = h.write(ctx, func(tx *sql.Tx) error {
+		var id, roomID int64
+		var status string
+		err := tx.QueryRow(`SELECT id, room_id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &roomID, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != "confirmed" {
+			return &Error{"bad_state", "a " + status + " booking cannot become checked_in"}
+		}
+		if err := roomStillOccupied(tx, roomID, id); err != nil {
+			return err
+		}
+		reg, err := loadRegistration(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := checkRegistration(reg, required); err != nil {
+			return err
+		}
+		now := h.now()
+		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_in', checked_in_at = ?, hold_expires_at = NULL,
+			updated_at = ? WHERE id = ?`, ts(now), ts(now), id); err != nil {
+			return err
+		}
+		return logChange(tx, now, "bookings", id)
+	})
+	if err != nil {
+		return Booking{}, err
+	}
+	b, err := h.GetBooking(ctx, ref)
 	if err == nil {
 		h.roomEvent(b.RoomID, "check_in")
 	}
@@ -479,7 +568,8 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo)}
 		}
 		now := h.now()
-		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', checked_out_at = ?, updated_at = ? WHERE id = ?`,
+			ts(now), ts(now), id); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "bookings", id); err != nil {
@@ -600,14 +690,21 @@ func (h *Hotel) ListBookings(ctx context.Context, from, to, status string) ([]Bo
 
 // FreeRooms lists the rooms that can be booked for a stay (front desk).
 func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room, error) {
+	return h.FreeRoomsExcept(ctx, checkIn, checkOut, "")
+}
+
+// FreeRoomsExcept is FreeRooms ignoring one booking, so a stay being changed
+// can see the rooms it could move to (its own room included).
+func (h *Hotel) FreeRoomsExcept(ctx context.Context, checkIn, checkOut, exceptRef string) ([]Room, error) {
 	if _, err := h.stay(checkIn, checkOut, false); err != nil {
 		return nil, err
 	}
-	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note
+	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note,
+		EXISTS (SELECT 1 FROM bookings o WHERE o.room_id = r.id AND o.status = 'checked_in' AND o.ref != ?)
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
 		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`)
-		ORDER BY t.rate_kobo, r.number`, checkOut, checkIn, ts(h.now()))
+		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
+		ORDER BY t.rate_kobo, r.number`, exceptRef, exceptRef, checkOut, checkIn, ts(h.now()))
 	if err != nil {
 		return nil, err
 	}
@@ -615,7 +712,7 @@ func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room
 	out := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote); err != nil {
+		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote, &r.Occupied); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

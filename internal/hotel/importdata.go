@@ -21,6 +21,7 @@ type ImportData struct {
 type ImportGuest struct {
 	ID int64
 	Guest
+	Details GuestDetails
 }
 
 type ImportBooking struct {
@@ -33,6 +34,7 @@ type ImportBooking struct {
 	Status    string
 	Source    string
 	TotalKobo int64
+	Stay      StayDetails
 	CreatedAt string // RFC 3339 UTC; empty = now
 }
 
@@ -86,15 +88,23 @@ func (h *Hotel) Import(ctx context.Context, d ImportData, by Actor) (map[string]
 			}
 		}
 		for _, g := range d.Guests {
-			if err := exec("guests", g.ID, `INSERT INTO guests (id, name, phone, email, updated_at) VALUES (?, ?, ?, ?, ?)`,
-				g.ID, g.Name, g.Phone, g.Email, ts(now)); err != nil {
+			d := g.Details
+			if err := exec("guests", g.ID, `INSERT INTO guests (id, name, phone, email, id_type, id_number, nationality,
+				address, company, phone_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				g.ID, g.Name, g.Phone, g.Email, d.IDType, d.IDNumber, d.Nationality, d.Address, d.Company, phoneKey(g.Phone), ts(now)); err != nil {
 				return err
 			}
 		}
 		for _, b := range d.Bookings {
+			st := b.Stay
+			if st.Adults < 1 {
+				st.Adults = 1
+			}
 			if err := exec("bookings", b.ID, `INSERT INTO bookings (id, ref, room_id, guest_id, check_in, check_out, status, source,
-				total_kobo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				b.ID, b.Ref, b.RoomID, b.GuestID, b.CheckIn, b.CheckOut, b.Status, b.Source, b.TotalKobo, at(b.CreatedAt), ts(now)); err != nil {
+				total_kobo, purpose, arriving_from, going_to, vehicle_plate, adults, children, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				b.ID, b.Ref, b.RoomID, b.GuestID, b.CheckIn, b.CheckOut, b.Status, b.Source, b.TotalKobo,
+				st.Purpose, st.ArrivingFrom, st.GoingTo, st.VehiclePlate, st.Adults, st.Children, at(b.CreatedAt), ts(now)); err != nil {
 				return err
 			}
 		}

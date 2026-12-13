@@ -376,7 +376,16 @@ func (c *Control) SetTelegram(ctx context.Context, tenantID int64, chatID string
 
 // TenantsWithAlerts lists hotels whose owner wants Telegram alerts.
 func (c *Control) TenantsWithAlerts(ctx context.Context) ([]Tenant, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT `+tenantCols+` FROM tenants WHERE telegram_chat_id != ''`)
+	return c.tenantList(ctx, `telegram_chat_id != ''`)
+}
+
+// TenantsInMode lists the hotels that run in one mode ("cloud" or "edge").
+func (c *Control) TenantsInMode(ctx context.Context, mode string) ([]Tenant, error) {
+	return c.tenantList(ctx, `mode = ?`, mode)
+}
+
+func (c *Control) tenantList(ctx context.Context, where string, args ...any) ([]Tenant, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT `+tenantCols+` FROM tenants WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}

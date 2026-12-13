@@ -54,6 +54,9 @@ type Config struct {
 	// still works). BackupAt is the time after Lagos midnight (default 03:00).
 	BackupDir string
 	BackupAt  time.Duration
+	// CloseEvery is how often the automatic end-of-day close is checked
+	// (default 1 minute). It only does anything when the hotel switched it on.
+	CloseEvery time.Duration
 }
 
 // Server is the hotel server.
@@ -107,6 +110,9 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.PowerOffDelay == 0 {
 		cfg.PowerOffDelay = 2 * time.Minute
 	}
+	if cfg.CloseEvery == 0 {
+		cfg.CloseEvery = time.Minute
+	}
 	if cfg.PowerSweepEvery == 0 {
 		cfg.PowerSweepEvery = 10 * time.Minute
 	}
@@ -139,7 +145,12 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			pw = auth.RandomToken(9)
 			s.GeneratedPassword = pw
 		}
-		if _, err := h.CreateStaff(ctx, "admin", pw, "admin"); err != nil {
+		id, err := h.CreateStaff(ctx, "admin", pw, "admin")
+		if err == nil && cfg.AdminPassword == "" {
+			// A generated password is shown once on screen: replace it at first login.
+			err = h.RequirePasswordChange(ctx, id)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("create admin: %w", err)
 		}
 	}
@@ -175,6 +186,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // the poll loop (online bookings + presence) and the push loop (VPS copy).
 func (s *Server) Start(ctx context.Context) {
 	go s.expiryLoop(ctx)
+	go s.closeLoop(ctx)
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
 	go s.backup.loop(ctx)
 	if url, token := s.linkConfig(ctx); url != "" && token != "" {
@@ -189,6 +201,31 @@ func (s *Server) kick() {
 	select {
 	case s.notify <- struct{}{}:
 	default:
+	}
+}
+
+// closeLoop runs the automatic end-of-day close, when the hotel has it on.
+// Each close is pushed to the VPS like any other change, and the owner's
+// morning summary then uses its figures.
+func (s *Server) closeLoop(ctx context.Context) {
+	t := time.NewTicker(s.cfg.CloseEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		done, err := s.Hotel.AutoClose(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.log.Error("automatic day close", "err", err)
+		}
+		for _, c := range done {
+			s.log.Info("day closed automatically", "date", c.Date, "not_arrived", len(c.NotArrived))
+		}
+		if len(done) > 0 {
+			s.kick()
+		}
 	}
 }
 

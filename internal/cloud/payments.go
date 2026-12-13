@@ -118,6 +118,7 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 func (s *Server) Start(ctx context.Context) {
 	go s.watchAlerts(ctx)
 	s.startBackups(ctx)
+	go s.closeLoop(ctx)
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)
 		defer tick.Stop()

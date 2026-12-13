@@ -397,6 +397,9 @@ func (h *Hotel) PayOrder(ctx context.Context, ref, method string, by Actor) (Ord
 			return invalid("the order is empty")
 		}
 		now := h.now()
+		if err := h.dayOpen(tx, now); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE orders SET status = 'paid', method = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
 			method, ts(now), ts(now), orderID); err != nil {
 			return err
@@ -452,7 +455,7 @@ func (h *Hotel) ChargeOrderToRoom(ctx context.Context, ref, bookingRef string, b
 			desc = desc[:195] + "…"
 		}
 		now := h.now()
-		if err := insertLine(tx, now, bookingID, FolioLine{Kind: "charge", Description: desc, AmountKobo: total, Reference: ref}, by); err != nil {
+		if err := h.insertLine(tx, now, bookingID, FolioLine{Kind: "charge", Description: desc, AmountKobo: total, Reference: ref}, by); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE orders SET status = 'charged', booking_id = ?, closed_at = ?, updated_at = ? WHERE id = ?`,

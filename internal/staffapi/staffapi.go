@@ -88,8 +88,10 @@ func New(o Options) *API {
 	store := []string{"admin", "store"}
 
 	m.HandleFunc("POST /api/v1/auth/login", a.login)
-	m.HandleFunc("GET /api/v1/me", a.with(everyone, a.me))
-	m.HandleFunc("GET /api/v1/status", a.with(everyone, a.status))
+	m.HandleFunc("POST /api/v1/auth/password", a.pending(everyone, a.changePassword))
+	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(everyone, a.signOutEverywhere))
+	m.HandleFunc("GET /api/v1/me", a.pending(everyone, a.me))
+	m.HandleFunc("GET /api/v1/status", a.pending(everyone, a.status))
 	m.HandleFunc("GET /api/v1/today", a.with(desk, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(rooms, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
@@ -108,10 +110,24 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/taxes", a.with(admin, a.saveTax))
 	m.HandleFunc("GET /api/v1/bookings", a.with(desk, a.listBookings))
 	m.HandleFunc("GET /api/v1/bookings/search", a.with(desk, a.searchBookings))
+	m.HandleFunc("GET /api/v1/calendar", a.with(desk, a.calendar))
+	m.HandleFunc("GET /api/v1/guests", a.with(desk, a.searchGuests))
+	m.HandleFunc("GET /api/v1/guests/{id}", a.with(desk, a.guestProfile))
+	m.HandleFunc("POST /api/v1/guests/{id}", a.with(desk, a.updateGuest))
+	m.HandleFunc("POST /api/v1/guests/{id}/merge", a.with(admin, a.mergeGuests))
 	m.HandleFunc("POST /api/v1/bookings", a.with(desk, a.createBooking))
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(admin, a.voidLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/change", a.with(desk, a.changeStay))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/invoices", a.with(desk, a.createInvoice))
+	m.HandleFunc("GET /api/v1/invoices", a.with(desk, a.listInvoices))
+	m.HandleFunc("GET /api/v1/invoices/{number}", a.with(desk, a.getInvoice))
+	m.HandleFunc("POST /api/v1/invoices/{number}/status", a.with(desk, a.invoiceStatus))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/late-checkout", a.with(desk, a.lateCheckout))
+	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
+	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
 
 	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
@@ -145,11 +161,30 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/backup", a.with(admin, a.backupNow))
 
 	m.HandleFunc("GET /api/v1/reports/summary", a.with(admin, a.report))
+	m.HandleFunc("GET /api/v1/reports/payments", a.with(admin, a.paymentsReport))
+	m.HandleFunc("GET /api/v1/reports/sales", a.with(admin, a.salesReport))
+	m.HandleFunc("GET /api/v1/reports/stock", a.with(admin, a.stockReport))
+	m.HandleFunc("GET /api/v1/reports/taxes", a.with(admin, a.taxReport))
+	m.HandleFunc("GET /api/v1/reports/sources", a.with(admin, a.sourcesReport))
+	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(admin, a.reportCSV))
 	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
 	m.HandleFunc("POST /api/v1/staff/{id}", a.with(admin, a.updateStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/unlock", a.with(admin, a.unlockStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/sign-out", a.with(admin, a.signOutStaff))
 	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
+	m.HandleFunc("GET /api/v1/settings/invoice", a.with(sell, a.getInvoiceSettings))
+	m.HandleFunc("POST /api/v1/settings/invoice", a.with(admin, a.setInvoiceSettings))
+	m.HandleFunc("GET /api/v1/settings/checkout", a.with(desk, a.getCheckoutRules))
+	m.HandleFunc("POST /api/v1/settings/checkout", a.with(admin, a.setCheckoutRules))
+	m.HandleFunc("GET /api/v1/day-close", a.with(desk, a.dayClosePage))
+	m.HandleFunc("POST /api/v1/day-close", a.with(desk, a.closeDay))
+	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(desk, a.dayCloseFor))
+	m.HandleFunc("GET /api/v1/settings/day-close", a.with(desk, a.getDayCloseSettings))
+	m.HandleFunc("POST /api/v1/settings/day-close", a.with(admin, a.setDayCloseSettings))
+	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
+	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
 	a.mux = m
 	return a
 }
@@ -187,7 +222,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
 		status = http.StatusConflict
 	}
 	msg := err.Error()
@@ -209,6 +244,16 @@ func (a *API) ok(w http.ResponseWriter, v any, err error) {
 // with checks the token, re-reads the staff record (so disabling someone or
 // changing their role takes effect at once) and checks the role.
 func (a *API) with(roles []string, next handler) http.HandlerFunc {
+	return a.guard(roles, next, false)
+}
+
+// pending is for the few routes a person may use before replacing a
+// password that must be changed: who am I, status, and changing it.
+func (a *API) pending(roles []string, next handler) http.HandlerFunc {
+	return a.guard(roles, next, true)
+}
+
+func (a *API) guard(roles []string, next handler, allowPending bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := a.o.Signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
 		if err != nil || c.Kind != "staff" || c.TenantID != a.o.TenantID {
@@ -216,8 +261,15 @@ func (a *API) with(roles []string, next handler) http.HandlerFunc {
 			return
 		}
 		st, err := a.o.Hotel.GetStaff(r.Context(), c.UserID)
-		if err != nil || !st.Active {
+		// A changed password, a reset or "sign out everywhere" raises the
+		// version, which ends every older session.
+		if err != nil || !st.Active || c.Version != st.TokenVersion {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		if st.MustChangePassword && !allowPending {
+			writeJSON(w, http.StatusForbidden, map[string]string{"code": "password_change_required",
+				"error": "choose a new password first"})
 			return
 		}
 		for _, role := range roles {
@@ -261,10 +313,14 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := a.o.Hotel.CheckStaff(r.Context(), req.Username, req.Password)
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		if hotel.CodeOf(err) == "internal" {
+			a.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": hotel.CodeOf(err), "error": err.Error()})
 		return
 	}
-	token := a.o.Signer.Sign(auth.Claims{Kind: "staff", TenantID: a.o.TenantID, UserID: st.ID, Role: st.Role}, 14*time.Hour)
+	token := a.token(st)
 	a.record(r, st, "login", st.Username, "")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "staff": st})
 }
@@ -368,7 +424,7 @@ func (a *API) availability(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 
 func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	q := r.URL.Query()
-	list, err := a.o.Hotel.FreeRooms(r.Context(), q.Get("check_in"), q.Get("check_out"))
+	list, err := a.o.Hotel.FreeRoomsExcept(r.Context(), q.Get("check_in"), q.Get("check_out"), q.Get("except"))
 	a.ok(w, list, err)
 }
 

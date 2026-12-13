@@ -145,8 +145,9 @@ hms import -dump old_hotel.sql -data C:\HMS\data            # does it
 ```
 
 **What comes across:** room types, rooms (with cleaning or out-of-order state),
-guests, bookings, completed payments, bill extras and discounts, stock (as
-opening balances), the bar and restaurant menu, and staff with their roles.
+guests with their ID, nationality and address, bookings with purpose of visit,
+party size and car plate, completed payments, bill extras and discounts, stock
+(as opening balances), the bar and restaurant menu, and staff with their roles.
 
 **Old passwords can't be moved.** Every staff member gets a new password,
 which the import prints.
@@ -161,6 +162,206 @@ which the import prints.
 **One step.** The import is a single transaction into an empty hotel, so
 either all of it lands or none of it does. Once the hotel server is paired,
 everything uploads to the VPS copy.
+
+## Changing a stay, late check-out and overstays
+
+**Change stay**, on any booked or in-house stay, moves the dates or the room
+in one step. The room must be free for the new nights.
+
+**For a guest already in:**
+- Only the departure date and the room can change.
+- A room where another guest is still checked in can't be used.
+- The old room is marked for cleaning, and room power follows the guest.
+
+**Price, with a preview before saving:**
+- **Keep** (the default): nights that stay keep what the guest pays now,
+  added nights come from the price list, and removed nights come off at the
+  stay's average rate.
+- **Price list for the whole stay:** for upgrades.
+- **Special rate:** one rate for every night.
+
+**History.** The booking holds the new dates, room and room charge, so
+occupancy, revenue and taxes stay right. Every change is kept and printed on
+the bill under "Changes to the stay": what changed, who changed it and why.
+
+**Check-out time and late check-out.** Under Setup → Check-in & out, set the
+check-out time and a late check-out fee: a fixed amount, or a percentage of
+one night of the stay. **Late check-out** adds the fee to the bill once per
+stay.
+
+**Overstays.** Guests still in after the check-out time are flagged on Today.
+To charge the extra nights, change the stay.
+
+## Reports and charts
+
+**Today page (admins).** Two charts for the last 30 nights, tonight
+included: room revenue and occupancy. Hover or use the arrow keys to read a
+night. Below them is a list of where the guests arriving in that time
+booked: online, walk-ins (booked at the desk on the day) and reservations
+made at the desk earlier. The charts are plain SVG drawn by the app, with
+no chart library and nothing loaded from the internet.
+
+**Reports page (admins).** Choose a month, or tick *Choose dates* for any
+period up to 366 days. The tabs are:
+
+- **Rooms:** occupancy, room revenue, average rate (ADR), revenue per room
+  (RevPAR), arrivals, cancellations and no-shows, with the two charts and a
+  night-by-night table;
+- **Money received:** each day by payment method. It counts bill payments
+  less refunds, plus bar sales paid on the spot. Its totals match Rooms.
+- **Bar & restaurant:** sales by outlet, payment method, staff member (who
+  took the order) and item, plus voided orders;
+- **Tax:** each tax at each rate, with what it was charged on, from the
+  bills closed in the period. These are guests who checked out, plus
+  cancellations or no-shows that kept a charge. Each bill's taxes are
+  exactly the ones on that bill. A bill counts on the day the guest
+  actually checked out, so a guest who leaves early is counted that day.
+  Guests still in the hotel are counted when they check out. Bar sales paid
+  on the spot carry no tax in this system.
+- **Stock value:** what the store holds now, at cost price;
+- **Booking sources:** the same split as on Today, for the period.
+
+**CSV downloads.** Every table has *Download CSV*. The files open straight
+in Excel. They are UTF-8 with a byte-order mark, so "₦" and accented names
+show correctly. Amounts are plain naira numbers with two decimals, so they
+add up, and each file ends with a total row. Text that Excel would run as a
+formula (a guest typed as "=…") is made harmless with a leading apostrophe.
+
+## Closing the day (night audit)
+
+**Close the day** (front desk and admins) closes each hotel day once it is
+over, from midnight, one day at a time and oldest first. Before closing, the
+page shows:
+
+- the day's figures (rooms sold, room revenue, bar and restaurant, money
+  received by method), from the same calculation as Reports;
+- **Didn't arrive:** guests due by that day who never checked in. The desk
+  ticks those who are not coming. They become no-shows and their rooms are
+  freed. Guests left unticked stay booked and are listed again the next night;
+- **Still in after their departure date**;
+- a warning when bar or restaurant orders are still open.
+
+Closing freezes the figures, records the no-shows and the lists, and writes
+an entry in the activity log. A day closes once only. After that, nothing
+more can be added to it: bill lines and bar sales are always dated now, and
+if the computer's clock goes back past a closed day they are refused with a
+message to check the clock. Money already paid online is always recorded.
+To correct a closed day, add a discount or refund to today's bill. Each
+closed day can be printed as an end-of-day report for the night auditor and
+manager to sign.
+
+**Automatic close.** An admin can switch on an automatic close at a time from
+00:00 to 11:59. Each day it closes every day that is over and still open,
+catching up if the computer was off. It never marks no-shows by itself:
+guests who didn't arrive stay booked and are listed for the desk. Hotels with
+their own PC close the day on that PC; for hotels without one, the VPS does it.
+
+**Today page.** Once a hotel has closed a day, Today reminds the desk when
+the previous day hasn't been closed yet. With the automatic close on, the
+reminder only appears if the close has fallen behind.
+
+**Owner's morning summary.** Once a day is closed, the Telegram summary uses
+the figures it was closed with. It also says who closed the day, and lists
+the no-shows, the guests left open and the overstays. If the hotel closes
+days but hasn't closed yesterday, the summary says the figures may still
+change.
+
+## Guests
+
+**Guests page.** Lists the most recent guests first. Search by name, email,
+company, ID number or phone number. A phone number can be typed any way:
+"0803 123 4567", "+234 803 123 4567" and "08031234567" all find the same guest.
+
+**Guest profile.** Shows the guest's stays, the date of their last arrival,
+what they have paid across all stays, their ID and address, and notes for the
+desk (for example "prefers a quiet room"). The front desk and admins can edit
+the details and notes; the change is written to the activity log, without the
+ID number.
+
+**Returning guests.** On New booking, as the desk types a name or phone
+number, guests who have stayed before are offered. **Use this guest** fills in
+their contact details and ID, shows their notes, and puts the new stay on the
+same profile.
+
+**Merging duplicates.** When the same person was booked twice as a new guest,
+the profile shows the other record with the same phone number. An admin can
+merge it: its bookings move to this guest, empty details are filled in from
+it, notes are joined, and the merge is written to the activity log. The old
+record stops appearing in searches, and links to it open the guest it was
+merged into. Merges can't be undone.
+
+## Invoices and receipts
+
+**Invoices.** **Make invoice** on a booking saves a numbered copy of the bill as
+it is now.
+
+- **Numbers:** they run in order for each hotel and year (`INV-2026-00001`),
+  with no gaps even when two desks invoice at the same moment. A number is
+  never reused.
+- **Billing a company:** type its name and address under **Bill a company**,
+  and the guest's name still shows on the invoice.
+- **Status:** an invoice is paid or unpaid; the front desk can mark it either
+  way. Only an admin can **void** one, with a reason.
+- **When the bill changes:** the invoice doesn't change with it. Void it and
+  make a new one.
+- **Invoices page:** lists invoices by date and status, with unpaid and paid
+  totals.
+
+**Printing.**
+- **Invoices** print on A4, with the hotel's address, contacts and tax number
+  at the top and bank details at the bottom (set in Setup → Invoices &
+  receipts). They are stamped PAID or VOID.
+- **Bar and restaurant receipts** print on 80 mm or 58 mm thermal paper. Use
+  **Print bill** on an open order, **Print receipt** right after payment, or
+  print from *Closed today*.
+
+## Booking calendar
+
+**Calendar** shows every room down the side and 2 weeks or 30 days across.
+
+**What the bars mean:**
+- Each booking is a bar, coloured by its state: booked, in house, an online
+  booking waiting for payment, or a guest who has left.
+- A bar runs from the middle of the arrival day to the middle of the departure
+  day, so changeover days show both guests.
+- Each day's header shows how many rooms are still free that night.
+
+**What you can do:**
+- Click a bar to open the booking.
+- Click a free day in the future to start a booking for that room and date.
+- Move a week at a time, jump to today, or pick a date.
+
+**Speed and phones:** a 100-room hotel's 30-day view loads and draws in about
+0.2 seconds. On a phone the room numbers stay in place while the days scroll
+sideways.
+
+## Guest registration and the police register
+
+Hotels must keep a register of guests for the police and immigration. The
+desk records:
+
+- **On the guest:** ID type (NIN, international passport, driver's licence,
+  voter's card or other), ID number, nationality, home address and company.
+  These are kept for the guest's next stay.
+- **On the booking:** purpose of visit, arriving from, going to, vehicle
+  plate, and the number of adults and children. The time of check-in is
+  recorded too.
+
+**Required fields.** Under Setup → Check-in rules, the hotel ticks which
+details must be filled in before a guest can be checked in; the usual choice
+is ID, nationality and address. Pressing Check in on a guest with missing
+details opens the registration card. A walk-in booking asks for the same
+details. Nothing is required until the hotel chooses, and the rules are kept on
+the hotel PC; set them again after restoring a replaced PC.
+
+**Printing.** Each booking prints an A4 **Guest Registration Card** for the
+guest to sign. **Guest register** prints every check-in for a day, a week or a
+month (up to 3 months), in A4 landscape, ready for the manager's stamp.
+
+**Privacy.** ID numbers are only shown to front desk and admin staff. They are
+never sent in SMS, email or Telegram, and never written to the activity log.
+They are copied to the VPS with the rest of the hotel's data, so a replaced PC
+keeps its register.
 
 ## Prices: weekends, seasons and taxes
 
@@ -237,7 +438,28 @@ Owners then get:
 - "hotel system OFFLINE" after 10 minutes without contact, and "back ONLINE" when it returns,
 - a morning summary at 08:00 Lagos time: yesterday's occupancy, room revenue,
   bar sales and money received, today's arrivals and departures, low stock,
-  and waiting refunds.
+  and waiting refunds. Once the hotel has closed yesterday, the summary uses
+  the closed figures and lists no-shows and overstays.
+
+## Staff logins and passwords
+
+- **Own password.** Anyone can change their password under *Password* at the
+  bottom of the menu. This signs them out on every other phone and computer.
+- **Temporary passwords.** Some passwords are only temporary:
+  - ones an admin sets for someone,
+  - ones printed by the import,
+  - the hotel PC's generated first admin password.
+
+  The person must choose their own at the next login, and can do nothing
+  else until they do.
+- **Lockout.** Five wrong passwords in a row lock a login for 15 minutes,
+  even with the right password. An admin sees the lock under Setup → Staff
+  and can unlock it straight away. Locks are written to the activity log.
+- **Signing out everywhere.** If a phone is lost, sign out on all devices:
+  people can do it for themselves, and an admin can do it for anyone.
+  Disabling a login also ends its sessions at once.
+- **Upgrading.** Staff already logged in stay logged in when a hotel moves to
+  this version.
 
 ## Set up a hotel PC (Windows)
 
@@ -430,7 +652,10 @@ anything, so it can never overwrite a live hotel.
 **Staff app, at `/api/v1` next to the screens** (`Authorization: Bearer <token>`). Roles: `A` admin, `F` front desk, `H` housekeeping.
 
 ```
-POST /auth/login                    {username, password} -> {token, staff}
+POST /auth/login                    {username, password} -> {token, staff}   401 {code: locked} after 5 wrong passwords
+POST /auth/password                 all  {current, new} -> {token, staff}; other sessions end
+POST /auth/sign-out-everywhere      all  ends every session, this one included
+     staff.must_change_password: every other route answers 403 {code: password_change_required}
 GET  /me  /status                   AFH
 GET  /today                         AF   arrivals, departures, in-house, payments today
 GET  /board                         AFH  every room: occupied/vacant/due out/arriving + cleaning state
@@ -438,14 +663,44 @@ POST /rooms/{id}/housekeeping       AFH  {status: clean|dirty|inspected|out_of_o
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
-POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?}
+GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
+POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
+POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
+GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /day-close                     AF   next day to close: {date, ready, behind, last_closed, not_arrived, overstays, open_orders, totals, settings, recent}
+POST /day-close                     AF   {date, no_shows: [ref]} -> the close (409 if not the next day, not over yet, or a no-show is no longer waiting)
+GET  /day-closes/{date}             AF   a closed day: frozen totals, no_shows, not_arrived, overstays
+GET  /settings/day-close            AF   {auto, time}      POST: A (time 00:00–11:59)
+     day_closed (409): a bill line or sale would land on a closed day
+POST /bookings/{ref}/invoices       AF   {bill_to} -> numbered invoice with a snapshot of the bill
+GET  /invoices?from=&to=&status=&booking=   AF      GET /invoices/{number}  AF (with snapshot)
+POST /invoices/{number}/status      AF   {status: paid|unpaid}; {status: void, reason}: A
+GET  /settings/invoice              AFP  {header, footer, receipt_width: 58|80}      POST: A
+GET  /free-rooms?…&except=REF       AF   rooms free for a change to that booking; occupied = a guest still in
+POST /bookings                      AF   {room_id, check_in, check_out, guest, guest_id?, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
+GET  /guests?q=&limit=              AF   newest first; q matches name, email, company, ID number or phone (any format)
+GET  /guests/{id}                   AF   profile: details, notes, stays, duplicates (same phone); a merged id opens the guest it went into
+POST /guests/{id}                   AF   {name, phone, email, notes, details: {id_type, id_number, nationality, address, company}}
+POST /guests/{id}/merge             A    {from_id}: moves that guest's bookings here; final
 GET  /bookings/{ref}                AF   booking + bill lines + totals
 POST /bookings/{ref}/folio          AF   {kind: charge|payment|discount*|refund*, amount_kobo, method, description, reference}  *A
 POST /bookings/{ref}/folio/{id}/void A   {reason}
 POST /bookings/{ref}/check-in | check-out {force*} | cancel {reason} | no-show     AF (*A)
+     check-in answers 409 {code: registration_incomplete} while required details are missing
+GET  /bookings/{ref}/registration   AF   ID, nationality, address, purpose, party size…   POST: AF (same fields)
+GET  /register?from=&to=            AF   check-ins between two dates (at most 3 months)
+GET  /settings/registration         AF   fields, ID types, required      POST {required: [...]}: A
 GET  /reports/summary?from=&to=     A    occupancy, revenue, ADR, RevPAR, daily, money received by method
+GET  /reports/payments?from=&to=    A    money received each day, by method (totals match summary)
+GET  /reports/sales?from=&to=       A    bar & restaurant: by outlet, item, staff, method; voided orders
+GET  /reports/taxes?from=&to=       A    each tax and rate, base and amount; the closed bills with their taxes
+GET  /reports/stock                 A    stock on hand valued at cost, now
+GET  /reports/sources?from=&to=     A    arrivals booked online, walk-in or reserved at the desk
+GET  /reports/csv/{name}?from=&to=  A    Excel-ready CSV: rooms, payments, sales-items, sales-outlets,
+                                         sales-staff, sales-methods, taxes, tax-bills, stock, sources
 GET  /audit                         A
-GET  /staff   POST /staff   POST /staff/{id}       A
+GET  /staff   POST /staff   POST /staff/{id}       A   {full_name, role, active, password?}: a password set here is temporary
+POST /staff/{id}/unlock   POST /staff/{id}/sign-out   A
 POST /settings/online-booking       A    {enabled}
 GET  /backup   POST /backup {folder} A   hotel PC only: last backup, "Back up now" (folder empty = nightly folder)
 
@@ -507,6 +762,41 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Reports:**
+  - One week at a test hotel, checked to the kobo: money received per day (refunds subtracted, bar sales included, totals equal to the summary); bar sales by outlet, item, staff and method, with a voided line and a voided order; VAT and service charge per tax, with an early departure counted on the day it left; booking sources; stock value at cost.
+  - Every CSV file starts with the byte-order mark, ends with a total row, uses Excel line ends and gives each bill's taxes in its own column. A guest name that looks like a formula is made harmless. Only admins can download.
+- **Closing the day:**
+  - Days close in order, once only. Ten desks closing at the same moment produce one close.
+  - The frozen figures match Reports for that day, with the no-shows included.
+  - Only the guests the desk ticks become no-shows. A ticked guest who has just checked in stops the close.
+  - With the clock set back to a closed day, bill lines and bar sales are refused, but online payments are still recorded.
+  - The automatic close waits for its time, catches up missed days, and marks no no-shows.
+  - It runs on the hotel PC for edge hotels and on the VPS for cloud-only hotels. The close reaches the VPS copy and the owner's morning summary.
+- **Invoices:**
+  - 20 invoices made at the same moment get numbers 1 to 20, with no gaps or repeats.
+  - Numbers start again each year, and a void invoice's number is never reused.
+  - Invoices are snapshots that later bill changes don't touch, and voided lines never appear.
+  - Paid, unpaid and void (with reason) work; only an admin can void.
+  - Invoices reach the VPS copy.
+- **Stay changes:**
+  - Extend, shorten, move the arrival and move rooms, with exact naira amounts for each pricing choice. A preview saves nothing.
+  - A taken room is refused, and a room with a guest still checked in is refused for check-in, walk-ins and moves.
+  - A guest moved out of a room leaves it dirty, and power follows them.
+  - The history reaches the VPS copy, and revenue follows the change.
+  - The late fee works as a fixed amount or a percentage, once only.
+  - Overstays are flagged by date and by check-out time.
+- **Booking calendar:**
+  - The right stays are drawn: cancelled bookings and expired online holds are left out.
+  - Stays crossing the edges of the view are included.
+  - Rooms are in number order.
+  - A 100-room hotel with a full month loads in a few milliseconds.
+  - Housekeeping can't see the calendar.
+- **Staff passwords:**
+  - Five wrong passwords lock a login, and it unlocks on time or by an admin.
+  - Changing a password signs out the other devices.
+  - Imported staff and admin resets must choose a new password before doing anything else.
+  - "Sign out everywhere" works for staff and for admins.
+  - No password reaches the activity log.
 - **Bar and kitchen:** a bar order goes through the kitchen screen, is paid in cash or charged to a room, and stock moves with every sale, void and count.
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
@@ -516,13 +806,16 @@ Run `go test ./...`. Highlights:
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
 - **Room power:** power goes on at check-in and off at check-out, power on in an empty room is flagged, manual switching works, and keys never appear in the change log.
+- **Guest registration:** check-in and walk-ins wait for the details the hotel requires. The register lists arrivals in order, and it matches on the VPS copy. Housekeeping and bar staff cannot read ID numbers, and the booking record and activity log never contain them. The import maps the old system's IDs, including those kept only on the booking, and its car plates.
 - **Tuya protocol:** the Go client works against a fake device built on tinytuya's own framing, and the real tinytuya client works against that same fake. Run `HMS_TINYTUYA_PATH=<dir with tinytuya> go test ./internal/tuya/`.
 
 ## Next
 
-1. **Tuya protocol 3.4.**
-2. **Power reports.** Energy use per room, where devices report it.
-3. **A tax report.** VAT collected per period, for remittance.
-4. **WhatsApp confirmations.** These need approved templates.
-5. **Finer permissions.** For example, a supervisor role.
-6. **Maintenance.** Change-log compaction, `hms.local` discovery, and auto-update.
+Every remaining task, with its priority and what counts as done, is in
+[BACKLOG.md](BACKLOG.md). The next ones are:
+
+1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
+2. **Security and tenant-isolation tests (T08)** and a **200-hotel load test (T02)**.
+3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
+4. **Hotel profile and public page (T25, T26)**; **alerts sent from the hotel (T28–T30)**.
+5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.

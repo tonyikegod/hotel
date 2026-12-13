@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -200,6 +201,15 @@ func (s *Server) summaryText(ctx context.Context, t Tenant, h *hotel.Hotel, toda
 	if err != nil {
 		return "", err
 	}
+	// Once the hotel has closed the day, report the figures it closed with.
+	var closeLines []string
+	if c, err := h.DayCloseFor(ctx, yesterday); err == nil {
+		rep, closeLines = c.Totals, dayCloseLines(c)
+	} else if !errors.Is(err, hotel.ErrNotFound) {
+		return "", err
+	} else if recent, _ := h.DayCloses(ctx, 1); len(recent) > 0 {
+		closeLines = []string{"Not closed yet: these figures may still change"}
+	}
 	tv, err := h.TodayView(ctx)
 	if err != nil {
 		return "", err
@@ -223,6 +233,9 @@ func (s *Server) summaryText(ctx context.Context, t Tenant, h *hotel.Hotel, toda
 	fmt.Fprintf(&b, "Money received: %s\n", Naira(received))
 	if rep.Cancelled+rep.NoShows > 0 {
 		fmt.Fprintf(&b, "Cancelled: %d · No-shows: %d\n", rep.Cancelled, rep.NoShows)
+	}
+	for _, l := range closeLines {
+		b.WriteString(l + "\n")
 	}
 	fmt.Fprintf(&b, "\nToday: %d arriving, %d leaving, %d in house\n", len(tv.Arrivals), len(tv.Departures), tv.InHouse)
 	if tv.OutOfOrder > 0 {

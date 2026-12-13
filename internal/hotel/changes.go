@@ -17,12 +17,19 @@ var replicated = map[string][]string{
 	"seasons":    {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
 	"taxes":      {"id", "name", "rate_bp", "applies_to", "active", "effective_from", "effective_to", "updated_at"},
 	"rooms":      {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "updated_at"},
-	"guests":     {"id", "name", "phone", "email", "updated_at"},
+	"guests": {"id", "name", "phone", "email", "id_type", "id_number", "nationality", "address", "company",
+		"notes", "phone_key", "merged_into", "updated_at"},
 	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
-		"hold_expires_at", "total_kobo", "request_id", "payment_ref", "cancel_reason", "created_at", "updated_at"},
+		"hold_expires_at", "total_kobo", "request_id", "payment_ref", "cancel_reason", "purpose", "arriving_from",
+		"going_to", "vehicle_plate", "adults", "children", "checked_in_at", "checked_out_at", "created_at", "updated_at"},
 	"folio_lines": {"id", "booking_id", "kind", "description", "amount_kobo", "method", "reference",
 		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at"},
-	"audit_log":   {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
+	"audit_log": {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
+	"invoices": {"id", "number", "year", "seq", "booking_id", "bill_to", "snapshot", "total_kobo", "balance_kobo",
+		"status", "paid_at", "void_reason", "staff_name", "created_at", "updated_at"},
+	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
+	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
+		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
 	"outlets":     {"id", "name", "active", "updated_at"},
 	"stock_items": {"id", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
 	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
@@ -38,8 +45,8 @@ var replicated = map[string][]string{
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
-var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices"}
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes"}
 
 // Change is one entry of the change log.
 type Change struct {
