@@ -99,6 +99,12 @@ func (s *Server) edgeChanges(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
+	for _, ch := range batch.Changes {
+		if ch.Entity == "rooms" || ch.Entity == "room_types" {
+			s.markListing(t.ID)
+			break
+		}
+	}
 	s.kickEvents(t.ID) // the push may have brought hotel events (T28)
 	writeJSON(w, http.StatusOK, link.State{LastSeq: last})
 }

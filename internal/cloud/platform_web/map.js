@@ -21,3 +21,21 @@ if(el('gps')){
   },fail,{enableHighAccuracy:true,timeout:15000});
  };
 }
+if(el('area')){
+ const query=new URLSearchParams(location.search),bounds=[];
+ const center=query.has('lat')?[Number(query.get('lat')),Number(query.get('lng'))]:null;
+ if(center){map.setView(center,12);L.circle(center,{radius:600}).addTo(map)}
+ document.querySelectorAll('.stay').forEach(node=>{
+  const pos=[+node.dataset.lat,+node.dataset.lng];bounds.push(pos);
+  const a=document.createElement('a');a.href=node.querySelector('.book').href;a.textContent=node.querySelector('h3').textContent;
+  L.marker(pos).addTo(map).bindPopup(a);
+ });
+ if(bounds.length)map.fitBounds(center?[...bounds,center]:bounds,{maxZoom:14,padding:[25,25]});
+ map.on('moveend',()=>el('area').hidden=false);
+ el('area').onclick=()=>{
+  const p=map.getCenter();query.set('lat',p.lat.toFixed(2));query.set('lng',p.lng.toFixed(2));
+  for(const k of ['q','state','city'])query.delete(k);
+  location.assign('/find?'+query);
+ };
+ el('toggle').onclick=()=>{const box=mapNode.parentElement;box.hidden=!box.hidden;if(!box.hidden)map.invalidateSize()};
+}
