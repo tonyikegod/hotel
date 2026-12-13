@@ -12,6 +12,7 @@ import (
 
 // StockItem is something the store holds.
 type StockItem struct {
+	Category     string  `json:"category"`
 	ID           int64   `json:"id"`
 	Name         string  `json:"name"`
 	Unit         string  `json:"unit"`
@@ -72,12 +73,15 @@ func (h *Hotel) SaveStockItem(ctx context.Context, it StockItem) (StockItem, err
 				return ErrNotFound
 			}
 		}
+		if _, err := tx.Exec("UPDATE stock_items SET category=? WHERE id=?", strings.TrimSpace(it.Category), it.ID); err != nil {
+			return err
+		}
 		return logChange(tx, now, "stock_items", it.ID)
 	})
 	return it, err
 }
 
-const stockSelect = `SELECT id, name, unit, on_hand, reorder_level, cost_kobo, active FROM stock_items`
+const stockSelect = `SELECT id, name, unit, on_hand, reorder_level, cost_kobo, active,category FROM stock_items`
 
 func (h *Hotel) stockWhere(ctx context.Context, where string, args ...any) ([]StockItem, error) {
 	rows, err := h.db.QueryContext(ctx, stockSelect+" WHERE "+where+" ORDER BY name", args...)
@@ -88,7 +92,7 @@ func (h *Hotel) stockWhere(ctx context.Context, where string, args ...any) ([]St
 	out := []StockItem{}
 	for rows.Next() {
 		var it StockItem
-		if err := rows.Scan(&it.ID, &it.Name, &it.Unit, &it.OnHand, &it.ReorderLevel, &it.CostKobo, &it.Active); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Unit, &it.OnHand, &it.ReorderLevel, &it.CostKobo, &it.Active, &it.Category); err != nil {
 			return nil, err
 		}
 		it.OnHand = round3(it.OnHand)
@@ -110,6 +114,9 @@ func (h *Hotel) LowStock(ctx context.Context) ([]StockItem, error) {
 
 // moveStock changes a count inside an existing transaction.
 func (h *Hotel) moveStock(tx *sql.Tx, now time.Time, itemID int64, delta float64, kind, note, ref string, by Actor) error {
+	if err := h.dayOpen(tx, now); err != nil {
+		return err
+	}
 	var onHand, reorder float64
 	var name, unit string
 	err := tx.QueryRow(`SELECT on_hand, reorder_level, name, unit FROM stock_items WHERE id = ?`, itemID).Scan(&onHand, &reorder, &name, &unit)
@@ -165,11 +172,15 @@ func (h *Hotel) MoveStock(ctx context.Context, itemID int64, kind string, qty fl
 			if err := tx.QueryRow(`SELECT on_hand FROM stock_items WHERE id = ?`, itemID).Scan(&onHand); err != nil {
 				return ErrNotFound
 			}
-			delta = qty - onHand
+			left, err := departmentLeft(tx, 1, itemID)
+			if err != nil {
+				return err
+			}
+			delta = qty - left
 		default:
 			return invalid("kind must be receive, issue or count")
 		}
-		return h.moveStock(tx, h.now(), itemID, delta, kind, note, "", by)
+		return h.departmentMove(tx, h.now(), 1, itemID, delta, kind, note, "", by)
 	})
 	if err != nil {
 		return StockItem{}, err

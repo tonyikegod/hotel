@@ -64,6 +64,7 @@ const (
 	PermKitchenReport  Perm = "kitchen.report"
 	PermKitchen        Perm = "kitchen.work"
 	PermMenuManage     Perm = "menu.manage"
+	PermStockRequest   Perm = "stock.request"
 	PermStockManage    Perm = "stock.manage"
 	PermPowerView      Perm = "power.view"
 	PermPowerSwitch    Perm = "power.switch"
@@ -144,6 +145,7 @@ var Permissions = []PermInfo{
 	{PermKitchenReport, "Bar & restaurant", "View kitchen preparation times and counts", adminOnly},
 	{PermKitchen, "Bar & restaurant", "Use the kitchen screen", cookTeam},
 	{PermMenuManage, "Bar & restaurant", "Change outlets, the menu, categories, tables and bar settings", adminOnly},
+	{PermStockRequest, "Store", "Ask the main store for supplies", everyone},
 	{PermStockManage, "Bar & restaurant", "Receive, issue and count stock", storeTeam},
 
 	{PermPowerView, "Power", "See room power and schedules", deskTeam},

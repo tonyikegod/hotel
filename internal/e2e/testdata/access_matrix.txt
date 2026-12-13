@@ -13,6 +13,7 @@ GET /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -k
 GET /api/v1/calendar  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-closes/{date}  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/departments  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/expenses/categories  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/free-rooms  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -95,6 +96,7 @@ POST /api/v1/bookings/{ref}/late-checkout  +admin +frontdesk -housekeeping -pos 
 POST /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/{action}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/departments  +admin -frontdesk -housekeeping -pos -kitchen +store
 POST /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/expenses/{id}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/groups  +admin +frontdesk -housekeeping -pos -kitchen -store

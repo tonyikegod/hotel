@@ -138,7 +138,7 @@ const metaNegativeStock = "pos_allow_negative_stock"
 
 // shopStockLeft refuses a shop sale that would take stock below zero,
 // unless the hotel allows it.
-func shopStockLeft(tx *sql.Tx, stockID int64, qty float64, name string) error {
+func shopStockLeft(tx *sql.Tx, department, stockID int64, qty float64, name string) error {
 	var allow string
 	if err := tx.QueryRow(`SELECT value FROM meta WHERE key = ?`, metaNegativeStock).Scan(&allow); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -149,6 +149,10 @@ func shopStockLeft(tx *sql.Tx, stockID int64, qty float64, name string) error {
 	var onHand float64
 	var unit string
 	if err := tx.QueryRow(`SELECT on_hand, unit FROM stock_items WHERE id = ?`, stockID).Scan(&onHand, &unit); err != nil {
+		return err
+	}
+	onHand, err := departmentLeft(tx, department, stockID)
+	if err != nil {
 		return err
 	}
 	if onHand-qty < -1e-9 {
@@ -643,7 +647,7 @@ func (h *Hotel) SplitOrderItems(ctx context.Context, ref string, moves []LineMov
 				return err
 			}
 			res, err := tx.Exec(`INSERT INTO order_lines (order_id, menu_item_id, name, qty, price_kobo, note, kitchen_status, voided,
-				created_at, updated_at,started_at,ready_at,served_at) SELECT ?, menu_item_id, name, ?, price_kobo, note, kitchen_status, 0, created_at, ?,started_at,ready_at,served_at
+				created_at, updated_at,started_at,ready_at,served_at,department_id,ingredients) SELECT ?, menu_item_id, name, ?, price_kobo, note, kitchen_status, 0, created_at, ?,started_at,ready_at,served_at,department_id,ingredients
 				FROM order_lines WHERE id = ?`, newID, q, ts(now), id)
 			if err != nil {
 				return err

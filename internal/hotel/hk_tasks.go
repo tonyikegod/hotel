@@ -292,7 +292,7 @@ func (h *Hotel) FinishHKTask(ctx context.Context, taskID int64, used []HKSupply,
 			if err := logChange(tx, now, "hk_supplies", id); err != nil {
 				return err
 			}
-			if err := h.moveStock(tx, now, itemID, -qty[itemID], "issue", "Housekeeping, room "+t.RoomNumber,
+			if err := h.departmentMove(tx, now, 4, itemID, -qty[itemID], "issue", "Housekeeping, room "+t.RoomNumber,
 				"HK-"+strconv.FormatInt(t.ID, 10), Actor{ID: staffID, Name: staffName}); err != nil {
 				return err
 			}

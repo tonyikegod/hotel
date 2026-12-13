@@ -1614,7 +1614,7 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Main store and departments (T21)**.
+3. **Pilot the kitchen and store** with a thermal printer and real department counts.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
@@ -1655,3 +1655,13 @@ In Setup → Menu, select a kitchen printer for each outlet using its private IP
 In Kitchen, start each dish and tap Ready. Recall returns it to preparation. Served removes a table dish from the board. Undo served is available for recent dishes from an open day. Timings shows the number ready and the average time from sending to ready by item and Lagos hour. Admins can download the CSV.
 
 To deliver to a room, choose the checked-in guest and **Charge & send room service** before serving. This adds the order once to the room bill. Waiters see their open tables and ready dishes on Service board. Tap Dispatch to record who took the dish, then Delivered at the room. Front desk and bar receive alerts at ready and delivered. The new permissions are roomservice.dispatch and kitchen.report.
+
+## Department stock
+
+Existing quantities start in Main store. Receive deliveries there. Under Stock → Departments and outlets, add departments and choose which one supplies each outlet. Until assigned, an outlet uses Main store. Use Transfer for a return to Main store or a move between departments. A transfer leaves the hotel total unchanged. Use up records consumption, separate from transfers. A count replaces the balance of the chosen department only.
+
+Any staff member with stock.request can ask the store for an item. Store staff review requests, approve or cancel, and tap Issue stock to transfer the approved quantity. Balances and use shows current balances and net use over the selected dates, including waste and reversing voids. Housekeeping supplies come from Housekeeping. Transfer supplies there before cleaning. Regular sales and housekeeping can show a negative balance if issues are missing. Shop sales follow the existing negative-stock switch in the selling department.
+
+In Setup → Menu, add the stock used for one sale and any additional ingredients. Quantities have up to three decimal places. A void restores the original recipe to the original department. Stock categories group similar items by name.
+
+GET /api/v1/departments?from=YYYY-MM-DD&to=YYYY-MM-DD returns the request catalogue, or balances, usage and requests with stock.manage. POST /api/v1/departments accepts request, approve, cancel, dispatch, create, transfer, count, waste and assign. Only request is available without stock.manage. Assign also needs menu.manage.
