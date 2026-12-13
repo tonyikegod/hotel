@@ -1643,6 +1643,28 @@
     <template x-if="view==='setup'">
     <div>
       <h1>Setup</h1>
+      <template x-if="status.power_control && has('power.manage')">
+        <details class="card">
+          <summary>Get keys from Tuya cloud</summary>
+          <p>Optional setup on this hotel PC. Use your linked Tuya IoT project. The PC saves the login locally and contacts Tuya only when you request an import.</p>
+          <form autocomplete="off" @submit.prevent="importProject($event.target)">
+            <label>Project region<select name="region" required>
+              <option value="">Select region</option>
+              <option value="eu">Central Europe</option><option value="eu-w">Western Europe</option>
+              <option value="us">Western America</option><option value="us-e">Eastern America</option>
+              <option value="in">India</option><option value="cn">China</option><option value="sg">Singapore</option>
+            </select></label>
+            <label>Access ID<input name="access_id" autocomplete="off" type="password" required></label>
+            <label>Access secret<input name="secret" type="password" autocomplete="new-password" required></label>
+            <button class="btn" :disabled="busy">Save and import devices</button>
+          </form>
+          <p class="small">Check the room, IP, protocol and switch in Power before enabling automatic switching. Removing the login keeps the device keys on this PC.</p>
+          <div class="row">
+            <button class="btn sm ghost" @click="importProject()" :disabled="busy">Use saved login</button>
+            <button class="btn sm ghost" @click="forgetProject()" :disabled="busy">Delete saved login</button>
+          </div>
+        </details>
+      </template>
       <div class="row" style="margin:12px 0 16px">
         <button class="btn sm" :class="tab!=='types' && 'ghost'" @click="tab='types'">Room types</button>
         <button class="btn sm" :class="tab!=='rooms' && 'ghost'" @click="tab='rooms'">Rooms</button>
