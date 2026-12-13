@@ -46,7 +46,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, activity log, online booking switch |
 | Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
-| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, Paystack and Telegram setup, connecting a hotel computer |
+| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
 **Staff roles**
 
@@ -558,6 +558,53 @@ Run the same command again to change that admin's password.
   suspensions, resets, codes, and each time a hotel's log is opened) in
   `admin_audit`. Passwords and codes are never written there.
 
+### Hotel subscriptions
+
+Each hotel pays the platform every month.
+
+- **Price.** Set it in the admin console under **Prices**: a price per active
+  room, and an optional monthly minimum per hotel. While both are ₦0 nobody
+  is charged. A change applies from each hotel's **next** bill; a bill
+  already sent keeps its amount.
+- **Trial and grace.** New hotels get a free trial (30 days by default). When
+  a bill falls due and is not paid, the hotel has a grace period (3 days by
+  default) before anything stops. Both are set under **Prices**. Hotels that
+  existed before subscriptions were switched on got a full trial from that day.
+- **Bills.** Each bill is made a week before it falls due, for the hotel's
+  active rooms on that day (rooms x price, or the minimum).
+- **Paying.** The owner pays under **Subscription** on their dashboard, with
+  **Pay now** (Paystack: card, bank transfer or USSD). Money goes to the
+  platform's own Paystack account, not the hotel's subaccount. After paying by
+  card, the owner can have that card charged automatically on each due date;
+  a declined card is tried again once a day, and the owner can still pay
+  another way.
+- **Reminders** go to the owner by email, SMS and Telegram: a week before a bill
+  falls due (or the trial ends), the day after it is overdue, when online
+  booking is suspended, and when a card is declined. Receipts go by email and
+  Telegram. Each message is sent once, however often the billing check runs.
+- **Unpaid after the grace period:** online booking stops (the booking page
+  says it is not available), guest confirmations and owner alerts stop, and
+  the owner dashboard shows only the Subscription page. **Nothing at the hotel
+  stops:** the hotel PC, its staff app, syncing to the VPS, and the staff app
+  of cloud-only hotels all keep working, and no data is ever deleted.
+- **Paying brings everything back at once.** A hotel that pays within the
+  grace period keeps its billing day. A hotel that pays after it was suspended
+  starts a fresh month on the day it pays, so it never pays for days it could
+  not use.
+- **Paid twice?** If an owner pays the same bill twice (for example in two
+  browser tabs), the bill is settled once and the second payment is listed as
+  needing a refund in the admin console. Refund it from the Paystack dashboard.
+- **Free days.** In a hotel's panel in the admin console, **Give free days**
+  moves its due date on, for a promotion or for a payment received outside
+  Paystack (for example a bank transfer to you). The reason is recorded.
+- **Admin console.** Every hotel's subscription state and due date, an
+  "unpaid" filter, money received this month, and each hotel's bills and
+  payment attempts.
+
+The billing check runs once an hour on the VPS. Saved cards are kept as
+Paystack authorization codes, which are secrets: they are never shown, logged
+or sent anywhere except back to Paystack.
+
 **Backups:** see [Backups](#backups). The VPS backs itself up every night
 into `/var/lib/hms/backups`; copy that folder off the server too.
 
@@ -747,7 +794,13 @@ POST /api/book
 
 **Platform admin, at `/admin/api`** (admin token from `POST /admin/api/login`): `GET /me`, `GET /totals`,
 `GET /hotels?q=&filter=all|offline|suspended|edge|cloud&page=&fresh=1`, `GET /hotels/{id}/audit`,
-`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`.
+`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`,
+`GET|POST /billing/settings {price_per_room_kobo, minimum_kobo, trial_days, grace_days}`, `GET /hotels/{id}/billing`,
+`POST /hotels/{id}/billing/extend {days, reason}`. The hotel list also takes `filter=unpaid`.
+
+**Owner subscription, at `/owner/api`** (owner token): `GET /billing`, `POST /billing/pay -> {url}`, `POST /billing/auto {on}`,
+`POST /billing/forget-card`. Paystack sends the owner back to `GET /owner/billing/return`. While a subscription is
+unpaid, every other owner endpoint except `GET /status` answers `402 payment_required`.
 
 **Platform:** `POST /paystack/webhook`, plus the `/edge/v1/*` endpoints for hotel servers (`/edge/v1/snapshot` is used for restores).
 
@@ -801,6 +854,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Subscriptions:** against fake Paystack, Telegram, SMS and email: the trial, the first bill a week ahead with one reminder per channel, a price change that leaves an issued bill alone, overdue, suspension (booking, guest messages and dashboard stop; the hotel PC and the cloud staff app keep working), paying by link with the webhook arriving twice, paying one bill twice (refund flagged), automatic card payment on the due date, a declined card retried once a day, a failed link payment, reactivation, and free days. Unit tests cover billing dates (31st of the month, leap years), states and SMS length.
 - **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
