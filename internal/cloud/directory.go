@@ -36,6 +36,7 @@ type listing struct {
 	Featured      bool    `json:"featured"`
 	Label         string  `json:"label,omitempty"`
 	edge, enabled bool
+	windows       []window
 }
 type catalogue struct {
 	sync.RWMutex
@@ -117,6 +118,25 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	}
 	if e = rows.Err(); e != nil {
 		return e
+	}
+	slots, e := db.QueryContext(ctx, `SELECT tenant_id,starts_at,ends_at FROM featured JOIN tenants ON tenants.id=featured.tenant_id WHERE status='active' AND featured.state=tenants.state AND ends_at>?`, stamp(s.now()))
+	if e != nil {
+		return e
+	}
+	defer slots.Close()
+	byID := map[int64][]window{}
+	for slots.Next() {
+		var w window
+		if e = slots.Scan(&w.id, &w.start, &w.end); e != nil {
+			return e
+		}
+		byID[w.id] = append(byID[w.id], w)
+	}
+	if e = slots.Err(); e != nil {
+		return e
+	}
+	for i := range list {
+		list[i].windows = byID[list[i].ID]
 	}
 	s.directory.Lock()
 	s.directory.list = list
@@ -203,8 +223,15 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 	s.directory.RLock()
 	list := s.directory.list
 	s.directory.RUnlock()
+	now := stamp(s.now())
 	out := make([]listing, 0, len(list))
 	for _, h := range list {
+		for _, w := range h.windows {
+			if w.start <= now && now < w.end {
+				h.Featured = true
+				break
+			}
+		}
 		h.Open = h.enabled && (!h.edge || s.hub.Online(h.ID))
 		if q.Get("open") != "" && !h.Open || q.Get("verified") != "" && !h.Verified || maxPrice > 0 && h.Price > maxPrice*100 || q.Get("state") != "" && q.Get("state") != h.State || q.Get("city") != "" && !strings.EqualFold(q.Get("city"), h.City) || term != "" && !strings.Contains(strings.ToLower(h.Name+" "+h.Area+" "+h.City+" "+h.State), term) {
 			continue
@@ -383,6 +410,6 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 }
 func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {
 	var hit bool
-	s.control.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM payments WHERE tenant_id=? AND status='paid')`, id).Scan(&hit)
+	s.control.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM payments WHERE tenant_id=? AND status IN ('paid','confirmed'))`, id).Scan(&hit)
 	return hit
 }

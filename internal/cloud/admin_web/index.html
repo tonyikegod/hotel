@@ -63,7 +63,17 @@
     <button class="btn sm" :class="tab!=='audit' && 'ghost'" @click="tab='audit'; loadAdminAudit()">Admin activity</button>
   </div>
 
-  <section class="card" x-show="tab==='drafts'"><h2>Unfinished sign-ups · not registered</h2><template x-for="d in drafts"><p x-text="d"></p></template></section>
+  <details class="card" x-data="{o:null,slug:'',start:'',end:''}">
+<summary @click="api('GET','/featured').then(x=>o=x)">Featured hotels</summary>
+<template x-if="o"><div><h2>Placement prices</h2>
+<label>7 days ₦<input type="number" min="0" step="0.01" :value="o.Week/100" @input="o.Week=Math.round($event.target.value*100)"></label>
+<label>30 days ₦<input type="number" min="0" step="0.01" :value="o.Month/100" @input="o.Month=Math.round($event.target.value*100)"></label>
+<label>Slots per state<input type="number" min="1" x-model.number="o.Slots"></label>
+<button class="btn" @click="api('POST','/featured',{action:'settings',week:o.Week,month:o.Month,slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save prices</button>
+<h2>Free placement</h2><label>Hotel slug<input x-model="slug"></label><label>First day<input type="date" x-model="start"></label><label>End date (exclusive)<input type="date" x-model="end"></label>
+<button class="btn" @click="api('POST','/featured',{action:'grant',slug,start,end}).then(()=>api('GET','/featured')).then(x=>o=x).catch(e=>toast(e.message,true))">Feature free</button>
+<template x-for="p in o.Items"><p><span x-text="[p.Hotel,p.State,p.Source,fmtTime(p.Start),fmtTime(p.End),p.Flag?'Check suspension or state':p.Status].join(' · ')"></span> <button class="btn" x-show="p.Status==='active'" @click="api('POST','/featured',{action:'stop',id:p.ID}).then(()=>api('GET','/featured')).then(x=>o=x).catch(e=>toast(e.message,true))">Stop</button></p></template></div></template></details>
+<section class="card" x-show="tab==='drafts'"><h2>Unfinished sign-ups · not registered</h2><template x-for="d in drafts"><p x-text="d"></p></template></section>
   <template x-if="tab==='hotels'"><div class="card tablewrap">
     <form class="row" @submit.prevent="search()" style="margin-bottom:8px">
       <input x-model="q" placeholder="Search name, web address, city or owner email" style="flex:1;min-width:180px">
