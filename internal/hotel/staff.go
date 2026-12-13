@@ -89,6 +89,14 @@ func (h *Hotel) CreateStaffNamed(ctx context.Context, username, fullName, passwo
 	if err != nil {
 		return 0, invalid("%s", err.Error())
 	}
+	return h.insertStaff(ctx, username, fullName, hash, role)
+}
+
+// CreateInitialAdmin uses the password hash produced before the map step.
+func (h *Hotel) CreateInitialAdmin(ctx context.Context, name, hash string) (int64, error) {
+	return h.insertStaff(ctx, "admin", name, hash, "admin")
+}
+func (h *Hotel) insertStaff(ctx context.Context, username, fullName, hash, role string) (int64, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	res, err := h.db.ExecContext(ctx, `INSERT INTO staff (username, full_name, pass_hash, role, updated_at) VALUES (?, ?, ?, ?, ?)`,

@@ -100,7 +100,7 @@ func TestHotelSubscriptions(t *testing.T) {
 	data := t.TempDir()
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, DeliveryEvery: 150 * time.Millisecond,
 		Paystack:     &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL},
 		Telegram:     &cloud.Telegram{Token: "TOKEN", BaseURL: tg.srv.URL},

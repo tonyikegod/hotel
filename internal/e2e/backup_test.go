@@ -128,7 +128,7 @@ func TestVPSNightlyBackupIncludesClosedHotels(t *testing.T) {
 	backups := filepath.Join(t.TempDir(), "backups")
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, BackupDir: backups})
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +291,7 @@ func TestVPSBackupUploadsOffSite(t *testing.T) {
 
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, BackupDir: filepath.Join(t.TempDir(), "b"),
 		BackupS3: &backup.S3{Endpoint: s3.URL, Region: "auto", Bucket: "hms-backups", Prefix: "vps1",
 			AccessKey: "key-id", SecretKey: "secret"}})

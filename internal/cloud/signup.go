@@ -1,0 +1,466 @@
+package cloud
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"hms/internal/auth"
+	"math"
+	"math/big"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type codeSender interface {
+	Send(context.Context, string, string) error
+}
+type draft struct {
+	Name, Slug, Owner, Email, Mode, Hash, Address, Area, City, State, Ref string
+	Lat, Lng                                                              int64
+}
+
+var ngMobile = regexp.MustCompile(`^(0|\+?234)([789]\d{9})$`)
+
+func mobile(p string) string {
+	m := ngMobile.FindStringSubmatch(strings.NewReplacer(" ", "", "-", "").Replace(p))
+	if m == nil {
+		return ""
+	}
+	return "+234" + m[2]
+}
+
+var mapPair = regexp.MustCompile(`(?:@|[?&](?:ll|q)=)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,|&|$|/)`)
+
+func parsePin(lat, lng, link string) (int64, int64, error) {
+	if link != "" {
+		u, _ := url.QueryUnescape(link)
+		m := mapPair.FindStringSubmatch(u)
+		if m == nil {
+			return 0, 0, bad("Use GPS or place the pin. Short links have no coordinates.")
+		}
+		lat, lng = m[1], m[2]
+	}
+	a, e := strconv.ParseFloat(lat, 64)
+	b, f := strconv.ParseFloat(lng, 64)
+	if e != nil || f != nil || !(math.Abs(a) <= 90 && math.Abs(b) <= 180) {
+		return 0, 0, bad("Choose the hotel’s location")
+	}
+	return int64(math.Round(a * 1e6)), int64(math.Round(b * 1e6)), nil
+}
+func (d *draft) location(v url.Values) error {
+	d.Address, d.Area, d.City, d.State = strings.TrimSpace(v.Get("address")), strings.TrimSpace(v.Get("area")), strings.TrimSpace(v.Get("city")), v.Get("state")
+	if !states[d.State] || d.Address == "" || d.Area == "" || d.City == "" || len(d.City) > 60 || len(d.Area) > 80 || len(d.Address) > 200 {
+		return bad("Fill in the address, area, city and state")
+	}
+	a, b, e := parsePin(v.Get("lat"), v.Get("lng"), v.Get("link"))
+	if e != nil {
+		return e
+	}
+	d.Lat, d.Lng = a, b
+	if (a < 4000000 || a > 14000000 || b < 2600000 || b > 14700000) && v.Get("outside") != "yes" {
+		return bad("The pin looks outside Nigeria. Check it or confirm below.")
+	}
+	return nil
+}
+func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+func (s *Server) purgeDrafts(ctx context.Context) {
+	s.control.db.ExecContext(ctx, `DELETE FROM signups WHERE tenant_id IS NULL AND ((verified_at IS NULL AND created_at<?) OR updated_at<?)`, stamp(s.now().Add(-24*time.Hour)), stamp(s.now().Add(-30*24*time.Hour)))
+}
+func (s *Server) digest(id, code string) string {
+	h := hmac.New(sha256.New, []byte(s.cfg.Secret))
+	fmt.Fprint(h, id, ":", code)
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+func (s *Server) notifyPlatform(ctx context.Context, msg string) {
+	if chat := os.Getenv("HMS_ADMIN_CHAT_ID"); chat != "" && s.cfg.Telegram.enabled() {
+		s.cfg.Telegram.Send(ctx, chat, msg)
+	}
+}
+func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (string, error) {
+	sender := s.cfg.OTP
+	if sender == nil && s.cfg.SMS.enabled() {
+		t := *s.cfg.SMS
+		if v := os.Getenv("HMS_OTP_SMS_CHANNEL"); v != "" {
+			t.Channel = v
+		}
+		sender = &t
+	}
+	if sender == nil && os.Getenv("HMS_DEV_OTP_LOG") != "1" {
+		return "", bad("SMS verification is unavailable. Try again later.")
+	}
+	if phone == "" {
+		return "", bad("Enter a Nigerian mobile number")
+	}
+	now := s.now()
+	tx, e := s.control.db.BeginTx(ctx, nil)
+	if e != nil {
+		return "", e
+	}
+	defer tx.Rollback()
+	var exists bool
+	if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM owners WHERE phone=?)`, phone).Scan(&exists); e != nil {
+		return "", e
+	}
+	if exists && purpose != "reset" {
+		return "", bad("This phone already has an account. Log in or reset your password.")
+	}
+	if !exists && purpose == "reset" {
+		return "", bad("Use the verified phone on your account")
+	}
+	var total, addr, hour, recent int
+	e = tx.QueryRow(`SELECT count(*),count(case when ip=? then 1 end),count(case when phone=? and created_at>? then 1 end),count(case when phone=? and created_at>? then 1 end) FROM signups WHERE created_at>?`, ip, phone, stamp(now.Add(-time.Hour)), phone, stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour))).Scan(&total, &addr, &hour, &recent)
+	if e != nil {
+		return "", e
+	}
+	cap := 300
+	if n, e := strconv.Atoi(os.Getenv("HMS_OTP_DAILY_CAP")); e == nil && n >= 0 {
+		cap = n
+	}
+	if total >= cap || addr >= 10 || hour >= 3 {
+		return "", bad("SMS limit reached. Try again later.")
+	}
+	if recent > 0 {
+		return "", bad("Wait 60 seconds before requesting another code")
+	}
+	id := auth.RandomToken(32)
+	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
+	if e != nil {
+		return "", e
+	}
+	code := fmt.Sprintf("%06d", n)
+	if _, e = tx.Exec(`UPDATE signups SET code_hash='' WHERE phone=? AND verified_at IS NULL`, phone); e != nil {
+		return "", e
+	}
+	_, e = tx.Exec(`INSERT INTO signups(id,phone,purpose,code_hash,code_expires_at,ip,created_at,updated_at,sends) VALUES(?,?,?,?,?,?,?,?,?)`, id, phone, purpose, s.digest(id, code), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1)
+	if e != nil {
+		return "", e
+	}
+	if e = tx.Commit(); e != nil {
+		return "", e
+	}
+	if total+1 == cap {
+		s.notifyPlatform(ctx, "allhotel.ng SMS code limit reached")
+	}
+	if sender == nil {
+		s.log.Info("development SMS", "code", code)
+	} else if sender.Send(ctx, phone[1:], "allhotel.ng code: "+code+". It expires in 10 min. Never share it.") != nil {
+		return "", bad("SMS delivery failed. Try again later.")
+	}
+	return id, nil
+}
+func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error {
+	tx, e := s.control.db.BeginTx(ctx, nil)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	var hash, phone string
+	now := stamp(s.now())
+	e = tx.QueryRow(`SELECT code_hash,phone FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &phone)
+	if e != nil || hash == "" {
+		return bad("Request a new code")
+	}
+	if !hmac.Equal([]byte(hash), []byte(s.digest(id, code))) {
+		if _, e = tx.Exec(`UPDATE signups SET code_tries=code_tries+1 WHERE id=?`, id); e != nil {
+			return e
+		}
+		if e = tx.Commit(); e != nil {
+			return e
+		}
+		return bad("Incorrect code")
+	}
+	step, data := "hotel", "{}"
+	if purpose == "signup" {
+		tx.QueryRow(`SELECT step,data FROM signups WHERE purpose='signup' AND phone=? AND tenant_id IS NULL AND verified_at IS NOT NULL AND updated_at>? AND step IN ('hotel','location','review') ORDER BY updated_at DESC LIMIT 1`, phone, stamp(s.now().Add(-720*time.Hour))).Scan(&step, &data)
+		if _, e = tx.Exec(`UPDATE signups SET step='replaced',data='{}' WHERE purpose='signup' AND phone=? AND verified_at IS NOT NULL AND tenant_id IS NULL`, phone); e != nil {
+			return e
+		}
+	} else {
+		step = purpose
+	}
+	_, e = tx.Exec(`UPDATE signups SET code_hash='',step=?,data=?,verified_at=?,updated_at=? WHERE id=?`, step, data, now, now, id)
+	if e != nil {
+		return e
+	}
+	return tx.Commit()
+}
+func (s *Server) available(ctx context.Context, slug string) bool {
+	return slugRe.MatchString(slug) && !reservedSlugs[slug] && !strings.Contains(slug, "--") && s.control.db.QueryRowContext(ctx, `SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM tenants WHERE slug=?)`, slug).Scan(new(int)) == nil
+}
+func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error) {
+	var d draft
+	var t Tenant
+	tx, e := s.control.db.BeginTx(ctx, nil)
+	if e != nil {
+		return t, d, e
+	}
+	defer tx.Rollback()
+	var raw, phone, verified string
+	e = tx.QueryRow(`SELECT data,phone,verified_at FROM signups WHERE id=? AND purpose='signup' AND step='review' AND tenant_id IS NULL AND verified_at>?`, id, stamp(s.now().Add(-24*time.Hour))).Scan(&raw, &phone, &verified)
+	if e != nil || json.Unmarshal([]byte(raw), &d) != nil {
+		return t, d, bad("Verify your number again")
+	}
+	now := s.control.ts()
+	res, e := tx.Exec(`INSERT INTO tenants(name,slug,phone,city,mode,created_at,address,area,state,lat_e6,lng_e6) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, d.Name, d.Slug, phone, d.City, d.Mode, now, d.Address, d.Area, d.State, d.Lat, d.Lng)
+	if e != nil {
+		return t, d, bad("That web address is taken. Edit the hotel details.")
+	}
+	tid, _ := res.LastInsertId()
+	_, e = tx.Exec(`INSERT INTO owners(tenant_id,phone,phone_verified_at,email,full_name,pass_hash,created_at) VALUES(?,?,?,nullif(?,''),?,?,?)`, tid, phone, verified, d.Email, d.Owner, d.Hash, now)
+	if e != nil {
+		return t, d, bad("Phone or email already registered")
+	}
+	if _, e = tx.Exec(`INSERT INTO listings(tenant_id) VALUES(?)`, tid); e != nil {
+		return t, d, e
+	}
+	if _, e = tx.Exec(`UPDATE signups SET tenant_id=?,step='complete',data='{}',updated_at=? WHERE id=?`, tid, now, id); e != nil {
+		return t, d, e
+	}
+	if e = tx.Commit(); e != nil {
+		return t, d, e
+	}
+	t, e = s.control.TenantByID(ctx, tid)
+	return t, d, e
+}
+func (s *Server) signupRoutes(m *http.ServeMux) {
+	for _, path := range []string{"/signup", "/signup/reset"} {
+		m.HandleFunc("GET "+path, s.wizard)
+		m.HandleFunc("POST "+path+"/step", s.wizard)
+	}
+	m.HandleFunc("GET /signup/available", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, s.available(r.Context(), r.URL.Query().Get("slug")))
+	})
+	m.HandleFunc("GET /admin/api/drafts", s.adminAuth(s.draftList))
+	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
+}
+func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
+	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step!='replaced' ORDER BY updated_at DESC LIMIT 100`)
+	if e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var p, b, st, at string
+		var d draft
+		if rows.Scan(&p, &b, &st, &at) == nil {
+			json.Unmarshal([]byte(b), &d)
+			out = append(out, strings.Join([]string{p, d.Name, st, at}, " · "))
+		}
+	}
+	writeJSON(w, 200, out)
+}
+func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
+	var in struct{ Phone, ID, Code string }
+	if readJSON(w, r, &in, 4096) != nil || !s.limiter.allow("otp|"+s.clientIP(r)) {
+		http.Error(w, "Try again later", 429)
+		return
+	}
+	kind := fmt.Sprintf("link%d", t.ID)
+	if in.ID == "" {
+		id, e := s.sendCode(r.Context(), mobile(in.Phone), s.clientIP(r), kind)
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"id": id})
+		return
+	}
+	if e := s.verifyCode(r.Context(), in.ID, in.Code, kind); e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	res, e := s.control.db.ExecContext(r.Context(), `UPDATE owners SET phone=(SELECT phone FROM signups WHERE id=? AND step=?),phone_verified_at=? WHERE tenant_id=? AND phone IS NULL`, in.ID, kind, stamp(s.now()), t.ID)
+	if e != nil {
+		s.writeErr(w, bad("Phone unavailable"))
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		s.writeErr(w, bad("Already linked"))
+		return
+	}
+	writeJSON(w, 200, true)
+}
+func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tile := platformPolicy(w)
+	purpose, path := "signup", "/signup"
+	if strings.HasPrefix(r.URL.Path, "/signup/reset") {
+		purpose, path = "reset", "/signup/reset"
+	}
+	var id, phone, raw, verified string
+	var d draft
+	step := "phone"
+	cookie := "ah_" + purpose
+	if c, e := r.Cookie(cookie); e == nil {
+		id = c.Value
+		if s.control.db.QueryRowContext(ctx, `SELECT phone,step,data,coalesce(verified_at,'') FROM signups WHERE id=? AND purpose=? AND tenant_id IS NULL AND step NOT IN ('replaced','done') AND (verified_at IS NULL OR verified_at>?)`, id, purpose, stamp(s.now().Add(-24*time.Hour))).Scan(&phone, &step, &raw, &verified) != nil {
+			step = "phone"
+			id = ""
+		} else {
+			json.Unmarshal([]byte(raw), &d)
+		}
+	}
+	show := func(msg string) {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Step": step, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+			s.log.Error("wizard", "err", e)
+		}
+	}
+	if r.Method == "GET" {
+		show("")
+		return
+	}
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || !httpSize(w, r) {
+		http.Error(w, "Try again later", 429)
+		return
+	}
+	v := r.PostForm.Get
+	act := v("step")
+	if !s.limiter.allow("wizard|" + step + "|" + s.clientIP(r)) {
+		http.Error(w, "Try again later", 429)
+		return
+	}
+	if act == "phone" || act == "resend" && step == "code" {
+		if act == "phone" {
+			phone = mobile(v("phone"))
+			if v("consent") != "yes" || v("website") != "" {
+				show("Agree to receive an SMS code")
+				return
+			}
+		}
+		newID, e := s.sendCode(ctx, phone, s.clientIP(r), purpose)
+		if e != nil {
+			show(e.Error())
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookie, Value: newID, Path: "/signup", MaxAge: 2592000, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+		step = "code"
+		show("")
+		return
+	}
+	if act != step || id == "" {
+		show("Continue at the current step")
+		return
+	}
+	var next string
+	switch step {
+	case "code":
+		if e := s.verifyCode(ctx, id, v("code"), purpose); e != nil {
+			show(e.Error())
+			return
+		}
+		s.control.db.QueryRowContext(ctx, `SELECT step,data FROM signups WHERE id=?`, id).Scan(&step, &raw)
+		json.Unmarshal([]byte(raw), &d)
+		show("")
+		return
+	case "reset":
+		if len([]rune(v("password"))) < 10 {
+			show("Use at least 10 characters")
+			return
+		}
+		hash, e := auth.HashPassword(v("password"))
+		if e != nil {
+			show(e.Error())
+			return
+		}
+		tx, e := s.control.db.BeginTx(ctx, nil)
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		defer tx.Rollback()
+		res, e := tx.Exec(`UPDATE signups SET step='done' WHERE id=? AND step='reset' AND verified_at>?`, id, stamp(s.now().Add(-10*time.Minute)))
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			show("Request a fresh code")
+			return
+		}
+		if _, e = tx.Exec(`UPDATE owners SET pass_hash=?,version=version+1 WHERE phone=?`, hash, phone); e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		if e = tx.Commit(); e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		http.Redirect(w, r, "/owner/", 303)
+		return
+	case "hotel":
+		d.Name, d.Slug, d.Owner, d.Email, d.Mode, d.Ref = strings.TrimSpace(v("name")), strings.ToLower(strings.TrimSpace(v("slug"))), strings.TrimSpace(v("owner")), strings.ToLower(strings.TrimSpace(v("email"))), v("mode"), v("ref")
+		if d.Name == "" || len(d.Name) > 100 || d.Owner == "" || len(d.Owner) > 100 || !s.available(ctx, d.Slug) || (d.Mode != "edge" && d.Mode != "cloud") {
+			show("Check your names, plan and web address")
+			return
+		}
+		if d.Email != "" {
+			if a, e := mail.ParseAddress(d.Email); e != nil || a.Address != d.Email || len(d.Email) > 160 {
+				show("Check the email address or leave it blank")
+				return
+			}
+		}
+		if len([]rune(v("password"))) < 10 {
+			show("Use at least 10 characters")
+			return
+		}
+		hash, e := auth.HashPassword(v("password"))
+		if e != nil {
+			show(e.Error())
+			return
+		}
+		d.Hash = hash
+		next = "location"
+	case "location":
+		if e := d.location(r.PostForm); e != nil {
+			show(e.Error())
+			return
+		}
+		next = "review"
+	case "review":
+		if v("edit") == "yes" {
+			next = "hotel"
+			break
+		}
+		if v("confirm") != "yes" {
+			show("Confirm your details")
+			return
+		}
+		t, in, e := s.register(ctx, id)
+		if e != nil {
+			show(e.Error())
+			return
+		}
+		s.signupDone(w, r, t, in)
+		return
+	default:
+		show("Request a new code")
+		return
+	}
+	b, _ := json.Marshal(d)
+	res, e := s.control.db.ExecContext(ctx, `UPDATE signups SET step=?,data=?,updated_at=? WHERE id=? AND step=? AND data=? AND tenant_id IS NULL`, next, string(b), stamp(s.now()), id, step, raw)
+	if e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		http.Error(w, "Refresh to continue", 409)
+		return
+	}
+	step = next
+	show("")
+}
+func httpSize(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 16384)
+	return r.ParseForm() == nil
+}

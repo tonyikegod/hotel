@@ -15,7 +15,7 @@ import (
 func (s *Server) ownerAuth(next func(http.ResponseWriter, *http.Request, Tenant)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
-		if err != nil || c.Kind != "owner" {
+		if err != nil || c.Kind != "owner" || s.control.db.QueryRowContext(r.Context(), `SELECT 1 FROM owners WHERE id=? AND tenant_id=? AND version=?`, c.UserID, c.TenantID, c.Version).Scan(new(int)) != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
 			return
 		}
@@ -46,18 +46,21 @@ func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	if p := mobile(req.Email); p != "" {
+		req.Email = p
+	}
 	account := accountKey("owner", req.Email)
 	if s.loginBlocked(w, r, account) {
 		return
 	}
-	ownerID, tenantID, err := s.control.CheckOwner(r.Context(), req.Email, req.Password)
+	ownerID, tenantID, version, err := s.control.CheckOwner(r.Context(), req.Email, req.Password)
 	if err != nil {
 		s.loginFailed(r, account)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
 	s.accountFails.Clear(account)
-	token := s.signer.Sign(auth.Claims{Kind: "owner", TenantID: tenantID, UserID: ownerID}, 12*time.Hour)
+	token := s.signer.Sign(auth.Claims{Kind: "owner", TenantID: tenantID, UserID: ownerID, Version: version}, 12*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
 }
 

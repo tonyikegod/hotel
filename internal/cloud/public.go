@@ -71,28 +71,7 @@ func (s *Server) page(w http.ResponseWriter, status int, name string, data any) 
 
 // ---- platform pages ----
 
-func (s *Server) initialForm(w http.ResponseWriter, r *http.Request) {
-	s.page(w, http.StatusOK, "landing", map[string]any{"BaseDomain": s.cfg.BaseDomain, "Form": map[string]string{"Mode": "edge"}})
-}
-
-func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("signup|" + s.clientIP(r)) {
-		s.page(w, http.StatusTooManyRequests, "message", map[string]any{"Title": "Slow down", "Text": "Too many attempts. Try again in a minute."})
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	r.ParseForm()
-	in := SignupInput{
-		Name: r.FormValue("name"), Slug: r.FormValue("slug"), Phone: r.FormValue("phone"),
-		City: r.FormValue("city"), Email: r.FormValue("email"), Password: r.FormValue("password"),
-		Mode: r.FormValue("mode"),
-	}
-	t, err := s.control.CreateTenant(r.Context(), in)
-	if err != nil {
-		form := map[string]string{"Name": in.Name, "Slug": in.Slug, "Phone": in.Phone, "City": in.City, "Email": in.Email, "Mode": in.Mode}
-		s.page(w, statusFor(err), "landing", map[string]any{"BaseDomain": s.cfg.BaseDomain, "Error": err.Error(), "Form": form})
-		return
-	}
+func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in draft) {
 	h, err := s.hotelDB(t)
 	if err != nil {
 		s.writeErr(w, err)
@@ -103,7 +82,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if t.Mode == "cloud" {
 		// Cloud-only hotels use the staff app on the VPS; the owner's
 		// password starts as the first admin's password.
-		if _, err := h.CreateStaffNamed(r.Context(), "admin", "Owner", in.Password, "admin"); err != nil {
+		if _, err := h.CreateInitialAdmin(r.Context(), in.Owner, in.Hash); err != nil {
 			s.writeErr(w, err)
 			return
 		}

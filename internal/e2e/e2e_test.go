@@ -87,7 +87,7 @@ func startCloud(t *testing.T) (*httptest.Server, *cloud.Server) {
 	t.Helper()
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t),
 		DataDir:   t.TempDir(),
 		PublicURL: ts.URL,
 		Secret:    strings.Repeat("s", 40),
@@ -103,14 +103,13 @@ func startCloud(t *testing.T) (*httptest.Server, *cloud.Server) {
 
 func signup(t *testing.T, base, slug, mode string) string {
 	t.Helper()
-	form := url.Values{
-		"name": {"Hotel " + slug}, "slug": {slug}, "phone": {"+2348011111111"}, "city": {"Lagos"},
-		"email": {slug + "@example.com"}, "password": {"owner-password"}, "mode": {mode},
-	}
-	resp, err := http.PostForm(base+"/signup", form)
-	if err != nil {
-		t.Fatal(err)
-	}
+	phone := nextPhone(slug)
+	c := &wizardClient{t: t, base: base}
+	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
+	c.post("code", url.Values{"code": {smsCode(t, phone)}})
+	c.post("hotel", url.Values{"owner": {"Test Owner"}, "name": {"Hotel " + slug}, "slug": {slug}, "email": {slug + "@example.com"}, "password": {"owner-password"}, "mode": {mode}})
+	c.post("location", testPin())
+	resp := c.post("review", url.Values{"confirm": {"yes"}})
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusCreated {
@@ -314,7 +313,7 @@ func TestCloudOnlyHotel(t *testing.T) {
 func TestSubdomainRouting(t *testing.T) {
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: t.TempDir(), BaseDomain: "hms.example.com",
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: t.TempDir(), BaseDomain: "hms.example.com",
 		PublicURL: "https://hms.example.com", Secret: strings.Repeat("s", 40)})
 	if err != nil {
 		t.Fatal(err)

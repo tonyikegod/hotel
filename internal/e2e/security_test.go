@@ -30,6 +30,7 @@ func startCloudWith(t *testing.T, data string, tune func(*cloud.Config)) (*httpt
 	if tune != nil {
 		tune(&cfg)
 	}
+	cfg.OTP = fakeCodes(t)
 	s, err := cloud.New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -371,7 +372,7 @@ func TestRotatingHMSSecret(t *testing.T) {
 	oldKey, newKey := strings.Repeat("o", 40), strings.Repeat("n", 40)
 	start := func(secret string, previous ...string) (*httptest.Server, *cloud.Server) {
 		ts := httptest.NewServer(nil)
-		s, err := cloud.New(cloud.Config{DataDir: data, PublicURL: ts.URL, Secret: secret, PreviousSecrets: previous,
+		s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: data, PublicURL: ts.URL, Secret: secret, PreviousSecrets: previous,
 			Lease: lease, PollWait: pollWait})
 		if err != nil {
 			t.Fatal(err)

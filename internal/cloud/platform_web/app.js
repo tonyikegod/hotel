@@ -13,3 +13,11 @@ el('near')?.addEventListener('click',()=>{
  el('hint').textContent='Finding your location…';
  navigator.geolocation.getCurrentPosition(({coords:c})=>location.assign('/find?lat='+c.latitude.toFixed(2)+'&lng='+c.longitude.toFixed(2)),fail,{timeout:10000});
 });
+let slugTimer;
+el('slug')?.addEventListener('input',e=>{
+ clearTimeout(slugTimer);const value=e.target.value;
+ slugTimer=setTimeout(async()=>{
+ try{const r=await fetch('/signup/available?slug='+encodeURIComponent(value));
+ if(e.target.value===value)el('available').textContent=await r.json()?'Available':'Unavailable or invalid'}catch{}
+ },350);
+});

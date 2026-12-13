@@ -16,8 +16,8 @@
 // It samples the VPS process (CPU, memory, open files, threads) from /proc
 // and times every guest request.
 //
-//	hms cloud -data /tmp/lt/cloud -listen 127.0.0.1:8090 -public-url http://127.0.0.1:8090 -trust-proxy &
-//	hmsload -cloud http://127.0.0.1:8090 -data /tmp/lt/hotels -hotels 200 -duration 5m -pid $!
+//	HMS_TERMII_URL=http://127.0.0.1:18091 HMS_TERMII_SENDER=fake HMS_TERMII_KEY=fake HMS_OTP_DAILY_CAP=500 hms cloud -data /tmp/lt/cloud -listen 127.0.0.1:8090 -public-url http://127.0.0.1:8090 -trust-proxy &
+//	hmsload -fake-sms -cloud http://127.0.0.1:8090 -data /tmp/lt/hotels -hotels 200 -duration 5m -pid $!
 //
 // The cloud must run with -trust-proxy: guests come from many addresses
 // (X-Forwarded-For), as they do behind Caddy, so the per-visitor limits on
@@ -28,12 +28,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,6 +54,7 @@ import (
 )
 
 var (
+	fakeSMS   = flag.Bool("fake-sms", false, "receive test codes on localhost:18091 (isolated test cloud only)")
 	cloudURL  = flag.String("cloud", "http://127.0.0.1:8090", "the hms cloud to test")
 	dataDir   = flag.String("data", "", "folder for the simulated hotels' databases (kept between runs)")
 	hotels    = flag.Int("hotels", 200, "how many hotels")
@@ -80,6 +83,22 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	if *fakeSMS {
+		ln, e := net.Listen("tcp", "127.0.0.1:18091")
+		if e != nil {
+			panic(e)
+		}
+		defer ln.Close()
+		go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var m struct{ SMS, To string }
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&m) == nil {
+				if match := regexp.MustCompile(`code: ([0-9]{6})`).FindStringSubmatch(m.SMS); match != nil {
+					codes.Store(m.To, match[1])
+				}
+			}
+			io.WriteString(w, `{"message_id":"fake"}`)
+		}))
+	}
 	start := time.Now()
 	hs, err := setUp(ctx)
 	if err != nil {
@@ -221,23 +240,53 @@ func (f fromAddress) RoundTrip(r *http.Request) (*http.Response, error) {
 
 var pairCode = regexp.MustCompile(`class="code">([A-Z0-9-]+)<`)
 
+var codes sync.Map
+
 func signUp(ctx context.Context, slug string, i int) (string, error) {
-	form := url.Values{"name": {"Load Test " + slug}, "slug": {slug}, "phone": {"+2348011111111"}, "city": {"Lagos"},
-		"email": {slug + "@loadtest.example"}, "password": {"load-test-owner-password"}, "mode": {"edge"}}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, *cloudURL+"/signup", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.200.%d.%d", i/250, i%250+1))
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
+	if !*fakeSMS {
+		return "", errors.New("use an isolated cloud with fake Termii and -fake-sms")
 	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	m := pairCode.FindSubmatch(body)
-	if res.StatusCode != http.StatusCreated || m == nil {
-		return "", fmt.Errorf("sign-up: %d (is the cloud running with -trust-proxy?)", res.StatusCode)
+	phone := fmt.Sprintf("23480%08d", i)
+	var cookie *http.Cookie
+	for _, form := range []url.Values{
+		{"step": {"phone"}, "phone": {phone}, "consent": {"yes"}},
+		{"step": {"code"}},
+		{"step": {"hotel"}, "name": {"Load Test " + slug}, "slug": {slug}, "owner": {"Test Owner"}, "password": {"load-test-owner-password"}, "mode": {"edge"}},
+		{"step": {"location"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"Test"}, "lat": {"6.6"}, "lng": {"3.4"}},
+		{"step": {"review"}, "confirm": {"yes"}}} {
+		if form.Get("step") == "code" {
+			v, ok := codes.LoadAndDelete(phone)
+			if !ok {
+				return "", errors.New("no fake SMS received")
+			}
+			form.Set("code", v.(string))
+		}
+		req, e := http.NewRequestWithContext(ctx, "POST", *cloudURL+"/signup/step", strings.NewReader(form.Encode()))
+		if e != nil {
+			return "", e
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.200.%d.%d", i/250, i%250+1))
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		res, e := http.DefaultClient.Do(req)
+		if e != nil {
+			return "", e
+		}
+		if len(res.Cookies()) > 0 {
+			cookie = res.Cookies()[0]
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if m := pairCode.FindSubmatch(body); res.StatusCode == 201 && m != nil {
+			return string(m[1]), nil
+		}
+		if res.StatusCode != 200 {
+			return "", fmt.Errorf("signup %s: %d", form.Get("step"), res.StatusCode)
+		}
 	}
-	return string(m[1]), nil
+	return "", errors.New("signup incomplete")
 }
 
 // waitOnline waits until every hotel's page offers booking: each hotel has

@@ -25,6 +25,7 @@ func startCloudAt(t *testing.T, data string, paystackURL string) (*httptest.Serv
 	if paystackURL != "" {
 		cfg.Paystack = &cloud.Paystack{Secret: "sk_test_platform", BaseURL: paystackURL}
 	}
+	cfg.OTP = fakeCodes(t)
 	s, err := cloud.New(cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -143,7 +143,7 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 	fake := newFakePaystack(t)
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t),
 		DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, DeliveryEvery: 150 * time.Millisecond,
 		Paystack: &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL},
