@@ -6,6 +6,7 @@
 <title>HMS</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<script src="power2.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -65,7 +66,7 @@
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
-      <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk') && status.power_control">Power</a>
+      <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="can('admin')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
       <a href="#/audit" :class="view==='audit' && 'on'" x-show="can('admin')">Activity log</a>
@@ -1433,7 +1434,29 @@
     <div>
       <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="can('admin')" @click="newDevice()">+ Add device</button></div>
       <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
-      <div class="card tablewrap">
+      <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
+        <h2>Needs attention</h2>
+        <template x-for="i in openIncidents()" :key="i.id"><div style="padding:8px 0;border-bottom:1px solid var(--line)">
+          <div class="spread"><strong x-text="incidentText(i)"></strong><span class="muted small" x-text="'since ' + fmtTime(i.opened_at)"></span></div>
+          <div class="muted small" x-text="i.details"></div>
+          <form class="row" style="margin-top:6px" x-show="can('admin','frontdesk')" @submit.prevent="resolveIncident(i)">
+            <input x-model="incNote[i.id]" placeholder="What happened? (optional)" style="flex:1;min-width:140px" maxlength="300">
+            <button class="btn sm" :disabled="busy">Resolve</button>
+          </form>
+        </div></template>
+        <p class="muted small">Power on in an empty room resolves itself when the power goes off or a guest checks in. A device that answers again resolves itself too.</p>
+      </div>
+      <div class="card">
+        <h2>Power for cleaning</h2>
+        <p class="muted small">Switches an empty room's power on for 30 minutes, then off again by itself. Switching it on any other way while the room is empty is reported to the owner.</p>
+        <form class="row" @submit.prevent="startCleaning()">
+          <select x-model="cleanRoom" required style="flex:1;min-width:140px"><option value="">Choose a room</option>
+            <template x-for="r in emptyRooms()" :key="r.id"><option :value="r.id" x-text="'Room ' + r.number"></option></template></select>
+          <button class="btn" :disabled="busy || !cleanRoom">Power on for cleaning</button>
+        </form>
+        <template x-for="a in pclean" :key="a.id"><p class="small" x-text="'Room ' + a.room_number + ': on for cleaning until ' + fmtTime(a.ends_at) + ' (' + a.started_by + ')'"></p></template>
+      </div>
+      <div class="card tablewrap" x-show="can('admin','frontdesk')">
         <p class="muted" x-show="!devices.length">No devices yet. An admin can add them, or import the devices.json file from the tinytuya wizard.</p>
         <table x-show="devices.length"><tr><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
           <template x-for="d in devices" :key="d.id"><tr>
@@ -1441,13 +1464,23 @@
               <div class="muted small" x-text="d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
               <div class="small" style="color:var(--bad)" x-show="d.last_error" x-text="d.last_error"></div></td>
             <td x-text="d.room_number || '—'"></td>
-            <td><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="d.state"></span></td>
+            <td><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="d.state"></span>
+              <span class="chip cancelled" x-show="d.health==='unreachable'">not answering</span></td>
             <td class="small" x-text="d.last_seen ? fmtTime(d.last_seen) : 'never'"></td>
             <td class="right"><div class="row" style="justify-content:flex-end">
               <button class="btn sm ok" @click="switchDevice(d, true)" :disabled="busy">On</button>
               <button class="btn sm ghost" @click="switchDevice(d, false)" :disabled="busy">Off</button>
               <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
           </tr></template>
+        </table>
+      </div>
+      <div class="card tablewrap" x-show="pastIncidents().length && can('admin','frontdesk')">
+        <h2>Past incidents</h2>
+        <table><tr><th>What</th><th>From</th><th>Resolved</th><th>How</th></tr>
+          <template x-for="i in pastIncidents()" :key="i.id"><tr>
+            <td x-text="incidentText(i)"></td><td class="small" x-text="fmtTime(i.opened_at)"></td>
+            <td class="small" x-text="fmtTime(i.resolved_at)"></td>
+            <td class="small" x-text="i.resolved_by + (i.note ? ': ' + i.note : '')"></td></tr></template>
         </table>
       </div>
       <div class="card" x-show="can('admin')">
