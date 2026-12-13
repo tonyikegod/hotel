@@ -71,7 +71,7 @@ func (s *Server) page(w http.ResponseWriter, status int, name string, data any) 
 
 // ---- platform pages ----
 
-func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
+func (s *Server) initialForm(w http.ResponseWriter, r *http.Request) {
 	s.page(w, http.StatusOK, "landing", map[string]any{"BaseDomain": s.cfg.BaseDomain, "Form": map[string]string{"Mode": "edge"}})
 }
 

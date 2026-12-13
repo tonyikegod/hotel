@@ -125,3 +125,19 @@ hotel every night.
 `Job.MediaDir`, `S3.UploadNew`. Tests: `TestNightlyPhotoBackup`,
 `TestJobBacksUpPhotos`, `TestUploadNewPhotosOnce`, and
 `TestVPSNightlyBackupIncludesClosedHotels` end to end.
+
+## 7. Public platform scripts (13 December 2026)
+
+The owner approved a rule 12 exception for same-origin scripts on allhotel.ng platform pages. Hotel booking and payment pages remain script-free. The root worker leaves staff and sensitive routes alone.
+
+## 8. Verified registration
+
+Only final confirmation after Termii SMS verification and a required location creates a hotel. Email is optional. Keep unfinished applications separate from tenants and trials.
+
+## 9. Directory
+
+Use embedded Leaflet 1.9.4 with attributed OpenStreetMap tiles. List completed hotels automatically once pinned, priced, equipped with rooms and photographed. Exclude suspensions. Keep offline hotels visible with booking paused.
+
+## 10. Featured hotels
+
+Label placements. Allow admin grants and platform Paystack purchases for 7 or 30 days at admin prices, limited per state. No automatic refunds.

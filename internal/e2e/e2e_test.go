@@ -340,7 +340,7 @@ func TestSubdomainRouting(t *testing.T) {
 	if code, _ := get("nosuchhotel.hms.example.com"); code != 404 {
 		t.Fatalf("unknown hotel: %d", code)
 	}
-	if code, body := get("hms.example.com"); code != 200 || !strings.Contains(body, "Create your hotel") {
+	if code, body := get("hms.example.com"); code != 200 || !strings.Contains(body, "Hotels near me") {
 		t.Fatalf("platform landing: %d", code)
 	}
 }
