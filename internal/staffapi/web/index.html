@@ -83,6 +83,7 @@
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="has('report.view')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
       <a href="#/audit" :class="view==='audit' && 'on'" x-show="has('audit.view')">Activity log</a>
+      <a href="#/computer" :class="view==='computer' && 'on'" x-show="status.mode==='edge' && has('computer.view')">Hotel PC</a>
     </nav>
     <div class="foot">
       <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
@@ -121,6 +122,39 @@
         <button class="btn sm" x-show="has('booking.manage')" @click="go('new')">+ New booking</button>
       </div>
     </div>
+
+    <template x-if="view==='computer' && has('computer.view')">
+      <section>
+        <div class="spread"><h1>Hotel PC</h1><button class="btn sm ghost" @click="load()" :disabled="busy">Refresh</button></div>
+        <template x-if="pc">
+          <div class="grid2">
+            <div class="card">
+              <h2>Server running</h2>
+              <p x-text="pc.online_booking_live ? 'Online booking is live' : 'Online booking is paused'"></p>
+              <p class="muted small" x-text="pc.paired ? ('Last contact with the VPS · ' + (fmtTime(pc.last_contact) || 'Waiting for connection')) : 'This PC is not paired.'"></p>
+              <p class="note" x-show="!pc.online">Staff can keep working on the hotel network.</p>
+            </div>
+            <div class="card">
+              <h2>Backup and space</h2>
+              <p x-text="pc.backup ? fmtTime(pc.backup) + ' · ' + (pc.backup_minutes >= 60 ? Math.floor(pc.backup_minutes / 60) + ' hr' : pc.backup_minutes + ' min') + ' ago' : 'No saved backup found'"></p>
+              <p class="note" x-show="pc.backup_error || !pc.nightly" x-text="pc.backup_error ? 'Last backup failed. Ask the admin to check Setup.' : 'Nightly backups are off.'"></p>
+              <p class="muted" x-text="pc.free_bytes == null ? 'Free space unknown' : (pc.free_bytes / 1073741824).toFixed(1) + ' GB available'"></p>
+            </div>
+            <div class="card">
+              <h2>Staff addresses</h2>
+              <p class="muted small">Connect to hotel Wi-Fi and open the matching address.</p>
+              <template x-for="url in pc.addresses"><p class="mono" style="overflow-wrap:anywhere" x-text="url"></p></template>
+              <p x-show="!pc.addresses.length">No private network address found.</p>
+            </div>
+            <div class="card">
+              <h2>Kitchen printers</h2>
+              <template x-for="printer in pc.printers"><p x-text="printer"></p></template>
+              <p class="muted" x-show="!pc.printers.length">No printer configured</p>
+            </div>
+          </div>
+        </template>
+      </section>
+    </template>
 
     <!-- ---------- TODAY ---------- -->
     <template x-if="view==='today' && dash">

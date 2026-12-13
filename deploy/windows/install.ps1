@@ -53,3 +53,10 @@ $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in
 Write-Host ""
 Write-Host "Done. Staff open:  http://$($ip):$Port   (or http://localhost:$Port on this PC)"
 Write-Host "Give this PC a fixed IP address in the router so staff bookmarks keep working."
+
+$desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+$shortcut = Join-Path $desktop 'Open hotel system.url'
+Set-Content -Path $shortcut -Encoding Ascii -Value @(
+  '[InternetShortcut]'
+  "URL=http://localhost:$Port/"
+)

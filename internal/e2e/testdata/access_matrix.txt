@@ -11,6 +11,7 @@ GET /api/v1/bookings/search  +admin +frontdesk -housekeeping -pos -kitchen -stor
 GET /api/v1/bookings/{ref}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/calendar  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/computer  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-closes/{date}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store

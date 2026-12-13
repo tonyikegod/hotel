@@ -19,7 +19,8 @@ func (s *Server) routes() {
 			}
 			return name
 		},
-		Status: s.linkStatus,
+		Status:   s.linkStatus,
+		Computer: s.computer,
 		OnlineBooking: func(ctx context.Context) bool {
 			v, _ := s.Hotel.Meta(ctx, "online_booking")
 			return v != "off"

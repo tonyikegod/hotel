@@ -37,7 +37,8 @@ type Options struct {
 	// HotelName for the screens.
 	HotelName func(ctx context.Context) string
 	// Status adds connection details to /api/v1/status.
-	Status func(ctx context.Context) map[string]any
+	Status   func(ctx context.Context) map[string]any
+	Computer func(context.Context) map[string]any
 	// OnlineBooking reads and sets the hotel's own online-booking switch.
 	OnlineBooking    func(ctx context.Context) bool
 	SetOnlineBooking func(ctx context.Context, on bool) error
@@ -122,6 +123,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(hotel.PermAny, a.signOutEverywhere))
 	m.HandleFunc("GET /api/v1/me", a.pending(hotel.PermAny, a.me))
 	m.HandleFunc("GET /api/v1/status", a.pending(hotel.PermAny, a.status))
+	m.HandleFunc("GET /api/v1/computer", a.with(hotel.PermComputer, a.computer))
 	m.HandleFunc("GET /api/v1/today", a.with(hotel.PermDeskToday, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(hotel.PermRoomsView, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
