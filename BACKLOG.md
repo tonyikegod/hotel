@@ -69,7 +69,7 @@ apply to every task here.
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
-| T24 | Reports: charts, CSV export, tax report | P1 | M | – | [ ] |
+| T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [ ] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [ ] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |

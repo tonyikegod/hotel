@@ -135,6 +135,53 @@
           </tr></template>
         </table></div>
       </div>
+
+      <template x-if="can('admin') && trend && trend.daily.length">
+      <div>
+        <div class="grid2">
+          <div class="card">
+            <div class="spread"><h2>Room revenue, last 30 nights</h2><span class="muted small mono" x-text="naira(trend.revenue_kobo)"></span></div>
+            <div class="chart" tabindex="0" role="img"
+          x-data="{w: 0, i: -1, get days() { return trend.daily }}"
+          x-init="w = $el.clientWidth; new ResizeObserver(() => w = $el.clientWidth).observe($el)"
+          @pointermove="i = chartIndex($event, $el, days.length, w)" @pointerleave="i = -1" @blur="i = -1"
+          @keydown.arrow-right.prevent="i = Math.min(i + 1, days.length - 1)" @keydown.arrow-left.prevent="i = Math.max(i - 1, 0)"
+          :aria-label="'Room revenue by night' + ', ' + fmtDate(days[0].date) + ' to ' + fmtDate(days[days.length - 1].date) + '. Use the arrow keys to read each night.'">
+          <div x-html="columnChart(days, w, i)"></div>
+          <div class="tip" aria-live="polite" x-show="i >= 0" :style="{ left: tipX(days.length, w, i) + 'px' }">
+            <b x-text="i >= 0 ? naira(days[i].revenue_kobo) : ''"></b><span x-text="i >= 0 ? fmtDate(days[i].date) + ' · ' + days[i].sold + ' room(s) sold' : ''"></span>
+          </div>
+        </div>
+          </div>
+          <div class="card">
+            <div class="spread"><h2>Occupancy, last 30 nights</h2><span class="muted small" x-text="trend.occupancy_pct + '% on average'"></span></div>
+            <div class="chart" tabindex="0" role="img"
+          x-data="{w: 0, i: -1, get days() { return trend.daily }}"
+          x-init="w = $el.clientWidth; new ResizeObserver(() => w = $el.clientWidth).observe($el)"
+          @pointermove="i = chartIndex($event, $el, days.length, w)" @pointerleave="i = -1" @blur="i = -1"
+          @keydown.arrow-right.prevent="i = Math.min(i + 1, days.length - 1)" @keydown.arrow-left.prevent="i = Math.max(i - 1, 0)"
+          :aria-label="'Occupancy by night' + ', ' + fmtDate(days[0].date) + ' to ' + fmtDate(days[days.length - 1].date) + '. Use the arrow keys to read each night.'">
+          <div x-html="lineChart(days, w, i)"></div>
+          <div class="tip" aria-live="polite" x-show="i >= 0" :style="{ left: tipX(days.length, w, i) + 'px' }">
+            <b x-text="i >= 0 ? days[i].occupancy_pct + '% occupied' : ''"></b><span x-text="i >= 0 ? fmtDate(days[i].date) + ' · ' + naira(days[i].revenue_kobo) : ''"></span>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card" x-show="trendSrc && trendSrc.bookings">
+          <div class="spread"><h2>Where bookings came from</h2><a class="small" href="#/reports">Reports</a></div>
+          <p class="muted small" x-text="'Guests arriving in the last 30 nights: ' + (trendSrc ? trendSrc.bookings : 0) + ' booking(s). Nights and revenue for each are under Reports.'"></p>
+          <template x-if="trendSrc"><div class="meters">
+          <template x-for="l in trendSrc.lines" :key="l.source"><div class="m"
+            :title="l.nights + ' night(s) · ' + naira(l.room_kobo) + (l.cancelled ? ' · ' + l.cancelled + ' cancelled or no-show' : '')">
+            <span x-text="SOURCES[l.source]"></span>
+            <div class="track"><div class="fill" x-show="l.bookings" :style="'width:' + share(l.bookings, trendSrc.bookings) + '%'"></div></div>
+            <span class="mono right" x-text="l.bookings"></span>
+          </div></template>
+        </div></template>
+        </div>
+      </div>
+      </template>
     </div>
     </template>
 
@@ -461,35 +508,187 @@
     <!-- ---------- REPORTS ---------- -->
     <template x-if="view==='reports'">
     <div>
-      <div class="spread"><h1>Reports</h1>
-        <label class="row" style="flex-direction:row;align-items:center">Month <input type="month" x-model="month" @change="loadReport()"></label></div>
-      <template x-if="report"><div>
+      <div class="spread"><h1>Reports</h1><span class="muted" x-text="periodText()"></span></div>
+      <div class="row filters">
+        <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" style="width:auto" x-model="rp.custom" @change="loadReport()"> Choose dates</label>
+        <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="!rp.custom">Month <input type="month" x-model="rp.month" @change="loadReport()"></label>
+        <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">From <input type="date" x-model="rp.from" @change="loadReport()"></label>
+        <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">To <input type="date" x-model="rp.to" :min="rp.from" @change="loadReport()"></label>
+      </div>
+      <div class="row" style="margin:12px 0 16px;flex-wrap:wrap">
+        <button class="btn sm" :class="rtab!=='rooms' && 'ghost'" @click="showReport('rooms')">Rooms</button>
+        <button class="btn sm" :class="rtab!=='money' && 'ghost'" @click="showReport('money')">Money received</button>
+        <button class="btn sm" :class="rtab!=='sales' && 'ghost'" @click="showReport('sales')">Bar &amp; restaurant</button>
+        <button class="btn sm" :class="rtab!=='tax' && 'ghost'" @click="showReport('tax')">Tax</button>
+        <button class="btn sm" :class="rtab!=='stock' && 'ghost'" @click="showReport('stock')">Stock value</button>
+        <button class="btn sm" :class="rtab!=='sources' && 'ghost'" @click="showReport('sources')">Booking sources</button>
+      </div>
+
+      <div :class="{ stale: rdata[rtab] && rdata[rtab]._key !== rkey() }">
+      <template x-if="rtab==='rooms' && rdata.rooms"><div>
         <div class="stats">
-          <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
-          <div class="stat"><div class="v mono" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
-          <div class="stat"><div class="v mono" x-text="naira(report.adr_kobo)"></div><div class="l">Average rate (ADR)</div></div>
-          <div class="stat"><div class="v mono" x-text="naira(report.revpar_kobo)"></div><div class="l">RevPAR</div></div>
-          <div class="stat"><div class="v" x-text="report.sold_room_nights + ' / ' + report.available_room_nights"></div><div class="l">Room nights sold</div></div>
-          <div class="stat"><div class="v" x-text="report.arrivals"></div><div class="l" x-text="report.online_arrivals + ' booked online'"></div></div>
-          <div class="stat"><div class="v mono" x-text="naira(report.pos_sales_kobo)"></div><div class="l" x-text="Object.entries(report.pos_by_outlet).map(([k,v]) => k + ' ' + naira(v)).join(' · ') || 'Bar &amp; restaurant'"></div></div>
+          <div class="stat"><div class="v" x-text="rdata.rooms.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.rooms.revenue_kobo)"></div><div class="l">Room revenue</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.rooms.adr_kobo)"></div><div class="l">Average rate (ADR)</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.rooms.revpar_kobo)"></div><div class="l">Revenue per room (RevPAR)</div></div>
+          <div class="stat"><div class="v" x-text="rdata.rooms.sold_room_nights + ' / ' + rdata.rooms.available_room_nights"></div><div class="l">Room nights sold</div></div>
+          <div class="stat"><div class="v" x-text="rdata.rooms.arrivals"></div><div class="l" x-text="rdata.rooms.online_arrivals + ' booked online · ' + rdata.rooms.cancelled + ' cancelled · ' + rdata.rooms.no_shows + ' no-shows'"></div></div>
         </div>
-        <div class="card">
-          <h2>Occupancy by day</h2>
-          <div class="bars">
-            <template x-for="d in report.daily" :key="d.date"><div :style="'height:' + Math.max(d.occupancy_pct, 1) + '%'" :title="fmtDate(d.date) + ': ' + d.occupancy_pct + '% · ' + naira(d.revenue_kobo)"></div></template>
+        <div class="grid2">
+          <div class="card"><h2>Room revenue by night</h2>
+            <div class="chart" tabindex="0" role="img"
+          x-data="{w: 0, i: -1, get days() { return rdata.rooms.daily }}"
+          x-init="w = $el.clientWidth; new ResizeObserver(() => w = $el.clientWidth).observe($el)"
+          @pointermove="i = chartIndex($event, $el, days.length, w)" @pointerleave="i = -1" @blur="i = -1"
+          @keydown.arrow-right.prevent="i = Math.min(i + 1, days.length - 1)" @keydown.arrow-left.prevent="i = Math.max(i - 1, 0)"
+          :aria-label="'Room revenue by night' + ', ' + fmtDate(days[0].date) + ' to ' + fmtDate(days[days.length - 1].date) + '. Use the arrow keys to read each night.'">
+          <div x-html="columnChart(days, w, i)"></div>
+          <div class="tip" aria-live="polite" x-show="i >= 0" :style="{ left: tipX(days.length, w, i) + 'px' }">
+            <b x-text="i >= 0 ? naira(days[i].revenue_kobo) : ''"></b><span x-text="i >= 0 ? fmtDate(days[i].date) + ' · ' + days[i].sold + ' room(s) sold' : ''"></span>
           </div>
-          <div class="axis"><span x-text="fmtDate(report.from)"></span><span x-text="fmtDate(report.daily[report.daily.length-1]?.date)"></span></div>
         </div>
-        <div class="card">
-          <h2>Money received</h2>
-          <p class="muted" x-show="!Object.keys(report.payments).length">No payments in this month.</p>
-          <table x-show="Object.keys(report.payments).length">
-            <template x-for="[m, v] in Object.entries(report.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template>
-            <tr><th>Total</th><th class="right mono" x-text="naira(Object.values(report.payments).reduce((a,b)=>a+b,0))"></th></tr>
-          </table>
-          <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
+          </div>
+          <div class="card"><h2>Occupancy by night</h2>
+            <div class="chart" tabindex="0" role="img"
+          x-data="{w: 0, i: -1, get days() { return rdata.rooms.daily }}"
+          x-init="w = $el.clientWidth; new ResizeObserver(() => w = $el.clientWidth).observe($el)"
+          @pointermove="i = chartIndex($event, $el, days.length, w)" @pointerleave="i = -1" @blur="i = -1"
+          @keydown.arrow-right.prevent="i = Math.min(i + 1, days.length - 1)" @keydown.arrow-left.prevent="i = Math.max(i - 1, 0)"
+          :aria-label="'Occupancy by night' + ', ' + fmtDate(days[0].date) + ' to ' + fmtDate(days[days.length - 1].date) + '. Use the arrow keys to read each night.'">
+          <div x-html="lineChart(days, w, i)"></div>
+          <div class="tip" aria-live="polite" x-show="i >= 0" :style="{ left: tipX(days.length, w, i) + 'px' }">
+            <b x-text="i >= 0 ? days[i].occupancy_pct + '% occupied' : ''"></b><span x-text="i >= 0 ? fmtDate(days[i].date) + ' · ' + naira(days[i].revenue_kobo) : ''"></span>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card tablewrap">
+          <div class="spread"><h2>Night by night</h2><button class="btn sm ghost" @click="download('rooms')">Download CSV</button></div>
+          <p class="muted small">Room revenue is the room charge, spread evenly over each stay's nights. ADR is revenue per room sold; RevPAR is revenue per room the hotel has.</p>
+          <details><summary>Show the table</summary>
+          <table class="nowrap">
+            <tr><th>Night</th><th class="right">Rooms sold</th><th class="right">Occupancy</th><th class="right">Room revenue</th></tr>
+            <template x-for="d in rdata.rooms.daily" :key="d.date"><tr><td x-text="fmtDate(d.date)"></td><td class="right" x-text="d.sold"></td>
+              <td class="right" x-text="d.occupancy_pct + '%'"></td><td class="right mono" x-text="naira(d.revenue_kobo)"></td></tr></template>
+            <tr class="total"><td>Total</td><td class="right" x-text="rdata.rooms.sold_room_nights"></td><td class="right" x-text="rdata.rooms.occupancy_pct + '%'"></td><td class="right mono" x-text="naira(rdata.rooms.revenue_kobo)"></td></tr>
+          </table></details>
         </div>
       </div></template>
+
+      <template x-if="rtab==='money' && rdata.money"><div>
+        <div class="card tablewrap">
+          <div class="spread"><h2>Money received</h2><button class="btn sm ghost" @click="download('payments')">Download CSV</button></div>
+          <p class="muted small">Payments on guests' bills, less refunds, plus bar and restaurant sales paid on the spot. Days with nothing are left out here and kept in the CSV.</p>
+          <p class="muted" x-show="!rdata.money.methods.length">No money received in this period.</p>
+          <table class="nowrap" x-show="rdata.money.methods.length">
+            <tr><th>Day</th><template x-for="m in rdata.money.methods" :key="m"><th class="right" x-text="method(m)"></th></template><th class="right">Total</th></tr>
+            <template x-for="d in rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)" :key="d.date"><tr>
+              <td x-text="fmtDate(d.date)"></td>
+              <template x-for="m in rdata.money.methods" :key="m"><td class="right mono" x-text="d.by_method[m] ? naira(d.by_method[m]) : '—'"></td></template>
+              <td class="right mono" x-text="naira(d.total_kobo)"></td></tr></template>
+            <tr class="total"><td>Total</td><template x-for="m in rdata.money.methods" :key="m"><td class="right mono" x-text="naira(rdata.money.by_method[m])"></td></template>
+              <td class="right mono" x-text="naira(rdata.money.total_kobo)"></td></tr>
+          </table>
+        </div>
+      </div></template>
+
+      <template x-if="rtab==='sales' && rdata.sales"><div>
+        <div class="stats">
+          <div class="stat"><div class="v mono" x-text="naira(rdata.sales.total_kobo)"></div><div class="l" x-text="rdata.sales.orders + ' order(s)'"></div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.sales.paid_kobo)"></div><div class="l">Paid on the spot</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.sales.charged_kobo)"></div><div class="l">Charged to rooms</div></div>
+          <div class="stat"><div class="v" x-text="rdata.sales.void_orders"></div><div class="l">Orders voided</div></div>
+        </div>
+        <template x-for="sec in [['By outlet', 'by_outlet', 'sales-outlets', 'Outlet'], ['By payment', 'by_method', 'sales-methods', 'Paid by'], ['By staff', 'by_staff', 'sales-staff', 'Served by']]" :key="sec[1]">
+          <div class="card tablewrap">
+            <div class="spread"><h2 x-text="sec[0]"></h2><button class="btn sm ghost" @click="download(sec[2])">Download CSV</button></div>
+            <p class="muted" x-show="!rdata.sales[sec[1]].length">No sales in this period.</p>
+            <table x-show="rdata.sales[sec[1]].length">
+              <tr><th x-text="sec[3]"></th><th class="right">Orders</th><th class="right">Sales</th></tr>
+              <template x-for="l in rdata.sales[sec[1]]" :key="l.name"><tr><td x-text="sec[1] === 'by_method' ? method(l.name) : l.name"></td>
+                <td class="right" x-text="l.orders"></td><td class="right mono" x-text="naira(l.kobo)"></td></tr></template>
+            </table>
+          </div>
+        </template>
+        <div class="card tablewrap">
+          <div class="spread"><h2>By item</h2><button class="btn sm ghost" @click="download('sales-items')">Download CSV</button></div>
+          <p class="muted" x-show="!rdata.sales.by_item.length">No sales in this period.</p>
+          <table x-show="rdata.sales.by_item.length">
+            <tr><th>Item</th><th>Outlet</th><th class="right">Quantity</th><th class="right">Sales</th></tr>
+            <template x-for="l in rdata.sales.by_item" :key="l.outlet + l.name + l.category"><tr>
+              <td><span x-text="l.name"></span><div class="muted small" x-text="l.category"></div></td><td x-text="l.outlet"></td>
+              <td class="right" x-text="l.qty"></td><td class="right mono" x-text="naira(l.kobo)"></td></tr></template>
+          </table>
+        </div>
+      </div></template>
+
+      <template x-if="rtab==='tax' && rdata.tax"><div>
+        <div class="card tablewrap">
+          <div class="spread"><h2>Tax collected</h2><button class="btn sm ghost" @click="download('taxes')">Download CSV</button></div>
+          <p class="muted small">From the bills closed in this period: guests who checked out, and cancellations or no-shows that kept a charge. Each bill's taxes are exactly the ones on the bill.</p>
+          <p class="muted" x-show="!rdata.tax.taxes.length">No tax was charged on bills closed in this period.</p>
+          <table x-show="rdata.tax.taxes.length">
+            <tr><th>Tax</th><th class="right">Rate</th><th class="right">Charged on</th><th class="right">Tax</th><th class="right">Bills</th></tr>
+            <template x-for="x in rdata.tax.taxes" :key="x.name + x.rate_bp"><tr><td x-text="x.name"></td><td class="right" x-text="(x.rate_bp / 100) + '%'"></td>
+              <td class="right mono" x-text="naira(x.base_kobo)"></td><td class="right mono" x-text="naira(x.amount_kobo)"></td><td class="right" x-text="x.bills"></td></tr></template>
+            <tr class="total"><td>Total</td><td></td><td></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo)"></td><td class="right" x-text="rdata.tax.taxed_bills"></td></tr>
+          </table>
+          <div class="note" x-show="rdata.tax.still_in" x-text="rdata.tax.still_in + ' guest(s) due to leave in this period haven\'t checked out yet. Their bills will count when they do.'"></div>
+          <p class="muted small">Bar and restaurant sales paid on the spot are not taxed by this system; only guests' bills carry taxes.</p>
+        </div>
+        <div class="card tablewrap" x-show="rdata.tax.bills.length">
+          <div class="spread"><h2>Bills</h2><button class="btn sm ghost" @click="download('tax-bills')">Download CSV</button></div>
+          <table class="nowrap">
+            <tr><th>Closed</th><th>Booking</th><th>Guest</th><th>Room</th><th class="right">Room charge</th><th class="right">Other charges</th><th class="right">Discounts</th><th class="right">Tax</th><th class="right">Bill total</th></tr>
+            <template x-for="b in rdata.tax.bills" :key="b.ref"><tr>
+              <td x-text="fmtDate(b.closed)"></td><td><a class="mono" :href="'#/booking/' + b.ref" x-text="b.ref"></a> <span class="chip" :class="b.status" x-show="b.status !== 'checked_out'" x-text="label(b.status)"></span></td>
+              <td x-text="b.guest"></td><td x-text="b.room"></td><td class="right mono" x-text="naira(b.room_kobo)"></td><td class="right mono" x-text="naira(b.charges_kobo)"></td>
+              <td class="right mono" x-text="b.discounts_kobo ? '−' + naira(b.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(b.tax_kobo)"></td><td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
+            <tr class="total"><td colspan="4">Total</td><td class="right mono" x-text="naira(rdata.tax.room_kobo)"></td><td class="right mono" x-text="naira(rdata.tax.charges_kobo)"></td>
+              <td class="right mono" x-text="rdata.tax.discounts_kobo ? '−' + naira(rdata.tax.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo)"></td><td class="right mono" x-text="naira(rdata.tax.total_kobo)"></td></tr>
+          </table>
+        </div>
+      </div></template>
+
+      <template x-if="rtab==='stock' && rdata.stock"><div>
+        <div class="stats">
+          <div class="stat"><div class="v mono" x-text="naira(rdata.stock.total_kobo)"></div><div class="l">Stock value at cost, now</div></div>
+          <div class="stat"><div class="v" x-text="rdata.stock.low"></div><div class="l">Items running low</div></div>
+          <div class="stat"><div class="v" x-text="rdata.stock.no_cost"></div><div class="l">Items with no cost price</div></div>
+        </div>
+        <div class="card tablewrap">
+          <div class="spread"><h2>Stock value</h2><button class="btn sm ghost" @click="download('stock')">Download CSV</button></div>
+          <p class="muted small">What the store holds right now, at each item's cost price. This doesn't depend on the period above. Items with no cost price add nothing; set it under Stock.</p>
+          <table>
+            <tr><th>Item</th><th class="right">On hand</th><th class="right">Cost price</th><th class="right">Value</th></tr>
+            <template x-for="l in rdata.stock.items" :key="l.name"><tr><td><span x-text="l.name"></span> <span class="chip warn" x-show="l.low">low</span></td>
+              <td class="right nowrap" x-text="l.on_hand + ' ' + l.unit"></td><td class="right mono" x-text="l.cost_kobo ? naira(l.cost_kobo) : '—'"></td><td class="right mono" x-text="naira(l.value_kobo)"></td></tr></template>
+            <tr class="total"><td>Total</td><td></td><td></td><td class="right mono" x-text="naira(rdata.stock.total_kobo)"></td></tr>
+          </table>
+        </div>
+      </div></template>
+
+      <template x-if="rtab==='sources' && rdata.sources"><div>
+        <div class="card">
+          <div class="spread"><h2>Where bookings came from</h2><button class="btn sm ghost" @click="download('sources')">Download CSV</button></div>
+          <p class="muted small">Guests arriving in this period. Walk-ins were booked at the desk on the day they arrived; reservations were booked at the desk before.</p>
+          <p class="muted" x-show="!rdata.sources.bookings">No arrivals in this period.</p>
+          <template x-if="rdata.sources.bookings"><div class="meters">
+          <template x-for="l in rdata.sources.lines" :key="l.source"><div class="m"
+            :title="l.nights + ' night(s) · ' + naira(l.room_kobo) + (l.cancelled ? ' · ' + l.cancelled + ' cancelled or no-show' : '')">
+            <span x-text="SOURCES[l.source]"></span>
+            <div class="track"><div class="fill" x-show="l.bookings" :style="'width:' + share(l.bookings, rdata.sources.bookings) + '%'"></div></div>
+            <span class="mono right" x-text="l.bookings"></span>
+          </div></template>
+        </div></template>
+          <div class="tablewrap"><table>
+            <tr><th>Source</th><th class="right">Bookings</th><th class="right">Nights</th><th class="right">Room revenue</th><th class="right">Cancelled or no-show</th></tr>
+            <template x-for="l in rdata.sources.lines" :key="l.source"><tr><td x-text="SOURCES[l.source]"></td><td class="right" x-text="l.bookings"></td>
+              <td class="right" x-text="l.nights"></td><td class="right mono" x-text="naira(l.room_kobo)"></td><td class="right" x-text="l.cancelled"></td></tr></template>
+          </table></div>
+        </div>
+      </div></template>
+      </div>
     </div>
     </template>
 

@@ -36,6 +36,7 @@ type Tax struct {
 type TaxLine struct {
 	Name       string `json:"name"`
 	RateBP     int    `json:"rate_bp"`
+	BaseKobo   int64  `json:"base_kobo,omitempty"` // what it was charged on
 	AmountKobo int64  `json:"amount_kobo"`
 }
 
@@ -130,6 +131,7 @@ func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, discountsKob
 		if applies == "all" {
 			base = max(roomKobo+chargesKobo-discountsKobo, 0)
 		}
+		t.BaseKobo = base
 		t.AmountKobo = (base*int64(t.RateBP) + 5000) / 10000
 		if t.AmountKobo == 0 {
 			continue

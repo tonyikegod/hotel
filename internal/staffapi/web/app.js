@@ -10,8 +10,85 @@ const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', m
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const label = s => (s || '').replace(/_/g, ' ');
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
-const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
+const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
+const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk' };
+
+// ---- charts: plain SVG built as text, no chart library ----
+// Every value drawn here is a number or a date we made, and still escaped.
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const shortDate = s => new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const compactNaira = k => {
+  const n = k / 100;
+  if (n >= 1e6) return '₦' + +(n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e4) return '₦' + Math.round(n / 1e3) + 'K';
+  if (n >= 1e3) return '₦' + +(n / 1e3).toFixed(1) + 'K';
+  return '₦' + Math.round(n);
+};
+// Round steps (1, 2, 2.5 or 5 × a power of ten), about three of them, with
+// the top line just at or above the largest value.
+const niceTicks = max => {
+  if (max <= 0) max = 10000;
+  const v = max / 3, p = Math.pow(10, Math.floor(Math.log10(v)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= v);
+  const top = Math.ceil(max / step) * step, out = [];
+  for (let t = 0; t <= top + step / 2; t += step) out.push(t);
+  return { top, ticks: out };
+};
+const CH = { h: 176, l: 52, r: 12, t: 12, b: 24 };
+const frame = (w, n) => {
+  const pw = Math.max(w - CH.l - CH.r, 40);
+  return { pw, ph: CH.h - CH.t - CH.b, slot: pw / Math.max(n, 1), base: CH.h - CH.b };
+};
+const axis = (f, ticks, days) => {
+  let s = '';
+  for (const [lab, y] of ticks) {
+    s += `<line class="grid" x1="${CH.l}" x2="${CH.l + f.pw}" y1="${y}" y2="${y}"/>` +
+      `<text x="${CH.l - 8}" y="${y + 4}" text-anchor="end">${esc(lab)}</text>`;
+  }
+  const n = days.length, idx = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : days.map((_, i) => i);
+  for (const i of idx) {
+    const anchor = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
+    const x = anchor === 'start' ? CH.l : anchor === 'end' ? CH.l + f.pw : CH.l + f.slot * (i + .5);
+    s += `<text x="${x}" y="${CH.h - 6}" text-anchor="${anchor}">${esc(shortDate(days[i].date))}</text>`;
+  }
+  return s;
+};
+// Columns with a 4px rounded top, square at the baseline, at most 24px wide.
+function columnChart(days, w, hi) {
+  if (!days || !days.length || !w) return '';
+  const f = frame(w, days.length), { top: max, ticks } = niceTicks(Math.max(...days.map(d => d.revenue_kobo)));
+  const y = v => f.base - v / max * f.ph;
+  let s = axis(f, ticks.map(t => [compactNaira(t), y(t)]), days);
+  const bw = Math.min(24, Math.max(f.slot - 2, 1));
+  days.forEach((d, i) => {
+    const h = d.revenue_kobo / max * f.ph;
+    if (h <= 0) return;
+    const x = CH.l + f.slot * i + (f.slot - bw) / 2, top = f.base - h, r = Math.min(4, h, bw / 2);
+    s += `<path class="bar${i === hi ? ' hi' : ''}" d="M${x},${f.base}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${f.base}Z"/>`;
+  });
+  return `<svg width="${w}" height="${CH.h}" aria-hidden="true">${s}</svg>`;
+}
+// A 2px line with a 10% wash, 0–100%, a crosshair on the hovered day.
+function lineChart(days, w, hi) {
+  if (!days || !days.length || !w) return '';
+  const f = frame(w, days.length), y = v => f.base - v / 100 * f.ph, x = i => CH.l + f.slot * (i + .5);
+  let s = axis(f, [['0%', y(0)], ['50%', y(50)], ['100%', y(100)]], days);
+  const pts = days.map((d, i) => `${x(i).toFixed(1)},${y(d.occupancy_pct).toFixed(1)}`);
+  s += `<path class="area" d="M${pts.join('L')}L${x(days.length - 1)},${f.base}L${x(0)},${f.base}Z"/>`;
+  s += `<path class="ln" d="M${pts.join('L')}"/>`;
+  const last = days.length - 1, at = hi >= 0 ? hi : last;
+  if (hi >= 0) s += `<line class="cross" x1="${x(hi)}" x2="${x(hi)}" y1="${CH.t}" y2="${f.base}"/>`;
+  s += `<circle class="dot" cx="${x(at)}" cy="${y(days[at].occupancy_pct)}" r="4"/>`;
+  if (hi < 0) s += `<text class="end" x="${x(last)}" y="${Math.max(y(days[last].occupancy_pct) - 10, CH.t + 4)}" text-anchor="end">${esc(days[last].occupancy_pct + '%')}</text>`;
+  return `<svg width="${w}" height="${CH.h}" aria-hidden="true">${s}</svg>`;
+}
+// The day under the pointer, snapped to the nearest column.
+const chartIndex = (e, el, n, w) => {
+  const x = e.clientX - el.getBoundingClientRect().left, slot = frame(w, n).slot;
+  return Math.min(n - 1, Math.max(0, Math.floor((x - CH.l) / slot)));
+};
+const tipX = (n, w, i) => Math.min(Math.max(CH.l + frame(w, n).slot * (i + .5), 80), w - 80);
 
 function app() {
   return {
@@ -34,7 +111,7 @@ function app() {
     folio: null, line: { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' },
     cancelReason: '',
     nb: null, freeRooms: [], types: [],
-    report: null, month: '',
+    rp: { custom: false, month: '', from: '', to: '' }, rtab: 'rooms', rdata: {}, rgen: 0, trend: null, trendSrc: null,
     tab: 'types', rooms: [], staff: [], audit: [],
     rt: {}, rm: {}, sf: {}, editing: null,
 
@@ -47,6 +124,7 @@ function app() {
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
+    columnChart, lineChart, chartIndex, tipX, SOURCES,
 
     async init() {
       document.documentElement.dataset.theme = this.theme;
@@ -153,6 +231,7 @@ function app() {
         case 'today':
           this.dash = await this.run(() => this.api('GET', '/today'));
           this.dcToday = await this.api('GET', '/day-close').catch(() => null);
+          if (this.can('admin')) this.loadTrend();
           break;
         case 'close': return this.loadDayClose();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
@@ -611,13 +690,65 @@ function app() {
     },
 
     // ---- reports ----
-    async loadReport() {
-      if (!this.month) this.month = this.today.slice(0, 7);
-      const from = this.month + '-01';
+    // The period is a month, or two dates; "to" in the form is the last day.
+    period() {
+      const p = this.rp;
+      if (p.custom && p.from && p.to && p.to >= p.from) return { from: p.from, to: addDays(p.to, 1) };
+      const from = (p.month || this.today.slice(0, 7)) + '-01';
       const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1);
-      const to = d.toISOString().slice(0, 10);
-      this.report = await this.run(() => this.api('GET', `/reports/summary?from=${from}&to=${to}`));
+      return { from, to: d.toISOString().slice(0, 10) };
     },
+    periodText() {
+      const { from, to } = this.period();
+      return this.rp.custom ? fmtDate(from) + ' – ' + fmtDate(addDays(to, -1)) : this.monthName(from);
+    },
+    // Each tab's figures carry the key of the period they are for. A new
+    // period keeps the old figures on screen, faded, until the new ones come:
+    // no empty flash, and nothing on the page ever reads a missing report.
+    rkey() { const { from, to } = this.period(); return this.rgen + '|' + from + '|' + to; },
+    async loadReport() {
+      if (!this.rp.month) this.rp.month = this.today.slice(0, 7);
+      if (!this.rp.from) { this.rp.from = this.rp.month + '-01'; this.rp.to = this.today; }
+      this.rgen++;
+      await this.loadReportTab();
+    },
+    async showReport(tab) { this.rtab = tab; await this.loadReportTab(); },
+    async loadReportTab() {
+      const t = this.rtab, key = this.rkey();
+      if (this.rdata[t] && this.rdata[t]._key === key) return;
+      const { from, to } = this.period();
+      const path = { rooms: '/reports/summary', money: '/reports/payments', sales: '/reports/sales',
+        tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources' }[t];
+      const d = await this.run(() => this.api('GET', path + (t === 'stock' ? '' : `?from=${from}&to=${to}`)));
+      if (d && key === this.rkey()) { d._key = key; this.rdata = { ...this.rdata, [t]: d }; }
+    },
+    // CSV files come from the server (UTF-8 with BOM, for Excel). The token
+    // travels in a header, so fetch the file and hand it to the browser.
+    async download(name) {
+      const { from, to } = this.period();
+      const res = await fetch(BASE + `/reports/csv/${name}?from=${from}&to=${to}`,
+        { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null);
+      if (!res || !res.ok) {
+        const d = res ? await res.json().catch(() => ({})) : {};
+        this.toast(d.error || 'The download failed. Check the connection to the hotel server.', true);
+        return;
+      }
+      const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = m ? m[1] : name + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
+    // Today: the last 30 nights (tonight included), for admins.
+    async loadTrend() {
+      const q = `?from=${addDays(this.today, -29)}&to=${addDays(this.today, 1)}`;
+      const [t, s] = await Promise.all([this.api('GET', '/reports/summary' + q).catch(() => null),
+        this.api('GET', '/reports/sources' + q).catch(() => null)]);
+      this.trend = t; this.trendSrc = s;
+    },
+    sum(obj) { return Object.values(obj || {}).reduce((a, b) => a + b, 0); },
+    share(n, total) { return total ? Math.round(100 * n / total) : 0; },
 
     // ---- setup ----
     async loadSetup() {

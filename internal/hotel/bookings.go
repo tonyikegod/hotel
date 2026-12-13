@@ -568,7 +568,8 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo)}
 		}
 		now := h.now()
-		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', updated_at = ? WHERE id = ?`, ts(now), id); err != nil {
+		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', checked_out_at = ?, updated_at = ? WHERE id = ?`,
+			ts(now), ts(now), id); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "bookings", id); err != nil {
