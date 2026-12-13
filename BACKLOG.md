@@ -92,12 +92,12 @@ apply to every task here.
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [ ] |
 | T45 | Owner and staff user guide | P2 | S | most P1 | [ ] |
 | T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [ ] |
-| T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [ ] |
-| T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [ ] |
-| T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [ ] |
-| T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [ ] |
-| T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [ ] |
-| T52 | Reviews from completed stays | P1 | M | T51, T28 | [ ] |
+| T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
+| T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
+| T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |
+| T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
+| T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
+| T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

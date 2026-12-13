@@ -63,7 +63,9 @@
     <button class="btn sm" :class="tab!=='audit' && 'ghost'" @click="tab='audit'; loadAdminAudit()">Admin activity</button>
   </div>
 
-  <details class="card" x-data="{box:null,slug:'',reason:''}"><summary @click="api('GET','/directory').then(x=>box=x)">Directory · reports and demos</summary>
+  <details class="card" x-data="{reviews:[]}"><summary @click="api('GET','/reviews').then(x=>reviews=x)">Review moderation</summary>
+<template x-for="review in reviews"><article x-data="{reason:''}"><strong x-text="review.Slug+' · '+review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><p x-text="review.Reply"></p><label>Reason<input x-model="reason"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reason}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Remove abuse</button></article></template></details>
+<details class="card" x-data="{box:null,slug:'',reason:''}"><summary @click="api('GET','/directory').then(x=>box=x)">Directory · reports and demos</summary>
 <template x-if="box"><div>
 <label>Referral days<input type="number" min="0" max="365" x-model.number="box.days"></label>
 <button class="btn" @click="api('POST','/directory',{action:'reward',days:box.days}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save reward</button>

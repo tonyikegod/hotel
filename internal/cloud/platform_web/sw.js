@@ -1,4 +1,4 @@
-const version='allhotel-BUILD_ID',root='/platform_web/',assets=['offline.html','app.css','app.js','coast.svg','192.png','512.png'].map(p=>root+p);
+const version='allhotel-BUILD_ID',root='/platform_web/',assets=['offline.html','app.css','app.js','coast.svg','192.png','512.png'].map(p=>root+p).concat(['/fonts/outfit-latin-400-normal.woff2','/fonts/outfit-latin-600-normal.woff2']);
 self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(assets))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('allhotel-')&&k!==version).map(k=>caches.delete(k)))).then(()=>clients.claim())));
 self.addEventListener('fetch',event=>{

@@ -1,0 +1,6 @@
+{{template "head" "Review your stay"}}
+<section class="card"><h1>How was your stay at {{.}}?</h1>
+<p>Your comment will be public. Leave out your personal details.</p>
+<form method="post"><label>Rating out of 5<select name="rating" required><option value="">Choose</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+<label>Comment<textarea name="comment" maxlength="1000" required></textarea></label><button class="btn">Publish review</button></form></section>
+{{template "foot"}}

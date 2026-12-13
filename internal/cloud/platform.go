@@ -23,6 +23,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.directoryRoutes(m)
 	s.featureRoutes(m)
 	s.growthRoutes(m)
+	s.reviewRoutes(m)
 	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}

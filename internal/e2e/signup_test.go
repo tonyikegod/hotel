@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 var smsCodes sync.Map
@@ -48,11 +49,16 @@ type wizardClient struct {
 	t      *testing.T
 	base   string
 	cookie *http.Cookie
+	reset  bool
 }
 
 func (c *wizardClient) post(step string, v url.Values) *http.Response {
 	v.Set("step", step)
-	req, _ := http.NewRequest("POST", c.base+"/signup/step", strings.NewReader(v.Encode()))
+	path := "/signup/step"
+	if c.reset {
+		path = "/signup/reset/step"
+	}
+	req, _ := http.NewRequest("POST", c.base+path, strings.NewReader(v.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if c.cookie != nil {
 		req.AddCookie(c.cookie)
@@ -86,4 +92,44 @@ func TestDirectPostRemoved(t *testing.T) {
 	if res.StatusCode != 405 {
 		t.Fatal(res.StatusCode)
 	}
+}
+
+func TestPhoneOnlyOwnerReset(t *testing.T) {
+	clock := &testClock{t: time.Now()}
+	ts, _ := startCloudWith(t, t.TempDir(), func(cfg *cloud.Config) { cfg.Now = clock.now })
+	phone := nextPhone("solo")
+	c := &wizardClient{t: t, base: ts.URL}
+	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
+	c.post("code", url.Values{"code": {smsCode(t, phone)}})
+	c.post("hotel", url.Values{"owner": {"Test Owner"}, "name": {"Solo Inn"}, "slug": {"solo"}, "password": {"owner-password"}, "mode": {"cloud"}})
+	if res, _ := send(t, "GET", ts.URL+"/h/solo/", "", "", "", nil); res.StatusCode != 404 {
+		t.Fatal("registered early")
+	}
+	clock.set(clock.now().Add(25 * time.Hour))
+	c.cookie = nil
+	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
+	c.post("code", url.Values{"code": {smsCode(t, phone)}})
+	c.post("location", testPin())
+	resp := c.post("review", url.Values{"confirm": {"yes"}})
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatal(resp.StatusCode)
+	}
+	o := &client{t: t, base: ts.URL}
+	login := func(password string) string {
+		return o.must("POST", "/owner/api/login", map[string]string{"email": phone, "password": password})["token"].(string)
+	}
+	o.token = login("owner-password")
+	o.must("GET", "/owner/api/status", nil)
+	clock.set(clock.now().Add(time.Minute))
+	c.cookie = nil
+	c.reset = true
+	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
+	c.post("code", url.Values{"code": {smsCode(t, phone)}})
+	c.post("reset", url.Values{"password": {"changed-password"}})
+	if status, _ := o.call("GET", "/owner/api/status", nil); status != 401 {
+		t.Fatal("old session", status)
+	}
+	o.token = login("changed-password")
+	o.must("GET", "/owner/api/status", nil)
 }

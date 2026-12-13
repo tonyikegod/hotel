@@ -11,6 +11,7 @@ if(el('gps')){
   el('lat').value=point.lat.toFixed(6);el('lng').value=point.lng.toFixed(6);
   document.querySelector('[name=link]').value='';
  }
+ if(el('lat').value&&el('lng').value){const point=L.latLng(+el('lat').value,+el('lng').value);move(point);map.setView(point,16)}
  map.on('click',e=>move(e.latlng));
  el('gps').onclick=()=>{
   const fail=()=>el('accuracy').textContent='GPS unavailable. Tap the map or enter coordinates.';
@@ -24,6 +25,7 @@ if(el('gps')){
 if(el('area')){
  const query=new URLSearchParams(location.search),bounds=[];
  const center=query.has('lat')?[Number(query.get('lat')),Number(query.get('lng'))]:null;
+ if(mapNode.dataset.lat)map.setView([+mapNode.dataset.lat,+mapNode.dataset.lng],12);
  if(center){map.setView(center,12);L.circle(center,{radius:600}).addTo(map)}
  document.querySelectorAll('.stay').forEach(node=>{
   const pos=[+node.dataset.lat,+node.dataset.lng];bounds.push(pos);

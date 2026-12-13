@@ -244,6 +244,11 @@ func (s *Server) settleBill(ctx context.Context, t Tenant, inv Invoice, by, refe
 		return ok, err
 	}
 	sub.DueDate, sub.AnchorDay, sub.Trial = due, anchor, false
+	// A first payment may also have extended the due date.
+	if current, e := s.control.Subscription(ctx, t.ID); e == nil {
+		sub = current
+		due = current.DueDate
+	}
 	state := billingState(sub, today, set.GraceDays)
 	if err := s.control.SetBillingState(ctx, t.ID, state); err != nil {
 		return true, err

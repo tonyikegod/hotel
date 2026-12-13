@@ -316,8 +316,20 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			json.Unmarshal([]byte(raw), &d)
 		}
 	}
+	if r.Method == "GET" && r.URL.Query().Get("restart") == "1" {
+		step = "phone"
+	}
+	if step == "reset" && verified <= stamp(s.now().Add(-10*time.Minute)) {
+		step = "phone"
+	}
 	show := func(msg string) {
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Step": step, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		lat, lng := "", ""
+		if d.Lat != 0 || d.Lng != 0 {
+			lat = fmt.Sprintf("%.6f", float64(d.Lat)/1e6)
+			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
+		}
+
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -325,7 +337,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		show("")
 		return
 	}
-	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || !httpSize(w, r) {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || r.Header.Get("Sec-Fetch-Site") == "same-site" || !httpSize(w, r) {
 		http.Error(w, "Try again later", 429)
 		return
 	}

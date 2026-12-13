@@ -17,6 +17,7 @@ import (
 )
 
 type listing struct {
+	Rating        float64 `json:"rating,omitempty"`
 	ID            int64   `json:"-"`
 	Name          string  `json:"name"`
 	Slug          string  `json:"slug"`
@@ -99,7 +100,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 			s.log.Error("listing refresh", "id", id, "err", e)
 		}
 	}
-	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified
+	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0)
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -109,7 +110,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified); e != nil {
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating); e != nil {
 			return e
 		}
 		h.Lat /= 1e6
@@ -376,6 +377,18 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Title"] = "Hotels in " + strings.TrimSpace(city+" "+state)
 		d["Place"] = d["Title"]
 	}
+	// When GPS is unavailable, a selected city still centres the map and orders the list.
+	if !q.Has("lat") {
+		for _, p := range cities {
+			if (q.Get("state") == "" || q.Get("state") == p.State) && strings.EqualFold(p.City, q.Get("city")) {
+				d["CenterLat"], d["CenterLng"] = p.Lat, p.Lng
+				q.Set("lat", fmt.Sprintf("%.5f", p.Lat))
+				q.Set("lng", fmt.Sprintf("%.5f", p.Lng))
+				q.Set("km", "2000")
+				break
+			}
+		}
+	}
 	if path == "/saved" {
 		return true
 	}
@@ -414,11 +427,18 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Image"] = s.cfg.PublicURL + list[0].Cover
 	}
 	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, dates.Encode(), q.Has("lat")
+	if d["CenterLat"] != nil {
+		d["CityCenter"] = true
+	}
 	d["Find"] = path != "/" && path != "/for-hotels"
 	return true
 }
 func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {
 	var hit bool
-	s.control.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM payments WHERE tenant_id=? AND status IN ('paid','confirmed'))`, id).Scan(&hit)
+	s.control.db.QueryRowContext(ctx, `SELECT test_booking OR EXISTS(SELECT 1 FROM payments WHERE tenant_id=? AND status IN ('paid','confirmed')) FROM listings WHERE tenant_id=?`, id, id).Scan(&hit)
 	return hit
+}
+
+func (s *Server) recordTestBooking(id int64) {
+	s.control.db.Exec("UPDATE listings SET test_booking=1 WHERE tenant_id=? AND test_booking=0", id)
 }
