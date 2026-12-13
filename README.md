@@ -1651,3 +1651,7 @@ After the owner approves publishing a tag, download the binaries and SHA256SUMS 
 ## Hotel PC
 
 The Windows installer adds **Open hotel system** to the desktop for everyone on that PC. In the staff app choose **Hotel PC**, then **Refresh** to check when this PC last reached the VPS, whether it can take web bookings, backup age and disk space. Staff can also see private network addresses and configured kitchen printers. A printer address means it is configured, even if switched off. The staff endpoint `GET /api/v1/computer` is local only. Admin and front desk have `computer.view` by default.
+
+## Opening the staff app on Wi-Fi
+
+The PC answers multicast DNS requests for `hms.local` on private hotel networks. Try `http://hms.local:8080/` with the port chosen at installation. Allow UDP 5353 on the private LAN. Use a single hotel PC per network. On Android and networks that block multicast, scan the QR on **Hotel PC** or type the address under it. Reserve that IP on the router and restart HMS after changing the PC's network. The local `GET /api/v1/computer` response contains these links and their QR codes. Next, check on a physical Android phone, iPhone and Windows PC.

@@ -84,7 +84,7 @@ apply to every task here.
 | T36 | Booking verification code / QR | P2 | S | – | [ ] |
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
 | T38 | Change-log compaction | P2 | S | – | [ ] |
-| T39 | `hms.local` discovery on the hotel network | P2 | S | – | [ ] |
+| T39 | `hms.local` discovery on the hotel network | P2 | S | – | [x] |
 | T40 | Auto-update with signed releases | P2 | M | T01 | [ ] |
 | T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |
 | T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
