@@ -68,6 +68,9 @@ GET /api/v1/settings/invoice  +admin +frontdesk -housekeeping +pos -kitchen -sto
 GET /api/v1/settings/pos  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/settings/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/shifts  +admin +frontdesk -housekeeping +pos -kitchen -store
+GET /api/v1/shifts/current  +admin +frontdesk -housekeeping +pos -kitchen -store
+GET /api/v1/shifts/{id}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/staff  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/status  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/stock  +admin -frontdesk -housekeeping -pos -kitchen +store
@@ -150,6 +153,8 @@ POST /api/v1/settings/online-booking  +admin -frontdesk -housekeeping -pos -kitc
 POST /api/v1/settings/pos  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/power  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/registration  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/shifts  +admin +frontdesk -housekeeping +pos -kitchen -store
+POST /api/v1/shifts/{id}/close  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/staff  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff/{id}/clear-pin  +admin -frontdesk -housekeeping -pos -kitchen -store

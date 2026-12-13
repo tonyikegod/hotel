@@ -7,7 +7,7 @@ const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', pa
 function owner() {
   return {
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
-    st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [],
+    st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...ownerPage(), // owner_page.js: the Booking page tab
@@ -65,6 +65,7 @@ function owner() {
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');
+        if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());
         if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
       } catch (e) { this.toast(e.message, true); }
     },

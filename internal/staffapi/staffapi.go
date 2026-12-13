@@ -128,6 +128,7 @@ func New(o Options) *API {
 	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
 	a.maintenanceRoutes(m)  // T19: maintenance requests
 	a.roleRoutes(m)         // T15: roles, permissions and supervisor approval
+	a.shiftRoutes(m)        // T16: cash shifts and the cashier close-out
 	a.notificationRoutes(m) // T27: the bell
 
 	m.HandleFunc("GET /api/v1/room-types", a.with(hotel.PermRoomsView, a.listRoomTypes))
@@ -304,7 +305,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "too_much", "wrong_total":
+	case "too_much", "wrong_total", "note_needed":
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused":
 		status = http.StatusForbidden

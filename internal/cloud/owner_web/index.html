@@ -63,7 +63,7 @@
   </div>
 
   <div class="row" style="margin-bottom:16px">
-    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['page','Booking page'],['settings','Settings'],['alerts','Alerts'],['billing','Subscription']]" :key="k">
+    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['shifts','Cash shifts'],['page','Booking page'],['settings','Settings'],['alerts','Alerts'],['billing','Subscription']]" :key="k">
       <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v" x-show="!unpaid() || k==='billing'"></button>
     </template>
     <span class="grow"></span>
@@ -168,6 +168,20 @@
       <template x-for="e in audit" :key="e.id"><tr>
         <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
         <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
+    </table>
+  </div></template>
+
+  <template x-if="tab==='shifts'"><div class="card tablewrap">
+    <p class="muted small">Each cashier's shift: the cash that should have been in the drawer (float plus cash taken, less cash refunds), what they counted, and the difference.</p>
+    <p class="muted" x-show="!shifts.length">No cash shifts this month.</p>
+    <table x-show="shifts.length"><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Counted</th><th class="right">Difference</th><th>Note</th></tr>
+      <template x-for="s in shifts" :key="s.id"><tr>
+        <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
+        <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
+        <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
+        <td class="right mono" x-text="s.open ? '' : naira(s.counted_cash_kobo)"></td>
+        <td class="right mono" :class="s.cash_difference_kobo < 0 && 'bad'" x-text="s.open ? '' : (s.cash_difference_kobo === 0 ? 'balances' : (s.cash_difference_kobo < 0 ? '−' : '+') + naira(Math.abs(s.cash_difference_kobo)))"></td>
+        <td class="muted small" x-text="s.note"></td></tr></template>
     </table>
   </div></template>
 

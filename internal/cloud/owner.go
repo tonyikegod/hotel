@@ -347,6 +347,24 @@ func (s *Server) ownerBoard(w http.ResponseWriter, r *http.Request, t Tenant) {
 	writeJSON(w, http.StatusOK, b)
 }
 
+// ownerShifts lists the hotel's cash shifts for the month (T16), from the
+// copy on the VPS: what each cashier should have had, what they counted,
+// and the difference.
+func (s *Server) ownerShifts(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	from, to := dateRange(r, h)
+	list, err := h.ListShifts(r.Context(), from, to, 0)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
 func (s *Server) ownerAudit(w http.ResponseWriter, r *http.Request, t Tenant) {
 	h, err := s.hotelDB(t)
 	if err != nil {

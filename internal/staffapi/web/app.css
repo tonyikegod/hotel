@@ -247,6 +247,9 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
   .printonly{display:block}
   td,th{border-color:#ccc;color:#000}
   .chip{background:none!important;color:#000!important;padding:0}
+  .handover,.handover *{background:none!important;color:#000!important}
+  .handover table{width:100%;border-collapse:collapse;font-size:10.5pt}
+  .handover td,.handover th{border-bottom:1px solid #bbb;padding:1.5mm 1mm}
 }
 
 /* Group bookings (T11) */

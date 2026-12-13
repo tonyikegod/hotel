@@ -13,6 +13,7 @@
 <script src="maintenance.js"></script>
 <script src="notifications.js"></script>
 <script src="roles.js"></script>
+<script src="shifts.js"></script>
 <script src="pos_extras.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
@@ -77,6 +78,7 @@
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
       <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
+      <a href="#/shifts" :class="view==='shifts' && 'on'" x-show="has('shift.own')">Cash shift</a>
       <a href="#/expenses" :class="view==='expenses' && 'on'" x-show="can('admin','frontdesk')">Expenses</a>
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="has('report.view')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
@@ -933,6 +935,88 @@
         <button class="btn" :disabled="busy">Record payment</button>
         <p class="muted small" style="grid-column:1/-1">The payment is shared out over the rooms that owe, in room order. To pay for one room only, open that room's bill.</p>
       </form>
+    </div>
+    </template>
+
+    <!-- ---------- CASH SHIFTS (T16, code in shifts.js) ---------- -->
+    <template x-if="view==='shifts'">
+    <div>
+      <div class="spread noprint"><h1>Cash shift</h1><button class="btn ghost sm" @click="loadShifts()">Refresh</button></div>
+      <template x-if="!shift && !shiftView"><form class="card noprint" @submit.prevent="openShift()">
+        <h2>Open your shift</h2>
+        <p class="muted small">Count the money in the drawer before you start. Everything you take on bills and at the bar while the shift is open counts towards it.</p>
+        <div class="row"><label>Float in the drawer (₦) <input x-model="sOpen.float" inputmode="decimal" placeholder="0"></label>
+          <button class="btn" :disabled="busy">Open shift</button></div>
+      </form></template>
+
+      <template x-if="shift && !shiftView"><div>
+        <div class="card">
+          <h2 x-text="'Open since ' + fmtTime(shift.opened_at)"></h2>
+          <table>
+            <tr><td>Float</td><td class="right mono" x-text="naira(shift.float_kobo)"></td></tr>
+            <tr><td>Cash taken</td><td class="right mono" x-text="naira(shift.cash_in_kobo)"></td></tr>
+            <tr x-show="shift.cash_out_kobo"><td>Cash paid back (refunds)</td><td class="right mono" x-text="'−' + naira(shift.cash_out_kobo)"></td></tr>
+            <tr class="total"><td>Cash that should be in the drawer</td><td class="right mono" x-text="naira(shift.expected_cash_kobo)"></td></tr>
+            <tr><td>Card (POS)</td><td class="right mono" x-text="naira(shift.pos_kobo)"></td></tr>
+            <tr><td>Transfer</td><td class="right mono" x-text="naira(shift.transfer_kobo)"></td></tr>
+            <tr x-show="shift.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shift.other_kobo)"></td></tr>
+          </table>
+        </div>
+        <form class="card noprint" @submit.prevent="closeShift(shift)">
+          <h2>Close your shift</h2>
+          <p class="muted small">Count the cash in the drawer, float included. Add the card terminal's total and transfers received if you have them.</p>
+          <div class="form">
+            <label>Cash counted (₦) <input x-model="sClose.cash" inputmode="decimal" required></label>
+            <label>Card terminal total (₦, optional) <input x-model="sClose.pos" inputmode="decimal"></label>
+            <label>Transfers received (₦, optional) <input x-model="sClose.transfer" inputmode="decimal"></label>
+            <label>Note <input x-model="sClose.note" maxlength="300" placeholder="Needed if the cash doesn't balance"></label>
+          </div>
+          <div class="err" x-show="sClose.err" x-text="sClose.err"></div>
+          <div class="row" style="margin-top:10px"><button class="btn" :disabled="busy">Close shift</button></div>
+        </form>
+      </div></template>
+
+      <template x-if="shiftView"><div class="card handover">
+        <div class="spread"><h2 x-text="'Cash handover: ' + shiftView.staff_name"></h2>
+          <div class="row noprint"><button class="btn sm" @click="window.print()">Print</button><button class="btn ghost sm" @click="shiftView=null">Back</button></div></div>
+        <p class="muted small" x-text="hotel + ' · ' + fmtTime(shiftView.opened_at) + ' to ' + (shiftView.closed_at ? fmtTime(shiftView.closed_at) : 'now (still open)') + (shiftView.closed_by && shiftView.closed_by !== shiftView.staff_name ? ' · closed by ' + shiftView.closed_by : '')"></p>
+        <table>
+          <tr><th></th><th class="right">Should be</th><th class="right">Counted</th><th class="right">Difference</th></tr>
+          <tr><td>Cash (float <span x-text="naira(shiftView.float_kobo)"></span>)</td><td class="right mono" x-text="naira(shiftView.expected_cash_kobo)"></td>
+            <td class="right mono" x-text="shiftView.open ? '' : naira(shiftView.counted_cash_kobo)"></td>
+            <td class="right" :class="shiftView.cash_difference_kobo < 0 && 'err'" x-text="shiftView.open ? '' : diffWords(shiftView.cash_difference_kobo)"></td></tr>
+          <tr><td>Card (POS)</td><td class="right mono" x-text="naira(shiftView.pos_kobo)"></td>
+            <td class="right mono" x-text="shiftView.counted_pos_kobo == null ? '' : naira(shiftView.counted_pos_kobo)"></td>
+            <td class="right" x-text="shiftView.open ? '' : diffWords(shiftView.pos_difference_kobo)"></td></tr>
+          <tr><td>Transfer</td><td class="right mono" x-text="naira(shiftView.transfer_kobo)"></td>
+            <td class="right mono" x-text="shiftView.counted_transfer_kobo == null ? '' : naira(shiftView.counted_transfer_kobo)"></td>
+            <td class="right" x-text="shiftView.open ? '' : diffWords(shiftView.transfer_difference_kobo)"></td></tr>
+          <tr x-show="shiftView.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shiftView.other_kobo)"></td><td></td><td></td></tr>
+        </table>
+        <p x-show="shiftView.note" x-text="'Note: ' + shiftView.note"></p>
+        <h3>Payments in this shift</h3>
+        <p class="muted small" x-show="!(shiftView.payments||[]).length">None.</p>
+        <div class="tablewrap" x-show="(shiftView.payments||[]).length"><table>
+          <tr><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
+          <template x-for="(p, i) in shiftView.payments" :key="i"><tr>
+            <td class="small" x-text="fmtTime(p.at)"></td><td x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref + (p.description ? ' · ' + p.description : '')"></td>
+            <td x-text="methodName(p.method)"></td>
+            <td class="right mono" x-text="(p.kind === 'refund' ? '−' : '') + naira(p.amount_kobo)"></td></tr></template>
+        </table></div>
+        <div class="row" style="margin-top:24px"><span class="muted small">Handed over by: ______________________</span><span class="muted small">Received by: ______________________</span></div>
+      </div></template>
+
+      <div class="card tablewrap noprint" x-show="!shiftView && shiftList.length">
+        <h2 x-text="has('shift.all') ? 'Shifts, last 7 days' : 'Your shifts, last 7 days'"></h2>
+        <table><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Cash</th><th></th></tr>
+          <template x-for="s in shiftList" :key="s.id"><tr class="click" @click="viewShift(s.id)">
+            <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
+            <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
+            <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
+            <td class="right"><span class="chip" :class="s.cash_difference_kobo < 0 ? 'warn' : ''" x-text="s.open ? 'open' : diffWords(s.cash_difference_kobo)"></span></td>
+            <td class="right"><button class="btn sm ghost" x-show="s.open && has('shift.all') && s.staff_id !== me.id" @click.stop="viewShift(s.id).then(() => { shift = shiftView; shiftView = null })">Close for them</button></td></tr></template>
+        </table>
+      </div>
     </div>
     </template>
 
