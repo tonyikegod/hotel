@@ -155,11 +155,11 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 	// Bar and restaurant: money taken on the spot counts as received today.
 	var posPaid int64
 	if err := h.db.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(CASE WHEN status = 'paid' THEN total_kobo END), 0),
+		(SELECT COALESCE(SUM(amount_kobo), 0) FROM order_payments WHERE created_at >= ? AND created_at < ?),
 		COALESCE(SUM(CASE WHEN status IN ('paid','charged') THEN total_kobo END), 0),
 		(SELECT COUNT(*) FROM orders WHERE status = 'open'),
 		(SELECT COUNT(*) FROM stock_items WHERE active = 1 AND on_hand <= reorder_level)
-		FROM orders WHERE closed_at >= ? AND closed_at < ?`, from, to).
+		FROM orders WHERE closed_at >= ? AND closed_at < ?`, from, to, from, to).
 		Scan(&posPaid, &t.PosSalesTodayKobo, &t.OpenOrders, &t.LowStock); err != nil {
 		return t, err
 	}
