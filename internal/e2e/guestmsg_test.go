@@ -19,6 +19,7 @@ type fakeSMTP struct {
 	mu   sync.Mutex
 	mail []string
 	addr string
+	down bool // refuse every message, like a mail server that is down
 }
 
 func newFakeSMTP(t *testing.T) *fakeSMTP {
@@ -57,6 +58,13 @@ func (f *fakeSMTP) serve(c net.Conn) {
 		case strings.HasPrefix(cmd, "AUTH"):
 			say("235 ok")
 		case strings.HasPrefix(cmd, "MAIL"), strings.HasPrefix(cmd, "RCPT"):
+			f.mu.Lock()
+			down := f.down
+			f.mu.Unlock()
+			if down {
+				say("451 try again later")
+				continue
+			}
 			say("250 ok")
 		case cmd == "DATA":
 			say("354 go")
