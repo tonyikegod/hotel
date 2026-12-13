@@ -10,6 +10,7 @@
 <script src="expenses.js"></script>
 <script src="power2.js"></script>
 <script src="housekeeping.js"></script>
+<script src="maintenance.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -72,6 +73,7 @@
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
+      <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
       <a href="#/expenses" :class="view==='expenses' && 'on'" x-show="can('admin','frontdesk')">Expenses</a>
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="can('admin')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
@@ -394,6 +396,92 @@
           </form></template>
         </div>
       </div></template>
+    </div>
+    </template>
+
+    <!-- ---------- MAINTENANCE (T19, maintenance.js) ---------- -->
+    <template x-if="view==='maintenance' && mtNew">
+    <div>
+      <div class="spread"><h1>Maintenance</h1><button class="btn ghost sm" @click="loadMaintenance()">Refresh</button></div>
+      <form class="card" @submit.prevent="mtReport()">
+        <h2>Report a fault</h2>
+        <div class="form">
+          <label>Where <select x-model="mtNew.room_id">
+            <option value="">Somewhere else…</option>
+            <template x-for="r in mt.rooms" :key="r.id"><option :value="r.id" x-text="'Room ' + r.number"></option></template>
+          </select></label>
+          <label x-show="!mtNew.room_id">Place <input x-model="mtNew.area" list="mt-areas" maxlength="60" placeholder="Kitchen, generator, reception…" :required="!mtNew.room_id"></label>
+          <label class="wide">What is wrong <input x-model="mtNew.title" required maxlength="120" placeholder="e.g. AC not cooling, tap leaking"></label>
+          <label>How urgent <select x-model="mtNew.priority">
+            <option value="low">Low: when there is time</option><option value="normal">Normal</option>
+            <option value="high">High: today</option><option value="urgent">Urgent: now</option>
+          </select></label>
+          <label class="wide">More details (optional) <input x-model="mtNew.details" maxlength="1000"></label>
+        </div>
+        <datalist id="mt-areas"><template x-for="a in mt.areas" :key="a"><option :value="a"></option></template></datalist>
+        <label x-show="mtNew.room_id && mtRooms()" style="display:flex;flex-direction:row;gap:8px;align-items:center;margin-top:10px">
+          <input type="checkbox" x-model="mtNew.out_of_order" style="width:auto"> Take the room out of order until it is fixed (it won't be sold)</label>
+        <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Report fault</button></div>
+      </form>
+
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn sm" :class="mt.show==='active' ? '' : 'ghost'" @click="mtShow('active')">To fix</button>
+        <button class="btn sm" :class="mt.show==='closed' ? '' : 'ghost'" @click="mtShow('closed')">Fixed or cancelled</button>
+      </div>
+      <p class="muted" x-show="!mt.list.length" x-text="mt.show==='active' ? 'Nothing to fix. Well done.' : 'Nothing fixed yet.'"></p>
+      <template x-for="m in mt.list" :key="m.id"><div class="card">
+        <div class="spread">
+          <h3 style="margin:0" x-text="mtPlace(m) + ': ' + m.title"></h3>
+          <div class="row"><span class="chip" :class="m.priority" x-text="label(m.priority)"></span><span class="chip" :class="m.status" x-text="mtStatus(m.status)"></span></div>
+        </div>
+        <div class="muted small" x-text="'Reported by ' + m.reported_by + ', ' + fmtTime(m.created_at) + (m.assigned_to ? ' · given to ' + m.assigned_to : '')"></div>
+        <div class="small" x-show="m.details" x-text="m.details"></div>
+        <div class="note" x-show="m.out_of_order" x-text="'Room ' + m.room_number + ' is out of order until this is fixed.'"></div>
+        <div class="small" x-show="m.resolution" x-text="(m.status==='cancelled' ? 'Cancelled: ' : 'Done: ') + m.resolution + ' (' + m.done_by + ', ' + fmtTime(m.done_at) + ')' + (mtManager() && m.cost_kobo ? ' · cost ' + naira(m.cost_kobo) : '')"></div>
+        <div class="row" style="margin-top:10px" x-show="m.status!=='done' && m.status!=='cancelled'">
+          <button class="btn sm ghost" x-show="mtManager()" @click="mtOpen(m, 'assign')">Give to…</button>
+          <button class="btn sm" x-show="m.status!=='in_progress' && (mtManager() || mtMine(m))" @click="mtDo(m, 'start', null, 'Marked as being fixed')" :disabled="busy">Start</button>
+          <button class="btn sm ok" x-show="mtManager() || m.assigned_staff_id===me.id" @click="mtOpen(m, 'done')">Fixed</button>
+          <button class="btn sm ghost" x-show="m.room_id && mtRooms()" @click="mtDo(m, 'out-of-order', { on: !m.out_of_order }, m.out_of_order ? 'Room back in use' : 'Room out of order')"
+            x-text="m.out_of_order ? 'Put room back in use' : 'Take room out of order'" :disabled="busy"></button>
+          <button class="btn sm danger" x-show="mtManager()" @click="mtOpen(m, 'cancel')">Cancel</button>
+        </div>
+        <template x-if="mtAct && mtAct.id===m.id"><form class="card" style="margin:12px 0 0" @submit.prevent="mtSubmit()">
+          <div class="form">
+            <template x-if="mtAct && mtAct.kind==='assign'"><label>Who will fix it <select x-model="mtAct.staff_id">
+              <template x-for="s in mt.staff" :key="s.id"><option :value="String(s.id)" x-text="s.name + ' (' + label(s.role) + ')'"></option></template>
+              <option value="other">Someone from outside…</option></select></label></template>
+            <template x-if="mtAct && mtAct.kind==='assign' && mtAct.staff_id==='other'"><label>Their name <input x-model="mtAct.name" required maxlength="80" placeholder="e.g. Emeka (electrician)"></label></template>
+            <template x-if="mtAct && mtAct.kind==='done'"><label class="wide">What was done <input x-model="mtAct.resolution" required maxlength="500" placeholder="e.g. replaced the tap washer"></label></template>
+            <template x-if="mtAct && mtAct.kind==='done'"><label>Cost (₦, optional) <input x-model="mtAct.cost" inputmode="decimal" placeholder="0"></label></template>
+            <template x-if="mtAct && mtAct.kind==='cancel'"><label class="wide">Why cancel <input x-model="mtAct.reason" required maxlength="300" placeholder="e.g. reported twice"></label></template>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" :disabled="busy" x-text="mtAct && { assign: 'Give out', done: 'Mark as fixed', cancel: 'Cancel request' }[mtAct.kind]"></button>
+            <button type="button" class="btn ghost" @click="mtAct={ id: 0 }">Back</button>
+          </div>
+        </form></template>
+      </div></template>
+
+      <div class="card" x-show="mtManager()">
+        <h2>Maintenance report</h2>
+        <div class="row"><label>Month <input type="month" x-model="mtMonth" :max="today.slice(0,7)"></label>
+          <button class="btn ghost sm" @click="mtLoadReport()" :disabled="busy">Show</button></div>
+        <template x-if="mtRep"><div style="margin-top:10px">
+          <div class="stats">
+            <div class="stat"><div class="v" x-text="mtRep.reported"></div><div class="l">Reported</div></div>
+            <div class="stat"><div class="v" x-text="mtRep.done"></div><div class="l">Fixed</div></div>
+            <div class="stat"><div class="v" x-text="mtRep.still_open"></div><div class="l">Still to fix</div></div>
+            <div class="stat"><div class="v mono" x-text="naira(mtRep.cost_kobo)"></div><div class="l">Repair costs</div></div>
+            <div class="stat"><div class="v" x-text="mtRep.done ? mtRep.avg_hours_to_fix + ' h' : '–'"></div><div class="l">Average time to fix</div></div>
+          </div>
+          <div class="tablewrap"><table x-show="mtRep.by_place.length">
+            <tr><th>Place</th><th class="right">Faults</th><th class="right">Cost</th></tr>
+            <template x-for="p in mtRep.by_place" :key="p.place"><tr><td x-text="p.place"></td><td class="right" x-text="p.count"></td><td class="right mono" x-text="naira(p.cost_kobo)"></td></tr></template>
+          </table></div>
+          <p class="muted" x-show="!mtRep.by_place.length">No faults reported that month.</p>
+        </div></template>
+      </div>
     </div>
     </template>
 

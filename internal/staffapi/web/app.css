@@ -63,6 +63,7 @@ h3{font-size:.95rem;font-weight:600;margin:0 0 8px;color:var(--text2)}
 .chip.confirmed,.chip.inspected{background:var(--info-bg);color:var(--info)}
 .chip.checked_in,.chip.clean,.chip.occupied{background:var(--ok-bg);color:var(--ok)}
 .chip.cancelled,.chip.no_show,.chip.out_of_order{background:var(--bad-bg);color:var(--bad)}
+.chip.urgent{background:var(--bad-bg);color:var(--bad)}.chip.high,.chip.open{background:var(--warn-bg);color:var(--warn)}.chip.assigned,.chip.in_progress{background:var(--info-bg);color:var(--info)}
 .chip.to_clean,.chip.cleaning{background:var(--warn-bg);color:var(--warn)}.chip.done{background:var(--ok-bg);color:var(--ok)}
 .chip.online{background:var(--acc-bg);color:var(--accent2)}
 

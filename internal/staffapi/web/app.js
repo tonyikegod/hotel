@@ -128,6 +128,7 @@ function app() {
     ...groupsPage(), // groups.js: group and multi-room bookings
     ...expensesPage(), // expenses.js: expenses and the profit view
     ...housekeepingPage(), // housekeeping.js: housekeeping tasks, inspection and supplies (T18)
+    ...maintenancePage(), // maintenance.js: maintenance requests (T19)
     trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
@@ -255,6 +256,7 @@ function app() {
         case 'reports': return this.loadReport();
         case 'expenses': return this.loadExpenses();
         case 'hk': return this.loadHK();
+        case 'maintenance': return this.loadMaintenance();
         case 'setup': return this.loadSetup();
         case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;
       }
