@@ -21,6 +21,11 @@ func (s *Server) ownerAuth(next func(http.ResponseWriter, *http.Request, Tenant)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
 			return
 		}
+		if billingSuspended(t) && !ownerAllowedWhileUnpaid(r.URL.Path) {
+			writeJSON(w, http.StatusPaymentRequired, map[string]string{"code": "payment_required",
+				"error": "your subscription is unpaid: pay it under Subscription to use the dashboard again"})
+			return
+		}
 		next(w, r, t)
 	}
 }
@@ -57,6 +62,8 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	open, why := s.bookingOpen(t)
 	if t.Suspended {
 		why = "Online booking has been suspended by the platform. Please contact support."
+	} else if billingSuspended(t) {
+		why = "Online booking is suspended because the subscription is unpaid. Pay under Subscription to restore it."
 	}
 	var lastSeen string
 	if ls := s.hub.LastSeen(t.ID); !ls.IsZero() {

@@ -70,6 +70,11 @@ type Config struct {
 	BackupAt  time.Duration
 	// BackupS3 also uploads each nightly backup off the VPS (optional).
 	BackupS3 *backup.S3
+
+	// BillingEvery is how often subscriptions are checked (default 1 hour).
+	BillingEvery time.Duration
+	// Now is the clock for billing (tests move it); default time.Now.
+	Now func() time.Time
 }
 
 // Server is the VPS application.
@@ -93,6 +98,7 @@ type Server struct {
 	stats     statsCache // admin console figures, filled on demand
 	seenMu    sync.Mutex
 	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
+	billingMu sync.Mutex          // one billing run at a time
 }
 
 // New opens the databases and builds the routes.
@@ -249,6 +255,7 @@ func (s *Server) routes() {
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
+	s.ownerBillingRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))

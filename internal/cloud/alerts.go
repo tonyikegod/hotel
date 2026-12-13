@@ -100,10 +100,11 @@ func (a *alerter) run() {
 
 // alert sends a message to a hotel's owner, if they turned alerts on.
 func (s *Server) alert(t Tenant, text string) {
-	if t.TelegramChatID == "" {
-		if cur, err := s.control.TenantByID(context.Background(), t.ID); err == nil {
-			t = cur
-		}
+	if cur, err := s.control.TenantByID(context.Background(), t.ID); err == nil {
+		t = cur
+	}
+	if billingSuspended(t) {
+		return // alerts stop while the subscription is unpaid (owner's decision, T04)
 	}
 	s.alerts.send(t.TelegramChatID, t.Name+"\n"+text)
 }

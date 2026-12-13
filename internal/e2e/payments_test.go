@@ -20,21 +20,32 @@ import (
 	"hms/internal/cloud"
 )
 
-// fakePaystack implements the two Paystack calls the platform makes.
+// fakePaystack implements the Paystack calls the platform makes: checkout,
+// verify, and charging a saved card (subscriptions).
 type fakePaystack struct {
-	mu   sync.Mutex
-	txns map[string]*fakeTxn
-	srv  *httptest.Server
+	mu    sync.Mutex
+	txns  map[string]*fakeTxn
+	cards map[string]*fakeCard // by authorization code
+	srv   *httptest.Server
 }
 
 type fakeTxn struct {
 	Amount     int64
 	Subaccount string
 	Status     string
+	Email      string
+	Card       string // authorization code of the card used, if paid by card
+}
+
+type fakeCard struct {
+	Email    string
+	Last4    string
+	Declined bool
+	Charges  int // successful and failed charge_authorization calls
 }
 
 func newFakePaystack(t *testing.T) *fakePaystack {
-	f := &fakePaystack{txns: map[string]*fakeTxn{}}
+	f := &fakePaystack{txns: map[string]*fakeTxn{}, cards: map[string]*fakeCard{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /transaction/initialize", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer sk_test_platform" {
@@ -47,7 +58,7 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 		json.NewDecoder(r.Body).Decode(&in)
 		amt, _ := strconv.ParseInt(in.Amount, 10, 64)
 		f.mu.Lock()
-		f.txns[in.Reference] = &fakeTxn{Amount: amt, Subaccount: in.Subaccount, Status: "abandoned"}
+		f.txns[in.Reference] = &fakeTxn{Amount: amt, Subaccount: in.Subaccount, Status: "abandoned", Email: in.Email}
 		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": map[string]any{
 			"authorization_url": f.srv.URL + "/checkout/" + in.Reference, "reference": in.Reference}})
@@ -60,7 +71,34 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 			json.NewEncoder(w).Encode(map[string]any{"status": false, "message": "not found"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": map[string]any{"status": tx.Status, "amount": tx.Amount}})
+		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": f.chargeData(r.PathValue("ref"), tx)})
+	})
+	mux.HandleFunc("POST /transaction/charge_authorization", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk_test_platform" {
+			w.WriteHeader(401)
+			return
+		}
+		var in struct {
+			AuthorizationCode string `json:"authorization_code"`
+			Email, Amount     string
+			Reference         string
+		}
+		json.NewDecoder(r.Body).Decode(&in)
+		amt, _ := strconv.ParseInt(in.Amount, 10, 64)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		card := f.cards[in.AuthorizationCode]
+		if card == nil || card.Email != in.Email {
+			json.NewEncoder(w).Encode(map[string]any{"status": false, "message": "Invalid authorization"})
+			return
+		}
+		card.Charges++
+		tx := &fakeTxn{Amount: amt, Status: "success", Email: in.Email, Card: in.AuthorizationCode}
+		if card.Declined {
+			tx.Status = "failed"
+		}
+		f.txns[in.Reference] = tx
+		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": f.chargeData(in.Reference, tx)})
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -71,6 +109,30 @@ func (f *fakePaystack) pay(ref string) {
 	f.mu.Lock()
 	f.txns[ref].Status = "success"
 	f.mu.Unlock()
+}
+
+// chargeData is a transaction as Paystack describes it (call with f.mu held
+// or from a handler that holds it).
+func (f *fakePaystack) chargeData(ref string, tx *fakeTxn) map[string]any {
+	d := map[string]any{"status": tx.Status, "amount": tx.Amount, "reference": ref,
+		"customer": map[string]any{"email": tx.Email}}
+	if tx.Status == "failed" {
+		d["gateway_response"] = "Insufficient Funds"
+	}
+	if c := f.cards[tx.Card]; c != nil {
+		d["authorization"] = map[string]any{"authorization_code": tx.Card, "reusable": true, "channel": "card",
+			"last4": c.Last4, "brand": "visa"}
+	}
+	return d
+}
+
+// payByCard settles a checkout as paid with a reusable card.
+func (f *fakePaystack) payByCard(ref, authCode, last4 string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	tx := f.txns[ref]
+	tx.Status, tx.Card = "success", authCode
+	f.cards[authCode] = &fakeCard{Email: tx.Email, Last4: last4}
 }
 
 func noRedirect() *http.Client {
