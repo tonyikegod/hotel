@@ -196,10 +196,14 @@ func runImport(args []string) error {
 	ctx := context.Background()
 	if n, _ := h.StaffCount(ctx); n == 0 && !*dry {
 		pw := auth.RandomToken(9)
-		if _, err := h.CreateStaff(ctx, "admin", pw, "admin"); err != nil {
+		id, err := h.CreateStaff(ctx, "admin", pw, "admin")
+		if err == nil {
+			err = h.RequirePasswordChange(ctx, id)
+		}
+		if err != nil {
 			return err
 		}
-		fmt.Printf("Created admin login: admin / %s\n", pw)
+		fmt.Printf("Created admin login: admin / %s (you will be asked to change it at first login)\n", pw)
 	}
 	res, err := importer.Run(ctx, h, d, *dry)
 	if err != nil {

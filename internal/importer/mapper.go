@@ -464,7 +464,12 @@ func Run(ctx context.Context, h *hotel.Hotel, d *Dump, dryRun bool) (Result, err
 	}
 	for _, s := range staff {
 		pw := auth.RandomToken(9)
-		if _, err := h.CreateStaffNamed(ctx, s.Username, s.Name, pw, s.Role); err != nil {
+		id, err := h.CreateStaffNamed(ctx, s.Username, s.Name, pw, s.Role)
+		if err == nil {
+			// The printed password is handed over on paper: replace it at first login.
+			err = h.RequirePasswordChange(ctx, id)
+		}
+		if err != nil {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("staff %s not imported: %v", s.Username, err))
 			continue
 		}

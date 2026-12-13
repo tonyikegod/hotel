@@ -79,6 +79,7 @@ type Claims struct {
 	TenantID int64  `json:"t,omitempty"` // which hotel (owners)
 	UserID   int64  `json:"u"`
 	Role     string `json:"r,omitempty"`
+	Version  int64  `json:"v,omitempty"` // staff token version; older tokens are refused
 	Expires  int64  `json:"e"`
 }
 

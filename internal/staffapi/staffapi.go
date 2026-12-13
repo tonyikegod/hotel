@@ -85,8 +85,10 @@ func New(o Options) *API {
 	store := []string{"admin", "store"}
 
 	m.HandleFunc("POST /api/v1/auth/login", a.login)
-	m.HandleFunc("GET /api/v1/me", a.with(everyone, a.me))
-	m.HandleFunc("GET /api/v1/status", a.with(everyone, a.status))
+	m.HandleFunc("POST /api/v1/auth/password", a.pending(everyone, a.changePassword))
+	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(everyone, a.signOutEverywhere))
+	m.HandleFunc("GET /api/v1/me", a.pending(everyone, a.me))
+	m.HandleFunc("GET /api/v1/status", a.pending(everyone, a.status))
 	m.HandleFunc("GET /api/v1/today", a.with(desk, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(rooms, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
@@ -146,6 +148,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
 	m.HandleFunc("POST /api/v1/staff/{id}", a.with(admin, a.updateStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/unlock", a.with(admin, a.unlockStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/sign-out", a.with(admin, a.signOutStaff))
 	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
 	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
 	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
@@ -208,6 +212,16 @@ func (a *API) ok(w http.ResponseWriter, v any, err error) {
 // with checks the token, re-reads the staff record (so disabling someone or
 // changing their role takes effect at once) and checks the role.
 func (a *API) with(roles []string, next handler) http.HandlerFunc {
+	return a.guard(roles, next, false)
+}
+
+// pending is for the few routes a person may use before replacing a
+// password that must be changed: who am I, status, and changing it.
+func (a *API) pending(roles []string, next handler) http.HandlerFunc {
+	return a.guard(roles, next, true)
+}
+
+func (a *API) guard(roles []string, next handler, allowPending bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := a.o.Signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
 		if err != nil || c.Kind != "staff" || c.TenantID != a.o.TenantID {
@@ -215,8 +229,15 @@ func (a *API) with(roles []string, next handler) http.HandlerFunc {
 			return
 		}
 		st, err := a.o.Hotel.GetStaff(r.Context(), c.UserID)
-		if err != nil || !st.Active {
+		// A changed password, a reset or "sign out everywhere" raises the
+		// version, which ends every older session.
+		if err != nil || !st.Active || c.Version != st.TokenVersion {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		if st.MustChangePassword && !allowPending {
+			writeJSON(w, http.StatusForbidden, map[string]string{"code": "password_change_required",
+				"error": "choose a new password first"})
 			return
 		}
 		for _, role := range roles {
@@ -260,10 +281,14 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := a.o.Hotel.CheckStaff(r.Context(), req.Username, req.Password)
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		if hotel.CodeOf(err) == "internal" {
+			a.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": hotel.CodeOf(err), "error": err.Error()})
 		return
 	}
-	token := a.o.Signer.Sign(auth.Claims{Kind: "staff", TenantID: a.o.TenantID, UserID: st.ID, Role: st.Role}, 14*time.Hour)
+	token := a.token(st)
 	a.record(r, st, "login", st.Username, "")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "staff": st})
 }

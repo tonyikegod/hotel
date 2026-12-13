@@ -267,6 +267,26 @@ Owners then get:
   bar sales and money received, today's arrivals and departures, low stock,
   and waiting refunds.
 
+## Staff logins and passwords
+
+- **Own password.** Anyone can change their password under *Password* at the
+  bottom of the menu. This signs them out on every other phone and computer.
+- **Temporary passwords.** Some passwords are only temporary:
+  - ones an admin sets for someone,
+  - ones printed by the import,
+  - the hotel PC's generated first admin password.
+
+  The person must choose their own at the next login, and can do nothing
+  else until they do.
+- **Lockout.** Five wrong passwords in a row lock a login for 15 minutes,
+  even with the right password. An admin sees the lock under Setup → Staff
+  and can unlock it straight away. Locks are written to the activity log.
+- **Signing out everywhere.** If a phone is lost, sign out on all devices:
+  people can do it for themselves, and an admin can do it for anyone.
+  Disabling a login also ends its sessions at once.
+- **Upgrading.** Staff already logged in stay logged in when a hotel moves to
+  this version.
+
 ## Set up a hotel PC (Windows)
 
 Put these in `C:\HMS`:
@@ -342,7 +362,10 @@ pauses.
 **Staff app, at `/api/v1` next to the screens** (`Authorization: Bearer <token>`). Roles: `A` admin, `F` front desk, `H` housekeeping.
 
 ```
-POST /auth/login                    {username, password} -> {token, staff}
+POST /auth/login                    {username, password} -> {token, staff}   401 {code: locked} after 5 wrong passwords
+POST /auth/password                 all  {current, new} -> {token, staff}; other sessions end
+POST /auth/sign-out-everywhere      all  ends every session, this one included
+     staff.must_change_password: every other route answers 403 {code: password_change_required}
 GET  /me  /status                   AFH
 GET  /today                         AF   arrivals, departures, in-house, payments today
 GET  /board                         AFH  every room: occupied/vacant/due out/arriving + cleaning state
@@ -361,7 +384,8 @@ GET  /register?from=&to=            AF   check-ins between two dates (at most 3 
 GET  /settings/registration         AF   fields, ID types, required      POST {required: [...]}: A
 GET  /reports/summary?from=&to=     A    occupancy, revenue, ADR, RevPAR, daily, money received by method
 GET  /audit                         A
-GET  /staff   POST /staff   POST /staff/{id}       A
+GET  /staff   POST /staff   POST /staff/{id}       A   {full_name, role, active, password?}: a password set here is temporary
+POST /staff/{id}/unlock   POST /staff/{id}/sign-out   A
 POST /settings/online-booking       A    {enabled}
 
 Bar, kitchen and stock (roles: S = admin, frontdesk, pos · K = S + kitchen · T = admin, store)
@@ -418,6 +442,12 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Staff passwords:**
+  - Five wrong passwords lock a login, and it unlocks on time or by an admin.
+  - Changing a password signs out the other devices.
+  - Imported staff and admin resets must choose a new password before doing anything else.
+  - "Sign out everywhere" works for staff and for admins.
+  - No password reaches the activity log.
 - **Bar and kitchen:** a bar order goes through the kitchen screen, is paid in cash or charged to a room, and stock moves with every sale, void and count.
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.

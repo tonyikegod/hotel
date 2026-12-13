@@ -27,8 +27,28 @@
 </div>
 </template>
 
+<!-- ============ CHOOSE OWN PASSWORD (after a reset or import) ============ -->
+<template x-if="me && me.must_change_password && pw">
+<div class="login">
+  <div class="card">
+    <h1>Choose your own password</h1>
+    <p class="muted small" x-text="'Hello ' + (me.full_name || me.username) + '. The password you were given is temporary: choose a new one to continue.'"></p>
+    <form @submit.prevent="changePassword()" style="display:flex;flex-direction:column;gap:12px">
+      <label><span x-text="me.must_change_password ? 'Password you were given' : 'Current password'"></span>
+        <input type="password" x-model="pw.current" autocomplete="current-password" required></label>
+      <label>New password <input type="password" x-model="pw.next" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input type="password" x-model="pw.again" autocomplete="new-password" minlength="8" required></label>
+      <p class="muted small" style="margin:0">At least 8 characters. Don't share it with anyone.</p>
+      <div class="err" x-show="pw.err" x-text="pw.err"></div>
+      <button class="btn" :disabled="busy">Save and continue</button>
+      <a href="#" class="small" @click.prevent="logout()">Log out</a>
+    </form>
+  </div>
+</div>
+</template>
+
 <!-- ============ APP ============ -->
-<template x-if="me">
+<template x-if="me && !me.must_change_password">
 <div class="shell">
   <aside class="side">
     <div class="brand"><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div>
@@ -49,6 +69,7 @@
     <div class="foot">
       <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
       <a href="#" @click.prevent="setTheme()" x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></a> ·
+      <a href="#" @click.prevent="openPassword()">Password</a> ·
       <a href="#" @click.prevent="logout()">Log out</a>
     </div>
   </aside>
@@ -552,9 +573,11 @@
 
       <div x-show="tab==='staff'">
         <div class="card tablewrap">
-          <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th></tr>
+          <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Can log in</th><th></th></tr>
             <template x-for="s in staff" :key="s.id"><tr class="click" @click="editStaff(s)">
-              <td x-text="s.username"></td><td x-text="s.full_name"></td><td x-text="s.role"></td><td x-text="s.active ? 'Yes' : 'No'"></td></tr></template>
+              <td x-text="s.username"></td><td x-text="s.full_name"></td><td x-text="s.role"></td><td x-text="s.active ? 'Yes' : 'No'"></td>
+              <td><span class="chip warn" x-show="s.locked_until" x-text="'locked until ' + lockedTime(s)"></span>
+                <span class="chip" x-show="s.active && s.must_change_password">must choose a new password</span></td></tr></template>
           </table>
         </div>
         <form class="card" @submit.prevent="addStaff()">
@@ -575,8 +598,16 @@
             <label>Role <select x-model="editing.role"><option value="frontdesk">Front desk</option><option value="housekeeping">Housekeeping</option><option value="pos">Bar / restaurant cashier</option><option value="kitchen">Kitchen</option><option value="store">Storekeeper</option><option value="admin">Admin</option></select></label>
             <label class="check"><input type="checkbox" x-model="editing.active"> Can log in</label>
             <label>New password (leave empty to keep) <input type="password" x-model="editing.password" minlength="8"></label>
+            <p class="muted small" style="margin:0" x-show="editing.password">They will be signed out everywhere and must choose their own password when they next log in.</p>
             <button class="btn" :disabled="busy">Save</button>
           </form>
+          <div class="card" style="margin-top:16px">
+            <div class="warnbox" x-show="editing.locked_until" x-text="'Locked after 5 wrong passwords, until ' + lockedTime(editing) + '.'"></div>
+            <div class="row">
+              <button class="btn ok sm" x-show="editing.locked_until" @click="unlockStaff(editing)" :disabled="busy">Unlock now</button>
+              <button class="btn ghost sm" @click="signOutStaff(editing)" :disabled="busy">Sign out on all devices</button>
+            </div>
+          </div>
         </div></div>
         </template>
       </div>
@@ -880,6 +911,29 @@
   </div>
   </template>
 </div>
+
+<!-- ============ OWN PASSWORD ============ -->
+<template x-if="me && !me.must_change_password && pw">
+<div class="overlay" @click.self="pw=null">
+  <div class="drawer">
+    <div class="spread"><h1>Your password</h1><button type="button" class="btn ghost sm" @click="pw=null">Close</button></div>
+    <p class="muted small">Changing it signs you out on every other phone and computer.</p>
+    <form @submit.prevent="changePassword()" style="display:flex;flex-direction:column;gap:12px">
+      <label><span x-text="me.must_change_password ? 'Password you were given' : 'Current password'"></span>
+        <input type="password" x-model="pw.current" autocomplete="current-password" required></label>
+      <label>New password <input type="password" x-model="pw.next" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input type="password" x-model="pw.again" autocomplete="new-password" minlength="8" required></label>
+      <p class="muted small" style="margin:0">At least 8 characters. Don't share it with anyone.</p>
+      <div class="err" x-show="pw.err" x-text="pw.err"></div>
+      <button class="btn" :disabled="busy">Change password</button>
+    </form>
+    <div class="card" style="margin-top:20px">
+      <h3>Lost a phone or left a computer logged in?</h3>
+      <button class="btn ghost sm" @click="signOutEverywhere()" :disabled="busy">Sign out on all devices</button>
+    </div>
+  </div>
+</div>
+</template>
 
 <div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
 </body>
