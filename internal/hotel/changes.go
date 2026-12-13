@@ -13,10 +13,13 @@ import (
 // replicated lists the tables (and columns) that the VPS keeps a copy of.
 // Staff passwords and local settings are deliberately not in this list.
 var replicated = map[string][]string{
-	"room_types": {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
-	"seasons":    {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
-	"taxes":      {"id", "name", "rate_bp", "applies_to", "in_bar_prices", "active", "effective_from", "effective_to", "updated_at"},
-	"rooms":      {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "updated_at"},
+	"room_notes":    {"id", "room_id", "note", "author", "created_at"},
+	"parking":       {"id", "plate", "vehicle", "booking_id", "logged_by", "created_at"},
+	"parking_exits": {"id", "parking_id", "logged_by", "created_at"},
+	"room_types":    {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
+	"seasons":       {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
+	"taxes":         {"id", "name", "rate_bp", "applies_to", "in_bar_prices", "active", "effective_from", "effective_to", "updated_at"},
+	"rooms":         {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "dnd", "updated_at"},
 	"guests": {"id", "name", "phone", "email", "id_type", "id_number", "nationality", "address", "company",
 		"notes", "phone_key", "merged_into", "updated_at"},
 	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
@@ -75,7 +78,7 @@ var replicated = map[string][]string{
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
-	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
+	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits"}
 
 // Change is one entry of the change log.
 type Change struct {

@@ -65,6 +65,7 @@
       <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
       <a href="#/hk" :class="view==='hk' && 'on'" x-show="can('admin','frontdesk','housekeeping')" x-text="can('housekeeping') ? 'My rooms' : 'Housekeeping'"></a>
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
+      <a href="#/parking" :class="view==='parking' && 'on'" x-show="has('parking.manage')">Parking</a>
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="has('booking.manage')">New booking</a>
@@ -234,7 +235,7 @@
         <template x-for="t in board" :key="t.id">
           <div class="tile" :class="t.state" @click="openTile(t)">
             <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
-            <div class="muted small" x-text="t.type_name"></div>
+            <strong x-show="t.dnd">Do not disturb</strong><div class="muted small" x-text="t.type_name"></div>
             <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
             <div class="small" x-show="!t.current && t.arrival" x-text="t.arrival && ('Arriving: ' + t.arrival.guest)"></div>
             <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
@@ -258,10 +259,17 @@
             <div x-text="tile.arrival.guest"></div>
             <button class="btn sm ghost" style="margin-top:8px" x-show="can('admin','frontdesk')" @click="go('booking', tile.arrival.ref)">Open booking</button>
           </div></template>
+          <strong x-show="tile.dnd">Do not disturb · skip this room</strong>
+          <button class="btn ghost sm" x-show="has('rooms.dnd')" @click="setDND()" :disabled="busy" x-text="tile.dnd?'Clear do not disturb':'Set do not disturb'"></button>
+          <h2>Room notes</h2>
+          <form class="form" x-show="has('housekeeping.work')" @submit.prevent="notesFor(tile.id,true)">
+            <label>New note<input x-model="roomNote" maxlength="500" required></label><button class="btn sm" :disabled="busy">Add note</button>
+          </form>
+          <template x-for="n in roomNotes"><p class="small" x-text="n.created_at+' · '+n.author+' · '+n.note"></p></template>
           <h2>Housekeeping</h2>
           <p>Now: <span class="chip" :class="tile.hk_status" x-text="label(tile.hk_status)"></span></p>
           <label>Note <input x-model="hkNote" placeholder="e.g. towels missing, AC leaking"></label>
-          <div class="row" style="margin-top:12px">
+          <div class="row" x-show="!tile.dnd" style="margin-top:12px">
             <button class="btn ok" @click="setHK('clean')" :disabled="busy">Clean</button>
             <button class="btn ghost" @click="setHK('dirty')" :disabled="busy">Dirty</button>
             <button class="btn ghost" @click="setHK('inspected')" :disabled="busy" x-show="can('admin','frontdesk')">Inspected</button>
@@ -295,10 +303,10 @@
         <p class="muted" x-show="!hk.tasks.length">No rooms have been given to you today. Ask your supervisor.</p>
         <template x-for="t in hk.tasks" :key="t.id"><div class="card">
           <div class="spread"><h2 x-text="'Room ' + t.room_number"></h2><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span></div>
-          <div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
+          <strong x-show="t.dnd">Do not disturb · skip this room</strong><div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
           <div class="note" x-show="t.status==='to_clean' && t.sent_back > 0" x-text="'Sent back by ' + t.inspected_by + ': ' + t.inspect_note"></div>
           <div class="small" x-show="t.supplies.length" x-text="'Used: ' + hkSupplies(t.supplies)"></div>
-          <div class="row" style="margin-top:10px" x-show="t.status==='to_clean' || t.status==='cleaning'">
+          <div class="row" style="margin-top:10px" x-show="!t.dnd && (t.status==='to_clean' || t.status==='cleaning')">
             <button class="btn" x-show="t.status==='to_clean'" @click="hkStart(t)" :disabled="busy">Start cleaning</button>
             <button class="btn ok" @click="hkOpenDone(t)" :disabled="busy">Done</button>
           </div>
@@ -333,9 +341,9 @@
           <div class="tablewrap"><table>
             <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
             <template x-for="r in hk.rooms" :key="r.id"><tr>
-              <td><input type="checkbox" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
+              <td><input type="checkbox" :disabled="r.dnd" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
               <td><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
-              <td><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td>
+              <td><strong x-show="r.dnd">Do not disturb</strong><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td>
               <td class="small" x-text="r.current ? r.current.guest + (r.state==='due_out' ? ' (leaving)' : '') : (r.arrival ? 'Arriving: ' + r.arrival.guest : '')"></td>
               <td class="small" x-text="hkTask(r.id) ? (hkTask(r.id).staff_name || 'Nobody yet') : ''"></td>
               <td><span class="chip" x-show="hkTask(r.id)" :class="hkTask(r.id) && hkTask(r.id).status" x-text="hkTask(r.id) ? hkWord(hkTask(r.id).status) : ''"></span></td>
@@ -352,12 +360,12 @@
             <template x-for="t in hk.tasks" :key="t.id"><tr>
               <td><strong x-text="t.room_number"></strong> <span class="muted small" x-text="hkGuest(t)"></span></td>
               <td x-text="t.staff_name || 'Nobody yet'"></td>
-              <td><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
+              <td><strong x-show="t.dnd">Skip · do not disturb</strong><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
                 <div class="muted small" x-show="t.sent_back > 0" x-text="'Sent back ' + t.sent_back + '×: ' + t.inspect_note"></div>
                 <div class="muted small" x-show="t.status==='inspected'" x-text="'By ' + t.inspected_by + ' at ' + fmtTime(t.inspected_at)"></div></td>
               <td class="small" x-text="hkSupplies(t.supplies)"></td>
               <td class="small" x-text="t.note"></td>
-              <td><div class="row" x-show="t.status==='done' && t.staff_id !== me.id">
+              <td><div class="row" x-show="!t.dnd && t.status==='done' && t.staff_id !== me.id">
                 <button class="btn sm ok" @click="hkPass(t)" :disabled="busy">Pass</button>
                 <button class="btn sm ghost" @click="hkBack = { id: t.id, room: t.room_number, who: t.staff_name, note: '' }">Send back</button>
               </div></td>
@@ -510,6 +518,27 @@
     </div>
     </template>
 
+    <template x-if="view==='parking' && has('parking.manage')"><div>
+      <h1>Parking register</h1>
+      <form class="card form" @submit.prevent="logCar(0)">
+        <label>Plate <input required x-model="car.plate" placeholder="ABC 123 XY"></label>
+        <label>Vehicle <input required x-model="car.vehicle" placeholder="Silver Honda"></label>
+        <label>Booking code <input required x-model="car.ref" placeholder="BK-…"></label>
+        <button class="btn" :disabled="busy">Log arrival</button>
+      </form>
+      <form class="card form" @submit.prevent="loadCars()">
+        <label>Find a car or guest <input x-model="carQuery" placeholder="Blank for cars here now"></label>
+        <button class="btn ghost">Search</button>
+      </form>
+      <p x-show="!cars.length" class="muted">No matching cars.</p>
+      <template x-for="v in cars" :key="v.id"><div class="card">
+        <h2 x-text="v.plate+' · '+v.vehicle"></h2>
+        <p x-text="v.guest+' · Room '+v.room+' · '+v.ref"></p>
+        <p class="small" x-text="'In '+v.in+' · '+v.logged_by"></p>
+        <p class="small" x-show="v.out" x-text="'Out '+v.out+' · '+v.released_by"></p>
+        <button class="btn ghost" x-show="!v.out" @click="logCar(v.id)" :disabled="busy">Log departure</button>
+      </div></template>
+    </div></template>
     <!-- ---------- BOOKINGS ---------- -->
     <template x-if="view==='bookings'">
     <div>

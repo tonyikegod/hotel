@@ -255,6 +255,7 @@ function app() {
           if (this.has('report.view')) this.loadTrend();
           break;
         case 'close': return this.loadDayClose();
+        case 'parking': return this.loadCars();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
         case 'bookings': return this.loadBookings();
         case 'booking': return this.loadFolio();
@@ -307,7 +308,23 @@ function app() {
     },
 
     // ---- room board ----
-    openTile(t) { this.tile = t; this.hkNote = t.hk_note || ''; },
+    cars: [], car: {plate:'',vehicle:'',ref:''}, carQuery:'', roomNotes:[], roomNote:'',
+    async loadCars() {
+      this.cars = (await this.run(() => this.api('GET','/parking?q='+encodeURIComponent(this.carQuery)))) || [];
+    },
+    async logCar(id) {
+      if (await this.run(() => this.api('POST', id ? '/parking/'+id+'/leave' : '/parking', id ? {} : this.car), 'Parking register updated')) {
+        this.car = {plate:'',vehicle:'',ref:''}; this.carQuery=''; this.loadCars();
+      }
+    },
+    async setDND() {
+      if (await this.run(() => this.api('POST','/rooms/'+this.tile.id+'/dnd',{dnd:!this.tile.dnd}))) {this.tile=null; this.load();}
+    },
+    async notesFor(id,save) {
+      const rows = await this.run(() => this.api(save?'POST':'GET','/rooms/'+id+'/notes',save?{note:this.roomNote}:undefined));
+      if (this.tile?.id===id && rows) { this.roomNotes=rows; this.roomNote=''; }
+    },
+    openTile(t) { this.tile = t; this.roomNotes=[]; this.roomNote=''; this.notesFor(t.id,false); this.hkNote = t.hk_note || ''; },
     async setHK(status) {
       const ok = await this.run(() => this.api('POST', `/rooms/${this.tile.id}/housekeeping`, { status, note: this.hkNote }), 'Room ' + this.tile.number + ' is ' + label(status));
       if (ok) { this.tile = null; this.load(); }

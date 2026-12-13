@@ -20,6 +20,11 @@ func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note 
 	}
 	var number string
 	err := h.write(ctx, func(tx *sql.Tx) error {
+		if status != "out_of_order" && status != "dirty" {
+			if err := mayClean(tx, roomID); err != nil {
+				return err
+			}
+		}
 		res, err := tx.Exec(`UPDATE rooms SET hk_status = ?, hk_note = ?, updated_at = ? WHERE id = ?`,
 			status, note, ts(h.now()), roomID)
 		if err != nil {

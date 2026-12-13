@@ -1607,6 +1607,12 @@ Run `go test ./...`. Highlights:
 
 The short BK- reference doubles as a verification code. The confirmation page and email show a QR with just that code. In staff Bookings, scan with a USB reader or type the reference and press Show. Supported browsers also offer Scan QR for a photo processed on the device. Check status, guest ID and payment separately. Owners can read their copy using `GET /owner/api/bookings?code=BK-XXXXXX` even when the hotel PC is offline. That copy may be behind.
 
+## Room privacy and parking
+
+In Rooms, set Do not disturb to pause cleaning and remove the room from pending counts. Clear it to resume work. Checkout clears it automatically. Desk and housekeeping can add signed, dated notes. Parking links a car to a confirmed or checked-in booking. Search by plate, vehicle, guest, room or booking. Leave search blank for cars still here.
+
+Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{id}/dnd`, GET/POST `/parking` and POST `/parking/{id}/leave`. Desk and admin get `rooms.dnd` and `parking.manage` by default.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
@@ -1616,7 +1622,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T37–T46) and the **user guide (T45)**.
+5. **Hotel data export (T44)**, then the rest of P2 (T38–T46) and the **user guide (T45)**.
 
 ## allhotel.ng
 

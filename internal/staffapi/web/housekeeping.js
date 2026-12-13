@@ -26,7 +26,7 @@ function housekeepingPage() {
       }
     },
     hkTask(roomID) { return this.hk.tasks.find(t => t.room_id === roomID); },
-    hkCount(status) { return this.hk.tasks.filter(t => t.status === status).length; },
+    hkCount(status) { return this.hk.tasks.filter(t => !t.dnd && t.status === status).length; },
     hkWord(s) { return { to_clean: 'To clean', cleaning: 'Cleaning', done: 'Done, to inspect', inspected: 'Inspected' }[s] || label(s); },
     hkGuest(t) { return { in: 'Guest staying', out: 'Guest leaving today' }[t.guest] || 'Empty room'; },
     hkSupplies(list) { return (list || []).map(s => trimQty(s.qty) + ' ' + s.name).join(', '); },
@@ -34,7 +34,7 @@ function housekeepingPage() {
     hkPickDirty() {
       for (const r of this.hk.rooms) {
         const t = this.hkTask(r.id);
-        this.hk.sel[r.id] = r.hk_status === 'dirty' && (!t || !t.staff_id);
+        this.hk.sel[r.id] = !r.dnd && r.hk_status === 'dirty' && (!t || !t.staff_id);
       }
     },
     async hkAssign() {

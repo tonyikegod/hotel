@@ -38,6 +38,7 @@ GET /api/v1/orders/closed  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/open  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/{ref}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/outlets  +admin +frontdesk +housekeeping +pos +kitchen +store
+GET /api/v1/parking  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/permissions  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/incidents  +admin +frontdesk +housekeeping -pos -kitchen -store
@@ -60,6 +61,7 @@ GET /api/v1/reports/taxes  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/room-types  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/rooms  +admin +frontdesk +housekeeping -pos -kitchen -store
+GET /api/v1/rooms/{id}/notes  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/seasons  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/approvals  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/checkout  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -129,6 +131,8 @@ POST /api/v1/orders/{ref}/split-pay  +admin +frontdesk -housekeeping +pos -kitch
 POST /api/v1/orders/{ref}/table  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/outlets  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/parking  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/parking/{id}/leave  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/bulk  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/import  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -143,7 +147,9 @@ POST /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/room-types  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/rooms/{id}/dnd  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms/{id}/housekeeping  +admin +frontdesk +housekeeping -pos -kitchen -store
+POST /api/v1/rooms/{id}/notes  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/seasons  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/approvals  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/checkout  +admin -frontdesk -housekeeping -pos -kitchen -store
