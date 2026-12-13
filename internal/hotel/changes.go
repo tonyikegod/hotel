@@ -43,7 +43,9 @@ var replicated = map[string][]string{
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
-		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack"},
+		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack", "kind"},
+	"power_settings":  {"id", "checkout_off", "updated_at"},
+	"power_schedules": {"id", "device_id", "on_at", "off_at", "enabled", "last_fired", "updated_at"},
 	// Power incidents and cleaning allowances (T31): the VPS needs them for
 	// the owner's reports.
 	"power_incidents":  {"id", "kind", "device_id", "room_id", "details", "opened_at", "resolved_at", "resolved_by", "note", "updated_at"},
@@ -54,7 +56,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "day_closes", "hotel_profile", "events"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events"}
 
 // Change is one entry of the change log.
 type Change struct {
