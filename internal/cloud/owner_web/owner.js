@@ -70,10 +70,24 @@ function owner() {
       const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1);
       return 'from=' + from + '&to=' + d.toISOString().slice(0, 10);
     },
+    calendarData:{rooms:[],feeds:[]}, calendarRoom:'', calendarChannel:'Booking.com', calendarURL:'', calendarLink:'',
+    async calendarChange(action) {
+      if (!this.calendarRoom) return this.toast('Choose a room first.',true);
+      if (action==='rotate' && !confirm('Create a new private link? Any previous link for this room will stop working.')) return;
+      if (action==='remove' && !confirm('Release this site’s blocks on the next successful sync?')) return;
+      this.busy=true;
+      try {
+        const result=await this.api('POST','/calendars',{room_id:Number(this.calendarRoom),channel:this.calendarChannel,url:action==='save'?this.calendarURL:'',rotate:action==='rotate',remove:action==='remove'});
+        this.calendarURL=''; this.calendarLink=result.link||'';
+        this.calendarData=await this.api('GET','/calendars');
+        if (!result.link) this.toast('Saved for the next calendar check.');
+      } catch(e){this.toast(e.message,true);} finally {this.busy=false;}
+    },
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
       this.tab = tab;
       try {
+        if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
         if (tab === 'billing') await this.loadBilling();
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());

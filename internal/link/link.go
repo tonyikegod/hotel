@@ -35,6 +35,7 @@ const (
 	MethodHold         = "hold"         // params: hotel.HoldRequest   -> hotel.Booking
 	MethodConfirm      = "confirm"      // params: ConfirmParams       -> hotel.Booking
 	MethodRelease      = "release"      // params: RefParams           -> hotel.Booking
+	MethodSyncBlocks   = "sync_blocks"  // hotel.FeedBlocks
 	MethodAvailability = "availability" // params: AvailabilityParams  -> []hotel.TypeAvailability
 )
 

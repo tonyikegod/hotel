@@ -351,7 +351,27 @@
     </div></template>
   </div></template>
 
-  <template x-if="tab==='settings'"><div><div class="card" ><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
+  <template x-if="tab==='settings'"><div>
+    <div class="card">
+      <h2>Booking site calendars</h2>
+      <p>Each link covers one room. Sites can take 30 minutes to several hours to update. The same room could sell twice. Keep some rooms on one channel only.</p>
+      <label>Room<select x-model="calendarRoom" @change="calendarLink=''; calendarURL=''"><option value="">Choose a room</option><template x-for="room in calendarData.rooms" :key="room.id"><option :value="room.id" x-text="room.number"></option></template></select></label>
+      <div x-show="calendarRoom">
+        <p>Give the booking site this room's private availability link. Copy it now. It is shown only once.</p>
+        <button class="btn ghost" @click="calendarChange('rotate')" :disabled="busy">Create or replace private link</button>
+        <input x-show="calendarLink" readonly :value="calendarLink" @click="$el.select()" aria-label="Private calendar link">
+        <h3>Import blocked dates</h3>
+        <form class="form" @submit.prevent="calendarChange('save')">
+          <label>Site<select x-model="calendarChannel" @change="calendarURL=''"><option>Booking.com</option><option>Airbnb</option><option>Expedia</option></select></label>
+          <label>Private iCal URL<input type="url" required x-model="calendarURL" placeholder="https://…" autocomplete="off"></label>
+          <button class="btn" :disabled="busy">Save or replace link</button>
+        </form>
+        <template x-for="f in calendarData.feeds.filter(f=>f.room_id==calendarRoom)" :key="f.id"><div class="row">
+          <span x-text="f.channel+' · '+f.status"></span>
+          <button class="btn ghost" @click="calendarChannel=f.channel;calendarChange('remove')" :disabled="busy">Remove</button>
+        </div></template>
+      </div>
+    </div><div class="card" ><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
     <div class="card">
       <h2>Online booking</h2>
       <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>

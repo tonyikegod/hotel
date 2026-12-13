@@ -122,6 +122,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.cleanAllMedia(ctx)
 	go s.eventLoop(ctx)
 	go s.directoryLoop(ctx)
+	go s.calendarLoop(ctx)
 	go s.billingLoop(ctx)
 	go s.reportLoop(ctx) // T30
 	go func() {

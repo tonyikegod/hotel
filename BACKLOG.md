@@ -91,7 +91,7 @@ apply to every task here.
 | T43 | WhatsApp confirmations | P2 | M | – | [x] |
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [x] |
 | T45 | Owner and staff user guide | P2 | S | most P1 | [ ] |
-| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [ ] |
+| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [x] |
 | T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
 | T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |

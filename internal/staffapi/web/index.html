@@ -235,7 +235,7 @@
         <template x-for="t in board" :key="t.id">
           <div class="tile" :class="t.state" @click="openTile(t)">
             <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
-            <strong x-show="t.dnd">Do not disturb</strong><div class="muted small" x-text="t.type_name"></div>
+            <strong x-text="t.block"></strong><strong x-show="t.dnd">Do not disturb</strong><div class="muted small" x-text="t.type_name"></div>
             <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
             <div class="small" x-show="!t.current && t.arrival" x-text="t.arrival && ('Arriving: ' + t.arrival.guest)"></div>
             <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
@@ -1393,7 +1393,7 @@
             <div class="cal-room"><b x-text="r.number"></b><small x-text="r.type_name"></small></div>
             <div class="cal-track" :style="'background-image:' + calBg" @click="calClick($event, r)">
               <template x-for="st in (calByRoom[r.id] || [])" :key="st.ref">
-                <a class="cal-bar" :class="[st.status, st.source==='online' && 'online']" :style="barStyle(st)" :href="'#/booking/' + st.ref"
+                <a class="cal-bar" :class="[st.status, st.source==='online' && 'online']" :style="barStyle(st)" :href="st.status==='blocked'?null:'#/booking/' + st.ref"
                   @click.stop :title="barTitle(st)" x-text="st.guest"></a>
               </template>
             </div>

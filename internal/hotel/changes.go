@@ -13,6 +13,7 @@ import (
 // replicated lists the tables (and columns) that the VPS keeps a copy of.
 // Staff passwords and local settings are deliberately not in this list.
 var replicated = map[string][]string{
+	"room_blocks":   {"id", "room_id", "feed_id", "uid", "channel", "check_in", "check_out", "updated_at"},
 	"room_notes":    {"id", "room_id", "note", "author", "created_at"},
 	"parking":       {"id", "plate", "vehicle", "booking_id", "logged_by", "created_at"},
 	"parking_exits": {"id", "parking_id", "logged_by", "created_at"},
@@ -78,7 +79,7 @@ var replicated = map[string][]string{
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
-	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits"}
+	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks"}
 
 // Change is one entry of the change log.
 type Change struct {
