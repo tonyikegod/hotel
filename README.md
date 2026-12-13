@@ -191,6 +191,41 @@ stay.
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
 
+## Reports and charts
+
+**Today page (admins).** Two charts for the last 30 nights, tonight
+included: room revenue and occupancy. Hover or use the arrow keys to read a
+night. Below them is a list of where the guests arriving in that time
+booked: online, walk-ins (booked at the desk on the day) and reservations
+made at the desk earlier. The charts are plain SVG drawn by the app, with
+no chart library and nothing loaded from the internet.
+
+**Reports page (admins).** Choose a month, or tick *Choose dates* for any
+period up to 366 days. The tabs are:
+
+- **Rooms:** occupancy, room revenue, average rate (ADR), revenue per room
+  (RevPAR), arrivals, cancellations and no-shows, with the two charts and a
+  night-by-night table;
+- **Money received:** each day by payment method. It counts bill payments
+  less refunds, plus bar sales paid on the spot. Its totals match Rooms.
+- **Bar & restaurant:** sales by outlet, payment method, staff member (who
+  took the order) and item, plus voided orders;
+- **Tax:** each tax at each rate, with what it was charged on, from the
+  bills closed in the period. These are guests who checked out, plus
+  cancellations or no-shows that kept a charge. Each bill's taxes are
+  exactly the ones on that bill. A bill counts on the day the guest
+  actually checked out, so a guest who leaves early is counted that day.
+  Guests still in the hotel are counted when they check out. Bar sales paid
+  on the spot carry no tax in this system.
+- **Stock value:** what the store holds now, at cost price;
+- **Booking sources:** the same split as on Today, for the period.
+
+**CSV downloads.** Every table has *Download CSV*. The files open straight
+in Excel. They are UTF-8 with a byte-order mark, so "₦" and accented names
+show correctly. Amounts are plain naira numbers with two decimals, so they
+add up, and each file ends with a total row. Text that Excel would run as a
+formula (a guest typed as "=…") is made harmless with a leading apostrophe.
+
 ## Closing the day (night audit)
 
 **Close the day** (front desk and admins) closes each hotel day once it is
@@ -539,6 +574,13 @@ GET  /bookings/{ref}/registration   AF   ID, nationality, address, purpose, part
 GET  /register?from=&to=            AF   check-ins between two dates (at most 3 months)
 GET  /settings/registration         AF   fields, ID types, required      POST {required: [...]}: A
 GET  /reports/summary?from=&to=     A    occupancy, revenue, ADR, RevPAR, daily, money received by method
+GET  /reports/payments?from=&to=    A    money received each day, by method (totals match summary)
+GET  /reports/sales?from=&to=       A    bar & restaurant: by outlet, item, staff, method; voided orders
+GET  /reports/taxes?from=&to=       A    each tax and rate, base and amount; the closed bills with their taxes
+GET  /reports/stock                 A    stock on hand valued at cost, now
+GET  /reports/sources?from=&to=     A    arrivals booked online, walk-in or reserved at the desk
+GET  /reports/csv/{name}?from=&to=  A    Excel-ready CSV: rooms, payments, sales-items, sales-outlets,
+                                         sales-staff, sales-methods, taxes, tax-bills, stock, sources
 GET  /audit                         A
 GET  /staff   POST /staff   POST /staff/{id}       A   {full_name, role, active, password?}: a password set here is temporary
 POST /staff/{id}/unlock   POST /staff/{id}/sign-out   A
@@ -598,6 +640,9 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Reports:**
+  - One week at a test hotel, checked to the kobo: money received per day (refunds subtracted, bar sales included, totals equal to the summary); bar sales by outlet, item, staff and method, with a voided line and a voided order; VAT and service charge per tax, with an early departure counted on the day it left; booking sources; stock value at cost.
+  - Every CSV file starts with the byte-order mark, ends with a total row, uses Excel line ends and gives each bill's taxes in its own column. A guest name that looks like a formula is made harmless. Only admins can download.
 - **Closing the day:**
   - Days close in order, once only. Ten desks closing at the same moment produce one close.
   - The frozen figures match Reports for that day, with the no-shows included.

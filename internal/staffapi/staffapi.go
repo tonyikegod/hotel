@@ -155,6 +155,12 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(desk, a.checkPower))
 
 	m.HandleFunc("GET /api/v1/reports/summary", a.with(admin, a.report))
+	m.HandleFunc("GET /api/v1/reports/payments", a.with(admin, a.paymentsReport))
+	m.HandleFunc("GET /api/v1/reports/sales", a.with(admin, a.salesReport))
+	m.HandleFunc("GET /api/v1/reports/stock", a.with(admin, a.stockReport))
+	m.HandleFunc("GET /api/v1/reports/taxes", a.with(admin, a.taxReport))
+	m.HandleFunc("GET /api/v1/reports/sources", a.with(admin, a.sourcesReport))
+	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(admin, a.reportCSV))
 	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
