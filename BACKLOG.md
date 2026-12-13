@@ -53,7 +53,7 @@ apply to every task here.
 | T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
 | T06 | Staff passwords: change, force change, lockout, sign out everywhere | P0 | S | – | [x] |
 | T07 | Guest registration details + police/immigration register | P0 | M | – | [x] |
-| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [ ] |
+| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [x] |
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
 | T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [x] |
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |

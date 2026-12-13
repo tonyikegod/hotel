@@ -222,6 +222,9 @@ and ask the owner.
     - Release builds use no cgo.
     - The frontend is plain HTML, CSS and JS with Alpine.js 3.14, and has no
       build step, no npm and no framework.
+    - No inline `<script>` blocks or `on…=` attributes: the content security
+      policy blocks them (`internal/websec`). Put code in a `.js` file next
+      to the page. Public pages run no script at all.
 13. **Performance budget.** Aim for 200 hotels on a small VPS:
     - Nothing should cost CPU per hotel while that hotel is idle. Avoid
       per-hotel timers, so loop over hotels from one goroutine instead.

@@ -2,6 +2,7 @@ package cloud
 
 import (
 	_ "embed"
+	"hms/internal/websec"
 	"net/http"
 	"time"
 
@@ -38,11 +39,17 @@ func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	account := accountKey("owner", req.Email)
+	if s.loginBlocked(w, r, account) {
+		return
+	}
 	ownerID, tenantID, err := s.control.CheckOwner(r.Context(), req.Email, req.Password)
 	if err != nil {
+		s.loginFailed(r, account)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
+	s.accountFails.Clear(account)
 	token := s.signer.Sign(auth.Claims{Kind: "owner", TenantID: tenantID, UserID: ownerID}, 12*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
 }
@@ -264,11 +271,22 @@ func (s *Server) ownerSaveRoom(w http.ResponseWriter, r *http.Request, t Tenant)
 //go:embed owner_web/index.html
 var ownerHTML []byte
 
+//go:embed owner_web/owner.js
+var ownerScript []byte
+
 func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
+	websec.Set(w, websec.App)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Frame-Options", "DENY")
 	w.Write(ownerHTML)
+}
+
+// ownerJS is the dashboard's script, kept out of the page so the page can
+// forbid inline script.
+func (s *Server) ownerJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(ownerScript)
 }
 
 // The owner sees the same figures as the front desk, read from the VPS copy.

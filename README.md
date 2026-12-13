@@ -461,6 +461,68 @@ Owners then get:
 - **Upgrading.** Staff already logged in stay logged in when a hotel moves to
   this version.
 
+## Security
+
+**Wrong passwords.**
+- A username is locked for 15 minutes after 5 wrong passwords (see above).
+- On the hotel PC, one device can try 30 wrong passwords in 15 minutes before
+  it has to wait. That's enough for a hotel whose staff share one connection.
+- On the VPS, the 30 count is shared by staff, owner and admin logins at every
+  hotel, so an attacker can't spread guesses across hotels.
+- An owner's or admin's email is locked after 5 wrong passwords in 15
+  minutes, from any address.
+- A blocked login gets "Too many wrong passwords. Try again in N minutes."
+- These counts are kept in memory, so restarting clears them. The staff
+  username lock is kept in the hotel database.
+
+**Pages.**
+- Every response carries a content security policy. The staff app, owner
+  dashboard and admin console load scripts only from their own files: there
+  is no inline script anywhere, and a test checks this. Alpine.js needs
+  `'unsafe-eval'` to run its `x-…` attributes.
+- Public pages run no script at all. Their forms may go only to the platform
+  and to Paystack's checkout.
+- Pages can't be put inside another site's frame.
+- The VPS sends HSTS when its address is `https`. The hotel PC doesn't,
+  because it is reached over plain HTTP on the hotel network.
+
+**Request sizes.**
+
+| Server | Limit |
+|---|---|
+| Hotel PC, any request | 4 MB |
+| VPS, any request | 1 MB |
+| VPS, a hotel PC's batch of changes | 32 MB |
+| JSON body | Tighter, per handler; for example 4 KB for a login and 64 KB for staff API requests |
+
+Anything larger is refused with 413.
+
+**Hotels can't reach each other.**
+- A test goes through every staff route with one hotel's token at another
+  hotel, and proves each is refused and nothing changes. It also checks an
+  owner's token and a forged token.
+- Another test proves a hotel's public pages, by path or by subdomain, never
+  show another hotel's rooms, prices, guests or payments.
+- Pairing codes work once and expire after 24 hours.
+
+**Changing `HMS_SECRET`.** `HMS_SECRET` signs the login sessions on the VPS:
+owners, platform admins, and staff at cloud-only hotels. Hotel PCs don't use
+it; each PC signs its own staff sessions with a key kept only on that PC.
+To change it without logging anyone out:
+
+1. In `/etc/hms/env`, move the current value to `HMS_SECRET_PREVIOUS` and
+   set `HMS_SECRET` to a new one (`openssl rand -base64 32`).
+2. `sudo systemctl restart hms`. Existing sessions keep working, and new
+   ones use the new secret.
+3. After 14 hours (the longest session), remove `HMS_SECRET_PREVIOUS` and
+   restart again. Sessions signed with the old secret now end.
+
+If the old secret may have leaked, skip step 3's wait: change it and restart
+without `HMS_SECRET_PREVIOUS`, and everyone logs in again.
+`HMS_SECRET_PREVIOUS` can hold several old values, separated by commas.
+
+How to report a security problem: see [SECURITY.md](SECURITY.md).
+
 ## Set up a hotel PC (Windows)
 
 Put these in `C:\HMS`:
@@ -523,6 +585,7 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `HMS_PAYSTACK_WEBHOOK_SECRET`, `HMS_TELEGRAM_TOKEN` and `HMS_TELEGRAM_BOT`.
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
+`HMS_SECRET_PREVIOUS` is only for changing `HMS_SECRET` (see [Security](#security)).
 
 ### Platform admin console
 
@@ -762,6 +825,14 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Security:**
+  - Every staff route (91 of them), called with another hotel's token, is refused. The other hotel's rooms, bookings, staff, guests and activity log stay unchanged. An owner's token and a forged token are refused too.
+  - A hotel's public pages, by path and by subdomain, never show another hotel's rooms, prices, guest or payment, and the other hotel's payment page answers 404.
+  - Every page has the security headers, and no page has inline script. HSTS is sent on the VPS only.
+  - Oversized requests get 413.
+  - Login limits per address (shared across hotels and login pages) and per owner email, on the VPS and the hotel PC.
+  - Pairing codes work once and expire. Changing `HMS_SECRET` with `HMS_SECRET_PREVIOUS` keeps people logged in.
+  - Each of these tests was checked to fail when its protection is switched off.
 - **Reports:**
   - One week at a test hotel, checked to the kobo: money received per day (refunds subtracted, bar sales included, totals equal to the summary); bar sales by outlet, item, staff and method, with a voided line and a voided order; VAT and service charge per tax, with an early departure counted on the day it left; booking sources; stock value at cost.
   - Every CSV file starts with the byte-order mark, ends with a total row, uses Excel line ends and gives each bill's taxes in its own column. A guest name that looks like a formula is made harmless. Only admins can download.

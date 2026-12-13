@@ -9,7 +9,7 @@
   <div class="grid">
     <label>Hotel name <input name="name" required maxlength="100" value="{{.Form.Name}}"></label>
     <label>Web address
-      <input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]" maxlength="40" placeholder="grandview" value="{{.Form.Slug}}">
+      <input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" maxlength="40" placeholder="grandview" value="{{.Form.Slug}}">
       {{with .BaseDomain}}<span>yourname.{{.}}</span>{{end}}
     </label>
     <label>Phone (shown to guests) <input name="phone" type="tel" maxlength="40" value="{{.Form.Phone}}"></label>

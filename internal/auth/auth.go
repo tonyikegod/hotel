@@ -84,15 +84,31 @@ type Claims struct {
 }
 
 // Signer signs and verifies session tokens with HMAC-SHA256.
-type Signer struct{ key []byte }
+type Signer struct {
+	key []byte
+	// old keys still verify tokens (signed before a secret was rotated) until
+	// those tokens expire; nothing new is signed with them.
+	old [][]byte
+}
 
 // NewSigner refuses short or missing secrets, so a forgotten setting can
-// never fall back to a guessable default key.
-func NewSigner(secret string) (*Signer, error) {
+// never fall back to a guessable default key. Previous secrets, if given,
+// keep existing sessions working while the secret is rotated.
+func NewSigner(secret string, previous ...string) (*Signer, error) {
 	if len(secret) < 32 {
 		return nil, errors.New("secret must be at least 32 characters")
 	}
-	return &Signer{key: []byte(secret)}, nil
+	s := &Signer{key: []byte(secret)}
+	for _, p := range previous {
+		if p == "" || p == secret {
+			continue
+		}
+		if len(p) < 32 {
+			return nil, errors.New("previous secret must be at least 32 characters")
+		}
+		s.old = append(s.old, []byte(p))
+	}
+	return s, nil
 }
 
 // Sign returns a token valid for ttl.
@@ -111,7 +127,7 @@ func (s *Signer) Verify(token string) (Claims, error) {
 		return c, errors.New("malformed token")
 	}
 	got, err := b64.DecodeString(sig)
-	if err != nil || !hmac.Equal(got, s.mac(payload)) {
+	if err != nil || !s.signedByUs(payload, got) {
 		return c, errors.New("bad signature")
 	}
 	body, err := b64.DecodeString(payload)
@@ -124,8 +140,22 @@ func (s *Signer) Verify(token string) (Claims, error) {
 	return c, nil
 }
 
-func (s *Signer) mac(payload string) []byte {
-	m := hmac.New(sha256.New, s.key)
+func (s *Signer) mac(payload string) []byte { return macWith(s.key, payload) }
+
+func (s *Signer) signedByUs(payload string, sig []byte) bool {
+	if hmac.Equal(sig, s.mac(payload)) {
+		return true
+	}
+	for _, k := range s.old {
+		if hmac.Equal(sig, macWith(k, payload)) {
+			return true
+		}
+	}
+	return false
+}
+
+func macWith(key []byte, payload string) []byte {
+	m := hmac.New(sha256.New, key)
 	m.Write([]byte(payload))
 	return m.Sum(nil)
 }

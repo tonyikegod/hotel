@@ -57,7 +57,8 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
             hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
-            (set HMS_SECRET to a random string of 32+ characters;
+            (set HMS_SECRET to a random string of 32+ characters; while changing it, put the
+             old one in HMS_SECRET_PREVIOUS so nobody is logged out (see README);
              HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
              HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
@@ -97,7 +98,8 @@ func runCloud(args []string) error {
 	cfg := cloud.Config{
 		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
-		BackupDir: backupFolder(*backupDir, *data),
+		PreviousSecrets: strings.Split(os.Getenv("HMS_SECRET_PREVIOUS"), ","),
+		BackupDir:       backupFolder(*backupDir, *data),
 	}
 	if key := os.Getenv("HMS_PAYSTACK_SECRET"); key != "" {
 		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
