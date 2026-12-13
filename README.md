@@ -48,11 +48,34 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
 | Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
-**Staff roles**
+**Staff roles and permissions**
 
-- Roles are re-checked on every request, so disabling someone takes effect at once.
-- Only admins can give discounts or refunds, void bill lines or whole bar orders, or check out a guest who still owes money.
-- Bar staff can remove an item from an open order. Every such void goes to the activity log, which is copied to the owner's dashboard.
+- **Roles are sets of permissions.** Setup → Roles & permissions lists 41
+  permissions in plain words (for example "Void bill lines" or "Switch room
+  power on and off"), grouped by area.
+- **The six built-in roles** start with exactly what they could always do.
+  An admin can change what any of them can do, except Admin, which always
+  has everything (so a hotel can never lock itself out).
+- **The hotel's own roles.** Make a role based on a built-in one, for
+  example a *Night auditor* who is front desk plus voids and reports, but
+  can't make new bookings. The person sees the screens of the role it is
+  based on.
+- **One person.** Under Setup → Staff, give one person extra permissions or
+  take some away. Changing their role puts them back to that role's.
+- **Checked every time.** Permissions are worked out from the database on
+  every request, so a change, or disabling someone, takes effect at once.
+- **Out of the box**, only admins can give discounts or refunds, void bill
+  lines, whole bar orders or invoices, or check out a guest who still owes
+  money. Bar staff can remove an item from an open order. Every void goes
+  to the activity log, which is copied to the owner's dashboard.
+- **Supervisor approval.** Under Setup → Roles & permissions, set an amount
+  above which a void (bill line or whole order), or a discount or refund,
+  needs a supervisor. The screen then asks for a supervisor's username and
+  PIN, and the activity log says who approved it. Supervisors are people
+  who can approve (admins, out of the box); each sets a 4 to 8 digit PIN
+  under *Password*. Five wrong PINs lock it for 15 minutes; an admin can
+  remove someone's PIN under Setup → Staff. Without a limit, nothing needs
+  approval. PINs are hashed like passwords and never leave the hotel PC.
 
 **Bar, kitchen and stock**
 
@@ -625,8 +648,9 @@ Rooms out of order are left alone and can't be started.
 - Jobs, supplies and standards are copied to the VPS and come back in a
   restore.
 
-Until T15 adds finer permissions, the front desk acts as the housekeeping
-supervisor.
+The housekeeping supervisor is anyone with "Give rooms to housekeepers and
+inspect them" (admins and the front desk, out of the box). A head
+housekeeper can be given it under Setup → Roles & permissions.
 
 ## Maintenance requests
 
@@ -1283,7 +1307,22 @@ GET  /reports/csv/{name}?from=&to=  A    Excel-ready CSV: rooms, payments, sales
                                          sales-staff, sales-methods, taxes, tax-bills, stock, sources
 GET  /audit                         A
 GET  /staff   POST /staff   POST /staff/{id}       A   {full_name, role, active, password?}: a password set here is temporary
+                                         a new role clears the person's own permission changes
 POST /staff/{id}/unlock   POST /staff/{id}/sign-out   A
+GET  /permissions                   A    every permission {key, area, label} and each built-in role's defaults
+GET  /roles                         A    roles with base, perms, added/removed (vs the built-in base), staff count
+POST /roles                         A    {id?, name, base, perms[]}: new (id 0, based on a built-in role but admin) or change
+DELETE /roles/{id}                  A    the hotel's own roles only, when nobody has them (409 otherwise)
+POST /staff/{id}/permissions        A    {perms[]}: this person's permissions; {perms: null} back to the role's
+POST /staff/{id}/clear-pin          A
+POST /auth/pin                      approvers  {password, pin}: own supervisor PIN, 4–8 digits
+GET  /settings/approvals            AF   {void_limit_kobo, discount_limit_kobo} (null = never ask, 0 = always)
+POST /settings/approvals            A
+     A permission the person lacks: 403 {code: no_permission, permission, error}.
+     Voids and discounts over a limit: 403 {code: approval_required}; send the same request again with
+     approval: {username, pin} (a wrong or locked PIN: 403 {code: approval_refused}).
+     Letters above (A, F, H, S…) are the built-in roles' defaults; each route needs one permission
+     (internal/hotel/permissions.go), and internal/e2e/testdata/access_matrix.txt lists them all.
 POST /settings/online-booking       A    {enabled}
 GET  /backup   POST /backup {folder} A   hotel PC only: last backup, "Back up now" (folder empty = nightly folder)
 
@@ -1355,6 +1394,7 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Roles and permissions (T15):** every staff route was sent to each of the six built-in roles before the change and after it; the record (`internal/e2e/testdata/access_matrix.txt`, 150 routes) is identical except for the nine new routes. A hotel's own role (front desk plus voids, minus new bookings), a built-in role with a permission taken away, one person's own additions and removals, a role change clearing them, admin always having everything, and unknown permissions from another release being ignored are all checked. Deleting a role in use is refused. Supervisor approval: no limits means no question; at the limit no question, a kobo over it asks; a ₦0 limit always asks; approvers never need anyone; a wrong name, a wrong PIN or someone who can't approve is refused; five wrong PINs lock it for 15 minutes even against the right one; a cleared PIN approves nothing; PINs never appear in the staff list or the copy on the VPS. End to end, a night auditor voids a ₦10,000 charge only with the owner's PIN, a ₦2,000 one without, the activity log says who approved it, and taking voids away from that one person stops them.
 - **Staff notifications (T27):** with a fake clock, each role gets only its own: an online booking, low stock, a dish ready, a room cleaned, rooms given and a room sent back (that housekeeper only), a fault reported, given (that person only) and fixed, a power device not answering, and a guest still in after the check-out time (not before it, and once). Reading and removing are per person, someone else's ids are ignored, nothing goes into the change log, the list shows a week, and after 30 days they are removed. End to end, an online booking made on the VPS reaches the front desk's bell on the hotel PC once, even if the guest's request is sent twice, and no other role; a dish ready reaches the bar and not the kitchen or housekeeping.
 - **Maintenance (T19):** bad reports are refused (no title, no place, out of order for an area, unknown priority or room); a fault takes its room out of order (an alert event, and it stops being sold), a second fault keeps it out until both are fixed, then it comes back as dirty; most urgent first; only the person given a job (or a manager) starts and finishes it, with what was done and a cost; someone from outside can be given it; out of order can be switched on and off later; cancelling needs a reason; the monthly report (counts, cost, hours to fix, by place); everything reaches the VPS copy. Through the API on a real hotel PC: the barman can report but not close a room, housekeeping can't give jobs out or read the report, the storekeeper can't cancel and doesn't see costs, and the activity log has the entries.
 - **Housekeeping jobs (T18):** rooms given out today and up to a week ahead (not the past, not to unknown staff); each housekeeper sees and works only their own rooms; to clean, cleaning, done and inspected, with the room board following; a room being cleaned can't be moved; supplies come off stock (repeats added up), marked with the room and housekeeper; the cleaner can't inspect their own room, and a room sent back needs a reason and comes back to be cleaned; rooms out of order can't be started; the supply report by room and by housekeeper at the cost when used; standard supplies replaced (a removed item is deleted on the VPS copy too). Through the API on a real hotel PC: housekeepers can't give out rooms, inspect, mark rooms inspected by hand or read the supply report, and the jobs reach the VPS copy.
@@ -1466,7 +1506,7 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**. T15 can add a head-housekeeper permission (the front desk acts as supervisor for now).
+3. **Shifts and cashier close-out (T16).**
 4. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
 5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 6. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.

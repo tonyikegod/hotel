@@ -1,5 +1,4 @@
--- Roles and permissions (T15). Numbered 0050 in Claude's working range;
--- renamed to the next free number before merge.
+-- Roles and permissions (T15).
 --
 -- A role is a set of permissions. The six built-in roles get theirs from the
 -- code (hotel.Permissions); only a hotel's changes are stored here, as

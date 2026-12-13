@@ -65,7 +65,7 @@
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
-      <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
+      <a href="#/new" :class="view==='new' && 'on'" x-show="has('booking.manage')">New booking</a>
       <a href="#/groups" :class="(view==='groups'||view==='group') && 'on'" x-show="can('admin','frontdesk')">Groups</a>
       <a href="#/guests" :class="(view==='guests'||view==='guest') && 'on'" x-show="can('admin','frontdesk')">Guests</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
@@ -115,7 +115,7 @@
             </div></template>
           </div>
         </div>
-        <button class="btn sm" x-show="can('admin','frontdesk')" @click="go('new')">+ New booking</button>
+        <button class="btn sm" x-show="has('booking.manage')" @click="go('new')">+ New booking</button>
       </div>
     </div>
 
