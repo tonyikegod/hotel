@@ -431,7 +431,26 @@ are not copied to the VPS. After restoring a replaced PC, import
    - pastes their chat ID (they can get it from @userinfobot),
    - presses **Send test message**.
 
-Owners then get:
+Owners then get these alerts, and switch each one on or off in the owner
+dashboard under **Alerts**:
+
+- **Urgent:** a refund needed; the hotel system offline (after 10 minutes)
+  and back online; power switched on in an empty room; a power device that
+  stops answering.
+- **Everything else:** new bookings (online and at the desk); payments taken
+  at the desk; check-ins and check-outs; late check-outs charged; guests still
+  in after their check-out date (found when the day is closed); stock that
+  drops to its reorder level (once, not on every sale after); a room put out
+  of order; staff logging in (off unless the owner turns it on); and the
+  morning summary.
+- **Quiet hours** (for example 22:00 to 07:00): alerts that are not urgent
+  still arrive but make no sound. Urgent ones always make a sound. Nothing is
+  held back or lost.
+- **Test messages:** under Alerts, the owner can send a test Telegram message,
+  a test email to their login email, and a test SMS to the hotel's phone
+  number, to check each one arrives.
+
+In more detail:
 
 - each online booking (paid or pay-at-hotel),
 - each check-in at the hotel (see below),
@@ -446,7 +465,7 @@ Owners then get:
 
 The hotel PC never sends Telegram, SMS or email itself: it works offline
 and must not depend on outside services. Instead, when something worth an
-alert happens (for now, a guest checking in), the hotel records an **event**
+alert happens (a check-in, low stock, power on in an empty room...), the hotel records an **event**
 in the same step, in an `events` table that is copied to the VPS with
 everything else. The VPS sends the alert.
 
@@ -820,6 +839,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Every alert:** against the fake Telegram: a desk booking, check-in, desk payment, late check-out, check-out, an overstay found at Close the day, low stock (once only), a room out of order, staff login (off by default, then on), power on in an empty room and a power device that stops answering (with a fake Tuya breaker); a switched-off alert is never sent; quiet hours make non-urgent alerts silent and leave urgent ones loud; bad settings are refused; test email, SMS and Telegram arrive.
 - **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
 - **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
