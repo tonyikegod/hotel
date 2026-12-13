@@ -12,6 +12,7 @@
 <script src="housekeeping.js"></script>
 <script src="maintenance.js"></script>
 <script src="notifications.js"></script>
+<script src="roles.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -76,9 +77,9 @@
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
       <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
       <a href="#/expenses" :class="view==='expenses' && 'on'" x-show="can('admin','frontdesk')">Expenses</a>
-      <a href="#/reports" :class="view==='reports' && 'on'" x-show="can('admin')">Reports</a>
+      <a href="#/reports" :class="view==='reports' && 'on'" x-show="has('report.view')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
-      <a href="#/audit" :class="view==='audit' && 'on'" x-show="can('admin')">Activity log</a>
+      <a href="#/audit" :class="view==='audit' && 'on'" x-show="has('audit.view')">Activity log</a>
     </nav>
     <div class="foot">
       <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
@@ -133,7 +134,7 @@
         <div class="stat"><div class="v mono" x-text="naira(dash.payments_today_kobo)"></div><div class="l">Received today</div></div>
         <div class="stat"><div class="v mono" x-text="naira(dash.pos_sales_today_kobo)"></div><div class="l" x-text="'Bar &amp; restaurant · ' + dash.open_orders + ' open'"></div></div>
       </div>
-      <div class="note" x-show="dash.low_stock > 0 && can('admin')"><a href="#/stock" x-text="dash.low_stock + ' stock item(s) are running low.'"></a></div>
+      <div class="note" x-show="dash.low_stock > 0 && has('stock.manage')"><a href="#/stock" x-text="dash.low_stock + ' stock item(s) are running low.'"></a></div>
       <div class="note" x-show="dash.online_holds > 0" x-text="dash.online_holds + ' online guest(s) are paying right now; their rooms are held.'"></div>
       <div class="warnbox" x-show="dash.overstays && dash.overstays.length"
         x-text="dash.overstays.length + ' guest(s) are past check-out time (' + dash.checkout_time + '). Check them out, extend the stay or add a late check-out fee.'"></div>
@@ -166,7 +167,7 @@
         </table></div>
       </div>
 
-      <template x-if="can('admin') && trend && trend.daily.length">
+      <template x-if="has('report.view') && trend && trend.daily.length">
       <div>
         <div class="grid2">
           <div class="card">
@@ -389,7 +390,7 @@
           </div></template>
         </div>
 
-        <div class="card" x-show="can('admin')">
+        <div class="card" x-show="has('housekeeping.standards')">
           <h2>Standard supplies per room type</h2>
           <p class="muted small">What a cleaned room of each type should get. It fills in the housekeeper's form; they change it if they used more or less.</p>
           <div class="tablewrap"><table>
@@ -609,8 +610,8 @@
               <div class="muted small" x-show="l.voided" x-text="'Voided: ' + l.void_reason"></div></td>
             <td class="muted small" x-text="l.staff_name"></td>
             <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
-            <td class="right noprint"><button class="btn sm ghost" x-show="can('admin') && !l.voided && !l.locked" @click="voidLine(l.id)">Void</button>
-              <span class="muted small" x-show="can('admin') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
+            <td class="right noprint"><button class="btn sm ghost" x-show="has('folio.void') && !l.voided && !l.locked" @click="voidLine(l.id)">Void</button>
+              <span class="muted small" x-show="has('folio.void') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
           </tr></template>
           <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td></td>
             <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
@@ -648,7 +649,7 @@
             <td class="right"><div class="row" style="justify-content:flex-end">
               <button class="btn sm ghost" @click="printInvoice(i)">Print</button>
               <button class="btn sm ghost" x-show="i.status==='unpaid'" @click="invoiceStatus(i,'paid')">Mark paid</button>
-              <button class="btn sm ghost" x-show="i.status!=='void' && can('admin')" @click="invoiceStatus(i,'void')">Void</button>
+              <button class="btn sm ghost" x-show="i.status!=='void' && has('invoice.void')" @click="invoiceStatus(i,'void')">Void</button>
             </div></td>
           </tr></template>
         </table>
@@ -659,7 +660,7 @@
         <div class="form">
           <label>Type <select x-model="line.kind">
             <option value="payment">Payment</option><option value="charge">Charge (laundry, bar…)</option>
-            <option value="discount" :disabled="!can('admin')">Discount (admin)</option><option value="refund" :disabled="!can('admin')">Refund (admin)</option></select></label>
+            <option value="discount" :disabled="!has('folio.discount')">Discount</option><option value="refund" :disabled="!has('folio.discount')">Refund</option></select></label>
           <label x-show="line.kind==='payment'||line.kind==='refund'">Method <select x-model="line.method">
             <option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
           <label>Amount (₦) <input x-model="line.amount" inputmode="decimal" required></label>
@@ -953,7 +954,7 @@
         <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Record expense</button></div>
       </form>
 
-      <template x-if="!can('admin')"><div class="card tablewrap">
+      <template x-if="!has('expense.view_all')"><div class="card tablewrap">
         <h2>What you recorded today and yesterday</h2>
         <p class="muted" x-show="!exList.length">Nothing yet.</p>
         <table x-show="exList.length">
@@ -965,7 +966,7 @@
         <p class="muted small">To correct a mistake, ask an admin to void it.</p>
       </div></template>
 
-      <template x-if="can('admin')"><div>
+      <template x-if="has('expense.view_all')"><div>
         <div class="row" style="margin:8px 0">
           <label>Month <input type="month" x-model="exMonth" @change="loadExpenses()" :max="today.slice(0,7)"></label>
           <button class="btn sm ghost" @click="downloadExpenses()">Download CSV</button>
@@ -1350,10 +1351,10 @@
         <template x-for="d in guest.duplicates" :key="d.id"><div class="spread" style="padding:6px 0;border-top:1px solid var(--line)">
           <span x-text="d.name + ' · ' + d.phone + ' · ' + d.stays + ' stay(s)'"></span>
           <div class="row"><a class="btn sm ghost" :href="'#/guest/' + d.id">Open</a>
-            <button class="btn sm" x-show="can('admin')" @click="mergeInto(d)">Merge into this guest</button></div>
+            <button class="btn sm" x-show="has('guest.merge')" @click="mergeInto(d)">Merge into this guest</button></div>
         </div></template>
       </div>
-      <div class="card" x-show="can('admin')">
+      <div class="card" x-show="has('guest.merge')">
         <h2>Merge another record into this guest</h2>
         <input x-model="mergeQ" placeholder="Search by name, phone or ID number" @input.debounce.400ms="findMerge()">
         <template x-for="d in mergeHits" :key="d.id"><div class="spread small" style="padding:6px 0;border-top:1px solid var(--line)">
@@ -1462,14 +1463,14 @@
 
       <div class="card">
         <h2>Automatic close</h2>
-        <template x-if="can('admin')"><form class="row" @submit.prevent="saveDayClose()">
+        <template x-if="has('settings.manage')"><form class="row" @submit.prevent="saveDayClose()">
           <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" x-model="dcSet.auto" style="width:auto"> Close each day automatically at</label>
           <input type="time" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
           <label class="row" style="flex-direction:row;align-items:center;gap:8px;flex-basis:100%"><input type="checkbox" x-model="dcSet.no_show_unpaid" style="width:auto" :disabled="!dcSet.auto">
             Mark guests who didn't arrive and paid nothing as no-shows, so their rooms are free again</label>
           <button class="btn sm" :disabled="busy">Save</button>
         </form></template>
-        <p class="muted small" x-show="!can('admin')" x-text="dc.settings.auto ? 'Days close automatically at ' + dc.settings.time + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
+        <p class="muted small" x-show="!has('settings.manage')" x-text="dc.settings.auto ? 'Days close automatically at ' + dc.settings.time + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
         <p class="muted small" x-text="dc.settings.no_show_unpaid
           ? 'The automatic close runs after midnight. Guests who didn\'t arrive and paid nothing become no-shows; anyone who paid a deposit or paid online stays booked and is listed here for the desk to decide.'
           : 'The automatic close runs after midnight and never marks no-shows by itself: guests who didn\'t arrive stay booked and are listed here for the desk.'"></p>
@@ -1563,6 +1564,7 @@
         <button class="btn sm" :class="tab!=='rates' && 'ghost'" @click="tab='rates'">Seasons &amp; taxes</button>
         <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
         <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
+        <button class="btn sm" :class="tab!=='roles' && 'ghost'" @click="tab='roles'; loadRoles()" x-show="has('staff.manage')">Roles &amp; permissions</button>
         <button class="btn sm" :class="tab!=='profile' && 'ghost'" @click="tab='profile'; loadProfile()">Hotel profile</button>
         <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
         <button class="btn sm" :class="tab!=='checkin' && 'ghost'" @click="tab='checkin'">Check-in &amp; out</button>
@@ -1699,7 +1701,7 @@
         <div class="card tablewrap">
           <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Can log in</th><th></th></tr>
             <template x-for="s in staff" :key="s.id"><tr class="click" @click="editStaff(s)">
-              <td x-text="s.username"></td><td x-text="s.full_name"></td><td x-text="s.role"></td><td x-text="s.active ? 'Yes' : 'No'"></td>
+              <td x-text="s.username"></td><td x-text="s.full_name"></td><td><span x-text="s.role_name || s.role"></span> <span class="chip" x-show="(s.added||[]).length || (s.removed||[]).length">own permissions</span></td><td x-text="s.active ? 'Yes' : 'No'"></td>
               <td><span class="chip warn" x-show="s.locked_until" x-text="'locked until ' + lockedTime(s)"></span>
                 <span class="chip" x-show="s.active && s.must_change_password">must choose a new password</span></td></tr></template>
           </table>
@@ -1709,7 +1711,7 @@
           <div class="form">
             <label>Username <input x-model="sf.username" required></label>
             <label>Full name <input x-model="sf.full_name"></label>
-            <label>Role <select x-model="sf.role"><option value="frontdesk">Front desk</option><option value="housekeeping">Housekeeping</option><option value="pos">Bar / restaurant cashier</option><option value="kitchen">Kitchen</option><option value="store">Storekeeper</option><option value="admin">Admin</option></select></label>
+            <label>Role <select x-model="sf.role"><template x-for="r in roleList" :key="r.code"><option :value="r.code" x-text="r.name" :selected="r.code===sf.role"></option></template></select></label>
             <label>Password <input type="password" x-model="sf.password" minlength="8" required></label>
             <button class="btn" :disabled="busy">Add</button>
           </div>
@@ -1719,7 +1721,7 @@
           <div class="spread"><h1 x-text="editing.username"></h1><button class="btn ghost sm" @click="editing=null">Close</button></div>
           <form @submit.prevent="saveStaff()" style="display:flex;flex-direction:column;gap:12px">
             <label>Full name <input x-model="editing.full_name"></label>
-            <label>Role <select x-model="editing.role"><option value="frontdesk">Front desk</option><option value="housekeeping">Housekeeping</option><option value="pos">Bar / restaurant cashier</option><option value="kitchen">Kitchen</option><option value="store">Storekeeper</option><option value="admin">Admin</option></select></label>
+            <label>Role <select x-model="editing.role"><template x-for="r in roleList" :key="r.code"><option :value="r.code" x-text="r.name" :selected="r.code===editing.role"></option></template></select></label>
             <label class="check"><input type="checkbox" x-model="editing.active"> Can log in</label>
             <label>New password (leave empty to keep) <input type="password" x-model="editing.password" minlength="8"></label>
             <p class="muted small" style="margin:0" x-show="editing.password">They will be signed out everywhere and must choose their own password when they next log in.</p>
@@ -1730,11 +1732,71 @@
             <div class="row">
               <button class="btn ok sm" x-show="editing.locked_until" @click="unlockStaff(editing)" :disabled="busy">Unlock now</button>
               <button class="btn ghost sm" @click="signOutStaff(editing)" :disabled="busy">Sign out on all devices</button>
+              <button class="btn ghost sm" x-show="editing.has_pin" @click="clearPIN(editing)" :disabled="busy">Remove supervisor PIN</button>
             </div>
           </div>
+          <div class="card" style="margin-top:16px" x-show="editing.base !== 'admin' && editing.id">
+            <h2>What <span x-text="editing.full_name || editing.username"></span> can do</h2>
+            <p class="muted small">Ticked items come from the <strong x-text="editing.role_name"></strong> role. Change them here for this person only; changing the role later puts them back to that role's.</p>
+            <template x-for="area in permAreas()" :key="area"><div class="permarea">
+              <h3 x-text="area"></h3>
+              <template x-for="p in permsIn(area)" :key="p.key"><label class="check" :class="permMark(editing, p.key)">
+                <input type="checkbox" :value="p.key" x-model="editing.perms"> <span x-text="p.label"></span>
+                <span class="chip" x-show="permMark(editing, p.key)" x-text="permMark(editing, p.key) === 'added' ? 'added' : 'taken away'"></span></label></template>
+            </div></template>
+            <div class="row" style="margin-top:12px">
+              <button class="btn" @click="saveStaffPerms(editing)" :disabled="busy">Save permissions</button>
+              <button class="btn ghost" @click="resetStaffPerms(editing)" :disabled="busy" x-show="(editing.added||[]).length || (editing.removed||[]).length">Back to the role's</button>
+            </div>
+          </div>
+          <p class="muted small" x-show="editing.base === 'admin'">Admins can always do everything.</p>
         </div></div>
         </template>
       </div>
+
+      <div x-show="tab==='roles'">
+        <div class="card tablewrap">
+          <h2>Roles</h2>
+          <p class="muted small">A role is a set of things staff can do. The built-in roles start with what they could always do; change them, or make your own role based on one. Admins can always do everything.</p>
+          <table><tr><th>Role</th><th>Based on</th><th class="right">Permissions</th><th class="right">Staff</th><th></th></tr>
+            <template x-for="r in roleList" :key="r.id"><tr class="click" @click="editRole(r)">
+              <td><strong x-text="r.name"></strong> <span class="chip" x-show="!r.builtin">your own</span>
+                <span class="chip" x-show="r.builtin && (r.added.length || r.removed.length)">changed</span></td>
+              <td x-text="roleName(r.base)"></td><td class="right" x-text="r.base==='admin' ? 'all' : r.perms.length"></td>
+              <td class="right" x-text="r.staff"></td><td class="right"><span class="muted small" x-show="r.base!=='admin'">Change</span></td></tr></template>
+          </table>
+          <div class="row" style="margin-top:12px"><button class="btn" @click="newRole()">+ New role</button></div>
+        </div>
+        <div class="card" x-show="has('settings.manage')">
+          <h2>Supervisor approval</h2>
+          <p class="muted small">Above these amounts, a void or a discount needs a supervisor (someone allowed to approve, with a PIN) to type their PIN on the same screen. Leave a box empty to never ask. Supervisors set their PIN under Password.</p>
+          <form class="form" @submit.prevent="saveApprovals()">
+            <label>Voids over (₦) <input x-model="apr.void" inputmode="numeric" placeholder="never ask"></label>
+            <label>Discounts and refunds over (₦) <input x-model="apr.discount" inputmode="numeric" placeholder="never ask"></label>
+            <button class="btn" :disabled="busy">Save</button>
+          </form>
+        </div>
+      </div>
+      <template x-if="roleEdit">
+      <div class="overlay" @click.self="roleEdit=null"><div class="drawer">
+        <div class="spread"><h1 x-text="roleEdit.id ? roleEdit.name : 'New role'"></h1><button class="btn ghost sm" @click="roleEdit=null">Close</button></div>
+        <template x-if="roleEdit.base === 'admin'"><p>Admins can always do everything, so this role can't be changed.</p></template>
+        <form x-show="roleEdit.base !== 'admin'" @submit.prevent="saveRole()" style="display:flex;flex-direction:column;gap:12px">
+          <label x-show="!roleEdit.builtin">Name <input x-model="roleEdit.name" maxlength="40" placeholder="e.g. Night auditor"></label>
+          <label x-show="!roleEdit.id">Start from <select x-model="roleEdit.base" @change="roleEdit.perms = defaultsFor(roleEdit.base)">
+            <template x-for="b in baseRoles()" :key="b.code"><option :value="b.code" x-text="b.name"></option></template></select></label>
+          <p class="muted small" x-show="roleEdit.id && !roleEdit.builtin" x-text="'Based on ' + roleName(roleEdit.base) + '. Its screens are the ones that role sees.'"></p>
+          <template x-for="area in permAreas()" :key="area"><div class="permarea">
+            <h3 x-text="area"></h3>
+            <template x-for="p in permsIn(area)" :key="p.key"><label class="check">
+              <input type="checkbox" :value="p.key" x-model="roleEdit.perms"> <span x-text="p.label"></span></label></template>
+          </div></template>
+          <div class="row"><button class="btn" :disabled="busy">Save role</button>
+            <button type="button" class="btn ghost" x-show="roleEdit.builtin" @click="roleEdit.perms = defaultsFor(roleEdit.base)">Back to the built-in permissions</button>
+            <button type="button" class="btn danger" x-show="roleEdit.id && !roleEdit.builtin" @click="deleteRole(roleEdit)" :disabled="busy">Delete role</button></div>
+        </form>
+      </div></div>
+      </template>
 
       <div x-show="tab==='checkin'" class="card">
         <h2>Details needed before check-in</h2>
@@ -1906,7 +1968,7 @@
             </div>
             <div class="row" style="margin-top:14px">
               <button class="btn sm ghost" x-show="order.total_kobo>0" @click="printReceipt(order)">Print bill</button>
-              <button class="btn sm danger" x-show="can('admin')" @click="voidOrder()">Void order</button>
+              <button class="btn sm danger" x-show="has('pos.void')" @click="voidOrder()">Void order</button>
             </div>
           </div></template>
         </div>
@@ -1988,7 +2050,7 @@
     <!-- ---------- POWER ---------- -->
     <template x-if="view==='power'">
     <div>
-      <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="can('admin')" @click="newDevice()">+ Add device</button></div>
+      <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="has('power.manage')" @click="newDevice()">+ Add device</button></div>
       <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
       <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
         <h2>Needs attention</h2>
@@ -2022,7 +2084,7 @@
         <table x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
           <template x-for="d in devices" :key="d.id"><tr>
             <td><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
-            <td><a href="#" x-show="can('admin')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!can('admin')" x-text="d.name"></span>
+            <td><a href="#" x-show="has('power.manage')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!has('power.manage')" x-text="d.name"></span>
               <div class="muted small" x-text="kindName(d.kind) + ' · ' + d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
               <div class="small" style="color:var(--bad)" x-show="d.last_error" x-text="d.last_error"></div></td>
             <td x-text="d.room_number || '—'"></td>
@@ -2050,11 +2112,11 @@
           <template x-for="s in psched" :key="s.id"><tr :class="!s.enabled && 'muted'">
             <td x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></td>
             <td class="mono" x-text="s.on_at"></td><td class="mono" x-text="s.off_at"></td>
-            <td class="right"><div class="row" style="justify-content:flex-end" x-show="can('admin')">
+            <td class="right"><div class="row" style="justify-content:flex-end" x-show="has('power.manage')">
               <button class="btn sm ghost" @click="toggleSchedule(s)" x-text="s.enabled ? 'Pause' : 'Resume'"></button>
               <button class="btn sm ghost" @click="removeSchedule(s)">Remove</button></div></td></tr></template>
         </table>
-        <form class="row" x-show="can('admin')" style="margin-top:8px" @submit.prevent="addSchedule()">
+        <form class="row" x-show="has('power.manage')" style="margin-top:8px" @submit.prevent="addSchedule()">
           <select x-model="pnew.device_id" required style="flex:1;min-width:140px"><option value="">Choose a device</option>
             <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template></select>
           <label class="small">On <input type="time" x-model="pnew.on_at" required></label>
@@ -2062,7 +2124,7 @@
           <button class="btn sm" :disabled="busy">Add schedule</button>
         </form>
       </div>
-      <div class="card" x-show="pset && can('admin')">
+      <div class="card" x-show="pset && has('power.manage')">
         <h2>What switches off at check-out</h2>
         <p class="muted small">Automatic devices of these types go off shortly after a guest checks out. Types left unticked stay on (a fridge socket, say), and are not reported when on in an empty room.</p>
         <template x-if="pset"><form @submit.prevent="savePowerSettings()">
@@ -2080,7 +2142,7 @@
             <td class="small" x-text="i.resolved_by + (i.note ? ': ' + i.note : '')"></td></tr></template>
         </table>
       </div>
-      <div class="card" x-show="can('admin')">
+      <div class="card" x-show="has('power.manage')">
         <h2>Import from tinytuya</h2>
         <p class="muted small">Run <code>python -m tinytuya wizard</code> once on any computer, then choose the devices.json it creates. Devices whose name contains a room number (e.g. "Room 101 breaker") are linked to that room.</p>
         <input type="file" accept=".json,application/json" @change="importDevices($event)">
@@ -2274,6 +2336,17 @@
 </div>
 
 <!-- ============ OWN PASSWORD ============ -->
+<template x-if="approval">
+<div class="overlay" @click.self="approvalCancel()">
+  <form class="drawer narrow" @submit.prevent="approvalSubmit()" style="display:flex;flex-direction:column;gap:12px">
+    <h1>Supervisor approval</h1>
+    <p x-text="approval.msg"></p>
+    <label>Supervisor's username <input x-model="approval.username" autocomplete="off" autocapitalize="none" required x-init="$el.focus()"></label>
+    <label>Their PIN <input type="password" x-model="approval.pin" inputmode="numeric" autocomplete="off" required minlength="4" maxlength="8"></label>
+    <div class="row"><button class="btn">Approve</button><button type="button" class="btn ghost" @click="approvalCancel()">Cancel</button></div>
+  </form>
+</div>
+</template>
 <template x-if="me && !me.must_change_password && pw">
 <div class="overlay" @click.self="pw=null">
   <div class="drawer">
@@ -2288,6 +2361,15 @@
       <div class="err" x-show="pw.err" x-text="pw.err"></div>
       <button class="btn" :disabled="busy">Change password</button>
     </form>
+    <div class="card" style="margin-top:20px" x-show="has('approve')">
+      <h3>Supervisor PIN</h3>
+      <p class="muted small" x-text="me.has_pin ? 'You have a PIN. Set a new one to replace it.' : 'Set a PIN of 4 to 8 digits to approve voids and discounts on other staff members\' screens.'"></p>
+      <form class="row" @submit.prevent="setPIN()">
+        <input type="password" x-model="pw.pinPass" placeholder="Your password" autocomplete="current-password" required>
+        <input type="password" x-model="pw.pin" placeholder="New PIN" inputmode="numeric" autocomplete="off" minlength="4" maxlength="8" required>
+        <button class="btn sm" :disabled="busy">Save PIN</button>
+      </form>
+    </div>
     <div class="card" style="margin-top:20px">
       <h3>Lost a phone or left a computer logged in?</h3>
       <button class="btn ghost sm" @click="signOutEverywhere()" :disabled="busy">Sign out on all devices</button>

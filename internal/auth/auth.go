@@ -28,6 +28,12 @@ func HashPassword(password string) (string, error) {
 	if len(password) < 8 {
 		return "", errors.New("password must be at least 8 characters")
 	}
+	return HashSecret(password)
+}
+
+// HashSecret hashes a short secret the same way, with no length rule: a
+// supervisor PIN, whose wrong tries are limited by the caller.
+func HashSecret(password string) (string, error) {
 	salt := make([]byte, 16)
 	rand.Read(salt)
 	key, err := pbkdf2.Key(sha256.New, password, salt, Iterations, 32)

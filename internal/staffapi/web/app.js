@@ -130,6 +130,7 @@ function app() {
     ...housekeepingPage(), // housekeeping.js: housekeeping tasks, inspection and supplies (T18)
     ...maintenancePage(), // maintenance.js: maintenance requests (T19)
     ...notificationsPage(), // notifications.js: the bell (T27)
+    ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
     trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
@@ -160,6 +161,12 @@ function app() {
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/auth/login') { this.logout(); throw new Error('Please log in again'); }
       if (res.status === 403 && data.code === 'password_change_required') this.loadMe();
+      // A void or discount over the hotel's limit: ask for a supervisor's
+      // PIN on this screen and send the same request again with it.
+      if (res.status === 403 && (data.code === 'approval_required' || data.code === 'approval_refused') && method !== 'GET') {
+        const ap = await this.askApproval(data.error);
+        if (ap) return this.api(method, path, Object.assign({}, body || {}, { approval: ap }));
+      }
       if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; throw e; }
       return data;
     },
@@ -204,7 +211,10 @@ function app() {
       } catch (e) { }
     },
     async refreshStatus() { try { this.status = await this.api('GET', '/status'); } catch (e) { } },
-    can(...roles) { return !!this.me && roles.includes(this.me.role); },
+    // can: the screens for a built-in role (a hotel's own role uses the one it
+    // is based on). has: one permission, for buttons that do something.
+    can(...roles) { return !!this.me && roles.includes(this.me.base || this.me.role); },
+    has(p) { return !!this.me && (this.me.perms || []).includes(p); },
     home() {
       const r = this.me && this.me.role;
       return { housekeeping: 'hk', pos: 'pos', kitchen: 'kitchen', store: 'stock' }[r] || 'today';
@@ -240,7 +250,7 @@ function app() {
         case 'today':
           this.dash = await this.run(() => this.api('GET', '/today'));
           this.dcToday = await this.api('GET', '/day-close').catch(() => null);
-          if (this.can('admin')) this.loadTrend();
+          if (this.has('report.view')) this.loadTrend();
           break;
         case 'close': return this.loadDayClose();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
@@ -286,7 +296,7 @@ function app() {
     },
     async checkOut(f) {
       if (f.balance_kobo > 0) {
-        if (!this.can('admin')) { this.toast('Guest still owes ' + naira(f.balance_kobo) + '. Take payment first.', true); return; }
+        if (!this.has('booking.checkout_owing')) { this.toast('Guest still owes ' + naira(f.balance_kobo) + '. Take payment first.', true); return; }
         if (!confirm('Guest still owes ' + naira(f.balance_kobo) + '. Check out anyway?')) return;
         return this.act(f.booking.ref, 'check-out', { force: true });
       }
@@ -800,8 +810,8 @@ function app() {
     async loadSetup() {
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
-      if (this.can('admin')) this.staff = (await this.run(() => this.api('GET', '/staff'))) || [];
-      if (this.can('admin')) this.loadBackup();
+      if (this.has('staff.manage')) { this.staff = (await this.run(() => this.api('GET', '/staff'))) || []; this.loadRoles(); }
+      if (this.has('backup.manage')) this.loadBackup();
       this.loadRegSetup(true);
       this.loadCorForm();
       this.loadInvForm();

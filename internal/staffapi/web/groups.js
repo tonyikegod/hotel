@@ -71,7 +71,7 @@ function groupsPage() {
     async checkOutGroup() {
       const g = this.grp, owing = g.rooms.filter(r => r.booking.status === 'checked_in').reduce((s, r) => s + r.balance_kobo, 0);
       if (owing > 0) {
-        if (!this.can('admin')) { this.toast('The group still owes ' + naira(owing) + '. Take payment first.', true); return; }
+        if (!this.has('booking.checkout_owing')) { this.toast('The group still owes ' + naira(owing) + '. Take payment first.', true); return; }
         if (!confirm('The group still owes ' + naira(owing) + '. Check everyone out anyway?')) return;
         return this.groupAction('check-out', { force: true }, 'Group checked out');
       }

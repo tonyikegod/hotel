@@ -268,3 +268,9 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .note-item .t{font-weight:500}
 .note-item.unread .t{font-weight:700}
 .note-item.unread .t::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
+
+/* Roles and permissions (T15) */
+.permarea { margin-top: 10px; }
+.permarea h3 { margin: 6px 0; font-size: 14px; color: var(--muted); }
+.permarea label.check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.permarea label.added span:not(.chip), .permarea label.removed span:not(.chip) { font-weight: 600; }

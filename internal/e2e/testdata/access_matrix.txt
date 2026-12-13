@@ -1,6 +1,7 @@
 DELETE /api/v1/notifications/{id}  +admin +frontdesk +housekeeping +pos +kitchen +store
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
+DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/audit  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/availability  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/backup  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -36,6 +37,7 @@ GET /api/v1/orders/closed  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/open  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/{ref}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/outlets  +admin +frontdesk +housekeeping +pos +kitchen +store
+GET /api/v1/permissions  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/incidents  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/power/schedules  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -54,9 +56,11 @@ GET /api/v1/reports/stock  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/summary  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/supplies  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/taxes  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/room-types  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/rooms  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/seasons  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/settings/approvals  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/checkout  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/invoice  +admin +frontdesk -housekeeping +pos -kitchen -store
@@ -69,6 +73,7 @@ GET /api/v1/stock/{id}/moves  +admin -frontdesk -housekeeping -pos -kitchen +sto
 GET /api/v1/taxes  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/today  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/auth/password  +admin +frontdesk +housekeeping +pos +kitchen +store
+POST /api/v1/auth/pin  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/auth/sign-out-everywhere  +admin +frontdesk +housekeeping +pos +kitchen +store
 POST /api/v1/backup  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -122,10 +127,12 @@ POST /api/v1/power/{id}/check  +admin +frontdesk -housekeeping -pos -kitchen -st
 POST /api/v1/power/{id}/switch  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/profile  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/room-types  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms/{id}/housekeeping  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/seasons  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/settings/approvals  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/checkout  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/day-close  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/invoice  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -134,6 +141,8 @@ POST /api/v1/settings/power  +admin -frontdesk -housekeeping -pos -kitchen -stor
 POST /api/v1/settings/registration  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/staff/{id}/clear-pin  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/staff/{id}/permissions  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff/{id}/sign-out  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/staff/{id}/unlock  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/stock  +admin -frontdesk -housekeeping -pos -kitchen +store

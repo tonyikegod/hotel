@@ -171,7 +171,7 @@ func (h *Hotel) SetPIN(ctx context.Context, id int64, password, pin string) erro
 	if !auth.CheckPassword(passHash, password) {
 		return invalid("your password is wrong")
 	}
-	pinHash, err := auth.HashPassword(pin)
+	pinHash, err := auth.HashSecret(pin)
 	if err != nil {
 		return invalid("%s", err.Error())
 	}

@@ -127,6 +127,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
 	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
 	a.maintenanceRoutes(m)  // T19: maintenance requests
+	a.roleRoutes(m)         // T15: roles, permissions and supervisor approval
 	a.notificationRoutes(m) // T27: the bell
 
 	m.HandleFunc("GET /api/v1/room-types", a.with(hotel.PermRoomsView, a.listRoomTypes))
@@ -302,7 +303,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "not_yours", "own_room":
+	case "not_yours", "own_room", "approval_required", "approval_refused":
 		status = http.StatusForbidden
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
 		status = http.StatusConflict
@@ -560,34 +561,74 @@ func (a *API) folio(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 }
 
 func (a *API) addLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	var l hotel.FolioLine
-	if err := readJSON(w, r, &l); err != nil {
-		a.fail(w, err)
-		return
-	}
-	if (l.Kind == "discount" || l.Kind == "refund") && !st.Can(hotel.PermFolioDiscount) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can give discounts or refunds"})
-		return
-	}
-	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
-	if err == nil {
-		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10))
-	}
-	a.ok(w, f, err)
-}
-
-func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var req struct {
-		Reason string `json:"reason"`
+		hotel.FolioLine
+		Approval *hotel.Approval `json:"approval"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
+	l := req.FolioLine
+	approved := ""
+	if l.Kind == "discount" || l.Kind == "refund" {
+		if !st.Can(hotel.PermFolioDiscount) {
+			a.noPermission(w, hotel.PermFolioDiscount)
+			return
+		}
+		var err error
+		if approved, err = a.o.Hotel.CheckApproval(r.Context(), st, hotel.ApproveDiscount, l.AmountKobo, req.Approval); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
+	if err == nil {
+		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10)+approvedBy(approved))
+	}
+	a.ok(w, f, err)
+}
+
+// approvedBy is added to an audit entry when a supervisor approved it.
+func approvedBy(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " (approved by " + name + ")"
+}
+
+func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		Reason   string          `json:"reason"`
+		Approval *hotel.Approval `json:"approval"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	// The line's amount decides whether a supervisor must approve.
+	before, err := a.o.Hotel.Folio(r.Context(), r.PathValue("ref"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	var amount int64
+	for _, l := range before.Lines {
+		if l.ID == id && !l.Voided {
+			amount = l.AmountKobo
+		}
+	}
+	approved := ""
+	if amount > 0 {
+		if approved, err = a.o.Hotel.CheckApproval(r.Context(), st, hotel.ApproveVoid, amount, req.Approval); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
 	f, err := a.o.Hotel.VoidFolioLine(r.Context(), r.PathValue("ref"), id, req.Reason, actor(st))
 	if err == nil {
-		a.record(r, st, "folio_void", r.PathValue("ref"), "line "+r.PathValue("id")+": "+req.Reason)
+		a.record(r, st, "folio_void", r.PathValue("ref"), "line "+r.PathValue("id")+": "+req.Reason+approvedBy(approved))
 	}
 	a.ok(w, f, err)
 }
