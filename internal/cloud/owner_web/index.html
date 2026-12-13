@@ -351,7 +351,7 @@
     </div></template>
   </div></template>
 
-  <template x-if="tab==='settings'"><div>
+  <template x-if="tab==='settings'"><div><div class="card" ><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
     <div class="card">
       <h2>Online booking</h2>
       <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>

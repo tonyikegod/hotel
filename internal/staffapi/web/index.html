@@ -1673,7 +1673,7 @@
     <!-- ---------- SETUP ---------- -->
     <template x-if="view==='setup'">
     <div>
-      <h1>Setup</h1>
+      <h1>Setup</h1><div class="card" x-show="has('data.export')"><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
       <div class="row" style="margin:12px 0 16px">
         <button class="btn sm" :class="tab!=='types' && 'ghost'" @click="tab='types'">Room types</button>
         <button class="btn sm" :class="tab!=='rooms' && 'ghost'" @click="tab='rooms'">Rooms</button>

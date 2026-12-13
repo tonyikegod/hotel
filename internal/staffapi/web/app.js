@@ -190,6 +190,21 @@ function app() {
     },
 
     // ---- session ----
+    async downloadHotel() {
+      this.busy=true;
+      try {
+        const target=window.showSaveFilePicker ? await window.showSaveFilePicker({suggestedName:'hotel.zip'}) : null;
+        const response=await fetch(BASE+'/export.zip',{headers:{Authorization:'Bearer '+this.token}});
+        if (!response.ok) throw new Error();
+        if (target) await response.body.pipeTo(await target.createWritable());
+        else {
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(await response.blob());
+          a.download='hotel.zip'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+        }
+      } catch (e) { if(e.name!=='AbortError') this.toast('Download failed. Check your connection and access.',true); }
+      finally { this.busy=false; }
+    },
     async doLogin() {
       this.error = '';
       try {

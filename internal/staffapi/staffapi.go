@@ -125,6 +125,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/today", a.with(hotel.PermDeskToday, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(hotel.PermRoomsView, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
+	m.HandleFunc("GET /api/v1/export.zip", a.with(hotel.PermExport, a.exportData))
 	a.roomLogRoutes(m)
 	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
 	a.maintenanceRoutes(m)  // T19: maintenance requests

@@ -34,7 +34,8 @@ import (
 type Perm string
 
 const (
-	PermAny Perm = "" // any signed-in staff member
+	PermExport Perm = "data.export"
+	PermAny    Perm = "" // any signed-in staff member
 
 	PermDND            Perm = "rooms.dnd"
 	PermParking        Perm = "parking.manage"
@@ -162,6 +163,7 @@ var Permissions = []PermInfo{
 	{PermRatesManage, "Setup", "Change room types, rooms, prices, seasons and taxes", adminOnly},
 	{PermSettingsView, "Setup", "See hotel settings", deskTeam},
 	{PermSettingsManage, "Setup", "Change hotel settings and the hotel's profile", adminOnly},
+	{PermExport, "Setup", "Download guest records and hotel data", adminOnly},
 	{PermStaffManage, "Setup", "Manage staff, roles and permissions", adminOnly},
 	{PermAuditView, "Setup", "See the activity log", adminOnly},
 	{PermBackup, "Setup", "Make and download backups", adminOnly},
