@@ -5,9 +5,10 @@ then a light polish of the public and allhotel.ng pages, so the three look
 like one product and anyone on the staff can do their daily work in a few
 taps without training.
 
-**Status: approved by the owner on Sun 13 Dec (see "Decisions" below).** No
-app code has changed yet. Code starts after the "Merge lanes 1–4 (T21–T46)
-with fixes" PR is on main.
+**Status: approved by the owner on Sun 13 Dec (see "Decisions" below).**
+Phase 0 changed no app code. "Merge lanes 1–4 (T21–T46) with fixes" (#62) is
+now on main, with the same screens that were reviewed, so the code phases
+start from main.
 
 ## Decisions
 
