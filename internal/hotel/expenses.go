@@ -270,7 +270,10 @@ type Revenue struct {
 	BarRestaurantKobo int64 `json:"bar_restaurant_kobo"`
 	OtherChargesKobo  int64 `json:"other_charges_kobo"`
 	DiscountsKobo     int64 `json:"discounts_kobo"`
-	TotalKobo         int64 `json:"total_kobo"`
+	// BarTaxKobo is the tax inside bar and restaurant prices; it belongs to
+	// the government, so it is not earned.
+	BarTaxKobo int64 `json:"bar_tax_kobo"`
+	TotalKobo  int64 `json:"total_kobo"`
 }
 
 // MonthProfit is one month in the profit view.
@@ -319,7 +322,10 @@ func (h *Hotel) revenue(ctx context.Context, from, to string) (Revenue, int64, e
 	if err != nil {
 		return r, 0, err
 	}
-	r.TotalKobo = r.RoomsKobo + r.BarRestaurantKobo + r.OtherChargesKobo - r.DiscountsKobo
+	if _, r.BarTaxKobo, err = h.barTaxes(ctx, fromUTC, toUTC); err != nil {
+		return r, 0, err
+	}
+	r.TotalKobo = r.RoomsKobo + r.BarRestaurantKobo + r.OtherChargesKobo - r.DiscountsKobo - r.BarTaxKobo
 	return r, received, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -118,6 +119,71 @@ func (s *S3) UploadDir(ctx context.Context, dir string) (int, error) {
 	}
 	if len(failed) > 0 {
 		return n, fmt.Errorf("%d of %d files not uploaded: %s", len(failed), len(files), strings.Join(failed, "; "))
+	}
+	return n, nil
+}
+
+// UploadNew uploads the files under dir that are not listed in doneFile to
+// Prefix/<folder>/..., and adds each one uploaded to doneFile, so a file
+// that failed tonight is tried again tomorrow and one already sent is never
+// sent twice. It is for files that never change, like the photo copy.
+func (s *S3) UploadNew(ctx context.Context, dir, folder, doneFile string) (int, error) {
+	done := map[string]bool{}
+	if b, err := os.ReadFile(doneFile); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if l != "" {
+				done[l] = true
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	var todo []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && p == dir {
+			return filepath.SkipDir
+		}
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() && !strings.HasSuffix(p, ".tmp") {
+			rel, _ := filepath.Rel(dir, p)
+			if rel = filepath.ToSlash(rel); !done[rel] {
+				todo = append(todo, rel)
+			}
+		}
+		return nil
+	})
+	if err != nil || len(todo) == 0 {
+		return 0, err
+	}
+	log, err := os.OpenFile(doneFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, filePerm)
+	if err != nil {
+		return 0, err
+	}
+	defer log.Close()
+	key := strings.Trim(s.Prefix, "/")
+	if key != "" {
+		key += "/"
+	}
+	key += folder + "/"
+	var failed []string
+	n := 0
+	for _, rel := range todo {
+		if ctx.Err() != nil {
+			return n, ctx.Err()
+		}
+		if err := s.Put(ctx, key+rel, filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			failed = append(failed, err.Error())
+			continue
+		}
+		if _, err := log.WriteString(rel + "\n"); err != nil {
+			return n, err
+		}
+		n++
+	}
+	if len(failed) > 0 {
+		return n, fmt.Errorf("%d of %d files not uploaded: %s", len(failed), len(todo), strings.Join(failed, "; "))
 	}
 	return n, nil
 }

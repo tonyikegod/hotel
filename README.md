@@ -83,7 +83,14 @@ Money is stored as integer kobo. A bill's balance is worked out as:
 balance = room charge + charges − discounts − payments + refunds
 ```
 
-Bill lines are never deleted, only voided with a reason.
+Bill lines are never deleted, only voided with a reason. Once a day is
+closed, its lines can't be voided either: correct them with a discount or
+refund today (see [Closing the day](#closing-the-day-night-audit)).
+
+Product choices made on the owner's behalf (default emails, how profit is
+counted, automatic no-shows, closed-day voids, VAT inside bar prices, photo
+backups) are written down, with the reasons, in
+[docs/decisions.md](docs/decisions.md).
 
 ## Setup
 
@@ -295,7 +302,7 @@ up to 10 MB each.
   photo deletes its files. Files left behind by a crash are removed when the
   VPS starts.
 - The platform admin console shows each hotel's photo count and disk use.
-- Photos are **not** in the nightly backup; see [Backups](#backups).
+- Photos are in the VPS's nightly backup (new ones only); see [Backups](#backups).
 
 **Search engines and link previews.** The hotel page has:
 - a title, a description and a canonical address;
@@ -336,8 +343,11 @@ period up to 366 days. The tabs are:
   cancellations or no-shows that kept a charge. Each bill's taxes are
   exactly the ones on that bill. A bill counts on the day the guest
   actually checked out, so a guest who leaves early is counted that day.
-  Guests still in the hotel are counted when they check out. Bar sales paid
-  on the spot carry no tax in this system.
+  Guests still in the hotel are counted when they check out. For a tax
+  marked *already included in bar and restaurant prices*, a second table
+  shows how much of that tax is inside the period's bar and restaurant
+  sales (₦750 of VAT at 7.5% inside ₦10,750). Otherwise bar sales paid on
+  the spot carry no tax in this system.
 - **Stock value:** what the store holds now, at cost price;
 - **Booking sources:** the same split as on Today, for the period.
 
@@ -370,8 +380,9 @@ repairs, supplies and so on.
 - **Reports → Profit** (admins only):
   - **Earned:** room nights stayed in the period (as in the Rooms report),
     bar and restaurant sales, and other charges on guests' bills, less
-    discounts. Taxes are left out, because they belong to the government.
-    Bar orders charged to a room count once.
+    discounts. Taxes are left out, because they belong to the government,
+    including any tax already inside bar and restaurant prices. Bar orders
+    charged to a room count once.
   - **Expenses** dated in the period, by category.
   - **Profit or loss:** earned minus expenses, and profit as a share of
     earnings.
@@ -401,14 +412,19 @@ an entry in the activity log. A day closes once only. After that, nothing
 more can be added to it: bill lines and bar sales are always dated now, and
 if the computer's clock goes back past a closed day they are refused with a
 message to check the clock. Money already paid online is always recorded.
-To correct a closed day, add a discount or refund to today's bill. Each
+Bill lines dated on a closed day can't be voided (the bill shows "Day
+closed" instead of Void, and the API answers `day_closed`). To correct a
+closed day, add a discount or refund to today's bill. Each
 closed day can be printed as an end-of-day report for the night auditor and
 manager to sign.
 
 **Automatic close.** An admin can switch on an automatic close at a time from
 00:00 to 11:59. Each day it closes every day that is over and still open,
-catching up if the computer was off. It never marks no-shows by itself:
-guests who didn't arrive stay booked and are listed for the desk. Hotels with
+catching up if the computer was off. Guests who didn't arrive **and paid
+nothing** become no-shows, so their rooms can be sold; guests who paid a
+deposit or paid online stay booked and are listed for the desk. An admin can
+untick "Mark guests who didn't arrive and paid nothing as no-shows" to have
+the automatic close mark none. Hotels with
 their own PC close the day on that PC; for hotels without one, the VPS does it.
 
 **Today page.** Once a hotel has closed a day, Today reminds the desk when
@@ -530,7 +546,19 @@ keeps its register.
   and online prices. Each tax is charged on the room only, or on the room plus
   extras. A tax applies to stays that check in on or after its start date, so
   adding, changing or stopping a tax never changes a bill that is already
-  settled. Online guests pay the total including taxes.
+  settled. If a guest has already checked in on a day the change would
+  cover (today included), adding, stopping or restarting a tax starts
+  tomorrow instead, and changing a tax's rate, base or bar setting makes a
+  new version from tomorrow at the earliest, so that guest keeps the old
+  one. The app says when this happens. A tax nobody has stayed under yet (a
+  typo fixed the same morning) is simply corrected. Online guests pay the
+  total including taxes.
+- **Taxes inside bar prices:** tick *Already included in bar and restaurant
+  prices* on a tax charged on room + extras (usually VAT). Bar and
+  restaurant items charged to a room then don't get that tax added again,
+  and Reports → Tax shows the tax inside the bar sales. Like any tax change,
+  ticking it starts from tomorrow once guests have arrived under the tax,
+  and they keep the old way.
 
 ## Guest confirmations (SMS and email)
 
@@ -979,26 +1007,21 @@ Cloudflare R2, Backblaze B2, Wasabi or MinIO):
 | `HMS_BACKUP_S3_PREFIX` | `vps1` (optional folder in the bucket) |
 | `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` | a key that can only write to that bucket |
 
-- **Where files go:** `<prefix>/YYYY-MM-DD/control.db` and `<prefix>/YYYY-MM-DD/tenants/<id>.db`.
-- **Failures:** if an upload fails, the local backup is still kept, and the error goes to the log.
-- **Old copies:** HMS does not delete anything in the bucket. Set a lifecycle rule on the bucket, for example "delete after 35 days".
+- **Where files go:** `<prefix>/YYYY-MM-DD/control.db` and `<prefix>/YYYY-MM-DD/tenants/<id>.db`. Booking-page photos go to `<prefix>/media/<hotel>/<photo>.jpg`, each one once (the list of photos already sent is `media-uploaded.txt` in the backup folder).
+- **Failures:** if an upload fails, the local backup is still kept, and the error goes to the log. A photo that failed is sent the next night.
+- **Old copies:** HMS does not delete anything in the bucket. Set a lifecycle rule on the bucket for the nightly folders only, for example "delete after 35 days" on the prefix `<prefix>/20` (every nightly folder starts with the year). Don't apply it to `<prefix>/media/`, or photos in use would be deleted.
 - **Security:** keep the bucket private and switch on its encryption. Only `https` endpoints are accepted.
 
 Hotel PCs never upload anywhere. Their off-site copy is the VPS copy, and a USB drive.
 
-**Booking-page photos are not in the nightly backup.** They can add up to
-20 MB per hotel, so copying them every night would fill the disk. A photo
-never changes once uploaded, so a copy that only sends new files is cheap.
-Copy `/var/lib/hms/media` off the server that way, for example once a night
-from another machine:
-
-```bash
-rsync -a --delete you@vps:/var/lib/hms/media/ /backups/hms-media/
-```
-
-To restore, copy the folder back into the data folder before starting the
-VPS. Without it, the pages show no picture where a photo was: the owner
-deletes those photos and uploads them again.
+**Booking-page photos.** Each night, after the databases, the VPS copies
+photos into `<backups>/media/<hotel>/`. A photo never changes once
+uploaded, so only photos not copied yet are copied: the first night copies
+everything (up to 20 MB per hotel), and later nights take seconds. A photo
+the owner deletes is moved to `<backups>/media-trash/YYYY-MM-DD/` and
+removed after 30 days. If the media folder is missing (a wrong path or a
+lost disk), the copy is left alone. Photos are not in a USB copy made with
+"Back up now", and hotel PCs have none.
 
 **"Back up now" at the hotel.** Admins see Setup → Backups on the hotel PC.
 It shows the last backup and any error. **Back up now** makes a copy at once.
@@ -1030,6 +1053,12 @@ hms restore -from /var/lib/hms/backups/2026-12-12 -data /var/lib/hms-restored
 Then point the service at the new folder (or rename the folders) and start it.
 The restore checks every file first, and refuses a folder that already holds
 anything, so it can never overwrite a live hotel.
+
+A VPS restore also copies the booking-page photos back from `media/` and
+`media-trash/` beside the nightly folder, so photos deleted since that night
+come back too; the VPS removes the ones no page uses an hour after it
+starts. Restoring from the bucket instead? Download the night's folder and
+`<prefix>/media/` side by side, in the same layout.
 
 - **Hotel PC linked to the cloud:** if the internet works, restoring from the
   VPS copy (see *Replacing a dead or stolen hotel PC*) is usually newer than
@@ -1087,7 +1116,7 @@ POST /profile/logo                  A    the picture itself as the body (JPEG, P
 GET  /day-close                     AF   next day to close: {date, ready, behind, last_closed, not_arrived, overstays, open_orders, totals, settings, recent}
 POST /day-close                     AF   {date, no_shows: [ref]} -> the close (409 if not the next day, not over yet, or a no-show is no longer waiting)
 GET  /day-closes/{date}             AF   a closed day: frozen totals, no_shows, not_arrived, overstays
-GET  /settings/day-close            AF   {auto, time}      POST: A (time 00:00–11:59)
+GET  /settings/day-close            AF   {auto, time, no_show_unpaid}      POST: A (time 00:00–11:59)
      day_closed (409): a bill line or sale would land on a closed day
 POST /bookings/{ref}/invoices       AF   {bill_to} -> numbered invoice with a snapshot of the bill
 GET  /invoices?from=&to=&status=&booking=   AF      GET /invoices/{number}  AF (with snapshot)
@@ -1242,7 +1271,8 @@ Run `go test ./...`. Highlights:
   - The frozen figures match Reports for that day, with the no-shows included.
   - Only the guests the desk ticks become no-shows. A ticked guest who has just checked in stops the close.
   - With the clock set back to a closed day, bill lines and bar sales are refused, but online payments are still recorded.
-  - The automatic close waits for its time, catches up missed days, and marks no no-shows.
+  - The automatic close waits for its time and catches up missed days. Guests who didn't arrive and paid nothing become no-shows; those with a deposit stay booked. With that setting off it marks none, and a close by hand marks only the guests the desk ticks.
+  - A bill line from a closed day can't be voided (whatever its kind) and the bill marks it locked; today's lines still can be.
   - It runs on the hotel PC for edge hotels and on the VPS for cloud-only hotels. The close reaches the VPS copy and the owner's morning summary.
 - **Invoices:**
   - 20 invoices made at the same moment get numbers 1 to 20, with no gaps or repeats.
@@ -1273,6 +1303,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Photo backups:** a photo uploaded by a real owner is in the VPS's nightly backup and comes back on a restore. Only new photos are copied, half-written ones are skipped, a deleted photo moves to that night's trash and is gone after 30 days, a restore of an older night gets deleted photos back, a missing photo folder never empties the copy, a USB copy leaves photos out, and the off-site upload sends each photo once and retries one that failed.
 - **Power all-off, bulk, types and schedules (three fake breakers):** room all-off switches both room devices off and is logged; several devices switch together; with only AC chosen, check-out switches the AC off and leaves the lights on without reporting tamper; a schedule whose time has just passed switches the corridor lights on, once. A unit test fires a schedule at 18:00 and 06:00 Lagos time (17:00 and 05:00 UTC), catches up after the PC was off, and skips switches more than 12 hours old.
 - **Power incidents (fake Tuya breaker):** cleaning power comes on, is not reported while it runs, and goes off by itself; a second one for the same room is refused, and housekeeping cannot switch devices directly; power switched on again opens one tamper incident and one alert, resolved when the power goes off; staff resolving one while the power stays on stops it reopening until the power has been off; a check-in resolves it; a breaker that stops answering is marked unreachable after 3 checks with one alert, and a restart of the hotel PC does not alert again. Unit tests cover the 3-in-a-row rule, recovery, and the cleaning checks.
 - **Daily email and weekly digest (fake SMTP and fake clock):** nothing on the day of signing up; nothing at 06:59; at 07:00 with the mail server down nothing is lost, and it goes on the next check; however often the loop runs, one a day; moving the time to 18:00 sends at 18:00 and not at 07:00; switched off sends none. The digest goes once on Monday (not Sunday, not again on Tuesday) and again the next Monday. The email has occupancy, revenue, money received, money owed and low stock, guest names escaped in the HTML, and no outside links or images. "Send me today's report now" does not use up the day's email. Unit tests cover money owed (in the house, left owing, dropped after 30 days), the power section, the week dates and the up/down wording.
@@ -1281,7 +1312,8 @@ Run `go test ./...`. Highlights:
 - **Subscriptions:** against fake Paystack, Telegram, SMS and email: the trial, the first bill a week ahead with one reminder per channel, a price change that leaves an issued bill alone, overdue, suspension (booking, guest messages and dashboard stop; the hotel PC and the cloud staff app keep working), paying by link with the webhook arriving twice, paying one bill twice (refund flagged), automatic card payment on the due date, a declined card retried once a day, a failed link payment, reactivation, and free days. Unit tests cover billing dates (31st of the month, leap years), states and SMS length.
 - **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
-- **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
+- **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to. Changing a tax a guest has arrived under makes a new version from tomorrow at the earliest; one nobody has used yet is corrected in place. Adding a tax after a walk-in, stopping it on a day someone arrived, and restarting it after guests arrived while it was off all start the next day, leaving every arrived guest's bill as it was; each was checked to fail with the rule switched off.
+- **Taxes inside bar prices:** a room bill leaves the bar items out of VAT, the tax report finds ₦2,250 of VAT inside ₦32,250 of drinks (on the spot and charged to rooms), profit leaves it out, and with two such taxes each gets its share. Unticking it the same day leaves the guest who arrived that morning alone, and the next day's new guest pays VAT on top of their drinks. Switching the rule off was checked to fail the test.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
 - **Room power:** power goes on at check-in and off at check-out, power on in an empty room is flagged, manual switching works, and keys never appear in the change log.
 - **Guest registration:** check-in and walk-ins wait for the details the hotel requires. The register lists arrivals in order, and it matches on the VPS copy. Housekeeping and bar staff cannot read ID numbers, and the booking record and activity log never contain them. The import maps the old system's IDs, including those kept only on the booking, and its car plates.

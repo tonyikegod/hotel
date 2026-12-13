@@ -250,7 +250,11 @@ func (a *API) reportCSV(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 			for _, x := range t.Taxes {
 				rows = append(rows, []cell{text(x.Name), text(rateName(x.RateBP)), naira(x.BaseKobo), naira(x.AmountKobo), count(x.Bills)})
 			}
-			rows = append(rows, []cell{text("Total"), text(""), text(""), naira(t.TaxKobo), count(t.TaxedBills)})
+			for _, x := range t.Bar {
+				rows = append(rows, []cell{text(x.Name + " inside bar and restaurant prices"), text(rateName(x.RateBP)), naira(x.SalesKobo),
+					naira(x.AmountKobo), text("")})
+			}
+			rows = append(rows, []cell{text("Total"), text(""), text(""), naira(t.TaxKobo + t.BarTaxKobo), count(t.TaxedBills)})
 			writeCSV(w, "Tax "+period+".csv", []string{"Tax", "Rate", "Charged on (₦)", "Tax (₦)", "Bills"}, rows)
 			return
 		}

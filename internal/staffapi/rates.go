@@ -44,7 +44,8 @@ func (a *API) saveTax(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	}
 	t, err := a.o.Hotel.SaveTax(r.Context(), t)
 	if err == nil {
-		a.record(r, st, "tax_saved", t.Name, strconv.Itoa(t.RateBP)+"bp "+t.AppliesTo+" active="+strconv.FormatBool(t.Active))
+		a.record(r, st, "tax_saved", t.Name, strconv.Itoa(t.RateBP)+"bp "+t.AppliesTo+" in_bar_prices="+strconv.FormatBool(t.InBarPrices)+
+			" from="+t.EffectiveFrom+" active="+strconv.FormatBool(t.Active))
 	}
 	a.ok(w, t, err)
 }

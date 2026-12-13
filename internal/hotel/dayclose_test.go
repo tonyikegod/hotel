@@ -2,6 +2,7 @@ package hotel
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -170,14 +171,16 @@ func TestAutomaticDayClose(t *testing.T) {
 	seed(t, h, "101", "102")
 	rooms, _ := h.ListRooms(ctx)
 	expected, _ := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-14",
-		Guest: Guest{Name: "Bisi Ojo", Phone: "08031112222"}})
+		Guest: Guest{Name: "Bisi Ojo", Phone: "08031112222"}, DepositKobo: 5_000_00, DepositMethod: "transfer"})
+	unpaid, _ := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[1].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-13",
+		Guest: Guest{Name: "Tunde Bello", Phone: "08034445555"}})
 
 	for _, bad := range []string{"13:00", "2:00", "noon"} {
 		if _, err := h.SetDayCloseSettings(ctx, DayCloseSettings{Auto: true, Time: bad}); CodeOf(err) != "invalid" {
 			t.Fatalf("time %q accepted: %v", bad, err)
 		}
 	}
-	if s, _ := h.DayCloseSettings(ctx); s.Auto || s.Time != "02:00" {
+	if s, _ := h.DayCloseSettings(ctx); s.Auto || s.Time != "02:00" || !s.NoShowUnpaid {
 		t.Fatalf("default settings: %+v", s)
 	}
 	// Off by default: nothing happens.
@@ -185,7 +188,7 @@ func TestAutomaticDayClose(t *testing.T) {
 	if done, err := h.AutoClose(ctx); err != nil || len(done) != 0 {
 		t.Fatalf("closed while switched off: %v %d", err, len(done))
 	}
-	if _, err := h.SetDayCloseSettings(ctx, DayCloseSettings{Auto: true, Time: "02:00"}); err != nil {
+	if _, err := h.SetDayCloseSettings(ctx, DayCloseSettings{Auto: true, Time: "02:00", NoShowUnpaid: true}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,12 +201,19 @@ func TestAutomaticDayClose(t *testing.T) {
 	if err != nil || len(done) != 1 || done[0].Date != "2026-12-12" || !done[0].Automatic || done[0].ClosedBy != "system" {
 		t.Fatalf("automatic close: %v %+v", err, done)
 	}
-	// It lists the guest who didn't arrive, and leaves the booking alone.
-	if refsOf(done[0].NotArrived) != expected.Ref || len(done[0].NoShows) != 0 {
+	// The guest who paid nothing is a no-show and their room is free again;
+	// the guest who paid a deposit is left for the desk to decide.
+	if refsOf(done[0].NotArrived) != expected.Ref || refsOf(done[0].NoShows) != unpaid.Ref {
 		t.Fatalf("automatic close no-shows: %+v", done[0])
 	}
 	if b, _ := h.GetBooking(ctx, expected.Ref); b.Status != "confirmed" {
-		t.Fatalf("automatic close changed a booking: %s", b.Status)
+		t.Fatalf("automatic close changed a paid booking: %s", b.Status)
+	}
+	if b, _ := h.GetBooking(ctx, unpaid.Ref); b.Status != "no_show" {
+		t.Fatalf("unpaid guest who didn't arrive: %s", b.Status)
+	}
+	if done[0].Totals.NoShows != 1 || !strings.Contains(done[0].AuditText(), unpaid.Ref) {
+		t.Fatalf("no-show not in the close's figures: %+v", done[0].Totals)
 	}
 	if again, _ := h.AutoClose(ctx); len(again) != 0 {
 		t.Fatalf("closed again: %d", len(again))
@@ -235,5 +245,101 @@ func TestAutomaticDayClose(t *testing.T) {
 	}
 	if got, _ := dst.DayCloses(ctx, 10); len(got) != 4 {
 		t.Fatalf("replica closes: %d", len(got))
+	}
+}
+
+// The hotel can leave every no-show to the desk; a close by hand marks only
+// the guests the desk picks, as before (docs/decisions.md, decision 3).
+func TestAutoCloseNoShowsCanBeSwitchedOff(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}
+	h := newTestHotel(t, c)
+	seed(t, h, "101", "102")
+	rooms, _ := h.ListRooms(ctx)
+	first, _ := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-13", Guest: guest})
+	second, _ := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[1].ID, CheckIn: "2026-12-13", CheckOut: "2026-12-14", Guest: guest})
+
+	// By hand, nothing picked: nobody becomes a no-show, paid or not.
+	c.t = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
+	closed, err := h.CloseDay(ctx, CloseDayRequest{Date: "2026-12-12", By: Actor{Name: "Desk"}})
+	if err != nil || len(closed.NoShows) != 0 || refsOf(closed.NotArrived) != first.Ref {
+		t.Fatalf("close by hand: %v %+v", err, closed)
+	}
+	// Automatic, with the hotel's choice to leave no-shows to the desk.
+	if _, err := h.SetDayCloseSettings(ctx, DayCloseSettings{Auto: true, Time: "02:00", NoShowUnpaid: false}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := h.DayCloseSettings(ctx); s.NoShowUnpaid {
+		t.Fatal("the switch didn't stay off")
+	}
+	c.t = time.Date(2026, 12, 14, 2, 0, 0, 0, time.UTC)
+	done, err := h.AutoClose(ctx)
+	if err != nil || len(done) != 1 || len(done[0].NoShows) != 0 || refsOf(done[0].NotArrived) != first.Ref+","+second.Ref {
+		t.Fatalf("automatic close with no-shows left to the desk: %v %+v", err, done)
+	}
+	for _, ref := range []string{first.Ref, second.Ref} {
+		if b, _ := h.GetBooking(ctx, ref); b.Status != "confirmed" {
+			t.Fatalf("%s became %s", ref, b.Status)
+		}
+	}
+}
+
+// A closed day's figures are final: a bill line from that day can't be
+// voided; the mistake is corrected with a new line today
+// (docs/decisions.md, decision 4).
+func TestNoVoidsOnClosedDays(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}
+	h := newTestHotel(t, c)
+	seed(t, h, "101")
+	rooms, _ := h.ListRooms(ctx)
+	desk := Actor{Name: "Desk"}
+	b, err := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-15", Guest: guest, CheckInNow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := h.AddFolioLine(ctx, b.Ref, FolioLine{Kind: "charge", Description: "Laundry", AmountKobo: 3_000_00}, desk)
+	laundry := f.Lines[len(f.Lines)-1].ID
+	f, _ = h.AddFolioLine(ctx, b.Ref, FolioLine{Kind: "payment", Method: "cash", AmountKobo: 20_000_00}, desk)
+	cash := f.Lines[len(f.Lines)-1].ID
+
+	// Late in the evening of the 12th (22:30 in Lagos) a minibar charge goes on.
+	c.t = time.Date(2026, 12, 12, 21, 30, 0, 0, time.UTC)
+	f, _ = h.AddFolioLine(ctx, b.Ref, FolioLine{Kind: "charge", Description: "Minibar", AmountKobo: 1_500_00}, desk)
+	minibar := f.Lines[len(f.Lines)-1].ID
+
+	// The 12th is closed the next morning.
+	c.t = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
+	if _, err := h.CloseDay(ctx, CloseDayRequest{Date: "2026-12-12", By: desk}); err != nil {
+		t.Fatal(err)
+	}
+	for id, fix := range map[int64]string{laundry: "a discount", cash: "a refund", minibar: "a discount"} {
+		_, err := h.VoidFolioLine(ctx, b.Ref, id, "wrong guest", desk)
+		if CodeOf(err) != "day_closed" || !strings.Contains(err.Error(), "2026-12-12") || !strings.Contains(err.Error(), fix) {
+			t.Fatalf("void of line %d on a closed day: %v", id, err)
+		}
+	}
+	// The bill shows which lines are locked; nothing changed.
+	f, _ = h.Folio(ctx, b.Ref)
+	for _, l := range f.Lines {
+		if !l.Locked || l.Voided {
+			t.Fatalf("line %+v after the close", l)
+		}
+	}
+	// The correction goes on today, and today's lines can still be voided.
+	f, err = h.AddFolioLine(ctx, b.Ref, FolioLine{Kind: "discount", Description: "Laundry charged in error", AmountKobo: 3_000_00}, desk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := f.Lines[len(f.Lines)-1]
+	if today.Locked {
+		t.Fatal("today's line is locked")
+	}
+	if f, err = h.VoidFolioLine(ctx, b.Ref, today.ID, "typed twice", desk); err != nil || !f.Lines[len(f.Lines)-1].Voided {
+		t.Fatalf("void of today's line: %v", err)
+	}
+	// Unknown lines are still "not found", not "closed".
+	if _, err := h.VoidFolioLine(ctx, b.Ref, 9999, "x", desk); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing line: %v", err)
 	}
 }

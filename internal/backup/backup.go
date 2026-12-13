@@ -112,6 +112,8 @@ type Result struct {
 	Files int       `json:"files"`
 	Bytes int64     `json:"bytes"`
 	At    time.Time `json:"at"`
+	// Media is what the photo copy did (nightly backups with MediaDir).
+	Media *MediaResult `json:"media,omitempty"`
 }
 
 // Write copies every source into root/<day>/. The copy is made in a hidden

@@ -31,6 +31,12 @@ type Job struct {
 	// Now is the clock (tests replace it).
 	Now func() time.Time
 	Log *slog.Logger
+	// MediaDir, if set, is a folder of booking-page photos copied into
+	// Dir/media at each nightly backup, new files only (see SyncMedia).
+	MediaDir string
+	// MediaKeep is how many days deleted photos stay in Dir/media-trash
+	// (default 30).
+	MediaKeep int
 	// After runs after each successful nightly backup, for example to
 	// upload it off the machine. Its error is reported but does not undo
 	// the local backup.
@@ -54,7 +60,9 @@ type Status struct {
 	Next      time.Time `json:"next,omitzero"`
 	// UploadError is set when the off-site copy of the last backup failed.
 	UploadError string `json:"upload_error,omitempty"`
-	Nightly     bool   `json:"nightly"`
+	// MediaError is set when some photos could not be copied last night.
+	MediaError string `json:"media_error,omitempty"`
+	Nightly    bool   `json:"nightly"`
 }
 
 // defaults fills in unset fields once, however many goroutines use the job.
@@ -146,7 +154,21 @@ func (j *Job) write(ctx context.Context, dir string, prune bool) (Result, error)
 			j.Log.Info("removed old backups", "days", removed)
 		}
 	}
+	mediaErr := ""
+	if prune && j.MediaDir != "" {
+		m, merr := SyncMedia(ctx, j.MediaDir, dir, day, j.MediaKeep)
+		res.Media = &m
+		if merr != nil {
+			mediaErr = merr.Error()
+			j.Log.Error("photo backup", "err", merr)
+		} else if m.Copied > 0 || m.Trashed > 0 {
+			j.Log.Info("photos backed up", "new", m.Copied, "bytes", m.Bytes, "deleted", m.Trashed, "kept", m.Files)
+		}
+	}
 	j.mu.Lock()
+	if prune && j.MediaDir != "" {
+		j.last.MediaError = mediaErr
+	}
 	j.last.LastOK, j.last.LastDir, j.last.LastBytes = res.At, res.Dir, res.Bytes
 	j.last.LastError, j.last.ErrorAt = "", time.Time{}
 	j.mu.Unlock()

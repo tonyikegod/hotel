@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ type FolioLine struct {
 	Voided      bool   `json:"voided"`
 	VoidReason  string `json:"void_reason,omitempty"`
 	CreatedAt   string `json:"created_at"`
+	// Locked: the line is on a day that has been closed, so it can't be
+	// voided (correct it with a discount or refund today instead).
+	Locked bool `json:"locked,omitempty"`
 }
 
 // Folio is a booking's bill.
@@ -76,7 +80,7 @@ func roomCharge(status string, total int64) int64 {
 
 func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 	var f Folio
-	var total int64
+	var total, bar int64
 	var checkIn string
 	if err := q.QueryRow(`SELECT total_kobo, check_in FROM bookings WHERE id = ?`, bookingID).Scan(&total, &checkIn); err != nil {
 		return f, err
@@ -86,13 +90,14 @@ func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 		COALESCE(SUM(CASE WHEN kind = 'charge'   THEN amount_kobo END), 0),
 		COALESCE(SUM(CASE WHEN kind = 'discount' THEN amount_kobo END), 0),
 		COALESCE(SUM(CASE WHEN kind = 'payment'  THEN amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN kind = 'refund'   THEN amount_kobo END), 0)
+		COALESCE(SUM(CASE WHEN kind = 'refund'   THEN amount_kobo END), 0),
+		COALESCE(SUM(CASE WHEN kind = 'charge' AND reference LIKE 'ORD-%' THEN amount_kobo END), 0)
 		FROM folio_lines WHERE booking_id = ? AND voided = 0`, bookingID).
-		Scan(&f.ChargesKobo, &f.DiscountsKobo, &f.PaymentsKobo, &f.RefundsKobo)
+		Scan(&f.ChargesKobo, &f.DiscountsKobo, &f.PaymentsKobo, &f.RefundsKobo, &bar)
 	if err != nil {
 		return f, err
 	}
-	if f.Taxes, f.TaxKobo, err = computeTaxes(q, checkIn, f.RoomKobo, f.ChargesKobo, f.DiscountsKobo); err != nil {
+	if f.Taxes, f.TaxKobo, err = computeTaxes(q, checkIn, f.RoomKobo, f.ChargesKobo, bar, f.DiscountsKobo); err != nil {
 		return f, err
 	}
 	f.BalanceKobo = f.RoomKobo + f.ChargesKobo - f.DiscountsKobo + f.TaxKobo - f.PaymentsKobo + f.RefundsKobo
@@ -213,6 +218,27 @@ func (h *Hotel) VoidFolioLine(ctx context.Context, ref string, lineID int64, rea
 		return Folio{}, invalid("a reason is required to void a line")
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
+		// A closed day's figures are final (the owner's decision,
+		// docs/decisions.md): a mistake on one is corrected by a new line
+		// today, never by changing that day.
+		var kind, created string
+		err := tx.QueryRow(`SELECT kind, created_at FROM folio_lines WHERE id = ? AND voided = 0
+			AND booking_id = (SELECT id FROM bookings WHERE ref = ?)`, lineID, ref).Scan(&kind, &created)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		last, err := lastClosedDay(tx)
+		if err != nil {
+			return err
+		}
+		if day := h.localDate(created); last != "" && day <= last {
+			fix := map[string]string{"charge": "a discount", "payment": "a refund", "discount": "a charge", "refund": "a payment"}[kind]
+			return &Error{"day_closed", fmt.Sprintf("This line is from %s, which has been closed, so it can't be voided. "+
+				"To correct it, post %s today.", day, fix)}
+		}
 		res, err := tx.Exec(`UPDATE folio_lines SET voided = 1, void_reason = ?, updated_at = ?
 			WHERE id = ? AND voided = 0 AND booking_id = (SELECT id FROM bookings WHERE ref = ?)`,
 			reason+" — "+by.Name, ts(h.now()), lineID, ref)
@@ -250,6 +276,10 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 		return f, err
 	}
 	defer rows.Close()
+	last, err := lastClosedDay(h.db)
+	if err != nil {
+		return f, err
+	}
 	f.Lines = []FolioLine{}
 	for rows.Next() {
 		var l FolioLine
@@ -257,7 +287,15 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 			&l.Voided, &l.VoidReason, &l.CreatedAt); err != nil {
 			return f, err
 		}
+		l.Locked = last != "" && h.localDate(l.CreatedAt) <= last
 		f.Lines = append(f.Lines, l)
 	}
 	return f, rows.Err()
+}
+
+// lastClosedDay is the latest closed day ("" if none has been closed).
+func lastClosedDay(q queryer) (string, error) {
+	var last string
+	err := q.QueryRow(`SELECT COALESCE(MAX(date), '') FROM day_closes`).Scan(&last)
+	return last, err
 }

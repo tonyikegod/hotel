@@ -102,6 +102,19 @@ same group at the same time:
 - **Power:** T31, T32 and T33. All of them change `edge/power.go`.
 - **Messages from the hotel:** T28, T29 and T30. Both T29 and T30 build on T28.
 
+**Owner decisions.** Six product choices are settled in
+[docs/decisions.md](docs/decisions.md). Keep them when you build on the same
+code:
+
+- **T16 (cashier close-out) and T22/T23 (bar extras, room service):** a bill
+  line from a closed day can't be voided; correct it today. Bar and
+  restaurant items on a room bill must keep the order's `ORD-` reference, or
+  a tax marked "already included in bar prices" will be added to them again.
+- **T21 (main store) and anything that adds a new kind of sale:** decide
+  whether it counts as a bar and restaurant sale for that tax, and add a test.
+- **T44 (data export):** booking-page photos are in the VPS backup under
+  `media/`; an export can take them from the data folder.
+
 ---
 
 ## P0: before the first paying hotel

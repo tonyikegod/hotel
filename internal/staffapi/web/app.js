@@ -100,7 +100,7 @@ function app() {
     login: { username: '', password: '' },
     pw: null,
     chg: null, cor: null, corForm: null, profile: null, pf: null,
-    dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00' }, dcToday: null,
+    dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00', no_show_unpaid: true }, dcToday: null,
     guestList: [], gq: '', guest: null, ge: null, mergeQ: '', mergeHits: [], nbMatches: [], nbGuest: null,
     invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
     invoices: [], invf: { from: '', to: '', status: '' }, lastReceipt: null,
@@ -803,7 +803,7 @@ function app() {
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];
       this.taxes = (await this.run(() => this.api('GET', '/taxes'))) || [];
       this.se = { id: 0, name: '', start_date: this.today, end_date: this.today, room_type_id: '', rate: '', adjust_pct: 0, active: true };
-      this.tx = { id: 0, name: '', pct: '', applies_to: 'all', active: true, effective_from: this.today };
+      this.tx = { id: 0, name: '', pct: '', applies_to: 'all', in_bar_prices: false, active: true, effective_from: this.today };
       this.rm = { id: 0, number: '', room_type_id: this.types[0]?.id || '', active: true };
       this.sf = { username: '', full_name: '', role: 'frontdesk', password: '' };
       this.outlets = (await this.run(() => this.api('GET', '/outlets'))) || [];
@@ -960,9 +960,14 @@ function app() {
     editTax(x) { this.tx = { ...x, pct: String(x.rate_bp / 100) }; },
     async saveTax() {
       const x = this.tx;
-      const ok = await this.run(() => this.api('POST', '/taxes', { id: x.id, name: x.name, rate_bp: Math.round(parseFloat(x.pct) * 100) || 0,
-        applies_to: x.applies_to, active: x.active, effective_from: x.effective_from }), 'Tax saved');
-      if (ok) this.loadSetup();
+      const r = await this.run(() => this.api('POST', '/taxes', { id: x.id, name: x.name, rate_bp: Math.round(parseFloat(x.pct) * 100) || 0,
+        applies_to: x.applies_to, in_bar_prices: x.applies_to === 'all' && !!x.in_bar_prices, active: x.active, effective_from: x.effective_from }));
+      if (!r) return;
+      // Guests who already arrived keep their taxes, so a change may start tomorrow.
+      if (!r.active && r.effective_to > this.today) this.toast('Tax stopped. Guests who arrived today keep it; stays from ' + fmtDate(r.effective_to) + ' won\'t have it.');
+      else if (r.active && r.effective_from > (x.effective_from || this.today)) this.toast('Tax saved. ' + (x.id ? 'Guests have already arrived under the old setting' : 'Guests have already arrived') + ', so it applies to stays checking in from ' + fmtDate(r.effective_from) + '.');
+      else this.toast('Tax saved');
+      this.loadSetup();
     },
     typeName(id) { return (this.types.find(t => t.id == id) || {}).name || 'All room types'; },
     editRoom(r) { this.rm = { id: r.id, number: r.number, room_type_id: r.room_type_id, active: r.active }; },

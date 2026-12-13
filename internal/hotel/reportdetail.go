@@ -345,6 +345,114 @@ type TaxReport struct {
 	TotalKobo     int64      `json:"total_kobo"`
 	TaxedBills    int        `json:"taxed_bills"` // bills that carry any tax
 	StillIn       int        `json:"still_in"`    // stays due to end in the period, not checked out yet
+	// Bar is the tax inside bar and restaurant prices for sales in the
+	// period, for taxes marked as included in those prices.
+	Bar        []BarTax `json:"bar"`
+	BarTaxKobo int64    `json:"bar_tax_kobo"`
+}
+
+// BarTax is the amount of one tax inside bar and restaurant prices.
+type BarTax struct {
+	Name       string `json:"name"`
+	RateBP     int    `json:"rate_bp"`
+	SalesKobo  int64  `json:"sales_kobo"`  // sales whose prices include it
+	AmountKobo int64  `json:"amount_kobo"` // the tax inside those prices
+}
+
+// barTaxes works out the tax inside bar and restaurant sales closed in
+// [fromUTC, toUTC), for taxes marked as included in those prices. A sale
+// paid on the spot uses the taxes in force on its day; one charged to a
+// room uses those of the stay's check-in, like the rest of that bill.
+// With several such taxes, each is its share of the price:
+// price × rate / (100% + all their rates), rounded half up per tax.
+func (h *Hotel) barTaxes(ctx context.Context, fromUTC, toUTC string) ([]BarTax, int64, error) {
+	type version struct {
+		name     string
+		bp       int
+		from, to string
+	}
+	var vs []version
+	rows, err := h.db.QueryContext(ctx, `SELECT name, rate_bp, effective_from, effective_to FROM taxes
+		WHERE in_bar_prices = 1 AND applies_to = 'all' ORDER BY id`)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var v version
+		if err := rows.Scan(&v.name, &v.bp, &v.from, &v.to); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		vs = append(vs, v)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(vs) == 0 {
+		return []BarTax{}, 0, err
+	}
+
+	type key struct {
+		name string
+		bp   int
+	}
+	type acc struct {
+		sales int64
+		byDen map[int64]int64 // sales by denominator (10000 + all rates)
+	}
+	accs := map[key]*acc{}
+	var order []key
+	rows, err = h.db.QueryContext(ctx, `SELECT o.status, substr(o.closed_at, 1, 16), COALESCE(b.check_in, ''), SUM(o.total_kobo)
+		FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id
+		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+		GROUP BY 1, 2, 3`, fromUTC, toUTC)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var status, minute, checkIn string
+		var sales int64
+		if err := rows.Scan(&status, &minute, &checkIn, &sales); err != nil {
+			return nil, 0, err
+		}
+		day := checkIn
+		if status != "charged" || day == "" {
+			day = h.localDate(minute + ":00Z")
+		}
+		var in []version
+		den := int64(10000)
+		for _, v := range vs {
+			if v.from <= day && (v.to == "" || day < v.to) {
+				in = append(in, v)
+				den += int64(v.bp)
+			}
+		}
+		for _, v := range in {
+			k := key{v.name, v.bp}
+			a, ok := accs[k]
+			if !ok {
+				a = &acc{byDen: map[int64]int64{}}
+				accs[k] = a
+				order = append(order, k)
+			}
+			a.sales += sales
+			a.byDen[den] += sales
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	out := []BarTax{}
+	var total int64
+	for _, k := range order {
+		a := accs[k]
+		t := BarTax{Name: k.name, RateBP: k.bp, SalesKobo: a.sales}
+		for den, sales := range a.byDen {
+			t.AmountKobo += (2*sales*int64(k.bp) + den) / (2 * den)
+		}
+		total += t.AmountKobo
+		out = append(out, t)
+	}
+	return out, total, nil
 }
 
 // MaxTaxBills limits how many bills one tax report reads.
@@ -445,6 +553,9 @@ func (h *Hotel) Taxes(ctx context.Context, from, to string) (TaxReport, error) {
 	})
 	for _, k := range order {
 		r.Taxes = append(r.Taxes, *totals[k])
+	}
+	if r.Bar, r.BarTaxKobo, err = h.barTaxes(ctx, fromUTC, toUTC); err != nil {
+		return r, err
 	}
 	err = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM bookings WHERE status = 'checked_in' AND check_out >= ? AND check_out < ?`,
 		from, to).Scan(&r.StillIn)
