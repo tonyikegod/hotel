@@ -140,6 +140,17 @@
     </table>
   </div></template>
 
+    <template x-if="tab==='rooms' && st.tenant.mode==='edge'"><section class="card">
+      <h2>Room electricity</h2>
+      <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
+      <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-model="energyDay"></label>
+        <button class="btn sm" :disabled="busy">Show usage</button></form>
+      <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
+      <template x-for="e in energyRows || []" :key="e.room"><div class="subcard">
+        <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
+        <span class="small muted" x-text="energyReading(e)"></span>
+      </div></template>
+    </section></template>
   <template x-if="tab==='rooms'"><div class="tiles">
     <template x-for="t in board" :key="t.id"><div class="tile" :class="t.state" style="cursor:default">
       <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>

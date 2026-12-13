@@ -1,7 +1,7 @@
 // Package tuya switches Tuya smart plugs and breakers over the hotel's own
 // network (no internet needed), using the device's local key.
 //
-// Protocols 3.5 (current devices) and 3.3 (older devices) are supported.
+// Protocols 3.5, 3.4 and 3.3 (older devices) are supported.
 // The framing follows the open-source tinytuya library.
 package tuya
 
@@ -48,18 +48,18 @@ type Device struct {
 	ID      string
 	Key     string // 16-character local key
 	IP      string
-	Version string // "3.5" or "3.3"
+	Version string // "3.5", "3.4" or "3.3"
 	Port    int    // default 6668
 	Timeout time.Duration
 }
 
 // ErrUnsupported is returned for protocol versions we do not speak yet.
-var ErrUnsupported = errors.New("tuya: protocol version not supported (use 3.3 or 3.5)")
+var ErrUnsupported = errors.New("tuya: protocol version not supported (use 3.3, 3.4 or 3.5)")
 
 type conn struct {
 	c       net.Conn
 	d       *Device
-	key     []byte // session key (3.5) or local key (3.3)
+	key     []byte // session key (3.4/3.5) or local key (3.3)
 	seq     uint32
 	version string
 }
@@ -68,7 +68,7 @@ func (d *Device) dial(ctx context.Context) (*conn, error) {
 	if len(d.Key) != 16 {
 		return nil, errors.New("tuya: local key must be 16 characters")
 	}
-	if d.Version != "3.5" && d.Version != "3.3" {
+	if d.Version != "3.5" && d.Version != "3.4" && d.Version != "3.3" {
 		return nil, ErrUnsupported
 	}
 	port := d.Port
@@ -88,7 +88,7 @@ func (d *Device) dial(ctx context.Context) (*conn, error) {
 	}
 	c.SetDeadline(time.Now().Add(2 * timeout))
 	cn := &conn{c: c, d: d, key: []byte(d.Key), seq: 1, version: d.Version}
-	if d.Version == "3.5" {
+	if d.Version != "3.3" {
 		if err := cn.negotiate(); err != nil {
 			c.Close()
 			return nil, err
@@ -110,10 +110,10 @@ func (d *Device) Set(ctx context.Context, dps map[string]any) (map[string]any, e
 	now := time.Now().Unix()
 	var cmd uint32
 	var payload []byte
-	if cn.version == "3.5" {
+	if cn.version != "3.3" {
 		cmd = cmdControlNew
 		body, _ := json.Marshal(map[string]any{"protocol": 5, "t": now, "data": map[string]any{"dps": dps}})
-		payload = append(versionHeader("3.5"), body...)
+		payload = append(versionHeader(cn.version), body...)
 	} else {
 		cmd = cmdControl
 		body, _ := json.Marshal(map[string]any{"devId": d.ID, "uid": d.ID, "t": strconv.FormatInt(now, 10), "dps": dps})
@@ -156,7 +156,7 @@ func (d *Device) Status(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	defer cn.close()
-	if cn.version == "3.5" {
+	if cn.version != "3.3" {
 		err = cn.send(cmdDPQueryNew, []byte("{}"))
 	} else {
 		id := d.ID
@@ -184,7 +184,7 @@ func versionHeader(v string) []byte {
 	return h
 }
 
-// ---- session key (3.5) ----
+// ---- session key (3.4/3.5) ----
 
 func (cn *conn) negotiate() error {
 	real := []byte(cn.d.Key)
@@ -210,6 +210,10 @@ func (cn *conn) negotiate() error {
 	x := make([]byte, 16)
 	for i := range x {
 		x[i] = local[i] ^ remote[i]
+	}
+	if cn.version == "3.4" {
+		cn.key = ecbEncrypt(real, x)[:16]
+		return nil
 	}
 	block, _ := aes.NewCipher(real)
 	gcm, _ := cipher.NewGCM(block)
@@ -237,6 +241,8 @@ func (cn *conn) send(cmd uint32, payload []byte) error {
 	var out []byte
 	if cn.version == "3.5" {
 		out = pack6699(cn.key, cn.seq, cmd, payload)
+	} else if cn.version == "3.4" {
+		out = pack34(cn.key, cn.seq, cmd, payload, false)
 	} else {
 		out = pack55AA(cn.seq, cmd, payload)
 	}
@@ -264,6 +270,47 @@ func pack6699(key []byte, seq, cmd uint32, payload []byte) []byte {
 	return binary.BigEndian.AppendUint32(out, suffix6699)
 }
 
+// Protocol 3.4 encrypts the entire payload, including any version header.
+// Replies have a clear return code. Both directions authenticate the frame.
+func pack34(key []byte, seq, cmd uint32, payload []byte, reply bool) []byte {
+	if len(payload) > 0 {
+		payload = ecbEncrypt(key, payload)
+	}
+	if reply {
+		payload = append(make([]byte, 4), payload...)
+	}
+	be := binary.BigEndian
+	out := be.AppendUint32(nil, prefix55AA)
+	out = be.AppendUint32(out, seq)
+	out = be.AppendUint32(out, cmd)
+	out = be.AppendUint32(out, uint32(len(payload)+36))
+	out = append(out, payload...)
+	out = append(out, hmacSHA256(key, out)...)
+	return be.AppendUint32(out, suffix55AA)
+}
+
+func unpack34(key, hdr, body []byte, reply bool) (frame, error) {
+	end := len(body) - 36
+	if end < 0 || binary.BigEndian.Uint32(body[end+32:]) != suffix55AA || !hmac.Equal(hmacSHA256(key, append(hdr, body[:end]...)), body[end:end+32]) {
+		return frame{}, errors.New("tuya: invalid 3.4 signature")
+	}
+	f := frame{cmd: binary.BigEndian.Uint32(hdr[8:])}
+	p := body[:end]
+	if reply && len(p) >= 4 {
+		f.retcode = binary.BigEndian.Uint32(p)
+		p = p[4:]
+	}
+	if len(p) == 0 {
+		return f, nil
+	}
+	if len(p)%16 != 0 {
+		return frame{}, errors.New("tuya: invalid 3.4 length")
+	}
+	var err error
+	f.payload, err = ecbDecrypt(key, p)
+	return f, err
+}
+
 // pack55AA: prefix | seq | cmd | length | payload | crc32 | suffix
 func pack55AA(seq, cmd uint32, payload []byte) []byte {
 	out := make([]byte, 16, 16+len(payload)+8)
@@ -287,6 +334,9 @@ func (cn *conn) read() (frame, error) {
 	}
 	switch binary.BigEndian.Uint32(head) {
 	case prefix6699:
+		if cn.version != "3.5" {
+			return frame{}, ErrUnsupported
+		}
 		rest := make([]byte, 14)
 		if _, err := io.ReadFull(cn.c, rest); err != nil {
 			return frame{}, err
@@ -327,6 +377,12 @@ func (cn *conn) read() (frame, error) {
 		body := make([]byte, n)
 		if _, err := io.ReadFull(cn.c, body); err != nil {
 			return frame{}, err
+		}
+		if cn.version == "3.4" {
+			return unpack34(cn.key, hdr, body, true)
+		}
+		if cn.version != "3.3" {
+			return frame{}, ErrUnsupported
 		}
 		if crc32.ChecksumIEEE(append(hdr, body[:n-8]...)) != binary.BigEndian.Uint32(body[n-8:]) {
 			return frame{}, errors.New("tuya: bad checksum")

@@ -90,3 +90,8 @@ func (a *API) discoveredPower(w http.ResponseWriter, r *http.Request, _ hotel.St
 	list, err := a.o.Power.Discovered(r.Context())
 	a.ok(w, list, err)
 }
+
+func (a *API) powerEnergy(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	list, err := a.o.Hotel.Energy(r.Context(), r.URL.Query().Get("day"))
+	a.ok(w, list, err)
+}

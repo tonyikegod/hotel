@@ -1,5 +1,5 @@
 """A fake Tuya plug for interoperability tests, built on tinytuya's own
-framing and crypto (message_helper, AESCipher). Speaks 3.5 and 3.3.
+framing and crypto (message_helper, AESCipher). Speaks 3.5, 3.4 and 3.3.
 
     python3 fake_device.py PORT DEVICE_ID LOCAL_KEY VERSION
 """
@@ -48,15 +48,17 @@ def serve(sock):
             msg = TuyaMessage(seq, cmd, 0, payload, 0, True, H.PREFIX_6699_VALUE, True)
             sock.sendall(pack_message(msg, hmac_key=k))
         else:
+            if version == "3.4" and payload:
+                payload = AESCipher(k).encrypt(payload, use_base64=False)
             # 55AA replies carry a 4-byte return code before the payload
             msg = TuyaMessage(seq, cmd, 0, struct.pack(">I", 0) + payload, 0, True, H.PREFIX_55AA_VALUE, False)
-            sock.sendall(pack_message(msg))
+            sock.sendall(pack_message(msg, hmac_key=k if version == "3.4" else None))
 
     while True:
         data = read_frame()
         if data is None:
             return
-        if version == "3.5":
+        if version != "3.3":
             m = unpack_message(data, hmac_key=key, no_retcode=True)
             if not m.crc_good:
                 print("bad GCM tag", file=sys.stderr); return
@@ -65,6 +67,8 @@ def serve(sock):
             if not m.crc_good:
                 print("bad CRC", file=sys.stderr); return
         p = m.payload
+        if version == "3.4":
+            p = AESCipher(key).decrypt(p, use_base64=False, decode_text=False)
         if m.cmd == 3:  # session start
             local_nonce, remote_nonce = p[:16], os.urandom(16)
             send(4, remote_nonce + hmac.new(real_key, local_nonce, sha256).digest(), real_key)
@@ -72,6 +76,9 @@ def serve(sock):
             if p[:32] != hmac.new(real_key, remote_nonce, sha256).digest():
                 print("bad finish hmac", file=sys.stderr); return
             x = bytes(a ^ b for a, b in zip(local_nonce, remote_nonce))
+            if version == "3.4":
+                key = AESCipher(real_key).encrypt(x, use_base64=False, pad=False)
+                continue
             key = AESCipher(real_key).encrypt(x, use_base64=False, pad=False, iv=local_nonce[:12])[12:28]
         elif m.cmd in (13, 7):  # control
             if p.startswith(version.encode()):
