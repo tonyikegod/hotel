@@ -13,6 +13,7 @@
 <script src="maintenance.js"></script>
 <script src="notifications.js"></script>
 <script src="roles.js"></script>
+<script src="pos_extras.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -1685,15 +1686,57 @@
           <div class="form">
             <label>Outlet <select x-model="om.outlet_id" required><template x-for="o in outlets" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
             <label>Name <input x-model="om.name" required placeholder="Star lager, Pepper soup…"></label>
-            <label>Category <input x-model="om.category" placeholder="Beer, Food, Soft drinks…"></label>
+            <label>Category <input x-model="om.category" list="menu-cats" placeholder="Beer, Food, Soft drinks…"></label>
+            <datalist id="menu-cats"><template x-for="c in catNames(om.outlet_id)" :key="c"><option :value="c"></option></template></datalist>
             <label>Price (₦) <input x-model="om.price" inputmode="decimal" required></label>
             <label>Takes from stock <select x-model="om.stock_item_id"><option value="">Nothing</option>
               <template x-for="s in stock" :key="s.id"><option :value="s.id" x-text="s.name + ' (' + s.unit + ')'"></option></template></select></label>
             <label x-show="om.stock_item_id">Amount per sale <input x-model="om.stock_qty" inputmode="decimal"></label>
             <label class="check"><input type="checkbox" x-model="om.kitchen"> Kitchen prepares it</label>
+            <label class="check" x-show="om.stock_item_id"><input type="checkbox" x-model="om.shop"> Shop or minibar item: sold straight from stock</label>
             <label class="check"><input type="checkbox" x-model="om.active"> On sale</label>
             <div class="row"><button class="btn" :disabled="busy || !outlets.length">Save</button><button type="button" class="btn ghost" x-show="om.id" @click="loadSetup()">New</button></div>
           </div>
+        </form>
+      </div>
+
+        <div class="card" x-show="cg && outlets.length">
+          <h2>Menu categories</h2>
+          <p class="muted small">The tabs on the bar and restaurant screen, in this order. Renaming one renames it on its items.</p>
+          <div class="tablewrap"><table x-show="pxCats.length"><tr><th>Outlet</th><th>Category</th><th class="right">Order</th><th></th></tr>
+            <template x-for="c in pxCats" :key="c.id"><tr :class="!c.active && 'void'">
+              <td x-text="outletName(c.outlet_id)"></td><td x-text="c.name"></td><td class="right" x-text="c.sort"></td>
+              <td class="right"><button type="button" class="btn sm ghost" @click="cg={...c}">Change</button></td></tr></template>
+          </table></div>
+          <template x-if="cg"><form class="form" @submit.prevent="saveCategory()" style="margin-top:10px">
+            <label>Outlet <select x-model="cg.outlet_id" :disabled="cg.id"><template x-for="o in outlets" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+            <label>Name <input x-model="cg.name" required maxlength="40"></label>
+            <label>Order <input type="number" x-model="cg.sort" style="width:80px"></label>
+            <label class="check"><input type="checkbox" x-model="cg.active"> In use</label>
+            <div class="row"><button class="btn" :disabled="busy" x-text="cg.id ? 'Save category' : 'Add category'"></button><button type="button" class="btn ghost" x-show="cg.id" @click="loadPosSetup()">New</button></div>
+          </form></template>
+        </div>
+        <div class="card" x-show="tb && outlets.length">
+          <h2>Tables</h2>
+          <p class="muted small">With tables, the bar and restaurant screen shows a table map: free, or how long a table's bill has been open.</p>
+          <div class="tablewrap"><table x-show="pxTables.length"><tr><th>Outlet</th><th>Table</th><th class="right">Seats</th><th></th></tr>
+            <template x-for="t in pxTables" :key="t.id"><tr :class="!t.active && 'void'">
+              <td x-text="outletName(t.outlet_id)"></td><td x-text="t.name"></td><td class="right" x-text="t.seats"></td>
+              <td class="right"><button type="button" class="btn sm ghost" @click="tb={...t}">Change</button></td></tr></template>
+          </table></div>
+          <template x-if="tb"><form class="form" @submit.prevent="saveTableSetup()" style="margin-top:10px">
+            <label>Outlet <select x-model="tb.outlet_id" :disabled="tb.id"><template x-for="o in outlets" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+            <label>Name <input x-model="tb.name" required maxlength="30" placeholder="T1, Patio 2…"></label>
+            <label>Seats <input type="number" min="0" max="100" x-model="tb.seats" style="width:80px"></label>
+            <label class="check"><input type="checkbox" x-model="tb.active"> In use</label>
+            <div class="row"><button class="btn" :disabled="busy" x-text="tb.id ? 'Save table' : 'Add table'"></button><button type="button" class="btn ghost" x-show="tb.id" @click="loadPosSetup()">New</button></div>
+          </form></template>
+        </div>
+        <form class="card" x-show="outlets.length" @submit.prevent="savePosSettings()">
+          <h2>Shop and minibar</h2>
+          <p class="muted small">Shop and minibar items are sold straight from stock. Normally they can't be sold when the stock count says none are left.</p>
+          <label class="check"><input type="checkbox" x-model="pxSet.allow_negative_stock"> Allow selling them below zero (fix the count later)</label>
+          <div class="row" style="margin-top:10px"><button class="btn" :disabled="busy">Save</button></div>
         </form>
       </div>
 
@@ -1921,32 +1964,55 @@
 
         <div class="card order-panel">
           <template x-if="!order"><div>
-            <h2>Open orders</h2>
-            <form class="row" @submit.prevent="newOrder()" style="margin-bottom:12px">
-              <input class="grow" x-model="newLabel" placeholder="Table 4, Pool, Room 101…">
-              <button class="btn" :disabled="busy">New order</button>
-            </form>
-            <p class="muted small" x-show="!orders.length">No open orders. Tap a menu item to start one.</p>
-            <template x-for="o in orders" :key="o.ref"><div class="order-row" @click="order=o">
-              <div><strong x-text="o.label || o.ref"></strong><div class="muted small" x-text="o.lines.filter(l=>!l.voided).length + ' item(s) · ' + o.staff_name"></div></div>
-              <span class="mono" x-text="naira(o.total_kobo)"></span>
+            <div class="row" style="margin-bottom:12px" role="tablist">
+              <button class="btn sm" x-show="tables.length" :class="posTab!=='tables' && 'ghost'" @click="pickPosTab('tables')">Tables</button>
+              <button class="btn sm" :class="posTab!=='orders' && 'ghost'" @click="pickPosTab('orders')" x-text="'Open orders (' + activeOrders().length + ')'"></button>
+              <button class="btn sm" :class="posTab!=='held' && 'ghost'" @click="pickPosTab('held')" x-text="'Held (' + heldOrders().length + ')'"></button>
+            </div>
+            <template x-if="posTab==='tables'"><div class="table-grid">
+              <template x-for="t in tables" :key="t.id">
+                <button class="table-btn" :class="t.order_ref ? (t.held ? 'held' : 'busy') : 'free'" @click="tableTap(t)" :disabled="busy"
+                  :aria-label="t.name + (t.order_ref ? ', occupied ' + posMinutes(t.opened_at) + ' minutes, ' + naira(t.total_kobo) : ', free')">
+                  <strong x-text="t.name"></strong>
+                  <small x-text="t.order_ref ? posMinutes(t.opened_at) + ' min · ' + naira(t.total_kobo) : 'Free' + (t.seats ? ' · ' + t.seats + ' seats' : '')"></small>
+                </button>
+              </template>
+            </div></template>
+            <template x-if="posTab==='orders'"><div>
+              <form class="row" @submit.prevent="newOrder()" style="margin-bottom:12px">
+                <input class="grow" x-model="newLabel" placeholder="Pool, Room 101, walk-in…" aria-label="Label for a new order">
+                <button class="btn" :disabled="busy">New order</button>
+              </form>
+              <p class="muted small" x-show="!activeOrders().length">No open orders. Tap a menu item to start one.</p>
+              <template x-for="o in activeOrders()" :key="o.ref"><div class="order-row" @click="order=o">
+                <div><strong x-text="o.label || o.ref"></strong><div class="muted small" x-text="(o.table_name ? o.table_name + ' · ' : '') + o.lines.filter(l=>!l.voided).length + ' item(s) · ' + o.staff_name"></div></div>
+                <span class="mono" x-text="naira(o.total_kobo)"></span>
+              </div></template>
+            </div></template>
+            <template x-if="posTab==='held'"><div>
+              <p class="muted small" x-show="!heldOrders().length">No held orders. Hold a bill to set it aside and pick it up later, from any till here.</p>
+              <template x-for="o in heldOrders()" :key="o.ref"><div class="order-row">
+                <div><strong x-text="o.held_label"></strong><div class="muted small" x-text="o.ref + ' · ' + o.lines.filter(l=>!l.voided).length + ' item(s) · ' + naira(o.total_kobo)"></div></div>
+                <button class="btn sm" @click.stop="resume(o)" :disabled="busy">Resume</button>
+              </div></template>
             </div></template>
             <div class="note" x-show="lastReceipt" style="margin-top:12px">
-              <div class="spread"><span x-text="lastReceipt ? (lastReceipt.status==='charged' ? 'Charged to room ' + lastReceipt.room_number : 'Paid') + ' · ' + (lastReceipt.label || lastReceipt.ref) + ' · ' + naira(lastReceipt.total_kobo) : ''"></span>
+              <div class="spread"><span x-text="lastReceipt ? (lastReceipt.status==='charged' ? 'Charged to room ' + lastReceipt.room_number : (lastReceipt.method==='split' ? payWords(lastReceipt) : 'Paid')) + ' · ' + (lastReceipt.label || lastReceipt.ref) + ' · ' + naira(lastReceipt.total_kobo) : ''"></span>
                 <div class="row"><button class="btn sm" @click="printReceipt(lastReceipt)">Print receipt</button><button class="btn sm ghost" @click="lastReceipt=null">✕</button></div></div>
             </div>
             <details style="margin-top:14px">
               <summary class="muted small" x-text="'Closed today: ' + closed.filter(o=>o.status!=='void').length + ' orders · ' + naira(closedTotal())"></summary>
               <template x-for="o in closed" :key="o.ref"><div class="order-row">
-                <div><span x-text="o.label || o.ref"></span><div class="muted small" x-text="receiptTitle(o) + (o.room_number ? ' ' + o.room_number : o.method ? ' · ' + method(o.method) : '') + ' · ' + fmtTime(o.closed_at)"></div></div>
+                <div><span x-text="o.label || o.ref"></span><div class="muted small" x-text="(payWords(o) || receiptTitle(o)) + ' · ' + fmtTime(o.closed_at)"></div></div>
                 <div class="row"><span class="mono" x-text="naira(o.total_kobo)"></span><button class="btn sm ghost" @click.stop="printReceipt(o)" x-show="o.status!=='void'">Print</button></div>
               </div></template>
             </details>
           </div></template>
 
           <template x-if="order"><div>
-            <div class="spread"><h2 x-text="order.label || order.ref"></h2><button class="btn sm ghost" @click="order=null; inHouse=[]">Back</button></div>
-            <p class="muted small" x-text="(order.label ? order.ref + ' · ' : '') + order.staff_name"></p>
+            <div class="spread"><h2 x-text="order.label || order.ref"></h2><button class="btn sm ghost" @click="order=null; inHouse=[]; posClose()">Back</button></div>
+            <p class="muted small" x-text="(order.label ? order.ref + ' · ' : '') + (order.table_name ? order.table_name + ' · ' : '') + order.staff_name"></p>
+            <div class="note" x-show="order.held" x-text="'Held: ' + order.held_label"></div>
             <template x-for="l in liveLines()" :key="l.id"><div class="order-row">
               <div><span x-text="l.qty + '× ' + l.name"></span>
                 <span class="chip" :class="{new:'hold',preparing:'confirmed',ready:'checked_in',served:''}[l.kitchen_status]" x-show="l.kitchen_status!=='none'" x-text="l.kitchen_status"></span>
@@ -1954,8 +2020,12 @@
               <div class="row"><span class="mono" x-text="naira(l.qty*l.price_kobo)"></span><button class="btn sm ghost" @click="voidItem(l)" title="Remove">✕</button></div>
             </div></template>
             <p class="muted" x-show="!liveLines().length">Tap menu items to add them.</p>
+            <template x-if="order.discount_kobo > 0"><div>
+              <div class="spread small" style="margin-top:10px"><span>Subtotal</span><span class="mono" x-text="naira(order.subtotal_kobo)"></span></div>
+              <div class="spread small"><span x-text="'Discount' + (order.discount_bp ? ' ' + order.discount_bp / 100 + '%' : '') + ': ' + order.discount_reason"></span><span class="mono" x-text="'−' + naira(order.discount_kobo)"></span></div>
+            </div></template>
             <div class="spread" style="margin:14px 0"><strong>Total</strong><strong class="mono" style="font-size:1.3rem" x-text="naira(order.total_kobo)"></strong></div>
-            <div class="row" x-show="order.total_kobo>0 && !inHouse.length">
+            <div class="row" x-show="order.total_kobo>0 && !inHouse.length && !posAct.kind">
               <button class="btn ok" @click="payOrder('cash')" :disabled="busy">Cash</button>
               <button class="btn ok" @click="payOrder('pos')" :disabled="busy">POS / card</button>
               <button class="btn ok" @click="payOrder('transfer')" :disabled="busy">Transfer</button>
@@ -1966,6 +2036,53 @@
                 <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select></label>
               <div class="row"><button class="btn" @click="chargeOrder()" :disabled="busy || !chargeRef">Charge to room</button><button class="btn ghost" @click="inHouse=[]">Cancel</button></div>
             </div>
+            <div class="row" style="margin-top:10px" x-show="!posAct.kind && !inHouse.length">
+              <button class="btn sm ghost" x-show="has('pos.split') && order.total_kobo>0" @click="splitPayOpen()">Split payment</button>
+              <button class="btn sm ghost" x-show="has('pos.split') && (liveLines().length > 1 || (liveLines()[0] && liveLines()[0].qty > 1))" @click="splitItemsOpen()">Split items</button>
+              <button class="btn sm ghost" x-show="has('pos.discount') && order.subtotal_kobo>0" @click="discountOpen()">Discount</button>
+              <button class="btn sm ghost" @click="holdOpen()">Hold</button>
+              <button class="btn sm ghost" x-show="tables.length" @click="moveOpen()">Table</button>
+            </div>
+            <template x-if="posAct.kind==='hold'"><form class="subcard" @submit.prevent="holdSave()">
+              <label>Hold as <input x-model="posAct.label" required maxlength="60" placeholder="e.g. Mr Okafor's tab"></label>
+              <div class="row"><button class="btn" :disabled="busy">Hold order</button><button type="button" class="btn ghost" @click="posClose()">Cancel</button></div>
+            </form></template>
+            <template x-if="posAct.kind==='move'"><form class="subcard" @submit.prevent="moveSave()">
+              <label>Table <select x-model="posAct.table_id"><option value="0">No table</option>
+                <template x-for="t in tables" :key="t.id"><option :value="String(t.id)" :disabled="t.order_ref && t.order_ref!==order.ref" x-text="t.name + (t.order_ref && t.order_ref!==order.ref ? ' (occupied)' : '')"></option></template></select></label>
+              <div class="row"><button class="btn" :disabled="busy">Move</button><button type="button" class="btn ghost" @click="posClose()">Cancel</button></div>
+            </form></template>
+            <template x-if="posAct.kind==='discount'"><form class="subcard" @submit.prevent="discountSave(false)">
+              <div class="row">
+                <label>Discount <select x-model="posAct.mode"><option value="amount">Amount (₦)</option><option value="pct">Percentage (%)</option></select></label>
+                <label><span x-text="posAct.mode==='pct' ? 'Percent' : 'Naira'"></span><input x-model="posAct.value" inputmode="decimal" required style="width:110px"></label>
+              </div>
+              <label>Reason <input x-model="posAct.reason" required maxlength="120" placeholder="e.g. regular guest, complaint"></label>
+              <div class="row"><button class="btn" :disabled="busy">Give discount</button>
+                <button type="button" class="btn ghost" x-show="order.discount_kobo>0" @click="discountSave(true)" :disabled="busy">Remove discount</button>
+                <button type="button" class="btn ghost" @click="posClose()">Cancel</button></div>
+            </form></template>
+            <template x-if="posAct.kind==='items'"><form class="subcard" @submit.prevent="splitItemsSave()">
+              <p class="small" style="margin:0">How many of each move to a new bill?</p>
+              <template x-for="row in posAct.rows" :key="row.id"><div class="spread">
+                <span x-text="row.name"></span>
+                <select x-model="row.qty" :aria-label="'How many ' + row.name + ' to move'"><template x-for="q in Array.from({length: row.max + 1}, (_, i) => i)" :key="q"><option :value="q" x-text="q"></option></template></select>
+              </div></template>
+              <div class="row"><button class="btn" :disabled="busy">Move to a new bill</button><button type="button" class="btn ghost" @click="posClose()">Cancel</button></div>
+            </form></template>
+            <template x-if="posAct.kind==='amount'"><form class="subcard" @submit.prevent="splitPaySave()">
+              <div class="row"><label>Parts <input type="number" min="2" max="20" x-model="posAct.n" @change="splitEqual()" style="width:70px"></label>
+                <button type="button" class="btn sm ghost" @click="splitEqual()">Equal parts</button></div>
+              <template x-for="(p, i) in posAct.parts" :key="i"><div class="row">
+                <input x-model="p.amount" inputmode="decimal" :aria-label="'Part ' + (i + 1) + ' amount'" style="width:110px">
+                <select x-model="p.how" :aria-label="'Part ' + (i + 1) + ' paid by'">
+                  <option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Transfer</option><option value="room" :disabled="!inHouse.length">Room</option></select>
+                <select x-show="p.how==='room'" x-model="p.booking_ref" :aria-label="'Part ' + (i + 1) + ' room'"><option value="">Choose room…</option>
+                  <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select>
+              </div></template>
+              <p class="small" :class="splitLeft() !== 0 && 'warn-text'" x-text="!order ? '' : splitLeft() === 0 ? 'Adds up to ' + naira(order.total_kobo) : (splitLeft() > 0 ? naira(splitLeft()) + ' still to share' : naira(-splitLeft()) + ' too much')"></p>
+              <div class="row"><button class="btn ok" :disabled="busy || splitLeft() !== 0">Take payment</button><button type="button" class="btn ghost" @click="posClose()">Cancel</button></div>
+            </form></template>
             <div class="row" style="margin-top:14px">
               <button class="btn sm ghost" x-show="order.total_kobo>0" @click="printReceipt(order)">Print bill</button>
               <button class="btn sm danger" x-show="has('pos.void')" @click="voidOrder()">Void order</button>
@@ -2326,8 +2443,16 @@
     <template x-for="l in printing.o.lines.filter(l => !l.voided)" :key="l.id"><div class="rl">
       <span x-text="l.qty + '× ' + l.name"></span><span x-text="naira(l.qty * l.price_kobo)"></span></div></template>
     <hr>
+    <template x-if="printing.o.discount_kobo > 0"><div>
+      <div class="rl"><span>Subtotal</span><span x-text="naira(printing.o.subtotal_kobo)"></span></div>
+      <div class="rl"><span x-text="'Discount' + (printing.o.discount_bp ? ' ' + printing.o.discount_bp / 100 + '%' : '')"></span><span x-text="'-' + naira(printing.o.discount_kobo)"></span></div>
+      <div x-text="printing.o.discount_reason"></div>
+    </div></template>
     <div class="rl tot"><span>TOTAL</span><span x-text="naira(printing.o.total_kobo)"></span></div>
-    <div x-show="printing.o.status==='paid'" x-text="'Paid by ' + method(printing.o.method)"></div>
+    <template x-for="p in (printing.o.payments || []).length > 1 || printing.o.charged_kobo > 0 && printing.o.payments.length ? printing.o.payments : []" :key="p.id">
+      <div class="rl"><span x-text="method(p.method)"></span><span x-text="naira(p.amount_kobo)"></span></div></template>
+    <div class="rl" x-show="printing.o.status==='paid' && printing.o.charged_kobo > 0"><span x-text="'Room ' + printing.o.room_number"></span><span x-text="naira(printing.o.charged_kobo)"></span></div>
+    <div x-show="printing.o.status==='paid' && printing.o.method!=='split'" x-text="'Paid by ' + method(printing.o.method)"></div>
     <div x-show="printing.o.status==='charged'" x-text="'Charged to room ' + printing.o.room_number + ' · ' + printing.o.guest_name"></div>
     <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
     <div class="c" x-text="printing.o.ref"></div>

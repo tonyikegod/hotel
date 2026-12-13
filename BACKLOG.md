@@ -67,7 +67,7 @@ apply to every task here.
 | T19 | Maintenance requests | P1 | S | – | [x] |
 | T20 | Expenses and profit view | P1 | S | – | [x] |
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
-| T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
+| T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [x] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
@@ -482,7 +482,7 @@ code:
   - Restaurant tables: open an order for each table.
   - Hold an order and come back to it later.
   - Split a bill by item or by amount.
-  - Give a discount, which needs permission (T15).
+  - Give a discount, which needs permission (T15: "pos.discount", with supervisor approval over the limit).
   - Shop and minibar sales: sell stock items directly.
   - Organise menu categories.
 - **Done when.** Tests cover a split bill paid by two methods, a held order

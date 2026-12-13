@@ -96,7 +96,7 @@ func (h *Hotel) PaymentsByDay(ctx context.Context, from, to string) (PaymentsRep
 	rows, err := h.db.QueryContext(ctx, `SELECT created_at, method, CASE WHEN kind = 'payment' THEN amount_kobo ELSE -amount_kobo END
 		FROM folio_lines WHERE kind IN ('payment','refund') AND voided = 0 AND created_at >= ? AND created_at < ?
 		UNION ALL
-		SELECT closed_at, method, total_kobo FROM orders WHERE status = 'paid' AND closed_at >= ? AND closed_at < ?`,
+		SELECT created_at, method, amount_kobo FROM order_payments WHERE created_at >= ? AND created_at < ?`,
 		fromUTC, toUTC, fromUTC, toUTC)
 	if err != nil {
 		return r, err
@@ -130,17 +130,18 @@ type SalesLine struct {
 // SalesReport is bar and restaurant sales in a period, counted when an
 // order is paid or charged to a room.
 type SalesReport struct {
-	From        string      `json:"from"`
-	To          string      `json:"to"`
-	Orders      int         `json:"orders"`
-	TotalKobo   int64       `json:"total_kobo"`
-	PaidKobo    int64       `json:"paid_kobo"`    // paid on the spot
-	ChargedKobo int64       `json:"charged_kobo"` // charged to guests' bills
-	VoidOrders  int         `json:"void_orders"`  // voided orders, for control
-	ByOutlet    []SalesLine `json:"by_outlet"`
-	ByItem      []SalesLine `json:"by_item"`
-	ByStaff     []SalesLine `json:"by_staff"` // the staff member who took the order
-	ByMethod    []SalesLine `json:"by_method"`
+	From         string      `json:"from"`
+	To           string      `json:"to"`
+	Orders       int         `json:"orders"`
+	TotalKobo    int64       `json:"total_kobo"`
+	PaidKobo     int64       `json:"paid_kobo"`     // paid on the spot
+	ChargedKobo  int64       `json:"charged_kobo"`  // charged to guests' bills
+	DiscountKobo int64       `json:"discount_kobo"` // given off the bills (already out of the totals)
+	VoidOrders   int         `json:"void_orders"`   // voided orders, for control
+	ByOutlet     []SalesLine `json:"by_outlet"`
+	ByItem       []SalesLine `json:"by_item"`
+	ByStaff      []SalesLine `json:"by_staff"` // the staff member who took the order
+	ByMethod     []SalesLine `json:"by_method"`
 }
 
 type salesAcc struct {
@@ -187,19 +188,20 @@ func (h *Hotel) Sales(ctx context.Context, from, to string) (SalesReport, error)
 		return r, err
 	}
 	var outlets, staff, methods, items salesAcc
-	rows, err := h.db.QueryContext(ctx, `SELECT t.name, o.status, o.method, o.staff_name, COUNT(*), SUM(o.total_kobo)
+	rows, err := h.db.QueryContext(ctx, `SELECT t.name, o.status, o.staff_name, COUNT(*), SUM(o.total_kobo), SUM(o.charged_kobo),
+			SUM(o.subtotal_kobo - o.total_kobo)
 		FROM orders o JOIN outlets t ON t.id = o.outlet_id
 		WHERE o.status IN ('paid','charged','void') AND o.closed_at >= ? AND o.closed_at < ?
-		GROUP BY t.name, o.status, o.method, o.staff_name`, fromUTC, toUTC)
+		GROUP BY t.name, o.status, o.staff_name`, fromUTC, toUTC)
 	if err != nil {
 		return r, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var outlet, status, method, who string
+		var outlet, status, who string
 		var n int
-		var v int64
-		if err := rows.Scan(&outlet, &status, &method, &who, &n, &v); err != nil {
+		var v, charged, discount int64
+		if err := rows.Scan(&outlet, &status, &who, &n, &v, &charged, &discount); err != nil {
 			return r, err
 		}
 		if status == "void" {
@@ -208,23 +210,47 @@ func (h *Hotel) Sales(ctx context.Context, from, to string) (SalesReport, error)
 		}
 		r.Orders += n
 		r.TotalKobo += v
-		if status == "charged" {
-			r.ChargedKobo += v
-			method = "room"
-		} else {
-			r.PaidKobo += v
-		}
+		r.ChargedKobo += charged
+		r.PaidKobo += v - charged
+		r.DiscountKobo += discount
 		if who == "" {
 			who = "Unknown"
 		}
 		outlets.add(outlet, SalesLine{Name: outlet, Orders: n, Kobo: v})
 		staff.add(who, SalesLine{Name: who, Orders: n, Kobo: v})
-		methods.add(method, SalesLine{Name: method, Orders: n, Kobo: v})
 	}
 	if err := rows.Err(); err != nil {
 		return r, err
 	}
 	rows.Close()
+	// By method: the payments of the bills closed in the period (a split bill
+	// counts under each method it used), and what went on room bills.
+	mrows, err := h.db.QueryContext(ctx, `SELECT p.method, COUNT(DISTINCT p.order_id), SUM(p.amount_kobo)
+		FROM order_payments p JOIN orders o ON o.id = p.order_id
+		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+		GROUP BY p.method
+		UNION ALL
+		SELECT 'room', COUNT(*), COALESCE(SUM(charged_kobo), 0) FROM orders
+		WHERE status IN ('paid','charged') AND charged_kobo > 0 AND closed_at >= ? AND closed_at < ?`, fromUTC, toUTC, fromUTC, toUTC)
+	if err != nil {
+		return r, err
+	}
+	defer mrows.Close()
+	for mrows.Next() {
+		var method string
+		var n int
+		var v int64
+		if err := mrows.Scan(&method, &n, &v); err != nil {
+			return r, err
+		}
+		if n > 0 {
+			methods.add(method, SalesLine{Name: method, Orders: n, Kobo: v})
+		}
+	}
+	if err := mrows.Err(); err != nil {
+		return r, err
+	}
+	mrows.Close()
 
 	irows, err := h.db.QueryContext(ctx, `SELECT t.name, l.name, COALESCE(m.category, ''), COUNT(DISTINCT o.id),
 			SUM(l.qty), SUM(l.qty * l.price_kobo)
@@ -400,10 +426,16 @@ func (h *Hotel) barTaxes(ctx context.Context, fromUTC, toUTC string) ([]BarTax, 
 	}
 	accs := map[key]*acc{}
 	var order []key
-	rows, err = h.db.QueryContext(ctx, `SELECT o.status, substr(o.closed_at, 1, 16), COALESCE(b.check_in, ''), SUM(o.total_kobo)
+	// What was paid on the spot follows the tax in force that day; what went
+	// on a room bill follows the guest's stay. A split bill can have both.
+	rows, err = h.db.QueryContext(ctx, `SELECT 'paid', substr(closed_at, 1, 16), '', SUM(total_kobo - charged_kobo)
+		FROM orders WHERE status IN ('paid','charged') AND total_kobo > charged_kobo AND closed_at >= ? AND closed_at < ?
+		GROUP BY 1, 2, 3
+		UNION ALL
+		SELECT 'charged', substr(o.closed_at, 1, 16), COALESCE(b.check_in, ''), SUM(o.charged_kobo)
 		FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id
-		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
-		GROUP BY 1, 2, 3`, fromUTC, toUTC)
+		WHERE o.status IN ('paid','charged') AND o.charged_kobo > 0 AND o.closed_at >= ? AND o.closed_at < ?
+		GROUP BY 1, 2, 3`, fromUTC, toUTC, fromUTC, toUTC)
 	if err != nil {
 		return nil, 0, err
 	}

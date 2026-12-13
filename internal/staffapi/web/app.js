@@ -131,6 +131,7 @@ function app() {
     ...maintenancePage(), // maintenance.js: maintenance requests (T19)
     ...notificationsPage(), // notifications.js: the bell (T27)
     ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
+    ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
     trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
@@ -826,7 +827,8 @@ function app() {
       this.allMenu = (await this.run(() => this.api('GET', '/menu?all=1'))) || [];
       if (!this.stock.length) this.stock = (await this.run(() => this.api('GET', '/stock'))) || [];
       this.ol = { id: 0, name: '', active: true };
-      this.om = { id: 0, outlet_id: this.outlets[0]?.id || '', name: '', category: '', price: '', kitchen: false, stock_item_id: '', stock_qty: 1, active: true };
+      this.om = { id: 0, outlet_id: this.outlets[0]?.id || '', name: '', category: '', price: '', kitchen: false, stock_item_id: '', stock_qty: 1, shop: false, active: true };
+      this.loadPosSetup();
     },
     async saveOutlet() {
       const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Outlet saved');
@@ -836,7 +838,8 @@ function app() {
     async saveMenu() {
       const m = this.om;
       const body = { id: m.id, outlet_id: Number(m.outlet_id), name: m.name, category: m.category, price_kobo: toKobo(m.price),
-        kitchen: m.kitchen, stock_item_id: m.stock_item_id ? Number(m.stock_item_id) : null, stock_qty: Number(m.stock_qty) || 1, active: m.active };
+        kitchen: m.kitchen, stock_item_id: m.stock_item_id ? Number(m.stock_item_id) : null, stock_qty: Number(m.stock_qty) || 1,
+        shop: !!m.shop && !!m.stock_item_id, active: m.active };
       const ok = await this.run(() => this.api('POST', '/menu', body), 'Menu item saved');
       if (ok) this.loadSetup();
     },
@@ -852,6 +855,7 @@ function app() {
       this.orders = (await this.run(() => this.api('GET', '/orders/open?outlet_id=' + this.outlet.id))) || [];
       this.closed = (await this.run(() => this.api('GET', '/orders/closed?outlet_id=' + this.outlet.id))) || [];
       if (this.order) this.order = this.orders.find(o => o.ref === this.order.ref) || null;
+      await this.loadPosExtras();
     },
     pickOutlet(o) { this.outlet = o; this.order = null; this.cat = ''; this.loadPos(); },
     cats() { return [...new Set(this.menu.map(m => m.category || 'Other'))]; },

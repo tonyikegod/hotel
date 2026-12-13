@@ -181,6 +181,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(hotel.PermPOSVoid, a.voidOrder))
 	m.HandleFunc("GET /api/v1/kitchen", a.with(hotel.PermKitchen, a.kitchen))
 	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(hotel.PermKitchen, a.kitchenStatus))
+	a.posExtraRoutes(m) // pos_extras.go: T22 tables, holds, splits, discounts, categories
 	m.HandleFunc("GET /api/v1/stock", a.with(hotel.PermStockManage, a.listStock))
 	m.HandleFunc("POST /api/v1/stock", a.with(hotel.PermStockManage, a.saveStock))
 	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(hotel.PermStockManage, a.moveStock))
@@ -303,9 +304,12 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
+	case "too_much", "wrong_total":
+		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused":
 		status = http.StatusForbidden
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed",
+		"table_busy", "out_of_stock":
 		status = http.StatusConflict
 	}
 	msg := err.Error()

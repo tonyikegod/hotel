@@ -274,3 +274,12 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .permarea h3 { margin: 6px 0; font-size: 14px; color: var(--muted); }
 .permarea label.check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 .permarea label.added span:not(.chip), .permarea label.removed span:not(.chip) { font-weight: 600; }
+
+/* Bar & restaurant extras (T22) */
+.table-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.table-btn{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px;border-radius:var(--radius);border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;cursor:pointer;text-align:left;min-height:64px}
+.table-btn.free{border-color:var(--ok);}
+.table-btn.busy{background:var(--warn-bg);border-color:var(--warn)}
+.table-btn.held{background:var(--info-bg);border-color:var(--info)}
+.table-btn small{color:var(--muted);font-size:.78rem}
+.subcard{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius)}

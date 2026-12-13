@@ -165,27 +165,44 @@ func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary,
 	prow.Close()
 
 	s.PosByOutlet = map[string]int64{}
-	orow, err := q.QueryContext(ctx, `SELECT t.name, o.status, o.method, SUM(o.total_kobo)
+	orow, err := q.QueryContext(ctx, `SELECT t.name, SUM(o.total_kobo)
 		FROM orders o JOIN outlets t ON t.id = o.outlet_id
 		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
-		GROUP BY t.name, o.status, o.method`, fromUTC, toUTC)
+		GROUP BY t.name`, fromUTC, toUTC)
 	if err != nil {
 		return s, err
 	}
 	defer orow.Close()
 	for orow.Next() {
-		var outlet, status, method string
+		var outlet string
 		var v int64
-		if err := orow.Scan(&outlet, &status, &method, &v); err != nil {
+		if err := orow.Scan(&outlet, &v); err != nil {
 			return s, err
 		}
 		s.PosByOutlet[outlet] += v
 		s.PosSalesKobo += v
-		if status == "paid" {
-			s.Payments[method] += v
-		}
 	}
-	return s, orow.Err()
+	if err := orow.Err(); err != nil {
+		return s, err
+	}
+	orow.Close()
+	// Money taken at the POS, by method: one row per payment, so a bill split
+	// between cash and a card counts in both (T22).
+	pay, err := q.QueryContext(ctx, `SELECT method, SUM(amount_kobo) FROM order_payments
+		WHERE created_at >= ? AND created_at < ? GROUP BY method`, fromUTC, toUTC)
+	if err != nil {
+		return s, err
+	}
+	defer pay.Close()
+	for pay.Next() {
+		var m string
+		var v int64
+		if err := pay.Scan(&m, &v); err != nil {
+			return s, err
+		}
+		s.Payments[m] += v
+	}
+	return s, pay.Err()
 }
 
 func round1(f float64) float64 { return float64(int64(f*10+0.5)) / 10 }
