@@ -63,8 +63,8 @@ apply to every task here.
 | T15 | Roles and permissions matrix + supervisor approvals | P1 | L | T06 | [ ] |
 | T16 | Staff shifts and cashier close-out | P1 | M | T15 | [ ] |
 | T17 | Night audit / end of day | P1 | M | T10 | [x] |
-| T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [ ] |
-| T19 | Maintenance requests | P1 | S | – | [ ] |
+| T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [x] |
+| T19 | Maintenance requests | P1 | S | – | [x] |
 | T20 | Expenses and profit view | P1 | S | – | [x] |
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
@@ -72,7 +72,7 @@ apply to every task here.
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
-| T27 | In-app notifications for staff | P1 | S | – | [ ] |
+| T27 | In-app notifications for staff | P1 | S | – | [x] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [x] |
 | T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [x] |
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |

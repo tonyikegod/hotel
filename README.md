@@ -40,7 +40,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 |---|---|---|
 | Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
 | Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Today board, arrivals and departures, new bookings and group bookings, bills (charges, payments, voids), check-in and check-out, room board |
-| Housekeeping | Same staff app, on a phone | Room board only: mark rooms clean, dirty, inspected or out of order |
+| Housekeeping | Same staff app, on a phone | My rooms: start and finish the rooms given to them, with the supplies used; the room board |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
@@ -578,6 +578,119 @@ told a refund is coming. Each owner can switch guest messages off.
 SMS text avoids "₦" and long dates so each message fits in a single
 160-character part.
 
+## Housekeeping: rooms to clean, inspection and supplies
+
+Each day a supervisor (front desk or admin) gives rooms out to housekeepers
+on the **Housekeeping** page. "Tick rooms to clean" ticks every dirty room
+nobody has yet; choose a housekeeper and press **Give ticked rooms**. Rooms
+can be given out for today and up to 7 days ahead. A room not started yet
+can be moved to someone else (or taken back); a room already being cleaned
+can't.
+
+Housekeepers log in on a phone and land on **My rooms**: only their own
+rooms, each showing whether a guest is staying or leaving today.
+
+- **Start cleaning**, then **Done** (or straight to Done).
+- Done opens the room type's **standard supplies** (for example 2 soaps
+  and 1 toilet roll), already filled in. The housekeeper changes the numbers
+  to what they really used, adds anything else, and can leave a note
+  ("towel torn").
+- The supplies **come out of stock** at once, as a stock move marked
+  "Housekeeping, room 101" (reference `HK-<job>`), in the housekeeper's name.
+
+A **supervisor then inspects** the room. **Pass** makes it inspected (ready
+to sell). **Send back** needs a reason and returns it to the same
+housekeeper, who sees the reason on their phone. Nobody can inspect a room
+they cleaned themselves, and housekeepers can no longer mark rooms
+"inspected" by hand on the room board.
+
+The room's cleaning state on the room board follows the job:
+
+| Job | Room |
+|---|---|
+| To clean | dirty |
+| Cleaning | cleaning (counted with "Rooms to clean" on Today) |
+| Done | clean |
+| Inspected | inspected |
+
+Rooms out of order are left alone and can't be started.
+
+- **Standard supplies:** admins set them per room type at the bottom of
+  the Housekeeping page, choosing from stock items.
+- **Supply report** (front desk and admin): the supplies used in a period,
+  **by room** or **by housekeeper**, with their cost. Each use keeps the cost
+  it had that day, so a later price change doesn't rewrite the past.
+- The activity log records rooms given out, inspections and changes to
+  the standard supplies.
+- Jobs, supplies and standards are copied to the VPS and come back in a
+  restore.
+
+Until T15 adds finer permissions, the front desk acts as the housekeeping
+supervisor.
+
+## Maintenance requests
+
+Anyone on the staff can report a fault on the **Maintenance** page: in a room
+or somewhere else (the kitchen, the generator...), with how urgent it is
+(low, normal, high: today, urgent: now).
+
+- **Out of order.** Staff who look after rooms (housekeeping, front desk,
+  admin) can tick "take the room out of order" when reporting, or later on
+  the request. The room is then not sold. When the last request keeping it
+  out is fixed or cancelled, the room comes back as **dirty**, to be cleaned
+  after the work. A room that someone put back in use by hand is left alone.
+- **Giving the job out.** The front desk or admin gives it to a member of
+  staff or to someone from outside ("Emeka (electrician)").
+- **Doing the job.** The person given the job presses **Start** and then
+  **Fixed**, saying what was done and, if they like, what it cost. Anyone may
+  take a job nobody has been given by starting it. Managers can close or
+  cancel any request (a reason is needed).
+- **Order.** The "To fix" list shows the most urgent first. "Fixed or
+  cancelled" keeps the history.
+- **Maintenance report** (front desk and admin), per month: faults reported,
+  fixed, still to fix, repair costs, the average time to fix, and the
+  places with the most faults. Repair costs are shown only to managers.
+- **Activity log.** Reports, giving jobs out, fixes (with cost),
+  cancellations and out-of-order changes are recorded.
+- **VPS copy.** Requests are copied to the VPS like everything else.
+
+A repair cost is a note on the request. It is **not** added to Expenses
+automatically; record the payment there as usual.
+
+## Staff notifications (the bell)
+
+The staff app has a **bell** at the top with the number of unread
+notifications. It checks every 15 seconds; there is nothing to set up. The
+browser tab shows the count too, for example "(2) Palm View · HMS". Open the
+bell to see the last week's notifications:
+
+- Press one to go to the booking, room or page it is about. That also marks
+  it as read.
+- **Mark all as read**, or **×** to remove one from your own list.
+- What one person reads or removes doesn't change anyone else's list.
+
+Who gets what:
+
+| Notification | Goes to |
+|---|---|
+| New online booking (guest, room, dates, amount, paid or to pay) | Admin, front desk |
+| Guest due out but still in, after the check-out time (once a day per guest) | Admin, front desk |
+| Dish ready in the kitchen | Front desk, bar & restaurant |
+| Room cleaned, ready to inspect | Admin, front desk |
+| Rooms given to you to clean; a room sent back to you | That housekeeper only |
+| Fault reported; fault fixed | Admin, front desk |
+| A maintenance job given to you | That person only |
+| Low stock | Admin, store |
+| Power on with no guest; power device not answering | Admin, front desk |
+
+How it works:
+
+- **Stays at the hotel.** Notifications are kept on the hotel PC (on the VPS
+  for hotels without one). They are not copied to the VPS, and they are
+  removed after 30 days.
+- **Overdue check-outs** are looked for when someone opens the staff app
+  (at most once a minute), so nothing runs while nobody is using it.
+
 ## Room power (Tuya breakers and plugs)
 
 The hotel server switches Tuya devices over the hotel network, so it works
@@ -1084,7 +1197,31 @@ POST /auth/sign-out-everywhere      all  ends every session, this one included
 GET  /me  /status                   AFH
 GET  /today                         AF   arrivals, departures, in-house, payments today
 GET  /board                         AFH  every room: occupied/vacant/due out/arriving + cleaning state
-POST /rooms/{id}/housekeeping       AFH  {status: clean|dirty|inspected|out_of_order, note}
+POST /rooms/{id}/housekeeping       AFH  {status: dirty|cleaning|clean|inspected|out_of_order, note}; inspected: AF only
+GET  /hk/tasks?date=&staff_id=      AFH  the day's rooms to clean (H: only their own, whatever staff_id says)
+POST /hk/assign                     AF   {date?, room_ids, staff_id}: staff_id 0 takes them back; today to 7 days ahead
+POST /hk/tasks/{id}/start           AFH  to_clean -> cleaning (H: own rooms only)
+POST /hk/tasks/{id}/done            AFH  {supplies: [{stock_item_id, qty}], note?}: supplies come out of stock
+POST /hk/tasks/{id}/inspect         AF   {pass, note}: pass -> inspected; else back to to_clean (note required).
+                                          403 {code: own_room} for the person who cleaned it
+GET  /hk/staff                      AF   active staff to give rooms to, housekeepers first
+GET  /hk/amenities                  AFH  standard supplies per room type     POST: A {room_type_id, items: [{stock_item_id, qty}]}
+GET  /hk/supplies                   AFH  stock items a housekeeper can record (names and units only)
+GET  /reports/supplies?from=&to=&by=room|staff   AF   supplies used and their cost
+GET  /maintenance?show=active|closed&room_id=   all  requests (costs only for AF); active: most urgent first
+GET  /maintenance/places            all  rooms and areas used before, for the report form
+POST /maintenance                   all  {room_id | area, title, details?, priority: low|normal|high|urgent, out_of_order?}
+                                          out_of_order: AFH only
+POST /maintenance/{id}/assign       AF   {staff_id} or {name} for someone from outside
+POST /maintenance/{id}/start        all  the person given it (or anyone, if nobody was), or AF
+POST /maintenance/{id}/done         all  {resolution, cost_kobo?}: the person given it, or AF; gives the room back
+POST /maintenance/{id}/cancel       AF   {reason}
+POST /maintenance/{id}/out-of-order AFH  {on}
+GET  /reports/maintenance?from=&to= AF   reported, fixed, still open, costs, average hours to fix, by place
+GET  /notifications                 all  {unread, items: [{id, kind, title, body, link, created_at, read}]}: the last
+                                          7 days for your role or for you, newest first (30 at most)
+POST /notifications/read            all  {ids?}: those ids, or all of them; -> the same as GET
+DELETE /notifications/{id}          all  removes it from your list only; -> the same as GET
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
@@ -1218,6 +1355,9 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Staff notifications (T27):** with a fake clock, each role gets only its own: an online booking, low stock, a dish ready, a room cleaned, rooms given and a room sent back (that housekeeper only), a fault reported, given (that person only) and fixed, a power device not answering, and a guest still in after the check-out time (not before it, and once). Reading and removing are per person, someone else's ids are ignored, nothing goes into the change log, the list shows a week, and after 30 days they are removed. End to end, an online booking made on the VPS reaches the front desk's bell on the hotel PC once, even if the guest's request is sent twice, and no other role; a dish ready reaches the bar and not the kitchen or housekeeping.
+- **Maintenance (T19):** bad reports are refused (no title, no place, out of order for an area, unknown priority or room); a fault takes its room out of order (an alert event, and it stops being sold), a second fault keeps it out until both are fixed, then it comes back as dirty; most urgent first; only the person given a job (or a manager) starts and finishes it, with what was done and a cost; someone from outside can be given it; out of order can be switched on and off later; cancelling needs a reason; the monthly report (counts, cost, hours to fix, by place); everything reaches the VPS copy. Through the API on a real hotel PC: the barman can report but not close a room, housekeeping can't give jobs out or read the report, the storekeeper can't cancel and doesn't see costs, and the activity log has the entries.
+- **Housekeeping jobs (T18):** rooms given out today and up to a week ahead (not the past, not to unknown staff); each housekeeper sees and works only their own rooms; to clean, cleaning, done and inspected, with the room board following; a room being cleaned can't be moved; supplies come off stock (repeats added up), marked with the room and housekeeper; the cleaner can't inspect their own room, and a room sent back needs a reason and comes back to be cleaned; rooms out of order can't be started; the supply report by room and by housekeeper at the cost when used; standard supplies replaced (a removed item is deleted on the VPS copy too). Through the API on a real hotel PC: housekeepers can't give out rooms, inspect, mark rooms inspected by hand or read the supply report, and the jobs reach the VPS copy.
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
@@ -1326,7 +1466,7 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.
-4. **Housekeeping tasks (T18)**, **maintenance requests (T19)** and **staff notifications (T27)**.
-5. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
-6. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**. T15 can add a head-housekeeper permission (the front desk acts as supervisor for now).
+4. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
+5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+6. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
