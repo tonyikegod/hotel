@@ -46,7 +46,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, expenses and profit, activity log, online booking switch |
 | Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
-| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
+| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, cash shifts with any shortages, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
 **Staff roles and permissions**
 
@@ -734,6 +734,36 @@ automatically; record the payment there as usual.
 - **Closed days** (decision 4). A bill closed on a day that has been closed
   can't be voided, split or paid again.
 
+## Cash shifts (cashier close-out)
+
+The front desk and bar cashiers each run a **cash shift** (menu → *Cash
+shift*):
+
+- **Open.** Count the money in the drawer and enter it as the float.
+  One shift at a time per person.
+- **While it is open**, everything that person takes counts towards it:
+  payments and refunds on guests' bills, and bar and restaurant payments
+  (each part of a split bill by its own method). The screen shows the cash
+  that should be in the drawer (float + cash taken − cash refunds) and the
+  card-terminal and transfer totals. Money other people take, voided
+  payments and online (Paystack) payments don't count.
+- **Close.** Count the cash, and add the card terminal's total and the
+  transfers received if you have them. If the cash doesn't balance, the
+  system says by how much (for example "₦500 short") and asks for a note.
+- **Handover.** A printable page with what should have been there, what was
+  counted, the differences, every payment in the shift, and lines to sign.
+  The figures are fixed at close, so they never change afterwards.
+- **Who sees what.** Cashiers see their own shifts. Admins see everyone's,
+  can close a shift someone forgot to close, and get a bell notification
+  when a shift closes short. Opening and closing are in the activity log,
+  and the owner sees every shift under *Cash shifts* in the owner
+  dashboard.
+- **Expenses** aren't part of the drawer; they are paid from whatever purse
+  the expense says.
+- Permissions: "Open and close their own cash shift" (front desk, bar staff
+  and admin, out of the box) and "See everyone's cash shifts and close
+  anyone's" (admin).
+
 ## Staff notifications (the bell)
 
 The staff app has a **bell** at the top with the number of unread
@@ -1371,6 +1401,12 @@ POST /staff/{id}/clear-pin          A
 POST /auth/pin                      approvers  {password, pin}: own supervisor PIN, 4–8 digits
 GET  /settings/approvals            AF   {void_limit_kobo, discount_limit_kobo} (null = never ask, 0 = always)
 POST /settings/approvals            A
+GET  /shifts/current                AFS  {shift: null | the open shift with running totals}          (S = bar staff)
+GET  /shifts?from=&to=              AFS  shifts opened in the period (last 7 days by default); everyone's with shift.all, else your own
+POST /shifts                        AFS  {float_kobo}: open your shift; 409 if one is open
+GET  /shifts/{id}                   AFS  a shift with its payments (the handover); someone else's: 404 without shift.all
+POST /shifts/{id}/close             AFS  {counted_cash_kobo, counted_pos_kobo?, counted_transfer_kobo?, note}
+                                         a cash difference without a note: 400 {code: note_needed}
      A permission the person lacks: 403 {code: no_permission, permission, error}.
      Voids and discounts over a limit: 403 {code: approval_required}; send the same request again with
      approval: {username, pin} (a wrong or locked PIN: 403 {code: approval_refused}).
@@ -1460,6 +1496,7 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Cash shifts (T16):** with a fake clock, a front desk cashier's shift counts only what she took while it was open: bill payments by cash, card and transfer, a cash refund, and a bar bill split between cash and card; money taken before it opened, by someone else, or voided doesn't count. Expected cash is ₦20,000 float + ₦34,000 − ₦2,500 = ₦51,500 to the kobo. A second open shift is refused, ₦500 short without a note is refused, the close-out is fixed afterwards even if a payment is voided later, and the activity log and the admins' bell both have the shortage. End to end, a cashier on the hotel PC closes ₦500 short with a note; another cashier can't see or close her shift; and the owner sees it on the VPS.
 - **Roles and permissions (T15):** every staff route was sent to each of the six built-in roles before the change and after it; the record (`internal/e2e/testdata/access_matrix.txt`, 150 routes) is identical except for the nine new routes. A hotel's own role (front desk plus voids, minus new bookings), a built-in role with a permission taken away, one person's own additions and removals, a role change clearing them, admin always having everything, and unknown permissions from another release being ignored are all checked. Deleting a role in use is refused. Supervisor approval: no limits means no question; at the limit no question, a kobo over it asks; a ₦0 limit always asks; approvers never need anyone; a wrong name, a wrong PIN or someone who can't approve is refused; five wrong PINs lock it for 15 minutes even against the right one; a cleared PIN approves nothing; PINs never appear in the staff list or the copy on the VPS. End to end, a night auditor voids a ₦10,000 charge only with the owner's PIN, a ₦2,000 one without, the activity log says who approved it, and taking voids away from that one person stops them.
 - **Bar and restaurant extras (T22):** one open bill per table (a second is refused, also by the database), the table map with how long a bill has been open, moving a bill between tables, hold and resume by another person; a 12.5% discount on ₦12,345 rounds half up to ₦1,543.13, a fixed discount can't exceed the bill, voiding the items leaves the total at ₦0 not below, discounts are audited and reported; ₦10,000 in three equal parts is ₦3,333.33, ₦3,333.33 and ₦3,333.34; a bill paid ₦5,000 cash and ₦3,500 by card writes exactly those two payment rows; one part to a room keeps the ORD- number on the guest's bill, two room parts are refused; split by items (part of a quantity), not leaving an empty bill; shop items take stock off and are refused at zero (and allowed below zero when the hotel says so), bar drinks are unchanged, and the tax report counts ₦750 of VAT inside ₦10,750 of shop sales; categories (created by name, renamed on their items, kept per outlet); closed-day refusals (day_closed for void, split or paying again a bill of a closed day); the money and sales reports by method with split bills; the upgrade filling in payments, room charges and categories for old sales, logged once so the VPS copy gets the same rows; tables, categories, discounts, held orders and payments on the VPS copy and after a restore. Through the API on a real hotel PC: bar staff can't add tables or give discounts, a split paid two ways reaches the VPS copy.
 - **Staff notifications (T27):** with a fake clock, each role gets only its own: an online booking, low stock, a dish ready, a room cleaned, rooms given and a room sent back (that housekeeper only), a fault reported, given (that person only) and fixed, a power device not answering, and a guest still in after the check-out time (not before it, and once). Reading and removing are per person, someone else's ids are ignored, nothing goes into the change log, the list shows a week, and after 30 days they are removed. End to end, an online booking made on the VPS reaches the front desk's bell on the hotel PC once, even if the guest's request is sent twice, and no other role; a dish ready reaches the bar and not the kitchen or housekeeping.
@@ -1571,12 +1608,11 @@ Run `go test ./...`. Highlights:
 Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 
-1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
+1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Shifts and cashier close-out (T16).**
-4. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
-5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-6. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
+4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
 ## allhotel.ng
 

@@ -45,6 +45,9 @@ var replicated = map[string][]string{
 	"menu_categories":   {"id", "outlet_id", "name", "sort", "active", "updated_at"},
 	"restaurant_tables": {"id", "outlet_id", "name", "seats", "active", "updated_at"},
 	"order_payments":    {"id", "order_id", "method", "amount_kobo", "staff_id", "staff_name", "created_at"},
+	"shifts": {"id", "staff_id", "staff_name", "opened_at", "float_kobo", "closed_at", "closed_by", "cash_in_kobo", "cash_out_kobo",
+		"pos_kobo", "transfer_kobo", "other_kobo", "expected_cash_kobo", "counted_cash_kobo", "counted_pos_kobo", "counted_transfer_kobo",
+		"note", "updated_at"},
 	"order_lines": {"id", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
@@ -71,7 +74,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses",
+	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
 
 // Change is one entry of the change log.

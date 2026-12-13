@@ -67,6 +67,8 @@ const (
 	PermPowerSwitch    Perm = "power.switch"
 	PermPowerCleaning  Perm = "power.cleaning"
 	PermPowerManage    Perm = "power.manage"
+	PermShiftOwn       Perm = "shift.own"
+	PermShiftAll       Perm = "shift.all"
 	PermExpenseRecord  Perm = "expense.record"
 	PermExpenseVoid    Perm = "expense.void"
 	PermExpenseAll     Perm = "expense.view_all"
@@ -145,6 +147,8 @@ var Permissions = []PermInfo{
 	{PermPowerCleaning, "Power", "Turn power on for cleaning and see power alerts", roomsTeam},
 	{PermPowerManage, "Power", "Set up power devices, schedules and power settings", adminOnly},
 
+	{PermShiftOwn, "Money and reports", "Open and close their own cash shift", sellTeam},
+	{PermShiftAll, "Money and reports", "See everyone's cash shifts and close anyone's", adminOnly},
 	{PermExpenseRecord, "Money and reports", "Record expenses", deskTeam},
 	{PermExpenseVoid, "Money and reports", "Void expenses", adminOnly},
 	{PermExpenseAll, "Money and reports", "See everyone's expenses, not only your own from today and yesterday", adminOnly},

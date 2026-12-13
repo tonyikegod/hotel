@@ -131,6 +131,7 @@ function app() {
     ...maintenancePage(), // maintenance.js: maintenance requests (T19)
     ...notificationsPage(), // notifications.js: the bell (T27)
     ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
+    ...shiftsPage(), // shifts.js: cash shifts and the cashier close-out (T16)
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
     trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
@@ -266,6 +267,7 @@ function app() {
         case 'groups': return this.loadGroups();
         case 'group': return this.loadGroup();
         case 'reports': return this.loadReport();
+        case 'shifts': return this.loadShifts();
         case 'expenses': return this.loadExpenses();
         case 'hk': return this.loadHK();
         case 'maintenance': return this.loadMaintenance();
