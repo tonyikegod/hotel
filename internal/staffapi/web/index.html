@@ -1458,10 +1458,16 @@
       </div>
       <div class="card tablewrap" x-show="can('admin','frontdesk')">
         <p class="muted" x-show="!devices.length">No devices yet. An admin can add them, or import the devices.json file from the tinytuya wizard.</p>
-        <table x-show="devices.length"><tr><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
+        <div class="row" x-show="selectedIDs().length" style="margin-bottom:8px">
+          <span class="small" x-text="selectedIDs().length + ' selected'"></span>
+          <button class="btn sm ok" @click="bulkSwitch(true)" :disabled="busy">Switch selected on</button>
+          <button class="btn sm ghost" @click="bulkSwitch(false)" :disabled="busy">Switch selected off</button>
+        </div>
+        <table x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
           <template x-for="d in devices" :key="d.id"><tr>
+            <td><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
             <td><a href="#" x-show="can('admin')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!can('admin')" x-text="d.name"></span>
-              <div class="muted small" x-text="d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
+              <div class="muted small" x-text="kindName(d.kind) + ' · ' + d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
               <div class="small" style="color:var(--bad)" x-show="d.last_error" x-text="d.last_error"></div></td>
             <td x-text="d.room_number || '—'"></td>
             <td><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="d.state"></span>
@@ -1473,6 +1479,41 @@
               <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
           </tr></template>
         </table>
+      </div>
+      <div class="card" x-show="deviceRooms().length && can('admin','frontdesk')">
+        <h2>Room all-off</h2>
+        <p class="muted small">Switches off every device in the room, automatic or not.</p>
+        <div class="row"><template x-for="r in deviceRooms()" :key="r.id">
+          <button class="btn sm ghost" @click="roomAllOff(r)" :disabled="busy" x-text="'Room ' + r.number + ': all off'"></button></template></div>
+      </div>
+      <div class="card tablewrap" x-show="can('admin','frontdesk')">
+        <h2>Schedules</h2>
+        <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 18:00 to 06:00. Each switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
+        <p class="muted small" x-show="!psched.length">No schedules yet.</p>
+        <table x-show="psched.length"><tr><th>Device</th><th>On</th><th>Off</th><th></th></tr>
+          <template x-for="s in psched" :key="s.id"><tr :class="!s.enabled && 'muted'">
+            <td x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></td>
+            <td class="mono" x-text="s.on_at"></td><td class="mono" x-text="s.off_at"></td>
+            <td class="right"><div class="row" style="justify-content:flex-end" x-show="can('admin')">
+              <button class="btn sm ghost" @click="toggleSchedule(s)" x-text="s.enabled ? 'Pause' : 'Resume'"></button>
+              <button class="btn sm ghost" @click="removeSchedule(s)">Remove</button></div></td></tr></template>
+        </table>
+        <form class="row" x-show="can('admin')" style="margin-top:8px" @submit.prevent="addSchedule()">
+          <select x-model="pnew.device_id" required style="flex:1;min-width:140px"><option value="">Choose a device</option>
+            <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template></select>
+          <label class="small">On <input type="time" x-model="pnew.on_at" required></label>
+          <label class="small">Off <input type="time" x-model="pnew.off_at" required></label>
+          <button class="btn sm" :disabled="busy">Add schedule</button>
+        </form>
+      </div>
+      <div class="card" x-show="pset && can('admin')">
+        <h2>What switches off at check-out</h2>
+        <p class="muted small">Automatic devices of these types go off shortly after a guest checks out. Types left unticked stay on (a fridge socket, say), and are not reported when on in an empty room.</p>
+        <template x-if="pset"><form @submit.prevent="savePowerSettings()">
+          <div class="row"><template x-for="k in pset.kinds" :key="k">
+            <label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" x-model="pset.off[k]" style="width:auto"> <span x-text="kindName(k)"></span></label></template></div>
+          <button class="btn sm" :disabled="busy" style="margin-top:8px">Save</button>
+        </form></template>
       </div>
       <div class="card tablewrap" x-show="pastIncidents().length && can('admin','frontdesk')">
         <h2>Past incidents</h2>
@@ -1500,6 +1541,7 @@
           <label>IP address <input x-model="pd.ip" placeholder="192.168.1.50"></label>
           <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.3">3.3</option></select></label>
           <label>Switch data point <input x-model="pd.switch_dp"></label>
+          <label>Type <select x-model="pd.kind"><option value="">Guess from the name</option><option value="ac">AC</option><option value="lights">Lights</option><option value="socket">Socket</option><option value="other">Other</option></select></label>
           <label class="check"><input type="checkbox" x-model="pd.auto"> On at check-in, off at check-out</label>
           <p class="muted small">Give the device a fixed IP in the router, so it can always be found.</p>
           <button class="btn" :disabled="busy">Save</button>
