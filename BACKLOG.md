@@ -83,7 +83,7 @@ apply to every task here.
 | T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
 | T36 | Booking verification code / QR | P2 | S | – | [x] |
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [x] |
-| T38 | Change-log compaction | P2 | S | – | [ ] |
+| T38 | Change-log compaction | P2 | S | – | [x] |
 | T39 | `hms.local` discovery on the hotel network | P2 | S | – | [ ] |
 | T40 | Auto-update with signed releases | P2 | M | T01 | [ ] |
 | T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |

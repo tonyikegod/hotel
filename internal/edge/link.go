@@ -251,6 +251,13 @@ func (s *Server) pushLoop(ctx context.Context) {
 			sleep(ctx, 5*time.Minute)
 			continue
 		}
+		if ok, err := s.Hotel.CanResume(ctx, st.LastSeq); err != nil || !ok {
+			s.mu.Lock()
+			s.syncBlocked = "The VPS copy predates the retained changes. Restore a newer VPS backup before syncing."
+			s.mu.Unlock()
+			sleep(ctx, 5*time.Minute)
+			continue
+		}
 		local, _ := s.Hotel.LastChangeSeq(ctx)
 		if st.LastSeq > local {
 			// The VPS has changes this machine does not: it was probably
@@ -270,6 +277,7 @@ func (s *Server) pushLoop(ctx context.Context) {
 		break
 	}
 
+	var nextCompact time.Time
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
@@ -277,6 +285,12 @@ func (s *Server) pushLoop(ctx context.Context) {
 			s.mu.Lock()
 			after := s.pushedSeq
 			s.mu.Unlock()
+			if after > 0 && time.Now().After(nextCompact) {
+				nextCompact = time.Now().Add(24 * time.Hour)
+				if _, err := s.Hotel.CompactChanges(ctx, after); err != nil && ctx.Err() == nil {
+					s.log.Warn("change log cleanup failed", "err", err)
+				}
+			}
 			batch, err := s.Hotel.ChangesAfter(ctx, after, 500)
 			if err != nil || len(batch) == 0 {
 				break
