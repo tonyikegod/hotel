@@ -36,6 +36,8 @@ type Perm string
 const (
 	PermAny Perm = "" // any signed-in staff member
 
+	PermDND            Perm = "rooms.dnd"
+	PermParking        Perm = "parking.manage"
 	PermDeskToday      Perm = "desk.today"
 	PermBookingView    Perm = "booking.view"
 	PermBookingManage  Perm = "booking.manage"
@@ -111,6 +113,8 @@ var (
 // Permissions lists every permission, grouped by area, with the built-in
 // roles that have it by default.
 var Permissions = []PermInfo{
+	{PermDND, "Rooms", "Set or clear do not disturb", deskTeam},
+	{PermParking, "Front desk", "Search the parking register and log arrivals and departures", deskTeam},
 	{PermDeskToday, "Front desk", "See the front desk's day: arrivals, departures and who is in", deskTeam},
 	{PermBookingView, "Front desk", "See bookings, availability, prices, groups and the calendar", deskTeam},
 	{PermBookingManage, "Front desk", "Make and change bookings and groups; check guests in and out", deskTeam},

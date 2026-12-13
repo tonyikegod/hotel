@@ -26,6 +26,7 @@ import (
 
 // HKTask is one room to clean on one day.
 type HKTask struct {
+	DND         bool       `json:"dnd"`
 	ID          int64      `json:"id"`
 	Date        string     `json:"date"`
 	RoomID      int64      `json:"room_id"`
@@ -106,6 +107,11 @@ func (h *Hotel) AssignRooms(ctx context.Context, date string, roomIDs []int64, s
 			staffName = Staff{Username: user, FullName: full}.Display()
 		}
 		for _, roomID := range roomIDs {
+			if staffID != 0 && date == today {
+				if err := mayClean(tx, roomID); err != nil {
+					return err
+				}
+			}
 			var number, hk string
 			var active bool
 			err := tx.QueryRow(`SELECT number, hk_status, active FROM rooms WHERE id = ?`, roomID).Scan(&number, &hk, &active)
@@ -192,7 +198,7 @@ func (h *Hotel) hkTaskFor(tx *sql.Tx, id int64, by Actor, supervisor bool) (t HK
 	if !supervisor && t.StaffID != 0 && t.StaffID != by.ID {
 		return t, errTaskNotYours
 	}
-	return t, nil
+	return t, mayClean(tx, t.RoomID)
 }
 
 // StartHKTask marks a room as being cleaned.
@@ -395,7 +401,7 @@ func (h *Hotel) ListHKTasks(ctx context.Context, date string, staffID int64) ([]
 
 func (h *Hotel) hkTasksWhere(ctx context.Context, where string, args ...any) ([]HKTask, error) {
 	today := h.Today()
-	rows, err := h.db.QueryContext(ctx, `SELECT t.id, t.date, t.room_id, r.number, r.room_type_id, rt.name, r.hk_status,
+	rows, err := h.db.QueryContext(ctx, `SELECT t.id, t.date, t.room_id, r.number, r.room_type_id, rt.name, r.hk_status,r.dnd,
 		COALESCE((SELECT CASE WHEN b.check_out <= ? THEN 'out' ELSE 'in' END FROM bookings b
 			WHERE b.room_id = r.id AND b.status = 'checked_in' LIMIT 1), ''),
 		t.staff_id, t.staff_name, t.status, t.assigned_by, t.started_at, t.done_at, t.note,
@@ -410,7 +416,7 @@ func (h *Hotel) hkTasksWhere(ctx context.Context, where string, args ...any) ([]
 	byID := map[int64]int{}
 	for rows.Next() {
 		var t HKTask
-		if err := rows.Scan(&t.ID, &t.Date, &t.RoomID, &t.RoomNumber, &t.RoomTypeID, &t.RoomType, &t.RoomStatus, &t.Guest,
+		if err := rows.Scan(&t.ID, &t.Date, &t.RoomID, &t.RoomNumber, &t.RoomTypeID, &t.RoomType, &t.RoomStatus, &t.DND, &t.Guest,
 			&t.StaffID, &t.StaffName, &t.Status, &t.AssignedBy, &t.StartedAt, &t.DoneAt, &t.Note,
 			&t.InspectedAt, &t.InspectedBy, &t.InspectNote, &t.SentBack); err != nil {
 			return nil, err

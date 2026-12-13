@@ -638,7 +638,7 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 		if err := logChange(tx, now, "bookings", id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE rooms SET hk_status = 'dirty', updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'`, ts(now), roomID); err != nil {
+		if _, err := tx.Exec(`UPDATE rooms SET dnd=0,hk_status=CASE WHEN hk_status='out_of_order' THEN hk_status ELSE 'dirty' END, updated_at = ? WHERE id = ?`, ts(now), roomID); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "rooms", roomID); err != nil {
