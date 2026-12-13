@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -297,36 +296,32 @@ func stayChanges(q queryer, bookingID int64) ([]StayChange, error) {
 
 // ---- check-out time and late check-out ----
 
-// CheckoutRules are the hotel's check-out time and late check-out fee:
-// either a fixed amount or a percentage of one night of the stay.
+// CheckoutRules are the hotel's check-in and check-out times and its late
+// check-out fee: either a fixed amount or a percentage of one night.
 type CheckoutRules struct {
+	CheckInTime  string `json:"check_in_time"` // "14:00", hotel time
 	CheckoutTime string `json:"checkout_time"` // "12:00", hotel time
 	LateFeeKobo  int64  `json:"late_fee_kobo"`
 	LateFeePct   int    `json:"late_fee_pct"`
 }
 
-// CheckoutRules reads the rules (kept on the hotel's own computer).
+// CheckoutRules reads the rules from the hotel profile.
 func (h *Hotel) CheckoutRules(ctx context.Context) (CheckoutRules, error) {
-	r := CheckoutRules{CheckoutTime: "12:00"}
-	for key, set := range map[string]func(string){
-		"checkout_time": func(v string) { r.CheckoutTime = v },
-		"late_fee_kobo": func(v string) { r.LateFeeKobo, _ = strconv.ParseInt(v, 10, 64) },
-		"late_fee_pct":  func(v string) { r.LateFeePct, _ = strconv.Atoi(v) },
-	} {
-		v, err := h.Meta(ctx, key)
-		if err != nil {
-			return r, err
-		}
-		if v != "" {
-			set(v)
-		}
-	}
-	return r, nil
+	var r CheckoutRules
+	err := h.db.QueryRowContext(ctx, `SELECT check_in_time, checkout_time, late_fee_kobo, late_fee_pct
+		FROM hotel_profile WHERE id = 1`).Scan(&r.CheckInTime, &r.CheckoutTime, &r.LateFeeKobo, &r.LateFeePct)
+	return r, err
 }
 
 // SetCheckoutRules saves the check-out time and late fee.
 func (h *Hotel) SetCheckoutRules(ctx context.Context, r CheckoutRules) (CheckoutRules, error) {
-	if _, err := time.Parse("15:04", r.CheckoutTime); err != nil || len(r.CheckoutTime) != 5 {
+	if r.CheckInTime == "" {
+		r.CheckInTime = "14:00" // callers from before check-in time existed
+	}
+	if !validClock(r.CheckInTime) {
+		return r, invalid("check-in time must look like 14:00")
+	}
+	if !validClock(r.CheckoutTime) {
 		return r, invalid("check-out time must look like 12:00")
 	}
 	if r.LateFeeKobo < 0 || r.LateFeePct < 0 || r.LateFeePct > 100 {
@@ -335,13 +330,8 @@ func (h *Hotel) SetCheckoutRules(ctx context.Context, r CheckoutRules) (Checkout
 	if r.LateFeeKobo > 0 && r.LateFeePct > 0 {
 		return r, invalid("choose either a fixed late check-out fee or a percentage, not both")
 	}
-	for k, v := range map[string]string{"checkout_time": r.CheckoutTime,
-		"late_fee_kobo": strconv.FormatInt(r.LateFeeKobo, 10), "late_fee_pct": strconv.Itoa(r.LateFeePct)} {
-		if err := h.SetMeta(ctx, k, v); err != nil {
-			return r, err
-		}
-	}
-	return r, nil
+	return r, h.updateProfile(ctx, "check_in_time = ?, checkout_time = ?, late_fee_kobo = ?, late_fee_pct = ?",
+		r.CheckInTime, r.CheckoutTime, r.LateFeeKobo, r.LateFeePct)
 }
 
 const lateCheckoutRef = "late-checkout"

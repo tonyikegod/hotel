@@ -22,6 +22,7 @@ import (
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
+	"hms/internal/websec"
 )
 
 // Config for the VPS server.
@@ -36,6 +37,10 @@ type Config struct {
 	Secret string
 	// TrustProxy uses X-Forwarded-For for client IPs (set when behind Caddy).
 	TrustProxy bool
+	// PreviousSecrets still verify sessions signed before HMS_SECRET was
+	// changed, until they expire (HMS_SECRET_PREVIOUS). Nothing new is signed
+	// with them.
+	PreviousSecrets []string
 
 	// Paystack enables "pay now" for hotels that have a subaccount.
 	Paystack *Paystack
@@ -80,11 +85,16 @@ type Server struct {
 	signer  *auth.Signer
 	tmpl    *template.Template
 	limiter *rateLimiter
-	alerts  *alerter
-	guests  *guestSender
-	backups *backup.Job
-	log     *slog.Logger
-	mux     *http.ServeMux
+	// Wrong passwords: per address, shared by staff, owner and admin logins
+	// (so guesses can't be spread over hotels or login pages), and per
+	// owner or admin email. Staff usernames are locked in each hotel's own
+	// database (T06).
+	ipFails, accountFails *auth.Throttle
+	alerts                *alerter
+	guests                *guestSender
+	backups               *backup.Job
+	log                   *slog.Logger
+	mux                   *http.ServeMux
 
 	mu     sync.Mutex
 	hotels map[int64]*hotel.Hotel
@@ -126,7 +136,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.BaseDomain = strings.ToLower(cfg.BaseDomain)
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
-	signer, err := auth.NewSigner(cfg.Secret)
+	signer, err := auth.NewSigner(cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
 		return nil, fmt.Errorf("HMS_SECRET: %w", err)
 	}
@@ -138,15 +148,17 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		cfg:     cfg,
-		control: control,
-		hub:     newHub(cfg.Lease),
-		signer:  signer,
-		tmpl:    parseTemplates(),
-		limiter: newRateLimiter(8, time.Minute),
-		log:     slog.Default(),
-		hotels:  map[int64]*hotel.Hotel{},
-		staff:   map[int64]*staffapi.API{},
+		cfg:          cfg,
+		control:      control,
+		hub:          newHub(cfg.Lease),
+		signer:       signer,
+		tmpl:         parseTemplates(),
+		limiter:      newRateLimiter(8, time.Minute),
+		ipFails:      auth.NewThrottle(LoginFailsPerIP, LoginWindow),
+		accountFails: auth.NewThrottle(LoginFailsPerAccount, LoginWindow),
+		log:          slog.Default(),
+		hotels:       map[int64]*hotel.Hotel{},
+		staff:        map[int64]*staffapi.API{},
 	}
 	s.alerts = newAlerter(cfg.Telegram, s.log.Warn)
 	s.guests = newGuestSender(cfg.SMS, cfg.Mail, s.log.Warn)
@@ -200,6 +212,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 	}
 	api := staffapi.New(staffapi.Options{
 		Hotel: h, Signer: s.signer, TenantID: id, Log: s.log,
+		LoginFails: s.ipFails, ClientIP: s.clientIP,
 		HotelName: func(ctx context.Context) string { return current(ctx).Name },
 		Status: func(ctx context.Context) map[string]any {
 			return map[string]any{"mode": "cloud", "paired": true, "online": true,
@@ -249,6 +262,8 @@ func (s *Server) routes() {
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
+	m.HandleFunc("GET /owner/owner.js", s.ownerJS)
+	m.HandleFunc("GET /owner/owner_page.js", s.ownerPageJS)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))
@@ -263,14 +278,32 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
+	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
+	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
+	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
+	m.HandleFunc("DELETE /owner/api/photos/{id}", s.ownerAuth(s.ownerPhotoDelete))
 	s.mux = m
 }
 
 // ServeHTTP sends <slug>.<base domain> to that hotel's pages and everything
 // else to the platform routes.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "same-origin")
+	// Public pages by default; the staff app, owner dashboard and admin
+	// console replace the policy with websec.App.
+	websec.Set(w, websec.Page)
+	if strings.HasPrefix(s.cfg.PublicURL, "https://") {
+		websec.HSTS(w)
+	}
+	limit := int64(MaxBody)
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/edge/v1/"):
+		limit = MaxEdgeBody // change-log pushes from hotel PCs
+	case r.URL.Path == "/owner/api/photos":
+		limit = MaxPhotoUpload + 4096 // a photo for the booking page
+	}
+	if !websec.LimitBody(w, r, limit) {
+		return
+	}
 	if slug, ok := s.subdomain(r.Host); ok {
 		t, err := s.control.TenantBySlug(r.Context(), slug)
 		if err != nil {
@@ -357,6 +390,40 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 		msg = "something went wrong"
 	}
 	writeJSON(w, status, map[string]string{"code": hotel.CodeOf(err), "error": msg})
+}
+
+// Request size limits on the VPS. Handlers set tighter ones for their own
+// JSON (a login is a few hundred bytes).
+const (
+	MaxBody     = 1 << 20  // anything a browser or Paystack sends
+	MaxEdgeBody = 32 << 20 // a hotel PC's batch of changes
+)
+
+// Login limits: wrong passwords within LoginWindow.
+const (
+	LoginFailsPerIP      = 30
+	LoginFailsPerAccount = 5
+	LoginWindow          = 15 * time.Minute
+)
+
+// loginBlocked answers 429 when this address, or this owner's or admin's
+// account, has had too many wrong passwords.
+func (s *Server) loginBlocked(w http.ResponseWriter, r *http.Request, account string) bool {
+	wait := max(s.ipFails.Wait("ip|"+s.clientIP(r)), s.accountFails.Wait(account))
+	if wait > 0 {
+		websec.TooMany(w, wait)
+		return true
+	}
+	return false
+}
+
+func (s *Server) loginFailed(r *http.Request, account string) {
+	s.ipFails.Fail("ip|" + s.clientIP(r))
+	s.accountFails.Fail(account)
+}
+
+func accountKey(kind, email string) string {
+	return kind + "|" + strings.ToLower(strings.TrimSpace(email))
 }
 
 func (s *Server) clientIP(r *http.Request) string {

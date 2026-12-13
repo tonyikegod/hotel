@@ -2,6 +2,7 @@ package cloud
 
 import (
 	_ "embed"
+	"hms/internal/websec"
 	"net/http"
 	"sort"
 	"strconv"
@@ -24,6 +25,7 @@ var adminHTML []byte
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/{$}", s.adminPage)
+	m.HandleFunc("GET /admin/admin.js", s.adminJS)
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
 	m.HandleFunc("POST /admin/api/login", s.adminLogin)
 	m.HandleFunc("GET /admin/api/me", s.adminAuth(s.adminMe))
@@ -36,12 +38,21 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/api/audit", s.adminAuth(s.adminAudit))
 }
 
+//go:embed admin_web/admin.js
+var adminScript []byte
+
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	websec.Set(w, websec.App)
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Write(adminHTML)
+}
+
+func (s *Server) adminJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(adminScript)
 }
 
 // adminAuth checks the admin token and that the admin still exists, on
@@ -75,12 +86,18 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	account := accountKey("admin", req.Email)
+	if s.loginBlocked(w, r, account) {
+		return
+	}
 	a, err := s.control.CheckAdmin(r.Context(), req.Email, req.Password)
 	if err != nil {
+		s.loginFailed(r, account)
 		s.log.Warn("admin login failed", "email", req.Email, "ip", s.clientIP(r))
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
+	s.accountFails.Clear(account)
 	s.control.RecordAdmin(r.Context(), a, "login", 0, s.clientIP(r))
 	token := s.signer.Sign(auth.Claims{Kind: "admin", UserID: a.ID}, 8*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
@@ -105,6 +122,8 @@ type adminHotel struct {
 	OfflineLong     bool   `json:"offline_long"` // hotel PC silent for 24 hours or more, or never connected
 	Rooms           int    `json:"rooms"`
 	BookingsMonth   int    `json:"bookings_month"`
+	Photos          int    `json:"photos"`      // booking-page photos (T26)
+	PhotoBytes      int64  `json:"photo_bytes"` // disk they use on the VPS
 	StatsError      string `json:"stats_error,omitempty"`
 	Paystack        string `json:"paystack"` // ready, no_subaccount, off
 	BookingOpen     bool   `json:"booking_open"`
@@ -160,10 +179,15 @@ func (s *Server) allRows(r *http.Request) ([]adminHotel, time.Time, error) {
 		ids[i] = t.ID
 	}
 	stats, at := s.hotelStatsFor(ctx, ids, r.URL.Query().Get("fresh") == "1")
+	media, err := s.control.MediaUsage(ctx)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
 	now := time.Now()
 	rows := make([]adminHotel, len(tenants))
 	for i, t := range tenants {
 		rows[i] = s.adminRow(t, owners[t.ID], stats[t.ID], now)
+		rows[i].Photos, rows[i].PhotoBytes = media[t.ID].Photos, media[t.ID].Bytes
 	}
 	return rows, at, nil
 }

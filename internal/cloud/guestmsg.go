@@ -223,9 +223,14 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
 	if total == 0 {
 		total = b.TotalKobo
 	}
+	c := s.contactFor(context.Background(), t)
 	phone := ""
-	if t.Phone != "" {
-		phone = " Questions: " + t.Phone
+	if c.Phone != "" {
+		phone = " Questions: " + c.Phone
+	}
+	times := ""
+	if c.CheckInTime != "" {
+		times = "Check-in from " + c.CheckInTime + ", check-out by " + c.CheckoutTime + ".\n"
 	}
 	// SMS stays in the plain GSM alphabet ("N" not "₦") so it fits one
 	// 160-character part instead of several 70-character Unicode parts.
@@ -242,15 +247,15 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
 		sms = fmt.Sprintf("%s: booking %s confirmed. %s, %s-%s. %s%s", t.Name, b.Ref, b.RoomType,
 			shortDate(b.CheckIn), shortDate(b.CheckOut), smsPay, phone)
 		subject = "Your booking at " + t.Name + " (" + b.Ref + ")"
-		mail = fmt.Sprintf("Dear %s,\n\nYour booking is confirmed.\n\nReference: %s\nRoom: %s\nCheck-in: %s\nCheck-out: %s\n%s\n\n"+
-			"Please show your reference at the front desk.\n\n%s\n%s %s\n", b.Guest.Name, b.Ref, b.RoomType,
-			prettyDate(b.CheckIn), prettyDate(b.CheckOut), pay, t.Name, t.City, t.Phone)
+		mail = fmt.Sprintf("Dear %s,\n\nYour booking is confirmed.\n\nReference: %s\nRoom: %s\nCheck-in: %s\nCheck-out: %s\n%s\n%s\n"+
+			"Please show your reference at the front desk.\n\n%s\n%s\n%s\n", b.Guest.Name, b.Ref, b.RoomType,
+			prettyDate(b.CheckIn), prettyDate(b.CheckOut), pay, times, t.Name, c.Address, c.Phone)
 	case "refund":
 		sms = fmt.Sprintf("%s: your payment of %s arrived after the room was taken. The hotel will refund you or offer another room.%s",
 			t.Name, smsMoney, phone)
 		subject = "About your payment to " + t.Name
 		mail = fmt.Sprintf("Dear %s,\n\nYour payment of %s reached us after the room you chose had been taken.\n"+
-			"%s has been told and will refund you or offer another room.\n\n%s %s\n", b.Guest.Name, Naira(total), t.Name, t.Name, t.Phone)
+			"%s has been told and will refund you or offer another room.\n\n%s %s\n", b.Guest.Name, Naira(total), t.Name, t.Name, c.Phone)
 	default:
 		return
 	}

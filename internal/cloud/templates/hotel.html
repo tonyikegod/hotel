@@ -1,13 +1,27 @@
-{{template "head" .Tenant.Name}}
+{{template "pagehead" .Meta}}
+{{with .Page.Cover}}<a href="{{$.Base}}media/{{.Large}}"><img class="cover" src="{{$.Base}}media/{{.Medium}}"
+  srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 760px) 100vw, 724px"
+  {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}"{{end}} alt="{{$.Tenant.Name}}" fetchpriority="high"></a>{{end}}
+{{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
 <h1>{{.Tenant.Name}}</h1>
-<p class="muted">{{.Tenant.City}}{{if and .Tenant.City .Tenant.Phone}} · {{end}}{{with .Tenant.Phone}}<a href="tel:{{.}}">{{.}}</a>{{end}}</p>
+<p class="muted">{{.Contact.Address}}{{if and .Contact.Address .Contact.Phone}} · {{end}}{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}{{with .Contact.Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Contact.Website}} · <a href="{{.}}" rel="noopener">Website</a>{{end}}</p>
+{{if or .Page.WhatsApp .Page.MapURL}}<div class="links">
+  {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
+  {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
+</div>{{end}}
 
 {{if not .Open}}
 <div class="notice">
   <strong>{{.ClosedReason}}</strong>
-  {{with .Tenant.Phone}}<p>To book now, call or WhatsApp <a href="tel:{{.}}">{{.}}</a>.</p>{{end}}
+  {{if .Page.WhatsApp}}<p>To book now, <a href="{{.Page.WhatsApp}}" rel="noopener">message us on WhatsApp</a>{{with .Contact.Phone}} or call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}.</p>
+  {{else}}{{with .Contact.Phone}}<p>To book now, call or WhatsApp <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>.</p>{{end}}{{end}}
 </div>
 {{end}}
+
+{{if or .Page.Description .Page.Amenities}}<div class="about">
+  {{range .Page.Description}}<p>{{.}}</p>{{end}}
+  {{with .Page.Amenities}}<ul class="chips" aria-label="Amenities">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</div>{{end}}
 
 {{with .Error}}<div class="error">{{.}}</div>{{end}}
 
@@ -16,15 +30,19 @@
   <label>Check-out <input type="date" name="check_out" value="{{.CheckOut}}" min="{{.Today}}" required></label>
   <button>Check availability</button>
 </form>
+{{with .Contact.CheckInTime}}<p class="muted small">Check-in from {{.}} · check-out by {{$.Contact.CheckoutTime}}</p>{{end}}
 
 {{if .Options}}
 <p class="muted">{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</p>
-{{range .Options}}
+{{range .Options}}{{$room := .Name}}
 <section class="card">
   <div class="row">
     <h2>{{.Name}}</h2>
     <span class="price">{{naira .AvgNightKobo}} <span class="muted">/ night{{if ne .AvgNightKobo .RateKobo}} avg{{end}}</span></span>
   </div>
+  {{with index $.Page.RoomPhotos .ID}}<div class="photos">{{range $i, $p := .}}<a href="{{$.Base}}media/{{$p.Large}}"><img
+    src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
+    alt="{{$room}}, photo {{inc $i}}"></a>{{end}}</div>{{end}}
   {{with .Description}}<p class="muted">{{.}}</p>{{end}}
   <p class="muted">Sleeps {{.Capacity}} · Total {{naira .GrandKobo}}{{if gt .TaxKobo 0}} incl. taxes{{end}} ·
     {{if gt .Free 0}}{{.Free}} left{{else}}<strong>Sold out for these dates</strong>{{end}}</p>
@@ -59,4 +77,9 @@
 {{else if not .Error}}
 <p class="muted">No rooms are listed yet.</p>
 {{end}}
+
+{{with .Page.Policies}}<section class="about">
+  <h3>Hotel policies</h3>
+  {{range .}}<p class="muted">{{.}}</p>{{end}}
+</section>{{end}}
 {{template "foot"}}

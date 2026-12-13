@@ -138,6 +138,8 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .chart .tip b{display:block;font-size:.95rem;color:var(--text);font-variant-numeric:tabular-nums}
 .chart .tip span{color:var(--text2)}
 .meters{margin:8px 0 6px}
+.logo-box{width:220px;height:110px;border:1px dashed var(--line2);border-radius:10px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(var(--card2) 0 25%,transparent 0 50%) 0 0/16px 16px}
+.logo-box img{max-width:200px;max-height:96px}
 tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .stale{opacity:.5;transition:opacity .2s}
 .meters .m{display:grid;grid-template-columns:minmax(110px,170px) 1fr 44px;gap:12px;align-items:center;padding:5px 0}
@@ -200,6 +202,8 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
   .print-doc h1{font-size:17pt;margin:0}
   .print-doc h2{font-size:12pt;margin:1mm 0 0;color:#333}
   .doc-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:2mm;margin-bottom:4mm}
+  .doc-logo{display:block;max-height:18mm;max-width:60mm;margin-bottom:2mm}
+  .rcpt-logo{max-height:14mm;max-width:40mm;filter:grayscale(1)}
   .doc-ref{font-size:10pt;color:#333}
   .grc table{width:100%;border-collapse:collapse}
   .grc td{border:1px solid #888;padding:2.4mm 3mm;vertical-align:top;color:#000}

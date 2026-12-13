@@ -1008,6 +1008,7 @@
         <button class="btn sm" :class="tab!=='rates' && 'ghost'" @click="tab='rates'">Seasons &amp; taxes</button>
         <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
         <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
+        <button class="btn sm" :class="tab!=='profile' && 'ghost'" @click="tab='profile'; loadProfile()">Hotel profile</button>
         <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
         <button class="btn sm" :class="tab!=='checkin' && 'ghost'" @click="tab='checkin'">Check-in &amp; out</button>
         <button class="btn sm" :class="tab!=='invoices' && 'ghost'" @click="tab='invoices'">Invoices &amp; receipts</button>
@@ -1191,10 +1192,37 @@
         </div>
       </div>
 
+      <template x-if="pf"><div x-show="tab==='profile'">
+        <div class="card">
+          <h2>Contact details</h2>
+          <p class="muted">Shown on your booking page and in guests' confirmation emails, and kept on the VPS copy, so a replacement PC gets them back.</p>
+          <div class="form" style="margin-top:8px">
+            <label class="wide">Address <textarea x-model="pf.address" rows="2" maxlength="300" placeholder="12 Marina Road, Lagos Island, Lagos"></textarea></label>
+            <label>Phone <input x-model="pf.phone" type="tel" maxlength="40" placeholder="0803 000 0000"></label>
+            <label>Email <input x-model="pf.email" type="email" maxlength="120" placeholder="bookings@hotel.ng"></label>
+            <label>Website <input x-model="pf.website" type="url" maxlength="200" placeholder="https://hotel.ng"></label>
+            <button class="btn" @click="saveContact()" :disabled="busy">Save</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Logo</h2>
+          <p class="muted">Shown on your booking page and printed on invoices and receipts. Any picture up to 3 MB; it is shrunk to a small logo. A PNG with a clear background looks best.</p>
+          <div class="row" style="margin-top:10px;align-items:center;gap:16px">
+            <div class="logo-box"><img x-show="profile && profile.logo" :src="profile && profile.logo" alt="Hotel logo">
+              <span class="muted small" x-show="!(profile && profile.logo)">No logo yet</span></div>
+            <label class="btn ghost" style="cursor:pointer">Choose a picture
+              <input type="file" accept="image/png,image/jpeg,image/gif" @change="uploadLogo($event)" style="display:none" :disabled="busy"></label>
+            <button class="btn ghost" x-show="profile && profile.logo" @click="removeLogo()" :disabled="busy">Remove</button>
+          </div>
+        </div>
+        <p class="muted small">Check-in and check-out times are under <a href="#" @click.prevent="tab='checkin'">Check-in &amp; out</a>; invoice text is under <a href="#" @click.prevent="tab='invoices'">Invoices &amp; receipts</a>.</p>
+      </div></template>
+
       <template x-if="corForm"><div x-show="tab==='checkin'" class="card">
-        <h2>Check-out time and late check-out</h2>
-        <p class="muted">Guests still in after this time show as "past check-out" on Today. The late check-out button adds this fee to the bill, once per stay.</p>
+        <h2>Check-in and check-out times, late check-out</h2>
+        <p class="muted">The times are shown on your booking page and in confirmation emails. Guests still in after check-out time show as "past check-out" on Today. The late check-out button adds this fee to the bill, once per stay.</p>
         <div class="form" style="margin-top:8px">
+          <label>Check-in from <input type="time" x-model="corForm.check_in_time"></label>
           <label>Check-out time <input type="time" x-model="corForm.checkout_time"></label>
           <label>Late check-out fee <select x-model="corForm.mode"><option value="none">No fee</option><option value="fixed">Fixed amount</option><option value="pct">Part of one night</option></select></label>
           <label x-show="corForm.mode==='fixed'">Amount (₦) <input x-model="corForm.amount" inputmode="decimal"></label>
@@ -1566,7 +1594,7 @@
   <template x-if="printing && printing.kind==='invoice'">
   <div class="invoice" x-data="{ s: printing.inv.snapshot, f: printing.inv.snapshot.folio, b: printing.inv.snapshot.folio.booking }">
     <div class="doc-head">
-      <div><h1 x-text="s.hotel"></h1><div class="pre small" x-text="s.header"></div></div>
+      <div><img class="doc-logo" x-show="profile && profile.logo" :src="profile && profile.logo" alt=""><h1 x-text="s.hotel"></h1><div class="pre small" x-text="s.header"></div></div>
       <div class="right"><div class="inv-title">INVOICE</div><div class="mono" x-text="printing.inv.number"></div>
         <div class="small" x-text="'Date: ' + fmtDate(s.issued_on)"></div></div>
     </div>
@@ -1595,6 +1623,7 @@
 
   <template x-if="printing && printing.kind==='receipt'">
   <div class="receipt" :class="'w' + printing.w">
+    <div class="c" x-show="profile && profile.logo"><img class="rcpt-logo" :src="profile && profile.logo" alt=""></div>
     <div class="c"><b x-text="hotel"></b></div>
     <div class="c pre" x-text="printing.s.header"></div>
     <div class="c rt" x-text="receiptTitle(printing.o).toUpperCase()"></div>

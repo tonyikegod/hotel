@@ -1,0 +1,79 @@
+const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
+const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const label = s => (s || '').replace(/_/g, ' ');
+const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
+
+function owner() {
+  return {
+    token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
+    st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [],
+    code: '', sub: '', chat: '', busy: false, toasts: [],
+    naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
+    ...ownerPage(), // owner_page.js: the Booking page tab
+
+    async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
+    async api(method, path, body) {
+      const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
+      if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+      return data;
+    },
+    toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 4000); },
+    async login() {
+      this.error = '';
+      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
+      catch (e) { this.error = e.message; }
+    },
+    logout() { this.token = ''; this.st = null; localStorage.removeItem('hms_owner'); },
+    async loadStatus() {
+      try {
+        this.st = await this.api('GET', '/status');
+        this.sub = this.sub || this.st.tenant.paystack_subaccount;
+        this.chat = this.chat || this.st.tenant.telegram_chat_id;
+      } catch (e) { }
+    },
+    async testTelegram() {
+      this.busy = true;
+      try { await this.api('POST', '/telegram-test'); this.toast('Test message sent. Check Telegram.'); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async refresh() {
+      await this.loadStatus();
+      if (!this.st) return;
+      if (!this.month) this.month = new Date().toISOString().slice(0, 7);
+      await this.show(this.tab);
+    },
+    range() {
+      const from = this.month + '-01';
+      const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1);
+      return 'from=' + from + '&to=' + d.toISOString().slice(0, 10);
+    },
+    async show(tab) {
+      this.tab = tab;
+      try {
+        if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
+        if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
+        if (tab === 'rooms') this.board = await this.api('GET', '/board');
+        if (tab === 'payments') this.payments = await this.api('GET', '/payments');
+        if (tab === 'activity') this.audit = await this.api('GET', '/audit');
+      } catch (e) { this.toast(e.message, true); }
+    },
+    pill() {
+      const s = this.st; if (!s) return { cls: '', text: '' };
+      if (s.tenant.mode === 'cloud') return { cls: 'ok', text: 'Cloud hotel · online' };
+      if (s.online) return { cls: 'ok', text: 'Hotel system online' };
+      return { cls: 'bad', text: s.last_seen ? 'Hotel system offline since ' + fmtTime(s.last_seen) : 'Hotel system not connected yet' };
+    },
+    refunds() { return this.payments.filter(p => p.status === 'refund_needed'); },
+    async save(body, msg) {
+      this.busy = true;
+      try { await this.api('POST', '/settings', body); this.toast(msg); await this.loadStatus(); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async newCode() {
+      try { this.code = (await this.api('POST', '/pairing-code')).code; } catch (e) { this.toast(e.message, true); }
+    },
+  };
+}

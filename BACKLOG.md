@@ -53,7 +53,7 @@ apply to every task here.
 | T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
 | T06 | Staff passwords: change, force change, lockout, sign out everywhere | P0 | S | – | [x] |
 | T07 | Guest registration details + police/immigration register | P0 | M | – | [x] |
-| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [ ] |
+| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [x] |
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
 | T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [x] |
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
@@ -70,8 +70,8 @@ apply to every task here.
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
-| T25 | Hotel settings and profile | P1 | S | – | [ ] |
-| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [ ] |
+| T25 | Hotel settings and profile | P1 | S | – | [x] |
+| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [ ] |
 | T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [ ] |
@@ -579,6 +579,8 @@ same group at the same time:
   - Add quiet hours for alerts that aren't urgent.
 - **Done when.** Each alert has a test against the fake Telegram, and turned-off
   alerts are never sent.
+- **Also here:** the owner dashboard's "Send a test message" buttons (email,
+  SMS, Telegram), moved from T25 because they belong with the alerts.
 
 ### T30: Daily email report and weekly digest
 - **Old system:** the admin daily report and the consultant's weekly

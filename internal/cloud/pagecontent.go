@@ -1,0 +1,145 @@
+package cloud
+
+// What the public hotel page shows beyond rooms and prices (T26): the
+// owner's text and photos, search-engine tags and the link preview used
+// when someone shares the page on WhatsApp or Facebook.
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"unicode/utf8"
+)
+
+// pageMeta fills the page's <head>. Pages other than a hotel's only set
+// Title (see the "meta" template function).
+type pageMeta struct {
+	Title       string
+	Description string
+	Canonical   string // the page's own address, without dates
+	Image       string // link preview picture, full address
+	ImageW      int
+	ImageH      int
+	LD          map[string]any // schema.org Hotel data for search engines
+	NoIndex     bool           // booking confirmations: keep out of search engines
+}
+
+// pageContent is the owner's text, ready for the template.
+type pageContent struct {
+	Description []string // paragraphs
+	Amenities   []string
+	Policies    []string // paragraphs
+	MapURL      string
+	WhatsApp    string // wa.me link with a ready-made first message
+	Cover       *Photo
+	RoomPhotos  map[int64][]Photo
+}
+
+func paragraphs(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// summary shortens text for the search-result snippet, cutting at a space.
+func summary(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	r := []rune(s)[:max]
+	if i := strings.LastIndexByte(string(r), ' '); i > max/2 {
+		return strings.TrimRight(string(r)[:i], ",.;:-") + "…"
+	}
+	return string(r) + "…"
+}
+
+// publicContent gathers the owner's text and photos for a hotel's page.
+// Problems reading them never stop the page: it shows without them.
+func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (pageContent, pageMeta) {
+	base := s.HotelURL(t.Slug)
+	pc := pageContent{RoomPhotos: map[int64][]Photo{}}
+	meta := pageMeta{Title: t.Name, Canonical: base}
+	p, err := s.control.PublicPage(ctx, t.ID)
+	if err != nil {
+		s.log.Error("public page", "tenant", t.ID, "err", err)
+	}
+	photos, err := s.control.Photos(ctx, t.ID)
+	if err != nil {
+		s.log.Error("public page photos", "tenant", t.ID, "err", err)
+	}
+	pc.Description, pc.Amenities, pc.Policies = paragraphs(p.Description), paragraphs(p.Amenities), paragraphs(p.Policies)
+	pc.MapURL = p.MapURL
+	if pc.MapURL == "" && c.Address != "" {
+		pc.MapURL = "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(t.Name+", "+c.Address)
+	}
+	if p.WhatsApp != "" {
+		pc.WhatsApp = "https://wa.me/" + p.WhatsApp + "?text=" + url.QueryEscape("Hello, I'd like to ask about a room at "+t.Name+".")
+	}
+	var images []string
+	for _, ph := range photos {
+		if ph.Kind == "cover" {
+			cp := ph
+			pc.Cover = &cp
+		} else {
+			pc.RoomPhotos[ph.RoomTypeID] = append(pc.RoomPhotos[ph.RoomTypeID], ph)
+		}
+	}
+	if pc.Cover != nil {
+		meta.Image = base + "media/" + pc.Cover.Large()
+		meta.ImageW, meta.ImageH = pc.Cover.Width, pc.Cover.Height
+		images = append(images, meta.Image)
+	} else if c.HasLogo {
+		meta.Image = base + "logo"
+	}
+
+	if p.Description != "" {
+		meta.Description = summary(p.Description, 155)
+	} else {
+		where := ""
+		if c.Address != "" {
+			where = ", " + c.Address
+		}
+		meta.Description = summary("Book a room at "+t.Name+where+". See prices and free rooms for your dates, and book online.", 155)
+	}
+	if t.City != "" && !strings.Contains(strings.ToLower(t.Name), strings.ToLower(t.City)) {
+		meta.Title = t.Name + " · " + t.City
+	}
+
+	ld := map[string]any{"@context": "https://schema.org", "@type": "Hotel", "name": t.Name, "url": base,
+		"description": meta.Description}
+	if c.Address != "" {
+		ld["address"] = c.Address
+	}
+	if c.Phone != "" {
+		ld["telephone"] = c.Phone
+	}
+	if c.Email != "" {
+		ld["email"] = c.Email
+	}
+	if c.CheckInTime != "" {
+		ld["checkinTime"], ld["checkoutTime"] = c.CheckInTime, c.CheckoutTime
+	}
+	if len(images) > 0 {
+		ld["image"] = images
+	}
+	if c.HasLogo {
+		ld["logo"] = base + "logo"
+	}
+	if len(pc.Amenities) > 0 {
+		var feats []map[string]any
+		for _, a := range pc.Amenities {
+			feats = append(feats, map[string]any{"@type": "LocationFeatureSpecification", "name": a, "value": true})
+		}
+		ld["amenityFeature"] = feats
+	}
+	if strings.HasPrefix(p.MapURL, "https://") {
+		ld["hasMap"] = p.MapURL
+	}
+	meta.LD = ld
+	return pc, meta
+}
