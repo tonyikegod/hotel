@@ -1,0 +1,37 @@
+package staffapi
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The Setup screen's tabs must all sit side by side. A stray </div> once
+// closed the Bar & restaurant menu tab early, so its new cards showed on
+// every tab and the tabs after it fell out of the Setup screen.
+func TestSetupTabsAreSiblings(t *testing.T) {
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opens, closes := regexp.MustCompile(`<div\b`), regexp.MustCompile(`</div>`)
+	tab := regexp.MustCompile(`<div x-show="tab===`)
+	depth, want, tabs := 0, -1, 0
+	for i, line := range strings.Split(string(page), "\n") {
+		if tab.MatchString(line) {
+			tabs++
+			if want == -1 {
+				want = depth
+			} else if depth != want {
+				t.Errorf("line %d: Setup tab at depth %d, the first one is at %d: %.80s", i+1, depth, want, strings.TrimSpace(line))
+			}
+		}
+		depth += len(opens.FindAllString(line, -1)) - len(closes.FindAllString(line, -1))
+	}
+	if depth != 0 {
+		t.Errorf("index.html opens %d more <div> than it closes", depth)
+	}
+	if tabs < 8 {
+		t.Fatalf("found only %d Setup tabs", tabs)
+	}
+}
