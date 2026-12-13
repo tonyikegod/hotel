@@ -93,8 +93,8 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 		"paystack":      s.cfg.Paystack.enabled(),
 		"telegram":      s.cfg.Telegram.enabled(),
 		"telegram_bot":  s.cfg.TelegramBot,
-		"guest_sms":     s.cfg.SMS.enabled(),
-		"guest_email":   s.cfg.Mail.enabled(),
+		"guest_sms":     s.smsProvider().enabled(),
+		"guest_email":   s.emailProvider().enabled(),
 	})
 }
 
@@ -185,7 +185,7 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 	ctx := r.Context()
 	if req.WhatsApp != nil {
 		name := strings.TrimSpace(req.WhatsAppTemplate)
-		if *req.WhatsApp && (!s.cfg.SMS.enabled() || s.cfg.SMS.WhatsAppDevice == "" || s.cfg.SMS.templateID(name) == "") {
+		if sms := s.smsProvider(); *req.WhatsApp && (!sms.enabled() || sms.WhatsAppDevice == "" || sms.templateID(name) == "") {
 			s.writeErr(w, bad("ask the platform for an approved WhatsApp template name and sender"))
 			return
 		}

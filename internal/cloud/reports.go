@@ -27,9 +27,6 @@ import (
 // Sunday with the week before.
 
 func (s *Server) reportLoop(ctx context.Context) {
-	if !s.cfg.Mail.enabled() {
-		return
-	}
 	tick := time.NewTicker(s.cfg.ReportEvery)
 	defer tick.Stop()
 	for {
@@ -55,7 +52,7 @@ func reportWindow(now time.Time) (today, weekStart string) {
 // RunEmailReports sends every email that is due now. The loop calls it; tests
 // call it directly with a fake clock.
 func (s *Server) RunEmailReports(ctx context.Context) error {
-	if !s.cfg.Mail.enabled() {
+	if !s.emailProvider().enabled() {
 		return nil
 	}
 	s.reportMu.Lock()
@@ -130,7 +127,7 @@ func (s *Server) sendReport(ctx context.Context, t Tenant, to, kind, key, previo
 	text, html, err := renderReport(v)
 	if err == nil {
 		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err = s.cfg.Mail.SendHTML(sctx, to, "HMS", v.Subject, text, html)
+		err = s.track(t.ID, "email", "report_"+kind, s.emailProvider().SendHTML(sctx, to, "HMS", v.Subject, text, html))
 		cancel()
 	}
 	if err != nil {

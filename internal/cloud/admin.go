@@ -36,8 +36,22 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/api/hotels/{id}/reset-owner", s.adminAuth(s.adminResetOwner))
 	m.HandleFunc("POST /admin/api/hotels/{id}/pairing-code", s.adminAuth(s.adminPairingCode))
 	m.HandleFunc("GET /admin/api/audit", s.adminAuth(s.adminAudit))
+	m.HandleFunc("GET /admin/api/operations", s.adminAuth(s.adminOperations))
+	m.HandleFunc("GET /admin/api/tasks", s.adminAuth(s.adminTasks))
+	m.HandleFunc("POST /admin/api/tasks", s.adminAuth(s.adminTasks))
+	m.HandleFunc("GET /admin/api/delivery", s.adminAuth(s.adminDelivery))
+	m.HandleFunc("POST /admin/api/delivery", s.adminAuth(s.adminDelivery))
+	m.HandleFunc("POST /admin/api/delivery/test", s.adminAuth(s.adminDeliveryTest))
+	m.HandleFunc("GET /admin/console.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(consoleCSS)
+	})
 	s.adminBillingRoutes(m)
 }
+
+//go:embed admin_web/console.css
+var consoleCSS []byte
 
 //go:embed admin_web/admin.js
 var adminScript []byte
