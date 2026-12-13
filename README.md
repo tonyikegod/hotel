@@ -335,9 +335,10 @@ period up to 366 days. The tabs are:
   (RevPAR), arrivals, cancellations and no-shows, with the two charts and a
   night-by-night table;
 - **Money received:** each day by payment method. It counts bill payments
-  less refunds, plus bar sales paid on the spot. Its totals match Rooms.
+  less refunds, plus bar sales paid on the spot (each part of a split bill
+  under its own method). Its totals match Rooms.
 - **Bar & restaurant:** sales by outlet, payment method, staff member (who
-  took the order) and item, plus voided orders;
+  took the order) and item, plus voided orders and the discounts given;
 - **Tax:** each tax at each rate, with what it was charged on, from the
   bills closed in the period. These are guests who checked out, plus
   cancellations or no-shows that kept a charge. Each bill's taxes are
@@ -656,6 +657,56 @@ or somewhere else (the kitchen, the generator...), with how urgent it is
 
 A repair cost is a note on the request. It is **not** added to Expenses
 automatically; record the payment there as usual.
+
+## Bar and restaurant: tables, split bills, discounts, held orders, shop sales
+
+- **Menu categories.** Each outlet's menu has categories (Mains, Drinks...)
+  shown as tabs on the bar and restaurant screen, in the order set under
+  Setup → Menu. Typing a new category name on a menu item still works: the
+  category is created. Renaming a category renames it on its items, so
+  reports follow.
+- **Tables.**
+  - Add tables per outlet under Setup → Menu. The screen then opens on a
+    **table map**: each table is free, or shows how long its bill has been
+    open and its total.
+  - Tap a free table to start its bill; tap a busy one to open its bill.
+  - A table has **one open bill at a time**. A bill can be moved to another
+    table.
+- **Hold and resume.** **Hold** sets an open bill aside with a label
+  ("Mr Okafor's tab"). Any till at the same outlet picks it up again under
+  **Held**.
+- **Split a bill.**
+  - **Split items** moves chosen items (or some of a quantity) to a new
+    bill, to pay separately.
+  - **Split payment** pays one bill in 2 to 20 parts, equal or typed. With
+    equal parts, the kobo left over goes on the last part. Each part is
+    cash, card, transfer, or **one** part on an in-house guest's room (to
+    charge two rooms, split the items).
+  - A room part goes on the guest's bill with the order's ORD- number, so a
+    tax already in bar prices isn't added again (decision 5).
+  - The receipt lists each payment.
+- **Discounts.**
+  - A fixed amount in naira, or a percentage (rounded half up to the kobo),
+    always with a reason. A discount never takes a bill below ₦0.
+  - It shows on the bill and the receipt, in the activity log, and in
+    Reports → Bar & restaurant.
+  - **Admins only** until roles and approvals (T15) arrive.
+  - Split a discounted bill by payment, not by items. (To split it by
+    items, take the discount off first.)
+- **Shop and minibar.**
+  - Mark a menu item linked to stock as a **shop or minibar item**. Selling
+    it takes the stock off in the same step.
+  - It **can't be sold when the stock count says none are left**, unless
+    Setup → Menu → Shop and minibar allows selling below zero.
+  - Bar drinks linked to stock (not marked as shop items) sell as before.
+  - Shop sales are bar and restaurant sales for a tax already included in
+    bar prices.
+- **Payments for the cashier close-out.** Every payment taken at the till
+  is recorded on its own, by method (one per part of a split bill). They
+  are never changed or deleted. Payments from before this update were
+  filled in from each paid order.
+- **Closed days** (decision 4). A bill closed on a day that has been closed
+  can't be voided, split or paid again.
 
 ## Staff notifications (the bell)
 
@@ -1291,12 +1342,24 @@ Bar, kitchen and stock (roles: S = admin, frontdesk, pos · K = S + kitchen · T
 GET  /outlets  /menu?outlet_id=     all     POST: A
 GET  /in-house                      S    checked-in guests, for charge to room
 GET  /orders/open  /orders/closed?date=     S
-POST /orders                        S    {outlet_id, label}
+POST /orders                        S    {outlet_id, table_id?, label}: one open bill per table (409 table_busy)
 POST /orders/{ref}/items            S    {menu_item_id, qty, note}
 POST /orders/{ref}/lines/{id}/void  S    (logged)
 POST /orders/{ref}/pay              S    {method: cash|pos|transfer|other}
 POST /orders/{ref}/charge           S    {booking_ref}
-POST /orders/{ref}/void             A
+POST /orders/{ref}/void             A    a bill from a closed day: 409 day_closed
+GET  /tables?outlet_id=             S    tables with their open bill (order_ref, total_kobo, opened_at)   POST: A {outlet_id, name, seats, active}
+POST /orders/{ref}/table            S    {table_id} (0: none)
+POST /orders/{ref}/hold  {label}    S    POST /orders/{ref}/resume   S
+POST /orders/{ref}/split-items      S    {moves: [{line_id, qty}]} (qty 0: the whole line) -> the new bill
+POST /orders/{ref}/split-pay        S    {parts: [{amount_kobo, method} | {amount_kobo, booking_ref}]}; all amounts 0 = equal
+                                          parts; must add up to the bill (400 wrong_total); at most one room part
+POST /orders/{ref}/discount         A    {amount_kobo | rate_bp, reason}; both 0 removes it; over the bill: 400 too_much
+GET  /menu/categories?outlet_id=    S    POST: A {id?, outlet_id, name, sort, active}
+GET  /settings/pos                  S    {allow_negative_stock}   POST: A
+Menu items take {category_id | category, shop}. A shop item with no stock left: 409 out_of_stock.
+Orders carry subtotal_kobo, discount_kobo, discount_bp, discount_reason, charged_kobo (on a room bill), table_id,
+table_name, held, held_label and payments [{method, amount_kobo, staff_name, created_at}].
 GET  /kitchen   POST /kitchen/lines/{id} {status: preparing|ready|served}     K
 GET  /stock   POST /stock   POST /stock/{id}/move {kind: receive|issue|count, qty, note}   GET /stock/{id}/moves   T
 
@@ -1355,6 +1418,7 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Bar and restaurant extras (T22):** one open bill per table (a second is refused, also by the database), the table map with how long a bill has been open, moving a bill between tables, hold and resume by another person; a 12.5% discount on ₦12,345 rounds half up to ₦1,543.13, a fixed discount can't exceed the bill, voiding the items leaves the total at ₦0 not below, discounts are audited and reported; ₦10,000 in three equal parts is ₦3,333.33, ₦3,333.33 and ₦3,333.34; a bill paid ₦5,000 cash and ₦3,500 by card writes exactly those two payment rows; one part to a room keeps the ORD- number on the guest's bill, two room parts are refused; split by items (part of a quantity), not leaving an empty bill; shop items take stock off and are refused at zero (and allowed below zero when the hotel says so), bar drinks are unchanged, and the tax report counts ₦750 of VAT inside ₦10,750 of shop sales; categories (created by name, renamed on their items, kept per outlet); closed-day refusals (day_closed for void, split or paying again a bill of a closed day); the money and sales reports by method with split bills; the upgrade filling in payments, room charges and categories for old sales, logged once so the VPS copy gets the same rows; tables, categories, discounts, held orders and payments on the VPS copy and after a restore. Through the API on a real hotel PC: bar staff can't add tables or give discounts, a split paid two ways reaches the VPS copy.
 - **Staff notifications (T27):** with a fake clock, each role gets only its own: an online booking, low stock, a dish ready, a room cleaned, rooms given and a room sent back (that housekeeper only), a fault reported, given (that person only) and fixed, a power device not answering, and a guest still in after the check-out time (not before it, and once). Reading and removing are per person, someone else's ids are ignored, nothing goes into the change log, the list shows a week, and after 30 days they are removed. End to end, an online booking made on the VPS reaches the front desk's bell on the hotel PC once, even if the guest's request is sent twice, and no other role; a dish ready reaches the bar and not the kitchen or housekeeping.
 - **Maintenance (T19):** bad reports are refused (no title, no place, out of order for an area, unknown priority or room); a fault takes its room out of order (an alert event, and it stops being sold), a second fault keeps it out until both are fixed, then it comes back as dirty; most urgent first; only the person given a job (or a manager) starts and finishes it, with what was done and a cost; someone from outside can be given it; out of order can be switched on and off later; cancelling needs a reason; the monthly report (counts, cost, hours to fix, by place); everything reaches the VPS copy. Through the API on a real hotel PC: the barman can report but not close a room, housekeeping can't give jobs out or read the report, the storekeeper can't cancel and doesn't see costs, and the activity log has the entries.
 - **Housekeeping jobs (T18):** rooms given out today and up to a week ahead (not the past, not to unknown staff); each housekeeper sees and works only their own rooms; to clean, cleaning, done and inspected, with the room board following; a room being cleaned can't be moved; supplies come off stock (repeats added up), marked with the room and housekeeper; the cleaner can't inspect their own room, and a room sent back needs a reason and comes back to be cleaned; rooms out of order can't be started; the supply report by room and by housekeeper at the cost when used; standard supplies replaced (a removed item is deleted on the VPS copy too). Through the API on a real hotel PC: housekeepers can't give out rooms, inspect, mark rooms inspected by hand or read the supply report, and the jobs reach the VPS copy.
@@ -1466,8 +1530,8 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**. T15 can add a head-housekeeper permission (the front desk acts as supervisor for now).
-4. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
+3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**. T15 can add a head-housekeeper permission (the front desk acts as supervisor for now), and turn the bar's `// perm:` route notes into permissions (discounts become a supervisor approval). T16 adds up till payments from `order_payments`.
+4. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 6. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
