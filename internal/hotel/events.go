@@ -3,6 +3,8 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -79,4 +81,61 @@ func (h *Hotel) checkInEvent(tx *sql.Tx, now time.Time, bookingID int64, ref str
 		return err
 	}
 	return h.event(tx, now, EventCheckIn, ref, "Room "+room+": "+guest+", until "+out)
+}
+
+// More event kinds (T29). Each is recorded in the same transaction as what
+// caused it.
+const (
+	EventCheckOut          = "check_out"
+	EventLateCheckout      = "late_checkout"
+	EventOverstay          = "overstay"
+	EventDeskBooking       = "desk_booking"
+	EventPayment           = "payment"
+	EventLowStock          = "low_stock"
+	EventOutOfOrder        = "out_of_order"
+	EventStaffLogin        = "staff_login"
+	EventPowerTamper       = "power_tamper"
+	EventDeviceUnreachable = "device_unreachable"
+)
+
+// bookingEvent records an event about a booking, with its guest and room.
+func (h *Hotel) bookingEvent(tx *sql.Tx, now time.Time, kind string, bookingID int64, ref, extra string) error {
+	var guest, room, in, out string
+	var total int64
+	if err := tx.QueryRow(`SELECT g.name, r.number, b.check_in, b.check_out, b.total_kobo FROM bookings b
+		JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id WHERE b.id = ?`, bookingID).
+		Scan(&guest, &room, &in, &out, &total); err != nil {
+		return err
+	}
+	details := "Room " + room + ": " + guest
+	switch kind {
+	case EventDeskBooking:
+		details += ", " + in + " to " + out + ", " + nairaText(total)
+	}
+	if extra != "" {
+		details += ". " + extra
+	}
+	return h.event(tx, now, kind, ref, details)
+}
+
+// overstayEvent lists the guests still in after their check-out date, when
+// a day is closed.
+func (h *Hotel) overstayEvent(tx *sql.Tx, now time.Time, c DayClose) error {
+	if len(c.Overstays) == 0 {
+		return nil
+	}
+	var parts []string
+	for _, o := range c.Overstays {
+		parts = append(parts, "Room "+o.Room+": "+o.Guest+" (due out "+o.CheckOut+")")
+	}
+	return h.event(tx, now, EventOverstay, c.Date, strings.Join(parts, "; "))
+}
+
+func trimNum(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+func roomLabel(number string) string {
+	if number == "" {
+		return ""
+	}
+	return "Room " + number + ": "
 }

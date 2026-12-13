@@ -31,7 +31,13 @@ func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note 
 		if err := tx.QueryRow(`SELECT number FROM rooms WHERE id = ?`, roomID).Scan(&number); err != nil {
 			return err
 		}
-		return logChange(tx, h.now(), "rooms", roomID)
+		if err := logChange(tx, h.now(), "rooms", roomID); err != nil {
+			return err
+		}
+		if status != "out_of_order" {
+			return nil
+		}
+		return h.event(tx, h.now(), EventOutOfOrder, "Room "+number, note)
 	})
 	return number, err
 }

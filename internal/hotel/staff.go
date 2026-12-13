@@ -153,6 +153,7 @@ func (h *Hotel) CheckStaff(ctx context.Context, username, password string) (Staf
 		}
 	}
 	s.LockedUntil = ""
+	h.RecordEvent(ctx, EventStaffLogin, s.Username, s.Role) // an alert for the owner (T29); never blocks a login
 	return s, nil
 }
 

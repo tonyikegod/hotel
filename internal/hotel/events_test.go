@@ -18,14 +18,16 @@ func TestCheckInRecordsOneEvent(t *testing.T) {
 	h.OnEvent = func() { hooks.Add(1) }
 	guest := Guest{Name: "Ada Obi", Phone: "+2348000000000"}
 
-	// A booking made for later records no event.
+	// A booking made at the desk records a desk_booking event, not a check-in.
 	b, err := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-14", Guest: guest})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev, _ := h.EventsAfter(ctx, 0, 10); len(ev) != 0 || hooks.Load() != 0 {
+	if ev, _ := h.EventsAfter(ctx, 0, 10); len(ev) != 1 || ev[0].Kind != EventDeskBooking || hooks.Load() != 1 {
 		t.Fatalf("events before check-in: %v (hooks %d)", ev, hooks.Load())
 	}
+	first, _ := h.EventsAfter(ctx, 0, 10)
+	start := first[0].ID
 	if _, err := h.CheckIn(ctx, b.Ref); err != nil {
 		t.Fatal(err)
 	}
@@ -39,11 +41,11 @@ func TestCheckInRecordsOneEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ev, err := h.EventsAfter(ctx, 0, 10)
+	ev, err := h.EventsAfter(ctx, start, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ev) != 2 || hooks.Load() != 2 {
+	if len(ev) != 2 || hooks.Load() != 3 {
 		t.Fatalf("events %v, hooks %d", ev, hooks.Load())
 	}
 	if ev[0].Kind != EventCheckIn || ev[0].Subject != b.Ref || !strings.Contains(ev[0].Details, "Room 101: Ada Obi, until 2026-12-14") ||
@@ -61,8 +63,8 @@ func TestCheckInRecordsOneEvent(t *testing.T) {
 			n++
 		}
 	}
-	if n != 2 {
-		t.Fatalf("%d events in the change log, want 2", n)
+	if n != 3 {
+		t.Fatalf("%d events in the change log, want 3", n)
 	}
 	if more, _ := h.EventsAfter(ctx, ev[1].ID, 10); len(more) != 0 {
 		t.Fatal("EventsAfter returned old events")

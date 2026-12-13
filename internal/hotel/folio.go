@@ -191,9 +191,14 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 			return invalid("confirm the booking before posting to its bill")
 		}
 		if l.Kind == "payment" && l.Reference != "" {
-			return h.recordPayment(tx, h.now(), id, l.AmountKobo, l.Method, l.Reference, l.Description, by)
+			err = h.recordPayment(tx, h.now(), id, l.AmountKobo, l.Method, l.Reference, l.Description, by)
+		} else {
+			err = h.insertLine(tx, h.now(), id, l, by)
 		}
-		return h.insertLine(tx, h.now(), id, l, by)
+		if err != nil || l.Kind != "payment" {
+			return err
+		}
+		return h.bookingEvent(tx, h.now(), EventPayment, id, ref, nairaText(l.AmountKobo)+" by "+l.Method+", taken by "+by.Name)
 	})
 	if err != nil {
 		return Folio{}, err

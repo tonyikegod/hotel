@@ -155,6 +155,16 @@ func (h *Hotel) RecordPower(ctx context.Context, id int64, state, errMsg string)
 		if errMsg == "" {
 			seen = ts(now)
 		}
+		var before, name, room string
+		if err := tx.QueryRow(`SELECT p.last_error, p.name, COALESCE(r.number, '') FROM power_devices p
+			LEFT JOIN rooms r ON r.id = p.room_id WHERE p.id = ?`, id).Scan(&before, &name, &room); err != nil {
+			return err
+		}
+		if before == "" && errMsg != "" { // it answered last time and does not now
+			if err := h.event(tx, now, EventDeviceUnreachable, name, roomLabel(room)+errMsg); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(`UPDATE power_devices SET state = CASE WHEN ? = '' THEN state ELSE ? END, last_error = ?,
 			last_seen = CASE WHEN ? = '' THEN last_seen ELSE ? END, updated_at = ? WHERE id = ?`,
 			state, state, errMsg, seen, seen, ts(now), id); err != nil {

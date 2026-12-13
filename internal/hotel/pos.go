@@ -280,7 +280,7 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 			return err
 		}
 		if stock.Valid {
-			if err := moveStock(tx, now, stock.Int64, -float64(qty)*m.StockQty, "sale", m.Name, ref, by); err != nil {
+			if err := h.moveStock(tx, now, stock.Int64, -float64(qty)*m.StockQty, "sale", m.Name, ref, by); err != nil {
 				return err
 			}
 		}
@@ -320,7 +320,7 @@ func voidLineTx(tx *sql.Tx, h *Hotel, ref string, orderID, lineID int64, by Acto
 		return err
 	}
 	if stock.Valid {
-		return moveStock(tx, now, stock.Int64, float64(qty)*stockQty, "sale_void", name, ref, by)
+		return h.moveStock(tx, now, stock.Int64, float64(qty)*stockQty, "sale_void", name, ref, by)
 	}
 	return nil
 }
