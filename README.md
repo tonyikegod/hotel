@@ -1631,6 +1631,10 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 
 **iCal is not instant. Sites can take 30 minutes to several hours to refresh. A room can still sell twice in that gap. Sell some rooms on one channel only.** Check that each site offers iCal for your listing and avoid feeds that re-export imported blocks back to their source.
 
+## Change history on the hotel PC
+
+Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
@@ -1640,7 +1644,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Change-log compaction (T38)** and the **user guide (T45)**.
+5. **Owner and staff guide (T45)**.
 
 ## allhotel.ng
 
