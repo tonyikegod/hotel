@@ -329,17 +329,27 @@ func (s *Server) syncCalendar(ctx context.Context, client *http.Client, f calend
 	if s.control.db.QueryRowContext(ctx, "SELECT url FROM calendar_feeds WHERE id=?", f.ID).Scan(&current) != nil || current != f.URL {
 		return "Waiting"
 	}
+	var clashes []hotel.Clash
 	if t.Mode == "edge" {
-		err = s.hub.Call(ctx, t.ID, link.MethodSyncBlocks, params, nil, s.cfg.RPCTimeout)
+		err = s.hub.Call(ctx, t.ID, link.MethodSyncBlocks, params, &clashes, s.cfg.RPCTimeout)
 	} else {
 		h, e := s.hotelDB(t)
 		if e != nil {
 			return "Unavailable"
 		}
-		err = h.SyncBlocks(ctx, params)
+		clashes, err = h.SyncBlocks(ctx, params)
 	}
 	if err != nil {
 		return "Retry pending"
 	}
+	for _, c := range clashes {
+		s.alert(t, doubleSaleAlert(c))
+	}
 	return "OK"
+}
+
+// doubleSaleAlert tells the owner a travel site sold dates a guest already has.
+func doubleSaleAlert(c hotel.Clash) string {
+	return fmt.Sprintf("Possible double booking: room %s\n%s reserved %s → %s, but %s (%s) already has the room for %s → %s.\nCall %s or move one guest.",
+		c.Room, c.Channel, prettyDate(c.Start), prettyDate(c.End), c.Booking, c.Guest, prettyDate(c.CheckIn), prettyDate(c.CheckOut), c.Channel)
 }

@@ -34,6 +34,7 @@ const (
 	NoteFaultFixed    = "fault_fixed"
 	NotePower         = "power"
 	NoteCashShort     = "cash_short"
+	NoteDoubleSale    = "double_sale" // a travel-site block overlaps our booking
 	// For one person only.
 	NoteRoomsGiven = "rooms_given"
 	NoteSentBack   = "sent_back"
@@ -52,6 +53,7 @@ var NoteRoles = map[string][]string{
 	NoteFaultFixed:    {"admin", "frontdesk"},
 	NotePower:         {"admin", "frontdesk"},
 	NoteCashShort:     {"admin"},
+	NoteDoubleSale:    {"admin", "frontdesk"},
 }
 
 // Notification is one item in someone's list.

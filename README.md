@@ -789,6 +789,9 @@ Who gets what:
 | A maintenance job given to you | That person only |
 | Low stock | Admin, store |
 | Power on with no guest; power device not answering | Admin, front desk |
+| Room service delivered | Front desk, bar & restaurant |
+| Cash shift closed short or over | Admin |
+| Possible double booking: a travel site reserved dates a guest already has (the owner also gets a Telegram alert) | Admin, front desk |
 
 How it works:
 
@@ -1642,7 +1645,7 @@ In owner Settings choose one room and paste each site's private HTTPS iCal URL. 
 
 The VPS checks every 15 minutes. A complete all-day feed replaces that site's blocks by UID. A cancelled or missing event releases its dates. Removal takes effect on the next successful sync. The hotel PC applies changes for offline-capable hotels when connected. Invalid responses, unsupported recurrence or timed events, files over 1 MiB or 2,000 events, and requests exceeding ten seconds leave previous blocks intact.
 
-**iCal is not instant. Sites can take 30 minutes to several hours to refresh. A room can still sell twice in that gap. Sell some rooms on one channel only.** Check that each site offers iCal for your listing and avoid feeds that re-export imported blocks back to their source.
+**iCal is not instant. Sites can take 30 minutes to several hours to refresh. A room can still sell twice in that gap. Sell some rooms on one channel only.** If a site's reservation lands on dates one of your guests already has, the dates are still blocked, the front desk and admin get a **Possible double booking** notification naming both, and the owner gets one Telegram alert, so someone can call the site or move a guest straight away. Check that each site offers iCal for your listing and avoid feeds that re-export imported blocks back to their source.
 
 ## Change history on the hotel PC
 

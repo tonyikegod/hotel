@@ -207,7 +207,7 @@ func (s *Server) handle(ctx context.Context, req link.Request) link.Response {
 	case link.MethodSyncBlocks:
 		var p hotel.FeedBlocks
 		if err = json.Unmarshal(req.Params, &p); err == nil {
-			err = s.Hotel.SyncBlocks(ctx, p)
+			result, err = s.Hotel.SyncBlocks(ctx, p)
 		}
 	case link.MethodAvailability:
 		var p link.AvailabilityParams
