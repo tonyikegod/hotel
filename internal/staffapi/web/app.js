@@ -98,7 +98,7 @@ function app() {
     theme: localStorage.getItem('hms_theme') || 'dark',
     login: { username: '', password: '' },
     pw: null,
-    chg: null, cor: null, corForm: null,
+    chg: null, cor: null, corForm: null, profile: null, pf: null,
     dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00' }, dcToday: null,
     guestList: [], gq: '', guest: null, ge: null, mergeQ: '', mergeHits: [], nbMatches: [], nbGuest: null,
     invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
@@ -191,6 +191,7 @@ function app() {
         const r = await this.api('GET', '/me');
         this.me = r.staff; this.hotel = r.hotel; this.today = r.today;
         document.title = r.hotel + ' · HMS';
+        this.loadProfile();
         if (this.me.must_change_password) this.pw = { current: '', next: '', again: '', err: '' };
         this.refreshStatus();
       } catch (e) { }
@@ -390,17 +391,49 @@ function app() {
       if (await this.run(() => this.api('POST', `/bookings/${this.param}/late-checkout`), 'Late check-out added to the bill')) this.load();
     },
     async loadCorForm() {
-      const r = (await this.loadCheckoutRules()) || { checkout_time: '12:00', late_fee_kobo: 0, late_fee_pct: 0 };
-      this.corForm = { checkout_time: r.checkout_time, mode: r.late_fee_kobo > 0 ? 'fixed' : r.late_fee_pct > 0 ? 'pct' : 'none',
+      const r = (await this.loadCheckoutRules()) || { check_in_time: '14:00', checkout_time: '12:00', late_fee_kobo: 0, late_fee_pct: 0 };
+      this.corForm = { check_in_time: r.check_in_time, checkout_time: r.checkout_time, mode: r.late_fee_kobo > 0 ? 'fixed' : r.late_fee_pct > 0 ? 'pct' : 'none',
         amount: r.late_fee_kobo ? String(r.late_fee_kobo / 100) : '', pct: r.late_fee_pct || '' };
     },
     async saveCheckoutRules() {
       const f = this.corForm;
-      const body = { checkout_time: f.checkout_time, late_fee_kobo: f.mode === 'fixed' ? toKobo(f.amount) : 0,
+      const body = { check_in_time: f.check_in_time, checkout_time: f.checkout_time, late_fee_kobo: f.mode === 'fixed' ? toKobo(f.amount) : 0,
         late_fee_pct: f.mode === 'pct' ? Number(f.pct) || 0 : 0 };
-      const r = await this.run(() => this.api('POST', '/settings/checkout', body), 'Check-out rules saved');
+      const r = await this.run(() => this.api('POST', '/settings/checkout', body), 'Check-in and check-out times saved');
       if (r) this.cor = r;
     },
+    // ---- hotel profile (T25) ----
+    async loadProfile() {
+      const p = await this.api('GET', '/profile').catch(() => null);
+      if (!p) return;
+      this.profile = p;
+      this.pf = { address: p.address, phone: p.phone, email: p.email, website: p.website };
+    },
+    async saveContact() {
+      const p = await this.run(() => this.api('POST', '/profile', this.pf), 'Hotel profile saved');
+      if (p) { this.profile = p; this.pf = { address: p.address, phone: p.phone, email: p.email, website: p.website }; }
+    },
+    // The picture itself is sent (not JSON); the server shrinks it to a logo.
+    async uploadLogo(ev) {
+      const file = ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      if (file.size > 3 * 1024 * 1024) { this.toast('Choose a picture under 3 MB', true); return; }
+      this.busy = true;
+      try {
+        const res = await fetch(BASE + '/profile/logo', { method: 'POST', body: file,
+          headers: { 'Content-Type': file.type || 'application/octet-stream', Authorization: 'Bearer ' + this.token } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'The logo could not be saved');
+        this.profile = data; this.toast('Logo saved');
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async removeLogo() {
+      if (!confirm('Remove the logo?')) return;
+      const p = await this.run(() => this.api('DELETE', '/profile/logo'), 'Logo removed');
+      if (p) this.profile = p;
+    },
+
     overstaying(b) { return !!(this.dash && this.dash.overstays && this.dash.overstays.includes(b.ref)); },
 
     // ---- invoices and receipts ----

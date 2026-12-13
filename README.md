@@ -192,6 +192,34 @@ stay.
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
 
+## Hotel profile
+
+**Setup → Hotel profile** (admins) holds:
+
+- **Contact details:** the address, phone, email and website.
+- **The logo.** Any JPEG, PNG or GIF up to 3 MB is shrunk to at most 400 px
+  and about 100 KB. A picture with a transparent background stays PNG;
+  others become JPEG.
+
+The check-in and check-out times, the late check-out fee and the required
+registration details stay on **Check-in & out**. The invoice and receipt
+text stays on **Invoices & receipts**.
+
+All of these now live in one shared profile:
+
+- **Copied to the VPS.** The public booking page shows the logo, address,
+  phone (tap to call), email, website, and the check-in and check-out times.
+  Guests' confirmation emails give the address and times, and the SMS gives
+  the hotel's phone. Where a detail is empty, the sign-up details are used.
+- **On printouts.** Invoices and receipts print the logo.
+- **Kept through a restore.** A replacement PC gets it all back. Before this,
+  the check-in rules, check-out time, late fee and invoice text were kept
+  only on the hotel PC and lost with it.
+- **Kept through the upgrade.** The upgrade copies the old settings in.
+
+Every change is in the activity log. The profile holds nothing secret,
+because guests can see all of it.
+
 ## Reports and charts
 
 **Today page (admins).** Two charts for the last 30 nights, tonight
@@ -729,7 +757,10 @@ GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
 GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
 POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
 POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
-GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /settings/checkout             AF   {check_in_time, checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /profile                       all  contact, logo (data URI), checkout, registration_required, invoice
+POST /profile                       A    {address, phone, email, website}
+POST /profile/logo                  A    the picture itself as the body (JPEG, PNG or GIF, up to 3 MB); DELETE removes it
 GET  /day-close                     AF   next day to close: {date, ready, behind, last_closed, not_arrived, overstays, open_orders, totals, settings, recent}
 POST /day-close                     AF   {date, no_shows: [ref]} -> the close (409 if not the next day, not over yet, or a no-show is no longer waiting)
 GET  /day-closes/{date}             AF   a closed day: frozen totals, no_shows, not_arrived, overstays
@@ -825,6 +856,11 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Hotel profile:**
+  - Settings saved the old way, on the hotel PC only, are copied into the profile by the upgrade.
+  - Contact details are checked. Logos are shrunk, and transparency is kept.
+  - Everything reaches the VPS copy and comes back on restore. That includes a new PC that was started once before being restored.
+  - The public page shows the profile and links the logo (with caching); guest emails and SMS use it.
 - **Security:**
   - Every staff route (91 of them), called with another hotel's token, is refused. The other hotel's rooms, bookings, staff, guests and activity log stay unchanged. An owner's token and a forged token are refused too.
   - A hotel's public pages, by path and by subdomain, never show another hotel's rooms, prices, guest or payment, and the other hotel's payment page answers 404.

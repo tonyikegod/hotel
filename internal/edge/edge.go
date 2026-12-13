@@ -170,6 +170,11 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	} else if cfg.Restore {
 		return nil, errors.New("-restore needs -cloud and a new -pair code from the owner dashboard")
 	}
+	// Settings moved into the shared profile by migration 0014 reach the VPS
+	// copy once. This runs after any restore, which needs an empty change log.
+	if err := h.LogProfileOnce(ctx); err != nil {
+		return nil, fmt.Errorf("hotel profile: %w", err)
+	}
 	s.routes()
 	return s, nil
 }

@@ -70,7 +70,7 @@ apply to every task here.
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
-| T25 | Hotel settings and profile | P1 | S | – | [ ] |
+| T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [ ] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [ ] |
@@ -579,6 +579,8 @@ same group at the same time:
   - Add quiet hours for alerts that aren't urgent.
 - **Done when.** Each alert has a test against the fake Telegram, and turned-off
   alerts are never sent.
+- **Also here:** the owner dashboard's "Send a test message" buttons (email,
+  SMS, Telegram), moved from T25 because they belong with the alerts.
 
 ### T30: Daily email report and weekly digest
 - **Old system:** the admin daily report and the consultant's weekly
