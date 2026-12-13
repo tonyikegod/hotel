@@ -629,6 +629,40 @@ or somewhere else (the kitchen, the generator...), with how urgent it is
 A repair cost is a note on the request. It is **not** added to Expenses
 automatically; record the payment there as usual.
 
+## Staff notifications (the bell)
+
+The staff app has a **bell** at the top with the number of unread
+notifications. It checks every 15 seconds; there is nothing to set up. The
+browser tab shows the count too, for example "(2) Palm View · HMS". Open the
+bell to see the last week's notifications:
+
+- Press one to go to the booking, room or page it is about. That also marks
+  it as read.
+- **Mark all as read**, or **×** to remove one from your own list.
+- What one person reads or removes doesn't change anyone else's list.
+
+Who gets what:
+
+| Notification | Goes to |
+|---|---|
+| New online booking (guest, room, dates, amount, paid or to pay) | Admin, front desk |
+| Guest due out but still in, after the check-out time (once a day per guest) | Admin, front desk |
+| Dish ready in the kitchen | Front desk, bar & restaurant |
+| Room cleaned, ready to inspect | Admin, front desk |
+| Rooms given to you to clean; a room sent back to you | That housekeeper only |
+| Fault reported; fault fixed | Admin, front desk |
+| A maintenance job given to you | That person only |
+| Low stock | Admin, store |
+| Power on with no guest; power device not answering | Admin, front desk |
+
+How it works:
+
+- **Stays at the hotel.** Notifications are kept on the hotel PC (on the VPS
+  for hotels without one). They are not copied to the VPS, and they are
+  removed after 30 days.
+- **Overdue check-outs** are looked for when someone opens the staff app
+  (at most once a minute), so nothing runs while nobody is using it.
+
 ## Room power (Tuya breakers and plugs)
 
 The hotel server switches Tuya devices over the hotel network, so it works
@@ -1155,6 +1189,10 @@ POST /maintenance/{id}/done         all  {resolution, cost_kobo?}: the person gi
 POST /maintenance/{id}/cancel       AF   {reason}
 POST /maintenance/{id}/out-of-order AFH  {on}
 GET  /reports/maintenance?from=&to= AF   reported, fixed, still open, costs, average hours to fix, by place
+GET  /notifications                 all  {unread, items: [{id, kind, title, body, link, created_at, read}]}: the last
+                                          7 days for your role or for you, newest first (30 at most)
+POST /notifications/read            all  {ids?}: those ids, or all of them; -> the same as GET
+DELETE /notifications/{id}          all  removes it from your list only; -> the same as GET
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
@@ -1288,6 +1326,7 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Staff notifications (T27):** with a fake clock, each role gets only its own: an online booking, low stock, a dish ready, a room cleaned, rooms given and a room sent back (that housekeeper only), a fault reported, given (that person only) and fixed, a power device not answering, and a guest still in after the check-out time (not before it, and once). Reading and removing are per person, someone else's ids are ignored, nothing goes into the change log, the list shows a week, and after 30 days they are removed. End to end, an online booking made on the VPS reaches the front desk's bell on the hotel PC once, even if the guest's request is sent twice, and no other role; a dish ready reaches the bar and not the kitchen or housekeeping.
 - **Maintenance (T19):** bad reports are refused (no title, no place, out of order for an area, unknown priority or room); a fault takes its room out of order (an alert event, and it stops being sold), a second fault keeps it out until both are fixed, then it comes back as dirty; most urgent first; only the person given a job (or a manager) starts and finishes it, with what was done and a cost; someone from outside can be given it; out of order can be switched on and off later; cancelling needs a reason; the monthly report (counts, cost, hours to fix, by place); everything reaches the VPS copy. Through the API on a real hotel PC: the barman can report but not close a room, housekeeping can't give jobs out or read the report, the storekeeper can't cancel and doesn't see costs, and the activity log has the entries.
 - **Housekeeping jobs (T18):** rooms given out today and up to a week ahead (not the past, not to unknown staff); each housekeeper sees and works only their own rooms; to clean, cleaning, done and inspected, with the room board following; a room being cleaned can't be moved; supplies come off stock (repeats added up), marked with the room and housekeeper; the cleaner can't inspect their own room, and a room sent back needs a reason and comes back to be cleaned; rooms out of order can't be started; the supply report by room and by housekeeper at the cost when used; standard supplies replaced (a removed item is deleted on the VPS copy too). Through the API on a real hotel PC: housekeepers can't give out rooms, inspect, mark rooms inspected by hand or read the supply report, and the jobs reach the VPS copy.
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
@@ -1395,7 +1434,6 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.
-4. **Staff notifications (T27)**.
-5. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
-6. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**. T15 can add a head-housekeeper permission (the front desk acts as supervisor for now).
+4. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
+5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
