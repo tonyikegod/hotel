@@ -290,6 +290,7 @@ code:
   explains how to report problems.
 
 ### T09: Real-world pilot checks (needs hardware and live accounts)
+- **Prepared.** Run `hms doctor` and use [the checklist](docs/pilot-checklist.md). Leave this open until the owner records all results.
 - **Why.** Several parts have only been tested against fakes.
 - **Checks.** Each check below is short; finish all of them.
   - **Tuya:** switch one real Tuya 3.5 breaker and one 3.3 plug.
