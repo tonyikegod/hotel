@@ -2,6 +2,7 @@ package hotel
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -37,15 +38,26 @@ type Summary struct {
 	Daily        []DayStat        `json:"daily"`
 }
 
+// reader is what a report needs: the database, or a transaction so that the
+// end-of-day close can freeze figures that include its own no-shows.
+type reader interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // Report computes occupancy and room revenue for nights in [from, to).
 // Room revenue is spread evenly over each booking's nights.
 func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
+	return h.report(ctx, h.db, from, to)
+}
+
+func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary, error) {
 	s := Summary{From: from, To: to}
 	days, err := h.stay(from, to, false)
 	if err != nil {
 		return s, err
 	}
-	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms WHERE active = 1`).Scan(&s.Rooms); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms WHERE active = 1`).Scan(&s.Rooms); err != nil {
 		return s, err
 	}
 	start, _ := time.Parse(dateLayout, from)
@@ -54,7 +66,7 @@ func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
 		s.Daily[i].Date = start.AddDate(0, 0, i).Format(dateLayout)
 	}
 
-	rows, err := h.db.QueryContext(ctx, `SELECT check_in, check_out, status, source, total_kobo
+	rows, err := q.QueryContext(ctx, `SELECT check_in, check_out, status, source, total_kobo
 		FROM bookings WHERE check_in < ? AND check_out > ?`, to, from)
 	if err != nil {
 		return s, err
@@ -132,7 +144,7 @@ func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
 	fromUTC, _ := h.dayBoundsUTC(from)
 	toUTC, _ := h.dayBoundsUTC(to)
 	s.Payments = map[string]int64{}
-	prow, err := h.db.QueryContext(ctx, `SELECT method, SUM(CASE WHEN kind = 'payment' THEN amount_kobo ELSE -amount_kobo END)
+	prow, err := q.QueryContext(ctx, `SELECT method, SUM(CASE WHEN kind = 'payment' THEN amount_kobo ELSE -amount_kobo END)
 		FROM folio_lines WHERE kind IN ('payment','refund') AND voided = 0 AND created_at >= ? AND created_at < ?
 		GROUP BY method`, fromUTC, toUTC)
 	if err != nil {
@@ -153,7 +165,7 @@ func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
 	prow.Close()
 
 	s.PosByOutlet = map[string]int64{}
-	orow, err := h.db.QueryContext(ctx, `SELECT t.name, o.status, o.method, SUM(o.total_kobo)
+	orow, err := q.QueryContext(ctx, `SELECT t.name, o.status, o.method, SUM(o.total_kobo)
 		FROM orders o JOIN outlets t ON t.id = o.outlet_id
 		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
 		GROUP BY t.name, o.status, o.method`, fromUTC, toUTC)

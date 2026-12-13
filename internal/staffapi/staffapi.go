@@ -166,6 +166,11 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/settings/invoice", a.with(admin, a.setInvoiceSettings))
 	m.HandleFunc("GET /api/v1/settings/checkout", a.with(desk, a.getCheckoutRules))
 	m.HandleFunc("POST /api/v1/settings/checkout", a.with(admin, a.setCheckoutRules))
+	m.HandleFunc("GET /api/v1/day-close", a.with(desk, a.dayClosePage))
+	m.HandleFunc("POST /api/v1/day-close", a.with(desk, a.closeDay))
+	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(desk, a.dayCloseFor))
+	m.HandleFunc("GET /api/v1/settings/day-close", a.with(desk, a.getDayCloseSettings))
+	m.HandleFunc("POST /api/v1/settings/day-close", a.with(admin, a.setDayCloseSettings))
 	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
 	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
 	a.mux = m
@@ -205,7 +210,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
 		status = http.StatusConflict
 	}
 	msg := err.Error()

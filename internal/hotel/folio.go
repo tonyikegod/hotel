@@ -101,23 +101,48 @@ func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 
 // recordPayment adds a payment line. A non-empty reference is only ever
 // recorded once (Paystack can notify us more than once).
-func recordPayment(tx *sql.Tx, now time.Time, bookingID, amount int64, method, reference, desc string, by Actor) error {
-	if reference != "" {
-		var one int
-		err := tx.QueryRow(`SELECT 1 FROM folio_lines WHERE booking_id = ? AND kind = 'payment' AND reference = ? AND voided = 0`,
-			bookingID, reference).Scan(&one)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
+func (h *Hotel) recordPayment(tx *sql.Tx, now time.Time, bookingID, amount int64, method, reference, desc string, by Actor) error {
+	if done, err := paymentRecorded(tx, bookingID, reference); done || err != nil {
+		return err
 	}
-	return insertLine(tx, now, bookingID, FolioLine{Kind: "payment", Description: desc, AmountKobo: amount,
+	return h.insertLine(tx, now, bookingID, FolioLine{Kind: "payment", Description: desc, AmountKobo: amount,
 		Method: method, Reference: reference}, by)
 }
 
-func insertLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) error {
+// recordOnlinePayment records money a guest has already paid online. It is
+// recorded even if the computer's clock puts it on a closed day: refusing it
+// would lose a booking the guest has paid for.
+func recordOnlinePayment(tx *sql.Tx, now time.Time, bookingID, amount int64, reference string) error {
+	if done, err := paymentRecorded(tx, bookingID, reference); done || err != nil {
+		return err
+	}
+	return addLine(tx, now, bookingID, FolioLine{Kind: "payment", Description: "Online payment", AmountKobo: amount,
+		Method: "paystack", Reference: reference}, Actor{Name: "online"})
+}
+
+func paymentRecorded(tx *sql.Tx, bookingID int64, reference string) (bool, error) {
+	if reference == "" {
+		return false, nil
+	}
+	var one int
+	err := tx.QueryRow(`SELECT 1 FROM folio_lines WHERE booking_id = ? AND kind = 'payment' AND reference = ? AND voided = 0`,
+		bookingID, reference).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// insertLine adds a bill line dated now. Nothing can be added to a day that
+// has been closed (see dayclose.go).
+func (h *Hotel) insertLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) error {
+	if err := h.dayOpen(tx, now); err != nil {
+		return err
+	}
+	return addLine(tx, now, bookingID, l, by)
+}
+
+func addLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) error {
 	res, err := tx.Exec(`INSERT INTO folio_lines (booking_id, kind, description, amount_kobo, method, reference,
 		staff_id, staff_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		bookingID, l.Kind, l.Description, l.AmountKobo, l.Method, l.Reference, by.ID, by.Name, ts(now), ts(now))
@@ -166,9 +191,9 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 			return invalid("confirm the booking before posting to its bill")
 		}
 		if l.Kind == "payment" && l.Reference != "" {
-			return recordPayment(tx, h.now(), id, l.AmountKobo, l.Method, l.Reference, l.Description, by)
+			return h.recordPayment(tx, h.now(), id, l.AmountKobo, l.Method, l.Reference, l.Description, by)
 		}
-		return insertLine(tx, h.now(), id, l, by)
+		return h.insertLine(tx, h.now(), id, l, by)
 	})
 	if err != nil {
 		return Folio{}, err

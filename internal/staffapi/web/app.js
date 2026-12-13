@@ -22,6 +22,7 @@ function app() {
     login: { username: '', password: '' },
     pw: null,
     chg: null, cor: null, corForm: null,
+    dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00' }, dcToday: null,
     guestList: [], gq: '', guest: null, ge: null, mergeQ: '', mergeHits: [], nbMatches: [], nbGuest: null,
     invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
     invoices: [], invf: { from: '', to: '', status: '' }, lastReceipt: null,
@@ -149,7 +150,11 @@ function app() {
           return;
         case 'stock': return this.loadStock();
         case 'power': return this.loadPower();
-        case 'today': this.dash = await this.run(() => this.api('GET', '/today')); break;
+        case 'today':
+          this.dash = await this.run(() => this.api('GET', '/today'));
+          this.dcToday = await this.api('GET', '/day-close').catch(() => null);
+          break;
+        case 'close': return this.loadDayClose();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
         case 'bookings': return this.loadBookings();
         case 'booking': return this.loadFolio();
@@ -359,6 +364,38 @@ function app() {
       this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
     },
     receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
+
+    // ---- close the day ----
+    async loadDayClose() {
+      const v = await this.run(() => this.api('GET', '/day-close'));
+      if (!v) return;
+      this.dc = v; this.dcPick = {}; this.dcSet = { ...v.settings };
+    },
+    received(t) { return Object.values(t.payments || {}).reduce((a, b) => a + b, 0); },
+    dcPicked() { return Object.keys(this.dcPick).filter(r => this.dcPick[r]); },
+    async closeDay() {
+      const d = this.dc.date, picked = this.dcPicked();
+      let msg = 'Close ' + fmtDate(d) + '?\n\nIts figures will be frozen, and nothing more can be added to that day.';
+      if (picked.length) msg += '\n\n' + picked.length + ' booking(s) will become no-shows and their rooms will be freed.';
+      if (!confirm(msg)) return;
+      const c = await this.run(() => this.api('POST', '/day-close', { date: d, no_shows: picked }), fmtDate(d) + ' is closed');
+      if (c) await this.loadDayClose();
+    },
+    async saveDayClose() {
+      const s = await this.run(() => this.api('POST', '/settings/day-close', this.dcSet), 'Saved');
+      if (s) { this.dc.settings = s; this.dcSet = { ...s }; }
+    },
+    // Today: remind the desk of days that are over and not closed. A hotel
+    // that has never closed a day isn't nagged; with the automatic close on,
+    // only a backlog (it missed a run) is worth a word.
+    dcReminder() {
+      const v = this.dcToday;
+      if (!v || !v.ready || !v.last_closed) return '';
+      if (v.settings.auto && v.behind < 2) return '';
+      return v.behind > 1 ? v.behind + ' days are waiting to be closed, from ' + fmtDate(v.date) + '.'
+        : fmtDate(v.date) + " hasn't been closed yet.";
+    },
+    printClose(c) { this.printDoc({ kind: 'close', c }, false); },
 
     // ---- guests ----
     async loadGuests() {

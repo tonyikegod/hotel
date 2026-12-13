@@ -54,6 +54,10 @@ type Config struct {
 	OfflineAlertAfter time.Duration // default 10 minutes
 	SummaryAt         time.Duration // morning summary time after local midnight; default 8h
 
+	// CloseEvery is how often hotels without their own server PC are checked
+	// for an automatic end-of-day close; default 5 minutes.
+	CloseEvery time.Duration
+
 	// Guest confirmations (either or both).
 	SMS  *Termii
 	Mail *Mailer
@@ -99,6 +103,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.OfflineAlertAfter == 0 {
 		cfg.OfflineAlertAfter = 10 * time.Minute
+	}
+	if cfg.CloseEvery == 0 {
+		cfg.CloseEvery = 5 * time.Minute
 	}
 	if cfg.SummaryAt == 0 {
 		cfg.SummaryAt = 8 * time.Hour

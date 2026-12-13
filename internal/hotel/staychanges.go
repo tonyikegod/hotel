@@ -388,7 +388,7 @@ func (h *Hotel) LateCheckout(ctx context.Context, ref string, by Actor) (Folio, 
 		if fee <= 0 {
 			return invalid("the late check-out fee for this stay is zero")
 		}
-		return insertLine(tx, h.now(), id, FolioLine{Kind: "charge", Description: desc, AmountKobo: fee,
+		return h.insertLine(tx, h.now(), id, FolioLine{Kind: "charge", Description: desc, AmountKobo: fee,
 			Reference: lateCheckoutRef}, by)
 	})
 	if err != nil {

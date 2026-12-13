@@ -290,7 +290,7 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 		}
 		now := h.now()
 		if paidKobo > 0 {
-			if err := recordPayment(tx, now, id, paidKobo, "paystack", paymentRef, "Online payment", Actor{Name: "online"}); err != nil {
+			if err := recordOnlinePayment(tx, now, id, paidKobo, paymentRef); err != nil {
 				return err
 			}
 		}
@@ -483,7 +483,7 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 			return err
 		}
 		if d.DepositKobo > 0 {
-			return recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
+			return h.recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
 		}
 		return nil
 	})

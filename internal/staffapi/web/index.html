@@ -61,6 +61,7 @@
       <a href="#/guests" :class="(view==='guests'||view==='guest') && 'on'" x-show="can('admin','frontdesk')">Guests</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
       <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
+      <a href="#/close" :class="view==='close' && 'on'" x-show="can('admin','frontdesk')">Close the day</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
@@ -90,6 +91,9 @@
     <!-- ---------- TODAY ---------- -->
     <template x-if="view==='today' && dash">
     <div>
+      <div class="note spread" x-show="dcReminder()" style="margin-top:0">
+        <span x-text="dcReminder()"></span><a class="btn sm" href="#/close">Close the day</a>
+      </div>
       <div class="stats">
         <div class="stat"><div class="v" x-text="dash.in_house + ' / ' + dash.rooms"></div><div class="l">In house</div></div>
         <div class="stat"><div class="v" x-text="dash.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
@@ -629,6 +633,93 @@
         </form>
       </div>
       </template>
+    </div>
+    </template>
+
+    <!-- ---------- CLOSE THE DAY ---------- -->
+    <template x-if="view==='close' && dc">
+    <div>
+      <div class="spread">
+        <div><h1 x-text="dc.ready ? 'Close ' + fmtDate(dc.date) : 'Close the day'"></h1>
+          <p class="muted" x-show="dc.ready" x-text="dc.last_closed ? 'Last closed: ' + fmtDate(dc.last_closed) : 'No day has been closed yet. Closing starts from yesterday.'"></p>
+          <p class="muted" x-show="!dc.ready" x-text="'Everything up to ' + fmtDate(dc.last_closed) + ' is closed. Today can be closed after midnight.'"></p></div>
+        <button class="btn ok" x-show="dc.ready" :disabled="busy" @click="closeDay()"
+          x-text="'Close ' + fmtDate(dc.date) + (dcPicked().length ? ' and mark ' + dcPicked().length + ' no-show' + (dcPicked().length > 1 ? 's' : '') : '')"></button>
+      </div>
+      <div class="note" x-show="dc.behind > 1" x-text="dc.behind + ' days are waiting to be closed. They are closed one at a time, oldest first.'"></div>
+      <div class="note" x-show="dc.ready && dc.open_orders">
+        <span x-text="dc.open_orders + ' bar & restaurant order(s) are still open. If they belong to ' + fmtDate(dc.date) + ', settle them before closing.'"></span>
+        <a href="#/pos">Open Bar &amp; restaurant</a>
+      </div>
+
+      <h2 style="margin:18px 0 10px" x-text="(dc.ready ? 'Figures for ' : 'So far today, ') + fmtDate(dc.date)"></h2>
+      <div class="stats">
+        <div class="stat"><div class="v" x-text="dc.totals.occupancy_pct + '%'"></div><div class="l" x-text="dc.totals.sold_room_nights + ' of ' + dc.totals.rooms + ' rooms sold'"></div></div>
+        <div class="stat"><div class="v mono" x-text="naira(dc.totals.revenue_kobo)"></div><div class="l">Room revenue</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(dc.totals.pos_sales_kobo)"></div><div class="l">Bar &amp; restaurant</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(received(dc.totals))"></div>
+          <div class="l" x-text="Object.entries(dc.totals.payments).map(([m, v]) => method(m) + ' ' + naira(v)).join(' · ') || 'Money received'"></div></div>
+        <div class="stat"><div class="v" x-text="dc.totals.arrivals"></div><div class="l" x-text="'Arrivals · ' + dc.totals.cancelled + ' cancelled'"></div></div>
+      </div>
+
+      <div class="card tablewrap" x-show="dc.ready">
+        <h2>Didn't arrive</h2>
+        <p class="muted" x-show="!dc.not_arrived.length">Every guest due by this day has checked in.</p>
+        <div x-show="dc.not_arrived.length">
+          <p class="muted small">Tick the guests who are not coming: they become no-shows and their rooms are freed. Leave guests who are still expected unticked; they will be listed again tomorrow.</p>
+          <table>
+            <tr><th></th><th>Guest</th><th>Room</th><th>Stay</th><th>Booked</th><th class="right">Paid</th></tr>
+            <template x-for="b in dc.not_arrived" :key="b.ref"><tr>
+              <td style="width:34px"><input type="checkbox" x-model="dcPick[b.ref]" :aria-label="'Mark ' + b.guest + ' as a no-show'"></td>
+              <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a><div class="muted small" x-text="b.phone"></div></td>
+              <td x-text="b.room"></td>
+              <td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+              <td x-text="b.source === 'online' ? 'Online' : 'Desk'"></td>
+              <td class="right mono" x-text="naira(b.paid_kobo)"></td>
+            </tr></template>
+          </table>
+        </div>
+      </div>
+      <div class="card tablewrap" x-show="dc.ready && dc.overstays.length">
+        <h2>Still in after their departure date</h2>
+        <p class="muted small">Check them out, or change the stay so the extra nights are charged.</p>
+        <table>
+          <tr><th>Guest</th><th>Room</th><th>Stay</th><th class="right">Paid</th></tr>
+          <template x-for="b in dc.overstays" :key="b.ref"><tr>
+            <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a></td><td x-text="b.room"></td>
+            <td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+            <td class="right mono" x-text="naira(b.paid_kobo)"></td></tr></template>
+        </table>
+      </div>
+
+      <div class="card tablewrap">
+        <h2>Closed days</h2>
+        <p class="muted" x-show="!dc.recent.length">None yet.</p>
+        <table class="nowrap" x-show="dc.recent.length">
+          <tr><th>Day</th><th>Closed by</th><th class="right">Occupancy</th><th class="right">Room revenue</th><th class="right">Bar &amp; rest.</th><th class="right">Received</th><th class="right">No-shows</th><th></th></tr>
+          <template x-for="c in dc.recent" :key="c.id"><tr>
+            <td class="nowrap" x-text="fmtDate(c.date)"></td>
+            <td><span x-text="c.automatic ? 'Automatic' : c.closed_by"></span><div class="muted small" x-text="fmtTime(c.created_at)"></div></td>
+            <td class="right" x-text="c.totals.occupancy_pct + '%'"></td>
+            <td class="right mono" x-text="naira(c.totals.revenue_kobo)"></td>
+            <td class="right mono" x-text="naira(c.totals.pos_sales_kobo)"></td>
+            <td class="right mono" x-text="naira(received(c.totals))"></td>
+            <td class="right" x-text="c.no_shows.length + (c.not_arrived.length ? ' (+' + c.not_arrived.length + ' open)' : '')"></td>
+            <td class="right"><button class="btn sm ghost" @click="printClose(c)">Print</button></td>
+          </tr></template>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Automatic close</h2>
+        <template x-if="can('admin')"><form class="row" @submit.prevent="saveDayClose()">
+          <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" x-model="dcSet.auto" style="width:auto"> Close each day automatically at</label>
+          <input type="time" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
+          <button class="btn sm" :disabled="busy">Save</button>
+        </form></template>
+        <p class="muted small" x-show="!can('admin')" x-text="dc.settings.auto ? 'Days close automatically at ' + dc.settings.time + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
+        <p class="muted small">The automatic close runs after midnight and never marks no-shows by itself: guests who didn't arrive stay booked and are listed here for the desk.</p>
+      </div>
     </div>
     </template>
 
@@ -1179,6 +1270,34 @@
 
 <!-- ============ PRINTED DOCUMENTS ============ -->
 <div class="print-doc" x-show="printing">
+  <template x-if="printing && printing.kind==='close'">
+  <div class="close-doc">
+    <div class="doc-head"><div><h1 x-text="hotel"></h1><h2 x-text="'End of day · ' + fmtDate(printing.c.date)"></h2></div>
+      <div class="doc-ref" x-text="'Closed ' + (printing.c.automatic ? 'automatically' : 'by ' + printing.c.closed_by) + ' · ' + fmtTime(printing.c.created_at)"></div></div>
+    <table class="inv-table">
+      <tr><td>Rooms sold</td><td class="right" x-text="printing.c.totals.sold_room_nights + ' of ' + printing.c.totals.rooms + ' (' + printing.c.totals.occupancy_pct + '%)'"></td></tr>
+      <tr><td>Room revenue</td><td class="right" x-text="naira(printing.c.totals.revenue_kobo)"></td></tr>
+      <tr><td>Average rate</td><td class="right" x-text="naira(printing.c.totals.adr_kobo)"></td></tr>
+      <template x-for="[o, v] in Object.entries(printing.c.totals.pos_by_outlet)" :key="o"><tr><td x-text="o"></td><td class="right" x-text="naira(v)"></td></tr></template>
+      <tr><td>Arrivals · cancelled</td><td class="right" x-text="printing.c.totals.arrivals + ' · ' + printing.c.totals.cancelled"></td></tr>
+    </table>
+    <h3>Money received</h3>
+    <table class="inv-table">
+      <template x-for="[m, v] in Object.entries(printing.c.totals.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right" x-text="naira(v)"></td></tr></template>
+      <tr class="sum"><td>Total</td><td class="right" x-text="naira(received(printing.c.totals))"></td></tr>
+    </table>
+    <template x-for="sec in [['Marked as no-shows', printing.c.no_shows], ['Not arrived, left open', printing.c.not_arrived], ['Still in after their departure date', printing.c.overstays]]" :key="sec[0]">
+      <div x-show="sec[1].length">
+        <h3 x-text="sec[0]"></h3>
+        <table class="inv-table">
+          <template x-for="b in sec[1]" :key="b.ref"><tr><td x-text="b.ref"></td><td x-text="b.guest"></td><td x-text="'Room ' + b.room"></td>
+            <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td><td class="right" x-text="'Paid ' + naira(b.paid_kobo)"></td></tr></template>
+        </table>
+      </div>
+    </template>
+    <div class="sign"><div>Night auditor</div><div>Manager</div></div>
+  </div>
+  </template>
   <template x-if="printing && printing.kind==='grc'">
   <div class="grc">
     <div class="doc-head"><div><h1 x-text="hotel"></h1><h2>Guest registration card</h2></div><div class="doc-ref" x-text="printing.b.ref"></div></div>

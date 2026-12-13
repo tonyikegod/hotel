@@ -117,6 +117,7 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 // offline, and tidying abandoned checkouts.
 func (s *Server) Start(ctx context.Context) {
 	go s.watchAlerts(ctx)
+	go s.closeLoop(ctx)
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)
 		defer tick.Stop()
