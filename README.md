@@ -1608,7 +1608,7 @@ Run `go test ./...`. Highlights:
 Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 
-1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
+1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; obtain approval for the first tag and run the three native checks below, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
@@ -1643,3 +1643,7 @@ A checked-out booking can receive one invitation through the existing message qu
 Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
 
 Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.
+
+## Checking a candidate release
+
+After the owner approves publishing a tag, download the binaries and SHA256SUMS from that release on a separate test machine. Use one clean machine of each type (Windows 10 x64, Linux x64 and Linux ARM64). Keep the filenames as supplied and mark Linux downloads executable with `chmod +x dist/hms-linux-*`. With Python 3.9 or later, run `python deploy/check-release.py dist` in the source checkout. The test checks all three names in the checksum file, verifies the local executable, starts a temporary unpaired hotel and opens its staff app on loopback. It removes the test data on exit. Record each result on the release pull request. A checksum catches damaged downloads but cannot prove who published them.

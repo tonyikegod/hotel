@@ -126,6 +126,7 @@ code:
 ## P0: before the first paying hotel
 
 ### T01: Lock the SQLite dependency, add CI and release builds
+- **Outstanding.** Obtain owner approval for the tag and run deploy/check-release.py on each target.
 - **Why.** `go.sum` is missing because the driver couldn't be downloaded
   where the code was written. Nothing currently checks pull requests
   automatically.
