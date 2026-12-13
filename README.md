@@ -1613,6 +1613,10 @@ In Rooms, set Do not disturb to pause cleaning and remove the room from pending 
 
 Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{id}/dnd`, GET/POST `/parking` and POST `/parking/{id}/leave`. Desk and admin get `rooms.dnd` and `parking.manage` by default.
 
+## Download hotel data
+
+Choose Setup → Hotel data (staff permission `data.export`, admin by default) or Settings → Hotel data in the owner dashboard. The audited routes are `GET /api/v1/export.zip` and `GET /owner/api/export.zip`. The server streams CSV files with amounts in kobo (100 kobo is ₦1). Browsers with a file picker can stream directly to disk. The owner's download uses the VPS copy, which can lag if the hotel is offline, and adds current photos from the VPS backup or new uploads awaiting backup. Keep this private file safe.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
@@ -1622,7 +1626,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T38–T46) and the **user guide (T45)**.
+5. **Guest messages and availability (T43, T46)**, then compaction (T38) and the **user guide (T45)**.
 
 ## allhotel.ng
 
