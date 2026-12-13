@@ -216,7 +216,7 @@ func shortDate(d string) string {
 
 // tellGuest queues a confirmation for an online booking.
 func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
-	if !t.NotifyGuests || (!s.cfg.SMS.enabled() && !s.cfg.Mail.enabled()) {
+	if !t.NotifyGuests || billingSuspended(t) || (!s.cfg.SMS.enabled() && !s.cfg.Mail.enabled()) {
 		return
 	}
 	total := b.GrandTotalKobo

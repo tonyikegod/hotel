@@ -81,6 +81,10 @@ type Config struct {
 	// (default 6 hours).
 	EventDelayedAfter time.Duration
 	EventMaxAge       time.Duration
+	// BillingEvery is how often subscriptions are checked (default 1 hour).
+	BillingEvery time.Duration
+	// Now is the clock for billing (tests move it); default time.Now.
+	Now func() time.Time
 }
 
 // Server is the VPS application.
@@ -111,6 +115,7 @@ type Server struct {
 	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
 	events    eventQueue          // hotels with new events to send (T28)
 	eventsMu  sync.Mutex
+	billingMu sync.Mutex // one billing run at a time
 }
 
 // New opens the databases and builds the routes.
@@ -274,6 +279,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
 	s.ownerScriptRoutes(m) // owner.js, owner_page.js, owner_alerts.js, ...
 	s.ownerAlertRoutes(m)
+	s.ownerBillingRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))

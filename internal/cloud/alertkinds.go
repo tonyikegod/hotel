@@ -141,6 +141,9 @@ func (s *Server) alertKind(t Tenant, kind, text string) {
 	if cur, err := s.control.TenantByID(ctx, t.ID); err == nil {
 		t = cur // the latest Telegram chat
 	}
+	if billingSuspended(t) {
+		return // alerts stop while the subscription is unpaid (owner's decision, T04)
+	}
 	if t.TelegramChatID == "" || !s.cfg.Telegram.enabled() {
 		return
 	}

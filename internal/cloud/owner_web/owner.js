@@ -12,6 +12,7 @@ function owner() {
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
+    ...ownerBilling(), // owner_billing.js: the Subscription tab
 
     async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
     async api(method, path, body) {
@@ -43,6 +44,8 @@ function owner() {
     async refresh() {
       await this.loadStatus();
       if (!this.st) return;
+      this.billingReturn();
+      if (location.hash === '#billing') this.tab = 'billing';
       if (!this.month) this.month = new Date().toISOString().slice(0, 7);
       await this.show(this.tab);
     },
@@ -52,8 +55,10 @@ function owner() {
       return 'from=' + from + '&to=' + d.toISOString().slice(0, 10);
     },
     async show(tab) {
+      if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
       this.tab = tab;
       try {
+        if (tab === 'billing') await this.loadBilling();
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
         if (tab === 'rooms') this.board = await this.api('GET', '/board');

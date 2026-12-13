@@ -2,6 +2,8 @@ const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFra
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
 const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
+const BILL = { trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
+const toKobo = n => Math.round(Number(n || 0) * 100);
 
 function admin() {
   return {
@@ -10,6 +12,7 @@ function admin() {
     tab: 'hotels', totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
     q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
     suspendFor: null, reason: '', busy: false, toasts: [],
+    prices: null, billing: null, extendDays: 7, extendReason: '',
     naira, fmtTime, label, paystack: p => PAYSTACK[p] || p,
 
     async init() { if (this.token) await this.refresh(); },
@@ -47,8 +50,31 @@ function admin() {
       if (!h.last_seen) return { cls: 'bad', text: 'Never connected' };
       return { cls: h.offline_long ? 'bad' : 'warn', text: 'Offline since ' + fmtTime(h.last_seen) };
     },
+    bill(s) { return BILL[s] || [s, '']; },
+    async loadPrices() {
+      try { const p = await this.api('GET', '/billing/settings'); this.prices = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at }; }
+      catch (e) { this.toast(e.message, true); }
+    },
+    async savePrices() {
+      this.busy = true;
+      try {
+        await this.api('POST', '/billing/settings', { price_per_room_kobo: toKobo(this.prices.price), minimum_kobo: toKobo(this.prices.minimum), trial_days: Number(this.prices.trial), grace_days: Number(this.prices.grace) });
+        this.toast('Prices saved. They apply from each hotel\'s next bill.'); await this.loadPrices();
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async loadBilling(h) { try { this.billing = await this.api('GET', '/hotels/' + h.id + '/billing'); } catch (e) { this.toast(e.message, true); } },
+    async extend(h) {
+      this.busy = true;
+      try {
+        const r = await this.api('POST', '/hotels/' + h.id + '/billing/extend', { days: Number(this.extendDays), reason: this.extendReason });
+        this.toast(h.name + ': now due ' + r.due_date); this.extendReason = '';
+        await this.refresh(); await this.loadBilling(h);
+        this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
     async open(h) {
-      this.sel = h; this.audit = null; this.secret = null;
+      this.sel = h; this.audit = null; this.secret = null; this.billing = null;
+      this.loadBilling(h);
       try { this.audit = await this.api('GET', '/hotels/' + h.id + '/audit'); } catch (e) { this.toast(e.message, true); }
     },
     startSuspend(h) { this.suspendFor = h; this.reason = ''; },

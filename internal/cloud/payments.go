@@ -121,6 +121,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.closeLoop(ctx)
 	go s.cleanAllMedia(ctx)
 	go s.eventLoop(ctx)
+	go s.billingLoop(ctx)
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)
 		defer tick.Stop()
@@ -214,6 +215,10 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK) // acknowledge quickly; work continues below
 	if ev.Event != "charge.success" {
+		return
+	}
+	if strings.HasPrefix(ev.Data.Reference, subRefPrefix) {
+		s.billingWebhook(r.Context(), body) // a hotel's subscription (T04)
 		return
 	}
 	p, err := s.control.PaymentByReference(r.Context(), ev.Data.Reference)
