@@ -29,6 +29,9 @@ type PowerDevice struct {
 	State      string `json:"state"`
 	LastError  string `json:"last_error,omitempty"`
 	LastSeen   string `json:"last_seen,omitempty"`
+	Kind       string `json:"kind"`       // ac, lights, socket, other (T32)
+	Health     string `json:"health"`     // ok, unreachable (T31)
+	FailCount  int    `json:"fail_count"` // failed checks in a row
 }
 
 var ipRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,3}){3}$`)
@@ -58,14 +61,20 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 	if d.RoomID != nil && *d.RoomID == 0 {
 		d.RoomID = nil
 	}
+	if d.Kind == "" {
+		d.Kind = guessKind(d.Name)
+	}
+	if !validKind(d.Kind) {
+		return d, invalid("the device type must be AC, lights, socket or other")
+	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
 		if d.ID == 0 {
 			if d.LocalKey == "" {
 				return invalid("the local key is required for a new device")
 			}
-			res, err := tx.Exec(`INSERT INTO power_devices (name, room_id, device_id, local_key, ip, version, switch_dp, auto, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, d.Auto, ts(now))
+			res, err := tx.Exec(`INSERT INTO power_devices (name, room_id, device_id, local_key, ip, version, switch_dp, auto, kind, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, ts(now))
 			if err != nil {
 				if strings.Contains(err.Error(), "UNIQUE") {
 					return invalid("that device is already added")
@@ -75,8 +84,8 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 			d.ID, _ = res.LastInsertId()
 		} else {
 			res, err := tx.Exec(`UPDATE power_devices SET name = ?, room_id = ?, device_id = ?, ip = ?, version = ?, switch_dp = ?,
-				auto = ?, local_key = CASE WHEN ? = '' THEN local_key ELSE ? END, updated_at = ? WHERE id = ?`,
-				d.Name, nullable(d.RoomID), d.DeviceID, d.IP, d.Version, d.SwitchDP, d.Auto, d.LocalKey, d.LocalKey, ts(now), d.ID)
+				auto = ?, kind = ?, local_key = CASE WHEN ? = '' THEN local_key ELSE ? END, updated_at = ? WHERE id = ?`,
+				d.Name, nullable(d.RoomID), d.DeviceID, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, d.LocalKey, d.LocalKey, ts(now), d.ID)
 			if err != nil {
 				return err
 			}
@@ -91,7 +100,7 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 }
 
 const powerSelect = `SELECT p.id, p.name, p.room_id, COALESCE(r.number, ''), p.device_id, p.local_key, p.ip, p.version,
-	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
+	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen, p.health, p.fail_count, p.kind FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
 
 func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, args ...any) ([]PowerDevice, error) {
 	rows, err := h.db.QueryContext(ctx, powerSelect+" WHERE "+where+" ORDER BY r.number, p.name", args...)
@@ -104,7 +113,7 @@ func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, arg
 		var d PowerDevice
 		var room sql.NullInt64
 		if err := rows.Scan(&d.ID, &d.Name, &room, &d.RoomNumber, &d.DeviceID, &d.LocalKey, &d.IP, &d.Version,
-			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen); err != nil {
+			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen, &d.Health, &d.FailCount, &d.Kind); err != nil {
 			return nil, err
 		}
 		if room.Valid {
@@ -155,15 +164,10 @@ func (h *Hotel) RecordPower(ctx context.Context, id int64, state, errMsg string)
 		if errMsg == "" {
 			seen = ts(now)
 		}
-		var before, name, room string
-		if err := tx.QueryRow(`SELECT p.last_error, p.name, COALESCE(r.number, '') FROM power_devices p
-			LEFT JOIN rooms r ON r.id = p.room_id WHERE p.id = ?`, id).Scan(&before, &name, &room); err != nil {
+		// Health and incidents (T31): unreachable after 3 failures in a row,
+		// tamper resolved when the power is seen off.
+		if err := h.recordHealth(tx, now, id, state, errMsg); err != nil {
 			return err
-		}
-		if before == "" && errMsg != "" { // it answered last time and does not now
-			if err := h.event(tx, now, EventDeviceUnreachable, name, roomLabel(room)+errMsg); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.Exec(`UPDATE power_devices SET state = CASE WHEN ? = '' THEN state ELSE ? END, last_error = ?,
 			last_seen = CASE WHEN ? = '' THEN last_seen ELSE ? END, updated_at = ? WHERE id = ?`,
@@ -225,7 +229,7 @@ func (h *Hotel) ImportTuyaDevices(ctx context.Context, raw []byte) (added, updat
 			d.Name = it.ID
 		}
 		if old, ok := byDevice[it.ID]; ok {
-			d.ID, d.RoomID, d.Auto = old.ID, old.RoomID, old.Auto
+			d.ID, d.RoomID, d.Auto, d.Kind = old.ID, old.RoomID, old.Auto, old.Kind // keep what staff set
 			if d.IP == "" {
 				d.IP = old.IP
 			}

@@ -47,7 +47,12 @@ type Config struct {
 	// port (default 6668; tests change it).
 	PowerOffDelay   time.Duration
 	PowerSweepEvery time.Duration
-	TuyaPort        int
+	// CleaningAllowance is how long housekeeping's cleaning power stays on
+	// in an empty room (default 30 minutes, T31).
+	CleaningAllowance time.Duration
+	// ScheduleEvery is how often power schedules are looked at (default 30s, T32).
+	ScheduleEvery time.Duration
+	TuyaPort      int
 
 	// BackupDir receives a nightly copy of hotel.db (BackupDir/YYYY-MM-DD/);
 	// empty turns nightly backups off ("Back up now" to a chosen folder
@@ -116,8 +121,14 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.PowerSweepEvery == 0 {
 		cfg.PowerSweepEvery = 10 * time.Minute
 	}
+	if cfg.ScheduleEvery == 0 {
+		cfg.ScheduleEvery = 30 * time.Second
+	}
+	if cfg.CleaningAllowance == 0 {
+		cfg.CleaningAllowance = 30 * time.Minute
+	}
 	s := &Server{cfg: cfg, Hotel: h, client: cfg.Client, log: slog.Default(), notify: make(chan struct{}, 1)}
-	s.power = newPower(s, cfg.PowerOffDelay)
+	s.power = newPower(s, cfg.PowerOffDelay, cfg.CleaningAllowance)
 	s.backup = newBackups(s)
 	h.OnChange = s.kick
 	h.OnRoomEvent = s.power.roomEvent
@@ -193,6 +204,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.expiryLoop(ctx)
 	go s.closeLoop(ctx)
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
+	go s.power.scheduleLoop(ctx, s.cfg.ScheduleEvery)
 	go s.backup.loop(ctx)
 	if url, token := s.linkConfig(ctx); url != "" && token != "" {
 		go s.pollLoop(ctx)

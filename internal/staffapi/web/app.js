@@ -92,6 +92,7 @@ const tipX = (n, w, i) => Math.min(Math.max(CH.l + frame(w, n).slot * (i + .5), 
 
 function app() {
   return {
+    ...powerPage(),
     token: localStorage.getItem(KEY) || '',
     me: null, hotel: '', today: '', status: {},
     view: '', param: '', busy: false, error: '', toasts: [],
@@ -231,7 +232,7 @@ function app() {
           this.kitchenTimer = setInterval(() => this.loadKitchen(true), 5000);
           return;
         case 'stock': return this.loadStock();
-        case 'power': return this.loadPower();
+        case 'power': return this.loadPowerAll();
         case 'today':
           this.dash = await this.run(() => this.api('GET', '/today'));
           this.dcToday = await this.api('GET', '/day-close').catch(() => null);

@@ -64,6 +64,10 @@ type Config struct {
 	// for an automatic end-of-day close; default 5 minutes.
 	CloseEvery time.Duration
 
+	// ReportEvery is how often the owners' daily and weekly emails are
+	// checked for being due (T30); default 1 minute.
+	ReportEvery time.Duration
+
 	// Guest confirmations (either or both).
 	SMS  *Termii
 	Mail *Mailer
@@ -116,6 +120,7 @@ type Server struct {
 	events    eventQueue          // hotels with new events to send (T28)
 	eventsMu  sync.Mutex
 	billingMu sync.Mutex // one billing run at a time
+	reportMu  sync.Mutex // one email report run at a time (T30)
 }
 
 // New opens the databases and builds the routes.
@@ -143,6 +148,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.CloseEvery == 0 {
 		cfg.CloseEvery = 5 * time.Minute
+	}
+	if cfg.ReportEvery == 0 {
+		cfg.ReportEvery = time.Minute
 	}
 	if cfg.SummaryAt == 0 {
 		cfg.SummaryAt = 8 * time.Hour
@@ -279,6 +287,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
 	s.ownerScriptRoutes(m) // owner.js, owner_page.js, owner_alerts.js, ...
 	s.ownerAlertRoutes(m)
+	s.ownerReportRoutes(m) // T30
 	s.ownerBillingRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)

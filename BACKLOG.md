@@ -75,9 +75,9 @@ apply to every task here.
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
 | T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [x] |
 | T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [x] |
-| T30 | Daily email report and weekly digest | P1 | S | T28 | [ ] |
-| T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [ ] |
-| T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [ ] |
+| T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |
+| T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
+| T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
 | T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
 | T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |

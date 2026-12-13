@@ -29,7 +29,14 @@ type FakeDevice struct {
 
 // StartFake listens on a free local port.
 func StartFake(id, key, version string) (*FakeDevice, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	return StartFakeOn("127.0.0.1:0", id, key, version)
+}
+
+// StartFakeOn listens on addr, so several fake devices can share one port
+// on different loopback addresses (127.0.0.2:port...), as real devices
+// share port 6668 on different IPs.
+func StartFakeOn(addr, id, key, version string) (*FakeDevice, error) {
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err
 	}
