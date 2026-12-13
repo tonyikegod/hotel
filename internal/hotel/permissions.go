@@ -58,6 +58,8 @@ const (
 	PermOutOfOrder     Perm = "maintenance.out_of_order"
 	PermPOSSell        Perm = "pos.sell"
 	PermPOSVoid        Perm = "pos.void"
+	PermPOSSplit       Perm = "pos.split"
+	PermPOSDiscount    Perm = "pos.discount"
 	PermKitchen        Perm = "kitchen.work"
 	PermMenuManage     Perm = "menu.manage"
 	PermStockManage    Perm = "stock.manage"
@@ -131,9 +133,11 @@ var Permissions = []PermInfo{
 	{PermOutOfOrder, "Rooms", "Take rooms out of order", roomsTeam},
 
 	{PermPOSSell, "Bar & restaurant", "Take orders and payments, and charge them to rooms", sellTeam},
+	{PermPOSSplit, "Bar & restaurant", "Split bills by item or by amount", sellTeam},
+	{PermPOSDiscount, "Bar & restaurant", "Give discounts on orders", adminOnly},
 	{PermPOSVoid, "Bar & restaurant", "Void whole orders", adminOnly},
 	{PermKitchen, "Bar & restaurant", "Use the kitchen screen", cookTeam},
-	{PermMenuManage, "Bar & restaurant", "Change outlets and the menu", adminOnly},
+	{PermMenuManage, "Bar & restaurant", "Change outlets, the menu, categories, tables and bar settings", adminOnly},
 	{PermStockManage, "Bar & restaurant", "Receive, issue and count stock", storeTeam},
 
 	{PermPowerView, "Power", "See room power and schedules", deskTeam},
