@@ -44,7 +44,12 @@ func (p *power) roomEvent(roomID int64, event string) {
 			p.mu.Lock()
 			delete(p.pending, roomID)
 			p.mu.Unlock()
-			p.switchRoom(roomID, false, "guest checked out")
+			// Only the device types chosen to switch off at check-out (T32).
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if list, err := p.s.Hotel.CheckoutPowerForRoom(ctx, roomID); err == nil {
+				p.switchDevices(ctx, list, false, "guest checked out")
+			}
 		})
 		p.mu.Unlock()
 		return
@@ -65,6 +70,11 @@ func (p *power) switchRoom(roomID int64, on bool, why string) {
 	if err != nil {
 		return
 	}
+	p.switchDevices(ctx, list, on, why)
+}
+
+// switchDevices switches devices one at a time, retrying each a few times.
+func (p *power) switchDevices(ctx context.Context, list []hotel.PowerDevice, on bool, why string) {
 	for _, d := range list {
 		var err error
 		for attempt := 1; attempt <= 3; attempt++ { // devices drop the odd connection
@@ -143,12 +153,21 @@ func (p *power) sweep(ctx context.Context) {
 		}
 	}
 	cleaning, _ := p.s.Hotel.CleaningRooms(ctx)
+	scheduled, _ := p.s.Hotel.ScheduledOn(ctx) // on because of a schedule: not tamper (T32)
+	// Only types the hotel switches off at check-out count as tamper: a
+	// socket left on for a fridge on purpose is not (T32).
+	offTypes := map[string]bool{}
+	if ps, err := p.s.Hotel.PowerSettings(ctx); err == nil {
+		for _, k := range ps.CheckoutOff {
+			offTypes[k] = true
+		}
+	}
 	for _, d := range list {
 		if ctx.Err() != nil {
 			return
 		}
 		state, err := p.Check(ctx, d.ID)
-		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) {
+		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) || scheduled[d.ID] || !offTypes[d.Kind] {
 			continue
 		}
 		why := d.Name + " is on but nobody is checked in"
