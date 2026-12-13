@@ -137,8 +137,12 @@ func TestHotelSubscriptions(t *testing.T) {
 	pc := startEdge(t, t.TempDir(), ts.URL, code)
 	desk := login(t, pc.http.URL, "admin", "admin-password")
 	rt := desk.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2000000, "sell_online": true})
+	var firstRoom any
 	for i := 1; i <= 12; i++ {
-		desk.must("POST", "/api/v1/rooms", map[string]any{"number": fmt.Sprint(100 + i), "room_type_id": rt["id"], "active": true})
+		r := desk.must("POST", "/api/v1/rooms", map[string]any{"number": fmt.Sprint(100 + i), "room_type_id": rt["id"], "active": true})
+		if i == 1 {
+			firstRoom = r["id"]
+		}
 	}
 	signup(t, ts.URL, "citylodge", "cloud")
 	owner := &client{t: t, base: ts.URL}
@@ -245,6 +249,14 @@ func TestHotelSubscriptions(t *testing.T) {
 		st := desk.must("GET", "/api/v1/status", nil)
 		return st["online"] == true && st["changes_waiting_upload"] == float64(0)
 	})
+	// Owner alerts stop too, including those that start at the hotel and go
+	// through T29's alertKind.
+	unpaidRef := newCheckIn(t, desk, firstRoom, "Unpaid Guest")
+	eventually(t, "the check-in reaches the VPS", uploaded(desk))
+	time.Sleep(time.Second)
+	if n := countIn(&tg.mu, &tg.msgs, "Hotel palmview", unpaidRef); n != 0 {
+		t.Fatalf("an unpaid hotel got %d check-in alerts", n)
+	}
 	cityStaff := login(t, ts.URL+"/h/citylodge/staff", "admin", "owner-password")
 	cityStaff.must("POST", "/api/v1/room-types", map[string]any{"name": "Single", "rate_kobo": 1500000})
 	if hs, _ := hotelsBy(t, admin, "?filter=unpaid"); len(hs) != 2 || hs["palmview"]["billing_state"] != "suspended" {
