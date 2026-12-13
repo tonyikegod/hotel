@@ -73,8 +73,8 @@ apply to every task here.
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
-| T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [ ] |
-| T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [ ] |
+| T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [x] |
+| T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [x] |
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [ ] |
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [ ] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [ ] |

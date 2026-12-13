@@ -378,8 +378,11 @@ func (h *Hotel) LateCheckout(ctx context.Context, ref string, by Actor) (Folio, 
 		if fee <= 0 {
 			return invalid("the late check-out fee for this stay is zero")
 		}
-		return h.insertLine(tx, h.now(), id, FolioLine{Kind: "charge", Description: desc, AmountKobo: fee,
-			Reference: lateCheckoutRef}, by)
+		if err := h.insertLine(tx, h.now(), id, FolioLine{Kind: "charge", Description: desc, AmountKobo: fee,
+			Reference: lateCheckoutRef}, by); err != nil {
+			return err
+		}
+		return h.bookingEvent(tx, h.now(), EventLateCheckout, id, ref, desc+": "+nairaText(fee)+", by "+by.Name)
 	})
 	if err != nil {
 		return Folio{}, err

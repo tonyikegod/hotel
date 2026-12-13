@@ -25,6 +25,7 @@
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>
 <script src="owner_page.js"></script>
+<script src="owner_alerts.js"></script>
 <script src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 </head>
@@ -58,7 +59,7 @@
   </div>
 
   <div class="row" style="margin-bottom:16px">
-    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['page','Booking page'],['settings','Settings']]" :key="k">
+    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['page','Booking page'],['settings','Settings'],['alerts','Alerts']]" :key="k">
       <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v"></button>
     </template>
     <span class="grow"></span>
@@ -208,6 +209,41 @@
       <p class="muted small" x-text="'Space used: ' + pg.usage.photos + ' of ' + pg.limits.photos + ' photos, ' + mb(pg.usage.bytes) + ' of ' + mb(pg.limits.bytes) + '.'"></p>
     </div>
     </div></template>
+  </div></template>
+
+  <template x-if="tab==='alerts' && al"><div>
+    <div class="card">
+      <h2>Which alerts to send</h2>
+      <p class="muted small" x-show="!al.telegram_chat">Alerts go to Telegram. Connect your Telegram under Settings first.</p>
+      <form @submit.prevent="saveAlerts()">
+        <h3>Urgent</h3>
+        <template x-for="k in al.kinds.filter(k => k.urgent)" :key="k.key">
+          <label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" x-model="alOn[k.key]" style="width:auto;flex:none;margin-top:3px"> <span style="flex:1" x-text="k.label"></span></label>
+        </template>
+        <h3>Everything else</h3>
+        <template x-for="k in al.kinds.filter(k => !k.urgent)" :key="k.key">
+          <label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" x-model="alOn[k.key]" style="width:auto;flex:none;margin-top:3px"> <span style="flex:1" x-text="k.label"></span></label>
+        </template>
+        <h3>Quiet hours</h3>
+        <p class="muted small">During these hours, alerts that are not urgent still arrive but make no sound. Urgent ones always make a sound. Leave both empty for none.</p>
+        <div class="row">
+          <label>From <input type="time" x-model="quietFrom"></label>
+          <label>To <input type="time" x-model="quietTo"></label>
+        </div>
+        <button class="btn" :disabled="busy">Save</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Send a test message</h2>
+      <p class="muted small">Check that messages reach you. Each test SMS costs a little.</p>
+      <div class="row">
+        <button class="btn ghost" @click="testMessage('telegram')" :disabled="busy || !al.telegram || !al.telegram_chat">Telegram</button>
+        <button class="btn ghost" @click="testMessage('email')" :disabled="busy || !al.email">Email to <span x-text="al.owner_email"></span></button>
+        <button class="btn ghost" @click="testMessage('sms')" :disabled="busy || !al.sms || !al.sms_ok">SMS to <span x-text="al.phone"></span></button>
+      </div>
+      <p class="muted small" x-show="!al.email || !al.sms">Email or SMS is not set up on this platform yet; ask support.</p>
+      <p class="muted small" x-show="al.sms && !al.sms_ok">The hotel's phone number is not a Nigerian mobile number, so SMS cannot be tested.</p>
+    </div>
   </div></template>
 
   <template x-if="tab==='settings'"><div>

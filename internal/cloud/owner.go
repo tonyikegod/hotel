@@ -1,9 +1,11 @@
 package cloud
 
 import (
-	_ "embed"
+	"embed"
 	"hms/internal/websec"
+	"io/fs"
 	"net/http"
+	"path"
 	"time"
 
 	"hms/internal/auth"
@@ -271,8 +273,12 @@ func (s *Server) ownerSaveRoom(w http.ResponseWriter, r *http.Request, t Tenant)
 //go:embed owner_web/index.html
 var ownerHTML []byte
 
-//go:embed owner_web/owner.js
-var ownerScript []byte
+// The dashboard's scripts: owner.js, plus one file per tab that has its own
+// code (owner_page.js, owner_alerts.js, ...). Each is served at /owner/<name>,
+// so a new tab needs only its file and a <script> line in index.html.
+//
+//go:embed owner_web/*.js
+var ownerScripts embed.FS
 
 func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
 	websec.Set(w, websec.App)
@@ -284,9 +290,22 @@ func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
 // ownerJS is the dashboard's script, kept out of the page so the page can
 // forbid inline script.
 func (s *Server) ownerJS(w http.ResponseWriter, r *http.Request) {
+	data, err := ownerScripts.ReadFile("owner_web/" + path.Base(r.URL.Path))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(ownerScript)
+	w.Write(data)
+}
+
+// ownerScriptRoutes serves every script in owner_web/.
+func (s *Server) ownerScriptRoutes(m *http.ServeMux) {
+	names, _ := fs.Glob(ownerScripts, "owner_web/*.js")
+	for _, n := range names {
+		m.HandleFunc("GET /owner/"+path.Base(n), s.ownerJS)
+	}
 }
 
 // The owner sees the same figures as the front desk, read from the VPS copy.

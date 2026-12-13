@@ -36,6 +36,11 @@ type Hotel struct {
 	// OnRoomEvent, if set, is called after a guest checks in ("check_in") or
 	// out ("check_out"). The hotel server uses it to switch room power.
 	OnRoomEvent func(roomID int64, event string)
+	// OnEvent, if set, is called after a commit that recorded an event (see
+	// events.go). The VPS uses it to send alerts for cloud-only hotels.
+	OnEvent func()
+	// eventPending is set (under mu) by event() during a write.
+	eventPending bool
 }
 
 func (h *Hotel) roomEvent(roomID int64, event string) {
@@ -123,13 +128,21 @@ func (h *Hotel) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	}
 	if err := fn(tx); err != nil {
 		tx.Rollback()
+		h.eventPending = false
 		return err
 	}
 	if err := tx.Commit(); err != nil {
+		h.eventPending = false
 		return err
 	}
 	if h.OnChange != nil {
 		h.OnChange()
+	}
+	if h.eventPending {
+		h.eventPending = false
+		if h.OnEvent != nil {
+			h.OnEvent()
+		}
 	}
 	return nil
 }

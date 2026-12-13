@@ -261,7 +261,10 @@ func (h *Hotel) CloseDay(ctx context.Context, req CloseDayRequest) (DayClose, er
 			return err
 		}
 		c.ID, _ = res.LastInsertId()
-		return logChange(tx, now, "day_closes", c.ID)
+		if err := logChange(tx, now, "day_closes", c.ID); err != nil {
+			return err
+		}
+		return h.overstayEvent(tx, now, c)
 	})
 	return c, err
 }

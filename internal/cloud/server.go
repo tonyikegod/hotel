@@ -75,6 +75,12 @@ type Config struct {
 	BackupAt  time.Duration
 	// BackupS3 also uploads each nightly backup off the VPS (optional).
 	BackupS3 *backup.S3
+
+	// Hotel events (T28): events older than EventDelayedAfter are marked as
+	// delayed (default 2 minutes); older than EventMaxAge are not sent
+	// (default 6 hours).
+	EventDelayedAfter time.Duration
+	EventMaxAge       time.Duration
 }
 
 // Server is the VPS application.
@@ -103,6 +109,8 @@ type Server struct {
 	stats     statsCache // admin console figures, filled on demand
 	seenMu    sync.Mutex
 	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
+	events    eventQueue          // hotels with new events to send (T28)
+	eventsMu  sync.Mutex
 }
 
 // New opens the databases and builds the routes.
@@ -187,6 +195,8 @@ func (s *Server) hotelDB(t Tenant) (*hotel.Hotel, error) {
 	if err != nil {
 		return nil, err
 	}
+	id := t.ID
+	h.OnEvent = func() { s.kickEvents(id) } // cloud-only hotels record events here
 	s.hotels[t.ID] = h
 	return h, nil
 }
@@ -262,8 +272,8 @@ func (s *Server) routes() {
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
-	m.HandleFunc("GET /owner/owner.js", s.ownerJS)
-	m.HandleFunc("GET /owner/owner_page.js", s.ownerPageJS)
+	s.ownerScriptRoutes(m) // owner.js, owner_page.js, owner_alerts.js, ...
+	s.ownerAlertRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))

@@ -44,11 +44,13 @@ var replicated = map[string][]string{
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
 		"last_error", "last_seen", "updated_at"},
+	// Append-only: things the VPS may send alerts about (T28).
+	"events": {"id", "kind", "subject", "details", "created_at"},
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events"}
 
 // Change is one entry of the change log.
 type Change struct {

@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	_ "embed"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -431,16 +430,6 @@ func whatsAppNumber(s string) (string, error) {
 }
 
 // ---- owner dashboard API ----
-
-//go:embed owner_web/owner_page.js
-var ownerPageScript []byte
-
-// ownerPageJS is the script for the dashboard's Booking page tab.
-func (s *Server) ownerPageJS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(ownerPageScript)
-}
 
 // pageView is what the owner's Booking page tab shows.
 type pageView struct {
