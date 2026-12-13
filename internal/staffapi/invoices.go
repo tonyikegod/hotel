@@ -47,7 +47,7 @@ func (a *API) invoiceStatus(w http.ResponseWriter, r *http.Request, st hotel.Sta
 		a.fail(w, err)
 		return
 	}
-	if req.Status == "void" && st.Role != "admin" {
+	if req.Status == "void" && !st.Can(hotel.PermInvoiceVoid) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can void an invoice"})
 		return
 	}

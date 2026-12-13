@@ -114,123 +114,119 @@ func New(o Options) *API {
 		files.ServeHTTP(w, r)
 	}))
 
-	everyone := []string{"admin", "frontdesk", "housekeeping", "pos", "kitchen", "store"}
-	rooms := []string{"admin", "frontdesk", "housekeeping"}
-	desk := []string{"admin", "frontdesk"}
-	admin := []string{"admin"}
-	sell := []string{"admin", "frontdesk", "pos"}
-	cook := []string{"admin", "frontdesk", "pos", "kitchen"}
-	store := []string{"admin", "store"}
+	// Each route needs one permission (hotel.Permissions); PermAny is any
+	// signed-in person. The defaults match the role groups used before T15.
 
 	m.HandleFunc("POST /api/v1/auth/login", a.login)
-	m.HandleFunc("POST /api/v1/auth/password", a.pending(everyone, a.changePassword))
-	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(everyone, a.signOutEverywhere))
-	m.HandleFunc("GET /api/v1/me", a.pending(everyone, a.me))
-	m.HandleFunc("GET /api/v1/status", a.pending(everyone, a.status))
-	m.HandleFunc("GET /api/v1/today", a.with(desk, a.today))
-	m.HandleFunc("GET /api/v1/board", a.with(rooms, a.board))
-	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
-	a.housekeepingRoutes(m, rooms, desk, admin)   // T18: tasks, inspection and supplies
-	a.maintenanceRoutes(m, everyone, rooms, desk) // T19: maintenance requests
-	a.notificationRoutes(m, everyone)             // T27: the bell
+	m.HandleFunc("POST /api/v1/auth/password", a.pending(hotel.PermAny, a.changePassword))
+	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(hotel.PermAny, a.signOutEverywhere))
+	m.HandleFunc("GET /api/v1/me", a.pending(hotel.PermAny, a.me))
+	m.HandleFunc("GET /api/v1/status", a.pending(hotel.PermAny, a.status))
+	m.HandleFunc("GET /api/v1/today", a.with(hotel.PermDeskToday, a.today))
+	m.HandleFunc("GET /api/v1/board", a.with(hotel.PermRoomsView, a.board))
+	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
+	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
+	a.maintenanceRoutes(m)  // T19: maintenance requests
+	a.roleRoutes(m)         // T15: roles, permissions and supervisor approval
+	a.notificationRoutes(m) // T27: the bell
 
-	m.HandleFunc("GET /api/v1/room-types", a.with(rooms, a.listRoomTypes))
-	m.HandleFunc("POST /api/v1/room-types", a.with(admin, a.saveRoomType))
-	m.HandleFunc("GET /api/v1/rooms", a.with(rooms, a.listRooms))
-	m.HandleFunc("POST /api/v1/rooms", a.with(admin, a.saveRoom))
+	m.HandleFunc("GET /api/v1/room-types", a.with(hotel.PermRoomsView, a.listRoomTypes))
+	m.HandleFunc("POST /api/v1/room-types", a.with(hotel.PermRatesManage, a.saveRoomType))
+	m.HandleFunc("GET /api/v1/rooms", a.with(hotel.PermRoomsView, a.listRooms))
+	m.HandleFunc("POST /api/v1/rooms", a.with(hotel.PermRatesManage, a.saveRoom))
 
-	m.HandleFunc("GET /api/v1/availability", a.with(desk, a.availability))
-	m.HandleFunc("GET /api/v1/free-rooms", a.with(desk, a.freeRooms))
-	m.HandleFunc("GET /api/v1/quote", a.with(desk, a.quote))
-	m.HandleFunc("GET /api/v1/seasons", a.with(desk, a.listSeasons))
-	m.HandleFunc("POST /api/v1/seasons", a.with(admin, a.saveSeason))
-	m.HandleFunc("GET /api/v1/taxes", a.with(everyone, a.listTaxes))
-	m.HandleFunc("POST /api/v1/taxes", a.with(admin, a.saveTax))
-	m.HandleFunc("GET /api/v1/bookings", a.with(desk, a.listBookings))
-	m.HandleFunc("GET /api/v1/bookings/search", a.with(desk, a.searchBookings))
-	m.HandleFunc("GET /api/v1/calendar", a.with(desk, a.calendar))
-	m.HandleFunc("GET /api/v1/guests", a.with(desk, a.searchGuests))
-	m.HandleFunc("GET /api/v1/guests/{id}", a.with(desk, a.guestProfile))
-	m.HandleFunc("POST /api/v1/guests/{id}", a.with(desk, a.updateGuest))
-	m.HandleFunc("POST /api/v1/guests/{id}/merge", a.with(admin, a.mergeGuests))
-	m.HandleFunc("POST /api/v1/bookings", a.with(desk, a.createBooking))
-	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(admin, a.voidLine))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/change", a.with(desk, a.changeStay))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/invoices", a.with(desk, a.createInvoice))
-	m.HandleFunc("GET /api/v1/invoices", a.with(desk, a.listInvoices))
-	m.HandleFunc("GET /api/v1/invoices/{number}", a.with(desk, a.getInvoice))
-	m.HandleFunc("POST /api/v1/invoices/{number}/status", a.with(desk, a.invoiceStatus))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/late-checkout", a.with(desk, a.lateCheckout))
-	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
-	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
-	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
-	a.groupRoutes(m, desk) // groups.go: group and multi-room bookings
-	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
+	m.HandleFunc("GET /api/v1/availability", a.with(hotel.PermBookingView, a.availability))
+	m.HandleFunc("GET /api/v1/free-rooms", a.with(hotel.PermBookingView, a.freeRooms))
+	m.HandleFunc("GET /api/v1/quote", a.with(hotel.PermBookingView, a.quote))
+	m.HandleFunc("GET /api/v1/seasons", a.with(hotel.PermBookingView, a.listSeasons))
+	m.HandleFunc("POST /api/v1/seasons", a.with(hotel.PermRatesManage, a.saveSeason))
+	m.HandleFunc("GET /api/v1/taxes", a.with(hotel.PermAny, a.listTaxes))
+	m.HandleFunc("POST /api/v1/taxes", a.with(hotel.PermRatesManage, a.saveTax))
+	m.HandleFunc("GET /api/v1/bookings", a.with(hotel.PermBookingView, a.listBookings))
+	m.HandleFunc("GET /api/v1/bookings/search", a.with(hotel.PermBookingView, a.searchBookings))
+	m.HandleFunc("GET /api/v1/calendar", a.with(hotel.PermBookingView, a.calendar))
+	m.HandleFunc("GET /api/v1/guests", a.with(hotel.PermGuestManage, a.searchGuests))
+	m.HandleFunc("GET /api/v1/guests/{id}", a.with(hotel.PermGuestManage, a.guestProfile))
+	m.HandleFunc("POST /api/v1/guests/{id}", a.with(hotel.PermGuestManage, a.updateGuest))
+	m.HandleFunc("POST /api/v1/guests/{id}/merge", a.with(hotel.PermGuestMerge, a.mergeGuests))
+	m.HandleFunc("POST /api/v1/bookings", a.with(hotel.PermBookingManage, a.createBooking))
+	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(hotel.PermBookingView, a.folio))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(hotel.PermFolioPost, a.addLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(hotel.PermFolioVoid, a.voidLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/change", a.with(hotel.PermBookingManage, a.changeStay))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/invoices", a.with(hotel.PermInvoiceManage, a.createInvoice))
+	m.HandleFunc("GET /api/v1/invoices", a.with(hotel.PermInvoiceManage, a.listInvoices))
+	m.HandleFunc("GET /api/v1/invoices/{number}", a.with(hotel.PermInvoiceManage, a.getInvoice))
+	m.HandleFunc("POST /api/v1/invoices/{number}/status", a.with(hotel.PermInvoiceManage, a.invoiceStatus))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/late-checkout", a.with(hotel.PermBookingManage, a.lateCheckout))
+	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(hotel.PermBookingView, a.getRegistration))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(hotel.PermBookingManage, a.saveRegistration))
+	m.HandleFunc("GET /api/v1/register", a.with(hotel.PermGuestRegister, a.register))
+	a.groupRoutes(m) // groups.go: group and multi-room bookings
+	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(hotel.PermBookingManage, a.bookingAction))
 
-	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
-	m.HandleFunc("POST /api/v1/outlets", a.with(admin, a.saveOutlet))
-	m.HandleFunc("GET /api/v1/menu", a.with(everyone, a.listMenu))
-	m.HandleFunc("POST /api/v1/menu", a.with(admin, a.saveMenuItem))
-	m.HandleFunc("GET /api/v1/in-house", a.with(sell, a.inHouse))
-	m.HandleFunc("GET /api/v1/orders/open", a.with(sell, a.openOrders))
-	m.HandleFunc("GET /api/v1/orders/closed", a.with(sell, a.closedOrders))
-	m.HandleFunc("POST /api/v1/orders", a.with(sell, a.openOrder))
-	m.HandleFunc("GET /api/v1/orders/{ref}", a.with(sell, a.getOrder))
-	m.HandleFunc("POST /api/v1/orders/{ref}/items", a.with(sell, a.addItem))
-	m.HandleFunc("POST /api/v1/orders/{ref}/lines/{id}/void", a.with(sell, a.voidOrderLine))
-	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(sell, a.payOrder))
-	m.HandleFunc("POST /api/v1/orders/{ref}/charge", a.with(sell, a.chargeOrder))
-	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(admin, a.voidOrder))
-	m.HandleFunc("GET /api/v1/kitchen", a.with(cook, a.kitchen))
-	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(cook, a.kitchenStatus))
-	m.HandleFunc("GET /api/v1/stock", a.with(store, a.listStock))
-	m.HandleFunc("POST /api/v1/stock", a.with(store, a.saveStock))
-	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(store, a.moveStock))
-	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(store, a.stockMoves))
+	m.HandleFunc("GET /api/v1/outlets", a.with(hotel.PermAny, a.listOutlets))
+	m.HandleFunc("POST /api/v1/outlets", a.with(hotel.PermMenuManage, a.saveOutlet))
+	m.HandleFunc("GET /api/v1/menu", a.with(hotel.PermAny, a.listMenu))
+	m.HandleFunc("POST /api/v1/menu", a.with(hotel.PermMenuManage, a.saveMenuItem))
+	m.HandleFunc("GET /api/v1/in-house", a.with(hotel.PermPOSSell, a.inHouse))
+	m.HandleFunc("GET /api/v1/orders/open", a.with(hotel.PermPOSSell, a.openOrders))
+	m.HandleFunc("GET /api/v1/orders/closed", a.with(hotel.PermPOSSell, a.closedOrders))
+	m.HandleFunc("POST /api/v1/orders", a.with(hotel.PermPOSSell, a.openOrder))
+	m.HandleFunc("GET /api/v1/orders/{ref}", a.with(hotel.PermPOSSell, a.getOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/items", a.with(hotel.PermPOSSell, a.addItem))
+	m.HandleFunc("POST /api/v1/orders/{ref}/lines/{id}/void", a.with(hotel.PermPOSSell, a.voidOrderLine))
+	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(hotel.PermPOSSell, a.payOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/charge", a.with(hotel.PermPOSSell, a.chargeOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(hotel.PermPOSVoid, a.voidOrder))
+	m.HandleFunc("GET /api/v1/kitchen", a.with(hotel.PermKitchen, a.kitchen))
+	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(hotel.PermKitchen, a.kitchenStatus))
+	m.HandleFunc("GET /api/v1/stock", a.with(hotel.PermStockManage, a.listStock))
+	m.HandleFunc("POST /api/v1/stock", a.with(hotel.PermStockManage, a.saveStock))
+	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(hotel.PermStockManage, a.moveStock))
+	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(hotel.PermStockManage, a.stockMoves))
 
-	m.HandleFunc("GET /api/v1/power", a.with(desk, a.listPower))
-	m.HandleFunc("POST /api/v1/power", a.with(admin, a.savePower))
-	m.HandleFunc("POST /api/v1/power/import", a.with(admin, a.importPower))
-	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(desk, a.switchPower))
-	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(desk, a.checkPower))
-	a.powerIncidentRoutes(m, rooms, desk) // T31
-	a.powerBulkRoutes(m, desk, admin)     // T32
+	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
+	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
+	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
+	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))
+	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(hotel.PermPowerSwitch, a.checkPower))
+	a.powerIncidentRoutes(m) // T31
+	a.powerBulkRoutes(m)     // T32
 
-	m.HandleFunc("GET /api/v1/backup", a.with(admin, a.backupStatus))
-	m.HandleFunc("POST /api/v1/backup", a.with(admin, a.backupNow))
+	m.HandleFunc("GET /api/v1/backup", a.with(hotel.PermBackup, a.backupStatus))
+	m.HandleFunc("POST /api/v1/backup", a.with(hotel.PermBackup, a.backupNow))
 
-	m.HandleFunc("GET /api/v1/reports/summary", a.with(admin, a.report))
-	m.HandleFunc("GET /api/v1/reports/payments", a.with(admin, a.paymentsReport))
-	m.HandleFunc("GET /api/v1/reports/sales", a.with(admin, a.salesReport))
-	m.HandleFunc("GET /api/v1/reports/stock", a.with(admin, a.stockReport))
-	m.HandleFunc("GET /api/v1/reports/taxes", a.with(admin, a.taxReport))
-	m.HandleFunc("GET /api/v1/reports/sources", a.with(admin, a.sourcesReport))
-	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(admin, a.reportCSV))
-	a.expenseRoutes(m, desk, admin) // expenses.go: expenses and the profit view
-	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
-	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
-	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
-	m.HandleFunc("POST /api/v1/staff/{id}", a.with(admin, a.updateStaff))
-	m.HandleFunc("POST /api/v1/staff/{id}/unlock", a.with(admin, a.unlockStaff))
-	m.HandleFunc("POST /api/v1/staff/{id}/sign-out", a.with(admin, a.signOutStaff))
-	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
-	m.HandleFunc("GET /api/v1/settings/invoice", a.with(sell, a.getInvoiceSettings))
-	m.HandleFunc("POST /api/v1/settings/invoice", a.with(admin, a.setInvoiceSettings))
-	m.HandleFunc("GET /api/v1/settings/checkout", a.with(desk, a.getCheckoutRules))
-	m.HandleFunc("POST /api/v1/settings/checkout", a.with(admin, a.setCheckoutRules))
-	m.HandleFunc("GET /api/v1/day-close", a.with(desk, a.dayClosePage))
-	m.HandleFunc("POST /api/v1/day-close", a.with(desk, a.closeDay))
-	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(desk, a.dayCloseFor))
-	m.HandleFunc("GET /api/v1/profile", a.with(everyone, a.getProfile))
-	m.HandleFunc("POST /api/v1/profile", a.with(admin, a.saveContact))
-	m.HandleFunc("POST /api/v1/profile/logo", a.with(admin, a.setLogo))
-	m.HandleFunc("DELETE /api/v1/profile/logo", a.with(admin, a.removeLogo))
-	m.HandleFunc("GET /api/v1/settings/day-close", a.with(desk, a.getDayCloseSettings))
-	m.HandleFunc("POST /api/v1/settings/day-close", a.with(admin, a.setDayCloseSettings))
-	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
-	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
+	m.HandleFunc("GET /api/v1/reports/summary", a.with(hotel.PermReportView, a.report))
+	m.HandleFunc("GET /api/v1/reports/payments", a.with(hotel.PermReportView, a.paymentsReport))
+	m.HandleFunc("GET /api/v1/reports/sales", a.with(hotel.PermReportView, a.salesReport))
+	m.HandleFunc("GET /api/v1/reports/stock", a.with(hotel.PermReportView, a.stockReport))
+	m.HandleFunc("GET /api/v1/reports/taxes", a.with(hotel.PermReportView, a.taxReport))
+	m.HandleFunc("GET /api/v1/reports/sources", a.with(hotel.PermReportView, a.sourcesReport))
+	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(hotel.PermReportView, a.reportCSV))
+	a.expenseRoutes(m) // expenses.go: expenses and the profit view
+	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
+	m.HandleFunc("GET /api/v1/staff", a.with(hotel.PermStaffManage, a.listStaff))
+	m.HandleFunc("POST /api/v1/staff", a.with(hotel.PermStaffManage, a.createStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}", a.with(hotel.PermStaffManage, a.updateStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/unlock", a.with(hotel.PermStaffManage, a.unlockStaff))
+	m.HandleFunc("POST /api/v1/staff/{id}/sign-out", a.with(hotel.PermStaffManage, a.signOutStaff))
+	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(hotel.PermSettingsManage, a.setOnlineBooking))
+	m.HandleFunc("GET /api/v1/settings/invoice", a.with(hotel.PermPOSSell, a.getInvoiceSettings))
+	m.HandleFunc("POST /api/v1/settings/invoice", a.with(hotel.PermSettingsManage, a.setInvoiceSettings))
+	m.HandleFunc("GET /api/v1/settings/checkout", a.with(hotel.PermSettingsView, a.getCheckoutRules))
+	m.HandleFunc("POST /api/v1/settings/checkout", a.with(hotel.PermSettingsManage, a.setCheckoutRules))
+	m.HandleFunc("GET /api/v1/day-close", a.with(hotel.PermDayClose, a.dayClosePage))
+	m.HandleFunc("POST /api/v1/day-close", a.with(hotel.PermDayClose, a.closeDay))
+	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(hotel.PermDayClose, a.dayCloseFor))
+	m.HandleFunc("GET /api/v1/profile", a.with(hotel.PermAny, a.getProfile))
+	m.HandleFunc("POST /api/v1/profile", a.with(hotel.PermSettingsManage, a.saveContact))
+	m.HandleFunc("POST /api/v1/profile/logo", a.with(hotel.PermSettingsManage, a.setLogo))
+	m.HandleFunc("DELETE /api/v1/profile/logo", a.with(hotel.PermSettingsManage, a.removeLogo))
+	m.HandleFunc("GET /api/v1/settings/day-close", a.with(hotel.PermSettingsView, a.getDayCloseSettings))
+	m.HandleFunc("POST /api/v1/settings/day-close", a.with(hotel.PermSettingsManage, a.setDayCloseSettings))
+	m.HandleFunc("GET /api/v1/settings/registration", a.with(hotel.PermSettingsView, a.getRegistrationSettings))
+	m.HandleFunc("POST /api/v1/settings/registration", a.with(hotel.PermSettingsManage, a.setRegistrationSettings))
 	a.mux = m.ServeMux
 	return a
 }
@@ -307,7 +303,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "not_yours", "own_room":
+	case "not_yours", "own_room", "approval_required", "approval_refused":
 		status = http.StatusForbidden
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
 		status = http.StatusConflict
@@ -329,18 +325,19 @@ func (a *API) ok(w http.ResponseWriter, v any, err error) {
 }
 
 // with checks the token, re-reads the staff record (so disabling someone or
-// changing their role takes effect at once) and checks the role.
-func (a *API) with(roles []string, next handler) http.HandlerFunc {
-	return a.guard(roles, next, false)
+// changing their role or permissions takes effect at once) and checks the
+// permission.
+func (a *API) with(p hotel.Perm, next handler) http.HandlerFunc {
+	return a.guard(p, next, false)
 }
 
 // pending is for the few routes a person may use before replacing a
 // password that must be changed: who am I, status, and changing it.
-func (a *API) pending(roles []string, next handler) http.HandlerFunc {
-	return a.guard(roles, next, true)
+func (a *API) pending(p hotel.Perm, next handler) http.HandlerFunc {
+	return a.guard(p, next, true)
 }
 
-func (a *API) guard(roles []string, next handler, allowPending bool) http.HandlerFunc {
+func (a *API) guard(p hotel.Perm, next handler, allowPending bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := a.o.Signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
 		if err != nil || c.Kind != "staff" || c.TenantID != a.o.TenantID {
@@ -359,14 +356,18 @@ func (a *API) guard(roles []string, next handler, allowPending bool) http.Handle
 				"error": "choose a new password first"})
 			return
 		}
-		for _, role := range roles {
-			if st.Role == role {
-				next(w, r, st)
-				return
-			}
+		if !st.Can(p) {
+			a.noPermission(w, p)
+			return
 		}
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "your role cannot do this"})
+		next(w, r, st)
 	}
+}
+
+// noPermission answers a request the person's permissions don't allow.
+func (a *API) noPermission(w http.ResponseWriter, p hotel.Perm) {
+	writeJSON(w, http.StatusForbidden, map[string]string{"code": "no_permission", "permission": string(p),
+		"error": "You don't have permission for this (" + hotel.PermLabel(p) + "). Ask an admin."})
 }
 
 func actor(st hotel.Staff) hotel.Actor { return hotel.Actor{ID: st.ID, Name: st.Display()} }
@@ -560,34 +561,74 @@ func (a *API) folio(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 }
 
 func (a *API) addLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	var l hotel.FolioLine
-	if err := readJSON(w, r, &l); err != nil {
-		a.fail(w, err)
-		return
-	}
-	if (l.Kind == "discount" || l.Kind == "refund") && st.Role != "admin" {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can give discounts or refunds"})
-		return
-	}
-	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
-	if err == nil {
-		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10))
-	}
-	a.ok(w, f, err)
-}
-
-func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var req struct {
-		Reason string `json:"reason"`
+		hotel.FolioLine
+		Approval *hotel.Approval `json:"approval"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
+	l := req.FolioLine
+	approved := ""
+	if l.Kind == "discount" || l.Kind == "refund" {
+		if !st.Can(hotel.PermFolioDiscount) {
+			a.noPermission(w, hotel.PermFolioDiscount)
+			return
+		}
+		var err error
+		if approved, err = a.o.Hotel.CheckApproval(r.Context(), st, hotel.ApproveDiscount, l.AmountKobo, req.Approval); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
+	if err == nil {
+		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10)+approvedBy(approved))
+	}
+	a.ok(w, f, err)
+}
+
+// approvedBy is added to an audit entry when a supervisor approved it.
+func approvedBy(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " (approved by " + name + ")"
+}
+
+func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		Reason   string          `json:"reason"`
+		Approval *hotel.Approval `json:"approval"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	// The line's amount decides whether a supervisor must approve.
+	before, err := a.o.Hotel.Folio(r.Context(), r.PathValue("ref"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	var amount int64
+	for _, l := range before.Lines {
+		if l.ID == id && !l.Voided {
+			amount = l.AmountKobo
+		}
+	}
+	approved := ""
+	if amount > 0 {
+		if approved, err = a.o.Hotel.CheckApproval(r.Context(), st, hotel.ApproveVoid, amount, req.Approval); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
 	f, err := a.o.Hotel.VoidFolioLine(r.Context(), r.PathValue("ref"), id, req.Reason, actor(st))
 	if err == nil {
-		a.record(r, st, "folio_void", r.PathValue("ref"), "line "+r.PathValue("id")+": "+req.Reason)
+		a.record(r, st, "folio_void", r.PathValue("ref"), "line "+r.PathValue("id")+": "+req.Reason+approvedBy(approved))
 	}
 	a.ok(w, f, err)
 }
@@ -608,7 +649,7 @@ func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Sta
 	case "check-in":
 		b, err = a.o.Hotel.CheckIn(ctx, ref)
 	case "check-out":
-		if req.Force && st.Role != "admin" {
+		if req.Force && !st.Can(hotel.PermCheckoutOwing) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money"})
 			return
 		}

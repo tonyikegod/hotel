@@ -156,9 +156,26 @@ func (a *API) chargeOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff
 }
 
 func (a *API) voidOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var req struct {
+		Approval *hotel.Approval `json:"approval"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	before, err := a.o.Hotel.GetOrder(r.Context(), r.PathValue("ref"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	approved, err := a.o.Hotel.CheckApproval(r.Context(), st, hotel.ApproveVoid, before.TotalKobo, req.Approval)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
 	o, err := a.o.Hotel.VoidOrder(r.Context(), r.PathValue("ref"), actor(st))
 	if err == nil {
-		a.record(r, st, "order_void", o.Ref, o.Outlet)
+		a.record(r, st, "order_void", o.Ref, o.Outlet+approvedBy(approved))
 	}
 	a.ok(w, o, err)
 }

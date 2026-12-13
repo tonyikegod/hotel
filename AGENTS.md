@@ -207,11 +207,18 @@ and ask the owner.
     - SQLite `ALTER TABLE` is limited: rebuild the table in the migration if
       you must change a column.
 11. **Permissions are checked on every request.**
-    - Staff tokens carry the hotel ID (`Claims.TenantID`), and the user's role
-      is checked against the database on each request.
-    - New routes use `a.with(<roles>, handler)`. The role groups are
-      `everyone`, `desk`, `rooms`, `sell`, `cook`, `admin` and others in
-      `staffapi.go`. Choose the narrowest one.
+    - Staff tokens carry the hotel ID (`Claims.TenantID`), and the user's
+      permissions are worked out from the database on each request.
+    - New routes use `a.with(hotel.Perm…, handler)`, with the permission
+      that fits from `internal/hotel/permissions.go` (`hotel.PermAny` for
+      anything a signed-in person may do). For something new, add a
+      permission there with a plain description and the built-in roles that
+      get it by default. Inside a handler, check `st.Can(hotel.Perm…)`,
+      never `st.Role`.
+    - `internal/e2e/testdata/access_matrix.txt` records which built-in role
+      can use each route. A new route must be added to it
+      (`UPDATE_ACCESS_MATRIX=1 go test -run TestRoleAccessMatrix ./internal/e2e/`);
+      a change to an existing line needs the owner's agreement.
     - Sensitive actions write to `audit_log`, for example voids, price
       changes, staff changes and power switching. Handlers record them with
       `a.record(r, st, action, subject, details)`. Background jobs call
@@ -259,7 +266,7 @@ and ask the owner.
 3. Put the business logic in a new `internal/hotel/<feature>.go`. Validate
    input with `invalid(...)`, write inside `h.write`, and call `logChange`.
 4. Add HTTP handlers in a new `internal/staffapi/<feature>.go` and register
-   the routes in `staffapi.go` with the narrowest role. Record important
+   the routes in `staffapi.go` with the narrowest permission (rule 11). Record important
    actions with `a.record(...)`.
 5. Add the UI: a nav entry and page section in `index.html`, and state plus
    methods in `app.js`. Follow the existing patterns: `this.api(...)`,

@@ -233,7 +233,7 @@ func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int) (No
 	rows, err := h.db.QueryContext(ctx, `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at IS NOT NULL
 		FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.staff_id = ?
 		WHERE `+forStaffSQL+` AND n.created_at >= ? AND COALESCE(r.deleted, 0) = 0
-		ORDER BY n.id DESC`, st.ID, st.ID, st.Role, since)
+		ORDER BY n.id DESC`, st.ID, st.ID, st.BaseRole(), since)
 	if err != nil {
 		return out, err
 	}
@@ -265,7 +265,7 @@ func (h *Hotel) MarkNotificationsRead(ctx context.Context, st Staff, ids []int64
 	}
 	return h.write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT OR IGNORE INTO notification_reads (notification_id, staff_id, read_at)
-			SELECT n.id, ?, ? FROM notifications n WHERE `+forStaffSQL+which, st.ID, ts(h.now()), st.ID, st.Role)
+			SELECT n.id, ?, ? FROM notifications n WHERE `+forStaffSQL+which, st.ID, ts(h.now()), st.ID, st.BaseRole())
 		return err
 	})
 }
@@ -274,7 +274,7 @@ func (h *Hotel) MarkNotificationsRead(ctx context.Context, st Staff, ids []int64
 func (h *Hotel) RemoveNotification(ctx context.Context, st Staff, id int64) error {
 	return h.write(ctx, func(tx *sql.Tx) error {
 		var n int64
-		err := tx.QueryRow(`SELECT n.id FROM notifications n WHERE n.id = ? AND `+forStaffSQL, id, st.ID, st.Role).Scan(&n)
+		err := tx.QueryRow(`SELECT n.id FROM notifications n WHERE n.id = ? AND `+forStaffSQL, id, st.ID, st.BaseRole()).Scan(&n)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}

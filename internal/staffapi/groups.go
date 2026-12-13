@@ -11,14 +11,14 @@ import (
 	"hms/internal/hotel"
 )
 
-func (a *API) groupRoutes(m *routeMux, desk []string) {
-	m.HandleFunc("GET /api/v1/groups", a.with(desk, a.listGroups))
-	m.HandleFunc("POST /api/v1/groups", a.with(desk, a.createGroup))
-	m.HandleFunc("GET /api/v1/groups/{id}", a.with(desk, a.groupBill))
-	m.HandleFunc("POST /api/v1/groups/{id}", a.with(desk, a.updateGroup))
-	m.HandleFunc("POST /api/v1/groups/{id}/payments", a.with(desk, a.payGroup))
-	m.HandleFunc("POST /api/v1/groups/{id}/check-in", a.with(desk, a.checkInGroup))
-	m.HandleFunc("POST /api/v1/groups/{id}/check-out", a.with(desk, a.checkOutGroup))
+func (a *API) groupRoutes(m *routeMux) {
+	m.HandleFunc("GET /api/v1/groups", a.with(hotel.PermBookingView, a.listGroups))
+	m.HandleFunc("POST /api/v1/groups", a.with(hotel.PermBookingManage, a.createGroup))
+	m.HandleFunc("GET /api/v1/groups/{id}", a.with(hotel.PermBookingView, a.groupBill))
+	m.HandleFunc("POST /api/v1/groups/{id}", a.with(hotel.PermBookingManage, a.updateGroup))
+	m.HandleFunc("POST /api/v1/groups/{id}/payments", a.with(hotel.PermFolioPost, a.payGroup))
+	m.HandleFunc("POST /api/v1/groups/{id}/check-in", a.with(hotel.PermBookingManage, a.checkInGroup))
+	m.HandleFunc("POST /api/v1/groups/{id}/check-out", a.with(hotel.PermBookingManage, a.checkOutGroup))
 }
 
 func groupID(r *http.Request) int64 {
@@ -102,7 +102,7 @@ func (a *API) checkOutGroup(w http.ResponseWriter, r *http.Request, st hotel.Sta
 		a.fail(w, err)
 		return
 	}
-	if req.Force && st.Role != "admin" {
+	if req.Force && !st.Can(hotel.PermCheckoutOwing) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a group that still owes money"})
 		return
 	}

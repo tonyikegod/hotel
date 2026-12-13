@@ -60,7 +60,7 @@ apply to every task here.
 | T12 | Booking calendar (rooms × dates) | P1 | M | – | [x] |
 | T13 | Guest profiles and stay history | P1 | S | T07 | [x] |
 | T14 | Invoices and receipts (printable, numbered) | P1 | M | – | [x] |
-| T15 | Roles and permissions matrix + supervisor approvals | P1 | L | T06 | [ ] |
+| T15 | Roles and permissions matrix + supervisor approvals | P1 | L | T06 | [x] |
 | T16 | Staff shifts and cashier close-out | P1 | M | T15 | [ ] |
 | T17 | Night audit / end of day | P1 | M | T10 | [x] |
 | T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [x] |

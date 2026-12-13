@@ -12,10 +12,10 @@ import (
 	"hms/internal/hotel"
 )
 
-func (a *API) notificationRoutes(m *routeMux, everyone []string) {
-	m.HandleFunc("GET /api/v1/notifications", a.with(everyone, a.notifications))
-	m.HandleFunc("POST /api/v1/notifications/read", a.with(everyone, a.readNotifications))
-	m.HandleFunc("DELETE /api/v1/notifications/{id}", a.with(everyone, a.removeNotification))
+func (a *API) notificationRoutes(m *routeMux) {
+	m.HandleFunc("GET /api/v1/notifications", a.with(hotel.PermAny, a.notifications))
+	m.HandleFunc("POST /api/v1/notifications/read", a.with(hotel.PermAny, a.readNotifications))
+	m.HandleFunc("DELETE /api/v1/notifications/{id}", a.with(hotel.PermAny, a.removeNotification))
 }
 
 // overdueChecked throttles the look for guests overdue at check-out to once

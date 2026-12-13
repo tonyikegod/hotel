@@ -11,7 +11,7 @@ function expensesPage() {
       const { from, to } = this.exPeriod();
       const q = `?from=${from}&to=${to}`;
       this.exList = (await this.run(() => this.api('GET', '/expenses' + q))) || [];
-      this.exReport = this.can('admin') ? await this.api('GET', '/reports/expenses' + q).catch(() => null) : null;
+      this.exReport = this.has('report.view') ? await this.api('GET', '/reports/expenses' + q).catch(() => null) : null;
     },
     exPeriod() {
       const from = this.exMonth + '-01';

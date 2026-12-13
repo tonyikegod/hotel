@@ -12,22 +12,22 @@ import (
 	"hms/internal/hotel"
 )
 
-func (a *API) maintenanceRoutes(m *routeMux, everyone, rooms, desk []string) {
-	m.HandleFunc("GET /api/v1/maintenance", a.with(everyone, a.listFaults))
-	m.HandleFunc("GET /api/v1/maintenance/places", a.with(everyone, a.faultPlaces))
-	m.HandleFunc("POST /api/v1/maintenance", a.with(everyone, a.reportFault))
-	m.HandleFunc("POST /api/v1/maintenance/{id}/assign", a.with(desk, a.assignFault))
-	m.HandleFunc("POST /api/v1/maintenance/{id}/start", a.with(everyone, a.startFault))
-	m.HandleFunc("POST /api/v1/maintenance/{id}/done", a.with(everyone, a.finishFault))
-	m.HandleFunc("POST /api/v1/maintenance/{id}/cancel", a.with(desk, a.cancelFault))
-	m.HandleFunc("POST /api/v1/maintenance/{id}/out-of-order", a.with(rooms, a.faultOutOfOrder))
-	m.HandleFunc("GET /api/v1/reports/maintenance", a.with(desk, a.maintenanceReport))
+func (a *API) maintenanceRoutes(m *routeMux) {
+	m.HandleFunc("GET /api/v1/maintenance", a.with(hotel.PermMaintReport, a.listFaults))
+	m.HandleFunc("GET /api/v1/maintenance/places", a.with(hotel.PermMaintReport, a.faultPlaces))
+	m.HandleFunc("POST /api/v1/maintenance", a.with(hotel.PermMaintReport, a.reportFault))
+	m.HandleFunc("POST /api/v1/maintenance/{id}/assign", a.with(hotel.PermMaintManage, a.assignFault))
+	m.HandleFunc("POST /api/v1/maintenance/{id}/start", a.with(hotel.PermMaintReport, a.startFault))
+	m.HandleFunc("POST /api/v1/maintenance/{id}/done", a.with(hotel.PermMaintReport, a.finishFault))
+	m.HandleFunc("POST /api/v1/maintenance/{id}/cancel", a.with(hotel.PermMaintManage, a.cancelFault))
+	m.HandleFunc("POST /api/v1/maintenance/{id}/out-of-order", a.with(hotel.PermOutOfOrder, a.faultOutOfOrder))
+	m.HandleFunc("GET /api/v1/reports/maintenance", a.with(hotel.PermReportOps, a.maintenanceReport))
 }
 
 // manager: who may give out, close and cancel any request (see supervisor).
-func manager(st hotel.Staff) bool { return supervisor(st) }
+func manager(st hotel.Staff) bool { return st.Can(hotel.PermMaintManage) }
 
-func roomsRole(st hotel.Staff) bool { return manager(st) || st.Role == "housekeeping" }
+func roomsRole(st hotel.Staff) bool { return st.Can(hotel.PermOutOfOrder) }
 
 // forStaff hides repair costs from staff who aren't managers.
 func forStaff(st hotel.Staff, list ...hotel.Maintenance) []hotel.Maintenance {

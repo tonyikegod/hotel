@@ -13,20 +13,20 @@ import (
 	"hms/internal/hotel"
 )
 
-func (a *API) expenseRoutes(m *routeMux, desk, admin []string) {
-	m.HandleFunc("GET /api/v1/expenses", a.with(desk, a.listExpenses))
-	m.HandleFunc("POST /api/v1/expenses", a.with(desk, a.addExpense))
-	m.HandleFunc("GET /api/v1/expenses/categories", a.with(desk, a.expenseCategories))
-	m.HandleFunc("POST /api/v1/expenses/{id}/void", a.with(admin, a.voidExpense))
-	m.HandleFunc("GET /api/v1/reports/expenses", a.with(admin, a.expenseReport))
-	m.HandleFunc("GET /api/v1/reports/profit", a.with(admin, a.profitReport))
-	m.HandleFunc("GET /api/v1/reports/csv/expenses", a.with(admin, a.expensesCSV))
+func (a *API) expenseRoutes(m *routeMux) {
+	m.HandleFunc("GET /api/v1/expenses", a.with(hotel.PermExpenseRecord, a.listExpenses))
+	m.HandleFunc("POST /api/v1/expenses", a.with(hotel.PermExpenseRecord, a.addExpense))
+	m.HandleFunc("GET /api/v1/expenses/categories", a.with(hotel.PermExpenseRecord, a.expenseCategories))
+	m.HandleFunc("POST /api/v1/expenses/{id}/void", a.with(hotel.PermExpenseVoid, a.voidExpense))
+	m.HandleFunc("GET /api/v1/reports/expenses", a.with(hotel.PermReportView, a.expenseReport))
+	m.HandleFunc("GET /api/v1/reports/profit", a.with(hotel.PermReportView, a.profitReport))
+	m.HandleFunc("GET /api/v1/reports/csv/expenses", a.with(hotel.PermReportView, a.expensesCSV))
 }
 
 func (a *API) listExpenses(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	from, to := monthRange(a.o.Hotel, r)
 	var staffID int64
-	if st.Role != "admin" {
+	if !st.Can(hotel.PermExpenseAll) {
 		today, _ := time.Parse("2006-01-02", a.o.Hotel.Today())
 		from, to = today.AddDate(0, 0, -1).Format("2006-01-02"), today.AddDate(0, 0, 1).Format("2006-01-02")
 		staffID = st.ID

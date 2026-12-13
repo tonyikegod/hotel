@@ -17,16 +17,15 @@ const (
 	LockFor         = 15 * time.Minute
 )
 
-// Roles.
+// Roles: the six built-in ones (BuiltinRoles) and any the hotel makes; see
+// permissions.go for what each can do.
 //   - admin: everything, including setup, staff and voiding bill lines
 //   - frontdesk: bookings, bills, room board, bar/restaurant sales
 //   - housekeeping: room board and cleaning status only
 //   - pos: bar/restaurant cashier (sales, charge to room, kitchen screen)
 //   - kitchen: kitchen screen only
 //   - store: stock receiving, issuing and counts
-var Roles = map[string]bool{"admin": true, "frontdesk": true, "housekeeping": true, "pos": true, "kitchen": true, "store": true}
-
-const roleList = "admin, frontdesk, housekeeping, pos, kitchen or store"
+const roleList = "admin, frontdesk, housekeeping, pos, kitchen, store or one of the hotel's own roles"
 
 // Staff is a login on the hotel's system.
 type Staff struct {
@@ -40,15 +39,52 @@ type Staff struct {
 	// TokenVersion is carried in login tokens; a token with an older
 	// version is refused. Never sent to the browser.
 	TokenVersion int64 `json:"-"`
+
+	// Permissions (permissions.go), worked out from the database each
+	// time the person is loaded.
+	Base     string `json:"base"`      // the built-in role their role is based on
+	RoleName string `json:"role_name"` // the role's name as the hotel sees it
+	Perms    []Perm `json:"perms"`     // everything they can do
+	Added    []Perm `json:"added"`     // given to this person on top of their role
+	Removed  []Perm `json:"removed"`   // taken from this person
+	HasPIN   bool   `json:"has_pin"`   // has a supervisor PIN (never the PIN itself)
+
+	perms                 map[Perm]bool
+	roleAdd, roleRemove   string
+	staffAdd, staffRemove string
 }
 
-const staffCols = `id, username, full_name, role, active, must_change_password, locked_until, token_version`
+// staffCols and staffFrom load a person with their role.
+const staffCols = `s.id, s.username, s.full_name, s.role, s.active, s.must_change_password, s.locked_until, s.token_version,
+	COALESCE(r.base, ''), COALESCE(r.name, s.role), COALESCE(r.perms_add, ''), COALESCE(r.perms_remove, ''),
+	s.perms_add, s.perms_remove, s.pin_hash != ''`
 
-func (h *Hotel) scanStaff(row interface{ Scan(...any) error }) (Staff, error) {
+const staffFrom = ` FROM staff s LEFT JOIN roles r ON r.code = s.role `
+
+func (h *Hotel) scanStaff(row interface{ Scan(...any) error }, extra ...any) (Staff, error) {
 	var s Staff
-	err := row.Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &s.MustChangePassword, &s.LockedUntil, &s.TokenVersion)
+	dest := []any{&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &s.MustChangePassword, &s.LockedUntil, &s.TokenVersion,
+		&s.Base, &s.RoleName, &s.roleAdd, &s.roleRemove, &s.staffAdd, &s.staffRemove, &s.HasPIN}
+	err := row.Scan(append(dest, extra...)...)
 	if s.LockedUntil != "" && s.LockedUntil <= ts(h.now()) {
 		s.LockedUntil = "" // the lock has run out
+	}
+	// A role with no row (it can't be deleted while in use) has no
+	// permissions; a built-in one falls back to its defaults.
+	if s.Base == "" && IsBuiltinRole(s.Role) {
+		s.Base = s.Role
+	}
+	s.perms = map[Perm]bool{}
+	if s.Base != "" {
+		s.perms = effectivePerms(s.Base, s.roleAdd, s.roleRemove, s.staffAdd, s.staffRemove)
+	}
+	s.Perms = sortedPerms(s.perms)
+	if s.Base != "admin" && s.Base != "" {
+		role := effectivePerms(s.Base, s.roleAdd, s.roleRemove, "", "")
+		a, r := diff(role, s.perms)
+		s.Added, s.Removed = fields(a), fields(r)
+	} else {
+		s.Added, s.Removed = []Perm{}, []Perm{}
 	}
 	return s, err
 }
@@ -82,7 +118,9 @@ func (h *Hotel) CreateStaffNamed(ctx context.Context, username, fullName, passwo
 	if role == "" {
 		role = "frontdesk"
 	}
-	if !Roles[role] {
+	if ok, err := roleExists(h.db, role); err != nil {
+		return 0, err
+	} else if !ok {
 		return 0, invalid("role must be " + roleList)
 	}
 	hash, err := auth.HashPassword(password)
@@ -116,10 +154,8 @@ func (h *Hotel) CheckStaff(ctx context.Context, username, password string) (Staf
 	username = strings.ToLower(strings.TrimSpace(username))
 	var hash string
 	var failed int
-	row := h.db.QueryRowContext(ctx, `SELECT `+staffCols+`, pass_hash, failed_logins FROM staff WHERE username = ?`, username)
-	var s Staff
-	err := row.Scan(&s.ID, &s.Username, &s.FullName, &s.Role, &s.Active, &s.MustChangePassword, &s.LockedUntil,
-		&s.TokenVersion, &hash, &failed)
+	row := h.db.QueryRowContext(ctx, `SELECT `+staffCols+`, s.pass_hash, s.failed_logins`+staffFrom+`WHERE s.username = ?`, username)
+	s, err := h.scanStaff(row, &hash, &failed)
 	if errors.Is(err, sql.ErrNoRows) {
 		auth.CheckPassword(fakeHash(), password) // same work as a real login, so timing gives nothing away
 		return Staff{}, invalid("wrong username or password")
@@ -178,7 +214,7 @@ func lockedError(until string, loc *time.Location) error {
 
 // GetStaff loads one staff member (used to re-check role and active status).
 func (h *Hotel) GetStaff(ctx context.Context, id int64) (Staff, error) {
-	s, err := h.scanStaff(h.db.QueryRowContext(ctx, `SELECT `+staffCols+` FROM staff WHERE id = ?`, id))
+	s, err := h.scanStaff(h.db.QueryRowContext(ctx, `SELECT `+staffCols+staffFrom+`WHERE s.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	}
@@ -187,7 +223,7 @@ func (h *Hotel) GetStaff(ctx context.Context, id int64) (Staff, error) {
 
 // ListStaff lists all staff.
 func (h *Hotel) ListStaff(ctx context.Context) ([]Staff, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT `+staffCols+` FROM staff ORDER BY active DESC, username`)
+	rows, err := h.db.QueryContext(ctx, `SELECT `+staffCols+staffFrom+`ORDER BY s.active DESC, s.username`)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +242,9 @@ func (h *Hotel) ListStaff(ctx context.Context) ([]Staff, error) {
 // UpdateStaff changes name, role and active flag, and optionally the
 // password. The last active admin cannot be demoted or disabled.
 func (h *Hotel) UpdateStaff(ctx context.Context, s Staff, newPassword string) error {
-	if !Roles[s.Role] {
+	if ok, err := roleExists(h.db, s.Role); err != nil {
+		return err
+	} else if !ok {
 		return invalid("role must be " + roleList)
 	}
 	var hash string
@@ -231,6 +269,11 @@ func (h *Hotel) UpdateStaff(ctx context.Context, s Staff, newPassword string) er
 		if others == 0 {
 			return invalid("keep at least one active admin")
 		}
+	}
+	// A new role starts the person on that role's permissions: their own
+	// additions and removals belonged to the old role.
+	if _, err := tx.Exec(`UPDATE staff SET perms_add = '', perms_remove = '' WHERE id = ? AND role != ?`, s.ID, s.Role); err != nil {
+		return err
 	}
 	// Disabling a login ends its sessions straight away.
 	res, err := tx.Exec(`UPDATE staff SET full_name = ?, role = ?, active = ?, updated_at = ?,
