@@ -83,6 +83,7 @@
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="has('report.view')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
       <a href="#/audit" :class="view==='audit' && 'on'" x-show="has('audit.view')">Activity log</a>
+      <a href="help/" target="_blank" rel="noopener">Help</a>
     </nav>
     <div class="foot">
       <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>

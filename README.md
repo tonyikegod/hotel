@@ -1616,7 +1616,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Pilot the kitchen and store** with a thermal printer and real department counts.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+5. **Hotel data export (T44)**, then other open P2 tasks.
 
 ## allhotel.ng
 
@@ -1665,3 +1665,7 @@ Any staff member with stock.request can ask the store for an item. Store staff r
 In Setup → Menu, add the stock used for one sale and any additional ingredients. Quantities have up to three decimal places. A void restores the original recipe to the original department. Stock categories group similar items by name.
 
 GET /api/v1/departments?from=YYYY-MM-DD&to=YYYY-MM-DD returns the request catalogue, or balances, usage and requests with stock.manage. POST /api/v1/departments accepts request, approve, cancel, dispatch, create, transfer, count, waste and assign. Only request is available without stock.manage. Assign also needs menu.manage.
+
+## Staff handbook
+
+Open **Help** in the staff menu. The [guide](docs/guide/index.html) and demo screenshots are bundled with HMS at the staff app's relative path `help/` and available over hotel Wi-Fi without internet. It is a static page with no account data and no new API. The guide covers setup, daily work, backups and what to do during an outage.

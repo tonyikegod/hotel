@@ -90,7 +90,7 @@ apply to every task here.
 | T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
 | T43 | WhatsApp confirmations | P2 | M | – | [ ] |
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [ ] |
-| T45 | Owner and staff user guide | P2 | S | most P1 | [ ] |
+| T45 | Owner and staff user guide | P2 | S | most P1 | [x] |
 | T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [ ] |
 | T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
