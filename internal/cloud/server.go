@@ -259,6 +259,7 @@ func (s *Server) routes() {
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
+	s.ownerAlertRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))

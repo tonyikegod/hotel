@@ -139,23 +139,50 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 	}
 }
 
-// eventAlert sends one event to the owner.
+// eventAlert sends one event to the owner, if they have that kind of alert
+// switched on (T29).
 func (s *Server) eventAlert(t Tenant, e hotel.Event, at time.Time, delayed bool) {
+	kind, ok := eventAlertKind[e.Kind]
 	text := eventText(e)
-	if text == "" {
+	if !ok || text == "" {
 		return
 	}
 	if delayed {
 		text += fmt.Sprintf("\n(Delayed: this happened at %s while the hotel was offline.)", at.In(lagos()).Format("15:04 on 2 Jan"))
 	}
-	s.alert(t, text)
+	s.alertKind(t, kind, text)
 }
 
 // eventText is the alert for an event ("" for kinds that send nothing).
+// Booking events carry the booking reference as their subject.
 func eventText(e hotel.Event) string {
 	switch e.Kind {
 	case hotel.EventCheckIn:
 		return "Check-in (" + e.Subject + "). " + e.Details
+	case hotel.EventCheckOut:
+		return "Check-out (" + e.Subject + "). " + e.Details
+	case hotel.EventLateCheckout:
+		return "Late check-out charged (" + e.Subject + "). " + e.Details
+	case hotel.EventDeskBooking:
+		return "New booking at the desk (" + e.Subject + "). " + e.Details
+	case hotel.EventPayment:
+		return "Payment received (" + e.Subject + "). " + e.Details
+	case hotel.EventOverstay:
+		return "Still in after their check-out date (day closed " + e.Subject + "): " + e.Details
+	case hotel.EventLowStock:
+		return "Low stock: " + e.Subject + ", " + e.Details
+	case hotel.EventOutOfOrder:
+		text := e.Subject + " is out of order"
+		if e.Details != "" {
+			text += ": " + e.Details
+		}
+		return text
+	case hotel.EventStaffLogin:
+		return "Staff login: " + e.Subject + " (" + e.Details + ")"
+	case hotel.EventPowerTamper:
+		return "POWER ON IN AN EMPTY ROOM. " + e.Subject + ": " + e.Details
+	case hotel.EventDeviceUnreachable:
+		return "Power device not answering: " + e.Subject + ". " + e.Details
 	}
 	return ""
 }

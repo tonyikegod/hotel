@@ -14,9 +14,10 @@ import (
 )
 
 type fakeTelegram struct {
-	mu   sync.Mutex
-	msgs []string
-	srv  *httptest.Server
+	mu     sync.Mutex
+	msgs   []string
+	silent []bool // per message: sent without a sound (quiet hours)
+	srv    *httptest.Server
 }
 
 func newFakeTelegram(t *testing.T) *fakeTelegram {
@@ -29,6 +30,7 @@ func newFakeTelegram(t *testing.T) *fakeTelegram {
 		var m struct {
 			ChatID string `json:"chat_id"`
 			Text   string `json:"text"`
+			Silent bool   `json:"disable_notification"`
 		}
 		json.NewDecoder(r.Body).Decode(&m)
 		if m.ChatID != "5550001" {
@@ -37,6 +39,7 @@ func newFakeTelegram(t *testing.T) *fakeTelegram {
 		}
 		f.mu.Lock()
 		f.msgs = append(f.msgs, m.Text)
+		f.silent = append(f.silent, m.Silent)
 		f.mu.Unlock()
 		w.Write([]byte(`{"ok":true}`))
 	}))

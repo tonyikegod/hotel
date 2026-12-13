@@ -93,12 +93,12 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 	case err == nil:
 		s.control.SetPaymentStatus(ctx, p.Reference, "confirmed", "")
 		s.log.Info("online payment confirmed", "hotel", t.Slug, "booking", p.BookingRef, "reference", p.Reference)
-		s.alert(t, bookingAlert(b, true))
+		s.alertKind(t, "booking", bookingAlert(b, true))
 		s.tellGuest(t, b, "paid")
 	case code == "hold_lost" || code == "not_held" || code == "not_found":
 		s.control.SetPaymentStatus(ctx, p.Reference, "refund_needed", err.Error())
 		s.log.Warn("paid booking could not be kept; refund needed", "hotel", t.Slug, "booking", p.BookingRef, "err", err)
-		s.alert(t, fmt.Sprintf("REFUND NEEDED: %s paid %s online (ref %s) but booking %s could not be kept: %s",
+		s.alertKind(t, "refund", fmt.Sprintf("REFUND NEEDED: %s paid %s online (ref %s) but booking %s could not be kept: %s",
 			p.GuestName, Naira(p.AmountKobo), p.Reference, p.BookingRef, err.Error()))
 		gb := hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName, Email: p.Email}, TotalKobo: p.AmountKobo}
 		if h, herr := s.hotelDB(t); herr == nil {

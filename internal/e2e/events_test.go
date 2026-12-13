@@ -113,7 +113,7 @@ func TestHotelEventsReachTheOwner(t *testing.T) {
 	time.Sleep(3 * lease)
 	ref2 := newCheckIn(t, desk, rooms[1], "Bayo Ade")
 	time.Sleep(700 * time.Millisecond)
-	if tg.count(ref2) != 0 {
+	if tg.count("Check-in ("+ref2) != 0 {
 		t.Fatal("an alert went out while the hotel was offline")
 	}
 	net.up.Store(true)
@@ -177,7 +177,7 @@ func TestOldHotelEventsAreDropped(t *testing.T) {
 	net.up.Store(true)
 	eventually(t, "uploaded after the outage", uploaded(desk))
 	fresh := newCheckIn(t, desk, r2, "Bayo Ade")
-	eventually(t, "fresh alert", func() bool { return tg.count(fresh) == 1 })
+	eventually(t, "fresh alert", func() bool { return tg.count("Check-in ("+fresh) == 1 })
 	if tg.count(old) != 0 {
 		t.Fatal("an event older than the limit was sent")
 	}
@@ -196,7 +196,7 @@ func TestCloudOnlyHotelEvents(t *testing.T) {
 	ref := newCheckIn(t, staff, room, "Ngozi Eze")
 	eventually(t, "cloud-only check-in alert", func() bool { return tg.count("Check-in ("+ref+")") == 1 })
 	time.Sleep(200 * time.Millisecond)
-	if tg.count(ref) != 1 {
+	if tg.count("Check-in ("+ref) != 1 {
 		t.Fatal("alert sent twice")
 	}
 }

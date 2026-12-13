@@ -275,7 +275,7 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 		s.hotelPage(w, r, t, prefix, msg, statusFor(err))
 		return
 	}
-	s.alert(t, bookingAlert(b, false))
+	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
 	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
 }
@@ -313,7 +313,7 @@ func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
-	s.alert(t, bookingAlert(b, false))
+	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
 	writeJSON(w, http.StatusOK, b)
 }
