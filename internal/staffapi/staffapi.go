@@ -132,6 +132,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
 	a.housekeepingRoutes(m, rooms, desk, admin)   // T18: tasks, inspection and supplies
 	a.maintenanceRoutes(m, everyone, rooms, desk) // T19: maintenance requests
+	a.notificationRoutes(m, everyone)             // T27: the bell
 
 	m.HandleFunc("GET /api/v1/room-types", a.with(rooms, a.listRoomTypes))
 	m.HandleFunc("POST /api/v1/room-types", a.with(admin, a.saveRoomType))
