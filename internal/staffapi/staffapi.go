@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"hms/docs/guide"
 	"hms/internal/websec"
 	"io"
 	"io/fs"
@@ -105,7 +106,12 @@ func New(o Options) *API {
 
 	static, _ := fs.Sub(webFS, "web")
 	files := http.FileServer(http.FS(static))
+	handbook := http.StripPrefix("/help", http.FileServer(http.FS(guide.Files)))
 	m.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/help/") {
+			handbook.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 			w.Header().Set("Cache-Control", "no-cache")
 		} else {
