@@ -26,6 +26,7 @@
 </style>
 <script src="owner_page.js"></script>
 <script src="owner_alerts.js"></script>
+<script src="owner_reports.js"></script>
 <script src="owner_billing.js"></script>
 <script src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
@@ -233,6 +234,24 @@
         </div>
         <button class="btn" :disabled="busy">Save</button>
       </form>
+    </div>
+    <div class="card" x-show="rep">
+      <h2>Email reports</h2>
+      <template x-if="rep"><div>
+        <p class="muted small" x-show="!rep.email">Email is not set up on this platform yet; ask support. Your choices are kept for when it is.</p>
+        <p class="muted small">Reports go to <strong x-text="rep.owner_email"></strong>.</p>
+        <form @submit.prevent="saveReports()">
+          <label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" x-model="repDaily" style="width:auto;flex:none;margin-top:3px"> <span style="flex:1">Daily report: the day before's occupancy, revenue and money received, plus today's arrivals and departures, money still owed, low stock and power problems</span></label>
+          <label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" x-model="repWeekly" style="width:auto;flex:none;margin-top:3px"> <span style="flex:1">Weekly digest every Monday: last week compared with the week before</span></label>
+          <div class="row">
+            <label>Send at (Lagos time) <input type="time" x-model="repAt" required></label>
+          </div>
+          <div class="row">
+            <button class="btn" :disabled="busy">Save</button>
+            <button type="button" class="btn ghost" @click="testReport()" :disabled="busy || !rep.email">Send me today's report now</button>
+          </div>
+        </form>
+      </div></template>
     </div>
     <div class="card">
       <h2>Send a test message</h2>

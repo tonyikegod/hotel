@@ -12,6 +12,7 @@ function owner() {
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
+    ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
     async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
@@ -64,7 +65,7 @@ function owner() {
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');
-        if (tab === 'alerts') await this.loadAlerts();
+        if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
       } catch (e) { this.toast(e.message, true); }
     },
     pill() {
