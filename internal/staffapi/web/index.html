@@ -347,9 +347,10 @@
               <div class="muted small" x-show="l.voided" x-text="'Voided: ' + l.void_reason"></div></td>
             <td class="muted small" x-text="l.staff_name"></td>
             <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
-            <td class="right noprint"><button class="btn sm ghost" x-show="can('admin') && !l.voided" @click="voidLine(l.id)">Void</button></td>
+            <td class="right noprint"><button class="btn sm ghost" x-show="can('admin') && !l.voided && !l.locked" @click="voidLine(l.id)">Void</button>
+              <span class="muted small" x-show="can('admin') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
           </tr></template>
-          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%'"></td><td></td>
+          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td></td>
             <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
           <tr><th colspan="3">Total charges</th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
           <tr><th colspan="3">Paid</th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
@@ -775,6 +776,7 @@
               <tr><td>Bar and restaurant</td><td class="right mono" x-text="naira(rdata.profit.revenue.bar_restaurant_kobo)"></td></tr>
               <tr><td>Other charges on bills</td><td class="right mono" x-text="naira(rdata.profit.revenue.other_charges_kobo)"></td></tr>
               <tr x-show="rdata.profit.revenue.discounts_kobo"><td>Less discounts</td><td class="right mono" x-text="'−' + naira(rdata.profit.revenue.discounts_kobo)"></td></tr>
+              <tr x-show="rdata.profit.revenue.bar_tax_kobo"><td>Less tax inside bar prices</td><td class="right mono" x-text="'−' + naira(rdata.profit.revenue.bar_tax_kobo)"></td></tr>
               <tr class="total"><td>Total earned</td><td class="right mono" x-text="naira(rdata.profit.revenue.total_kobo)"></td></tr>
             </table>
           </div>
@@ -911,7 +913,17 @@
             <tr class="total"><td>Total</td><td></td><td></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo)"></td><td class="right" x-text="rdata.tax.taxed_bills"></td></tr>
           </table>
           <div class="note" x-show="rdata.tax.still_in" x-text="rdata.tax.still_in + ' guest(s) due to leave in this period haven\'t checked out yet. Their bills will count when they do.'"></div>
-          <p class="muted small">Bar and restaurant sales paid on the spot are not taxed by this system; only guests' bills carry taxes.</p>
+          <template x-if="rdata.tax.bar && rdata.tax.bar.length"><div>
+            <h3>Inside bar and restaurant prices</h3>
+            <p class="muted small">For taxes marked as already included in bar and restaurant prices: how much of the sales in this period is that tax. A sale charged to a room follows the taxes of that guest's stay.</p>
+            <table>
+              <tr><th>Tax</th><th class="right">Rate</th><th class="right">Sales</th><th class="right">Tax inside</th></tr>
+              <template x-for="x in rdata.tax.bar" :key="x.name + x.rate_bp"><tr><td x-text="x.name"></td><td class="right" x-text="(x.rate_bp / 100) + '%'"></td>
+                <td class="right mono" x-text="naira(x.sales_kobo)"></td><td class="right mono" x-text="naira(x.amount_kobo)"></td></tr></template>
+              <tr class="total"><td>Total tax (bills + bar prices)</td><td></td><td></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo + rdata.tax.bar_tax_kobo)"></td></tr>
+            </table>
+          </div></template>
+          <p class="muted small" x-show="!rdata.tax.bar || !rdata.tax.bar.length">Bar and restaurant sales paid on the spot carry no tax in this system. If your bar prices already include VAT, tick "Already included in bar and restaurant prices" on the tax under Setup → Seasons &amp; taxes, and this report will show the VAT inside them.</p>
         </div>
         <div class="card tablewrap" x-show="rdata.tax.bills.length">
           <div class="spread"><h2>Bills</h2><button class="btn sm ghost" @click="download('tax-bills')">Download CSV</button></div>
@@ -1191,10 +1203,14 @@
         <template x-if="can('admin')"><form class="row" @submit.prevent="saveDayClose()">
           <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" x-model="dcSet.auto" style="width:auto"> Close each day automatically at</label>
           <input type="time" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
+          <label class="row" style="flex-direction:row;align-items:center;gap:8px;flex-basis:100%"><input type="checkbox" x-model="dcSet.no_show_unpaid" style="width:auto" :disabled="!dcSet.auto">
+            Mark guests who didn't arrive and paid nothing as no-shows, so their rooms are free again</label>
           <button class="btn sm" :disabled="busy">Save</button>
         </form></template>
         <p class="muted small" x-show="!can('admin')" x-text="dc.settings.auto ? 'Days close automatically at ' + dc.settings.time + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
-        <p class="muted small">The automatic close runs after midnight and never marks no-shows by itself: guests who didn't arrive stay booked and are listed here for the desk.</p>
+        <p class="muted small" x-text="dc.settings.no_show_unpaid
+          ? 'The automatic close runs after midnight. Guests who didn\'t arrive and paid nothing become no-shows; anyone who paid a deposit or paid online stays booked and is listed here for the desk to decide.'
+          : 'The automatic close runs after midnight and never marks no-shows by itself: guests who didn\'t arrive stay booked and are listed here for the desk.'"></p>
       </div>
     </div>
     </template>
@@ -1361,12 +1377,12 @@
         <div class="card tablewrap">
           <h2>Taxes &amp; charges on bills</h2>
           <table x-show="taxes.length"><tr><th>Name</th><th>Rate</th><th>Charged on</th><th>For stays from</th></tr>
-            <template x-for="x in taxes" :key="x.id"><tr class="click" @click="editTax(x)" :class="!x.active && 'void'">
+            <template x-for="x in taxes" :key="x.id"><tr class="click" @click="editTax(x)" :class="(!x.active || (x.effective_to && x.effective_to <= today)) && 'void'">
               <td x-text="x.name"></td><td x-text="(x.rate_bp/100) + '%'"></td>
-              <td x-text="x.applies_to==='all' ? 'Room + extras' : 'Room only'"></td>
+              <td x-text="x.applies_to==='all' ? 'Room + extras' + (x.in_bar_prices ? ' (already in bar prices)' : '') : 'Room only'"></td>
               <td x-text="fmtDate(x.effective_from) + (x.effective_to ? ' until ' + fmtDate(x.effective_to) : '')"></td></tr></template>
           </table>
-          <p class="muted small">A tax applies to stays that check in on or after its start date. Stopping a tax never changes bills it already applied to.</p>
+          <p class="muted small">A tax applies to stays that check in on or after its start date. Adding, changing or stopping a tax never changes the bill of a guest who has already arrived: if someone has checked in on a day the change would cover, today included, it starts tomorrow, and a tax in use gets a new version so those guests keep the old one.</p>
           <p class="muted small" x-show="!taxes.length">No taxes yet. Bills and online prices show the room price only.</p>
         </div>
         <form class="card" @submit.prevent="saveTax()">
@@ -1375,6 +1391,8 @@
             <label>Name <input x-model="tx.name" required placeholder="VAT, Service charge, Consumption tax"></label>
             <label>Rate (%) <input x-model="tx.pct" inputmode="decimal" required placeholder="7.5"></label>
             <label>Charged on <select x-model="tx.applies_to"><option value="all">Room + extras</option><option value="rooms">Room only</option></select></label>
+            <label class="check" x-show="tx.applies_to==='all'"><input type="checkbox" x-model="tx.in_bar_prices"> Already included in bar and restaurant prices</label>
+            <p class="muted small" x-show="tx.applies_to==='all' && tx.in_bar_prices">Bar and restaurant items charged to a room won't have this tax added again. The tax report shows how much of it is inside bar and restaurant sales.</p>
             <label>For stays checking in from <input type="date" x-model="tx.effective_from"></label>
             <label class="check"><input type="checkbox" x-model="tx.active"> In force</label>
             <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="tx.id" @click="loadSetup()">New</button></div>
