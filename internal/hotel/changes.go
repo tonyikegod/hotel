@@ -21,7 +21,9 @@ var replicated = map[string][]string{
 		"notes", "phone_key", "merged_into", "updated_at"},
 	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
 		"hold_expires_at", "total_kobo", "request_id", "payment_ref", "cancel_reason", "purpose", "arriving_from",
-		"going_to", "vehicle_plate", "adults", "children", "checked_in_at", "checked_out_at", "created_at", "updated_at"},
+		"going_to", "vehicle_plate", "adults", "children", "checked_in_at", "checked_out_at", "group_id", "created_at", "updated_at"},
+	"booking_groups": {"id", "ref", "name", "company", "contact_name", "contact_phone", "contact_email", "notes",
+		"guest_id", "created_at", "updated_at"},
 	"folio_lines": {"id", "booking_id", "kind", "description", "amount_kobo", "method", "reference",
 		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at"},
 	"audit_log": {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
@@ -49,7 +51,7 @@ var replicated = map[string][]string{
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
-var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events"}
 
 // Change is one entry of the change log.

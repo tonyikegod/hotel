@@ -124,6 +124,7 @@ function app() {
     bk: { available: false, status: {} }, bkFolder: '', bkLast: '',
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
+    ...groupsPage(), // groups.js: group and multi-room bookings
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
@@ -245,6 +246,8 @@ function app() {
         case 'guests': return this.loadGuests();
         case 'guest': return this.loadGuest();
         case 'new': return this.prepNew();
+        case 'groups': return this.loadGroups();
+        case 'group': return this.loadGroup();
         case 'reports': return this.loadReport();
         case 'setup': return this.loadSetup();
         case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;

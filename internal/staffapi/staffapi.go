@@ -158,6 +158,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
 	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
+	a.groupRoutes(m, desk) // groups.go: group and multi-room bookings
 	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
 
 	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
