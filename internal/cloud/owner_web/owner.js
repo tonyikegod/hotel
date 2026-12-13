@@ -6,6 +6,17 @@ const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', pa
 
 function owner() {
   return {
+    energyDay: '', energyRows: null,
+    async loadEnergy() {
+      this.energyRows = null;
+      const path = '/energy?day=' + encodeURIComponent(this.energyDay);
+      try { this.energyRows = await this.api('GET', path); }
+      catch (e) { this.toast(e.message, true); }
+    },
+    energyReading(e) {
+      return [this.fmtTime(e.last), e.watts != null && e.watts.toFixed(1) + ' W',
+        e.volts != null && e.volts.toFixed(1) + ' V', e.amps != null && e.amps.toFixed(3) + ' A'].filter(Boolean).join(' · ');
+    },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
@@ -24,6 +35,21 @@ function owner() {
       return data;
     },
     toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 4000); },
+    async downloadHotel() {
+      this.busy=true;
+      try {
+        const target=window.showSaveFilePicker ? await window.showSaveFilePicker({suggestedName:'hotel.zip'}) : null;
+        const response=await fetch('/owner/api'+'/export.zip',{headers:{Authorization:'Bearer '+this.token}});
+        if (!response.ok) throw new Error();
+        if (target) await response.body.pipeTo(await target.createWritable());
+        else {
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(await response.blob());
+          a.download='hotel.zip'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+        }
+      } catch (e) { if(e.name!=='AbortError') this.toast('Download failed. Check your connection and access.',true); }
+      finally { this.busy=false; }
+    },
     async login() {
       this.error = '';
       try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
@@ -55,10 +81,24 @@ function owner() {
       const d = new Date(from + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1);
       return 'from=' + from + '&to=' + d.toISOString().slice(0, 10);
     },
+    calendarData:{rooms:[],feeds:[]}, calendarRoom:'', calendarChannel:'Booking.com', calendarURL:'', calendarLink:'',
+    async calendarChange(action) {
+      if (!this.calendarRoom) return this.toast('Choose a room first.',true);
+      if (action==='rotate' && !confirm('Create a new private link? Any previous link for this room will stop working.')) return;
+      if (action==='remove' && !confirm('Release this site’s blocks on the next successful sync?')) return;
+      this.busy=true;
+      try {
+        const result=await this.api('POST','/calendars',{room_id:Number(this.calendarRoom),channel:this.calendarChannel,url:action==='save'?this.calendarURL:'',rotate:action==='rotate',remove:action==='remove'});
+        this.calendarURL=''; this.calendarLink=result.link||'';
+        this.calendarData=await this.api('GET','/calendars');
+        if (!result.link) this.toast('Saved for the next calendar check.');
+      } catch(e){this.toast(e.message,true);} finally {this.busy=false;}
+    },
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
       this.tab = tab;
       try {
+        if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
         if (tab === 'billing') await this.loadBilling();
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());

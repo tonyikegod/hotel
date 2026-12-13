@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hms/internal/auth"
@@ -22,7 +23,10 @@ import (
 
 // Config for a hotel server.
 type Config struct {
-	DataDir string
+	Restart    func()
+	UpdateTime string
+	DataDir    string
+	Listen     string // actual staff server listen address
 	// CloudURL is the platform, e.g. https://hms.example.com. It is saved at
 	// pairing time, so it only needs to be given once.
 	CloudURL string
@@ -66,15 +70,18 @@ type Config struct {
 
 // Server is the hotel server.
 type Server struct {
-	cfg    Config
-	Hotel  *hotel.Hotel
-	signer *auth.Signer
-	client *http.Client
-	log    *slog.Logger
-	api    *staffapi.API
-	power  *power
-	backup *backups
-	notify chan struct{}
+	updating   sync.Mutex
+	activity   sync.RWMutex
+	restarting atomic.Bool
+	cfg        Config
+	Hotel      *hotel.Hotel
+	signer     *auth.Signer
+	client     *http.Client
+	log        *slog.Logger
+	api        *staffapi.API
+	power      *power
+	backup     *backups
+	notify     chan struct{}
 
 	// GeneratedPassword is set when the first admin password was generated
 	// and must be shown to the person installing the system.
@@ -195,14 +202,27 @@ func (s *Server) Close() error { return s.Hotel.Close() }
 
 // ServeHTTP serves the staff app on the hotel network.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.activity.RLock()
+	defer s.activity.RUnlock()
+	if s.restarting.Load() {
+		http.Error(w, "Restarting", http.StatusServiceUnavailable)
+		return
+	}
 	s.api.ServeHTTP(w, r)
 }
 
 // Start runs the background work: hold expiry always; and, once paired,
 // the poll loop (online bookings + presence) and the push loop (VPS copy).
 func (s *Server) Start(ctx context.Context) {
+	startDiscovery(ctx, s.cfg.Listen)
+	if s.cfg.Restart != nil {
+		go s.updateLoop(ctx)
+	}
 	go s.expiryLoop(ctx)
 	go s.closeLoop(ctx)
+	for _, port := range []int{6666, 6667, 7000} {
+		go s.power.listen(ctx, port)
+	}
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
 	go s.power.scheduleLoop(ctx, s.cfg.ScheduleEvery)
 	go s.backup.loop(ctx)

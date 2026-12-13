@@ -52,8 +52,8 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 	if d.Version == "" {
 		d.Version = "3.5"
 	}
-	if d.Version != "3.5" && d.Version != "3.3" {
-		return d, invalid("supported protocol versions are 3.5 and 3.3")
+	if d.Version != "3.5" && d.Version != "3.4" && d.Version != "3.3" {
+		return d, invalid("supported protocol versions are 3.5, 3.4 and 3.3")
 	}
 	if d.SwitchDP == "" {
 		d.SwitchDP = "1"

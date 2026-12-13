@@ -66,9 +66,9 @@ apply to every task here.
 | T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [x] |
 | T19 | Maintenance requests | P1 | S | – | [x] |
 | T20 | Expenses and profit view | P1 | S | – | [x] |
-| T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
+| T21 | Main store, departments and stock issues | P1 | L | – | [x] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [x] |
-| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
+| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [x] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
@@ -78,20 +78,20 @@ apply to every task here.
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
-| T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
-| T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
-| T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
-| T36 | Booking verification code / QR | P2 | S | – | [ ] |
-| T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
-| T38 | Change-log compaction | P2 | S | – | [ ] |
-| T39 | `hms.local` discovery on the hotel network | P2 | S | – | [ ] |
-| T40 | Auto-update with signed releases | P2 | M | T01 | [ ] |
-| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |
-| T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
-| T43 | WhatsApp confirmations | P2 | M | – | [ ] |
-| T44 | Hotel data export (CSV/zip) | P2 | S | – | [ ] |
-| T45 | Owner and staff user guide | P2 | S | most P1 | [ ] |
-| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [ ] |
+| T33 | Power: find devices on the network automatically | P1 | M | – | [x] |
+| T34 | Phone-friendly staff app (installable) | P1 | M | – | [x] |
+| T35 | Hotel PC desktop shortcut and status | P1 | S | T01 | [x] |
+| T36 | Booking verification code / QR | P2 | S | – | [x] |
+| T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [x] |
+| T38 | Change-log compaction | P2 | S | – | [x] |
+| T39 | `hms.local` discovery on the hotel network | P2 | S | – | [x] |
+| T40 | Auto-update with signed releases | P2 | M | T01 | [x] |
+| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [x] |
+| T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [x] |
+| T43 | WhatsApp confirmations | P2 | M | – | [x] |
+| T44 | Hotel data export (CSV/zip) | P2 | S | – | [x] |
+| T45 | Owner and staff user guide | P2 | S | most P1 | [x] |
+| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [x] |
 | T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
 | T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |
@@ -126,6 +126,7 @@ code:
 ## P0: before the first paying hotel
 
 ### T01: Lock the SQLite dependency, add CI and release builds
+- **Outstanding.** Obtain owner approval for the tag and run deploy/check-release.py on each target.
 - **Why.** `go.sum` is missing because the driver couldn't be downloaded
   where the code was written. Nothing currently checks pull requests
   automatically.
@@ -289,6 +290,7 @@ code:
   explains how to report problems.
 
 ### T09: Real-world pilot checks (needs hardware and live accounts)
+- **Prepared.** Run `hms doctor` and use [the checklist](docs/pilot-checklist.md). Leave this open until the owner records all results.
 - **Why.** Several parts have only been tested against fakes.
 - **Checks.** Each check below is short; finish all of them.
   - **Tuya:** switch one real Tuya 3.5 breaker and one 3.3 plug.
@@ -673,20 +675,8 @@ code:
 - **Watch.** Rule 1: the service worker must only cache the app's own
   files, never API data.
 
-### T35: Hotel PC desktop helper (tray icon, open app, status)
-- **Old system:** an Electron desktop app, plus `launch_browser.py` and the
-  server runners.
-- **Build.**
-  - Make a tiny Windows tray program in Go, using syscalls only and no
-    libraries. If that can't be done with the standard library, ask the
-    owner first.
-  - The tray shows a green, amber or red dot for "server running" and
-    "online booking live".
-  - It has menu items to open the staff app and to view the logs.
-  - The installer puts a desktop shortcut on the PC that opens the staff app.
-- **Done when.** It is tested on Windows 10 and 11.
-- **Needs owner.** Is a desktop shortcut enough, or do you want the tray icon
-  too?
+### T35: Hotel PC shortcut and status
+- Owner chose the Windows desktop shortcut and Hotel PC screen. Verify on Windows 10 and 11 during the pilot.
 
 ---
 
@@ -720,16 +710,8 @@ code:
   fixed IP address is the fallback when mDNS doesn't work.
 
 ### T40: Auto-update with signed releases
-- **Build.**
-  - The hotel server checks GitHub releases (from T01) once a day.
-  - It downloads the new version and checks its ed25519 signature against a
-    public key built into the program.
-  - It installs the update after closing time, or when an admin clicks
-    "Update now".
-  - It keeps the previous version and switches back if the new one fails to
-    start.
-- **Done when.** Tests cover signature checks (a bad signature is refused)
-  and switching back.
+- The hotel PC checks only its paired VPS. A signed build checks at its own time between 02:00 and 04:59 Lagos time by default and waits if a cash shift is open. Only an authorised Update now request can interrupt a shift.
+- Next, the owner chooses custody of the signing key, approves a tag and runs the pilot checks.
 
 ### T41: Tuya protocol 3.4 and energy use
 - **Build.**

@@ -22,12 +22,15 @@ import (
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
+	"hms/internal/update"
 	"hms/internal/websec"
 )
 
 // Config for the VPS server.
 type Config struct {
-	DataDir string
+	ReleaseSource  string       // public signed release directory on the VPS only
+	CalendarClient *http.Client // injectable calendar transport
+	DataDir        string
 	// BaseDomain is the platform domain without port, e.g. "hms.example.com".
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
 	BaseDomain string
@@ -94,14 +97,17 @@ type Config struct {
 
 // Server is the VPS application.
 type Server struct {
-	metrics   activity
-	directory catalogue
-	cfg       Config
-	control   *Control
-	hub       *Hub
-	signer    *auth.Signer
-	tmpl      *template.Template
-	limiter   *rateLimiter
+	releaseMu    sync.Mutex
+	releases     map[string]releaseInfo // verified release builds (updates.go)
+	releaseSlots chan struct{}          // limits simultaneous release downloads
+	metrics      activity
+	directory    catalogue
+	cfg          Config
+	control      *Control
+	hub          *Hub
+	signer       *auth.Signer
+	tmpl         *template.Template
+	limiter      *rateLimiter
 	// Wrong passwords: per address, shared by staff, owner and admin logins
 	// (so guesses can't be spread over hotels or login pages), and per
 	// owner or admin email. Staff usernames are locked in each hotel's own
@@ -172,6 +178,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
+		releaseSlots: make(chan struct{}, releaseDownloads),
 		cfg:          cfg,
 		control:      control,
 		hub:          newHub(cfg.Lease),
@@ -280,6 +287,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET "+link.PathState, s.edgeAuth(s.edgeState))
 	m.HandleFunc("POST "+link.PathChanges, s.edgeAuth(s.edgeChanges))
 	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
+	m.HandleFunc("GET "+update.Path+"{target}", s.edgeAuth(s.release))
 
 	// Hotel owners (remote dashboard).
 	// Platform admin console.
@@ -300,6 +308,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/shifts", s.ownerAuth(s.ownerShifts))
 	m.HandleFunc("GET /owner/api/status", s.ownerAuth(s.ownerStatus))
 	m.HandleFunc("GET /owner/api/report", s.ownerAuth(s.ownerReport))
+	m.HandleFunc("GET /owner/api/energy", s.ownerAuth(s.ownerEnergy))
+	m.HandleFunc("GET /owner/api/export.zip", s.ownerAuth(s.ownerExport))
+	m.HandleFunc("GET /calendar/{name}", s.exportCalendar)
+	m.HandleFunc("GET /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
+	m.HandleFunc("POST /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("GET /owner/api/bookings", s.ownerAuth(s.ownerBookings))
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))

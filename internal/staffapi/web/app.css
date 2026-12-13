@@ -286,3 +286,37 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .table-btn.held{background:var(--info-bg);border-color:var(--info)}
 .table-btn small{color:var(--muted);font-size:.78rem}
 .subcard{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius)}
+
+.dish-actions { display:grid; gap:6px; text-align:right; flex-shrink:0 }
+.ticket-line > :first-child { overflow-wrap:anywhere; min-width:0 }
+@media(max-width:480px){.tickets{grid-template-columns:minmax(0,1fr)}.ticket-line{flex-wrap:wrap}}
+@media print {pre.receipt.w80{width:80mm;white-space:pre-wrap;overflow-wrap:anywhere}}
+@media (min-width:901px){.nav{overflow-y:auto}}
+
+/* A thumb-height menu for phones, with account controls always reachable. */
+.pocket{display:none}
+@media screen and (max-width:900px){
+ .shell{display:block}
+ .pocket{display:flex;align-items:center;justify-content:space-evenly;position:fixed;inset:auto 0 0;z-index:30;
+   background:var(--bg2);border-top:1px solid var(--line2);padding:7px 4px calc(7px + env(safe-area-inset-bottom))}
+ .pocket a{display:flex;align-items:center;min-height:44px;color:var(--text);padding:5px;font-weight:500}
+ .pocket .btn{font-size:14px;padding:8px}
+ .side{display:none}
+ .side.expanded{display:flex;flex-direction:column;position:fixed;inset:0 0 calc(60px + env(safe-area-inset-bottom));z-index:29;overflow:auto;padding:12px}
+ .side .foot,.side .brand{display:block;overflow-wrap:anywhere}
+ .side .foot a{display:inline-block;padding:12px 4px}
+ .side .foot button{margin-bottom:10px}
+ .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .nav a{white-space:normal;min-height:44px;background:var(--card)}
+ .main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ .grid2,.pos{grid-template-columns:minmax(0,1fr)}
+ .login .card,.card,.form>*,.spread>*,.row>*,label,input,textarea,select,.btn{min-width:0;max-width:100%}
+ input,textarea,select{font-size:16px}
+ .btn{white-space:normal;min-height:44px}
+ .btn.sm{min-height:40px}
+ .ticket-line,.order-row{flex-wrap:wrap;overflow-wrap:anywhere}
+ .stat .v,.ticket,.card{overflow-wrap:anywhere}
+ .tablewrap table{overflow-wrap:normal}
+ .tablewrap th{white-space:nowrap}
+ .toasts{bottom:82px}
+}

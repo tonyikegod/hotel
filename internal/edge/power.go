@@ -15,9 +15,10 @@ import (
 // for power left on in empty rooms and for devices that stop answering
 // (T31; the incidents are stored, see hotel/power_incidents.go).
 type power struct {
-	s        *Server
-	offDelay time.Duration
-	cleaning time.Duration // how long a cleaning allowance lasts
+	discovery discovery
+	s         *Server
+	offDelay  time.Duration
+	cleaning  time.Duration // how long a cleaning allowance lasts
 
 	mu       sync.Mutex
 	pending  map[int64]*time.Timer // room -> scheduled switch-off
@@ -90,7 +91,7 @@ func (p *power) switchDevices(ctx context.Context, list []hotel.PowerDevice, on 
 }
 
 func (p *power) set(ctx context.Context, d hotel.PowerDevice, on bool, why string) error {
-	_, err := device(d, p.s.cfg.TuyaPort).Set(ctx, map[string]any{d.SwitchDP: on})
+	dps, err := device(d, p.s.cfg.TuyaPort).Set(ctx, map[string]any{d.SwitchDP: on})
 	state := "off"
 	if on {
 		state = "on"
@@ -98,6 +99,9 @@ func (p *power) set(ctx context.Context, d hotel.PowerDevice, on bool, why strin
 	if err != nil {
 		p.s.Hotel.RecordPower(ctx, d.ID, "", err.Error())
 		return err
+	}
+	if err := p.s.Hotel.RecordEnergy(ctx, d, dps); err != nil {
+		p.s.log.Warn("could not save energy", "device", d.ID, "err", err)
 	}
 	p.s.Hotel.RecordPower(ctx, d.ID, state, "")
 	p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_"+state, "room "+d.RoomNumber, d.Name+": "+why)
@@ -119,18 +123,21 @@ func (p *power) Check(ctx context.Context, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	st, err := device(d, p.s.cfg.TuyaPort).Status(ctx)
+	dps, err := device(d, p.s.cfg.TuyaPort).Status(ctx)
 	if err != nil {
 		p.s.Hotel.RecordPower(ctx, d.ID, "", err.Error())
 		return "", err
 	}
-	on, ok := tuya.IsOn(st, d.SwitchDP)
+	on, ok := tuya.IsOn(dps, d.SwitchDP)
 	if !ok {
 		err := fmt.Errorf("data point %s is not a switch on this device", d.SwitchDP)
 		p.s.Hotel.RecordPower(ctx, d.ID, "", err.Error())
 		return "", err
 	}
 	state := map[bool]string{true: "on", false: "off"}[on]
+	if err := p.s.Hotel.RecordEnergy(ctx, d, dps); err != nil {
+		p.s.log.Warn("could not save energy", "device", d.ID, "err", err)
+	}
 	p.s.Hotel.RecordPower(ctx, d.ID, state, "")
 	return state, nil
 }

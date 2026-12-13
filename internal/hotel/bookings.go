@@ -95,6 +95,8 @@ const blocking = `(b.status IN ('confirmed','checked_in') OR (b.status = 'hold' 
 // free for the next guest.
 const overlaps = `b.check_in < ? AND b.check_out > ?`
 
+const noCalendarBlock = `NOT EXISTS (SELECT 1 FROM room_blocks x WHERE x.room_id=r.id AND x.check_in<? AND x.check_out>?)`
+
 // Availability counts free rooms per room type for a stay.
 func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onlineOnly bool) ([]TypeAvailability, error) {
 	nights, err := h.stay(checkIn, checkOut, onlineOnly)
@@ -106,11 +108,11 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online,
 		  (SELECT COUNT(*) FROM rooms r
 		    WHERE r.room_type_id = rt.id AND r.active = 1 AND r.hk_status != 'out_of_order'
-		      AND NOT EXISTS (SELECT 1 FROM bookings b
+		      AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
 		        WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`))
 		FROM room_types rt
 		WHERE (? = 0 OR rt.sell_online = 1)
-		ORDER BY rt.rate_kobo, rt.id`, checkOut, checkIn, now, onlineOnly)
+		ORDER BY rt.rate_kobo, rt.id`, checkOut, checkIn, checkOut, checkIn, now, onlineOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -143,17 +145,17 @@ func freeRoomOfType(tx *sql.Tx, typeID int64, in, out, now string, excludeBookin
 	var id int64
 	err := tx.QueryRow(`SELECT r.id FROM rooms r
 		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND NOT EXISTS (SELECT 1 FROM bookings b
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
 		    WHERE b.room_id = r.id AND b.id != ? AND `+overlaps+` AND `+blocking+`)
-		ORDER BY r.number LIMIT 1`, typeID, excludeBooking, out, in, now).Scan(&id)
+		ORDER BY r.number LIMIT 1`, typeID, out, in, excludeBooking, out, in, now).Scan(&id)
 	return id, err
 }
 
 func roomIsFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking int64) (bool, error) {
 	var one int
-	err := tx.QueryRow(`SELECT 1 FROM bookings b
+	err := tx.QueryRow(`SELECT 1 FROM room_blocks WHERE room_id=? AND check_in<? AND check_out>? UNION ALL SELECT 1 FROM bookings b
 		WHERE b.room_id = ? AND b.id != ? AND `+overlaps+` AND `+blocking+` LIMIT 1`,
-		roomID, excludeBooking, out, in, now).Scan(&one)
+		roomID, out, in, roomID, excludeBooking, out, in, now).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
@@ -282,11 +284,11 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 	lost := false
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var id, roomID, typeID int64
-		var status, in, out, holdExp, reason string
+		var status, in, out, reason string
 		err := tx.QueryRow(`SELECT b.id, b.room_id, r.room_type_id, b.status, b.check_in, b.check_out,
-				COALESCE(b.hold_expires_at, ''), b.cancel_reason
+				b.cancel_reason
 			FROM bookings b JOIN rooms r ON r.id = b.room_id WHERE b.ref = ?`, ref).
-			Scan(&id, &roomID, &typeID, &status, &in, &out, &holdExp, &reason)
+			Scan(&id, &roomID, &typeID, &status, &in, &out, &reason)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -313,7 +315,8 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 			}
 			return ErrNotHeld
 		}
-		if status != "hold" || holdExp <= ts(now) {
+		// An imported calendar block can arrive even while a hold is live.
+		{
 			free, err := roomIsFree(tx, roomID, in, out, ts(now), id)
 			if err != nil {
 				return err
@@ -638,7 +641,7 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 		if err := logChange(tx, now, "bookings", id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE rooms SET hk_status = 'dirty', updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'`, ts(now), roomID); err != nil {
+		if _, err := tx.Exec(`UPDATE rooms SET dnd=0,hk_status=CASE WHEN hk_status='out_of_order' THEN hk_status ELSE 'dirty' END, updated_at = ? WHERE id = ?`, ts(now), roomID); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "rooms", roomID); err != nil {
@@ -771,8 +774,8 @@ func (h *Hotel) FreeRoomsExcept(ctx context.Context, checkIn, checkOut, exceptRe
 		EXISTS (SELECT 1 FROM bookings o WHERE o.room_id = r.id AND o.status = 'checked_in' AND o.ref != ?)
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
 		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
-		ORDER BY t.rate_kobo, r.number`, exceptRef, exceptRef, checkOut, checkIn, ts(h.now()))
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
+		ORDER BY t.rate_kobo, r.number`, exceptRef, checkOut, checkIn, exceptRef, checkOut, checkIn, ts(h.now()))
 	if err != nil {
 		return nil, err
 	}

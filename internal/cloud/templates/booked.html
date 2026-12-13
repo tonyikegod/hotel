@@ -4,6 +4,8 @@
 <section class="card">
   <p class="muted">Your booking reference</p>
   <p class="ref">{{.Booking.Ref}}</p>
+  <div role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
+  <p class="muted">Show this code at reception. Staff will still check your identity.</p>
   <div class="grid">
     <div><p class="muted">Guest</p><p>{{.Booking.Guest.Name}}</p></div>
     <div><p class="muted">Room</p><p>{{.Booking.RoomType}}</p></div>

@@ -13,10 +13,14 @@ import (
 // replicated lists the tables (and columns) that the VPS keeps a copy of.
 // Staff passwords and local settings are deliberately not in this list.
 var replicated = map[string][]string{
-	"room_types": {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
-	"seasons":    {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
-	"taxes":      {"id", "name", "rate_bp", "applies_to", "in_bar_prices", "active", "effective_from", "effective_to", "updated_at"},
-	"rooms":      {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "updated_at"},
+	"room_blocks":   {"id", "room_id", "feed_id", "uid", "channel", "check_in", "check_out", "updated_at"},
+	"room_notes":    {"id", "room_id", "note", "author", "created_at"},
+	"parking":       {"id", "plate", "vehicle", "booking_id", "visitor", "logged_by", "created_at"},
+	"parking_exits": {"id", "parking_id", "logged_by", "created_at"},
+	"room_types":    {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
+	"seasons":       {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
+	"taxes":         {"id", "name", "rate_bp", "applies_to", "in_bar_prices", "active", "effective_from", "effective_to", "updated_at"},
+	"rooms":         {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "dnd", "updated_at"},
 	"guests": {"id", "name", "phone", "email", "id_type", "id_number", "nationality", "address", "company",
 		"notes", "phone_key", "merged_into", "updated_at"},
 	"bookings": {"id", "ref", "room_id", "guest_id", "check_in", "check_out", "status", "source",
@@ -34,12 +38,15 @@ var replicated = map[string][]string{
 	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
 	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
-	"outlets":     {"id", "name", "active", "updated_at"},
-	"stock_items": {"id", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
-	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
-	"menu_items": {"id", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
+	"departments":    {"id", "name", "updated_at"},
+	"stock_requests": {"id", "item_id", "department_id", "units", "status", "requested_by", "handled_by", "created_at", "updated_at"},
+	"stock_journal":  {"id", "item_id", "department_id", "units", "kind", "note", "staff_name", "created_at"},
+	"outlets":        {"id", "department_id", "name", "active", "updated_at"},
+	"stock_items":    {"id", "category", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
+	"stock_moves":    {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
+	"menu_items": {"id", "recipe", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
 		"shop", "active", "updated_at"},
-	"orders": {"id", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
+	"orders": {"id", "room_service", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
 		"staff_name", "created_at", "closed_at", "updated_at", "table_id", "held", "held_label", "subtotal_kobo",
 		"discount_kobo", "discount_bp", "discount_reason", "discount_by", "charged_kobo"},
 	"menu_categories":   {"id", "outlet_id", "name", "sort", "active", "updated_at"},
@@ -48,11 +55,12 @@ var replicated = map[string][]string{
 	"shifts": {"id", "staff_id", "staff_name", "opened_at", "float_kobo", "closed_at", "closed_by", "cash_in_kobo", "cash_out_kobo",
 		"pos_kobo", "transfer_kobo", "other_kobo", "expected_cash_kobo", "counted_cash_kobo", "counted_pos_kobo", "counted_transfer_kobo",
 		"note", "updated_at"},
-	"order_lines": {"id", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
+	"order_lines": {"id", "ingredients", "department_id", "started_at", "ready_at", "served_at", "dispatched_at", "runner", "delivered_at", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
 		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack", "kind"},
+	"room_energy":     {"id", "room_id", "device_id", "day", "kwh", "watts", "volts", "amps", "updated_at"},
 	"power_settings":  {"id", "checkout_off", "updated_at"},
 	"power_schedules": {"id", "device_id", "on_at", "off_at", "enabled", "last_fired", "updated_at"},
 	// Power incidents and cleaning allowances (T31): the VPS needs them for
@@ -74,8 +82,8 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
-	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
+	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
+	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks"}
 
 // Change is one entry of the change log.
 type Change struct {

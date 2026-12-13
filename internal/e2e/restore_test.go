@@ -44,6 +44,13 @@ func TestReplaceDeadHotelPC(t *testing.T) {
 		return st["changes_waiting_upload"] == float64(0) && st["online"] == true
 	})
 
+	ack, err := oldPC.srv.Hotel.LastChangeSeq(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, e := oldPC.srv.Hotel.CompactChanges(context.Background(), ack); e != nil || n != 0 {
+		t.Fatalf("recent changes removed: %d %v", n, e)
+	}
 	// The old PC dies.
 	oldPC.stop()
 

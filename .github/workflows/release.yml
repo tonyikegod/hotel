@@ -28,17 +28,27 @@ jobs:
       - name: Build
         env:
           CGO_ENABLED: "0"
-          VERSION: ${{ github.ref_name }}
+          HMS_RELEASE_PUBLIC: ${{ vars.HMS_RELEASE_PUBLIC }}
+          HMS_BUILD: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          test -n "$HMS_RELEASE_PUBLIC"
           mkdir -p dist
           build() {
-            GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w" -o "dist/$3" ./cmd/hms
+            GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w -X hms/internal/update.PublicKey=$HMS_RELEASE_PUBLIC -X hms/internal/update.Build=$HMS_BUILD" -o "dist/$3" ./cmd/hms
           }
           build linux   amd64 hms-linux-amd64
           build linux   arm64 hms-linux-arm64
           build windows amd64 hms.exe
-          cd dist && sha256sum hms-linux-amd64 hms-linux-arm64 hms.exe > SHA256SUMS
+
+      - name: Sign release bundles
+        env:
+          HMS_RELEASE_SEED: ${{ secrets.HMS_RELEASE_SEED }}
+          HMS_RELEASE_PUBLIC: ${{ vars.HMS_RELEASE_PUBLIC }}
+          HMS_BUILD: ${{ github.run_number }}
+        run: |
+          go run ./cmd/sign-release
+          cd dist && sha256sum hms-linux-amd64 hms-linux-arm64 hms.exe *.signed > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish release
@@ -49,4 +59,4 @@ jobs:
           gh release create "$TAG" \
             --title "$TAG" \
             --generate-notes \
-            dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/SHA256SUMS
+            dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/*.signed dist/SHA256SUMS

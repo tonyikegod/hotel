@@ -15,6 +15,7 @@ import (
 	"hms/internal/auth"
 	"hms/internal/hotel"
 	"hms/internal/link"
+	"hms/internal/qr"
 )
 
 //go:embed templates/*.html
@@ -22,6 +23,11 @@ var templatesFS embed.FS
 
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
+		"bookingQR": func(ref string) template.HTML {
+			// The encoder emits numeric coordinates only.
+			svg, _ := qr.SVG(ref)
+			return template.HTML(svg)
+		},
 		"naira":   Naira,
 		"date":    prettyDate,
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },

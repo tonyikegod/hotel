@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,15 +18,16 @@ type Outlet struct {
 
 // MenuItem is something an outlet sells.
 type MenuItem struct {
-	ID          int64   `json:"id"`
-	OutletID    int64   `json:"outlet_id"`
-	Name        string  `json:"name"`
-	Category    string  `json:"category"`
-	CategoryID  *int64  `json:"category_id"`
-	PriceKobo   int64   `json:"price_kobo"`
-	Kitchen     bool    `json:"kitchen"`
-	StockItemID *int64  `json:"stock_item_id"`
-	StockQty    float64 `json:"stock_qty"`
+	Recipe      []Ingredient `json:"recipe,omitempty"`
+	ID          int64        `json:"id"`
+	OutletID    int64        `json:"outlet_id"`
+	Name        string       `json:"name"`
+	Category    string       `json:"category"`
+	CategoryID  *int64       `json:"category_id"`
+	PriceKobo   int64        `json:"price_kobo"`
+	Kitchen     bool         `json:"kitchen"`
+	StockItemID *int64       `json:"stock_item_id"`
+	StockQty    float64      `json:"stock_qty"`
 	// Shop is a shop or minibar item, sold straight from stock (T22).
 	Shop   bool `json:"shop"`
 	Active bool `json:"active"`
@@ -33,13 +35,15 @@ type MenuItem struct {
 
 // Order is a bar or restaurant bill.
 type Order struct {
-	ID        int64  `json:"id"`
-	Ref       string `json:"ref"`
-	OutletID  int64  `json:"outlet_id"`
-	Outlet    string `json:"outlet"`
-	Label     string `json:"label"`
-	Status    string `json:"status"`
-	TotalKobo int64  `json:"total_kobo"`
+	RoomService   bool   `json:"room_service"`
+	BrowserTicket string `json:"browser_ticket,omitempty"`
+	ID            int64  `json:"id"`
+	Ref           string `json:"ref"`
+	OutletID      int64  `json:"outlet_id"`
+	Outlet        string `json:"outlet"`
+	Label         string `json:"label"`
+	Status        string `json:"status"`
+	TotalKobo     int64  `json:"total_kobo"`
 	// T22: the lines before any discount, the discount, and the table.
 	SubtotalKobo   int64          `json:"subtotal_kobo"`
 	DiscountKobo   int64          `json:"discount_kobo"` // what the discount takes off
@@ -64,6 +68,13 @@ type Order struct {
 
 // OrderLine is one item on an order.
 type OrderLine struct {
+	StartedAt    string `json:"started_at,omitempty"`
+	ReadyAt      string `json:"ready_at,omitempty"`
+	ServedAt     string `json:"served_at,omitempty"`
+	DispatchedAt string `json:"dispatched_at,omitempty"`
+	Runner       string `json:"runner,omitempty"`
+	DeliveredAt  string `json:"delivered_at,omitempty"`
+
 	ID            int64  `json:"id"`
 	MenuItemID    int64  `json:"menu_item_id"`
 	Name          string `json:"name"`
@@ -170,6 +181,13 @@ func (h *Hotel) SaveMenuItem(ctx context.Context, m MenuItem) (MenuItem, error) 
 		} else if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
+		data, e := recipe(tx, m.Recipe, m.StockItemID)
+		if e != nil {
+			return e
+		}
+		if _, e = tx.Exec("UPDATE menu_items SET recipe=? WHERE id=?", data, m.ID); e != nil {
+			return e
+		}
 		return logChange(tx, now, "menu_items", m.ID)
 	})
 	return m, err
@@ -185,7 +203,7 @@ func nullable(p *int64) any {
 // ListMenu lists menu items (outletID 0 = all outlets).
 func (h *Hotel) ListMenu(ctx context.Context, outletID int64, activeOnly bool) ([]MenuItem, error) {
 	rows, err := h.db.QueryContext(ctx, `SELECT m.id, m.outlet_id, m.name, m.category, m.category_id, m.price_kobo, m.kitchen,
-		m.stock_item_id, m.stock_qty, m.shop, m.active
+		m.stock_item_id, m.stock_qty, m.shop, m.active,m.recipe
 		FROM menu_items m LEFT JOIN menu_categories c ON c.id = m.category_id
 		WHERE (? = 0 OR m.outlet_id = ?) AND (? = 0 OR m.active = 1) ORDER BY COALESCE(c.sort, 0), m.category, m.name`,
 		outletID, outletID, activeOnly)
@@ -196,10 +214,14 @@ func (h *Hotel) ListMenu(ctx context.Context, outletID int64, activeOnly bool) (
 	out := []MenuItem{}
 	for rows.Next() {
 		var m MenuItem
+		var data string
 		var stock, cat sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.OutletID, &m.Name, &m.Category, &cat, &m.PriceKobo, &m.Kitchen, &stock, &m.StockQty,
-			&m.Shop, &m.Active); err != nil {
+			&m.Shop, &m.Active, &data); err != nil {
 			return nil, err
+		}
+		if e := json.Unmarshal([]byte(data), &m.Recipe); e != nil {
+			return nil, e
 		}
 		if stock.Valid {
 			m.StockItemID = &stock.Int64
@@ -308,10 +330,22 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 		}
 		var m MenuItem
 		var stock sql.NullInt64
-		err = tx.QueryRow(`SELECT outlet_id, name, price_kobo, kitchen, stock_item_id, stock_qty, shop, active FROM menu_items WHERE id = ?`,
-			menuItemID).Scan(&m.OutletID, &m.Name, &m.PriceKobo, &m.Kitchen, &stock, &m.StockQty, &m.Shop, &m.Active)
+		var data string
+		var dept int64
+		err = tx.QueryRow(`SELECT outlet_id, name, price_kobo, kitchen, stock_item_id, stock_qty, shop, active,recipe,(SELECT department_id FROM outlets WHERE id=menu_items.outlet_id) FROM menu_items WHERE id = ?`,
+			menuItemID).Scan(&m.OutletID, &m.Name, &m.PriceKobo, &m.Kitchen, &stock, &m.StockQty, &m.Shop, &m.Active, &data, &dept)
 		if err != nil || !m.Active || m.OutletID != outletID {
 			return invalid("that item is not on this outlet's menu")
+		}
+		if e := json.Unmarshal([]byte(data), &m.Recipe); e != nil {
+			return e
+		}
+		if stock.Valid {
+			m.Recipe = append(m.Recipe, Ingredient{stock.Int64, round3(m.StockQty)})
+		}
+		snapshot, e := json.Marshal(m.Recipe)
+		if e != nil {
+			return e
 		}
 		kitchen := "none"
 		if m.Kitchen {
@@ -323,8 +357,8 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 		// has already started on it.
 		var lineID int64
 		err = tx.QueryRow(`SELECT id FROM order_lines WHERE order_id = ? AND menu_item_id = ? AND note = ? AND voided = 0
-			AND price_kobo = ? AND kitchen_status IN ('none','new') ORDER BY id DESC LIMIT 1`,
-			orderID, menuItemID, note, m.PriceKobo).Scan(&lineID)
+			AND price_kobo = ? AND department_id=? AND ingredients=? AND kitchen_status IN ('none','new') ORDER BY id DESC LIMIT 1`,
+			orderID, menuItemID, note, m.PriceKobo, dept, string(snapshot)).Scan(&lineID)
 		switch {
 		case err == nil:
 			if _, err := tx.Exec(`UPDATE order_lines SET qty = qty + ?, updated_at = ? WHERE id = ?`, qty, ts(now), lineID); err != nil {
@@ -337,19 +371,22 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 				return err
 			}
 			lineID, _ = res.LastInsertId()
+			if _, e := tx.Exec("UPDATE order_lines SET ingredients=?, department_id=? WHERE id=?", string(snapshot), dept, lineID); e != nil {
+				return e
+			}
 		default:
 			return err
 		}
 		if err := logChange(tx, now, "order_lines", lineID); err != nil {
 			return err
 		}
-		if stock.Valid {
+		for _, part := range m.Recipe {
 			if m.Shop {
-				if err := shopStockLeft(tx, stock.Int64, float64(qty)*m.StockQty, m.Name); err != nil {
+				if err := shopStockLeft(tx, dept, part.Item, float64(qty)*part.Qty, m.Name); err != nil {
 					return err
 				}
 			}
-			if err := h.moveStock(tx, now, stock.Int64, -float64(qty)*m.StockQty, "sale", m.Name, ref, by); err != nil {
+			if err := h.departmentMove(tx, now, dept, part.Item, -float64(qty)*part.Qty, "sale", m.Name, ref, by); err != nil {
 				return err
 			}
 		}
@@ -365,9 +402,11 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 func voidLineTx(tx *sql.Tx, h *Hotel, ref string, orderID, lineID int64, by Actor) error {
 	var menuID int64
 	var qty int
+	var data, name string
+	var dept int64
 	var voided bool
-	err := tx.QueryRow(`SELECT menu_item_id, qty, voided FROM order_lines WHERE id = ? AND order_id = ?`, lineID, orderID).
-		Scan(&menuID, &qty, &voided)
+	err := tx.QueryRow(`SELECT menu_item_id, qty, voided,ingredients,department_id,name FROM order_lines WHERE id = ? AND order_id = ?`, lineID, orderID).
+		Scan(&menuID, &qty, &voided, &data, &dept, &name)
 	if err != nil {
 		return ErrNotFound
 	}
@@ -382,9 +421,21 @@ func voidLineTx(tx *sql.Tx, h *Hotel, ref string, orderID, lineID int64, by Acto
 	if err := logChange(tx, now, "order_lines", lineID); err != nil {
 		return err
 	}
+	if data != "" {
+		var parts []Ingredient
+		if err := json.Unmarshal([]byte(data), &parts); err != nil {
+			return err
+		}
+		for _, p := range parts {
+			if err := h.departmentMove(tx, now, dept, p.Item, float64(qty)*p.Qty, "sale_void", name, ref, by); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// Before department accounting, the main store supplied all sales.
 	var stock sql.NullInt64
 	var stockQty float64
-	var name string
 	if err := tx.QueryRow(`SELECT stock_item_id, stock_qty, name FROM menu_items WHERE id = ?`, menuID).Scan(&stock, &stockQty, &name); err != nil {
 		return err
 	}
@@ -486,6 +537,11 @@ func (h *Hotel) PayOrder(ctx context.Context, ref, method string, by Actor) (Ord
 
 // ChargeOrderToRoom puts the order on an in-house guest's bill.
 func (h *Hotel) ChargeOrderToRoom(ctx context.Context, ref, bookingRef string, by Actor) (Order, error) {
+	return h.ChargeForService(ctx, ref, bookingRef, by, false)
+}
+
+// ChargeForService uses the same room bill transaction for dine-in and delivery.
+func (h *Hotel) ChargeForService(ctx context.Context, ref, bookingRef string, by Actor, delivery bool) (Order, error) {
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		orderID, _, err := openOrderTx(tx, ref)
 		if err != nil {
@@ -502,6 +558,15 @@ func (h *Hotel) ChargeOrderToRoom(ctx context.Context, ref, bookingRef string, b
 		if total <= 0 {
 			return invalid("the order is empty")
 		}
+		if delivery {
+			var count int
+			if err := tx.QueryRow("SELECT count(*) FROM order_lines WHERE order_id=? AND voided=0 AND kitchen_status IN ('new','preparing','ready')", orderID).Scan(&count); err != nil {
+				return err
+			}
+			if count == 0 {
+				return invalid("add a kitchen dish before dispatching room service")
+			}
+		}
 		desc, err := orderDescription(tx, orderID, "")
 		if err != nil {
 			return err
@@ -512,8 +577,8 @@ func (h *Hotel) ChargeOrderToRoom(ctx context.Context, ref, bookingRef string, b
 		if err := h.insertLine(tx, now, bookingID, FolioLine{Kind: "charge", Description: desc, AmountKobo: total, Reference: ref}, by); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE orders SET status = 'charged', booking_id = ?, charged_kobo = total_kobo, held = 0, closed_at = ?,
-			updated_at = ? WHERE id = ?`, bookingID, ts(now), ts(now), orderID); err != nil {
+		if _, err := tx.Exec(`UPDATE orders SET status = 'charged', room_service=?, booking_id = ?, charged_kobo = total_kobo, held = 0, closed_at = ?,
+			updated_at = ? WHERE id = ?`, delivery, bookingID, ts(now), ts(now), orderID); err != nil {
 			return err
 		}
 		return logChange(tx, now, "orders", orderID)
@@ -527,7 +592,7 @@ func (h *Hotel) ChargeOrderToRoom(ctx context.Context, ref, bookingRef string, b
 const orderSelect = `SELECT o.id, o.ref, o.outlet_id, t.name, o.label, o.status, o.total_kobo, o.method,
 	COALESCE(b.ref, ''), COALESCE(r.number, ''), COALESCE(g.name, ''), o.staff_name, o.created_at, o.closed_at,
 	o.subtotal_kobo, o.discount_kobo, o.discount_bp, o.discount_reason, o.discount_by, o.charged_kobo, o.table_id,
-	COALESCE(rt.name, ''), o.held, o.held_label
+	COALESCE(rt.name, ''), o.held, o.held_label, o.room_service
 	FROM orders o JOIN outlets t ON t.id = o.outlet_id
 	LEFT JOIN restaurant_tables rt ON rt.id = o.table_id
 	LEFT JOIN bookings b ON b.id = o.booking_id
@@ -548,7 +613,7 @@ func (h *Hotel) ordersWhere(ctx context.Context, where string, args ...any) ([]O
 		if err := rows.Scan(&o.ID, &o.Ref, &o.OutletID, &o.Outlet, &o.Label, &o.Status, &o.TotalKobo, &o.Method,
 			&o.BookingRef, &o.RoomNumber, &o.GuestName, &o.StaffName, &o.CreatedAt, &o.ClosedAt,
 			&o.SubtotalKobo, &fixed, &o.DiscountBP, &o.DiscountReason, &o.DiscountBy, &o.ChargedKobo, &table,
-			&o.TableName, &o.Held, &o.HeldLabel); err != nil {
+			&o.TableName, &o.Held, &o.HeldLabel, &o.RoomService); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -572,7 +637,7 @@ func (h *Hotel) ordersWhere(ctx context.Context, where string, args ...any) ([]O
 	for _, o := range out {
 		ids = append(ids, fmt.Sprint(o.ID))
 	}
-	lrows, err := h.db.QueryContext(ctx, `SELECT order_id, id, menu_item_id, name, qty, price_kobo, note, kitchen_status, voided, created_at
+	lrows, err := h.db.QueryContext(ctx, `SELECT order_id, id, menu_item_id, name, qty, price_kobo, note, kitchen_status, voided, created_at,started_at,ready_at,served_at,dispatched_at,runner,delivered_at
 		FROM order_lines WHERE order_id IN (`+strings.Join(ids, ",")+`) ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -581,7 +646,7 @@ func (h *Hotel) ordersWhere(ctx context.Context, where string, args ...any) ([]O
 	for lrows.Next() {
 		var orderID int64
 		var l OrderLine
-		if err := lrows.Scan(&orderID, &l.ID, &l.MenuItemID, &l.Name, &l.Qty, &l.PriceKobo, &l.Note, &l.KitchenStatus, &l.Voided, &l.CreatedAt); err != nil {
+		if err := lrows.Scan(&orderID, &l.ID, &l.MenuItemID, &l.Name, &l.Qty, &l.PriceKobo, &l.Note, &l.KitchenStatus, &l.Voided, &l.CreatedAt, &l.StartedAt, &l.ReadyAt, &l.ServedAt, &l.DispatchedAt, &l.Runner, &l.DeliveredAt); err != nil {
 			return nil, err
 		}
 		o := &out[idx[orderID]]
@@ -649,31 +714,4 @@ func (h *Hotel) KitchenTickets(ctx context.Context) ([]Order, error) {
 		list[i].Lines = kept
 	}
 	return list, nil
-}
-
-var kitchenNext = map[string]string{"new": "preparing", "preparing": "ready", "ready": "served"}
-
-// SetKitchenStatus moves a dish along: new → preparing → ready → served.
-func (h *Hotel) SetKitchenStatus(ctx context.Context, lineID int64, status string) error {
-	return h.write(ctx, func(tx *sql.Tx) error {
-		var cur string
-		var voided bool
-		if err := tx.QueryRow(`SELECT kitchen_status, voided FROM order_lines WHERE id = ?`, lineID).Scan(&cur, &voided); err != nil {
-			return ErrNotFound
-		}
-		if voided || kitchenNext[cur] == "" {
-			return &Error{"bad_state", "that dish is not waiting in the kitchen"}
-		}
-		if status != kitchenNext[cur] && !(status == "ready" && cur == "new") && !(status == "served" && cur != "served") {
-			return &Error{"bad_state", "cannot go from " + cur + " to " + status}
-		}
-		now := h.now()
-		if _, err := tx.Exec(`UPDATE order_lines SET kitchen_status = ?, updated_at = ? WHERE id = ?`, status, ts(now), lineID); err != nil {
-			return err
-		}
-		if err := logChange(tx, now, "order_lines", lineID); err != nil || status != "ready" {
-			return err
-		}
-		return h.notifyDishReady(tx, now, lineID) // T27
-	})
 }

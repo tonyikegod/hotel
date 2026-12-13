@@ -34,6 +34,8 @@ if ($Port -ne 8080) {
 }
 
 Write-Host "2/4 Allowing staff devices on the hotel network to connect (port $Port) ..."
+Get-NetFirewallRule -DisplayName "HMS local discovery" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName "HMS local discovery" -Direction Inbound -Protocol UDP -LocalPort 5353 -RemoteAddress LocalSubnet -Action Allow -Profile Private,Domain | Out-Null
 Get-NetFirewallRule -DisplayName "HMS hotel server" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName "HMS hotel server" -Direction Inbound -Protocol TCP -LocalPort $Port `
   -Action Allow -Profile Private,Domain | Out-Null
@@ -53,3 +55,10 @@ $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in
 Write-Host ""
 Write-Host "Done. Staff open:  http://$($ip):$Port   (or http://localhost:$Port on this PC)"
 Write-Host "Give this PC a fixed IP address in the router so staff bookmarks keep working."
+
+$desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+$shortcut = Join-Path $desktop 'Open hotel system.url'
+Set-Content -Path $shortcut -Encoding Ascii -Value @(
+  '[InternetShortcut]'
+  "URL=http://localhost:$Port/"
+)

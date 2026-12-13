@@ -789,6 +789,9 @@ Who gets what:
 | A maintenance job given to you | That person only |
 | Low stock | Admin, store |
 | Power on with no guest; power device not answering | Admin, front desk |
+| Room service delivered | Front desk, bar & restaurant |
+| Cash shift closed short or over | Admin |
+| Possible double booking: a travel site reserved dates a guest already has (the owner also gets a Telegram alert) | Admin, front desk |
 
 How it works:
 
@@ -801,7 +804,7 @@ How it works:
 ## Room power (Tuya breakers and plugs)
 
 The hotel server switches Tuya devices over the hotel network, so it works
-with no internet. Protocols 3.5 and 3.3 are supported. The protocol code is
+with no internet. Protocols 3.5, 3.4 and 3.3 are supported. The protocol code is
 checked against the open-source tinytuya library in
 `internal/tuya/tuya_test.go`.
 
@@ -812,6 +815,12 @@ checked against the open-source tinytuya library in
 2. Import that file under Power. Devices whose names contain a room number
    are linked to that room.
 3. Give each device a fixed IP address in the router.
+
+**Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery shows 3.1 devices for information only.
+
+**Room electricity** is available under Power for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
+
+**Optional Tuya setup** on the hotel PC. In Setup → Get keys from Tuya cloud, enter the project region, access ID and secret from the linked Tuya IoT developer project. Save and import devices contacts Tuya over HTTPS on demand. This is the only direct outside service used by the PC during setup. It stores the login locally. New devices start with automatic switching off. Under Power, verify each room, local IP, protocol (3.5 unless detected) and switch before enabling it. Importing again updates only keys on existing devices. Use Delete saved login afterwards. The switches continue to work offline. Protect local backups, which can include prior logins and device keys. Check any Tuya account fees before enabling cloud access.
 
 **What happens**
 
@@ -1439,12 +1448,19 @@ Menu items take {category_id | category, shop}. A shop item with no stock left: 
 Orders carry subtotal_kobo, discount_kobo, discount_bp, discount_reason, charged_kobo (on a room bill), table_id,
 table_name, held, held_label and payments [{method, amount_kobo, staff_name, created_at}].
 GET  /kitchen   POST /kitchen/lines/{id} {status: preparing|ready|served}     K
+GET  /kitchen/served    POST /kitchen/lines/{id} {status: recall|undo}    K
+GET  /kitchen/service   POST /kitchen/run/{id} {status: dispatched|delivered} S
+GET  /kitchen/report?date=YYYY-MM-DD[\&csv=1]  kitchen.report
+GET or POST /kitchen/printer/{id} {ip}  menu.manage, hotel PC only
 GET  /stock   POST /stock   POST /stock/{id}/move {kind: receive|issue|count, qty, note}   GET /stock/{id}/moves   T
 
 Prices and power
 GET  /quote?room_type_id=&check_in=&check_out=   AF   nightly prices, taxes, total
 GET  /seasons  /taxes                              POST: A   {…, effective_from}
 GET  /power                          AF   devices (keys never returned)
+GET  /power/discovered  A
+GET  /power/energy?day=YYYY-MM-DD  A  (owner equivalent GET /owner/api/energy)
+POST /power/project   DELETE /power/project  A  (hotel PC only)
 POST /power   POST /power/import (devices.json body)   A
 POST /power/{id}/switch {on}   POST /power/{id}/check  AF
 ```
@@ -1603,16 +1619,48 @@ Run `go test ./...`. Highlights:
 - **Guest registration:** check-in and walk-ins wait for the details the hotel requires. The register lists arrivals in order, and it matches on the VPS copy. Housekeeping and bar staff cannot read ID numbers, and the booking record and activity log never contain them. The import maps the old system's IDs, including those kept only on the booking, and its car plates.
 - **Tuya protocol:** the Go client works against a fake device built on tinytuya's own framing, and the real tinytuya client works against that same fake. Run `HMS_TINYTUYA_PATH=<dir with tinytuya> go test ./internal/tuya/`.
 
+## Booking QR codes
+
+The short BK- reference doubles as a verification code. The confirmation page and email show a QR with just that code. In staff Bookings, scan with a USB reader or type the reference and press Show. Supported browsers also offer Scan QR for a photo processed on the device. Check status, guest ID and payment separately. Owners can read their copy using `GET /owner/api/bookings?code=BK-XXXXXX` even when the hotel PC is offline. That copy may be behind.
+
+## Room privacy and parking
+
+In Rooms, set Do not disturb to pause cleaning and remove the room from pending counts. Clear it to resume work. Checkout clears it automatically. Desk and housekeeping can add signed, dated notes. Parking links a car to a confirmed or checked-in booking, or to a visitor's name when there is no booking. Search by plate, vehicle, guest, visitor, room or booking. Leave search blank for cars still here.
+
+Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{id}/dnd`, GET/POST `/parking` (`{plate, vehicle, ref}` for a guest or `{plate, vehicle, visitor}` for a visitor) and POST `/parking/{id}/leave`. Desk and admin get `rooms.dnd` and `parking.manage` by default.
+
+## Download hotel data
+
+Choose Setup → Hotel data (staff permission `data.export`, admin by default) or Settings → Hotel data in the owner dashboard. The audited routes are `GET /api/v1/export.zip` and `GET /owner/api/export.zip`. The server streams CSV files with amounts in kobo (100 kobo is ₦1). Browsers with a file picker can stream directly to disk. The owner's download uses the VPS copy, which can lag if the hotel is offline, and adds current photos from the VPS backup or new uploads awaiting backup. Keep this private file safe.
+
+## WhatsApp confirmations
+
+Set up a paid WhatsApp sender on the existing Termii account. In the VPS environment set `HMS_TERMII_WHATSAPP_DEVICE` to its device ID and `HMS_TERMII_WHATSAPP_TEMPLATES` to comma-separated approved name=ID pairs. Each template uses `hotel`, `reference` and `message` from the [Termii template API](https://developer.termii.com/messaging). Keep SMS configured. In owner Settings turn on guest messages, enter the approved template name and enable WhatsApp (off by default). `POST /owner/api/settings` accepts `whatsapp` and `whatsapp_template`.
+
+The queue attempts WhatsApp for online confirmations. Rejection or timeout falls back to one SMS part and retries failed SMS sends. Acceptance is not a delivery receipt. A timeout can result in both arriving. Sign-up codes always use SMS.
+
+## Booking.com, Airbnb and Expedia calendars
+
+In owner Settings choose one room and paste each site's private HTTPS iCal URL. Give the site the room's export URL. Copy it when shown and keep it private. Generating a replacement invalidates the previous URL immediately. Exclude calendar URLs from proxy access logs. Use `GET/POST /owner/api/calendars` and `GET /calendar/{token}.ics`. The exported dates include bookings and blocks on the VPS copy, which may lag during outages. No guest names are sent.
+
+The VPS checks every 15 minutes. A complete all-day feed replaces that site's blocks by UID. A cancelled or missing event releases its dates. Removal takes effect on the next successful sync. The hotel PC applies changes for offline-capable hotels when connected. Invalid responses, unsupported recurrence or timed events, files over 1 MiB or 2,000 events, and requests exceeding ten seconds leave previous blocks intact.
+
+**iCal is not instant. Sites can take 30 minutes to several hours to refresh. A room can still sell twice in that gap. Sell some rooms on one channel only.** If a site's reservation lands on dates one of your guests already has, the dates are still blocked, the front desk and admin get a **Possible double booking** notification naming both, and the owner gets one Telegram alert, so someone can call the site or move a guest straight away. Check that each site offers iCal for your listing and avoid feeds that re-export imported blocks back to their source.
+
+## Change history on the hotel PC
+
+Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 
-1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
+1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; obtain approval for the first tag and run the three native checks below, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
-4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+3. **Pilot the kitchen and store** with a thermal printer and real counts.
+4. **Check the staff app** on Android, iPhone and Windows.
+5. **Verify the travel calendars and message templates** before accepting online stays.
 
 ## allhotel.ng
 
@@ -1643,3 +1691,58 @@ A checked-out booking can receive one invitation through the existing message qu
 Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
 
 Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.
+
+
+## Kitchen and room service
+
+In Setup → Menu, select a kitchen printer for each outlet using its private IP. Leave it blank for screen-only service. The hotel PC sends each addition to an ESC/POS printer on TCP 9100 after saving the sale. If the connection fails, choose an 80 mm printer in the browser. Check paper separately, as a printer may accept a job while out of paper.
+
+In Kitchen, start each dish and tap Ready. Recall returns it to preparation. Served removes a table dish from the board. Undo served is available for recent dishes from an open day. Timings shows the number ready and the average time from sending to ready by item and Lagos hour. Admins can download the CSV.
+
+To deliver to a room, choose the checked-in guest and **Charge & send room service** before serving. This adds the order once to the room bill. Waiters see their open tables and ready dishes on Service board. Tap Dispatch to record who took the dish, then Delivered at the room. Front desk and bar receive alerts at ready and delivered. The new permissions are roomservice.dispatch and kitchen.report.
+
+## Department stock
+
+Existing quantities start in Main store. Receive deliveries there. Under Stock → Departments and outlets, add departments and choose which one supplies each outlet. Until assigned, an outlet uses Main store. Use Transfer for a return to Main store or a move between departments. A transfer leaves the hotel total unchanged. Use up records consumption, separate from transfers. A count replaces the balance of the chosen department only.
+
+Any staff member with stock.request can ask the store for an item. Store staff review requests, approve or cancel, and tap Issue stock to transfer the approved quantity. Balances and use shows current balances and net use over the selected dates, including waste and reversing voids. Housekeeping supplies come from Housekeeping. Transfer supplies there before cleaning. Regular sales and housekeeping can show a negative balance if issues are missing. Shop sales follow the existing negative-stock switch in the selling department.
+
+In Setup → Menu, add the stock used for one sale and any additional ingredients. Quantities have up to three decimal places. A void restores the original recipe to the original department. Stock categories group similar items by name.
+
+GET /api/v1/departments?from=YYYY-MM-DD&to=YYYY-MM-DD returns the request catalogue, or balances, usage and requests with stock.manage. POST /api/v1/departments accepts request, approve, cancel, dispatch, create, transfer, count, waste and assign. Only request is available without stock.manage. Assign also needs menu.manage.
+
+## Staff handbook
+
+Open **Help** in the staff menu. The [guide](docs/guide/index.html) and demo screenshots are bundled with HMS at the staff app's relative path `help/` and available over hotel Wi-Fi without internet. It is a static page with no account data and no new API. The guide covers setup, daily work, backups and what to do during an outage.
+
+## Checking a candidate release
+
+After the owner approves publishing a tag, download the binaries and SHA256SUMS from that release on a separate test machine. Use one clean machine of each type (Windows 10 x64, Linux x64 and Linux ARM64). Keep the filenames as supplied and mark Linux downloads executable with `chmod +x dist/hms-linux-*`. With Python 3.9 or later, run `python deploy/check-release.py dist` in the source checkout. The test checks all three names in the checksum file, verifies the local executable, starts a temporary unpaired hotel and opens its staff app on loopback. It removes the test data on exit. Record each result on the release pull request. A checksum catches damaged downloads but cannot prove who published them.
+
+## Hotel PC
+
+The Windows installer adds **Open hotel system** to the desktop for everyone on that PC. In the staff app choose **Hotel PC**, then **Refresh** to check when this PC last reached the VPS, whether it can take web bookings, backup age and disk space. Staff can also see private network addresses and configured kitchen printers. A printer address means it is configured, even if switched off. The staff endpoint `GET /api/v1/computer` is local only. Admin and front desk have `computer.view` by default.
+
+## Opening the staff app on Wi-Fi
+
+The PC answers multicast DNS requests for `hms.local` on private hotel networks. Try `http://hms.local:8080/` with the port chosen at installation. Allow UDP 5353 on the private LAN. Use a single hotel PC per network. On Android and networks that block multicast, scan the QR on **Hotel PC** or type the address under it. Reserve that IP on the router and restart HMS after changing the PC's network. The local `GET /api/v1/computer` response contains these links and their QR codes. Next, check on a physical Android phone, iPhone and Windows PC.
+
+## Put staff work on a phone
+
+On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://allhotel.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
+
+The manifest and `staff-sw.js` live beside the staff app. The worker uses the local staff scope and allows only the dedicated PC's static shell into its cache. It leaves every cloud `/h/` request and every API response alone. The app needs its server for all data. The PC continues serving staff during an internet outage, while a cloud hotel requires internet.
+
+## Signed releases and hotel PC updates
+
+Next, the owner approves the first tag and chooses who holds the private signing key. The release job expects a protected GitHub Actions **secret** named `HMS_RELEASE_SEED` (base64 of a random 32-byte Ed25519 seed) and a **variable** named `HMS_RELEASE_PUBLIC` (base64 public key). Keep a protected copy of the seed offline. Never paste it into an issue, command argument or hotel setting. Restrict releases to approved tags. Publication fails if the signing material is missing or mismatched. The build number is the release workflow run number. Keep that counter increasing and never reuse it to publish different binaries.
+
+Install the first signed release manually on both the VPS and each hotel PC. On the VPS, set `HMS_RELEASE_SOURCE` to the HTTPS directory containing the three public .signed files. For a public GitHub release this can be `https://github.com/tonyikegod/hotel/releases/latest/download`. For a private repository use a public read-only release mirror. The VPS verifies and caches each platform's signed bundle for an hour. A paired PC requests `GET /edge/v1/releases/{target}?after={build}` from that VPS only and refuses redirects, wrong signatures, a different architecture or a repeated or older build.
+
+Run the normal `hms edge` service after pairing. Once a night, at a time of its own between 02:00 and 04:59 Lagos time (shown under **Hotel PC**; set `HMS_UPDATE_TIME` in HH:MM to choose it), the PC checks once, waits until another night if offline or if any cashier shift is open and restarts for a verified release. The admin can choose **Hotel PC → Update now** (`POST /api/v1/computer/update`, permission `computer.update`) to interrupt work after a warning. Staff may need to refresh after a restart. The installed launcher stays in place and checks signatures on startup. It keeps the previous build in `data/updates` and tries the last good build if a new server cannot start and bind its port within two minutes. Protect that folder like the rest of the data directory. The VPS checks each release's signature once when it fetches it, then streams the file from disk to at most 16 hotels at a time (others wait their turn), so update night doesn't strain its memory. Rollback restores software only. Always back up hotel data and check migration compatibility before releasing.
+
+## Pilot checks
+
+Run `hms doctor -data DIR` on the hotel PC or `hms doctor -vps` on the VPS with the service environment. These list configuration status without printing credentials. Add `-check` explicitly for harmless calls. Only the VPS checks messaging and payment accounts. The PC reads device status and checks local printers and its VPS. SMTP checks connectivity only. Next, complete the [pilot checklist](docs/pilot-checklist.md) on real equipment and accounts, recording costs and outcomes before ticking T09.
+
+The combined export includes outlets, menu recipes, departments, requests, the stock journal and daily room energy. Journal units are thousandths of a stock unit. Divide by 1,000 for the original quantity.

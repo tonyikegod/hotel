@@ -21,6 +21,7 @@ type RoomType struct {
 
 // Room is a physical room.
 type Room struct {
+	DND        bool   `json:"dnd"`
 	ID         int64  `json:"id"`
 	Number     string `json:"number"`
 	RoomTypeID int64  `json:"room_type_id"`
@@ -134,7 +135,7 @@ func (h *Hotel) SaveRoom(ctx context.Context, r Room) (Room, error) {
 
 // ListRooms lists all rooms with their type name.
 func (h *Hotel) ListRooms(ctx context.Context) ([]Room, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note
+	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note,r.dnd
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id ORDER BY r.number`)
 	if err != nil {
 		return nil, err
@@ -143,7 +144,7 @@ func (h *Hotel) ListRooms(ctx context.Context) ([]Room, error) {
 	var out []Room
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote); err != nil {
+		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote, &r.DND); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

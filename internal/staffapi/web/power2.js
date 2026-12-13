@@ -2,6 +2,38 @@
 // Joined into app() with one line ("...powerPage(),") to keep merges small.
 function powerPage() {
   return {
+    async importProject(form) {
+      const data = form ? Object.fromEntries(new FormData(form)) : {};
+      if (form) form.reset();
+      const result = await this.run(() => this.api('POST', '/power/project', data));
+      if (result) this.toast(result.devices + ' devices saved. Check them in Power.');
+    },
+    async forgetProject() {
+      if (!confirm('Delete the Tuya project login from this PC? Device keys will stay.')) return;
+      await this.run(() => this.api('DELETE', '/power/project'), 'Tuya login removed');
+    },
+    energyDay: '', energyRows: null,
+    async loadEnergy() {
+      this.energyRows = null;
+      const path = '/power/energy?day=' + encodeURIComponent(this.energyDay);
+      try { this.energyRows = await this.api('GET', path); }
+      catch (e) { this.toast(e.message, true); }
+    },
+    energyReading(e) {
+      return [this.fmtTime(e.last), e.watts != null && e.watts.toFixed(1) + ' W',
+        e.volts != null && e.volts.toFixed(1) + ' V', e.amps != null && e.amps.toFixed(3) + ' A'].filter(Boolean).join(' · ');
+    },
+    discovered: null,
+    async scanPower() {
+      this.discovered = await this.run(() => this.api('GET', '/power/discovered'));
+      await this.loadPower();
+    },
+    adoptDevice(found) {
+      this.newDevice();
+      Object.assign(this.pd, {name: found.name, device_id: found.device_id, ip: found.ip,
+        version: found.version, room_id: found.room_id || '', auto: false});
+      this.discovered = null;
+    },
     pinc: [], pclean: [], cleanRoom: '', incNote: {},
     // T32: bulk selection, schedules, check-out settings
     psel: {}, psched: [], pnew: { device_id: '', on_at: '18:00', off_at: '06:00' }, pset: null,

@@ -34,8 +34,11 @@ import (
 type Perm string
 
 const (
-	PermAny Perm = "" // any signed-in staff member
+	PermExport Perm = "data.export"
+	PermAny    Perm = "" // any signed-in staff member
 
+	PermDND            Perm = "rooms.dnd"
+	PermParking        Perm = "parking.manage"
 	PermDeskToday      Perm = "desk.today"
 	PermBookingView    Perm = "booking.view"
 	PermBookingManage  Perm = "booking.manage"
@@ -60,8 +63,11 @@ const (
 	PermPOSVoid        Perm = "pos.void"
 	PermPOSSplit       Perm = "pos.split"
 	PermPOSDiscount    Perm = "pos.discount"
+	PermDispatch       Perm = "roomservice.dispatch"
+	PermKitchenReport  Perm = "kitchen.report"
 	PermKitchen        Perm = "kitchen.work"
 	PermMenuManage     Perm = "menu.manage"
+	PermStockRequest   Perm = "stock.request"
 	PermStockManage    Perm = "stock.manage"
 	PermPowerView      Perm = "power.view"
 	PermPowerSwitch    Perm = "power.switch"
@@ -80,6 +86,8 @@ const (
 	PermStaffManage    Perm = "staff.manage"
 	PermAuditView      Perm = "audit.view"
 	PermBackup         Perm = "backup.manage"
+	PermComputer       Perm = "computer.view"
+	PermUpdate         Perm = "computer.update"
 	PermApprove        Perm = "approve"
 )
 
@@ -111,6 +119,8 @@ var (
 // Permissions lists every permission, grouped by area, with the built-in
 // roles that have it by default.
 var Permissions = []PermInfo{
+	{PermDND, "Rooms", "Set or clear do not disturb", deskTeam},
+	{PermParking, "Front desk", "Search the parking register and log arrivals and departures", deskTeam},
 	{PermDeskToday, "Front desk", "See the front desk's day: arrivals, departures and who is in", deskTeam},
 	{PermBookingView, "Front desk", "See bookings, availability, prices, groups and the calendar", deskTeam},
 	{PermBookingManage, "Front desk", "Make and change bookings and groups; check guests in and out", deskTeam},
@@ -138,8 +148,11 @@ var Permissions = []PermInfo{
 	{PermPOSSplit, "Bar & restaurant", "Split bills by item or by amount", sellTeam},
 	{PermPOSDiscount, "Bar & restaurant", "Give discounts on orders", adminOnly},
 	{PermPOSVoid, "Bar & restaurant", "Void whole orders", adminOnly},
+	{PermDispatch, "Bar & restaurant", "Dispatch and deliver room service", sellTeam},
+	{PermKitchenReport, "Bar & restaurant", "View kitchen preparation times and counts", adminOnly},
 	{PermKitchen, "Bar & restaurant", "Use the kitchen screen", cookTeam},
 	{PermMenuManage, "Bar & restaurant", "Change outlets, the menu, categories, tables and bar settings", adminOnly},
+	{PermStockRequest, "Store", "Ask the main store for supplies", everyone},
 	{PermStockManage, "Bar & restaurant", "Receive, issue and count stock", storeTeam},
 
 	{PermPowerView, "Power", "See room power and schedules", deskTeam},
@@ -158,9 +171,12 @@ var Permissions = []PermInfo{
 	{PermRatesManage, "Setup", "Change room types, rooms, prices, seasons and taxes", adminOnly},
 	{PermSettingsView, "Setup", "See hotel settings", deskTeam},
 	{PermSettingsManage, "Setup", "Change hotel settings and the hotel's profile", adminOnly},
+	{PermExport, "Setup", "Download guest records and hotel data", adminOnly},
 	{PermStaffManage, "Setup", "Manage staff, roles and permissions", adminOnly},
 	{PermAuditView, "Setup", "See the activity log", adminOnly},
 	{PermBackup, "Setup", "Make and download backups", adminOnly},
+	{PermComputer, "Setup", "View the hotel computer and connection details", deskTeam},
+	{PermUpdate, "Setup", "Install a signed release now, even during a shift", adminOnly},
 	{PermApprove, "Setup", "Approve voids and discounts with a supervisor PIN", adminOnly},
 }
 

@@ -35,3 +35,22 @@ func TestSetupTabsAreSiblings(t *testing.T) {
 		t.Fatalf("found only %d Setup tabs", tabs)
 	}
 }
+
+// Times reach the app as UTC like 2026-12-13T13:57:14Z. Staff must see them
+// as local times ("13 Dec, 14:57"), so the page always formats them.
+func TestParkingShowsLocalTimes(t *testing.T) {
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"'In '+v.in", "'Out '+v.out"} {
+		if strings.Contains(string(page), raw) {
+			t.Errorf("parking shows a raw timestamp: %s", raw)
+		}
+	}
+	for _, want := range []string{"fmtTime(v.in)", "fmtTime(v.out)"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("parking should use %s", want)
+		}
+	}
+}

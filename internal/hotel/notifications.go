@@ -26,6 +26,7 @@ import (
 const (
 	NoteOnlineBooking = "online_booking"
 	NoteLowStock      = "low_stock"
+	NoteDelivered     = "dish_delivered"
 	NoteDishReady     = "dish_ready"
 	NoteRoomCleaned   = "room_cleaned"
 	NoteOverdue       = "checkout_overdue"
@@ -33,6 +34,7 @@ const (
 	NoteFaultFixed    = "fault_fixed"
 	NotePower         = "power"
 	NoteCashShort     = "cash_short"
+	NoteDoubleSale    = "double_sale" // a travel-site block overlaps our booking
 	// For one person only.
 	NoteRoomsGiven = "rooms_given"
 	NoteSentBack   = "sent_back"
@@ -43,6 +45,7 @@ const (
 var NoteRoles = map[string][]string{
 	NoteOnlineBooking: {"admin", "frontdesk"},
 	NoteLowStock:      {"admin", "store"},
+	NoteDelivered:     {"frontdesk", "pos"},
 	NoteDishReady:     {"frontdesk", "pos"},
 	NoteRoomCleaned:   {"admin", "frontdesk"},
 	NoteOverdue:       {"admin", "frontdesk"},
@@ -50,6 +53,7 @@ var NoteRoles = map[string][]string{
 	NoteFaultFixed:    {"admin", "frontdesk"},
 	NotePower:         {"admin", "frontdesk"},
 	NoteCashShort:     {"admin"},
+	NoteDoubleSale:    {"admin", "frontdesk"},
 }
 
 // Notification is one item in someone's list.

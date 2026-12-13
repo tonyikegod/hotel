@@ -10,7 +10,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hms/internal/update"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata" // time zones on Windows hotel PCs too
@@ -30,12 +33,16 @@ import (
 	"hms/internal/importer"
 )
 
+var restartRequested atomic.Bool
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
 	}
 	var err error
 	switch os.Args[1] {
+	case "doctor":
+		err = runDoctor(os.Args[2:])
 	case "cloud":
 		err = runCloud(os.Args[2:])
 	case "edge":
@@ -47,6 +54,9 @@ func main() {
 	default:
 		usage()
 	}
+	if restartRequested.Load() {
+		os.Exit(update.Restart)
+	}
 	if err != nil {
 		slog.Error("stopped", "err", err)
 		os.Exit(1)
@@ -55,6 +65,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
+  hms doctor [-vps] [-data DIR] [-check]
   hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
             hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters; while changing it, put the
@@ -96,7 +107,8 @@ func runCloud(args []string) error {
 	}
 
 	cfg := cloud.Config{
-		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
+		ReleaseSource: os.Getenv("HMS_RELEASE_SOURCE"),
+		DataDir:       *data, BaseDomain: *domain, PublicURL: *publicURL,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
 		PreviousSecrets: strings.Split(os.Getenv("HMS_SECRET_PREVIOUS"), ","),
 		BackupDir:       backupFolder(*backupDir, *data),
@@ -105,7 +117,7 @@ func runCloud(args []string) error {
 		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
 	}
 	if key := os.Getenv("HMS_TERMII_KEY"); key != "" {
-		cfg.SMS = &cloud.Termii{APIKey: key, Sender: os.Getenv("HMS_TERMII_SENDER"), Channel: os.Getenv("HMS_TERMII_CHANNEL"),
+		cfg.SMS = &cloud.Termii{WhatsAppDevice: os.Getenv("HMS_TERMII_WHATSAPP_DEVICE"), WhatsAppTemplates: os.Getenv("HMS_TERMII_WHATSAPP_TEMPLATES"), APIKey: key, Sender: os.Getenv("HMS_TERMII_SENDER"), Channel: os.Getenv("HMS_TERMII_CHANNEL"),
 			BaseURL: os.Getenv("HMS_TERMII_URL")}
 	}
 	if host := os.Getenv("HMS_SMTP_HOST"); host != "" {
@@ -150,8 +162,19 @@ func runEdge(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var restart func()
+	updateAt := env("HMS_UPDATE_TIME", "") // "" = this hotel's own time between 02:00 and 04:59
+	if update.Key() != nil && update.Current() > 0 && !*setupOnly && *pair == "" {
+		if _, err := time.Parse("15:04", updateAt); updateAt != "" && err != nil {
+			return errors.New("HMS_UPDATE_TIME must be HH:MM")
+		}
+		if os.Getenv(update.Child) == "" {
+			return update.Supervise(ctx, update.Folder(*data))
+		}
+		restart = func() { restartRequested.Store(true); stop() }
+	}
 	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
-	s, err := edge.New(ctx, edge.Config{DataDir: *data, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
+	s, err := edge.New(ctx, edge.Config{DataDir: *data, Listen: *listen, Restart: restart, UpdateTime: updateAt, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
 		Restore: *restore, TuyaPort: tuyaPort, BackupDir: backupFolder(*backupDir, *data)})
 	if err != nil {
 		return err
@@ -194,7 +217,17 @@ func serve(ctx context.Context, addr string, h http.Handler) error {
 		MaxHeaderBytes:    64 << 10,
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if ready := os.Getenv(update.Child); ready != "" {
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil {
+			listener.Close()
+			return err
+		}
+	}
+	go func() { errc <- srv.Serve(listener) }()
 	select {
 	case err := <-errc:
 		return err
