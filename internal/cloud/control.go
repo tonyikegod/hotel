@@ -37,6 +37,8 @@ type Tenant struct {
 	PaystackSubaccount string `json:"paystack_subaccount"`
 	TelegramChatID     string `json:"telegram_chat_id"`
 	LastSummary        string `json:"-"`
+	WhatsApp           bool   `json:"whatsapp"`
+	WhatsAppTemplate   string `json:"whatsapp_template"`
 	NotifyGuests       bool   `json:"notify_guests"`
 	// Suspended by the platform admin: no new online bookings (see
 	// bookingOpen). The reason is for the admin only.
@@ -150,14 +152,14 @@ func (c *Control) CreateTenant(ctx context.Context, in SignupInput) (Tenant, err
 }
 
 const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online, paystack_subaccount,
-	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state`
+	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state,whatsapp,whatsapp_template`
 
 // scanTenant reads one row of tenantCols. Every query that lists tenants
 // uses it, so a new column cannot be read in one place and missed in another.
 func scanTenant(sc interface{ Scan(...any) error }) (Tenant, error) {
 	var t Tenant
 	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
-		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState)
+		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState, &t.WhatsApp, &t.WhatsAppTemplate)
 	return t, err
 }
 

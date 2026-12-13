@@ -24,11 +24,12 @@ import (
 
 // Termii sends SMS (https://developer.termii.com).
 type Termii struct {
-	APIKey  string
-	Sender  string // approved sender ID
-	Channel string // "dnd" (transactional, needs DND approval) or "generic"
-	BaseURL string // from your Termii dashboard, e.g. https://api.ng.termii.com
-	Client  *http.Client
+	WhatsAppDevice, WhatsAppTemplates string
+	APIKey                            string
+	Sender                            string // approved sender ID
+	Channel                           string // "dnd" (transactional, needs DND approval) or "generic"
+	BaseURL                           string // from your Termii dashboard, e.g. https://api.ng.termii.com
+	Client                            *http.Client
 }
 
 func (t *Termii) enabled() bool { return t != nil && t.APIKey != "" && t.Sender != "" }
@@ -57,17 +58,40 @@ func NigerianNumber(p string) string {
 }
 
 func (t *Termii) Send(ctx context.Context, to, text string) error {
-	base := t.BaseURL
-	if base == "" {
-		base = "https://api.ng.termii.com"
-	}
 	channel := t.Channel
 	if channel == "" {
 		channel = "generic"
 	}
 	body, _ := json.Marshal(map[string]string{"api_key": t.APIKey, "to": to, "from": t.Sender, "sms": text,
 		"type": "plain", "channel": channel})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/sms/send", bytes.NewReader(body))
+	return t.post(ctx, "/api/sms/send", body)
+}
+
+func (t *Termii) templateID(name string) string {
+	for _, pair := range strings.Split(t.WhatsAppTemplates, ",") {
+		key, id, ok := strings.Cut(pair, "=")
+		if ok && name != "" && strings.TrimSpace(key) == name {
+			return strings.TrimSpace(id)
+		}
+	}
+	return ""
+}
+
+func (t *Termii) whatsapp(ctx context.Context, to string, j guestJob) error {
+	id := t.templateID(j.template)
+	if id == "" || t.WhatsAppDevice == "" {
+		return fmt.Errorf("WhatsApp template unavailable")
+	}
+	body, _ := json.Marshal(map[string]any{"api_key": t.APIKey, "phone_number": to, "device_id": t.WhatsAppDevice, "template_id": id, "data": map[string]string{"hotel": j.hotel, "reference": j.code, "message": j.sms}})
+	return t.post(ctx, "/api/send/template", body)
+}
+
+func (t *Termii) post(ctx context.Context, path string, body []byte) error {
+	base := t.BaseURL
+	if base == "" {
+		base = "https://api.ng.termii.com"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -87,7 +111,7 @@ func (t *Termii) Send(ctx context.Context, to, text string) error {
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
 	if resp.StatusCode >= 300 || out.MessageID == "" {
-		return fmt.Errorf("termii: %d %s", resp.StatusCode, out.Message)
+		return fmt.Errorf("termii: request rejected (%d)", resp.StatusCode)
 	}
 	return nil
 }
@@ -195,6 +219,7 @@ func domainOf(addr string) string {
 
 // guestJob is one message to a guest.
 type guestJob struct {
+	template                                      string
 	phone, email, hotel, subject, sms, mail, code string
 }
 
@@ -242,7 +267,16 @@ func (g *guestSender) run() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			var errs []string
 			if to := NigerianNumber(j.phone); to != "" && g.sms.enabled() && j.sms != "" {
-				if err := g.sms.Send(ctx, to, j.sms); err != nil {
+				sent := false
+				if j.template != "" {
+					wa, cancelWA := context.WithTimeout(ctx, 8*time.Second)
+					sent = g.sms.whatsapp(wa, to, j) == nil
+					cancelWA()
+					j.template = "" // subsequent attempts retry only SMS
+				}
+				if sent {
+					j.sms = ""
+				} else if err := g.sms.Send(ctx, to, j.sms); err != nil {
 					errs = append(errs, err.Error())
 				} else {
 					j.sms = "" // do not resend on retry
@@ -319,9 +353,35 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
 	default:
 		return
 	}
+	template := ""
+	if code != "" && t.WhatsApp {
+		template = t.WhatsAppTemplate
+	}
+	sms = onePart(sms, code, smsMoney)
 	select {
-	case s.guests.q <- guestJob{code: code, phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
+	case s.guests.q <- guestJob{template: template, code: code, phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
 	default:
 		s.log.Warn("guest message queue full")
 	}
+}
+
+// Restrict to single-septet GSM characters. Keep the reference and amount
+// even when the hotel or room type has an unusually long name.
+func onePart(s, code, amount string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '₦' {
+			return 'N'
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune(" .,:;!?@#%&'()+-/=", r) {
+			return r
+		}
+		return ' '
+	}, s)
+	if len(s) > 160 && code != "" {
+		return "Booking " + code + " confirmed. Total " + amount + ". Please show your code at reception."
+	}
+	if len(s) > 160 {
+		return "Your payment of " + amount + " arrived after the room was taken. The hotel will refund you or offer another room."
+	}
+	return s
 }
