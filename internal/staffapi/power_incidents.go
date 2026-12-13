@@ -8,12 +8,12 @@ import (
 
 // Power incidents and the cleaning allowance (T31).
 
-func (a *API) powerIncidentRoutes(m *routeMux, rooms, desk []string) {
+func (a *API) powerIncidentRoutes(m *routeMux) {
 	// Housekeeping can start cleaning power and see what is going on.
-	m.HandleFunc("GET /api/v1/power/incidents", a.with(rooms, a.listPowerIncidents))
-	m.HandleFunc("POST /api/v1/power/rooms/{id}/cleaning", a.with(rooms, a.startCleaning))
+	m.HandleFunc("GET /api/v1/power/incidents", a.with(hotel.PermPowerCleaning, a.listPowerIncidents))
+	m.HandleFunc("POST /api/v1/power/rooms/{id}/cleaning", a.with(hotel.PermPowerCleaning, a.startCleaning))
 	// Resolving an incident is a front-desk or admin decision.
-	m.HandleFunc("POST /api/v1/power/incidents/{id}/resolve", a.with(desk, a.resolvePowerIncident))
+	m.HandleFunc("POST /api/v1/power/incidents/{id}/resolve", a.with(hotel.PermPowerSwitch, a.resolvePowerIncident))
 }
 
 func (a *API) listPowerIncidents(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {

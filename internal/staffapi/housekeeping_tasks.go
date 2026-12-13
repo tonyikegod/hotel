@@ -15,21 +15,21 @@ import (
 	"hms/internal/hotel"
 )
 
-func (a *API) housekeepingRoutes(m *routeMux, rooms, desk, admin []string) {
-	m.HandleFunc("GET /api/v1/hk/tasks", a.with(rooms, a.hkTasks))
-	m.HandleFunc("POST /api/v1/hk/assign", a.with(desk, a.hkAssign))
-	m.HandleFunc("POST /api/v1/hk/tasks/{id}/start", a.with(rooms, a.hkStart))
-	m.HandleFunc("POST /api/v1/hk/tasks/{id}/done", a.with(rooms, a.hkDone))
-	m.HandleFunc("POST /api/v1/hk/tasks/{id}/inspect", a.with(desk, a.hkInspect))
-	m.HandleFunc("GET /api/v1/hk/staff", a.with(desk, a.hkStaff))
-	m.HandleFunc("GET /api/v1/hk/amenities", a.with(rooms, a.hkAmenities))
-	m.HandleFunc("POST /api/v1/hk/amenities", a.with(admin, a.hkSetAmenities))
-	m.HandleFunc("GET /api/v1/hk/supplies", a.with(rooms, a.hkSupplyItems))
-	m.HandleFunc("GET /api/v1/reports/supplies", a.with(desk, a.supplyReport))
+func (a *API) housekeepingRoutes(m *routeMux) {
+	m.HandleFunc("GET /api/v1/hk/tasks", a.with(hotel.PermHKWork, a.hkTasks))
+	m.HandleFunc("POST /api/v1/hk/assign", a.with(hotel.PermHKAssign, a.hkAssign))
+	m.HandleFunc("POST /api/v1/hk/tasks/{id}/start", a.with(hotel.PermHKWork, a.hkStart))
+	m.HandleFunc("POST /api/v1/hk/tasks/{id}/done", a.with(hotel.PermHKWork, a.hkDone))
+	m.HandleFunc("POST /api/v1/hk/tasks/{id}/inspect", a.with(hotel.PermHKAssign, a.hkInspect))
+	m.HandleFunc("GET /api/v1/hk/staff", a.with(hotel.PermHKAssign, a.hkStaff))
+	m.HandleFunc("GET /api/v1/hk/amenities", a.with(hotel.PermHKWork, a.hkAmenities))
+	m.HandleFunc("POST /api/v1/hk/amenities", a.with(hotel.PermHKStandards, a.hkSetAmenities))
+	m.HandleFunc("GET /api/v1/hk/supplies", a.with(hotel.PermHKWork, a.hkSupplyItems))
+	m.HandleFunc("GET /api/v1/reports/supplies", a.with(hotel.PermReportOps, a.supplyReport))
 }
 
 // supervisor: who may assign, inspect, and work on anyone's room.
-func supervisor(st hotel.Staff) bool { return st.Role == "admin" || st.Role == "frontdesk" }
+func supervisor(st hotel.Staff) bool { return st.Can(hotel.PermHKAssign) }
 
 func (a *API) hkTasks(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	var staffID int64
@@ -123,7 +123,7 @@ func (a *API) hkStaff(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 			continue
 		}
 		p := person{s.ID, s.Display(), s.Role}
-		if s.Role == "housekeeping" {
+		if s.BaseRole() == "housekeeping" {
 			hk = append(hk, p)
 		} else {
 			rest = append(rest, p)

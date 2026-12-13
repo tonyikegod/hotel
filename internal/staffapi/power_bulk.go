@@ -10,14 +10,14 @@ import (
 // Room all-off, switching several devices, schedules and check-out
 // settings (T32).
 
-func (a *API) powerBulkRoutes(m *routeMux, desk, admin []string) {
-	m.HandleFunc("POST /api/v1/power/rooms/{id}/off", a.with(desk, a.roomPowerOff))
-	m.HandleFunc("POST /api/v1/power/bulk", a.with(desk, a.bulkPower))
-	m.HandleFunc("GET /api/v1/power/schedules", a.with(desk, a.listPowerSchedules))
-	m.HandleFunc("POST /api/v1/power/schedules", a.with(admin, a.savePowerSchedule))
-	m.HandleFunc("DELETE /api/v1/power/schedules/{id}", a.with(admin, a.deletePowerSchedule))
-	m.HandleFunc("GET /api/v1/settings/power", a.with(desk, a.powerSettings))
-	m.HandleFunc("POST /api/v1/settings/power", a.with(admin, a.setPowerSettings))
+func (a *API) powerBulkRoutes(m *routeMux) {
+	m.HandleFunc("POST /api/v1/power/rooms/{id}/off", a.with(hotel.PermPowerSwitch, a.roomPowerOff))
+	m.HandleFunc("POST /api/v1/power/bulk", a.with(hotel.PermPowerSwitch, a.bulkPower))
+	m.HandleFunc("GET /api/v1/power/schedules", a.with(hotel.PermPowerView, a.listPowerSchedules))
+	m.HandleFunc("POST /api/v1/power/schedules", a.with(hotel.PermPowerManage, a.savePowerSchedule))
+	m.HandleFunc("DELETE /api/v1/power/schedules/{id}", a.with(hotel.PermPowerManage, a.deletePowerSchedule))
+	m.HandleFunc("GET /api/v1/settings/power", a.with(hotel.PermPowerView, a.powerSettings))
+	m.HandleFunc("POST /api/v1/settings/power", a.with(hotel.PermPowerManage, a.setPowerSettings))
 }
 
 func (a *API) roomPowerOff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
