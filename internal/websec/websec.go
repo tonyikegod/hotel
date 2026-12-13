@@ -71,3 +71,10 @@ func LimitBody(w http.ResponseWriter, r *http.Request, limit int64) bool {
 	}
 	return true
 }
+
+// Platform applies only to the directory and account setup on the main host.
+func Platform(w http.ResponseWriter, tileOrigin string) {
+	Set(w, "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; connect-src 'self'; img-src 'self' data: "+tileOrigin+"; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=()")
+	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+}

@@ -884,7 +884,7 @@ How it behaves:
   dashboard and admin console load scripts only from their own files: there
   is no inline script anywhere, and a test checks this. Alpine.js needs
   `'unsafe-eval'` to run its `x-…` attributes.
-- Public pages run no script at all. Their forms may go only to the platform
+- Hotel booking pages run no script at all. Their forms may go only to the platform
   and to Paystack's checkout. Their one `<script>` tag is schema.org data
   for search engines, which browsers never run.
 - Pages can't be put inside another site's frame.
@@ -1470,3 +1470,7 @@ Every remaining task, with its priority and what counts as done, is in
 4. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
 5. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 6. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+
+## allhotel.ng
+
+Point both allhotel.ng and *.allhotel.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain allhotel.ng and -public-url https://allhotel.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.

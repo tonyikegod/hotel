@@ -252,7 +252,7 @@ func TestSecurityHeadersAndBodyLimits(t *testing.T) {
 		}
 	}
 	app, page := "script-src 'self' 'unsafe-eval'", "script-src 'none'"
-	check(ts.URL, "/", page, true)
+	check(ts.URL, "/", "worker-src 'self'", true)
 	check(ts.URL, "/h/alpha/", page, true)
 	check(ts.URL, "/owner/", app, true)
 	check(ts.URL, "/admin/", app, true)

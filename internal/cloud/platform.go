@@ -1,0 +1,70 @@
+package cloud
+
+import (
+	"crypto/sha256"
+	"embed"
+	"fmt"
+	"hms/internal/staffapi"
+	"hms/internal/websec"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+)
+
+//go:embed platform_web
+var platform embed.FS
+var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira}).ParseFS(platform, "platform_web/*.html"))
+
+func (s *Server) platformRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /signup", s.initialForm)
+	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
+		m.HandleFunc("GET "+p, s.landing)
+	}
+	m.Handle("GET /fonts/", staffapi.Assets())
+	m.Handle("GET /platform_web/", http.FileServerFS(platform))
+	h := sha256.New()
+	fs.WalkDir(platform, ".", func(p string, d fs.DirEntry, e error) error {
+		if e == nil && !d.IsDir() {
+			b, _ := platform.ReadFile(p)
+			h.Write(b)
+		}
+		return e
+	})
+	for _, p := range []string{"manifest.webmanifest", "sw.js"} {
+		b, _ := platform.ReadFile("platform_web/" + p)
+		m.HandleFunc("GET /"+p, func(w http.ResponseWriter, r *http.Request) {
+			platformPolicy(w)
+			w.Header().Set("Content-Type", map[string]string{"sw.js": "text/javascript", "manifest.webmanifest": "application/manifest+json"}[p])
+			fmt.Fprint(w, strings.ReplaceAll(string(b), "BUILD_ID", fmt.Sprintf("%x", h.Sum(nil)[:8])))
+		})
+	}
+}
+func platformPolicy(w http.ResponseWriter) string {
+	tile := os.Getenv("HMS_MAP_TILE_URL")
+	u, e := url.Parse(tile)
+	if e != nil || u.Scheme != "https" || u.Host == "" || strings.ContainsAny(u.Host, ";' ") {
+		tile = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+		u, _ = url.Parse(tile)
+	}
+	websec.Platform(w, "https://"+u.Host)
+	w.Header().Set("Cache-Control", "no-store")
+	return tile
+}
+func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
+	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
+	if r.URL.Path == "/for-hotels" {
+		b, e := s.control.BillingSettings(r.Context())
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		d["Billing"] = b
+		d["Title"] = "Hotel management for Nigerian hotels"
+	}
+	if e := platformPages.ExecuteTemplate(w, "index.html", d); e != nil {
+		s.log.Error("platform page", "err", e)
+	}
+}

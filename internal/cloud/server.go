@@ -251,6 +251,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 func (s *Server) routes() {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", s.landing)
+	s.platformRoutes(m)
 	m.HandleFunc("POST /signup", s.signup)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
