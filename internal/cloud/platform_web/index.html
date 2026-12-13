@@ -12,7 +12,7 @@
 {{else if .Find}}
 <h1>{{or .Place "Find a hotel"}}</h1>
 <form action="/find" class="filters"><div class="row"><input aria-label="Hotel or area" name="q" type="search" value="{{.Q.Get "q"}}" placeholder="Hotel, city or area"><button>Search</button></div>
-{{if .Near}}<input type="hidden" name="lat" value="{{.Q.Get "lat"}}"><input type="hidden" name="lng" value="{{.Q.Get "lng"}}">{{end}}
+{{if and .Near (not .CityCenter)}}<input type="hidden" name="lat" value="{{.Q.Get "lat"}}"><input type="hidden" name="lng" value="{{.Q.Get "lng"}}">{{end}}
 <details><summary>Dates and filters</summary><div class="grid">
 <label>State<select name="state"><option value="">All states</option>{{range $k,$v:=.States}}<option {{if eq ($.Q.Get "state") $k}}selected{{end}}>{{$k}}</option>{{end}}</select></label>
 <label>City<input name="city" list="cities" value="{{.Q.Get "city"}}"></label><datalist id="cities">{{range .Cities}}<option value="{{.City}}">{{.State}}</option>{{end}}</datalist>
@@ -23,12 +23,12 @@
 <label><input type="checkbox" name="open" {{if .Q.Get "open"}}checked{{end}}>Booking open now</label>
 <label><input type="checkbox" name="verified" {{if .Q.Get "verified"}}checked{{end}}>Verified only</label></div><button>Apply filters</button> <a href="/find">Clear</a></details></form>
 <button id="near">◎ Hotels near me</button> <button id="toggle">Map / list</button><p id="hint" role="status"></p>
-<div class="split"><div class="maps">{{template "map" .}}<button id="area" hidden>Search this area</button></div>
+{{if .Near}}<p>{{if .CityCenter}}Distances from the city centre{{else}}Hotels within 25 km{{end}}</p>{{end}}<div class="split"><div class="maps">{{template "map" .}}<button id="area" hidden>Search this area</button></div>
 <div>{{if .Results}}{{template "cards" .}}{{else}}<article><h3>No matching hotels yet</h3>Try another area or clear your filters. <a href="/find">Show all</a></article>{{end}}</div></div>
 {{else}}
 <section class="hero"><div><small>EXPLORE NIGERIA</small><h1>Find a hotel<br>near you.</h1><form action="/find" class="row"><input type="search" name="q" aria-label="Search hotels" placeholder="Hotel, city or area"><button>Search</button></form><button id="near">◎　Hotels near me</button><p id="hint" role="status"></p></div><img src="/platform_web/coast.svg" alt=""></section>
 {{if .Results}}<h2>Explore stays</h2>{{template "cards" .}}{{end}}
-<h2>Choose a city</h2><div class="strip"><a href="/find?q=Lagos">Lagos</a><a href="/find?q=Abuja">Abuja</a><a href="/find?q=Port+Harcourt">Port Harcourt</a><a href="/find?q=Enugu">Enugu</a><a href="/find?q=Kano">Kano</a></div>
+<h2>Choose a city</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
 <details><summary>Browse all states and cities</summary><div class="grid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}">{{.City}} · {{.State}}</a>{{end}}</div></details>
 <section class="banner"><h2>List your hotel on allhotel.ng</h2><a class="btn" href="/for-hotels">See how it works →</a></section>
 {{end}}
@@ -43,8 +43,8 @@
 {{define "bottom"}}<footer><strong>allhotel.ng</strong><button id="install" hidden>Install the app</button></footer></main></body></html>{{end}}
 {{define "cards"}}<div class="grid">{{range .Results}}
 <article class="stay" data-lat="{{.Lat}}" data-lng="{{.Lng}}" data-slug="{{.Slug}}">
-<a class="book" href="{{.URL}}?from=directory&amp;{{$.Dates}}"><img width="400" height="210" src="{{.Cover}}" alt="" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}{{if .Verified}}✓ Verified{{end}}<h3>{{.Name}}</h3></div></a>
-{{.Area}}, {{.City}}{{if $.Near}} · {{printf "%.1f" .Distance}} km{{end}}
+<a class="book" href="{{.URL}}?from=directory&amp;{{$.Dates}}"><img width="400" height="210" src="{{.Cover}}" alt="" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}{{if .Verified}}✓ Verified{{end}} {{if .Rating}}★ {{printf "%.1f" .Rating}} / 5{{end}}<h3>{{.Name}}</h3></div></a>
+{{.Area}}, {{.City}}{{if $.Near}} · {{printf "%.1f" .Distance}} km{{if $.CityCenter}} from centre{{end}}{{end}}
 <p>From <strong>{{naira .Price}}</strong> / night</p>
 {{if .Open}}Booking open now{{else}}Online booking paused — call the hotel{{end}}
 <div class="actions">{{if .Phone}}<a href="tel:{{.Phone}}">Call</a>{{end}}{{if .WhatsApp}}<a href="https://wa.me/{{.WhatsApp}}">WhatsApp</a>{{end}}<a href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Directions</a><a class="share" href="https://wa.me/?text={{$.Origin}}{{.URL}}" data-url="{{.URL}}">Share</a><button class="save">♡ Save</button></div><details><summary>Report a problem with this listing</summary><form method="post" action="/report/{{.Slug}}"><label>What went wrong?<input name="problem" maxlength="400" required></label><button>Send report</button></form></details></article>

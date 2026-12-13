@@ -45,7 +45,7 @@ document.querySelectorAll('.stay').forEach(node=>{
  const url=location.origin+path;share.href='https://wa.me/?text='+encodeURIComponent(url);
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
-if(location.pathname==='/'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')el('near')?.click()}).catch(()=>{});
+if(location.pathname==='/'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward')el('near')?.click()}).catch(()=>{});
 document.addEventListener('click',event=>{
  const link=event.target.closest('.stay a');if(!link)return;
  const action=link.matches('.book')?'card':link.textContent.trim().toLowerCase();

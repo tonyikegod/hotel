@@ -131,6 +131,9 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 				dropped++
 				continue
 			}
+			if e.Kind == hotel.EventCheckOut {
+				s.inviteReview(ctx, t, h, e.Subject)
+			}
 			s.eventAlert(t, e, at, age > delayedAfter)
 		}
 		if dropped > 0 {

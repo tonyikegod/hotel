@@ -38,7 +38,7 @@ func featureOffer(tx *sql.Tx, id int64) (offer, error) {
 	var o offer
 	e := tx.QueryRow(`SELECT week_kobo,month_kobo,slots FROM billing_settings WHERE id=1`).Scan(&o.Week, &o.Month, &o.Slots)
 	if e == nil && id != 0 {
-		e = tx.QueryRow(`SELECT state,ready AND NOT suspended AND billing_state!='suspended' FROM tenants JOIN listings ON tenant_id=tenants.id WHERE tenants.id=?`, id).Scan(&o.State, &o.Ready)
+		e = tx.QueryRow(`SELECT state,ready AND hidden_reason='' AND NOT suspended AND billing_state!='suspended' FROM tenants JOIN listings ON tenant_id=tenants.id WHERE tenants.id=?`, id).Scan(&o.State, &o.Ready)
 	}
 	return o, e
 }

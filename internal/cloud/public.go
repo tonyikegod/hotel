@@ -97,7 +97,13 @@ func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in
 		}
 		data["Code"] = code
 	}
-	s.page(w, http.StatusCreated, "signup_done", data)
+	data["Title"] = t.Name
+	data["Path"] = "/signup"
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusCreated)
+	if e := platformPages.ExecuteTemplate(w, "complete.html", data); e != nil {
+		s.log.Error("completion page", "err", e)
+	}
 }
 
 // ---- a hotel's public pages ----
@@ -195,6 +201,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")
 	}
+	data["Reviews"], _ = s.readReviews(r.Context(), t.ID, 5)
 	data["ShareURL"] = s.HotelURL(t.Slug)
 	var lat, lng float64
 	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {
@@ -235,9 +242,16 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 		if err != nil {
 			return b, err
 		}
-		return h.Confirm(ctx, b.Ref, "pay_at_hotel", 0)
+		b, err = h.Confirm(ctx, b.Ref, "pay_at_hotel", 0)
+		if err == nil {
+			s.recordTestBooking(t.ID)
+		}
+		return b, err
 	}
 	err = s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
+	if err == nil {
+		s.recordTestBooking(t.ID)
+	}
 	return b, err
 }
 

@@ -12,7 +12,7 @@ import (
 // ignored. The sign-up form's web address check had exactly that bug.
 func TestFormPatternsAreValidInBrowsers(t *testing.T) {
 	files, _ := filepath.Glob("templates/*.html")
-	more, _ := filepath.Glob("*_web/index.html")
+	more, _ := filepath.Glob("*_web/*.html")
 	pattern := regexp.MustCompile(`pattern="([^"]*)"`)
 	class := regexp.MustCompile(`\[([^\]]*)\]`)
 	checked := 0

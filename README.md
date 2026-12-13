@@ -1490,3 +1490,13 @@ In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and 
 ### Directory operations
 
 Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Overview shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
+
+### Guest reviews
+
+A checked-out booking can receive one invitation through the existing message queue. Guest notifications must be on. Email goes to the guest when available. Owners must explicitly switch on paid review SMS under Guest reviews. The one-use link is tied to that checkout. The owner can reply and Admin → Review moderation can remove abuse with a reason. Cards show an average from three published reviews onwards.
+
+### Launch checks
+
+Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
+
+Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.

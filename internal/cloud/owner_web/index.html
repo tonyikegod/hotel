@@ -80,6 +80,11 @@
 <button class="btn" x-show="o.Ready && plan[1]>0" @click="api('POST','/featured',{days:plan[0],amount:plan[1]}).then(x=>location.assign(x.url)).catch(e=>toast(e.message,true))">Pay with Paystack</button></p></template>
 <p>Placement starts after payment if space remains. Contact support if your payment needs review.</p></div></template></details>
 <details x-data="{stats:null}"><summary @click="api('GET','/traffic').then(x=>stats=x)">Directory activity and referrals</summary><template x-if="stats"><div><h3>Invite a hotel</h3><p x-text="stats.days?'Both hotels get '+stats.days+' free days after their first payment.':'Free days are currently off.'"></p><input readonly :value="stats.link"><h3>Last 30 days</h3><template x-for="line in stats.counts"><p x-text="line"></p></template></div></template></details>
+<details x-data="{reviews:null}"><summary @click="api('GET','/reviews').then(x=>reviews=x)">Guest reviews</summary>
+<template x-if="reviews"><div>
+<label><input type="checkbox" :checked="reviews.sms" @change="api('POST','/reviews',{sms:$event.target.checked}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Ask guests for a review by SMS (charges apply)</label>
+<template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
+</div></template></details>
 <h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
 <progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
 <p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
