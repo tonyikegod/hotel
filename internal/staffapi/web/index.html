@@ -56,6 +56,7 @@
       <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
+      <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
@@ -316,7 +317,7 @@
           <label>Check-out <input type="date" x-model="nb.check_out" @change="loadFree()" required></label>
           <label>Room <select x-model="nb.room_id" @change="pickRoom()" required>
             <option value="">Choose a free room…</option>
-            <template x-for="r in freeRooms" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name + (r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
+            <template x-for="r in freeRooms" :key="r.id"><option :value="r.id" :selected="r.id == nb.room_id" x-text="r.number + ' · ' + r.type_name + (r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
           </select></label>
           <label>Special rate per night (₦) <input x-model="nb.rate" inputmode="decimal" placeholder="Leave empty for price list"></label>
         </div>
@@ -392,6 +393,49 @@
           <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
         </div>
       </div></template>
+    </div>
+    </template>
+
+    <!-- ---------- BOOKING CALENDAR ---------- -->
+    <template x-if="view==='calendar' && cal">
+    <div>
+      <div class="spread">
+        <div><h1>Calendar</h1><p class="muted" x-text="monthName(cal.from) + (monthName(addDaysJS(cal.to,-1)) !== monthName(cal.from) ? ' – ' + monthName(addDaysJS(cal.to,-1)) : '')"></p></div>
+        <div class="row">
+          <button class="btn sm ghost" @click="calMove(-7)" :disabled="busy">← Week</button>
+          <button class="btn sm ghost" @click="calToday()" :disabled="busy">Today</button>
+          <button class="btn sm ghost" @click="calMove(7)" :disabled="busy">Week →</button>
+          <input type="date" class="sm" x-model="calFrom" @change="loadCalendar()" style="width:auto">
+          <button class="btn sm" :class="calDays!==14 && 'ghost'" @click="calSize(14)">2 weeks</button>
+          <button class="btn sm" :class="calDays!==30 && 'ghost'" @click="calSize(30)">30 days</button>
+        </div>
+      </div>
+      <div class="row small muted" style="margin:6px 0 10px">
+        <span><i class="cal-key confirmed"></i>Booked</span><span><i class="cal-key checked_in"></i>In house</span>
+        <span><i class="cal-key hold"></i>Online, waiting for payment</span><span><i class="cal-key checked_out"></i>Left</span>
+        <span>· Click a free day to book that room.</span>
+      </div>
+      <p class="muted" x-show="!cal.rooms.length">No rooms yet. Add them under Setup.</p>
+      <div class="cal" x-show="cal.rooms.length" :style="'--col:' + calCol() + 'px;--n:' + cal.days">
+        <div class="cal-row cal-head">
+          <div class="cal-room">Room</div>
+          <div class="cal-days">
+            <template x-for="(d, i) in calDates" :key="d"><div class="cal-day" :class="{ today: d===cal.today, past: d < cal.today }">
+              <small x-text="dayName(d)"></small><b x-text="dayNum(d)"></b><em :class="calFree[i]===0 && 'full'" x-text="calFree[i] + ' free'"></em></div></template>
+          </div>
+        </div>
+        <template x-for="r in cal.rooms" :key="r.id">
+          <div class="cal-row">
+            <div class="cal-room"><b x-text="r.number"></b><small x-text="r.type_name"></small></div>
+            <div class="cal-track" :style="'background-image:' + calBg" @click="calClick($event, r)">
+              <template x-for="st in (calByRoom[r.id] || [])" :key="st.ref">
+                <a class="cal-bar" :class="[st.status, st.source==='online' && 'online']" :style="barStyle(st)" :href="'#/booking/' + st.ref"
+                  @click.stop :title="barTitle(st)" x-text="st.guest"></a>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
     </template>
 

@@ -21,6 +21,7 @@ function app() {
     theme: localStorage.getItem('hms_theme') || 'dark',
     login: { username: '', password: '' },
     pw: null,
+    cal: null, calFrom: '', calDays: 14, calByRoom: {}, calDates: [], calFree: [], calBg: '',
 
     dash: null,
     board: [], tile: null, hkNote: '',
@@ -149,6 +150,7 @@ function app() {
         case 'bookings': return this.loadBookings();
         case 'booking': return this.loadFolio();
         case 'register': return this.loadRegister();
+        case 'calendar': return this.loadCalendar();
         case 'new': return this.prepNew();
         case 'reports': return this.loadReport();
         case 'setup': return this.loadSetup();
@@ -230,12 +232,58 @@ function app() {
       return this.act(ref, 'cancel', { reason });
     },
 
+    // ---- booking calendar ----
+    async loadCalendar() {
+      if (!this.calFrom) this.calFrom = addDays(this.today, -1);
+      const cal = await this.run(() => this.api('GET', `/calendar?from=${this.calFrom}&days=${this.calDays}`));
+      if (!cal) return;
+      const byRoom = {}, dates = [];
+      for (const st of cal.stays) (byRoom[st.room_id] = byRoom[st.room_id] || []).push(st);
+      for (let i = 0; i < cal.days; i++) dates.push(addDays(cal.from, i));
+      // Rooms taken each night (departed guests no longer hold the room).
+      const free = dates.map(d => cal.rooms.length - cal.stays.filter(st => st.status !== 'checked_out' && st.check_in <= d && d < st.check_out).length);
+      // One background for every row: weekends and today shaded.
+      const w = 100 / cal.days;
+      const bg = dates.map((d, i) => {
+        const c = d === cal.today ? 'var(--acc-bg)' : [0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()) ? 'var(--card2)' : 'transparent';
+        return `${c} ${(i * w).toFixed(3)}% ${((i + 1) * w).toFixed(3)}%`;
+      }).join(',');
+      this.calByRoom = byRoom; this.calDates = dates; this.calFree = free; this.calBg = `linear-gradient(to right,${bg})`;
+      this.cal = cal;
+    },
+    calMove(n) { this.calFrom = addDays(this.calFrom, n); this.loadCalendar(); },
+    calToday() { this.calFrom = addDays(this.today, -1); this.loadCalendar(); },
+    calSize(days) { this.calDays = days; this.loadCalendar(); },
+    calCol() { return this.calDays > 20 ? 38 : 62; },
+    // Bars run from the middle of the arrival day to the middle of the
+    // departure day, so changeover days show both guests.
+    barStyle(st) {
+      const c = this.calCol(), days = this.cal.days;
+      const a = nights(this.cal.from, st.check_in), b = nights(this.cal.from, st.check_out);
+      const left = a < 0 ? 0 : (a + 0.5) * c, right = b > days ? days * c : (b + 0.5) * c;
+      return `left:${left + 1}px;width:${Math.max(right - left - 2, 8)}px`;
+    },
+    barTitle(st) { return st.guest + ' · ' + fmtDate(st.check_in) + ' → ' + fmtDate(st.check_out) + ' · ' + label(st.status) + (st.source === 'online' ? ' · online' : ''); },
+    calClick(ev, room) {
+      const i = Math.floor(ev.offsetX / this.calCol());
+      const d = this.calDates[i];
+      if (!d || d < this.today) return;
+      this.go('new', room.id + '|' + d);
+    },
+    dayNum(d) { return Number(d.slice(8)); },
+    dayName(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }); },
+    monthName(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); },
+
     // ---- new booking ----
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
         check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false };
       this.loadRegSetup();
+      const [roomId, date] = (this.param || '').split('|');
+      if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        this.nb.check_in = date; this.nb.check_out = addDays(date, 1); this.nb.room_id = roomId;
+      }
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.loadFree();
     },

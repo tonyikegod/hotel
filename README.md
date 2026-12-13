@@ -162,6 +162,26 @@ which the import prints.
 either all of it lands or none of it does. Once the hotel server is paired,
 everything uploads to the VPS copy.
 
+## Booking calendar
+
+**Calendar** shows every room down the side and 2 weeks or 30 days across.
+
+**What the bars mean:**
+- Each booking is a bar, coloured by its state: booked, in house, an online
+  booking waiting for payment, or a guest who has left.
+- A bar runs from the middle of the arrival day to the middle of the departure
+  day, so changeover days show both guests.
+- Each day's header shows how many rooms are still free that night.
+
+**What you can do:**
+- Click a bar to open the booking.
+- Click a free day in the future to start a booking for that room and date.
+- Move a week at a time, jump to today, or pick a date.
+
+**Speed and phones:** a 100-room hotel's 30-day view loads and draws in about
+0.2 seconds. On a phone the room numbers stay in place while the days scroll
+sideways.
+
 ## Guest registration and the police register
 
 Hotels must keep a register of guests for the police and immigration. The
@@ -373,6 +393,7 @@ POST /rooms/{id}/housekeeping       AFH  {status: clean|dirty|inspected|out_of_o
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
+GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
 POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
 GET  /bookings/{ref}                AF   booking + bill lines + totals
 POST /bookings/{ref}/folio          AF   {kind: charge|payment|discount*|refund*, amount_kobo, method, description, reference}  *A
@@ -442,6 +463,12 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Booking calendar:**
+  - The right stays are drawn: cancelled bookings and expired online holds are left out.
+  - Stays crossing the edges of the view are included.
+  - Rooms are in number order.
+  - A 100-room hotel with a full month loads in a few milliseconds.
+  - Housekeeping can't see the calendar.
 - **Staff passwords:**
   - Five wrong passwords lock a login, and it unlocks on time or by an admin.
   - Changing a password signs out the other devices.

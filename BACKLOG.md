@@ -57,7 +57,7 @@ apply to every task here.
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
 | T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [ ] |
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
-| T12 | Booking calendar (rooms × dates) | P1 | M | – | [ ] |
+| T12 | Booking calendar (rooms × dates) | P1 | M | – | [x] |
 | T13 | Guest profiles and stay history | P1 | S | T07 | [ ] |
 | T14 | Invoices and receipts (printable, numbered) | P1 | M | – | [ ] |
 | T15 | Roles and permissions matrix + supervisor approvals | P1 | L | T06 | [ ] |
