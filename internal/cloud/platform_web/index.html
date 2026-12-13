@@ -6,6 +6,7 @@
 <section class="banner" id="pricing"><div><small>MONTHLY PRICING</small><h2>{{naira .Billing.PricePerRoomKobo}} per active room</h2>{{naira .Billing.MinimumKobo}} monthly minimum · {{.Billing.TrialDays}} days free</div><a class="btn" href="/signup">Start free trial →</a></section>
 <h2>How it works</h2><ol><li>Verify your phone by SMS and pin the hotel on the map.</li><li>Add rooms, prices and photos. Connect a hotel PC for offline work or choose cloud only.</li><li>Share your booking link and start welcoming guests.</li></ol>
 {{if .Results}}<h2>Featured hotels</h2>{{template "cards" .}}{{end}}
+<details><summary>Talk to us · Request a demo</summary><form method="post" action="/demo" class="panel"><label>Name<input name="name" required></label><label>Mobile<input type="tel" name="phone" required></label><label>City<input name="city" required></label><label>Number of rooms<input name="rooms" type="number" min="1" required></label><button>Request a demo</button></form></details>
 <h2>Common questions</h2><details><summary>What if the internet goes down?</summary>The hotel PC keeps working locally. Online bookings pause until it reconnects to prevent double bookings. Cloud-only hotels need internet.</details><details><summary>Do I need an email address?</summary>No. Use your Nigerian mobile number to register and sign in.</details>
 {{else if eq .Path "/saved"}}<h1>Saved hotels</h1><div id="saved"></div><h2>Recent searches</h2><div id="recent"></div>
 {{else if .Find}}
@@ -46,5 +47,5 @@
 {{.Area}}, {{.City}}{{if $.Near}} · {{printf "%.1f" .Distance}} km{{end}}
 <p>From <strong>{{naira .Price}}</strong> / night</p>
 {{if .Open}}Booking open now{{else}}Online booking paused — call the hotel{{end}}
-<div class="actions">{{if .Phone}}<a href="tel:{{.Phone}}">Call</a>{{end}}{{if .WhatsApp}}<a href="https://wa.me/{{.WhatsApp}}">WhatsApp</a>{{end}}<a href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Directions</a><a class="share" href="https://wa.me/?text={{$.Origin}}{{.URL}}" data-url="{{.URL}}">Share</a><button class="save">♡ Save</button></div></article>
+<div class="actions">{{if .Phone}}<a href="tel:{{.Phone}}">Call</a>{{end}}{{if .WhatsApp}}<a href="https://wa.me/{{.WhatsApp}}">WhatsApp</a>{{end}}<a href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Directions</a><a class="share" href="https://wa.me/?text={{$.Origin}}{{.URL}}" data-url="{{.URL}}">Share</a><button class="save">♡ Save</button></div><details><summary>Report a problem with this listing</summary><form method="post" action="/report/{{.Slug}}"><label>What went wrong?<input name="problem" maxlength="400" required></label><button>Send report</button></form></details></article>
 {{end}}</div>{{end}}

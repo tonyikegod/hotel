@@ -46,3 +46,8 @@ document.querySelectorAll('.stay').forEach(node=>{
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
 if(location.pathname==='/'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')el('near')?.click()}).catch(()=>{});
+document.addEventListener('click',event=>{
+ const link=event.target.closest('.stay a');if(!link)return;
+ const action=link.matches('.book')?'card':link.textContent.trim().toLowerCase();
+ if(['card','call','whatsapp','directions'].includes(action))navigator.sendBeacon?.('/api/tap/'+link.closest('.stay').dataset.slug+'/'+action);
+});

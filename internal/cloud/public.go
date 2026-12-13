@@ -192,6 +192,9 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			data["Nights"] = opts[0].Nights
 		}
 	}
+	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
+		s.countTap(t.ID, "booking page")
+	}
 	data["ShareURL"] = s.HotelURL(t.Slug)
 	var lat, lng float64
 	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {

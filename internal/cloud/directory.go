@@ -53,7 +53,12 @@ func (s *Server) directoryLoop(ctx context.Context) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	first := true
+	last := time.Time{}
 	for {
+		if time.Since(last) > time.Minute {
+			s.flushMetrics(ctx)
+			last = time.Now()
+		}
 		if e := s.refreshDirectory(ctx, first); e != nil {
 			if ctx.Err() == nil {
 				s.log.Error("directory", "err", e)
@@ -96,7 +101,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	}
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
- WHERE l.ready=1 AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
+ WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
 		return e
 	}
@@ -148,9 +153,10 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 	if e != nil {
 		return e
 	}
+	var hidden string
 	var pin bool
 	var cover string
-	e = s.control.db.QueryRowContext(ctx, `SELECT lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL,coalesce((SELECT file FROM photos WHERE tenant_id=tenants.id ORDER BY kind,id LIMIT 1),'') FROM tenants WHERE id=?`, id).Scan(&pin, &cover)
+	e = s.control.db.QueryRowContext(ctx, `SELECT (SELECT hidden_reason FROM listings WHERE tenant_id=tenants.id),lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL,coalesce((SELECT file FROM photos WHERE tenant_id=tenants.id ORDER BY kind,id LIMIT 1),'') FROM tenants WHERE id=?`, id).Scan(&hidden, &pin, &cover)
 	if e != nil {
 		return e
 	}
@@ -184,6 +190,8 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 	}
 	why := ""
 	switch {
+	case hidden != "":
+		why = "Hidden: " + hidden
 	case t.Suspended || billingSuspended(t):
 		why = "Suspended"
 	case !pin:
@@ -396,6 +404,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	items := []any{}
 	for i, h := range list {
+		s.countTap(h.ID, "view")
 		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": s.cfg.PublicURL + h.URL})
 	}
 	schema, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})
