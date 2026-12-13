@@ -21,6 +21,8 @@ func (s *Server) routes() {
 		},
 		Status:   s.linkStatus,
 		Computer: s.computer,
+		Restart:  s.cfg.Restart, NeedsRestart: s.restarting.Load,
+		Update: func(ctx context.Context) (string, error) { return s.install(ctx, true) },
 		OnlineBooking: func(ctx context.Context) bool {
 			v, _ := s.Hotel.Meta(ctx, "online_booking")
 			return v != "off"

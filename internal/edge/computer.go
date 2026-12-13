@@ -12,6 +12,9 @@ import (
 func (s *Server) computer(ctx context.Context) map[string]any {
 	out := s.linkStatus(ctx)
 	out["running"] = true
+	if s.cfg.Restart != nil {
+		out["update_at"] = s.cfg.UpdateTime
+	}
 	addresses := staffAddresses(s.cfg.Listen)
 	out["addresses"] = addresses
 	codes := map[string]string{}

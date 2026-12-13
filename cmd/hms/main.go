@@ -10,7 +10,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hms/internal/update"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata" // time zones on Windows hotel PCs too
@@ -29,6 +32,8 @@ import (
 	"hms/internal/hotel"
 	"hms/internal/importer"
 )
+
+var restartRequested atomic.Bool
 
 func main() {
 	if len(os.Args) < 2 {
@@ -46,6 +51,9 @@ func main() {
 		err = runRestore(os.Args[2:])
 	default:
 		usage()
+	}
+	if restartRequested.Load() {
+		os.Exit(update.Restart)
 	}
 	if err != nil {
 		slog.Error("stopped", "err", err)
@@ -96,7 +104,8 @@ func runCloud(args []string) error {
 	}
 
 	cfg := cloud.Config{
-		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
+		ReleaseSource: os.Getenv("HMS_RELEASE_SOURCE"),
+		DataDir:       *data, BaseDomain: *domain, PublicURL: *publicURL,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
 		PreviousSecrets: strings.Split(os.Getenv("HMS_SECRET_PREVIOUS"), ","),
 		BackupDir:       backupFolder(*backupDir, *data),
@@ -150,8 +159,19 @@ func runEdge(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var restart func()
+	updateAt := env("HMS_UPDATE_TIME", "03:30")
+	if update.Key() != nil && update.Current() > 0 && !*setupOnly && *pair == "" {
+		if _, err := time.Parse("15:04", updateAt); err != nil {
+			return errors.New("HMS_UPDATE_TIME must be HH:MM")
+		}
+		if os.Getenv(update.Child) == "" {
+			return update.Supervise(ctx, update.Folder(*data))
+		}
+		restart = func() { restartRequested.Store(true); stop() }
+	}
 	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
-	s, err := edge.New(ctx, edge.Config{DataDir: *data, Listen: *listen, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
+	s, err := edge.New(ctx, edge.Config{DataDir: *data, Listen: *listen, Restart: restart, UpdateTime: updateAt, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
 		Restore: *restore, TuyaPort: tuyaPort, BackupDir: backupFolder(*backupDir, *data)})
 	if err != nil {
 		return err
@@ -194,7 +214,17 @@ func serve(ctx context.Context, addr string, h http.Handler) error {
 		MaxHeaderBytes:    64 << 10,
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if ready := os.Getenv(update.Child); ready != "" {
+		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil {
+			listener.Close()
+			return err
+		}
+	}
+	go func() { errc <- srv.Serve(listener) }()
 	select {
 	case err := <-errc:
 		return err

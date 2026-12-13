@@ -145,6 +145,11 @@
               <p class="muted small" x-text="pc.paired ? ('Last contact with the VPS · ' + (fmtTime(pc.last_contact) || 'Waiting for connection')) : 'This PC is not paired.'"></p>
               <p class="note" x-show="!pc.online">Staff can keep working on the hotel network.</p>
             </div>
+            <div class="card" x-show="has('computer.update')">
+              <h2>Software updates</h2>
+              <p class="muted small" x-text="pc.update_at ? 'Checks daily at '+pc.update_at+' Lagos time. An open shift postpones the update.' : 'Start a signed release as a service to receive updates.'"></p>
+              <button class="btn" x-show="pc.update_at" @click="installUpdate()" :disabled="busy">Update now</button>
+            </div>
             <div class="card">
               <h2>Backup and space</h2>
               <p x-text="pc.backup ? fmtTime(pc.backup) + ' · ' + (pc.backup_minutes >= 60 ? Math.floor(pc.backup_minutes / 60) + ' hr' : pc.backup_minutes + ' min') + ' ago' : 'No saved backup found'"></p>

@@ -22,12 +22,14 @@ import (
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
+	"hms/internal/update"
 	"hms/internal/websec"
 )
 
 // Config for the VPS server.
 type Config struct {
-	DataDir string
+	ReleaseSource string // public signed release directory on the VPS only
+	DataDir       string
 	// BaseDomain is the platform domain without port, e.g. "hms.example.com".
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
 	BaseDomain string
@@ -94,6 +96,7 @@ type Config struct {
 
 // Server is the VPS application.
 type Server struct {
+	releaseMu sync.Mutex
 	metrics   activity
 	directory catalogue
 	cfg       Config
@@ -280,6 +283,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET "+link.PathState, s.edgeAuth(s.edgeState))
 	m.HandleFunc("POST "+link.PathChanges, s.edgeAuth(s.edgeChanges))
 	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
+	m.HandleFunc("GET "+update.Path+"{target}", s.edgeAuth(s.release))
 
 	// Hotel owners (remote dashboard).
 	// Platform admin console.
