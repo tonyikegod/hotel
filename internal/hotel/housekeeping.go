@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-var hkStatuses = map[string]bool{"clean": true, "dirty": true, "inspected": true, "out_of_order": true}
+var hkStatuses = map[string]bool{"clean": true, "dirty": true, "cleaning": true, "inspected": true, "out_of_order": true}
 
 // SetHousekeeping updates a room's cleaning state and returns its number.
 func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note string) (string, error) {
 	if !hkStatuses[status] {
-		return "", invalid("status must be clean, dirty, inspected or out_of_order")
+		return "", invalid("status must be dirty, cleaning, clean, inspected or out_of_order")
 	}
 	note = strings.TrimSpace(note)
 	if len(note) > 200 {
@@ -135,7 +135,7 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 	t := Today{Date: h.Today()}
 	err := h.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM rooms WHERE active = 1),
-		(SELECT COUNT(*) FROM rooms WHERE active = 1 AND hk_status = 'dirty'),
+		(SELECT COUNT(*) FROM rooms WHERE active = 1 AND hk_status IN ('dirty', 'cleaning')),
 		(SELECT COUNT(*) FROM rooms WHERE active = 1 AND hk_status = 'out_of_order'),
 		(SELECT COUNT(*) FROM bookings WHERE status = 'checked_in'),
 		(SELECT COUNT(*) FROM bookings WHERE status = 'hold' AND hold_expires_at > ?)`, ts(h.now())).
