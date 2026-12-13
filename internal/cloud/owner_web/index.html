@@ -74,6 +74,11 @@
 
   <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
 <template x-if="loc"><section class="card">
+<details x-data="{o:null}"><summary @click="api('GET','/featured').then(x=>o=x)">Feature my hotel</summary>
+<template x-if="o"><div><p x-text="o.Ready?o.State+' · Featured placements':'Finish your listing first'"></p>
+<template x-for="plan in [[7,o.Week,o.Next7],[30,o.Month,o.Next30]]"><p><span x-text="plan[0]+' days · '+(plan[1]?'₦'+(plan[1]/100)+' · Next slot '+fmtTime(plan[2]):'Unavailable')"></span>
+<button class="btn" x-show="o.Ready && plan[1]>0" @click="api('POST','/featured',{days:plan[0],amount:plan[1]}).then(x=>location.assign(x.url)).catch(e=>toast(e.message,true))">Pay with Paystack</button></p></template>
+<p>Placement starts after payment if space remains. Contact support if your payment needs review.</p></div></template></details>
 <h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
 <progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
 <p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>

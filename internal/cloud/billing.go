@@ -352,7 +352,7 @@ func (s *Server) startPayLink(ctx context.Context, t Tenant, inv Invoice) (strin
 	if !s.cfg.Paystack.enabled() {
 		return "", bad("online payment is not set up on this platform yet; please contact support")
 	}
-	email, err := s.control.OwnerEmail(ctx, t.ID)
+	email, err := s.checkoutEmail(ctx, t.ID)
 	if err != nil {
 		return "", err
 	}
