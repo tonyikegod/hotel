@@ -11,6 +11,8 @@ const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFra
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
 const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
+const BILL = { trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
+const toKobo = n => Math.round(Number(n || 0) * 100);
 
 function admin() {
   return {
@@ -19,6 +21,7 @@ function admin() {
     tab: 'hotels', totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
     q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
     suspendFor: null, reason: '', busy: false, toasts: [],
+    prices: null, billing: null, extendDays: 7, extendReason: '',
     naira, fmtTime, label, paystack: p => PAYSTACK[p] || p,
 
     async init() { if (this.token) await this.refresh(); },
@@ -56,8 +59,31 @@ function admin() {
       if (!h.last_seen) return { cls: 'bad', text: 'Never connected' };
       return { cls: h.offline_long ? 'bad' : 'warn', text: 'Offline since ' + fmtTime(h.last_seen) };
     },
+    bill(s) { return BILL[s] || [s, '']; },
+    async loadPrices() {
+      try { const p = await this.api('GET', '/billing/settings'); this.prices = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at }; }
+      catch (e) { this.toast(e.message, true); }
+    },
+    async savePrices() {
+      this.busy = true;
+      try {
+        await this.api('POST', '/billing/settings', { price_per_room_kobo: toKobo(this.prices.price), minimum_kobo: toKobo(this.prices.minimum), trial_days: Number(this.prices.trial), grace_days: Number(this.prices.grace) });
+        this.toast('Prices saved. They apply from each hotel\'s next bill.'); await this.loadPrices();
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async loadBilling(h) { try { this.billing = await this.api('GET', '/hotels/' + h.id + '/billing'); } catch (e) { this.toast(e.message, true); } },
+    async extend(h) {
+      this.busy = true;
+      try {
+        const r = await this.api('POST', '/hotels/' + h.id + '/billing/extend', { days: Number(this.extendDays), reason: this.extendReason });
+        this.toast(h.name + ': now due ' + r.due_date); this.extendReason = '';
+        await this.refresh(); await this.loadBilling(h);
+        this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
     async open(h) {
-      this.sel = h; this.audit = null; this.secret = null;
+      this.sel = h; this.audit = null; this.secret = null; this.billing = null;
+      this.loadBilling(h);
       try { this.audit = await this.api('GET', '/hotels/' + h.id + '/audit'); } catch (e) { this.toast(e.message, true); }
     },
     startSuspend(h) { this.suspendFor = h; this.reason = ''; },
@@ -129,7 +155,9 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
       <div class="stat"><div class="v" x-text="naira(totals.payments_month_kobo)"></div><div class="l" x-text="totals.payments_month + ' online payments in ' + totals.month"></div></div>
       <div class="stat"><div class="v" x-text="totals.offline_24h"></div><div class="l">Hotel PCs offline 24 h or more</div></div>
       <div class="stat"><div class="v" x-text="totals.suspended"></div><div class="l">Suspended</div></div>
-      <div class="stat"><div class="v" x-text="totals.refunds_needed"></div><div class="l">Payments needing a refund</div></div>
+      <div class="stat"><div class="v" x-text="totals.refunds_needed + totals.subscription_refunds"></div><div class="l" x-text="'Payments needing a refund (' + totals.subscription_refunds + ' subscription)'"></div></div>
+      <div class="stat"><div class="v" x-text="naira(totals.subscriptions_month_kobo)"></div><div class="l" x-text="'Subscriptions received in ' + totals.month"></div></div>
+      <div class="stat"><div class="v" x-text="totals.unpaid"></div><div class="l" x-text="'Unpaid subscriptions · ' + totals.trial + ' on trial'"></div></div>
     </div>
     <p class="muted small" x-show="!totals.paystack">Paystack is not set up on this server, so no hotel can take online payments.</p>
     <p class="muted small">Rooms and bookings were counted at <span x-text="fmtTime(totals.stats_at)"></span>.</p>
@@ -137,6 +165,7 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
 
   <div class="row" style="margin:12px 0">
     <button class="btn sm" :class="tab!=='hotels' && 'ghost'" @click="tab='hotels'">Hotels</button>
+    <button class="btn sm" :class="tab!=='prices' && 'ghost'" @click="tab='prices'; loadPrices()">Prices</button>
     <button class="btn sm" :class="tab!=='audit' && 'ghost'" @click="tab='audit'; loadAdminAudit()">Admin activity</button>
   </div>
 
@@ -147,6 +176,7 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
         <option value="all">All hotels</option>
         <option value="offline">Offline 24 h or more</option>
         <option value="suspended">Suspended</option>
+        <option value="unpaid">Subscription unpaid</option>
         <option value="edge">With a hotel PC</option>
         <option value="cloud">Cloud-only</option>
       </select>
@@ -154,7 +184,7 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
     </form>
     <p class="muted" x-show="!list.hotels.length">No hotels match.</p>
     <table class="hotels" x-show="list.hotels.length">
-      <tr><th>Hotel</th><th>System</th><th class="right">Rooms</th><th class="right">Bookings this month</th><th>Paystack</th><th>Online booking</th><th></th></tr>
+      <tr><th>Hotel</th><th>System</th><th class="right">Rooms</th><th class="right">Bookings this month</th><th>Paystack</th><th>Subscription</th><th>Online booking</th><th></th></tr>
       <template x-for="h in list.hotels" :key="h.id"><tr>
         <td><a href="#" @click.prevent="open(h)" x-text="h.name"></a>
           <div class="muted small" x-text="h.slug + (h.city ? ' · ' + h.city : '')"></div>
@@ -163,6 +193,8 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
         <td class="right mono" x-text="h.stats_error ? '?' : h.rooms" :title="h.stats_error"></td>
         <td class="right mono" x-text="h.stats_error ? '?' : h.bookings_month"></td>
         <td x-text="paystack(h.paystack)"></td>
+        <td><span class="chip" :class="bill(h.billing_state)[1]" x-text="bill(h.billing_state)[0]"></span>
+          <div class="muted small" x-show="h.billing_due" x-text="(h.billing_state==='trial' ? 'trial ends ' : 'due ') + h.billing_due"></div></td>
         <td><span class="chip" :class="h.suspended ? 'cancelled' : (h.booking_open ? 'checked_in' : 'hold')"
                   x-text="h.suspended ? 'suspended' : (h.booking_open ? 'open' : 'paused')"></span>
           <div class="muted small" x-show="h.suspended" x-text="h.suspended_reason"></div></td>
@@ -174,6 +206,20 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
       <span class="small" x-text="'Page ' + page + ' of ' + list.pages + ' (' + list.total + ' hotels)'"></span>
       <button class="btn sm ghost" :disabled="page>=list.pages" @click="go(page+1)">Next</button>
     </div>
+  </div></template>
+
+  <template x-if="tab==='prices' && prices"><div class="card" style="max-width:640px">
+    <h2>Subscription prices</h2>
+    <p class="muted small">Each hotel pays the price per active room every month, but never less than the minimum. A change applies from each hotel's next bill; bills already sent keep their amount.</p>
+    <form @submit.prevent="savePrices()">
+      <label>Price per room each month (₦) <input type="number" min="0" step="1" x-model="prices.price"></label>
+      <label>Monthly minimum per hotel (₦, 0 for none) <input type="number" min="0" step="1" x-model="prices.minimum"></label>
+      <label>Free trial for new hotels (days) <input type="number" min="0" max="365" x-model="prices.trial"></label>
+      <label>Grace after a bill falls due, before online booking stops (days) <input type="number" min="0" max="60" x-model="prices.grace"></label>
+      <p class="small" x-show="Number(prices.price) === 0 && Number(prices.minimum) === 0"><strong>No price is set, so no hotel is charged.</strong></p>
+      <button class="btn" :disabled="busy">Save prices</button>
+      <p class="muted small" x-show="prices.updated" x-text="'Last changed ' + fmtTime(prices.updated)"></p>
+    </form>
   </div></template>
 
   <template x-if="tab==='audit'"><div class="card tablewrap">
@@ -212,6 +258,25 @@ function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a 
         <label>Reason (only admins see this) <input x-model="reason" maxlength="300" required placeholder="e.g. subscription unpaid since 1 Dec"></label>
         <div class="row"><button class="btn danger" :disabled="busy">Suspend</button><button type="button" class="btn ghost" @click="suspendFor=null">Cancel</button></div>
       </form>
+
+      <h3>Subscription</h3>
+      <p class="muted" x-show="!billing">Loading…</p>
+      <template x-if="billing"><div>
+        <p><span class="chip" :class="bill(billing.state)[1]" x-text="bill(billing.state)[0]"></span>
+          <span x-text="(billing.trial ? ' Trial ends ' : ' Due ') + billing.due_date"></span>
+          <span class="muted small" x-show="billing.card_label" x-text="' · ' + billing.card_label + (billing.auto_charge ? ', charged automatically' : '')"></span></p>
+        <div class="tablewrap"><table x-show="billing.invoices.length"><tr><th>Period</th><th class="right">Rooms</th><th class="right">Amount</th><th>Status</th></tr>
+          <template x-for="i in billing.invoices" :key="i.id"><tr><td class="small" x-text="i.period_start + ' to ' + i.period_end"></td><td class="right" x-text="i.rooms"></td>
+            <td class="right mono" x-text="naira(i.amount_kobo)"></td><td class="small" x-text="i.status + (i.paid_by ? ' (' + i.paid_by + ')' : '')"></td></tr></template></table></div>
+        <div class="tablewrap" x-show="billing.attempts.some(a => a.status !== 'success')"><table><tr><th>Payment</th><th>Kind</th><th>Status</th></tr>
+          <template x-for="a in billing.attempts.filter(a => a.status !== 'success')" :key="a.reference"><tr><td class="mono small" x-text="a.reference"></td><td x-text="a.kind"></td>
+            <td :class="a.status==='refund_needed' && 'err'" x-text="label(a.status) + (a.message ? ': ' + a.message : '')"></td></tr></template></table></div>
+        <form class="row" @submit.prevent="extend(sel)" style="margin-top:8px">
+          <input type="number" min="1" max="366" x-model="extendDays" style="width:90px" title="days">
+          <input x-model="extendReason" placeholder="Why (e.g. paid by bank transfer, promotion)" required style="flex:1;min-width:160px">
+          <button class="btn sm" :disabled="busy">Give free days</button>
+        </form>
+      </div></template>
 
       <h3>Admin actions on this hotel</h3>
       <p class="muted small" x-show="!actions().length">None.</p>
