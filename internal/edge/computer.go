@@ -3,6 +3,7 @@ package edge
 import (
 	"context"
 	"fmt"
+	"hms/internal/qr"
 	"net"
 	"sort"
 	"time"
@@ -11,7 +12,16 @@ import (
 func (s *Server) computer(ctx context.Context) map[string]any {
 	out := s.linkStatus(ctx)
 	out["running"] = true
-	out["addresses"] = staffAddresses(s.cfg.Listen)
+	addresses := staffAddresses(s.cfg.Listen)
+	out["addresses"] = addresses
+	codes := map[string]string{}
+	for _, address := range addresses {
+		codes[address], _ = qr.SVG(address)
+	}
+	out["codes"] = codes
+	if _, port, err := net.SplitHostPort(s.cfg.Listen); err == nil {
+		out["local"] = "http://hms.local:" + port + "/"
+	}
 	if bytes, ok := diskSpace(s.cfg.DataDir); ok {
 		out["free_bytes"] = bytes
 	}

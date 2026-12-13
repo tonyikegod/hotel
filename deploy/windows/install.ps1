@@ -34,6 +34,8 @@ if ($Port -ne 8080) {
 }
 
 Write-Host "2/4 Allowing staff devices on the hotel network to connect (port $Port) ..."
+Get-NetFirewallRule -DisplayName "HMS local discovery" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName "HMS local discovery" -Direction Inbound -Protocol UDP -LocalPort 5353 -RemoteAddress LocalSubnet -Action Allow -Profile Private,Domain | Out-Null
 Get-NetFirewallRule -DisplayName "HMS hotel server" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName "HMS hotel server" -Direction Inbound -Protocol TCP -LocalPort $Port `
   -Action Allow -Profile Private,Domain | Out-Null

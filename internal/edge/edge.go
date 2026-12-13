@@ -202,6 +202,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Start runs the background work: hold expiry always; and, once paired,
 // the poll loop (online bookings + presence) and the push loop (VPS copy).
 func (s *Server) Start(ctx context.Context) {
+	startDiscovery(ctx, s.cfg.Listen)
 	go s.expiryLoop(ctx)
 	go s.closeLoop(ctx)
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
