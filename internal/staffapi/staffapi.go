@@ -130,6 +130,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/today", a.with(desk, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(rooms, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(rooms, a.housekeeping))
+	a.housekeepingRoutes(m, rooms, desk, admin) // T18: tasks, inspection and supplies
 
 	m.HandleFunc("GET /api/v1/room-types", a.with(rooms, a.listRoomTypes))
 	m.HandleFunc("POST /api/v1/room-types", a.with(admin, a.saveRoomType))
@@ -304,6 +305,8 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
+	case "not_yours", "own_room":
+		status = http.StatusForbidden
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
 		status = http.StatusConflict
 	}
@@ -451,6 +454,11 @@ func (a *API) housekeeping(w http.ResponseWriter, r *http.Request, st hotel.Staf
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
+		return
+	}
+	if req.Status == "inspected" && !supervisor(st) {
+		// Inspection is someone else's check of the cleaning (T18).
+		a.fail(w, &hotel.Error{Code: "own_room", Msg: "a supervisor marks rooms as inspected"})
 		return
 	}
 	number, err := a.o.Hotel.SetHousekeeping(r.Context(), id, req.Status, req.Note)
