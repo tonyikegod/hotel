@@ -81,7 +81,7 @@ apply to every task here.
 | T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
 | T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
-| T36 | Booking verification code / QR | P2 | S | – | [ ] |
+| T36 | Booking verification code / QR | P2 | S | – | [x] |
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
 | T38 | Change-log compaction | P2 | S | – | [ ] |
 | T39 | `hms.local` discovery on the hotel network | P2 | S | – | [ ] |

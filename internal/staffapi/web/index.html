@@ -516,6 +516,8 @@
       <h1>Bookings</h1>
       <form class="card form" @submit.prevent="loadBookings()">
         <label>Search <input x-model="bf.q" placeholder="Name, phone or BK-…"></label>
+        <label x-show="canScanBooking">Scan QR <input type="file" accept="image/*" capture="environment" @change="scanBooking($event.target)"></label>
+        <p class="small muted">Type the booking code or use a USB scanner. Check the guest’s ID before check-in.</p>
         <label>From <input type="date" x-model="bf.from"></label>
         <label>To <input type="date" x-model="bf.to"></label>
         <label>Status <select x-model="bf.status">

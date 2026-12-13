@@ -1603,6 +1603,10 @@ Run `go test ./...`. Highlights:
 - **Guest registration:** check-in and walk-ins wait for the details the hotel requires. The register lists arrivals in order, and it matches on the VPS copy. Housekeeping and bar staff cannot read ID numbers, and the booking record and activity log never contain them. The import maps the old system's IDs, including those kept only on the booking, and its car plates.
 - **Tuya protocol:** the Go client works against a fake device built on tinytuya's own framing, and the real tinytuya client works against that same fake. Run `HMS_TINYTUYA_PATH=<dir with tinytuya> go test ./internal/tuya/`.
 
+## Booking QR codes
+
+The short BK- reference doubles as a verification code. The confirmation page and email show a QR with just that code. In staff Bookings, scan with a USB reader or type the reference and press Show. Supported browsers also offer Scan QR for a photo processed on the device. Check status, guest ID and payment separately. Owners can read their copy using `GET /owner/api/bookings?code=BK-XXXXXX` even when the hotel PC is offline. That copy may be behind.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
@@ -1612,7 +1616,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
+5. **Hotel data export (T44)**, then the rest of P2 (T37–T46) and the **user guide (T45)**.
 
 ## allhotel.ng
 

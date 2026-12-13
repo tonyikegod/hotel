@@ -315,6 +315,23 @@ function app() {
     boardCount(state) { return this.board.filter(t => t.state === state).length; },
 
     // ---- bookings ----
+    canScanBooking: !!window.BarcodeDetector && !!window.createImageBitmap,
+    async scanBooking(input) {
+      const photo = input.files[0];
+      if (!photo) return;
+      input.value = '';
+      let image;
+      try {
+        image = await createImageBitmap(photo);
+        const codes = await new BarcodeDetector({formats:['qr_code']}).detect(image);
+        const result = codes.find(x => /^BK-[A-Z0-9]{6}$/.test(x.rawValue));
+        if (!result) throw new Error();
+        this.bf.q = result.rawValue;
+        await this.loadBookings();
+      } catch {
+        this.toast('Could not scan. Type the booking code instead.', true);
+      } finally { image?.close(); }
+    },
     async loadBookings() {
       if (!this.bf.from) { this.bf.from = addDays(this.today, -7); this.bf.to = addDays(this.today, 30); }
       if (this.bf.q.trim().length >= 2) {

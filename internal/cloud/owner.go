@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"strings"
 	"time"
 
 	"hms/internal/auth"
@@ -130,6 +131,18 @@ func (s *Server) ownerBookings(w http.ResponseWriter, r *http.Request, t Tenant)
 		return
 	}
 	from, to := dateRange(r, h)
+	if ref := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code"))); ref != "" {
+		if len(ref) == 6 {
+			ref = "BK-" + ref
+		}
+		b, err := h.GetBooking(r.Context(), ref)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, []hotel.Booking{b})
+		return
+	}
 	list, err := h.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
 	if err != nil {
 		s.writeErr(w, err)
