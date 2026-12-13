@@ -64,7 +64,7 @@ apply to every task here.
 | T16 | Staff shifts and cashier close-out | P1 | M | T15 | [ ] |
 | T17 | Night audit / end of day | P1 | M | T10 | [x] |
 | T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [x] |
-| T19 | Maintenance requests | P1 | S | – | [ ] |
+| T19 | Maintenance requests | P1 | S | – | [x] |
 | T20 | Expenses and profit view | P1 | S | – | [x] |
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |

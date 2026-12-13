@@ -600,6 +600,35 @@ Rooms out of order are left alone and can't be started.
 Until T15 adds finer permissions, the front desk acts as the housekeeping
 supervisor.
 
+## Maintenance requests
+
+Anyone on the staff can report a fault on the **Maintenance** page: in a room
+or somewhere else (the kitchen, the generator...), with how urgent it is
+(low, normal, high: today, urgent: now).
+
+- **Out of order.** Staff who look after rooms (housekeeping, front desk,
+  admin) can tick "take the room out of order" when reporting, or later on
+  the request. The room is then not sold. When the last request keeping it
+  out is fixed or cancelled, the room comes back as **dirty**, to be cleaned
+  after the work. A room that someone put back in use by hand is left alone.
+- **Giving the job out.** The front desk or admin gives it to a member of
+  staff or to someone from outside ("Emeka (electrician)").
+- **Doing the job.** The person given the job presses **Start** and then
+  **Fixed**, saying what was done and, if they like, what it cost. Anyone may
+  take a job nobody has been given by starting it. Managers can close or
+  cancel any request (a reason is needed).
+- **Order.** The "To fix" list shows the most urgent first. "Fixed or
+  cancelled" keeps the history.
+- **Maintenance report** (front desk and admin), per month: faults reported,
+  fixed, still to fix, repair costs, the average time to fix, and the
+  places with the most faults. Repair costs are shown only to managers.
+- **Activity log.** Reports, giving jobs out, fixes (with cost),
+  cancellations and out-of-order changes are recorded.
+- **VPS copy.** Requests are copied to the VPS like everything else.
+
+A repair cost is a note on the request. It is **not** added to Expenses
+automatically; record the payment there as usual.
+
 ## Room power (Tuya breakers and plugs)
 
 The hotel server switches Tuya devices over the hotel network, so it works
@@ -1116,6 +1145,16 @@ GET  /hk/staff                      AF   active staff to give rooms to, housekee
 GET  /hk/amenities                  AFH  standard supplies per room type     POST: A {room_type_id, items: [{stock_item_id, qty}]}
 GET  /hk/supplies                   AFH  stock items a housekeeper can record (names and units only)
 GET  /reports/supplies?from=&to=&by=room|staff   AF   supplies used and their cost
+GET  /maintenance?show=active|closed&room_id=   all  requests (costs only for AF); active: most urgent first
+GET  /maintenance/places            all  rooms and areas used before, for the report form
+POST /maintenance                   all  {room_id | area, title, details?, priority: low|normal|high|urgent, out_of_order?}
+                                          out_of_order: AFH only
+POST /maintenance/{id}/assign       AF   {staff_id} or {name} for someone from outside
+POST /maintenance/{id}/start        all  the person given it (or anyone, if nobody was), or AF
+POST /maintenance/{id}/done         all  {resolution, cost_kobo?}: the person given it, or AF; gives the room back
+POST /maintenance/{id}/cancel       AF   {reason}
+POST /maintenance/{id}/out-of-order AFH  {on}
+GET  /reports/maintenance?from=&to= AF   reported, fixed, still open, costs, average hours to fix, by place
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
@@ -1249,6 +1288,7 @@ Run `go test ./...`. Highlights:
 - **Late payments:** a payment that arrives after its hold expired, and one that arrives after the booking was cancelled, are both handled.
 - **Bills:** deposits, charges, voided lines, duplicate transfer references, and check-out being blocked while money is owed.
 - **Housekeeping:** check-out marks the room dirty, and out-of-order rooms are never sold.
+- **Maintenance (T19):** bad reports are refused (no title, no place, out of order for an area, unknown priority or room); a fault takes its room out of order (an alert event, and it stops being sold), a second fault keeps it out until both are fixed, then it comes back as dirty; most urgent first; only the person given a job (or a manager) starts and finishes it, with what was done and a cost; someone from outside can be given it; out of order can be switched on and off later; cancelling needs a reason; the monthly report (counts, cost, hours to fix, by place); everything reaches the VPS copy. Through the API on a real hotel PC: the barman can report but not close a room, housekeeping can't give jobs out or read the report, the storekeeper can't cancel and doesn't see costs, and the activity log has the entries.
 - **Housekeeping jobs (T18):** rooms given out today and up to a week ahead (not the past, not to unknown staff); each housekeeper sees and works only their own rooms; to clean, cleaning, done and inspected, with the room board following; a room being cleaned can't be moved; supplies come off stock (repeats added up), marked with the room and housekeeper; the cleaner can't inspect their own room, and a room sent back needs a reason and comes back to be cleaned; rooms out of order can't be started; the supply report by room and by housekeeper at the cost when used; standard supplies replaced (a removed item is deleted on the VPS copy too). Through the API on a real hotel PC: housekeepers can't give out rooms, inspect, mark rooms inspected by hand or read the supply report, and the jobs reach the VPS copy.
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
@@ -1356,6 +1396,6 @@ Every remaining task, with its priority and what counts as done, is in
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver. Then run the load test again (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.
-4. **Maintenance requests (T19)** and **staff notifications (T27)**.
+4. **Staff notifications (T27)**.
 5. **Main store (T21)**, **bar extras (T22)** and **room service (T23)**.
 6. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
