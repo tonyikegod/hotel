@@ -29,6 +29,8 @@ type PowerDevice struct {
 	State      string `json:"state"`
 	LastError  string `json:"last_error,omitempty"`
 	LastSeen   string `json:"last_seen,omitempty"`
+	Health     string `json:"health"`     // ok, unreachable (T31)
+	FailCount  int    `json:"fail_count"` // failed checks in a row
 }
 
 var ipRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,3}){3}$`)
@@ -91,7 +93,7 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 }
 
 const powerSelect = `SELECT p.id, p.name, p.room_id, COALESCE(r.number, ''), p.device_id, p.local_key, p.ip, p.version,
-	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
+	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen, p.health, p.fail_count FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
 
 func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, args ...any) ([]PowerDevice, error) {
 	rows, err := h.db.QueryContext(ctx, powerSelect+" WHERE "+where+" ORDER BY r.number, p.name", args...)
@@ -104,7 +106,7 @@ func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, arg
 		var d PowerDevice
 		var room sql.NullInt64
 		if err := rows.Scan(&d.ID, &d.Name, &room, &d.RoomNumber, &d.DeviceID, &d.LocalKey, &d.IP, &d.Version,
-			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen); err != nil {
+			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen, &d.Health, &d.FailCount); err != nil {
 			return nil, err
 		}
 		if room.Valid {
@@ -155,15 +157,10 @@ func (h *Hotel) RecordPower(ctx context.Context, id int64, state, errMsg string)
 		if errMsg == "" {
 			seen = ts(now)
 		}
-		var before, name, room string
-		if err := tx.QueryRow(`SELECT p.last_error, p.name, COALESCE(r.number, '') FROM power_devices p
-			LEFT JOIN rooms r ON r.id = p.room_id WHERE p.id = ?`, id).Scan(&before, &name, &room); err != nil {
+		// Health and incidents (T31): unreachable after 3 failures in a row,
+		// tamper resolved when the power is seen off.
+		if err := h.recordHealth(tx, now, id, state, errMsg); err != nil {
 			return err
-		}
-		if before == "" && errMsg != "" { // it answered last time and does not now
-			if err := h.event(tx, now, EventDeviceUnreachable, name, roomLabel(room)+errMsg); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.Exec(`UPDATE power_devices SET state = CASE WHEN ? = '' THEN state ELSE ? END, last_error = ?,
 			last_seen = CASE WHEN ? = '' THEN last_seen ELSE ? END, updated_at = ? WHERE id = ?`,

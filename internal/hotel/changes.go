@@ -43,14 +43,18 @@ var replicated = map[string][]string{
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
-		"last_error", "last_seen", "updated_at"},
+		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack"},
+	// Power incidents and cleaning allowances (T31): the VPS needs them for
+	// the owner's reports.
+	"power_incidents":  {"id", "kind", "device_id", "room_id", "details", "opened_at", "resolved_at", "resolved_by", "note", "updated_at"},
+	"power_allowances": {"id", "room_id", "started_at", "ends_at", "started_by", "ended_at", "updated_at"},
 	// Append-only: things the VPS may send alerts about (T28).
 	"events": {"id", "kind", "subject", "details", "created_at"},
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "day_closes", "hotel_profile", "events"}
 
 // Change is one entry of the change log.
 type Change struct {
