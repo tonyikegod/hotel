@@ -38,6 +38,12 @@ type Tenant struct {
 	TelegramChatID     string `json:"telegram_chat_id"`
 	LastSummary        string `json:"-"`
 	NotifyGuests       bool   `json:"notify_guests"`
+	// Suspended by the platform admin: no new online bookings (see
+	// bookingOpen). The reason is for the admin only.
+	Suspended       bool   `json:"suspended"`
+	SuspendedReason string `json:"-"`
+	SuspendedAt     string `json:"-"`
+	LastSeenAt      string `json:"-"`
 }
 
 // Control is the platform database (tenants, owners, hotel servers).
@@ -141,13 +147,19 @@ func (c *Control) CreateTenant(ctx context.Context, in SignupInput) (Tenant, err
 }
 
 const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online, paystack_subaccount,
-	telegram_chat_id, last_summary, notify_guests`
+	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at`
+
+// scanTenant reads one row of tenantCols. Every query that lists tenants
+// uses it, so a new column cannot be read in one place and missed in another.
+func scanTenant(sc interface{ Scan(...any) error }) (Tenant, error) {
+	var t Tenant
+	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
+		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt)
+	return t, err
+}
 
 func (c *Control) tenantWhere(ctx context.Context, where string, arg any) (Tenant, error) {
-	var t Tenant
-	err := c.db.QueryRowContext(ctx, `SELECT `+tenantCols+` FROM tenants WHERE `+where, arg).
-		Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
-			&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests)
+	t, err := scanTenant(c.db.QueryRowContext(ctx, `SELECT `+tenantCols+` FROM tenants WHERE `+where, arg))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, hotel.ErrNotFound
 	}
@@ -371,9 +383,8 @@ func (c *Control) TenantsWithAlerts(ctx context.Context) ([]Tenant, error) {
 	defer rows.Close()
 	var out []Tenant
 	for rows.Next() {
-		var t Tenant
-		if err := rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt,
-			&t.PayOnline, &t.PaystackSubaccount, &t.TelegramChatID, &t.LastSummary, &t.NotifyGuests); err != nil {
+		t, err := scanTenant(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, t)
