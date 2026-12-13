@@ -42,6 +42,8 @@ type Folio struct {
 	TaxKobo       int64       `json:"tax_kobo"`
 	// BalanceKobo > 0: guest owes the hotel. < 0: hotel owes the guest.
 	BalanceKobo int64 `json:"balance_kobo"`
+	// Changes to the stay's dates, room or room charge, oldest first.
+	Changes []StayChange `json:"changes"`
 }
 
 var methods = map[string]bool{"cash": true, "pos": true, "transfer": true, "paystack": true, "other": true}
@@ -209,6 +211,9 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 		return f, err
 	}
 	f.Booking = b
+	if f.Changes, err = stayChanges(h.db, b.ID); err != nil {
+		return f, err
+	}
 	rows, err := h.db.QueryContext(ctx, `SELECT id, kind, description, amount_kobo, method, reference, staff_name,
 		voided, void_reason, created_at FROM folio_lines WHERE booking_id = ? ORDER BY id`, b.ID)
 	if err != nil {

@@ -21,6 +21,7 @@ function app() {
     theme: localStorage.getItem('hms_theme') || 'dark',
     login: { username: '', password: '' },
     pw: null,
+    chg: null, cor: null, corForm: null,
     cal: null, calFrom: '', calDays: 14, calByRoom: {}, calDates: [], calFree: [], calBg: '',
 
     dash: null,
@@ -131,7 +132,7 @@ function app() {
       const parts = location.hash.replace(/^#\/?/, '').split('/');
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
-      this.tile = null; this.editing = null;
+      this.tile = null; this.editing = null; this.chg = null;
       this.load();
     },
     go(view, param) { location.hash = '#/' + view + (param ? '/' + encodeURIComponent(param) : ''); },
@@ -210,6 +211,7 @@ function app() {
       this.regView = null;
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
       if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
+      if (!this.cor) this.loadCheckoutRules();
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
@@ -231,6 +233,83 @@ function app() {
       if (reason === null) return;
       return this.act(ref, 'cancel', { reason });
     },
+
+    // ---- changing a stay ----
+    async openChange() {
+      const b = this.folio.booking;
+      this.chg = { ref: b.ref, status: b.status, check_in: b.check_in, check_out: b.check_out, room_id: String(b.room_id),
+        pricing: 'keep', rate: '', reason: '', rooms: [], preview: null, err: '' };
+      await this.chgRooms();
+    },
+    async chgRooms() {
+      const c = this.chg;
+      if (!c) return;
+      // A guest already in only needs the room from today on.
+      const from = c.status === 'checked_in' && c.check_in < this.today ? this.today : c.check_in;
+      c.rooms = [];
+      if (c.check_out > from) {
+        const q = new URLSearchParams({ check_in: from, check_out: c.check_out, except: c.ref });
+        c.rooms = (await this.api('GET', '/free-rooms?' + q).catch(() => [])) || [];
+      }
+      this.chgPreview();
+    },
+    chgBody(preview) {
+      const c = this.chg;
+      return { check_in: c.check_in, check_out: c.check_out, room_id: Number(c.room_id), pricing: c.pricing,
+        rate_kobo: toKobo(c.rate), reason: c.reason, preview };
+    },
+    async chgPreview() {
+      const c = this.chg;
+      if (!c) return;
+      c.err = ''; c.preview = null;
+      const b = this.folio.booking;
+      if (c.pricing === 'keep' && c.check_in === b.check_in && c.check_out === b.check_out && Number(c.room_id) === b.room_id) return;
+      if (c.pricing === 'rate' && toKobo(c.rate) <= 0) { c.err = 'Type the rate per night.'; return; }
+      if (c.check_out <= c.check_in) { c.err = 'The departure must be after the arrival.'; return; }
+      try { c.preview = await this.api('POST', `/bookings/${c.ref}/change`, this.chgBody(true)); }
+      catch (e) { c.err = e.message; }
+    },
+    diffText(p) {
+      const d = p.new_total_kobo - p.old_total_kobo;
+      return d > 0 ? 'Guest pays ' + naira(d) + ' more (plus taxes)' : d < 0 ? naira(-d) + ' less for the guest' : 'Same price';
+    },
+    async saveChange() {
+      const c = this.chg;
+      if (await this.run(() => this.api('POST', `/bookings/${c.ref}/change`, this.chgBody(false)), 'Stay changed')) { this.chg = null; this.load(); }
+    },
+    changeText(c) {
+      const parts = [];
+      if (c.old_check_in !== c.new_check_in || c.old_check_out !== c.new_check_out)
+        parts.push(fmtDate(c.old_check_in) + ' – ' + fmtDate(c.old_check_out) + ' → ' + fmtDate(c.new_check_in) + ' – ' + fmtDate(c.new_check_out));
+      if (c.old_room_id !== c.new_room_id) parts.push('room ' + c.old_room + ' → ' + c.new_room);
+      if (c.old_total_kobo !== c.new_total_kobo) parts.push('room charge ' + naira(c.old_total_kobo) + ' → ' + naira(c.new_total_kobo));
+      return parts.join(' · ') || 'price checked';
+    },
+
+    // ---- check-out rules and late check-out ----
+    async loadCheckoutRules() { this.cor = await this.api('GET', '/settings/checkout').catch(() => null); return this.cor; },
+    lateFeeText() {
+      const r = this.cor;
+      if (!r) return '';
+      return r.late_fee_kobo > 0 ? naira(r.late_fee_kobo) : r.late_fee_pct > 0 ? r.late_fee_pct + '% of a night' : '';
+    },
+    async lateCheckout() {
+      if (!confirm('Add the late check-out fee (' + this.lateFeeText() + ') to the bill?')) return;
+      if (await this.run(() => this.api('POST', `/bookings/${this.param}/late-checkout`), 'Late check-out added to the bill')) this.load();
+    },
+    async loadCorForm() {
+      const r = (await this.loadCheckoutRules()) || { checkout_time: '12:00', late_fee_kobo: 0, late_fee_pct: 0 };
+      this.corForm = { checkout_time: r.checkout_time, mode: r.late_fee_kobo > 0 ? 'fixed' : r.late_fee_pct > 0 ? 'pct' : 'none',
+        amount: r.late_fee_kobo ? String(r.late_fee_kobo / 100) : '', pct: r.late_fee_pct || '' };
+    },
+    async saveCheckoutRules() {
+      const f = this.corForm;
+      const body = { checkout_time: f.checkout_time, late_fee_kobo: f.mode === 'fixed' ? toKobo(f.amount) : 0,
+        late_fee_pct: f.mode === 'pct' ? Number(f.pct) || 0 : 0 };
+      const r = await this.run(() => this.api('POST', '/settings/checkout', body), 'Check-out rules saved');
+      if (r) this.cor = r;
+    },
+    overstaying(b) { return !!(this.dash && this.dash.overstays && this.dash.overstays.includes(b.ref)); },
 
     // ---- booking calendar ----
     async loadCalendar() {
@@ -405,6 +484,7 @@ function app() {
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
       if (this.can('admin')) this.staff = (await this.run(() => this.api('GET', '/staff'))) || [];
       this.loadRegSetup(true);
+      this.loadCorForm();
       this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true };
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];
       this.taxes = (await this.run(() => this.api('GET', '/taxes'))) || [];

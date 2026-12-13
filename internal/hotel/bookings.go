@@ -152,6 +152,22 @@ func roomIsFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking in
 	return false, err
 }
 
+// roomStillOccupied refuses to put a guest into a room where another guest
+// is still checked in, such as one who has not left by check-out time.
+func roomStillOccupied(tx *sql.Tx, roomID, exceptBooking int64) error {
+	var guest, number string
+	err := tx.QueryRow(`SELECT g.name, r.number FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
+		WHERE b.room_id = ? AND b.status = 'checked_in' AND b.id != ? LIMIT 1`, roomID, exceptBooking).Scan(&guest, &number)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return &Error{"room_occupied", "room " + number + " still has a guest checked in (" + guest +
+		"). Check them out first, or choose another room."}
+}
+
 func validGuest(g Guest) (Guest, error) {
 	g.Name = strings.TrimSpace(g.Name)
 	g.Phone = strings.TrimSpace(g.Phone)
@@ -428,6 +444,11 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 		if !free {
 			return ErrConflict
 		}
+		if d.CheckInNow {
+			if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
+				return err
+			}
+		}
 		guestID, err := insertGuest(tx, now, guest, reg.GuestDetails)
 		if err != nil {
 			return err
@@ -476,9 +497,9 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 		return Booking{}, err
 	}
 	err = h.write(ctx, func(tx *sql.Tx) error {
-		var id int64
+		var id, roomID int64
 		var status string
-		err := tx.QueryRow(`SELECT id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &status)
+		err := tx.QueryRow(`SELECT id, room_id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &roomID, &status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -487,6 +508,9 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 		}
 		if status != "confirmed" {
 			return &Error{"bad_state", "a " + status + " booking cannot become checked_in"}
+		}
+		if err := roomStillOccupied(tx, roomID, id); err != nil {
+			return err
 		}
 		reg, err := loadRegistration(tx, id)
 		if err != nil {
@@ -657,14 +681,21 @@ func (h *Hotel) ListBookings(ctx context.Context, from, to, status string) ([]Bo
 
 // FreeRooms lists the rooms that can be booked for a stay (front desk).
 func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room, error) {
+	return h.FreeRoomsExcept(ctx, checkIn, checkOut, "")
+}
+
+// FreeRoomsExcept is FreeRooms ignoring one booking, so a stay being changed
+// can see the rooms it could move to (its own room included).
+func (h *Hotel) FreeRoomsExcept(ctx context.Context, checkIn, checkOut, exceptRef string) ([]Room, error) {
 	if _, err := h.stay(checkIn, checkOut, false); err != nil {
 		return nil, err
 	}
-	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note
+	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note,
+		EXISTS (SELECT 1 FROM bookings o WHERE o.room_id = r.id AND o.status = 'checked_in' AND o.ref != ?)
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
 		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`)
-		ORDER BY t.rate_kobo, r.number`, checkOut, checkIn, ts(h.now()))
+		  AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
+		ORDER BY t.rate_kobo, r.number`, exceptRef, exceptRef, checkOut, checkIn, ts(h.now()))
 	if err != nil {
 		return nil, err
 	}
@@ -672,7 +703,7 @@ func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room
 	out := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote); err != nil {
+		if err := rows.Scan(&r.ID, &r.Number, &r.RoomTypeID, &r.TypeName, &r.Active, &r.HKStatus, &r.HKNote, &r.Occupied); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

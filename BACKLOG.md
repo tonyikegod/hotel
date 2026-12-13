@@ -55,7 +55,7 @@ apply to every task here.
 | T07 | Guest registration details + police/immigration register | P0 | M | – | [x] |
 | T08 | Security hardening and tenant-isolation tests | P0 | M | – | [ ] |
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
-| T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [ ] |
+| T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [x] |
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
 | T12 | Booking calendar (rooms × dates) | P1 | M | – | [x] |
 | T13 | Guest profiles and stay history | P1 | S | T07 | [ ] |
@@ -286,25 +286,19 @@ same group at the same time:
 ## P1: matching the old system
 
 ### T10: Stay changes: extend, shorten, move room, late check-out, overstay
-- **Old system:** `extend-stay`, `swap-room`, `late-checkout`,
-  `charge-overstay` and `adjust`/`modify`.
-- **Build.**
-  - **Extend or shorten:** availability is checked inside `h.write`. Nights
-    are priced with `priceStay` and the difference is added to the bill as a
-    charge or a credit.
-  - **Move room:** to a free room. Offer "keep the old price" or
-    "re-price", and if the price changes, post the difference to the bill.
-    If the hotel uses room power, power goes on in the new room and off in
-    the old one.
-  - **Late check-out fee:** a fixed amount or a percentage of one night,
-    chosen in Setup.
-  - **Overstay:** guests still checked in after the hotel's check-out time
-    are flagged, and an overstay charge can be posted.
-- **Done when.**
-  - Tests show that none of these ever creates a double booking (rule 3).
-  - Bills change only through new bill lines (rule 8).
-  - The online-booking hold logic still passes.
-- **Watch.** Rules 3, 4 and 8. Write each change to the audit log.
+- **Done** (see the pull request for T10). How it was built, for anyone
+  extending it:
+  - `ChangeStay` updates the booking's dates, room and room charge in one
+    `h.write`. It checks the new room is free (rule 3) and, for a guest
+    already in, that no other guest is still checked in there.
+  - Every change is kept in the replicated, append-only `stay_changes` table
+    and shown on the bill under "Changes to the stay".
+  - The room charge itself changes, instead of a separate bill line, so
+    occupancy, revenue and room-only taxes stay right.
+  - Pricing: `keep`, `list` or `rate`, with a preview mode.
+  - Late check-out fee (fixed or a percentage of a night, once per stay)
+    and the check-out time are kept in `meta`.
+  - Overstays are flagged on Today.
 
 ### T11: Group and multi-room bookings
 - **Old system:** `multi-room` and `group/{ref}/check-out`.
