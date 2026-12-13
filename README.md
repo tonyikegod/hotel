@@ -1611,7 +1611,7 @@ Every remaining task, with its priority and what counts as done, is in
 1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; obtain approval for the first tag and run the three native checks below, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
-4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and Windows pilot checks.
+4. **Finding power devices automatically (T33)**, install checks on Android and iPhone and Windows pilot checks.
 5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
 ## allhotel.ng
@@ -1655,3 +1655,9 @@ The Windows installer adds **Open hotel system** to the desktop for everyone on 
 ## Opening the staff app on Wi-Fi
 
 The PC answers multicast DNS requests for `hms.local` on private hotel networks. Try `http://hms.local:8080/` with the port chosen at installation. Allow UDP 5353 on the private LAN. Use a single hotel PC per network. On Android and networks that block multicast, scan the QR on **Hotel PC** or type the address under it. Reserve that IP on the router and restart HMS after changing the PC's network. The local `GET /api/v1/computer` response contains these links and their QR codes. Next, check on a physical Android phone, iPhone and Windows PC.
+
+## Put staff work on a phone
+
+On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://allhotel.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
+
+The manifest and `staff-sw.js` live beside the staff app. The worker uses the local staff scope and allows only the dedicated PC's static shell into its cache. It leaves every cloud `/h/` request and every API response alone. The app needs its server for all data. The PC continues serving staff during an internet outage, while a cloud hotel requires internet.

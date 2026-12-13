@@ -79,7 +79,7 @@ apply to every task here.
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
 | T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
-| T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
+| T34 | Phone-friendly staff app (installable) | P1 | M | – | [x] |
 | T35 | Hotel PC desktop shortcut and status | P1 | S | T01 | [x] |
 | T36 | Booking verification code / QR | P2 | S | – | [ ] |
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |

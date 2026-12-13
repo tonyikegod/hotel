@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HMS</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#111119">
+<link rel="icon" href="192.png">
+<link rel="apple-touch-icon" href="192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="install.js"></script>
 <link rel="stylesheet" href="app.css">
 <script src="groups.js"></script>
 <script src="expenses.js"></script>
@@ -59,9 +63,15 @@
 <!-- ============ APP ============ -->
 <template x-if="me && !me.must_change_password">
 <div class="shell">
-  <aside class="side">
+  <div class="pocket noprint">
+    <button class="btn ghost" aria-controls="staff-menu" :aria-expanded="drawer" @click="drawer=!drawer" x-text="drawer?'Close':'☰ Menu'"></button>
+    <a :href="'#/'+home()" x-text="can('housekeeping')?'My rooms':can('kitchen')?'Kitchen':'Home'" @click="drawer=false"></a>
+    <a href="#/maintenance" @click="drawer=false">Repairs</a>
+    <a href="#/rooms" x-show="has('rooms.view')" @click="drawer=false">Rooms</a>
+  </div>
+  <aside class="side" id="staff-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false">
     <div class="brand"><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div>
-    <nav class="nav">
+    <nav class="nav" @click="drawer=false">
       <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
       <a href="#/hk" :class="view==='hk' && 'on'" x-show="can('admin','frontdesk','housekeeping')" x-text="can('housekeeping') ? 'My rooms' : 'Housekeeping'"></a>
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
@@ -85,7 +95,8 @@
       <a href="#/audit" :class="view==='audit' && 'on'" x-show="has('audit.view')">Activity log</a>
       <a href="#/computer" :class="view==='computer' && 'on'" x-show="status.mode==='edge' && has('computer.view')">Hotel PC</a>
     </nav>
-    <div class="foot">
+    <div class="foot" @click="drawer=false">
+      <button class="btn sm ghost" @click="installStaff()">Add to Home Screen</button>
       <div x-text="(me.full_name || me.username) + ' · ' + me.role"></div>
       <a href="#" @click.prevent="setTheme()" x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></a> ·
       <a href="#" @click.prevent="openPassword()">Password</a> ·
