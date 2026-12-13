@@ -98,6 +98,7 @@ apply to every task here.
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
+| T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -749,6 +750,33 @@ code:
   hold and confirm, exactly like online bookings. While the hotel is offline,
   close its availability on those channels.
 - **Needs owner.** Which channel manager to use and its contract.
+
+### T53: UI redesign (staff app, owner dashboard, public polish)
+- **Build.** Redesign the screens so staff with no computer training can do
+  their daily jobs in a few taps, on any screen from a cheap Android phone to
+  an office monitor: one design system (tokens in CSS variables, light and
+  dark), home task tiles from permissions, grouped navigation with a phone
+  bottom bar, one search box, guided steps for the common jobs, a plain word
+  list, and a "?" help link on each screen. Then the owner dashboard, then
+  polish of the public and platform pages so all three look like one
+  product. The plan, screen review and design direction are in
+  `docs/design.md`.
+- **Phases, one PR each.** 0 review and plan; 1 design system and app shell;
+  2 front desk; 3 rooms, housekeeping, maintenance, parking; 4 bar, kitchen,
+  stock; 5 money and reports; 6 setup, roles, power, Hotel PC,
+  notifications, audit, help; 7 owner dashboard; 8 public and platform
+  polish; 9 handbook screenshots, guide and README.
+- **Watch.** Screens only: no change to Go handlers, API answers,
+  permissions or the database (needs go in the PR as follow-ups). Keep every
+  `has()` check, the supervisor PIN, cash shifts, the cloud status, Add to
+  Home Screen, light and dark, and print views. CSP: no inline script. Every
+  new file goes in `staff-sw.js`. Staff app at most about 20% bigger than
+  416 KB. No guest-facing wording, price or booking-step change without the
+  owner's OK. Code starts only after the "Merge lanes 1–4 (T21–T46) with
+  fixes" PR is on main.
+- **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
+  passing for every role at 360–1920 px in light and dark, fewer taps for the
+  six counted jobs, and CI green.
 
 ---
 
