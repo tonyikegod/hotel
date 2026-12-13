@@ -105,6 +105,9 @@ func (a *API) addItem(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		req.Qty = 1
 	}
 	o, err := a.o.Hotel.AddToOrder(r.Context(), r.PathValue("ref"), req.MenuItemID, req.Qty, req.Note, actor(st))
+	if err == nil {
+		a.printDish(r.Context(), &o, req.MenuItemID, req.Qty, req.Note)
+	}
 	a.ok(w, o, err)
 }
 
@@ -143,13 +146,18 @@ func (a *API) payOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 
 func (a *API) chargeOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	var req struct {
+		Delivery   bool   `json:"delivery"`
 		BookingRef string `json:"booking_ref"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
-	o, err := a.o.Hotel.ChargeOrderToRoom(r.Context(), r.PathValue("ref"), req.BookingRef, actor(st))
+	if req.Delivery && !st.Can(hotel.PermDispatch) {
+		a.noPermission(w, hotel.PermDispatch)
+		return
+	}
+	o, err := a.o.Hotel.ChargeForService(r.Context(), r.PathValue("ref"), req.BookingRef, actor(st), req.Delivery)
 	if err == nil {
 		a.record(r, st, "order_charged", o.Ref, "room "+o.RoomNumber+" "+strconv.FormatInt(o.TotalKobo/100, 10))
 	}
@@ -186,7 +194,7 @@ func (a *API) kitchen(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	a.ok(w, list, err)
 }
 
-func (a *API) kitchenStatus(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+func (a *API) kitchenStatus(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	var req struct {
 		Status string `json:"status"`
 	}
@@ -195,6 +203,9 @@ func (a *API) kitchenStatus(w http.ResponseWriter, r *http.Request, _ hotel.Staf
 		return
 	}
 	err := a.o.Hotel.SetKitchenStatus(r.Context(), pathID(r, "id"), req.Status)
+	if err == nil {
+		a.record(r, st, "kitchen_status", r.PathValue("id"), req.Status)
+	}
 	a.ok(w, map[string]string{"status": req.Status}, err)
 }
 

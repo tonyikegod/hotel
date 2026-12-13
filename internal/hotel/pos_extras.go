@@ -643,7 +643,7 @@ func (h *Hotel) SplitOrderItems(ctx context.Context, ref string, moves []LineMov
 				return err
 			}
 			res, err := tx.Exec(`INSERT INTO order_lines (order_id, menu_item_id, name, qty, price_kobo, note, kitchen_status, voided,
-				created_at, updated_at) SELECT ?, menu_item_id, name, ?, price_kobo, note, kitchen_status, 0, created_at, ?
+				created_at, updated_at,started_at,ready_at,served_at) SELECT ?, menu_item_id, name, ?, price_kobo, note, kitchen_status, 0, created_at, ?,started_at,ready_at,served_at
 				FROM order_lines WHERE id = ?`, newID, q, ts(now), id)
 			if err != nil {
 				return err

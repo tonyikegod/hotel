@@ -74,7 +74,7 @@
       <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
       <a href="#/close" :class="view==='close' && 'on'" x-show="can('admin','frontdesk')">Close the day</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
-      <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
+      <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="has('kitchen.work') || has('roomservice.dispatch') || has('kitchen.report')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
       <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
@@ -1754,6 +1754,13 @@
           <label>Outlet (bar, restaurant…) <input x-model="ol.name" required></label>
           <label class="check"><input type="checkbox" x-model="ol.active"> Open</label>
           <button class="btn" :disabled="busy" x-text="ol.id ? 'Save outlet' : 'Add outlet'"></button>
+          <details x-show="status.mode!=='cloud' && has('menu.manage')">
+            <summary>Kitchen printers</summary>
+            <div class="row"><template x-for="p in outlets" :key="p.id"><button type="button" class="btn sm ghost" @click="printerConfig(p.id)" x-text="p.name"></button></template></div>
+            <div x-show="printerOutlet"><label x-text="'Printer for '+(outlets.find(p=>p.id===printerOutlet)?.name||'')"></label>
+              <input x-model="printerIP" placeholder="192.168.1.55"><button type="button" class="btn" @click="printerConfig(printerOutlet,true)">Save printer</button>
+              <p class="small">TCP 9100 · Leave blank to disable</p></div>
+          </details>
           <div class="row"><template x-for="o in outlets" :key="o.id"><button type="button" class="btn sm ghost" @click="ol={...o}" x-text="o.name + (o.active ? '' : ' (closed)')"></button></template></div>
         </form>
         <div class="card tablewrap">
@@ -2117,7 +2124,7 @@
             <div x-show="inHouse.length" style="display:flex;flex-direction:column;gap:10px">
               <label>Guest <select x-model="chargeRef"><option value="">Choose room…</option>
                 <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select></label>
-              <div class="row"><button class="btn" @click="chargeOrder()" :disabled="busy || !chargeRef">Charge to room</button><button class="btn ghost" @click="inHouse=[]">Cancel</button></div>
+              <div class="row"><button class="btn" @click="chargeOrder()" :disabled="busy || !chargeRef">Charge to room</button><button class="btn ok" x-show="has('roomservice.dispatch')" @click="chargeOrder(true)" :disabled="busy || !chargeRef">Charge &amp; send room service</button><button class="btn ghost" @click="inHouse=[]">Cancel</button></div>
             </div>
             <div class="row" style="margin-top:10px" x-show="!posAct.kind && !inHouse.length">
               <button class="btn sm ghost" x-show="has('pos.split') && order.total_kobo>0" @click="splitPayOpen()">Split payment</button>
@@ -2180,13 +2187,31 @@
     <template x-if="view==='kitchen'">
     <div>
       <div class="spread"><h1>Kitchen</h1><span class="muted small">Updates every 5 seconds</span></div>
-      <p class="muted" x-show="!tickets.length">Nothing to prepare.</p>
+      <div class="row">
+        <template x-for="t in [['live','Kitchen','kitchen.work'],['service','Service board','roomservice.dispatch'],['served','Served','kitchen.work'],['report','Timings','kitchen.report']]">
+          <button class="btn sm" :class="kTab!==t[0] && 'ghost'" x-show="has(t[2])" @click="kitchenTab(t[0])" x-text="t[1]"></button>
+        </template>
+      </div>
+      <div class="card tablewrap" x-show="kTab==='report'">
+        <div class="row"><input type="date" x-model="kDate" @change="loadKitchen()"><button class="btn sm ghost" @click="download('kitchen')">Download CSV</button></div>
+        <table><tr><th>Sent</th><th>Item</th><th>Qty</th><th>Avg. to ready</th></tr>
+          <template x-for="s in kStats"><tr><td x-text="s.hour"></td><td x-text="s.item"></td><td x-text="s.count"></td><td x-text="s.seconds+' s'"></td></tr></template>
+        </table>
+      </div>
+      <p class="muted" x-show="kTab!=='report' && !tickets.length">Nothing here yet.</p>
       <div class="tickets">
         <template x-for="o in tickets" :key="o.ref"><div class="ticket">
-          <div class="spread"><strong x-text="o.label || o.ref"></strong><span class="muted small" x-text="o.outlet + ' · ' + minutesAgo(o.created_at) + ' min'"></span></div>
-          <template x-for="l in o.lines" :key="l.id"><div class="ticket-line">
+          <div class="spread"><strong x-text="o.room_service ? 'Room '+o.room_number : o.table_name || o.label || o.ref"></strong><span class="muted small" x-text="o.outlet + ' · ' + minutesAgo(o.created_at) + ' min'"></span></div>
+          <div class="muted small" x-text="o.ref+' · '+o.staff_name"></div>
+          <template x-for="l in o.lines.filter(l=>!l.voided && (kTab!=='served'||l.served_at && l.kitchen_status==='served'))" :key="l.id"><div class="ticket-line">
             <div><div class="big" x-text="l.qty + '× ' + l.name"></div><div class="warn-text" x-show="l.note" x-text="l.note"></div></div>
-            <button class="btn" :class="l.kitchen_status==='ready' ? 'ok' : ''" @click="advance(l)" :disabled="busy" x-text="nextStep(l.kitchen_status)[1]"></button>
+            <div class="dish-actions">
+              <span class="small" x-text="(l.kitchen_status==='none'?'':l.kitchen_status)+(l.runner?' · '+l.runner:'')"></span>
+              <button class="btn sm" x-show="has('kitchen.work') && nextStep(l.kitchen_status).length && !(o.room_service && l.kitchen_status==='ready')" @click="advance(l)" :disabled="busy" x-text="nextStep(l.kitchen_status)[1]"></button>
+              <button class="btn sm ghost" x-show="has('kitchen.work') && l.kitchen_status==='ready'" @click="advance(l,'recall')" :disabled="busy">Recall</button>
+              <button class="btn sm ghost" x-show="kTab==='served'" @click="advance(l,'undo')" :disabled="busy">Undo served</button>
+              <button class="btn sm ok" x-show="o.room_service && has('roomservice.dispatch') && ['ready','dispatched'].includes(l.kitchen_status)" @click="advance(l,l.kitchen_status==='ready'?'dispatched':'delivered')" :disabled="busy" x-text="l.kitchen_status==='ready'?'Dispatch':'Delivered'"></button>
+            </div>
           </div></template>
         </div></template>
       </div>
@@ -2514,6 +2539,7 @@
   </div>
   </template>
 
+  <template x-if="printing && printing.kind==='ticket'"><pre class="receipt w80" x-text="printing.text"></pre></template>
   <template x-if="printing && printing.kind==='receipt'">
   <div class="receipt" :class="'w' + printing.w">
     <div class="c" x-show="profile && profile.logo"><img class="rcpt-logo" :src="profile && profile.logo" alt=""></div>

@@ -117,7 +117,14 @@ function app() {
     rt: {}, rm: {}, sf: {}, editing: null,
 
     outlets: [], outlet: null, menu: [], cat: '', orders: [], closed: [], order: null, newLabel: '', inHouse: [], chargeRef: '',
-    tickets: [], kitchenTimer: null,
+    kTab:'live', kDate:'', kStats:[], tickets: [], printerIP:'', printerOutlet:0,
+    async printerConfig(id,save=false) {
+      const p=await this.run(()=>this.api(save?'POST':'GET','/kitchen/printer/'+id,save?{ip:this.printerIP}:undefined),save?'Printer updated':'');
+      if(p){this.printerIP=p.ip;this.printerOutlet=id;}
+    },
+    kitchenTab(t) {
+      this.kTab=t; this.tickets=[]; this.kDate ||= this.today; this.loadKitchen();
+    }, kitchenTimer: null,
     stock: [], item: null, moves: [], mv: { kind: 'receive', qty: '', note: '' }, si: {},
     om: {}, ol: { id: 0, name: '', active: true }, allMenu: [],
     seasons: [], taxes: [], se: {}, tx: {}, quote: null,
@@ -244,6 +251,7 @@ function app() {
       switch (this.view) {
         case 'pos': return this.loadPos();
         case 'kitchen':
+          if (!this.has('kitchen.work')) this.kTab=this.has('roomservice.dispatch')?'service':'report';
           this.loadKitchen();
           this.kitchenTimer = setInterval(() => this.loadKitchen(true), 5000);
           return;
@@ -785,7 +793,7 @@ function app() {
     // travels in a header, so fetch the file and hand it to the browser.
     async download(name) {
       const { from, to } = this.period();
-      const res = await fetch(BASE + `/reports/csv/${name}?from=${from}&to=${to}`,
+      const res = await fetch(BASE + (name==='kitchen'?'/kitchen/report?csv=1&date='+this.kDate:`/reports/csv/${name}?from=${from}&to=${to}`),
         { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null);
       if (!res || !res.ok) {
         const d = res ? await res.json().catch(() => ({})) : {};
@@ -869,7 +877,10 @@ function app() {
     async addItem(m) {
       if (!this.order) { await this.newOrder(); if (!this.order) return; }
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/items`, { menu_item_id: m.id, qty: 1 }));
-      if (o) this.order = o;
+      if (o) {
+        this.order = o;
+        if(o.browser_ticket) this.printDoc({kind:'ticket',text:o.browser_ticket},'margin: 0');
+      }
     },
     liveLines() { return this.order ? this.order.lines.filter(l => !l.voided) : []; },
     async voidItem(l) {
@@ -885,9 +896,9 @@ function app() {
       this.inHouse = (await this.run(() => this.api('GET', '/in-house'))) || [];
       this.chargeRef = '';
     },
-    async chargeOrder() {
+    async chargeOrder(delivery=false) {
       if (!this.chargeRef) return;
-      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/charge`, { booking_ref: this.chargeRef }), 'Charged to room');
+      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/charge`, { booking_ref: this.chargeRef, delivery }), 'Charged to room');
       if (o) { this.lastReceipt = o; this.order = null; this.inHouse = []; this.loadPos(); }
     },
     async voidOrder() {
@@ -900,13 +911,21 @@ function app() {
     // ---- kitchen ----
     async loadKitchen(quiet) {
       if (this.view !== 'kitchen') { clearInterval(this.kitchenTimer); return; }
-      try { this.tickets = await this.api('GET', '/kitchen'); } catch (e) { if (!quiet) this.toast(e.message, true); }
+      const tab=this.kTab;
+      try {
+        if(tab==='report'){
+          if(!quiet)this.kStats=await this.api('GET','/kitchen/report?date='+this.kDate);
+          return;
+        }
+        const list=await this.api('GET', '/kitchen'+(tab==='live'?'':'/'+tab));
+        if(tab===this.kTab)this.tickets=list||[];
+      } catch (e) { if (!quiet) this.toast(e.message, true); }
     },
     nextStep(s) { return { new: ['preparing', 'Start'], preparing: ['ready', 'Ready'], ready: ['served', 'Served'] }[s] || []; },
-    async advance(l) {
-      const [to] = this.nextStep(l.kitchen_status);
+    async advance(l,action) {
+      const to = action||this.nextStep(l.kitchen_status)[0];
       if (!to) return;
-      const ok = await this.run(() => this.api('POST', '/kitchen/lines/' + l.id, { status: to }));
+      const ok = await this.run(() => this.api('POST', (['dispatched','delivered'].includes(to)?'/kitchen/run/':'/kitchen/lines/') + l.id, { status: to }));
       if (ok) this.loadKitchen(true);
     },
     minutesAgo(s) { return Math.max(0, Math.round((Date.now() - new Date(s)) / 60000)); },

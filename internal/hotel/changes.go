@@ -39,7 +39,7 @@ var replicated = map[string][]string{
 	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
 	"menu_items": {"id", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
 		"shop", "active", "updated_at"},
-	"orders": {"id", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
+	"orders": {"id", "room_service", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
 		"staff_name", "created_at", "closed_at", "updated_at", "table_id", "held", "held_label", "subtotal_kobo",
 		"discount_kobo", "discount_bp", "discount_reason", "discount_by", "charged_kobo"},
 	"menu_categories":   {"id", "outlet_id", "name", "sort", "active", "updated_at"},
@@ -48,7 +48,7 @@ var replicated = map[string][]string{
 	"shifts": {"id", "staff_id", "staff_name", "opened_at", "float_kobo", "closed_at", "closed_by", "cash_in_kobo", "cash_out_kobo",
 		"pos_kobo", "transfer_kobo", "other_kobo", "expected_cash_kobo", "counted_cash_kobo", "counted_pos_kobo", "counted_transfer_kobo",
 		"note", "updated_at"},
-	"order_lines": {"id", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
+	"order_lines": {"id", "started_at", "ready_at", "served_at", "dispatched_at", "runner", "delivered_at", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",

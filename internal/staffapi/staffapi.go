@@ -180,6 +180,12 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(hotel.PermPOSSell, a.payOrder))
 	m.HandleFunc("POST /api/v1/orders/{ref}/charge", a.with(hotel.PermPOSSell, a.chargeOrder))
 	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(hotel.PermPOSVoid, a.voidOrder))
+	m.HandleFunc("GET /api/v1/kitchen/service", a.with(hotel.PermDispatch, a.service))
+	m.HandleFunc("GET /api/v1/kitchen/served", a.with(hotel.PermKitchen, a.recentServed))
+	m.HandleFunc("POST /api/v1/kitchen/run/{id}", a.with(hotel.PermDispatch, a.dispatch))
+	m.HandleFunc("GET /api/v1/kitchen/report", a.with(hotel.PermKitchenReport, a.kitchenReport))
+	m.HandleFunc("GET /api/v1/kitchen/printer/{id}", a.with(hotel.PermMenuManage, a.printer))
+	m.HandleFunc("POST /api/v1/kitchen/printer/{id}", a.with(hotel.PermMenuManage, a.printer))
 	m.HandleFunc("GET /api/v1/kitchen", a.with(hotel.PermKitchen, a.kitchen))
 	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(hotel.PermKitchen, a.kitchenStatus))
 	a.posExtraRoutes(m) // pos_extras.go: T22 tables, holds, splits, discounts, categories

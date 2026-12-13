@@ -68,7 +68,7 @@ apply to every task here.
 | T20 | Expenses and profit view | P1 | S | – | [x] |
 | T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [x] |
-| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
+| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [x] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |

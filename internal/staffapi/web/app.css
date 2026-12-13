@@ -286,3 +286,8 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .table-btn.held{background:var(--info-bg);border-color:var(--info)}
 .table-btn small{color:var(--muted);font-size:.78rem}
 .subcard{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius)}
+
+.dish-actions { display:grid; gap:6px; text-align:right; flex-shrink:0 }
+.ticket-line > :first-child { overflow-wrap:anywhere; min-width:0 }
+@media(max-width:480px){.tickets{grid-template-columns:minmax(0,1fr)}.ticket-line{flex-wrap:wrap}}
+@media print {pre.receipt.w80{width:80mm;white-space:pre-wrap;overflow-wrap:anywhere}}

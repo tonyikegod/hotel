@@ -26,6 +26,7 @@ import (
 const (
 	NoteOnlineBooking = "online_booking"
 	NoteLowStock      = "low_stock"
+	NoteDelivered     = "dish_delivered"
 	NoteDishReady     = "dish_ready"
 	NoteRoomCleaned   = "room_cleaned"
 	NoteOverdue       = "checkout_overdue"
@@ -43,6 +44,7 @@ const (
 var NoteRoles = map[string][]string{
 	NoteOnlineBooking: {"admin", "frontdesk"},
 	NoteLowStock:      {"admin", "store"},
+	NoteDelivered:     {"frontdesk", "pos"},
 	NoteDishReady:     {"frontdesk", "pos"},
 	NoteRoomCleaned:   {"admin", "frontdesk"},
 	NoteOverdue:       {"admin", "frontdesk"},

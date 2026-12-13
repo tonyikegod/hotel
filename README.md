@@ -1439,6 +1439,10 @@ Menu items take {category_id | category, shop}. A shop item with no stock left: 
 Orders carry subtotal_kobo, discount_kobo, discount_bp, discount_reason, charged_kobo (on a room bill), table_id,
 table_name, held, held_label and payments [{method, amount_kobo, staff_name, created_at}].
 GET  /kitchen   POST /kitchen/lines/{id} {status: preparing|ready|served}     K
+GET  /kitchen/served    POST /kitchen/lines/{id} {status: recall|undo}    K
+GET  /kitchen/service   POST /kitchen/run/{id} {status: dispatched|delivered} S
+GET  /kitchen/report?date=YYYY-MM-DD[\&csv=1]  kitchen.report
+GET or POST /kitchen/printer/{id} {ip}  menu.manage, hotel PC only
 GET  /stock   POST /stock   POST /stock/{id}/move {kind: receive|issue|count, qty, note}   GET /stock/{id}/moves   T
 
 Prices and power
@@ -1610,7 +1614,7 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
-3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
+3. **Main store and departments (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
@@ -1643,3 +1647,11 @@ A checked-out booking can receive one invitation through the existing message qu
 Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
 
 Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.
+
+## Kitchen and room service
+
+In Setup → Menu, select a kitchen printer for each outlet using its private IP. Leave it blank for screen-only service. The hotel PC sends each addition to an ESC/POS printer on TCP 9100 after saving the sale. If the connection fails, choose an 80 mm printer in the browser. Check paper separately, as a printer may accept a job while out of paper.
+
+In Kitchen, start each dish and tap Ready. Recall returns it to preparation. Served removes a table dish from the board. Undo served is available for recent dishes from an open day. Timings shows the number ready and the average time from sending to ready by item and Lagos hour. Admins can download the CSV.
+
+To deliver to a room, choose the checked-in guest and **Charge & send room service** before serving. This adds the order once to the room bill. Waiters see their open tables and ready dishes on Service board. Tap Dispatch to record who took the dish, then Delivered at the room. Front desk and bar receive alerts at ready and delivered. The new permissions are roomservice.dispatch and kitchen.report.
