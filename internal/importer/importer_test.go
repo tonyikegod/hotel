@@ -91,6 +91,28 @@ func TestImportOldHotel(t *testing.T) {
 	if f.Booking.Status != "checked_in" || f.Booking.Guest.Name != `Chidi "CJ" Okafor` || f.BalanceKobo != 50_000_00 {
 		t.Fatalf("Chidi's bill: status %s balance %d lines %+v", f.Booking.Status, f.BalanceKobo, f.Lines)
 	}
+	// Registration details: ID from the guest, or from the booking when the
+	// guest had none; party size, purpose and the car from the parking register.
+	regs := map[string]hotel.Registration{}
+	for _, ref := range []string{"BK-1A2B3C4D", "BK-5E6F7A8B", "BK-9C0D1E2F"} {
+		if regs[ref], err = h.GetRegistration(ctx, ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]hotel.Registration{
+		"BK-1A2B3C4D": {GuestDetails: hotel.GuestDetails{IDType: "nin", IDNumber: "12345678901", Nationality: "Nigerian",
+			Address: "12 Allen Avenue, Ikeja, Lagos"}, StayDetails: hotel.StayDetails{Purpose: "Business",
+			VehiclePlate: "KJA 123 XY", Adults: 2, Children: 1}},
+		"BK-5E6F7A8B": {GuestDetails: hotel.GuestDetails{IDType: "passport", IDNumber: "PA1234567", Nationality: "Irish"},
+			StayDetails: hotel.StayDetails{Purpose: "Holiday", Adults: 1}},
+		"BK-9C0D1E2F": {GuestDetails: hotel.GuestDetails{IDType: "drivers_licence", IDNumber: "LAG-123-AB"},
+			StayDetails: hotel.StayDetails{Purpose: "Wedding", Adults: 1}},
+	}
+	for ref, w := range want {
+		if regs[ref] != w {
+			t.Errorf("%s registration:\n got %+v\nwant %+v", ref, regs[ref], w)
+		}
+	}
 	// Website booking with a pending payment: no payment imported.
 	f, _ = h.Folio(ctx, "BK-5E6F7A8B")
 	if f.Booking.Source != "online" || f.PaymentsKobo != 0 || f.Booking.Status != "confirmed" {

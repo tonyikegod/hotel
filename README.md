@@ -144,8 +144,9 @@ hms import -dump old_hotel.sql -data C:\HMS\data            # does it
 ```
 
 **What comes across:** room types, rooms (with cleaning or out-of-order state),
-guests, bookings, completed payments, bill extras and discounts, stock (as
-opening balances), the bar and restaurant menu, and staff with their roles.
+guests with their ID, nationality and address, bookings with purpose of visit,
+party size and car plate, completed payments, bill extras and discounts, stock
+(as opening balances), the bar and restaurant menu, and staff with their roles.
 
 **Old passwords can't be moved.** Every staff member gets a new password,
 which the import prints.
@@ -160,6 +161,34 @@ which the import prints.
 **One step.** The import is a single transaction into an empty hotel, so
 either all of it lands or none of it does. Once the hotel server is paired,
 everything uploads to the VPS copy.
+
+## Guest registration and the police register
+
+Hotels must keep a register of guests for the police and immigration. The
+desk records:
+
+- **On the guest:** ID type (NIN, international passport, driver's licence,
+  voter's card or other), ID number, nationality, home address and company.
+  These are kept for the guest's next stay.
+- **On the booking:** purpose of visit, arriving from, going to, vehicle
+  plate, and the number of adults and children. The time of check-in is
+  recorded too.
+
+**Required fields.** Under Setup → Check-in rules, the hotel ticks which
+details must be filled in before a guest can be checked in; the usual choice
+is ID, nationality and address. Pressing Check in on a guest with missing
+details opens the registration card. A walk-in booking asks for the same
+details. Nothing is required until the hotel chooses, and the rules are kept on
+the hotel PC; set them again after restoring a replaced PC.
+
+**Printing.** Each booking prints an A4 **Guest Registration Card** for the
+guest to sign. **Guest register** prints every check-in for a day, a week or a
+month (up to 3 months), in A4 landscape, ready for the manager's stamp.
+
+**Privacy.** ID numbers are only shown to front desk and admin staff. They are
+never sent in SMS, email or Telegram, and never written to the activity log.
+They are copied to the VPS with the rest of the hotel's data, so a replaced PC
+keeps its register.
 
 ## Prices: weekends, seasons and taxes
 
@@ -321,11 +350,15 @@ POST /rooms/{id}/housekeeping       AFH  {status: clean|dirty|inspected|out_of_o
 GET  /room-types  /rooms            AFH      POST: A
 GET  /availability  /free-rooms     AF   ?check_in=&check_out=
 GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
-POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?}
+POST /bookings                      AF   {room_id, check_in, check_out, guest, rate_kobo?, check_in_now?, deposit_kobo?, deposit_method?, registration?}
 GET  /bookings/{ref}                AF   booking + bill lines + totals
 POST /bookings/{ref}/folio          AF   {kind: charge|payment|discount*|refund*, amount_kobo, method, description, reference}  *A
 POST /bookings/{ref}/folio/{id}/void A   {reason}
 POST /bookings/{ref}/check-in | check-out {force*} | cancel {reason} | no-show     AF (*A)
+     check-in answers 409 {code: registration_incomplete} while required details are missing
+GET  /bookings/{ref}/registration   AF   ID, nationality, address, purpose, party size…   POST: AF (same fields)
+GET  /register?from=&to=            AF   check-ins between two dates (at most 3 months)
+GET  /settings/registration         AF   fields, ID types, required      POST {required: [...]}: A
 GET  /reports/summary?from=&to=     A    occupancy, revenue, ADR, RevPAR, daily, money received by method
 GET  /audit                         A
 GET  /staff   POST /staff   POST /staff/{id}       A
@@ -392,6 +425,7 @@ Run `go test ./...`. Highlights:
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
 - **Room power:** power goes on at check-in and off at check-out, power on in an empty room is flagged, manual switching works, and keys never appear in the change log.
+- **Guest registration:** check-in and walk-ins wait for the details the hotel requires. The register lists arrivals in order, and it matches on the VPS copy. Housekeeping and bar staff cannot read ID numbers, and the booking record and activity log never contain them. The import maps the old system's IDs, including those kept only on the booking, and its car plates.
 - **Tuya protocol:** the Go client works against a fake device built on tinytuya's own framing, and the real tinytuya client works against that same fake. Run `HMS_TINYTUYA_PATH=<dir with tinytuya> go test ./internal/tuya/`.
 
 ## Next

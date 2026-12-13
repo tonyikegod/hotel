@@ -109,6 +109,9 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(desk, a.folio))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(desk, a.addLine))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(admin, a.voidLine))
+	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(desk, a.getRegistration))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(desk, a.saveRegistration))
+	m.HandleFunc("GET /api/v1/register", a.with(desk, a.register))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(desk, a.bookingAction))
 
 	m.HandleFunc("GET /api/v1/outlets", a.with(everyone, a.listOutlets))
@@ -144,6 +147,8 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
 	m.HandleFunc("POST /api/v1/staff/{id}", a.with(admin, a.updateStaff))
 	m.HandleFunc("POST /api/v1/settings/online-booking", a.with(admin, a.setOnlineBooking))
+	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
+	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
 	a.mux = m
 	return a
 }
@@ -181,7 +186,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete":
 		status = http.StatusConflict
 	}
 	msg := err.Error()

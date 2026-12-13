@@ -37,12 +37,19 @@ function app() {
     om: {}, ol: { id: 0, name: '', active: true }, allMenu: [],
     seasons: [], taxes: [], se: {}, tx: {}, quote: null,
     devices: [], pd: null, importText: '',
+    rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
 
     async init() {
       document.documentElement.dataset.theme = this.theme;
       window.addEventListener('hashchange', () => this.route());
+      window.addEventListener('afterprint', () => {
+        document.body.classList.remove('printing-doc');
+        const st = document.getElementById('page-size');
+        if (st) st.textContent = '';
+        this.printing = null;
+      });
       if (this.token) await this.loadMe();
       this.route();
       setInterval(() => { if (this.me) this.refreshStatus(); }, 15000);
@@ -138,6 +145,7 @@ function app() {
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
         case 'bookings': return this.loadBookings();
         case 'booking': return this.loadFolio();
+        case 'register': return this.loadRegister();
         case 'new': return this.prepNew();
         case 'reports': return this.loadReport();
         case 'setup': return this.loadSetup();
@@ -147,9 +155,24 @@ function app() {
 
     // ---- front desk actions ----
     async act(ref, action, body) {
+      if (action === 'check-in') return this.checkIn(ref);
       const b = await this.run(() => this.api('POST', `/bookings/${ref}/${action}`, body || {}), label(action) + ' done');
       if (b) { this.refreshStatus(); this.load(); }
       return b;
+    },
+    // Check-in opens the registration card when the hotel's required fields are empty.
+    async checkIn(ref) {
+      this.busy = true;
+      try {
+        const b = await this.api('POST', `/bookings/${ref}/check-in`, {});
+        this.toast('Checked in'); this.refreshStatus(); this.load();
+        return b;
+      } catch (e) {
+        // The registration card lists what is missing, so no toast for that.
+        if (e.code === 'registration_incomplete') { this.busy = false; await this.openReg(ref, true); }
+        else this.toast(e.message, true);
+        return null;
+      } finally { this.busy = false; }
     },
     async checkOut(f) {
       if (f.balance_kobo > 0) {
@@ -179,7 +202,9 @@ function app() {
       this.bookings = (await this.run(() => this.api('GET', '/bookings?' + q))) || [];
     },
     async loadFolio() {
+      this.regView = null;
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
+      if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
@@ -206,7 +231,8 @@ function app() {
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
-        check_in_now: true, deposit: '', deposit_method: 'cash' };
+        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false };
+      this.loadRegSetup();
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.loadFree();
     },
@@ -236,9 +262,81 @@ function app() {
       const body = { room_id: Number(n.room_id), check_in: n.check_in, check_out: n.check_out,
         guest: { name: n.name, phone: n.phone, email: n.email }, rate_kobo: toKobo(n.rate),
         check_in_now: n.check_in === this.today && n.check_in_now,
-        deposit_kobo: toKobo(n.deposit), deposit_method: toKobo(n.deposit) > 0 ? n.deposit_method : '' };
+        deposit_kobo: toKobo(n.deposit), deposit_method: toKobo(n.deposit) > 0 ? n.deposit_method : '',
+        registration: this.regBody(n.reg) };
       const b = await this.run(() => this.api('POST', '/bookings', body), 'Booking created');
       if (b) this.go('booking', b.ref);
+    },
+
+    // ---- guest registration ----
+    async loadRegSetup(force) {
+      if (!this.rs || force) this.rs = await this.api('GET', '/settings/registration').catch(() => null);
+      if (this.rs) this.regReq = [...this.rs.required];
+      return this.rs;
+    },
+    blankReg() {
+      return { id_type: '', id_number: '', nationality: '', address: '', company: '', purpose: '',
+        arriving_from: '', going_to: '', vehicle_plate: '', adults: 1, children: 0 };
+    },
+    regBody(f) { return { ...f, adults: Number(f.adults) || 1, children: Number(f.children) || 0 }; },
+    idTypeList: [['nin', 'NIN'], ['passport', 'International passport'], ['drivers_licence', "Driver's licence"],
+      ['voters_card', "Voter's card"], ['other', 'Other']],
+    regText: [
+      { key: 'id_number', label: 'ID number', ph: 'NIN, passport no.…' },
+      { key: 'nationality', label: 'Nationality', ph: 'e.g. Nigerian' },
+      { key: 'company', label: 'Company', ph: 'If on business' },
+      { key: 'address', label: 'Home address', ph: 'Street, town, state', wide: true },
+      { key: 'purpose', label: 'Purpose of visit', ph: 'Business, holiday, wedding…' },
+      { key: 'arriving_from', label: 'Arriving from', ph: 'Town or country' },
+      { key: 'going_to', label: 'Going to', ph: 'Next destination' },
+      { key: 'vehicle_plate', label: 'Vehicle plate', ph: 'e.g. KJA 123 XY' },
+    ],
+    party(e) { if (!e || !e.adults) return ''; return e.adults + (e.adults === 1 ? ' adult' : ' adults') + (e.children ? ', ' + e.children + (e.children === 1 ? ' child' : ' children') : ''); },
+    rv() { return this.regView || {}; }, // safe while the booking page swaps bookings
+    fromTo(e) { return e.arriving_from || e.going_to ? (e.arriving_from || '?') + ' → ' + (e.going_to || '?') : ''; },
+    pr(k) { return (this.printing && this.printing.r && this.printing.r[k]) || ''; },
+    isReq(k) { return !!(this.rs && this.rs.required.includes(k)); },
+    star(k) { return this.isReq(k) ? ' *' : ''; },
+    idTypeName(t) { return (this.rs && this.rs.id_types[t]) || (t ? label(t) : ''); },
+    regMissing(f) {
+      if (!this.rs || !f) return [];
+      return this.rs.fields.filter(x => this.rs.required.includes(x.key) && !String(f[x.key] || '').trim()).map(x => x.label);
+    },
+    walkInNeedsReg() { return this.nb && this.nb.check_in === this.today && this.nb.check_in_now; },
+    async openReg(ref, checkInAfter) {
+      await this.loadRegSetup();
+      const form = await this.run(() => this.api('GET', `/bookings/${ref}/registration`));
+      if (form) this.reg = { ref, checkInAfter: !!checkInAfter, form };
+    },
+    async saveReg() {
+      const g = this.reg;
+      const ok = await this.run(() => this.api('POST', `/bookings/${g.ref}/registration`, this.regBody(g.form)), 'Registration saved');
+      if (!ok) return;
+      this.reg = null;
+      if (g.checkInAfter) await this.checkIn(g.ref); else this.load();
+    },
+    async saveRegSettings() {
+      const rs = await this.run(() => this.api('POST', '/settings/registration', { required: this.regReq }), 'Check-in rules saved');
+      if (rs) { this.rs = rs; this.regReq = [...rs.required]; }
+    },
+    async loadRegister() {
+      if (!this.rg.from) { this.rg.from = this.today; this.rg.to = this.today; }
+      await this.loadRegSetup();
+      this.registerList = (await this.run(() => this.api('GET', `/register?from=${this.rg.from}&to=${this.rg.to}`))) || [];
+    },
+    registerGuests() { return this.registerList.reduce((n, e) => n + e.adults + e.children, 0); },
+    printDoc(doc, landscape) {
+      let st = document.getElementById('page-size');
+      if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.appendChild(st); }
+      st.textContent = '@page { size: A4 ' + (landscape ? 'landscape' : 'portrait') + '; margin: 12mm }';
+      this.printing = { ...doc, printed: new Date().toISOString() };
+      document.body.classList.add('printing-doc');
+      this.$nextTick(() => window.print());
+    },
+    printCard() { this.printDoc({ kind: 'grc', b: this.folio.booking, r: this.regView }, false); },
+    printRegister() {
+      this.api('GET', `/register?from=${this.rg.from}&to=${this.rg.to}&print=1`).catch(() => {});
+      this.printDoc({ kind: 'register', from: this.rg.from, to: this.rg.to, list: this.registerList }, true);
     },
 
     // ---- reports ----
@@ -255,6 +353,7 @@ function app() {
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
       if (this.can('admin')) this.staff = (await this.run(() => this.api('GET', '/staff'))) || [];
+      this.loadRegSetup(true);
       this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true };
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];
       this.taxes = (await this.run(() => this.api('GET', '/taxes'))) || [];

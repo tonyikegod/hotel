@@ -37,6 +37,7 @@
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
+      <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
@@ -221,6 +222,30 @@
           <div class="l" x-text="folio.balance_kobo>0 ? 'Balance due' : folio.balance_kobo<0 ? 'Refund owed to guest' : 'Settled'"></div></div>
       </div>
 
+      <template x-if="regView">
+      <div class="card noprint">
+        <div class="spread">
+          <h2>Registration</h2>
+          <div class="row">
+            <button class="btn sm ghost" @click="openReg(folio.booking.ref)">Edit details</button>
+            <button class="btn sm ghost" @click="printCard()">Print registration card</button>
+          </div>
+        </div>
+        <div class="warnbox" x-show="regMissing(rv()).length && folio.booking.status==='confirmed'"
+          x-text="'Needed before check-in: ' + regMissing(rv()).join(', ')"></div>
+        <div class="kv">
+          <div><small>ID</small><span x-text="rv().id_type ? idTypeName(rv().id_type) + ' · ' + (rv().id_number || 'no number') : '—'"></span></div>
+          <div><small>Nationality</small><span x-text="rv().nationality || '—'"></span></div>
+          <div class="wide"><small>Home address</small><span x-text="rv().address || '—'"></span></div>
+          <div><small>Company</small><span x-text="rv().company || '—'"></span></div>
+          <div><small>Purpose of visit</small><span x-text="rv().purpose || '—'"></span></div>
+          <div><small>Arriving from → going to</small><span x-text="fromTo(rv()) || '—'"></span></div>
+          <div><small>Vehicle</small><span x-text="rv().vehicle_plate || '—'"></span></div>
+          <div><small>Guests</small><span x-text="party(rv())"></span></div>
+        </div>
+      </div>
+      </template>
+
       <div class="card tablewrap">
         <h2>Bill</h2>
         <table>
@@ -284,6 +309,20 @@
           <label>Phone <input x-model="nb.phone" type="tel"></label>
           <label>Email <input x-model="nb.email" type="email"></label>
         </div>
+        <div class="spread" style="margin-top:16px">
+          <h2 style="margin:0">Registration <span class="muted small" x-show="!walkInNeedsReg()">(optional now, needed at check-in)</span></h2>
+          <button type="button" class="btn sm ghost" x-show="!walkInNeedsReg()" @click="nb.showReg=!nb.showReg" x-text="nb.showReg ? 'Hide' : 'Add details now'"></button>
+        </div>
+        <div x-show="walkInNeedsReg() || nb.showReg" style="margin-top:8px">
+        <div class="form">
+          <label><span x-text="'ID type' + star('id_type')"></span> <select x-model="nb.reg.id_type"><option value="">—</option>
+            <template x-for="t in idTypeList" :key="t[0]"><option :value="t[0]" :selected="nb.reg.id_type===t[0]" x-text="t[1]"></option></template></select></label>
+          <template x-for="f in regText" :key="f.key"><label :class="f.wide && 'wide'"><span x-text="f.label + star(f.key)"></span> <input x-model="nb.reg[f.key]" :placeholder="f.ph"></label></template>
+          <label>Adults <input type="number" min="1" max="20" x-model="nb.reg.adults"></label>
+          <label>Children <input type="number" min="0" max="20" x-model="nb.reg.children"></label>
+        </div>
+        <p class="muted small" x-show="walkInNeedsReg() && regMissing(nb.reg).length" x-text="'Needed to check in now: ' + regMissing(nb.reg).join(', ')"></p>
+        </div>
         <h2 style="margin-top:16px">Payment now (optional)</h2>
         <div class="form">
           <label>Amount (₦) <input x-model="nb.deposit" inputmode="decimal"></label>
@@ -335,6 +374,45 @@
     </div>
     </template>
 
+    <!-- ---------- GUEST REGISTER ---------- -->
+    <template x-if="view==='register'">
+    <div>
+      <div class="spread">
+        <div><h1>Guest register</h1><p class="muted">Guests checked in on these dates, for the police and immigration.</p></div>
+        <button class="btn" @click="printRegister()" :disabled="!registerList.length">Print register</button>
+      </div>
+      <form class="card row" @submit.prevent="loadRegister()">
+        <label>From <input type="date" x-model="rg.from" required></label>
+        <label>To <input type="date" x-model="rg.to" required></label>
+        <button class="btn" :disabled="busy">Show</button>
+        <button type="button" class="btn sm ghost" @click="rg.from=today; rg.to=today; loadRegister()">Today</button>
+        <button type="button" class="btn sm ghost" @click="rg.from=addDaysJS(today,-6); rg.to=today; loadRegister()">Last 7 days</button>
+        <button type="button" class="btn sm ghost" @click="rg.from=today.slice(0,8)+'01'; rg.to=today; loadRegister()">This month</button>
+      </form>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!registerList.length">No guests were checked in on these dates.</p>
+        <table x-show="registerList.length">
+          <tr><th>#</th><th>Arrived</th><th>Room</th><th>Guest</th><th>Nationality</th><th>ID</th><th>Home address</th><th>From → to</th><th>Purpose</th><th>Vehicle</th><th>Guests</th></tr>
+          <template x-for="(e, i) in registerList" :key="e.ref"><tr class="click" @click="go('booking', e.ref)">
+            <td class="muted" x-text="i + 1"></td>
+            <td x-text="e.checked_in_at ? fmtTime(e.checked_in_at) : fmtDate(e.check_in)"></td>
+            <td x-text="e.room_number"></td>
+            <td><span x-text="e.guest_name"></span> <span class="chip warn" x-show="regMissing(e).length" :title="'Missing: ' + regMissing(e).join(', ')">incomplete</span>
+              <div class="muted small" x-text="e.phone"></div></td>
+            <td x-text="e.nationality || '—'"></td>
+            <td><span x-text="e.id_type ? idTypeName(e.id_type) : '—'"></span><div class="small mono" x-text="e.id_number"></div></td>
+            <td class="small" x-text="e.address || '—'"></td>
+            <td class="small" x-text="fromTo(e) || '—'"></td>
+            <td class="small" x-text="e.purpose || '—'"></td>
+            <td class="small" x-text="e.vehicle_plate || '—'"></td>
+            <td class="small" x-text="party(e)"></td>
+          </tr></template>
+        </table>
+        <p class="muted small" x-show="registerList.length" x-text="registerList.length + ' check-in(s), ' + registerGuests() + ' guest(s)'"></p>
+      </div>
+    </div>
+    </template>
+
     <!-- ---------- SETUP ---------- -->
     <template x-if="view==='setup'">
     <div>
@@ -346,6 +424,7 @@
         <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
         <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
         <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
+        <button class="btn sm" :class="tab!=='checkin' && 'ghost'" @click="tab='checkin'">Check-in rules</button>
       </div>
 
       <div x-show="tab==='types'">
@@ -500,6 +579,19 @@
           </form>
         </div></div>
         </template>
+      </div>
+
+      <div x-show="tab==='checkin'" class="card">
+        <h2>Details needed before check-in</h2>
+        <p class="muted">Tick what the front desk must fill in before a guest can be checked in. Police and immigration usually ask for the ID, nationality and home address.</p>
+        <template x-if="rs"><div class="form" style="margin-top:8px">
+          <template x-for="f in rs.fields" :key="f.key"><label class="check"><input type="checkbox" :value="f.key" x-model="regReq"> <span x-text="f.label"></span></label></template>
+        </div></template>
+        <div class="row" style="margin-top:14px">
+          <button class="btn ghost sm" @click="regReq=['id_type','id_number','nationality','address']">Use the usual: ID, nationality, address</button>
+          <button class="btn sm ghost" @click="regReq=[]">Nothing required</button>
+          <button class="btn" @click="saveRegSettings()" :disabled="busy">Save</button>
+        </div>
       </div>
 
       <div x-show="tab==='settings'" class="card">
@@ -718,6 +810,76 @@
   </main>
 </div>
 </template>
+
+<!-- ============ REGISTRATION CARD (any page) ============ -->
+<template x-if="reg">
+<div class="overlay" @click.self="reg=null">
+  <form class="drawer" @submit.prevent="saveReg()">
+    <div class="spread"><h1>Guest registration</h1><button type="button" class="btn ghost sm" @click="reg=null">Close</button></div>
+    <p class="muted" x-text="'Booking ' + reg.ref + (reg.checkInAfter ? ' · fill in the details marked * to check in' : '')"></p>
+    <div class="form">
+          <label><span x-text="'ID type' + star('id_type')"></span> <select x-model="reg.form.id_type"><option value="">—</option>
+            <template x-for="t in idTypeList" :key="t[0]"><option :value="t[0]" :selected="reg.form.id_type===t[0]" x-text="t[1]"></option></template></select></label>
+          <template x-for="f in regText" :key="f.key"><label :class="f.wide && 'wide'"><span x-text="f.label + star(f.key)"></span> <input x-model="reg.form[f.key]" :placeholder="f.ph"></label></template>
+          <label>Adults <input type="number" min="1" max="20" x-model="reg.form.adults"></label>
+          <label>Children <input type="number" min="0" max="20" x-model="reg.form.children"></label>
+        </div>
+    <div class="warnbox" x-show="regMissing(reg.form).length" x-text="'Still needed for check-in: ' + regMissing(reg.form).join(', ')"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn ok" :disabled="busy" x-text="reg.checkInAfter ? 'Save and check in' : 'Save'"></button>
+      <button type="button" class="btn ghost" @click="reg=null">Cancel</button>
+    </div>
+  </form>
+</div>
+</template>
+
+<!-- ============ PRINTED DOCUMENTS ============ -->
+<div class="print-doc" x-show="printing">
+  <template x-if="printing && printing.kind==='grc'">
+  <div class="grc">
+    <div class="doc-head"><div><h1 x-text="hotel"></h1><h2>Guest registration card</h2></div><div class="doc-ref" x-text="printing.b.ref"></div></div>
+    <table>
+      <tr><td class="k">Guest name</td><td colspan="3" class="big" x-text="printing.b.guest.name"></td></tr>
+      <tr><td class="k">Phone</td><td x-text="printing.b.guest.phone"></td><td class="k">Email</td><td x-text="printing.b.guest.email"></td></tr>
+      <tr><td class="k">Nationality</td><td x-text="pr('nationality')"></td><td class="k">Company</td><td x-text="pr('company')"></td></tr>
+      <tr><td class="k">ID type</td><td x-text="idTypeName(pr('id_type'))"></td><td class="k">ID number</td><td x-text="pr('id_number')"></td></tr>
+      <tr><td class="k">Home address</td><td colspan="3" class="tall" x-text="pr('address')"></td></tr>
+      <tr><td class="k">Room</td><td x-text="printing.b.room_number + ' · ' + printing.b.room_type"></td><td class="k">Guests</td><td x-text="printing.r ? party(printing.r) : ''"></td></tr>
+      <tr><td class="k">Arrival</td><td x-text="fmtDate(printing.b.check_in)"></td><td class="k">Departure</td><td x-text="fmtDate(printing.b.check_out)"></td></tr>
+      <tr><td class="k">Arriving from</td><td x-text="pr('arriving_from')"></td><td class="k">Going to</td><td x-text="pr('going_to')"></td></tr>
+      <tr><td class="k">Purpose of visit</td><td x-text="pr('purpose')"></td><td class="k">Vehicle plate</td><td x-text="pr('vehicle_plate')"></td></tr>
+    </table>
+    <p class="decl">I confirm that the details above are correct.</p>
+    <div class="sign"><div>Guest's signature</div><div>Receptionist</div><div>Date</div></div>
+  </div>
+  </template>
+  <template x-if="printing && printing.kind==='register'">
+  <div>
+    <div class="doc-head"><div><h1 x-text="hotel"></h1>
+      <h2 x-text="'Guest register · ' + fmtDate(printing.from) + (printing.to !== printing.from ? ' to ' + fmtDate(printing.to) : '')"></h2></div>
+      <div class="doc-ref" x-text="'Printed ' + fmtTime(printing.printed)"></div></div>
+    <table class="reg-table">
+      <tr><th>#</th><th>Arrived</th><th>Leaves</th><th>Room</th><th>Guest name &amp; phone</th><th>Nationality</th><th>ID type &amp; number</th><th>Home address</th><th>From → to</th><th>Purpose</th><th>Vehicle</th><th>Guests</th></tr>
+      <template x-for="(e, i) in printing.list" :key="e.ref"><tr>
+        <td x-text="i + 1"></td>
+        <td x-text="e.checked_in_at ? fmtTime(e.checked_in_at) : fmtDate(e.check_in)"></td>
+        <td x-text="fmtDate(e.check_out)"></td>
+        <td x-text="e.room_number"></td>
+        <td><span x-text="e.guest_name"></span><br><span x-text="e.phone"></span></td>
+        <td x-text="e.nationality"></td>
+        <td><span x-text="e.id_type ? idTypeName(e.id_type) : ''"></span><br><span x-text="e.id_number"></span></td>
+        <td x-text="e.address"></td>
+        <td x-text="fromTo(e)"></td>
+        <td x-text="e.purpose"></td>
+        <td x-text="e.vehicle_plate"></td>
+        <td x-text="party(e)"></td>
+      </tr></template>
+    </table>
+    <p x-text="printing.list.length + ' check-in(s), ' + printing.list.reduce((n, e) => n + e.adults + e.children, 0) + ' guest(s).'"></p>
+    <div class="sign"><div>Manager's signature and stamp</div><div>Date</div></div>
+  </div>
+  </template>
+</div>
 
 <div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
 </body>
