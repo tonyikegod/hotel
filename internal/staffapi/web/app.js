@@ -129,6 +129,7 @@ function app() {
     ...expensesPage(), // expenses.js: expenses and the profit view
     ...housekeepingPage(), // housekeeping.js: housekeeping tasks, inspection and supplies (T18)
     ...maintenancePage(), // maintenance.js: maintenance requests (T19)
+    ...notificationsPage(), // notifications.js: the bell (T27)
     trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,

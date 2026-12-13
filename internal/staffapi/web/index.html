@@ -11,6 +11,7 @@
 <script src="power2.js"></script>
 <script src="housekeeping.js"></script>
 <script src="maintenance.js"></script>
+<script src="notifications.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -93,6 +94,26 @@
       <span class="pill" :class="link().cls"><i></i><span x-text="link().text"></span></span>
       <div class="row">
         <span class="muted small" x-show="status.changes_waiting_upload > 0" x-text="status.changes_waiting_upload + ' changes waiting to upload'"></span>
+        <div class="bell" x-init="startBell()" @keydown.escape.window="bell.open=false">
+          <button class="btn sm ghost" @click="toggleBell($event)" aria-haspopup="true" :aria-expanded="bell.open"
+            :aria-label="bell.unread ? 'Notifications, ' + bell.unread + ' unread' : 'Notifications'">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span class="count" x-show="bell.unread > 0" x-text="bell.unread > 99 ? '99+' : bell.unread"></span>
+          </button>
+          <div class="bellpanel" x-show="bell.open" :style="bellStyle()" @click.outside="bell.open=false" role="dialog" aria-label="Notifications">
+            <div class="spread"><strong>Notifications</strong>
+              <button class="btn sm ghost" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="busy">Mark all as read</button></div>
+            <p class="muted small" x-show="!bell.items.length">Nothing new.</p>
+            <template x-for="n in bell.items" :key="n.id"><div class="note-item" :class="!n.read && 'unread'">
+              <button class="note-open" @click="bellGo(n)">
+                <span class="t" x-text="n.title"></span>
+                <span class="small" x-show="n.body" x-text="n.body"></span>
+                <span class="muted small" x-text="bellAgo(n.created_at)"></span>
+              </button>
+              <button class="btn sm ghost" @click="bellRemove(n)" :aria-label="'Remove: ' + n.title" title="Remove">×</button>
+            </div></template>
+          </div>
+        </div>
         <button class="btn sm" x-show="can('admin','frontdesk')" @click="go('new')">+ New booking</button>
       </div>
     </div>
