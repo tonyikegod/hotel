@@ -588,6 +588,46 @@ everything else. The VPS sends the alert.
   alert can be lost instead.)
 - **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
 
+## Daily email report and weekly digest
+
+Each owner gets two emails at the address they signed up with, sent from the
+VPS through the same mail server as guest confirmations (`HMS_SMTP_*`):
+
+- **Daily report**, at 07:00 Lagos time unless the owner picks another time.
+  It covers the day before: occupancy, room revenue, bar and restaurant sales,
+  money received by method, cancellations and no-shows. If the hotel closed
+  the day, it uses the closed figures; if not, it says they may still change.
+  For today it shows arrivals and departures, then money still owed (guests
+  in the house, and guests who left owing in the last 30 days), refunds
+  waiting, low stock and, for hotels with their own PC, room power problems
+  (open, or opened since the start of the day before).
+- **Weekly digest**, on Mondays at the same time. It compares Monday to
+  Sunday with the week before: occupancy, room nights, room revenue, average
+  room rate, revenue per available room, money received, arrivals, online
+  bookings, cancellations and no-shows, then a day-by-day table.
+
+How it behaves:
+
+- **Settings.** Owners switch each email on or off and choose the time in
+  the dashboard under **Alerts → Email reports**. Both are on by default.
+  "Send me today's report now" sends a copy at once without using up the
+  day's email.
+- **Once each.** Each email is marked as sent (by date) before it goes, so it
+  is never sent twice. If the mail server refuses it, the mark is removed and
+  the next check, a minute later, tries again.
+- **Late is fine, early is not.** If the VPS was down at the send time, the
+  email goes when it is back that day. A digest missed on Monday goes later
+  that week. A hotel gets no daily email on the day it signs up, and its first
+  digest covers its first full week.
+- **Unpaid subscriptions** get no emails, like alerts.
+- **Hotels with their own PC:** the figures come from the VPS copy. If the
+  PC is offline at the send time, the email says so.
+- **Plain on purpose.** The email is simple HTML (tables and inline styles,
+  no images or scripts) with a plain-text copy, so it reads well in Gmail
+  and on phones.
+- **Load.** One loop checks all hotels once a minute with a single query. A
+  hotel's own database is opened only when one of its emails is due.
+
 ## Staff logins and passwords
 
 - **Own password.** Anyone can change their password under *Password* at the
@@ -1113,6 +1153,7 @@ Run `go test ./...`. Highlights:
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
 - **Power all-off, bulk, types and schedules (three fake breakers):** room all-off switches both room devices off and is logged; several devices switch together; with only AC chosen, check-out switches the AC off and leaves the lights on without reporting tamper; a schedule whose time has just passed switches the corridor lights on, once. A unit test fires a schedule at 18:00 and 06:00 Lagos time (17:00 and 05:00 UTC), catches up after the PC was off, and skips switches more than 12 hours old.
 - **Power incidents (fake Tuya breaker):** cleaning power comes on, is not reported while it runs, and goes off by itself; a second one for the same room is refused, and housekeeping cannot switch devices directly; power switched on again opens one tamper incident and one alert, resolved when the power goes off; staff resolving one while the power stays on stops it reopening until the power has been off; a check-in resolves it; a breaker that stops answering is marked unreachable after 3 checks with one alert, and a restart of the hotel PC does not alert again. Unit tests cover the 3-in-a-row rule, recovery, and the cleaning checks.
+- **Daily email and weekly digest (fake SMTP and fake clock):** nothing on the day of signing up; nothing at 06:59; at 07:00 with the mail server down nothing is lost, and it goes on the next check; however often the loop runs, one a day; moving the time to 18:00 sends at 18:00 and not at 07:00; switched off sends none. The digest goes once on Monday (not Sunday, not again on Tuesday) and again the next Monday. The email has occupancy, revenue, money received, money owed and low stock, guest names escaped in the HTML, and no outside links or images. "Send me today's report now" does not use up the day's email. Unit tests cover money owed (in the house, left owing, dropped after 30 days), the power section, the week dates and the up/down wording.
 - **Every alert:** against the fake Telegram: a desk booking, check-in, desk payment, late check-out, check-out, an overstay found at Close the day, low stock (once only), a room out of order, staff login (off by default, then on), power on in an empty room and a power device that stops answering (with a fake Tuya breaker); a switched-off alert is never sent; quiet hours make non-urgent alerts silent and leave urgent ones loud; bad settings are refused; test email, SMS and Telegram arrive.
 - **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
 - **Subscriptions:** against fake Paystack, Telegram, SMS and email: the trial, the first bill a week ahead with one reminder per channel, a price change that leaves an issued bill alone, overdue, suspension (booking, guest messages and dashboard stop; the hotel PC and the cloud staff app keep working), paying by link with the webhook arriving twice, paying one bill twice (refund flagged), automatic card payment on the due date, a declined card retried once a day, a failed link payment, reactivation, and free days. Unit tests cover billing dates (31st of the month, leap years), states and SMS length.
@@ -1132,5 +1173,5 @@ Every remaining task, with its priority and what counts as done, is in
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
 2. **A 200-hotel load test (T02)**.
 3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
-4. **Alerts sent from the hotel (T28–T30)**.
+4. **Alerts sent from the hotel (T28–T30)** are done; the daily email needs checking with a real mail server (T09).
 5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.
