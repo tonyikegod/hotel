@@ -1611,7 +1611,7 @@ Every remaining task, with its priority and what counts as done, is in
 1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; obtain approval for the first tag and run the three native checks below, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
-4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and Windows pilot checks.
 5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
 ## allhotel.ng
@@ -1647,3 +1647,7 @@ Before launch test the production SQLite build, HTTPS and wildcard routing, DND 
 ## Checking a candidate release
 
 After the owner approves publishing a tag, download the binaries and SHA256SUMS from that release on a separate test machine. Use one clean machine of each type (Windows 10 x64, Linux x64 and Linux ARM64). Keep the filenames as supplied and mark Linux downloads executable with `chmod +x dist/hms-linux-*`. With Python 3.9 or later, run `python deploy/check-release.py dist` in the source checkout. The test checks all three names in the checksum file, verifies the local executable, starts a temporary unpaired hotel and opens its staff app on loopback. It removes the test data on exit. Record each result on the release pull request. A checksum catches damaged downloads but cannot prove who published them.
+
+## Hotel PC
+
+The Windows installer adds **Open hotel system** to the desktop for everyone on that PC. In the staff app choose **Hotel PC**, then **Refresh** to check when this PC last reached the VPS, whether it can take web bookings, backup age and disk space. Staff can also see private network addresses and configured kitchen printers. A printer address means it is configured, even if switched off. The staff endpoint `GET /api/v1/computer` is local only. Admin and front desk have `computer.view` by default.

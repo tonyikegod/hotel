@@ -80,6 +80,7 @@ const (
 	PermStaffManage    Perm = "staff.manage"
 	PermAuditView      Perm = "audit.view"
 	PermBackup         Perm = "backup.manage"
+	PermComputer       Perm = "computer.view"
 	PermApprove        Perm = "approve"
 )
 
@@ -161,6 +162,7 @@ var Permissions = []PermInfo{
 	{PermStaffManage, "Setup", "Manage staff, roles and permissions", adminOnly},
 	{PermAuditView, "Setup", "See the activity log", adminOnly},
 	{PermBackup, "Setup", "Make and download backups", adminOnly},
+	{PermComputer, "Setup", "View the hotel computer and connection details", deskTeam},
 	{PermApprove, "Setup", "Approve voids and discounts with a supervisor PIN", adminOnly},
 }
 

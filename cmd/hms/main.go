@@ -151,7 +151,7 @@ func runEdge(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
-	s, err := edge.New(ctx, edge.Config{DataDir: *data, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
+	s, err := edge.New(ctx, edge.Config{DataDir: *data, Listen: *listen, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
 		Restore: *restore, TuyaPort: tuyaPort, BackupDir: backupFolder(*backupDir, *data)})
 	if err != nil {
 		return err

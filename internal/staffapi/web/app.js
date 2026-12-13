@@ -106,7 +106,7 @@ function app() {
     invoices: [], invf: { from: '', to: '', status: '' }, lastReceipt: null,
     cal: null, calFrom: '', calDays: 14, calByRoom: {}, calDates: [], calFree: [], calBg: '',
 
-    dash: null,
+    dash: null, pc: null,
     board: [], tile: null, hkNote: '',
     bookings: [], bf: { from: '', to: '', status: '', q: '' },
     folio: null, line: { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' },
@@ -249,6 +249,10 @@ function app() {
           return;
         case 'stock': return this.loadStock();
         case 'power': return this.loadPowerAll();
+        case 'computer':
+          this.pc = null;
+          this.pc = await this.run(() => this.api('GET', '/computer'));
+          return;
         case 'today':
           this.dash = await this.run(() => this.api('GET', '/today'));
           this.dcToday = await this.api('GET', '/day-close').catch(() => null);

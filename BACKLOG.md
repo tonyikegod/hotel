@@ -80,7 +80,7 @@ apply to every task here.
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
 | T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
-| T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
+| T35 | Hotel PC desktop shortcut and status | P1 | S | T01 | [x] |
 | T36 | Booking verification code / QR | P2 | S | – | [ ] |
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
 | T38 | Change-log compaction | P2 | S | – | [ ] |
@@ -674,20 +674,8 @@ code:
 - **Watch.** Rule 1: the service worker must only cache the app's own
   files, never API data.
 
-### T35: Hotel PC desktop helper (tray icon, open app, status)
-- **Old system:** an Electron desktop app, plus `launch_browser.py` and the
-  server runners.
-- **Build.**
-  - Make a tiny Windows tray program in Go, using syscalls only and no
-    libraries. If that can't be done with the standard library, ask the
-    owner first.
-  - The tray shows a green, amber or red dot for "server running" and
-    "online booking live".
-  - It has menu items to open the staff app and to view the logs.
-  - The installer puts a desktop shortcut on the PC that opens the staff app.
-- **Done when.** It is tested on Windows 10 and 11.
-- **Needs owner.** Is a desktop shortcut enough, or do you want the tray icon
-  too?
+### T35: Hotel PC shortcut and status
+- Owner chose the Windows desktop shortcut and Hotel PC screen. Verify on Windows 10 and 11 during the pilot.
 
 ---
 
