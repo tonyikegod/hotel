@@ -203,6 +203,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Start(ctx context.Context) {
 	go s.expiryLoop(ctx)
 	go s.closeLoop(ctx)
+	for _, port := range []int{6666, 6667, 7000} {
+		go s.power.listen(ctx, port)
+	}
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
 	go s.power.scheduleLoop(ctx, s.cfg.ScheduleEvery)
 	go s.backup.loop(ctx)

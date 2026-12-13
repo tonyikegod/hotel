@@ -67,6 +67,7 @@ const (
 
 // PowerControl switches and checks smart breakers.
 type PowerControl interface {
+	Discovered(context.Context) ([]hotel.PowerDevice, error)
 	Switch(ctx context.Context, id int64, on bool, by string) error
 	Check(ctx context.Context, id int64) (string, error)
 	// Clean switches an empty room's power on for cleaning, for a while (T31).
@@ -189,6 +190,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(hotel.PermStockManage, a.stockMoves))
 
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
+	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))

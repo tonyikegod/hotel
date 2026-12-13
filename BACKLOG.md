@@ -78,7 +78,7 @@ apply to every task here.
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
-| T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
+| T33 | Power: find devices on the network automatically | P1 | M | – | [x] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [ ] |
 | T35 | Hotel PC desktop helper (tray icon, open app, status) | P1 | S | T01 | [ ] |
 | T36 | Booking verification code / QR | P2 | S | – | [ ] |

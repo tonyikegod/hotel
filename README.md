@@ -813,6 +813,8 @@ checked against the open-source tinytuya library in
    are linked to that room.
 3. Give each device a fixed IP address in the router.
 
+**Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery also recognises 3.1 and 3.4 devices, which cannot be switched yet.
+
 **What happens**
 
 - **Check-in and check-out:** power goes on at check-in and off 2 minutes after check-out.
@@ -1445,6 +1447,7 @@ Prices and power
 GET  /quote?room_type_id=&check_in=&check_out=   AF   nightly prices, taxes, total
 GET  /seasons  /taxes                              POST: A   {…, effective_from}
 GET  /power                          AF   devices (keys never returned)
+GET  /power/discovered  A
 POST /power   POST /power/import (devices.json body)   A
 POST /power/{id}/switch {on}   POST /power/{id}/check  AF
 ```
@@ -1611,7 +1614,7 @@ Every remaining task, with its priority and what counts as done, is in
 1. **Finish T01.** `go.sum` is committed and CI now tests with the real SQLite driver; make a first tagged release to prove the release builds, and run the load test again with the real driver (`cmd/hmsload`, see [docs/load-test.md](docs/load-test.md)).
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
-4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
+4. The **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
 5. **Hotel data export (T44)**, then the rest of P2 (T36–T46) and the **user guide (T45)**.
 
 ## allhotel.ng

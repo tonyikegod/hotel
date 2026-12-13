@@ -2251,6 +2251,21 @@
     <template x-if="view==='power'">
     <div>
       <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="has('power.manage')" @click="newDevice()">+ Add device</button></div>
+      <div class="card" x-show="has('power.manage')">
+        <div class="spread"><h2>Nearby devices</h2>
+          <button class="btn ghost sm" @click="scanPower()" :disabled="busy">Scan network</button>
+        </div>
+        <p class="muted small">Shows new devices heard on the hotel network in the last five minutes. Check the suggested room before saving.</p>
+        <p x-show="discovered && !discovered.length">No new devices heard. Check Wi-Fi and try again in a minute.</p>
+        <template x-for="d in discovered || []" :key="d.device_id">
+          <div class="spread">
+            <div style="overflow-wrap:anywhere"><strong x-text="d.name || d.device_id"></strong>
+              <p class="small" x-text="d.ip + ' · Tuya ' + d.version"></p></div>
+            <button class="btn sm" x-show="['3.3','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to room</button>
+            <span class="small muted" x-show="!['3.3','3.5'].includes(d.version)">Discovery only</span>
+          </div>
+        </template>
+      </div>
       <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
       <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
         <h2>Needs attention</h2>

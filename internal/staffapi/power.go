@@ -81,3 +81,12 @@ func (a *API) checkPower(w http.ResponseWriter, r *http.Request, _ hotel.Staff) 
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"state": state})
 }
+
+func (a *API) discoveredPower(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	if a.o.Power == nil {
+		a.fail(w, errNoPower)
+		return
+	}
+	list, err := a.o.Power.Discovered(r.Context())
+	a.ok(w, list, err)
+}

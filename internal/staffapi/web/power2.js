@@ -2,6 +2,17 @@
 // Joined into app() with one line ("...powerPage(),") to keep merges small.
 function powerPage() {
   return {
+    discovered: null,
+    async scanPower() {
+      this.discovered = await this.run(() => this.api('GET', '/power/discovered'));
+      await this.loadPower();
+    },
+    adoptDevice(found) {
+      this.newDevice();
+      Object.assign(this.pd, {name: found.name, device_id: found.device_id, ip: found.ip,
+        version: found.version, room_id: found.room_id || '', auto: false});
+      this.discovered = null;
+    },
     pinc: [], pclean: [], cleanRoom: '', incNote: {},
     // T32: bulk selection, schedules, check-out settings
     psel: {}, psched: [], pnew: { device_id: '', on_at: '18:00', off_at: '06:00' }, pset: null,

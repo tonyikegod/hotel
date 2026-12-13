@@ -15,9 +15,10 @@ import (
 // for power left on in empty rooms and for devices that stop answering
 // (T31; the incidents are stored, see hotel/power_incidents.go).
 type power struct {
-	s        *Server
-	offDelay time.Duration
-	cleaning time.Duration // how long a cleaning allowance lasts
+	discovery discovery
+	s         *Server
+	offDelay  time.Duration
+	cleaning  time.Duration // how long a cleaning allowance lasts
 
 	mu       sync.Mutex
 	pending  map[int64]*time.Timer // room -> scheduled switch-off
