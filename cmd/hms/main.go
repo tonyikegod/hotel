@@ -41,6 +41,8 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "doctor":
+		err = runDoctor(os.Args[2:])
 	case "cloud":
 		err = runCloud(os.Args[2:])
 	case "edge":
@@ -63,6 +65,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
+  hms doctor [-vps] [-data DIR] [-check]
   hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
             hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters; while changing it, put the
