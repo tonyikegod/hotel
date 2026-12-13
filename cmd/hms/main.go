@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // time zones on Windows hotel PCs too
@@ -54,6 +56,7 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
+            hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters;
              HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
@@ -83,7 +86,13 @@ func runCloud(args []string) error {
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
+	createAdmin := fs.String("create-admin", "", "create a platform admin with this email (or reset its password) and exit; "+
+		"the password comes from HMS_ADMIN_PASSWORD or is typed in")
 	fs.Parse(args)
+
+	if *createAdmin != "" {
+		return runCreateAdmin(*data, *createAdmin)
+	}
 
 	cfg := cloud.Config{
 		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
@@ -289,6 +298,31 @@ func runRestore(args []string) error {
 		fmt.Println("(hms edge -cloud URL -pair NEW-CODE -restore) is usually newer than a local backup.")
 	} else {
 		fmt.Println("\nNext: start hms cloud with -data " + *data + ". Hotel servers upload anything newer when they reconnect.")
+	}
+	return nil
+}
+
+// runCreateAdmin makes a platform admin account for /admin/. The password is
+// read from HMS_ADMIN_PASSWORD, or from the terminal, never from a flag (flags
+// show up in the process list and shell history).
+func runCreateAdmin(data, email string) error {
+	pw := os.Getenv("HMS_ADMIN_PASSWORD")
+	if pw == "" {
+		fmt.Fprint(os.Stderr, "Password for "+email+" (at least 10 characters): ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("no password given")
+		}
+		pw = strings.TrimRight(line, "\r\n")
+	}
+	a, created, err := cloud.CreateAdminAccount(context.Background(), data, email, pw)
+	if err != nil {
+		return err
+	}
+	if created {
+		fmt.Printf("Admin %s created. Log in at <public URL>/admin/\n", a.Email)
+	} else {
+		fmt.Printf("Password changed for admin %s.\n", a.Email)
 	}
 	return nil
 }

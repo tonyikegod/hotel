@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+<script>
+const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const label = s => (s || '').replace(/_/g, ' ');
+const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
+
+function admin() {
+  return {
+    // The token lives in sessionStorage: it is gone when the tab closes.
+    token: sessionStorage.getItem('hms_admin') || '', me: null, email: '', password: '', error: '',
+    tab: 'hotels', totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
+    q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
+    suspendFor: null, reason: '', busy: false, toasts: [],
+    naira, fmtTime, label, paystack: p => PAYSTACK[p] || p,
+
+    async init() { if (this.token) await this.refresh(); },
+    async api(method, path, body) {
+      const res = await fetch('/admin/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
+      if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+      return data;
+    },
+    toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 5000); },
+    async login() {
+      this.error = '';
+      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; sessionStorage.setItem('hms_admin', r.token); this.password = ''; await this.refresh(); }
+      catch (e) { this.error = e.message; }
+    },
+    logout() { this.token = ''; this.me = null; this.secret = null; sessionStorage.removeItem('hms_admin'); },
+    async refresh(fresh) {
+      try {
+        this.me = await this.api('GET', '/me');
+        const f = fresh ? '?fresh=1' : '';
+        this.totals = await this.api('GET', '/totals' + f);
+        await this.loadHotels();
+      } catch (e) { this.toast(e.message, true); }
+    },
+    async loadHotels() {
+      const p = new URLSearchParams({ q: this.q, filter: this.filter, page: this.page });
+      try { this.list = await this.api('GET', '/hotels?' + p); this.page = this.list.page; } catch (e) { this.toast(e.message, true); }
+    },
+    search() { this.page = 1; this.loadHotels(); },
+    go(p) { this.page = p; this.loadHotels(); },
+    seen(h) {
+      if (h.mode === 'cloud') return { cls: 'ok', text: 'Cloud-only' };
+      if (h.online) return { cls: 'ok', text: 'Online' };
+      if (!h.last_seen) return { cls: 'bad', text: 'Never connected' };
+      return { cls: h.offline_long ? 'bad' : 'warn', text: 'Offline since ' + fmtTime(h.last_seen) };
+    },
+    async open(h) {
+      this.sel = h; this.audit = null; this.secret = null;
+      try { this.audit = await this.api('GET', '/hotels/' + h.id + '/audit'); } catch (e) { this.toast(e.message, true); }
+    },
+    startSuspend(h) { this.suspendFor = h; this.reason = ''; },
+    async suspend(h, on) {
+      this.busy = true;
+      try {
+        await this.api('POST', '/hotels/' + h.id + '/suspend', { suspended: on, reason: on ? this.reason : '' });
+        this.toast(on ? h.name + ': online booking suspended' : h.name + ': online booking restored');
+        this.suspendFor = null; await this.refresh();
+        if (this.sel && this.sel.id === h.id) this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async resetOwner(h) {
+      if (!confirmReset(h)) return;
+      try { const r = await this.api('POST', '/hotels/' + h.id + '/reset-owner'); this.secret = { title: 'New owner password for ' + h.name, lines: ['Email: ' + r.email, 'Password: ' + r.password], note: 'Shown once. Read it to the owner by phone; it is not stored anywhere you can see again.' }; }
+      catch (e) { this.toast(e.message, true); }
+    },
+    async pairingCode(h) {
+      try { const r = await this.api('POST', '/hotels/' + h.id + '/pairing-code'); this.secret = { title: 'Pairing code for ' + h.name, lines: [r.code], note: 'Valid for ' + r.expires_in_hours + ' hours. The current hotel PC keeps working until the code is used on the new one.' }; }
+      catch (e) { this.toast(e.message, true); }
+    },
+    // Changes made to the hotel; looking at its log is in Admin activity.
+    actions() { return this.audit ? this.audit.admin.filter(e => e.action !== 'view_audit') : []; },
+    async loadAdminAudit() { try { this.adminAudit = await this.api('GET', '/audit'); } catch (e) { this.toast(e.message, true); } },
+  };
+}
+// A plain-JS check outside Alpine: resetting a password locks the owner out
+// until they get the new one, so ask first.
+function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a new password? Their old password stops working at once."); }
+</script>
+<script defer src="assets/alpine.min.js"></script>
+<style>
+  .hotels td { vertical-align: top; }
+  .secret { font-size: 1.15rem; letter-spacing: .04em; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .modal .card { max-width: 520px; width: 100%; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
+</style>
+</head>
+<body x-data="admin()" x-init="init()">
+
+<template x-if="!me">
+<div class="login"><div class="card">
+  <h1>Platform admin</h1>
+  <p class="muted small">All hotels on the platform</p>
+  <form @submit.prevent="login()">
+    <label>Email <input type="email" x-model="email" required autocomplete="username"></label>
+    <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
+    <div class="err" x-show="error" x-text="error"></div>
+    <button class="btn">Log in</button>
+  </form>
+</div></div>
+</template>
+
+<template x-if="me">
+<div class="main" style="max-width:1300px;margin:0 auto">
+  <div class="top">
+    <div><h1>Platform admin</h1><span class="muted small" x-text="me.email"></span></div>
+    <div class="row">
+      <button class="btn sm ghost" @click="refresh(true)">Refresh figures</button>
+      <a href="#" class="small" @click.prevent="logout()">Log out</a>
+    </div>
+  </div>
+
+  <template x-if="totals"><div>
+    <div class="stats">
+      <div class="stat"><div class="v" x-text="totals.hotels"></div><div class="l" x-text="totals.edge + ' with a hotel PC · ' + totals.cloud + ' cloud-only'"></div></div>
+      <div class="stat"><div class="v" x-text="totals.bookings_month"></div><div class="l" x-text="'Bookings made in ' + totals.month"></div></div>
+      <div class="stat"><div class="v" x-text="naira(totals.payments_month_kobo)"></div><div class="l" x-text="totals.payments_month + ' online payments in ' + totals.month"></div></div>
+      <div class="stat"><div class="v" x-text="totals.offline_24h"></div><div class="l">Hotel PCs offline 24 h or more</div></div>
+      <div class="stat"><div class="v" x-text="totals.suspended"></div><div class="l">Suspended</div></div>
+      <div class="stat"><div class="v" x-text="totals.refunds_needed"></div><div class="l">Payments needing a refund</div></div>
+    </div>
+    <p class="muted small" x-show="!totals.paystack">Paystack is not set up on this server, so no hotel can take online payments.</p>
+    <p class="muted small">Rooms and bookings were counted at <span x-text="fmtTime(totals.stats_at)"></span>.</p>
+  </div></template>
+
+  <div class="row" style="margin:12px 0">
+    <button class="btn sm" :class="tab!=='hotels' && 'ghost'" @click="tab='hotels'">Hotels</button>
+    <button class="btn sm" :class="tab!=='audit' && 'ghost'" @click="tab='audit'; loadAdminAudit()">Admin activity</button>
+  </div>
+
+  <template x-if="tab==='hotels'"><div class="card tablewrap">
+    <form class="row" @submit.prevent="search()" style="margin-bottom:8px">
+      <input x-model="q" placeholder="Search name, web address, city or owner email" style="flex:1;min-width:180px">
+      <select x-model="filter" @change="search()">
+        <option value="all">All hotels</option>
+        <option value="offline">Offline 24 h or more</option>
+        <option value="suspended">Suspended</option>
+        <option value="edge">With a hotel PC</option>
+        <option value="cloud">Cloud-only</option>
+      </select>
+      <button class="btn sm">Search</button>
+    </form>
+    <p class="muted" x-show="!list.hotels.length">No hotels match.</p>
+    <table class="hotels" x-show="list.hotels.length">
+      <tr><th>Hotel</th><th>System</th><th class="right">Rooms</th><th class="right">Bookings this month</th><th>Paystack</th><th>Online booking</th><th></th></tr>
+      <template x-for="h in list.hotels" :key="h.id"><tr>
+        <td><a href="#" @click.prevent="open(h)" x-text="h.name"></a>
+          <div class="muted small" x-text="h.slug + (h.city ? ' · ' + h.city : '')"></div>
+          <div class="muted small" x-text="h.owner_email"></div></td>
+        <td><span class="pill" :class="seen(h).cls"><i></i><span x-text="seen(h).text"></span></span></td>
+        <td class="right mono" x-text="h.stats_error ? '?' : h.rooms" :title="h.stats_error"></td>
+        <td class="right mono" x-text="h.stats_error ? '?' : h.bookings_month"></td>
+        <td x-text="paystack(h.paystack)"></td>
+        <td><span class="chip" :class="h.suspended ? 'cancelled' : (h.booking_open ? 'checked_in' : 'hold')"
+                  x-text="h.suspended ? 'suspended' : (h.booking_open ? 'open' : 'paused')"></span>
+          <div class="muted small" x-show="h.suspended" x-text="h.suspended_reason"></div></td>
+        <td class="right"><button class="btn sm ghost" @click="open(h)">Manage</button></td>
+      </tr></template>
+    </table>
+    <div class="pager" x-show="list.pages > 1">
+      <button class="btn sm ghost" :disabled="page<=1" @click="go(page-1)">Previous</button>
+      <span class="small" x-text="'Page ' + page + ' of ' + list.pages + ' (' + list.total + ' hotels)'"></span>
+      <button class="btn sm ghost" :disabled="page>=list.pages" @click="go(page+1)">Next</button>
+    </div>
+  </div></template>
+
+  <template x-if="tab==='audit'"><div class="card tablewrap">
+    <p class="muted" x-show="!adminAudit.length">No admin activity yet.</p>
+    <table x-show="adminAudit.length"><tr><th>When</th><th>Admin</th><th>What</th><th>Hotel</th><th>Details</th></tr>
+      <template x-for="e in adminAudit" :key="e.id"><tr>
+        <td class="small" x-text="fmtTime(e.created_at)"></td><td class="small" x-text="e.admin_email"></td>
+        <td x-text="label(e.action)"></td><td x-text="e.tenant_name"></td><td class="muted small" x-text="e.details"></td></tr></template>
+    </table>
+  </div></template>
+
+  <!-- One hotel -->
+  <template x-if="sel"><div class="modal" @click.self="sel=null; secret=null">
+    <div class="card" style="max-width:860px;max-height:90vh;overflow:auto">
+      <div class="spread"><h2 x-text="sel.name"></h2><button class="btn sm ghost" @click="sel=null; secret=null">Close</button></div>
+      <p class="small"><a :href="sel.hotel_url" target="_blank" x-text="sel.hotel_url"></a></p>
+      <p class="small"><span x-text="sel.mode === 'edge' ? 'Has its own hotel PC' : 'Cloud-only (no hotel PC)'"></span> · owner <span x-text="sel.owner_email || 'none'"></span>
+        <span x-show="sel.phone"> · <span x-text="sel.phone"></span></span> · joined <span x-text="fmtTime(sel.created_at)"></span></p>
+      <div class="err" x-show="sel.suspended" x-text="'Online booking suspended ' + fmtTime(sel.suspended_at) + ': ' + sel.suspended_reason"></div>
+
+      <div class="card" x-show="secret" style="border-color:var(--warn)">
+        <h3 x-text="secret && secret.title"></h3>
+        <template x-for="l in (secret ? secret.lines : [])"><div class="mono secret" x-text="l"></div></template>
+        <p class="muted small" x-text="secret && secret.note"></p>
+        <button class="btn sm ghost" @click="secret=null">Done</button>
+      </div>
+
+      <div class="row" style="margin:12px 0">
+        <button class="btn danger" x-show="!sel.suspended" @click="startSuspend(sel)">Suspend online booking</button>
+        <button class="btn ok" x-show="sel.suspended" @click="suspend(sel, false)" :disabled="busy">Restore online booking</button>
+        <button class="btn ghost" @click="resetOwner(sel)" x-show="sel.owner_email">Reset owner password</button>
+        <button class="btn ghost" @click="pairingCode(sel)" x-show="sel.mode==='edge'">New pairing code</button>
+      </div>
+      <form class="card" x-show="suspendFor && suspendFor.id===sel.id" @submit.prevent="suspend(sel, true)">
+        <p class="small">New online bookings stop and the booking page says booking is unavailable. Guests already paying are still confirmed. The hotel's own PC, its staff app and the owner dashboard keep working.</p>
+        <label>Reason (only admins see this) <input x-model="reason" maxlength="300" required placeholder="e.g. subscription unpaid since 1 Dec"></label>
+        <div class="row"><button class="btn danger" :disabled="busy">Suspend</button><button type="button" class="btn ghost" @click="suspendFor=null">Cancel</button></div>
+      </form>
+
+      <h3>Admin actions on this hotel</h3>
+      <p class="muted small" x-show="!actions().length">None.</p>
+      <table x-show="actions().length"><template x-for="e in actions()" :key="e.id"><tr>
+        <td class="small" x-text="fmtTime(e.created_at)"></td><td class="small" x-text="e.admin_email"></td><td x-text="label(e.action)"></td><td class="muted small" x-text="e.details"></td></tr></template></table>
+
+      <h3>Hotel activity log</h3>
+      <p class="muted small" x-show="sel.mode==='edge'">From the VPS copy; it is only as recent as the hotel PC's last sync.</p>
+      <p class="muted" x-show="!audit">Loading…</p>
+      <p class="muted small" x-show="audit && !audit.hotel.length">No activity yet.</p>
+      <div class="tablewrap"><table x-show="audit && audit.hotel.length"><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
+        <template x-for="e in (audit ? audit.hotel : [])" :key="e.id"><tr>
+          <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
+          <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
+      </table></div>
+    </div>
+  </div></template>
+</div>
+</template>
+
+<div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
+</body>
+</html>
