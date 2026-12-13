@@ -37,10 +37,14 @@ var replicated = map[string][]string{
 	"outlets":     {"id", "name", "active", "updated_at"},
 	"stock_items": {"id", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
 	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
-	"menu_items": {"id", "outlet_id", "name", "category", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
-		"active", "updated_at"},
+	"menu_items": {"id", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
+		"shop", "active", "updated_at"},
 	"orders": {"id", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
-		"staff_name", "created_at", "closed_at", "updated_at"},
+		"staff_name", "created_at", "closed_at", "updated_at", "table_id", "held", "held_label", "subtotal_kobo",
+		"discount_kobo", "discount_bp", "discount_reason", "discount_by", "charged_kobo"},
+	"menu_categories":   {"id", "outlet_id", "name", "sort", "active", "updated_at"},
+	"restaurant_tables": {"id", "outlet_id", "name", "seats", "active", "updated_at"},
+	"order_payments":    {"id", "order_id", "method", "amount_kobo", "staff_id", "staff_name", "created_at"},
 	"order_lines": {"id", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
@@ -67,7 +71,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses",
+	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
 
 // Change is one entry of the change log.

@@ -68,7 +68,12 @@ func Open(path string) (*Hotel, error) {
 	if err != nil {
 		loc = time.UTC
 	}
-	return &Hotel{db: db, Now: time.Now, Location: loc}, nil
+	h := &Hotel{db: db, Now: time.Now, Location: loc}
+	if err := h.logBackfills(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return h, nil
 }
 
 // Close closes the database.
