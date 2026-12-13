@@ -1,4 +1,5 @@
 DELETE /api/v1/notifications/{id}  +admin +frontdesk +housekeeping +pos +kitchen +store
+DELETE /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -14,8 +15,10 @@ GET /api/v1/calendar  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/computer  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-closes/{date}  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/departments  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/expenses/categories  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/export.zip  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/free-rooms  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/groups  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/groups/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -29,6 +32,10 @@ GET /api/v1/in-house  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/invoices  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/invoices/{number}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/kitchen  +admin +frontdesk -housekeeping +pos +kitchen -store
+GET /api/v1/kitchen/printer/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/kitchen/report  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/kitchen/served  +admin +frontdesk -housekeeping +pos +kitchen -store
+GET /api/v1/kitchen/service  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/maintenance  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/maintenance/places  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/me  +admin +frontdesk +housekeeping +pos +kitchen +store
@@ -39,8 +46,11 @@ GET /api/v1/orders/closed  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/open  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/orders/{ref}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/outlets  +admin +frontdesk +housekeeping +pos +kitchen +store
+GET /api/v1/parking  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/permissions  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/power/discovered  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/power/energy  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/incidents  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/power/schedules  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/profile  +admin +frontdesk +housekeeping +pos +kitchen +store
@@ -61,6 +71,7 @@ GET /api/v1/reports/taxes  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/room-types  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/rooms  +admin +frontdesk +housekeeping -pos -kitchen -store
+GET /api/v1/rooms/{id}/notes  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/seasons  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/approvals  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/checkout  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -93,6 +104,7 @@ POST /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -
 POST /api/v1/bookings/{ref}/{action}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/computer/update  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/departments  +admin -frontdesk -housekeeping -pos -kitchen +store
 POST /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/expenses/{id}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/groups  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -109,6 +121,8 @@ POST /api/v1/hk/tasks/{id}/inspect  +admin +frontdesk -housekeeping -pos -kitche
 POST /api/v1/hk/tasks/{id}/start  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/invoices/{number}/status  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/kitchen/lines/{id}  +admin +frontdesk -housekeeping +pos +kitchen -store
+POST /api/v1/kitchen/printer/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/kitchen/run/{id}  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/maintenance  +admin +frontdesk +housekeeping +pos +kitchen +store
 POST /api/v1/maintenance/{id}/assign  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/maintenance/{id}/cancel  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -131,10 +145,13 @@ POST /api/v1/orders/{ref}/split-pay  +admin +frontdesk -housekeeping +pos -kitch
 POST /api/v1/orders/{ref}/table  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/outlets  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/parking  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/parking/{id}/leave  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/bulk  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/import  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/incidents/{id}/resolve  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/cleaning  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/off  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/schedules  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -145,7 +162,9 @@ POST /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/roles  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/room-types  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/rooms/{id}/dnd  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/rooms/{id}/housekeeping  +admin +frontdesk +housekeeping -pos -kitchen -store
+POST /api/v1/rooms/{id}/notes  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/seasons  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/approvals  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/settings/checkout  +admin -frontdesk -housekeeping -pos -kitchen -store

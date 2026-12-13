@@ -66,9 +66,9 @@ apply to every task here.
 | T18 | Housekeeping tasks, inspection and supplies | P1 | M | – | [x] |
 | T19 | Maintenance requests | P1 | S | – | [x] |
 | T20 | Expenses and profit view | P1 | S | – | [x] |
-| T21 | Main store, departments and stock issues | P1 | L | – | [ ] |
+| T21 | Main store, departments and stock issues | P1 | L | – | [x] |
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [x] |
-| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
+| T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [x] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
 | T25 | Hotel settings and profile | P1 | S | – | [x] |
 | T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
@@ -78,20 +78,20 @@ apply to every task here.
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [x] |
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [x] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [x] |
-| T33 | Power: find devices on the network automatically | P1 | M | – | [ ] |
+| T33 | Power: find devices on the network automatically | P1 | M | – | [x] |
 | T34 | Phone-friendly staff app (installable) | P1 | M | – | [x] |
 | T35 | Hotel PC desktop shortcut and status | P1 | S | T01 | [x] |
-| T36 | Booking verification code / QR | P2 | S | – | [ ] |
-| T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
-| T38 | Change-log compaction | P2 | S | – | [ ] |
+| T36 | Booking verification code / QR | P2 | S | – | [x] |
+| T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [x] |
+| T38 | Change-log compaction | P2 | S | – | [x] |
 | T39 | `hms.local` discovery on the hotel network | P2 | S | – | [x] |
 | T40 | Auto-update with signed releases | P2 | M | T01 | [x] |
-| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |
-| T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
-| T43 | WhatsApp confirmations | P2 | M | – | [ ] |
-| T44 | Hotel data export (CSV/zip) | P2 | S | – | [ ] |
-| T45 | Owner and staff user guide | P2 | S | most P1 | [ ] |
-| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [ ] |
+| T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [x] |
+| T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [x] |
+| T43 | WhatsApp confirmations | P2 | M | – | [x] |
+| T44 | Hotel data export (CSV/zip) | P2 | S | – | [x] |
+| T45 | Owner and staff user guide | P2 | S | most P1 | [x] |
+| T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [x] |
 | T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
 | T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |

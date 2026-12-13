@@ -204,7 +204,7 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !bytes.Contains(page, []byte("Booking confirmed")) {
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(page, []byte("Booking confirmed")) || !bytes.Contains(page, []byte("<svg")) {
 		t.Fatalf("form booking: %d %s", resp.StatusCode, page)
 	}
 
@@ -227,6 +227,9 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 
 	// The hotel loses internet: online booking pauses by itself.
 	hotelPC.stop()
+	if list := owner.callList(t, "/owner/api/bookings?code="+b["ref"].(string)[3:]); len(list) != 1 || list[0].(map[string]any)["ref"] != b["ref"] {
+		t.Fatalf("offline lookup %v", list)
+	}
 	eventually(t, "booking paused while hotel offline", func() bool {
 		status, b := book("Guest Four")
 		return status == http.StatusServiceUnavailable && b["code"] == "offline"

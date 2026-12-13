@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"strings"
 	"time"
 
 	"hms/internal/auth"
@@ -130,6 +131,18 @@ func (s *Server) ownerBookings(w http.ResponseWriter, r *http.Request, t Tenant)
 		return
 	}
 	from, to := dateRange(r, h)
+	if ref := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code"))); ref != "" {
+		if len(ref) == 6 {
+			ref = "BK-" + ref
+		}
+		b, err := h.GetBooking(r.Context(), ref)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, []hotel.Booking{b})
+		return
+	}
 	list, err := h.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
 	if err != nil {
 		s.writeErr(w, err)
@@ -161,6 +174,8 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 		PayOnline          *bool   `json:"pay_online"`
 		PaystackSubaccount *string `json:"paystack_subaccount"`
 		TelegramChatID     *string `json:"telegram_chat_id"`
+		WhatsApp           *bool   `json:"whatsapp"`
+		WhatsAppTemplate   string  `json:"whatsapp_template"`
 		NotifyGuests       *bool   `json:"notify_guests"`
 	}
 	if err := readJSON(w, r, &req, 4<<10); err != nil {
@@ -168,6 +183,20 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 		return
 	}
 	ctx := r.Context()
+	if req.WhatsApp != nil {
+		name := strings.TrimSpace(req.WhatsAppTemplate)
+		if *req.WhatsApp && (!s.cfg.SMS.enabled() || s.cfg.SMS.WhatsAppDevice == "" || s.cfg.SMS.templateID(name) == "") {
+			s.writeErr(w, bad("ask the platform for an approved WhatsApp template name and sender"))
+			return
+		}
+		if !*req.WhatsApp {
+			name = ""
+		}
+		if _, err := s.control.db.ExecContext(ctx, "UPDATE tenants SET whatsapp=?,whatsapp_template=? WHERE id=?", *req.WhatsApp, name, t.ID); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
 	if req.BookingEnabled != nil {
 		if err := s.control.SetBookingEnabled(ctx, t.ID, *req.BookingEnabled); err != nil {
 			s.writeErr(w, err)
@@ -372,6 +401,20 @@ func (s *Server) ownerAudit(w http.ResponseWriter, r *http.Request, t Tenant) {
 		return
 	}
 	list, err := h.ListAudit(r.Context(), 300)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) ownerEnergy(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	list, err := h.Energy(r.Context(), r.URL.Query().Get("day"))
 	if err != nil {
 		s.writeErr(w, err)
 		return

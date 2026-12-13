@@ -2,10 +2,11 @@
 // Only the dedicated hotel server gets offline shell fallback.
 const scope = new URL(self.registration.scope);
 const prefix = 'hms-staff-' + scope.pathname + ':';
-const version = prefix + '1';
+const version = prefix + '2';
 const files = [
   './', 'app.css', 'app.js', 'install.js', 'alpine.min.js', 'expenses.js', 'groups.js',
   'housekeeping.js', 'maintenance.js', 'notifications.js', 'pos_extras.js', 'power2.js',
+  'help/', 'help/guide.css', 'help/today.png', 'help/stock.png', 'help/kitchen.png',
   'roles.js', 'shifts.js', 'manifest.webmanifest', '192.png', '512.png',
   'fonts/outfit-latin-400-normal.woff2', 'fonts/outfit-latin-500-normal.woff2', 'fonts/outfit-latin-600-normal.woff2'
 ].map(name => new URL(name,scope).href);

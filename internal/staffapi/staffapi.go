@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"hms/docs/guide"
 	"hms/internal/websec"
 	"io"
 	"io/fs"
@@ -22,6 +23,7 @@ import (
 
 	"hms/internal/auth"
 	"hms/internal/hotel"
+	"hms/internal/tuya"
 )
 
 //go:embed web
@@ -71,6 +73,9 @@ const (
 
 // PowerControl switches and checks smart breakers.
 type PowerControl interface {
+	ImportProject(context.Context, tuya.Project) (int, error)
+	ForgetProject(context.Context) error
+	Discovered(context.Context) ([]hotel.PowerDevice, error)
 	Switch(ctx context.Context, id int64, on bool, by string) error
 	Check(ctx context.Context, id int64) (string, error)
 	// Clean switches an empty room's power on for cleaning, for a while (T31).
@@ -109,7 +114,12 @@ func New(o Options) *API {
 
 	static, _ := fs.Sub(webFS, "web")
 	files := http.FileServer(http.FS(static))
+	handbook := http.StripPrefix("/help", http.FileServer(http.FS(guide.Files)))
 	m.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/help/") {
+			handbook.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/staff-sw.js" {
 			w.Header().Set("Cache-Control", "no-cache")
 		} else {
@@ -131,6 +141,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/today", a.with(hotel.PermDeskToday, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(hotel.PermRoomsView, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
+	m.HandleFunc("GET /api/v1/export.zip", a.with(hotel.PermExport, a.exportData))
+	a.roomLogRoutes(m)
 	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
 	a.maintenanceRoutes(m)  // T19: maintenance requests
 	a.roleRoutes(m)         // T15: roles, permissions and supervisor approval
@@ -186,15 +198,27 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(hotel.PermPOSSell, a.payOrder))
 	m.HandleFunc("POST /api/v1/orders/{ref}/charge", a.with(hotel.PermPOSSell, a.chargeOrder))
 	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(hotel.PermPOSVoid, a.voidOrder))
+	m.HandleFunc("GET /api/v1/kitchen/service", a.with(hotel.PermDispatch, a.service))
+	m.HandleFunc("GET /api/v1/kitchen/served", a.with(hotel.PermKitchen, a.recentServed))
+	m.HandleFunc("POST /api/v1/kitchen/run/{id}", a.with(hotel.PermDispatch, a.dispatch))
+	m.HandleFunc("GET /api/v1/kitchen/report", a.with(hotel.PermKitchenReport, a.kitchenReport))
+	m.HandleFunc("GET /api/v1/kitchen/printer/{id}", a.with(hotel.PermMenuManage, a.printer))
+	m.HandleFunc("POST /api/v1/kitchen/printer/{id}", a.with(hotel.PermMenuManage, a.printer))
 	m.HandleFunc("GET /api/v1/kitchen", a.with(hotel.PermKitchen, a.kitchen))
 	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(hotel.PermKitchen, a.kitchenStatus))
 	a.posExtraRoutes(m) // pos_extras.go: T22 tables, holds, splits, discounts, categories
+	m.HandleFunc("GET /api/v1/departments", a.with(hotel.PermStockRequest, a.departments))
+	m.HandleFunc("POST /api/v1/departments", a.with(hotel.PermStockRequest, a.departments))
 	m.HandleFunc("GET /api/v1/stock", a.with(hotel.PermStockManage, a.listStock))
 	m.HandleFunc("POST /api/v1/stock", a.with(hotel.PermStockManage, a.saveStock))
 	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(hotel.PermStockManage, a.moveStock))
 	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(hotel.PermStockManage, a.stockMoves))
 
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
+	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
+	m.HandleFunc("GET /api/v1/power/energy", a.with(hotel.PermPowerManage, a.powerEnergy))
+	m.HandleFunc("POST /api/v1/power/project", a.with(hotel.PermPowerManage, a.tuyaSetup))
+	m.HandleFunc("DELETE /api/v1/power/project", a.with(hotel.PermPowerManage, a.tuyaSetup))
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))

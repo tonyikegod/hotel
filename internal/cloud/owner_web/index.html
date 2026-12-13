@@ -140,6 +140,17 @@
     </table>
   </div></template>
 
+    <template x-if="tab==='rooms' && st.tenant.mode==='edge'"><section class="card">
+      <h2>Room electricity</h2>
+      <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
+      <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-model="energyDay"></label>
+        <button class="btn sm" :disabled="busy">Show usage</button></form>
+      <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
+      <template x-for="e in energyRows || []" :key="e.room"><div class="subcard">
+        <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
+        <span class="small muted" x-text="energyReading(e)"></span>
+      </div></template>
+    </section></template>
   <template x-if="tab==='rooms'"><div class="tiles">
     <template x-for="t in board" :key="t.id"><div class="tile" :class="t.state" style="cursor:default">
       <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
@@ -353,6 +364,26 @@
 
   <template x-if="tab==='settings'"><div>
     <div class="card">
+      <h2>Booking site calendars</h2>
+      <p>Each link covers one room. Sites can take 30 minutes to several hours to update. The same room could sell twice. Keep some rooms on one channel only.</p>
+      <label>Room<select x-model="calendarRoom" @change="calendarLink=''; calendarURL=''"><option value="">Choose a room</option><template x-for="room in calendarData.rooms" :key="room.id"><option :value="room.id" x-text="room.number"></option></template></select></label>
+      <div x-show="calendarRoom">
+        <p>Give the booking site this room's private availability link. Copy it now. It is shown only once.</p>
+        <button class="btn ghost" @click="calendarChange('rotate')" :disabled="busy">Create or replace private link</button>
+        <input x-show="calendarLink" readonly :value="calendarLink" @click="$el.select()" aria-label="Private calendar link">
+        <h3>Import blocked dates</h3>
+        <form class="form" @submit.prevent="calendarChange('save')">
+          <label>Site<select x-model="calendarChannel" @change="calendarURL=''"><option>Booking.com</option><option>Airbnb</option><option>Expedia</option></select></label>
+          <label>Private iCal URL<input type="url" required x-model="calendarURL" placeholder="https://…" autocomplete="off"></label>
+          <button class="btn" :disabled="busy">Save or replace link</button>
+        </form>
+        <template x-for="f in calendarData.feeds.filter(f=>f.room_id==calendarRoom)" :key="f.id"><div class="row">
+          <span x-text="f.channel+' · '+f.status"></span>
+          <button class="btn ghost" @click="calendarChannel=f.channel;calendarChange('remove')" :disabled="busy">Remove</button>
+        </div></template>
+      </div>
+    </div><div class="card" ><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
+    <div class="card">
       <h2>Online booking</h2>
       <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>
       <div class="row">
@@ -377,6 +408,14 @@
     </div>
     <div class="card" x-show="st.guest_sms || st.guest_email">
       <h2>Messages to guests</h2>
+      <form x-show="st.guest_sms" class="form" @submit.prevent="save({whatsapp:true,whatsapp_template:$refs.waName.value}, 'WhatsApp enabled')">
+        <h3>Send confirmations by WhatsApp</h3>
+        <p x-text="st.tenant.whatsapp?'On · '+st.tenant.whatsapp_template:'Off'"></p>
+        <p>Each message costs money. SMS is used if Termii rejects the WhatsApp request. Guest messages must be on.</p>
+        <label>Approved template name<input x-ref="waName" :value="st.tenant.whatsapp_template" required></label>
+        <button class="btn" :disabled="busy">Enable WhatsApp</button>
+        <button class="btn ghost" type="button" x-show="st.tenant.whatsapp" @click="save({whatsapp:false}, 'WhatsApp disabled')">Disable WhatsApp</button>
+      </form>
       <p class="muted">Guests who book online get their confirmation by <span x-text="[st.guest_sms && 'SMS', st.guest_email && 'email'].filter(Boolean).join(' and ')"></span>, with your phone number.</p>
       <div class="row">
         <button class="btn danger" x-show="st.tenant.notify_guests" @click="save({notify_guests:false}, 'Guest messages off')" :disabled="busy">Turn off</button>

@@ -117,7 +117,7 @@ func runCloud(args []string) error {
 		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
 	}
 	if key := os.Getenv("HMS_TERMII_KEY"); key != "" {
-		cfg.SMS = &cloud.Termii{APIKey: key, Sender: os.Getenv("HMS_TERMII_SENDER"), Channel: os.Getenv("HMS_TERMII_CHANNEL"),
+		cfg.SMS = &cloud.Termii{WhatsAppDevice: os.Getenv("HMS_TERMII_WHATSAPP_DEVICE"), WhatsAppTemplates: os.Getenv("HMS_TERMII_WHATSAPP_TEMPLATES"), APIKey: key, Sender: os.Getenv("HMS_TERMII_SENDER"), Channel: os.Getenv("HMS_TERMII_CHANNEL"),
 			BaseURL: os.Getenv("HMS_TERMII_URL")}
 	}
 	if host := os.Getenv("HMS_SMTP_HOST"); host != "" {

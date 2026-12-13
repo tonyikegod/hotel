@@ -152,7 +152,7 @@ func TestGuestConfirmations(t *testing.T) {
 	if !strings.Contains(sms[0]["sms"], "Questions: 0812 000 1111") {
 		t.Fatalf("SMS doesn't give the hotel's phone: %s", sms[0]["sms"])
 	}
-	if mail := smtpSrv.mail[0]; !strings.Contains(mail, ref) || !strings.Contains(mail, "Tolu Bakare") || !strings.Contains(mail, "To: <tolu@example.com>") ||
+	if mail := smtpSrv.mail[0]; !strings.Contains(mail, "Content-Type: image/png") || !strings.Contains(mail, "cid:booking@hms") || !strings.Contains(mail, ref) || !strings.Contains(mail, "Tolu Bakare") || !strings.Contains(mail, "To: <tolu@example.com>") ||
 		!strings.Contains(mail, "5 Admiralty Way, Lekki") || !strings.Contains(mail, "Check-in from 15:00, check-out by 12:00.") {
 		t.Fatalf("email:\n%s", mail)
 	}
