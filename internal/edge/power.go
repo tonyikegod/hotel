@@ -11,18 +11,21 @@ import (
 )
 
 // power switches room breakers: on when a guest checks in, off a short
-// while after check-out, and flags power left on in empty rooms.
+// while after check-out, on for a while for cleaning, and opens incidents
+// for power left on in empty rooms and for devices that stop answering
+// (T31; the incidents are stored, see hotel/power_incidents.go).
 type power struct {
 	s        *Server
 	offDelay time.Duration
+	cleaning time.Duration // how long a cleaning allowance lasts
 
-	mu      sync.Mutex
-	pending map[int64]*time.Timer // room -> scheduled switch-off
-	flagged map[int64]bool        // device -> already reported on in an empty room
+	mu       sync.Mutex
+	pending  map[int64]*time.Timer // room -> scheduled switch-off
+	cleaners map[int64]*time.Timer // allowance -> its end
 }
 
-func newPower(s *Server, offDelay time.Duration) *power {
-	return &power{s: s, offDelay: offDelay, pending: map[int64]*time.Timer{}, flagged: map[int64]bool{}}
+func newPower(s *Server, offDelay, cleaning time.Duration) *power {
+	return &power{s: s, offDelay: offDelay, cleaning: cleaning, pending: map[int64]*time.Timer{}, cleaners: map[int64]*time.Timer{}}
 }
 
 func device(d hotel.PowerDevice, port int) *tuya.Device {
@@ -48,6 +51,9 @@ func (p *power) roomEvent(roomID int64, event string) {
 	}
 	p.mu.Unlock()
 	if event == "check_in" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		p.s.Hotel.ResolveRoomTamper(ctx, roomID, "guest checked in")
+		cancel()
 		p.switchRoom(roomID, true, "guest checked in")
 	}
 }
@@ -84,9 +90,6 @@ func (p *power) set(ctx context.Context, d hotel.PowerDevice, on bool, why strin
 		return err
 	}
 	p.s.Hotel.RecordPower(ctx, d.ID, state, "")
-	p.mu.Lock()
-	delete(p.flagged, d.ID)
-	p.mu.Unlock()
 	p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_"+state, "room "+d.RoomNumber, d.Name+": "+why)
 	return nil
 }
@@ -122,32 +125,105 @@ func (p *power) Check(ctx context.Context, id int64) (string, error) {
 	return state, nil
 }
 
-// sweep reports power left on in rooms nobody is checked into (a common
-// sign of a room being used without a booking).
+// sweep checks every device, one at a time (rule 13 at the hotel: never all
+// at once). Each check updates the device's health, so one that fails
+// hotel.UnreachableAfter checks in a row opens an unreachable incident. A
+// device on in a room nobody is checked into, with no cleaning allowance
+// running, opens a tamper incident; it resolves when the power is seen off.
 func (p *power) sweep(ctx context.Context) {
-	list, err := p.s.Hotel.VacantRoomPower(ctx)
+	p.endExpiredCleaning(ctx)
+	list, err := p.s.Hotel.PowerDevicesWithKeys(ctx)
 	if err != nil {
 		return
 	}
+	vacant := map[int64]bool{}
+	if vl, err := p.s.Hotel.VacantRoomPower(ctx); err == nil {
+		for _, d := range vl {
+			vacant[d.ID] = true
+		}
+	}
+	cleaning, _ := p.s.Hotel.CleaningRooms(ctx)
 	for _, d := range list {
+		if ctx.Err() != nil {
+			return
+		}
 		state, err := p.Check(ctx, d.ID)
-		if err != nil || state != "on" {
+		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) {
 			continue
 		}
-		p.mu.Lock()
-		already := p.flagged[d.ID]
-		p.flagged[d.ID] = true
-		p.mu.Unlock()
-		if !already {
-			p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_on_vacant_room", "room "+d.RoomNumber,
-				d.Name+" is on but nobody is checked in")
-			// The owner's alert goes through the VPS (rule 1, T29).
-			p.s.Hotel.RecordEvent(ctx, hotel.EventPowerTamper, "Room "+d.RoomNumber, d.Name+" is on but nobody is checked in")
+		why := d.Name + " is on but nobody is checked in"
+		opened, err := p.s.Hotel.OpenTamper(ctx, d.ID, why)
+		if err == nil && opened { // once per incident; the alert goes through the VPS (rule 1)
+			p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_on_vacant_room", "room "+d.RoomNumber, why)
 		}
 	}
 }
 
+// Clean switches an empty room's power on for the cleaning allowance; it
+// goes off again by itself.
+func (p *power) Clean(ctx context.Context, roomID int64, by hotel.Actor) (hotel.PowerAllowance, error) {
+	a, err := p.s.Hotel.StartCleaning(ctx, roomID, by, p.cleaning)
+	if err != nil {
+		return a, err
+	}
+	p.mu.Lock()
+	if t := p.pending[roomID]; t != nil { // a check-out switch-off still waiting
+		t.Stop()
+		delete(p.pending, roomID)
+	}
+	p.mu.Unlock()
+	// Switch in the background: a device that does not answer is retried for
+	// several seconds, and housekeeping should not wait for that.
+	go p.switchRoom(roomID, true, "cleaning, by "+by.Name)
+	p.scheduleCleaningEnd(a, p.cleaning)
+	return a, nil
+}
+
+func (p *power) scheduleCleaningEnd(a hotel.PowerAllowance, after time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.cleaners[a.ID]; ok {
+		return
+	}
+	p.cleaners[a.ID] = time.AfterFunc(max(after, 0), func() {
+		p.mu.Lock()
+		delete(p.cleaners, a.ID)
+		p.mu.Unlock()
+		p.endCleaning(a)
+	})
+}
+
+// endCleaning switches the room off, unless a guest has checked in.
+func (p *power) endCleaning(a hotel.PowerAllowance) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ended, err := p.s.Hotel.EndAllowance(ctx, a.ID)
+	if err != nil || !ended {
+		return
+	}
+	if busy, _ := p.s.Hotel.RoomOccupied(ctx, a.RoomID); !busy {
+		p.switchRoom(a.RoomID, false, "cleaning time over")
+	}
+}
+
+// endExpiredCleaning ends allowances whose time is up, and gives running
+// ones a timer, for example after the hotel PC restarted.
+func (p *power) endExpiredCleaning(ctx context.Context) {
+	list, err := p.s.Hotel.RunningAllowances(ctx)
+	if err != nil {
+		return
+	}
+	for _, a := range list {
+		ends, err := time.Parse(time.RFC3339, a.EndsAt)
+		if err != nil {
+			continue
+		}
+		p.scheduleCleaningEnd(a, time.Until(ends))
+	}
+}
+
 func (p *power) sweepLoop(ctx context.Context, every time.Duration) {
+	p.endExpiredCleaning(ctx) // pick up allowances that were running before a restart
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {

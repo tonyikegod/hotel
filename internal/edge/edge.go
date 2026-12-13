@@ -47,7 +47,10 @@ type Config struct {
 	// port (default 6668; tests change it).
 	PowerOffDelay   time.Duration
 	PowerSweepEvery time.Duration
-	TuyaPort        int
+	// CleaningAllowance is how long housekeeping's cleaning power stays on
+	// in an empty room (default 30 minutes, T31).
+	CleaningAllowance time.Duration
+	TuyaPort          int
 
 	// BackupDir receives a nightly copy of hotel.db (BackupDir/YYYY-MM-DD/);
 	// empty turns nightly backups off ("Back up now" to a chosen folder
@@ -117,7 +120,10 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		cfg.PowerSweepEvery = 10 * time.Minute
 	}
 	s := &Server{cfg: cfg, Hotel: h, client: cfg.Client, log: slog.Default(), notify: make(chan struct{}, 1)}
-	s.power = newPower(s, cfg.PowerOffDelay)
+	if cfg.CleaningAllowance == 0 {
+		cfg.CleaningAllowance = 30 * time.Minute
+	}
+	s.power = newPower(s, cfg.PowerOffDelay, cfg.CleaningAllowance)
 	s.backup = newBackups(s)
 	h.OnChange = s.kick
 	h.OnRoomEvent = s.power.roomEvent
