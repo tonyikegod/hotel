@@ -44,6 +44,9 @@ type Tenant struct {
 	SuspendedReason string `json:"-"`
 	SuspendedAt     string `json:"-"`
 	LastSeenAt      string `json:"-"`
+	// BillingState is the subscription state: trial, active, past_due or
+	// suspended (unpaid past the grace period; see billing.go).
+	BillingState string `json:"billing_state"`
 }
 
 // Control is the platform database (tenants, owners, hotel servers).
@@ -147,14 +150,14 @@ func (c *Control) CreateTenant(ctx context.Context, in SignupInput) (Tenant, err
 }
 
 const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online, paystack_subaccount,
-	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at`
+	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state`
 
 // scanTenant reads one row of tenantCols. Every query that lists tenants
 // uses it, so a new column cannot be read in one place and missed in another.
 func scanTenant(sc interface{ Scan(...any) error }) (Tenant, error) {
 	var t Tenant
 	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
-		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt)
+		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState)
 	return t, err
 }
 

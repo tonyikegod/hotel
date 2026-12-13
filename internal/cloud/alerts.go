@@ -27,6 +27,11 @@ func (t *Telegram) enabled() bool { return t != nil && t.Token != "" }
 
 // Send posts a plain-text message to a chat.
 func (t *Telegram) Send(ctx context.Context, chatID, text string) error {
+	return t.send(ctx, chatID, text, false)
+}
+
+// send posts a message; silent ones arrive without a sound (quiet hours).
+func (t *Telegram) send(ctx context.Context, chatID, text string, silent bool) error {
 	base := t.BaseURL
 	if base == "" {
 		base = "https://api.telegram.org"
@@ -35,7 +40,8 @@ func (t *Telegram) Send(ctx context.Context, chatID, text string) error {
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
-	body, _ := json.Marshal(map[string]any{"chat_id": chatID, "text": text, "disable_web_page_preview": true})
+	body, _ := json.Marshal(map[string]any{"chat_id": chatID, "text": text, "disable_web_page_preview": true,
+		"disable_notification": silent})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/bot"+t.Token+"/sendMessage", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -60,24 +66,31 @@ func (t *Telegram) Send(ctx context.Context, chatID, text string) error {
 // alerter queues messages so a slow Telegram never slows a booking down.
 type alerter struct {
 	tg  *Telegram
-	q   chan [2]string
+	q   chan alertMsg
 	log func(msg string, args ...any)
 }
 
+type alertMsg struct {
+	chat, text string
+	silent     bool
+}
+
 func newAlerter(tg *Telegram, log func(string, ...any)) *alerter {
-	a := &alerter{tg: tg, q: make(chan [2]string, 500), log: log}
+	a := &alerter{tg: tg, q: make(chan alertMsg, 500), log: log}
 	if tg.enabled() {
 		go a.run()
 	}
 	return a
 }
 
-func (a *alerter) send(chatID, text string) {
+func (a *alerter) send(chatID, text string) { a.sendOpt(chatID, text, false) }
+
+func (a *alerter) sendOpt(chatID, text string, silent bool) {
 	if !a.tg.enabled() || chatID == "" {
 		return
 	}
 	select {
-	case a.q <- [2]string{chatID, text}:
+	case a.q <- alertMsg{chatID, text, silent}:
 	default:
 		a.log("alert queue full; dropping message")
 	}
@@ -87,7 +100,7 @@ func (a *alerter) run() {
 	for m := range a.q {
 		for attempt := 0; attempt < 3; attempt++ {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			err := a.tg.Send(ctx, m[0], m[1])
+			err := a.tg.send(ctx, m.chat, m.text, m.silent)
 			cancel()
 			if err == nil {
 				break
@@ -100,10 +113,11 @@ func (a *alerter) run() {
 
 // alert sends a message to a hotel's owner, if they turned alerts on.
 func (s *Server) alert(t Tenant, text string) {
-	if t.TelegramChatID == "" {
-		if cur, err := s.control.TenantByID(context.Background(), t.ID); err == nil {
-			t = cur
-		}
+	if cur, err := s.control.TenantByID(context.Background(), t.ID); err == nil {
+		t = cur
+	}
+	if billingSuspended(t) {
+		return // alerts stop while the subscription is unpaid (owner's decision, T04)
 	}
 	s.alerts.send(t.TelegramChatID, t.Name+"\n"+text)
 }
@@ -149,11 +163,11 @@ func (s *Server) watchAlerts(ctx context.Context) {
 				switch {
 				case down && !offline[t.ID]:
 					offline[t.ID] = true
-					s.alert(t, fmt.Sprintf("Hotel system OFFLINE since %s (Lagos time). Online booking is paused. "+
+					s.alertKind(t, "offline", fmt.Sprintf("Hotel system OFFLINE since %s (Lagos time). Online booking is paused. "+
 						"Check the hotel computer, its power and the internet.", seen.In(lagos()).Format("15:04")))
 				case !down && offline[t.ID] && s.hub.Online(t.ID):
 					delete(offline, t.ID)
-					s.alert(t, "Hotel system is back ONLINE. Online booking has resumed.")
+					s.alertKind(t, "offline", "Hotel system is back ONLINE. Online booking has resumed.")
 				}
 				mu.Unlock()
 			}
@@ -190,7 +204,7 @@ func (s *Server) maybeSummary(ctx context.Context, t Tenant) {
 		return
 	}
 	if ok, _ := s.control.ClaimSummary(ctx, t.ID, today); ok {
-		s.alert(t, text)
+		s.alertKind(t, "summary", text)
 	}
 }
 

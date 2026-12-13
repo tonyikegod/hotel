@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -108,9 +109,10 @@ func (h *Hotel) LowStock(ctx context.Context) ([]StockItem, error) {
 }
 
 // moveStock changes a count inside an existing transaction.
-func moveStock(tx *sql.Tx, now time.Time, itemID int64, delta float64, kind, note, ref string, by Actor) error {
-	var onHand float64
-	err := tx.QueryRow(`SELECT on_hand FROM stock_items WHERE id = ?`, itemID).Scan(&onHand)
+func (h *Hotel) moveStock(tx *sql.Tx, now time.Time, itemID int64, delta float64, kind, note, ref string, by Actor) error {
+	var onHand, reorder float64
+	var name, unit string
+	err := tx.QueryRow(`SELECT on_hand, reorder_level, name, unit FROM stock_items WHERE id = ?`, itemID).Scan(&onHand, &reorder, &name, &unit)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invalid("unknown stock item")
 	}
@@ -130,7 +132,15 @@ func moveStock(tx *sql.Tx, now time.Time, itemID int64, delta float64, kind, not
 		return err
 	}
 	id, _ := res.LastInsertId()
-	return logChange(tx, now, "stock_moves", id)
+	if err := logChange(tx, now, "stock_moves", id); err != nil {
+		return err
+	}
+	// Low stock: only when this move takes it to or below the reorder level,
+	// so every sale after that does not raise the alert again.
+	if reorder > 0 && onHand > reorder && after <= reorder {
+		return h.event(tx, now, EventLowStock, name, fmt.Sprintf("%s %s left (reorder at %s)", trimNum(after), unit, trimNum(reorder)))
+	}
+	return nil
 }
 
 // MoveStock records a delivery (receive), a transfer out (issue) or a
@@ -159,7 +169,7 @@ func (h *Hotel) MoveStock(ctx context.Context, itemID int64, kind string, qty fl
 		default:
 			return invalid("kind must be receive, issue or count")
 		}
-		return moveStock(tx, h.now(), itemID, delta, kind, note, "", by)
+		return h.moveStock(tx, h.now(), itemID, delta, kind, note, "", by)
 	})
 	if err != nil {
 		return StockItem{}, err

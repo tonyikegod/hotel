@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -38,8 +37,8 @@ type InvoiceSnapshot struct {
 	Folio    Folio  `json:"folio"`
 }
 
-// InvoiceSettings are printed on invoices and receipts. They are kept on the
-// hotel's own computer until the shared hotel profile exists (T25).
+// InvoiceSettings are printed on invoices and receipts. They are part of the
+// hotel profile (T25).
 type InvoiceSettings struct {
 	Header       string `json:"header"`
 	Footer       string `json:"footer"`
@@ -47,18 +46,10 @@ type InvoiceSettings struct {
 }
 
 func (h *Hotel) GetInvoiceSettings(ctx context.Context) (InvoiceSettings, error) {
-	s := InvoiceSettings{ReceiptWidth: 80}
-	var err error
-	if s.Header, err = h.Meta(ctx, "invoice_header"); err != nil {
-		return s, err
-	}
-	if s.Footer, err = h.Meta(ctx, "invoice_footer"); err != nil {
-		return s, err
-	}
-	if w, _ := h.Meta(ctx, "receipt_width"); w == "58" {
-		s.ReceiptWidth = 58
-	}
-	return s, nil
+	var s InvoiceSettings
+	err := h.db.QueryRowContext(ctx, `SELECT invoice_header, invoice_footer, receipt_width FROM hotel_profile WHERE id = 1`).
+		Scan(&s.Header, &s.Footer, &s.ReceiptWidth)
+	return s, err
 }
 
 func (h *Hotel) SetInvoiceSettings(ctx context.Context, s InvoiceSettings) (InvoiceSettings, error) {
@@ -69,13 +60,7 @@ func (h *Hotel) SetInvoiceSettings(ctx context.Context, s InvoiceSettings) (Invo
 	if s.ReceiptWidth != 58 && s.ReceiptWidth != 80 {
 		return s, invalid("receipt paper must be 58 or 80 mm wide")
 	}
-	for k, v := range map[string]string{"invoice_header": s.Header, "invoice_footer": s.Footer,
-		"receipt_width": strconv.Itoa(s.ReceiptWidth)} {
-		if err := h.SetMeta(ctx, k, v); err != nil {
-			return s, err
-		}
-	}
-	return s, nil
+	return s, h.updateProfile(ctx, "invoice_header = ?, invoice_footer = ?, receipt_width = ?", s.Header, s.Footer, s.ReceiptWidth)
 }
 
 // CreateInvoice numbers and saves a snapshot of a booking's bill. Numbers

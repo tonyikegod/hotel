@@ -8,12 +8,16 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"hms/internal/websec"
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hms/internal/auth"
@@ -44,7 +48,22 @@ type Options struct {
 	// up every hotel itself.
 	Backups Backups
 	Log     *slog.Logger
+	// LoginFails counts wrong passwords per address. The VPS shares one
+	// across every hotel (and its owner and admin logins); a hotel PC gets
+	// its own. Usernames are locked in the hotel's database (T06).
+	LoginFails *auth.Throttle
+	// ClientIP finds the caller's address; the VPS reads it from its proxy.
+	ClientIP func(*http.Request) string
 }
+
+// Staff login limit per address when the caller doesn't share a counter:
+// enough for a hotel whose staff share one internet connection to mistype.
+const (
+	LoginFailsPerIP = 30
+	LoginWindow     = 15 * time.Minute
+	// MaxBody caps every request; JSON bodies are capped tighter in readJSON.
+	MaxBody = 4 << 20
+)
 
 // PowerControl switches and checks smart breakers.
 type PowerControl interface {
@@ -65,8 +84,19 @@ func New(o Options) *API {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
+	if o.LoginFails == nil {
+		o.LoginFails = auth.NewThrottle(LoginFailsPerIP, LoginWindow)
+	}
+	if o.ClientIP == nil {
+		o.ClientIP = func(r *http.Request) string {
+			if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				return host
+			}
+			return r.RemoteAddr
+		}
+	}
 	a := &API{o: o}
-	m := http.NewServeMux()
+	m := &routeMux{ServeMux: http.NewServeMux()}
 
 	static, _ := fs.Sub(webFS, "web")
 	files := http.FileServer(http.FS(static))
@@ -181,17 +211,60 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/day-close", a.with(desk, a.dayClosePage))
 	m.HandleFunc("POST /api/v1/day-close", a.with(desk, a.closeDay))
 	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(desk, a.dayCloseFor))
+	m.HandleFunc("GET /api/v1/profile", a.with(everyone, a.getProfile))
+	m.HandleFunc("POST /api/v1/profile", a.with(admin, a.saveContact))
+	m.HandleFunc("POST /api/v1/profile/logo", a.with(admin, a.setLogo))
+	m.HandleFunc("DELETE /api/v1/profile/logo", a.with(admin, a.removeLogo))
 	m.HandleFunc("GET /api/v1/settings/day-close", a.with(desk, a.getDayCloseSettings))
 	m.HandleFunc("POST /api/v1/settings/day-close", a.with(admin, a.setDayCloseSettings))
 	m.HandleFunc("GET /api/v1/settings/registration", a.with(desk, a.getRegistrationSettings))
 	m.HandleFunc("POST /api/v1/settings/registration", a.with(admin, a.setRegistrationSettings))
-	a.mux = m
+	a.mux = m.ServeMux
 	return a
 }
 
+// routeMux records every pattern it is given, so tests can check every route
+// (for example that no route answers another hotel's token).
+type routeMux struct{ *http.ServeMux }
+
+var (
+	routesMu sync.Mutex
+	routes   = map[string]bool{}
+)
+
+func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.record(pattern)
+	m.ServeMux.HandleFunc(pattern, h)
+}
+
+func (m *routeMux) Handle(pattern string, h http.Handler) {
+	m.record(pattern)
+	m.ServeMux.Handle(pattern, h)
+}
+
+func (m *routeMux) record(pattern string) {
+	routesMu.Lock()
+	routes[pattern] = true
+	routesMu.Unlock()
+}
+
+// Routes lists every route pattern the staff API has registered, sorted.
+func Routes() []string {
+	routesMu.Lock()
+	defer routesMu.Unlock()
+	out := make([]string, 0, len(routes))
+	for p := range routes {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("X-Frame-Options", "DENY")
+	websec.Set(w, websec.App)
+	if !websec.LimitBody(w, r, MaxBody) {
+		return
+	}
 	a.mux.ServeHTTP(w, r)
 }
 
@@ -311,12 +384,18 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
+	ip := "ip|" + a.o.ClientIP(r)
+	if wait := a.o.LoginFails.Wait(ip); wait > 0 {
+		websec.TooMany(w, wait)
+		return
+	}
 	st, err := a.o.Hotel.CheckStaff(r.Context(), req.Username, req.Password)
 	if err != nil {
 		if hotel.CodeOf(err) == "internal" {
 			a.fail(w, err)
 			return
 		}
+		a.o.LoginFails.Fail(ip)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": hotel.CodeOf(err), "error": err.Error()})
 		return
 	}

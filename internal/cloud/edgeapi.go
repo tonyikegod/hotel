@@ -99,6 +99,7 @@ func (s *Server) edgeChanges(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
+	s.kickEvents(t.ID) // the push may have brought hotel events (T28)
 	writeJSON(w, http.StatusOK, link.State{LastSeq: last})
 }
 

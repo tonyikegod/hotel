@@ -2,6 +2,7 @@ package cloud
 
 import (
 	_ "embed"
+	"hms/internal/websec"
 	"net/http"
 	"sort"
 	"strconv"
@@ -24,6 +25,7 @@ var adminHTML []byte
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/{$}", s.adminPage)
+	m.HandleFunc("GET /admin/admin.js", s.adminJS)
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
 	m.HandleFunc("POST /admin/api/login", s.adminLogin)
 	m.HandleFunc("GET /admin/api/me", s.adminAuth(s.adminMe))
@@ -34,14 +36,24 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/api/hotels/{id}/reset-owner", s.adminAuth(s.adminResetOwner))
 	m.HandleFunc("POST /admin/api/hotels/{id}/pairing-code", s.adminAuth(s.adminPairingCode))
 	m.HandleFunc("GET /admin/api/audit", s.adminAuth(s.adminAudit))
+	s.adminBillingRoutes(m)
 }
 
+//go:embed admin_web/admin.js
+var adminScript []byte
+
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	websec.Set(w, websec.App)
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Write(adminHTML)
+}
+
+func (s *Server) adminJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(adminScript)
 }
 
 // adminAuth checks the admin token and that the admin still exists, on
@@ -75,12 +87,18 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	account := accountKey("admin", req.Email)
+	if s.loginBlocked(w, r, account) {
+		return
+	}
 	a, err := s.control.CheckAdmin(r.Context(), req.Email, req.Password)
 	if err != nil {
+		s.loginFailed(r, account)
 		s.log.Warn("admin login failed", "email", req.Email, "ip", s.clientIP(r))
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
+	s.accountFails.Clear(account)
 	s.control.RecordAdmin(r.Context(), a, "login", 0, s.clientIP(r))
 	token := s.signer.Sign(auth.Claims{Kind: "admin", UserID: a.ID}, 8*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
@@ -105,6 +123,8 @@ type adminHotel struct {
 	OfflineLong     bool   `json:"offline_long"` // hotel PC silent for 24 hours or more, or never connected
 	Rooms           int    `json:"rooms"`
 	BookingsMonth   int    `json:"bookings_month"`
+	Photos          int    `json:"photos"`      // booking-page photos (T26)
+	PhotoBytes      int64  `json:"photo_bytes"` // disk they use on the VPS
 	StatsError      string `json:"stats_error,omitempty"`
 	Paystack        string `json:"paystack"` // ready, no_subaccount, off
 	BookingOpen     bool   `json:"booking_open"`
@@ -112,6 +132,8 @@ type adminHotel struct {
 	Suspended       bool   `json:"suspended"`
 	SuspendedReason string `json:"suspended_reason,omitempty"`
 	SuspendedAt     string `json:"suspended_at,omitempty"`
+	BillingState    string `json:"billing_state"` // trial, active, past_due, suspended (T04)
+	BillingDue      string `json:"billing_due,omitempty"`
 	CreatedAt       string `json:"created_at"`
 }
 
@@ -140,6 +162,7 @@ func (s *Server) adminRow(t Tenant, owner string, st hotelStats, now time.Time) 
 		row.OfflineLong = !row.Online && (ls.IsZero() || now.Sub(ls) >= 24*time.Hour)
 	}
 	row.BookingOpen, row.ClosedReason = s.bookingOpen(t)
+	row.BillingState = t.BillingState
 	return row
 }
 
@@ -160,10 +183,20 @@ func (s *Server) allRows(r *http.Request) ([]adminHotel, time.Time, error) {
 		ids[i] = t.ID
 	}
 	stats, at := s.hotelStatsFor(ctx, ids, r.URL.Query().Get("fresh") == "1")
+	media, err := s.control.MediaUsage(ctx)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	subs, err := s.control.Subscriptions(ctx)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
 	now := time.Now()
 	rows := make([]adminHotel, len(tenants))
 	for i, t := range tenants {
 		rows[i] = s.adminRow(t, owners[t.ID], stats[t.ID], now)
+		rows[i].Photos, rows[i].PhotoBytes = media[t.ID].Photos, media[t.ID].Bytes
+		rows[i].BillingDue = subs[t.ID].DueDate
 	}
 	return rows, at, nil
 }
@@ -186,6 +219,10 @@ func (s *Server) adminHotels(w http.ResponseWriter, r *http.Request, a Admin) {
 		switch filter {
 		case "offline":
 			if !h.OfflineLong {
+				continue
+			}
+		case "unpaid":
+			if h.BillingState != "past_due" && h.BillingState != "suspended" {
 				continue
 			}
 		case "suspended":
@@ -228,7 +265,7 @@ func (s *Server) adminTotals(w http.ResponseWriter, r *http.Request, a Admin) {
 	}
 	from, to, month := lagosMonth(time.Now())
 	tot := map[string]any{"month": month, "stats_at": at.UTC().Format(time.RFC3339)}
-	var hotels, edge, cloudOnly, offlineLong, suspended, bookings, rooms int
+	var hotels, edge, cloudOnly, offlineLong, suspended, bookings, rooms, unpaid, trial int
 	for _, h := range rows {
 		hotels++
 		if h.Mode == "edge" {
@@ -238,6 +275,12 @@ func (s *Server) adminTotals(w http.ResponseWriter, r *http.Request, a Admin) {
 		}
 		if h.OfflineLong {
 			offlineLong++
+		}
+		if h.BillingState == "past_due" || h.BillingState == "suspended" {
+			unpaid++
+		}
+		if h.BillingState == "trial" {
+			trial++
 		}
 		if h.Suspended {
 			suspended++
@@ -253,6 +296,13 @@ func (s *Server) adminTotals(w http.ResponseWriter, r *http.Request, a Admin) {
 	tot["hotels"], tot["edge"], tot["cloud"], tot["rooms"] = hotels, edge, cloudOnly, rooms
 	tot["offline_24h"], tot["suspended"], tot["bookings_month"] = offlineLong, suspended, bookings
 	tot["payments_month"], tot["payments_month_kobo"], tot["refunds_needed"] = n, kobo, refunds
+	tot["unpaid"], tot["trial"] = unpaid, trial
+	subKobo, subRefunds, err := s.control.SubscriptionTotals(r.Context(), from, to)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	tot["subscriptions_month_kobo"], tot["subscription_refunds"] = subKobo, subRefunds
 	tot["paystack"] = s.cfg.Paystack.enabled()
 	writeJSON(w, http.StatusOK, tot)
 }

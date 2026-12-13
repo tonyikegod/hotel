@@ -49,11 +49,11 @@ apply to every task here.
 | T01 | Lock the SQLite dependency, add CI and release builds | P0 | S | – | [ ] |
 | T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [ ] |
 | T03 | Platform admin console (super-admin) | P0 | M | – | [x] |
-| T04 | Hotel subscriptions (platform billing) | P0 | M | T03 | [ ] |
+| T04 | Hotel subscriptions (platform billing) | P0 | M | T03 | [x] |
 | T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
 | T06 | Staff passwords: change, force change, lockout, sign out everywhere | P0 | S | – | [x] |
 | T07 | Guest registration details + police/immigration register | P0 | M | – | [x] |
-| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [ ] |
+| T08 | Security hardening and tenant-isolation tests | P0 | M | – | [x] |
 | T09 | Real-world pilot checks (hardware and live accounts) | P0 | M | T01 | [ ] |
 | T10 | Stay changes: extend, shorten, move room, late check-out, overstay | P1 | M | – | [x] |
 | T11 | Group and multi-room bookings | P1 | M | T10 | [ ] |
@@ -70,11 +70,11 @@ apply to every task here.
 | T22 | POS extras: tables, split bills, discounts, held orders, shop sales | P1 | M | T14 | [ ] |
 | T23 | Kitchen tickets, room service and the service board | P1 | M | T22 | [ ] |
 | T24 | Reports: charts, CSV export, tax report | P1 | M | – | [x] |
-| T25 | Hotel settings and profile | P1 | S | – | [ ] |
-| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [ ] |
+| T25 | Hotel settings and profile | P1 | S | – | [x] |
+| T26 | Public page: photos, description, amenities, policies | P1 | M | T25 | [x] |
 | T27 | In-app notifications for staff | P1 | S | – | [ ] |
-| T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [ ] |
-| T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [ ] |
+| T28 | Hotel events to the VPS (for alerts sent from the hotel) | P1 | M | – | [x] |
+| T29 | All Telegram alerts + per-alert switches | P1 | S | T28 | [x] |
 | T30 | Daily email report and weekly digest | P1 | S | T28 | [ ] |
 | T31 | Power: cleaning allowance, tamper incidents, device health | P1 | M | T28 | [ ] |
 | T32 | Power: room all-off, bulk switching, schedules, device types | P1 | S | – | [ ] |
@@ -579,6 +579,8 @@ same group at the same time:
   - Add quiet hours for alerts that aren't urgent.
 - **Done when.** Each alert has a test against the fake Telegram, and turned-off
   alerts are never sent.
+- **Also here:** the owner dashboard's "Send a test message" buttons (email,
+  SMS, Telegram), moved from T25 because they belong with the alerts.
 
 ### T30: Daily email report and weekly digest
 - **Old system:** the admin daily report and the consultant's weekly

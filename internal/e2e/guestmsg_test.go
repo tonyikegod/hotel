@@ -118,6 +118,9 @@ func TestGuestConfirmations(t *testing.T) {
 	rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Studio", "rate_kobo": 4000000, "sell_online": true})
 	staff.must("POST", "/api/v1/rooms", map[string]any{"number": "A1", "room_type_id": rt["id"], "active": true})
 	staff.must("POST", "/api/v1/taxes", map[string]any{"name": "VAT", "rate_bp": 750, "applies_to": "all", "active": true})
+	// The hotel profile (T25) gives guests the address, phone and times.
+	staff.must("POST", "/api/v1/profile", map[string]any{"address": "5 Admiralty Way, Lekki", "phone": "0812 000 1111"})
+	staff.must("POST", "/api/v1/settings/checkout", map[string]any{"check_in_time": "15:00", "checkout_time": "12:00"})
 
 	public := &client{t: t, base: ts.URL + "/h/lekkisuites"}
 	in, out := time.Now().AddDate(0, 0, 7).Format("2006-01-02"), time.Now().AddDate(0, 0, 8).Format("2006-01-02")
@@ -138,7 +141,11 @@ func TestGuestConfirmations(t *testing.T) {
 	if m := sms[0]; m["to"] != "2348031234567" || m["from"] != "GrandView" || m["channel"] != "dnd" || !strings.Contains(m["sms"], ref) || !strings.Contains(m["sms"], "N43,000") || len(m["sms"]) > 160 {
 		t.Fatalf("sms: %+v", m)
 	}
-	if mail := smtpSrv.mail[0]; !strings.Contains(mail, ref) || !strings.Contains(mail, "Tolu Bakare") || !strings.Contains(mail, "To: <tolu@example.com>") {
+	if !strings.Contains(sms[0]["sms"], "Questions: 0812 000 1111") {
+		t.Fatalf("SMS doesn't give the hotel's phone: %s", sms[0]["sms"])
+	}
+	if mail := smtpSrv.mail[0]; !strings.Contains(mail, ref) || !strings.Contains(mail, "Tolu Bakare") || !strings.Contains(mail, "To: <tolu@example.com>") ||
+		!strings.Contains(mail, "5 Admiralty Way, Lekki") || !strings.Contains(mail, "Check-in from 15:00, check-out by 12:00.") {
 		t.Fatalf("email:\n%s", mail)
 	}
 	t.Logf("SMS: %s", sms[0]["sms"])

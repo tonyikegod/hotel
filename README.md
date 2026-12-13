@@ -38,7 +38,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 
 | Who | Where | What |
 |---|---|---|
-| Guest | `https://<slug>.yourdomain.com` | Availability, book and pay now (Paystack) or pay at hotel |
+| Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
 | Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Today board, arrivals and departures, new bookings, bills (charges, payments, voids), check-in and check-out, room board |
 | Housekeeping | Same staff app, on a phone | Room board only: mark rooms clean, dirty, inspected or out of order |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
@@ -46,7 +46,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, activity log, online booking switch |
 | Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
-| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, Paystack and Telegram setup, connecting a hotel computer |
+| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
 **Staff roles**
 
@@ -191,6 +191,85 @@ stay.
 
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
+
+## Hotel profile
+
+**Setup → Hotel profile** (admins) holds:
+
+- **Contact details:** the address, phone, email and website.
+- **The logo.** Any JPEG, PNG or GIF up to 3 MB is shrunk to at most 400 px
+  and about 100 KB. A picture with a transparent background stays PNG;
+  others become JPEG.
+
+The check-in and check-out times, the late check-out fee and the required
+registration details stay on **Check-in & out**. The invoice and receipt
+text stays on **Invoices & receipts**.
+
+All of these now live in one shared profile:
+
+- **Copied to the VPS.** The public booking page shows the logo, address,
+  phone (tap to call), email, website, and the check-in and check-out times.
+  Guests' confirmation emails give the address and times, and the SMS gives
+  the hotel's phone. Where a detail is empty, the sign-up details are used.
+- **On printouts.** Invoices and receipts print the logo.
+- **Kept through a restore.** A replacement PC gets it all back. Before this,
+  the check-in rules, check-out time, late fee and invoice text were kept
+  only on the hotel PC and lost with it.
+- **Kept through the upgrade.** The upgrade copies the old settings in.
+
+Every change is in the activity log. The profile holds nothing secret,
+because guests can see all of it.
+
+## Booking page: photos and details
+
+The owner fills in the hotel's booking page in the owner dashboard, under
+**Booking page**. It works the same for hotels with and without their own PC,
+because the page and its photos are kept on the VPS.
+
+- **Description:** up to 2,000 characters. Its first lines also become the
+  snippet in Google results and in link previews.
+- **Amenities:** one per line, up to 30. They show as tags.
+- **Policies:** up to 3,000 characters, shown at the bottom of the page.
+- **Map link:** a `https://` link, for example from Google Maps' Share
+  button. Without one, **View on map** searches Google Maps for the address.
+- **WhatsApp number:** written the usual way (0803 123 4567). It adds a
+  **Chat on WhatsApp** button with a ready-made first message. While online
+  booking is paused, the notice offers it too.
+- **Cover photo:** the large photo at the top, also used for link previews.
+  A new cover replaces the old one.
+- **Room photos:** up to 6 for each room type, shown as a strip on that room
+  type's card. Tapping one opens it full size.
+
+**Photos.** Owners can upload straight from their phone: JPEG, PNG or GIF,
+up to 10 MB each.
+- The VPS turns each photo upright, as phones store many photos sideways.
+- It keeps three sizes, all JPEG: 1600 px (full size and link previews),
+  800 px (the cover on the page) and 400 px (room thumbnails).
+- Re-saving removes camera data, including any GPS position.
+- Each hotel can have up to **40 photos and 20 MB**. A typical phone photo
+  takes about 400 KB for all three sizes.
+- Only one photo is processed at a time, because a very large photo briefly
+  takes a few hundred MB of memory.
+- Files are kept in `data/media/<hotel id>/`, with random names. Deleting a
+  photo deletes its files. Files left behind by a crash are removed when the
+  VPS starts.
+- The platform admin console shows each hotel's photo count and disk use.
+- Photos are **not** in the nightly backup; see [Backups](#backups).
+
+**Search engines and link previews.** The hotel page has:
+- a title, a description and a canonical address;
+- Open Graph and Twitter tags, so a link shared on WhatsApp or Facebook
+  shows the cover photo (or the logo), the name and the description;
+- schema.org `Hotel` data for Google: address, phone, times, photos and
+  amenities.
+
+Booking confirmations are marked `noindex`.
+
+**Speed.** The page runs no script, and its HTML is about 13 KB (under 4 KB
+compressed) with 3 room types and 8 photos. Only the cover loads at once;
+room photos load as the guest scrolls. With a phone-sized test photo,
+Lighthouse on mobile scored 100 for performance, accessibility, best
+practices and SEO.
 
 ## Reports and charts
 
@@ -431,15 +510,53 @@ are not copied to the VPS. After restoring a replaced PC, import
    - pastes their chat ID (they can get it from @userinfobot),
    - presses **Send test message**.
 
-Owners then get:
+Owners then get these alerts, and switch each one on or off in the owner
+dashboard under **Alerts**:
+
+- **Urgent:** a refund needed; the hotel system offline (after 10 minutes)
+  and back online; power switched on in an empty room; a power device that
+  stops answering.
+- **Everything else:** new bookings (online and at the desk); payments taken
+  at the desk; check-ins and check-outs; late check-outs charged; guests still
+  in after their check-out date (found when the day is closed); stock that
+  drops to its reorder level (once, not on every sale after); a room put out
+  of order; staff logging in (off unless the owner turns it on); and the
+  morning summary.
+- **Quiet hours** (for example 22:00 to 07:00): alerts that are not urgent
+  still arrive but make no sound. Urgent ones always make a sound. Nothing is
+  held back or lost.
+- **Test messages:** under Alerts, the owner can send a test Telegram message,
+  a test email to their login email, and a test SMS to the hotel's phone
+  number, to check each one arrives.
+
+In more detail:
 
 - each online booking (paid or pay-at-hotel),
+- each check-in at the hotel (see below),
 - any refund needed,
 - "hotel system OFFLINE" after 10 minutes without contact, and "back ONLINE" when it returns,
 - a morning summary at 08:00 Lagos time: yesterday's occupancy, room revenue,
   bar sales and money received, today's arrivals and departures, low stock,
   and waiting refunds. Once the hotel has closed yesterday, the summary uses
   the closed figures and lists no-shows and overstays.
+
+### Alerts that start at the hotel
+
+The hotel PC never sends Telegram, SMS or email itself: it works offline
+and must not depend on outside services. Instead, when something worth an
+alert happens (a check-in, low stock, power on in an empty room...), the hotel records an **event**
+in the same step, in an `events` table that is copied to the VPS with
+everything else. The VPS sends the alert.
+
+- **Offline.** Events made while the hotel's internet is down wait on the
+  hotel PC and are sent when it reconnects, marked "Delayed: this happened at
+  14:05 while the hotel was offline". Events more than **6 hours** old by then
+  are not sent at all, so an owner is not flooded after a long outage.
+- **Never twice.** The VPS remembers the last event it sent for each hotel, so
+  repeated uploads, a VPS restart or a hotel PC reconnecting never send an
+  alert again. (If the VPS crashes at the exact moment of sending, that one
+  alert can be lost instead.)
+- **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
 
 ## Staff logins and passwords
 
@@ -460,6 +577,70 @@ Owners then get:
   Disabling a login also ends its sessions at once.
 - **Upgrading.** Staff already logged in stay logged in when a hotel moves to
   this version.
+
+## Security
+
+**Wrong passwords.**
+- A username is locked for 15 minutes after 5 wrong passwords (see above).
+- On the hotel PC, one device can try 30 wrong passwords in 15 minutes before
+  it has to wait. That's enough for a hotel whose staff share one connection.
+- On the VPS, the 30 count is shared by staff, owner and admin logins at every
+  hotel, so an attacker can't spread guesses across hotels.
+- An owner's or admin's email is locked after 5 wrong passwords in 15
+  minutes, from any address.
+- A blocked login gets "Too many wrong passwords. Try again in N minutes."
+- These counts are kept in memory, so restarting clears them. The staff
+  username lock is kept in the hotel database.
+
+**Pages.**
+- Every response carries a content security policy. The staff app, owner
+  dashboard and admin console load scripts only from their own files: there
+  is no inline script anywhere, and a test checks this. Alpine.js needs
+  `'unsafe-eval'` to run its `x-…` attributes.
+- Public pages run no script at all. Their forms may go only to the platform
+  and to Paystack's checkout. Their one `<script>` tag is schema.org data
+  for search engines, which browsers never run.
+- Pages can't be put inside another site's frame.
+- The VPS sends HSTS when its address is `https`. The hotel PC doesn't,
+  because it is reached over plain HTTP on the hotel network.
+
+**Request sizes.**
+
+| Server | Limit |
+|---|---|
+| Hotel PC, any request | 4 MB |
+| VPS, any request | 1 MB |
+| VPS, a hotel PC's batch of changes | 32 MB |
+| VPS, a booking-page photo from the owner dashboard | 10 MB |
+| JSON body | Tighter, per handler; for example 4 KB for a login and 64 KB for staff API requests |
+
+Anything larger is refused with 413.
+
+**Hotels can't reach each other.**
+- A test goes through every staff route with one hotel's token at another
+  hotel, and proves each is refused and nothing changes. It also checks an
+  owner's token and a forged token.
+- Another test proves a hotel's public pages, by path or by subdomain, never
+  show another hotel's rooms, prices, guests or payments.
+- Pairing codes work once and expire after 24 hours.
+
+**Changing `HMS_SECRET`.** `HMS_SECRET` signs the login sessions on the VPS:
+owners, platform admins, and staff at cloud-only hotels. Hotel PCs don't use
+it; each PC signs its own staff sessions with a key kept only on that PC.
+To change it without logging anyone out:
+
+1. In `/etc/hms/env`, move the current value to `HMS_SECRET_PREVIOUS` and
+   set `HMS_SECRET` to a new one (`openssl rand -base64 32`).
+2. `sudo systemctl restart hms`. Existing sessions keep working, and new
+   ones use the new secret.
+3. After 14 hours (the longest session), remove `HMS_SECRET_PREVIOUS` and
+   restart again. Sessions signed with the old secret now end.
+
+If the old secret may have leaked, skip step 3's wait: change it and restart
+without `HMS_SECRET_PREVIOUS`, and everyone logs in again.
+`HMS_SECRET_PREVIOUS` can hold several old values, separated by commas.
+
+How to report a security problem: see [SECURITY.md](SECURITY.md).
 
 ## Set up a hotel PC (Windows)
 
@@ -523,6 +704,7 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `HMS_PAYSTACK_WEBHOOK_SECRET`, `HMS_TELEGRAM_TOKEN` and `HMS_TELEGRAM_BOT`.
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
+`HMS_SECRET_PREVIOUS` is only for changing `HMS_SECRET` (see [Security](#security)).
 
 ### Platform admin console
 
@@ -554,9 +736,58 @@ Run the same command again to change that admin's password.
   you once to read out by phone. The old password stops working at once, but
   an owner already logged in stays logged in for up to 12 hours.
 - **New pairing code:** for a new or replacement hotel PC, valid 24 hours.
+- **Photos:** each hotel's booking-page photo count and the disk they use,
+  under its room count.
 - **Activity:** a hotel's own activity log, and every admin action (logins,
   suspensions, resets, codes, and each time a hotel's log is opened) in
   `admin_audit`. Passwords and codes are never written there.
+
+### Hotel subscriptions
+
+Each hotel pays the platform every month.
+
+- **Price.** Set it in the admin console under **Prices**: a price per active
+  room, and an optional monthly minimum per hotel. While both are ₦0 nobody
+  is charged. A change applies from each hotel's **next** bill; a bill
+  already sent keeps its amount.
+- **Trial and grace.** New hotels get a free trial (30 days by default). When
+  a bill falls due and is not paid, the hotel has a grace period (3 days by
+  default) before anything stops. Both are set under **Prices**. Hotels that
+  existed before subscriptions were switched on got a full trial from that day.
+- **Bills.** Each bill is made a week before it falls due, for the hotel's
+  active rooms on that day (rooms x price, or the minimum).
+- **Paying.** The owner pays under **Subscription** on their dashboard, with
+  **Pay now** (Paystack: card, bank transfer or USSD). Money goes to the
+  platform's own Paystack account, not the hotel's subaccount. After paying by
+  card, the owner can have that card charged automatically on each due date;
+  a declined card is tried again once a day, and the owner can still pay
+  another way.
+- **Reminders** go to the owner by email, SMS and Telegram: a week before a bill
+  falls due (or the trial ends), the day after it is overdue, when online
+  booking is suspended, and when a card is declined. Receipts go by email and
+  Telegram. Each message is sent once, however often the billing check runs.
+- **Unpaid after the grace period:** online booking stops (the booking page
+  says it is not available), guest confirmations and owner alerts stop, and
+  the owner dashboard shows only the Subscription page. **Nothing at the hotel
+  stops:** the hotel PC, its staff app, syncing to the VPS, and the staff app
+  of cloud-only hotels all keep working, and no data is ever deleted.
+- **Paying brings everything back at once.** A hotel that pays within the
+  grace period keeps its billing day. A hotel that pays after it was suspended
+  starts a fresh month on the day it pays, so it never pays for days it could
+  not use.
+- **Paid twice?** If an owner pays the same bill twice (for example in two
+  browser tabs), the bill is settled once and the second payment is listed as
+  needing a refund in the admin console. Refund it from the Paystack dashboard.
+- **Free days.** In a hotel's panel in the admin console, **Give free days**
+  moves its due date on, for a promotion or for a payment received outside
+  Paystack (for example a bank transfer to you). The reason is recorded.
+- **Admin console.** Every hotel's subscription state and due date, an
+  "unpaid" filter, money received this month, and each hotel's bills and
+  payment attempts.
+
+The billing check runs once an hour on the VPS. Saved cards are kept as
+Paystack authorization codes, which are secrets: they are never shown, logged
+or sent anywhere except back to Paystack.
 
 **Backups:** see [Backups](#backups). The VPS backs itself up every night
 into `/var/lib/hms/backups`; copy that folder off the server too.
@@ -603,6 +834,20 @@ Cloudflare R2, Backblaze B2, Wasabi or MinIO):
 - **Security:** keep the bucket private and switch on its encryption. Only `https` endpoints are accepted.
 
 Hotel PCs never upload anywhere. Their off-site copy is the VPS copy, and a USB drive.
+
+**Booking-page photos are not in the nightly backup.** They can add up to
+20 MB per hotel, so copying them every night would fill the disk. A photo
+never changes once uploaded, so a copy that only sends new files is cheap.
+Copy `/var/lib/hms/media` off the server that way, for example once a night
+from another machine:
+
+```bash
+rsync -a --delete you@vps:/var/lib/hms/media/ /backups/hms-media/
+```
+
+To restore, copy the folder back into the data folder before starting the
+VPS. Without it, the pages show no picture where a photo was: the owner
+deletes those photos and uploads them again.
 
 **"Back up now" at the hotel.** Admins see Setup → Backups on the hotel PC.
 It shows the last backup and any error. **Back up now** makes a copy at once.
@@ -666,7 +911,10 @@ GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
 GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
 POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
 POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
-GET  /settings/checkout             AF   {checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /settings/checkout             AF   {check_in_time, checkout_time, late_fee_kobo, late_fee_pct}      POST: A
+GET  /profile                       all  contact, logo (data URI), checkout, registration_required, invoice
+POST /profile                       A    {address, phone, email, website}
+POST /profile/logo                  A    the picture itself as the body (JPEG, PNG or GIF, up to 3 MB); DELETE removes it
 GET  /day-close                     AF   next day to close: {date, ready, behind, last_closed, not_arrived, overstays, open_orders, totals, settings, recent}
 POST /day-close                     AF   {date, no_shows: [ref]} -> the close (409 if not the next day, not over yet, or a no-show is no longer waiting)
 GET  /day-closes/{date}             AF   a closed day: frozen totals, no_shows, not_arrived, overstays
@@ -733,6 +981,11 @@ GET  /status  /today  /board  /report  /bookings  /payments  /audit
 POST /settings      {booking_enabled?, pay_online?, paystack_subaccount?, telegram_chat_id?, notify_guests?}
 POST /telegram-test
 POST /pairing-code
+GET  /page          the Booking page tab: text, photos by room type, space used and limits
+POST /page          {description, amenities, policies, map_url, whatsapp}
+POST /photos?kind=cover            body: the photo itself (JPEG, PNG or GIF, up to 10 MB)
+POST /photos?kind=room&room_type_id=N
+DELETE /photos/{id}
 ```
 
 **Public, per hotel:**
@@ -741,13 +994,21 @@ POST /pairing-code
 GET  /
 POST /book          pay=online|hotel
 GET  /pay/return
+GET  /logo
+GET  /media/<name>-1600.jpg | -800.jpg | -400.jpg     photos, cached for a year
 GET  /api/availability
 POST /api/book
 ```
 
 **Platform admin, at `/admin/api`** (admin token from `POST /admin/api/login`): `GET /me`, `GET /totals`,
 `GET /hotels?q=&filter=all|offline|suspended|edge|cloud&page=&fresh=1`, `GET /hotels/{id}/audit`,
-`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`.
+`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`,
+`GET|POST /billing/settings {price_per_room_kobo, minimum_kobo, trial_days, grace_days}`, `GET /hotels/{id}/billing`,
+`POST /hotels/{id}/billing/extend {days, reason}`. The hotel list also takes `filter=unpaid`.
+
+**Owner subscription, at `/owner/api`** (owner token): `GET /billing`, `POST /billing/pay -> {url}`, `POST /billing/auto {on}`,
+`POST /billing/forget-card`. Paystack sends the owner back to `GET /owner/billing/return`. While a subscription is
+unpaid, every other owner endpoint except `GET /status` answers `402 payment_required`.
 
 **Platform:** `POST /paystack/webhook`, plus the `/edge/v1/*` endpoints for hotel servers (`/edge/v1/snapshot` is used for restores).
 
@@ -762,6 +1023,25 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Hotel profile:**
+  - Settings saved the old way, on the hotel PC only, are copied into the profile by the upgrade.
+  - Contact details are checked. Logos are shrunk, and transparency is kept.
+  - Everything reaches the VPS copy and comes back on restore. That includes a new PC that was started once before being restored.
+  - The public page shows the profile and links the logo (with caching); guest emails and SMS use it.
+- **Booking page:**
+  - The text is checked: lengths, `https` map links only, and WhatsApp numbers turned into the international form.
+  - Photos: a sideways phone photo comes out upright with no camera data; 6 per room type, 40 and 20 MB per hotel; a new cover deletes the old files; a refused or failed upload leaves no files; deleting removes the files; leftovers older than an hour are cleaned up and newer ones kept.
+  - Another hotel's owner can't delete or see the photos, or use a room type that isn't theirs, and its address doesn't serve them.
+  - The page shows the text, amenities, policies, map, WhatsApp, cover and lazy-loaded room photos, plus the search and preview tags, and stays under 50 KB. It also works for a hotel with its own PC, whose room types come from the VPS copy.
+  - The cover clean-up, the limit per room type and the clean-up after a refused upload were each checked to fail when switched off.
+- **Security:**
+  - Every staff route (91 of them), called with another hotel's token, is refused. The other hotel's rooms, bookings, staff, guests and activity log stay unchanged. An owner's token and a forged token are refused too.
+  - A hotel's public pages, by path and by subdomain, never show another hotel's rooms, prices, guest or payment, and the other hotel's payment page answers 404.
+  - Every page has the security headers, and no page has inline script. HSTS is sent on the VPS only.
+  - Oversized requests get 413.
+  - Login limits per address (shared across hotels and login pages) and per owner email, on the VPS and the hotel PC.
+  - Pairing codes work once and expire. Changing `HMS_SECRET` with `HMS_SECRET_PREVIOUS` keeps people logged in.
+  - Each of these tests was checked to fail when its protection is switched off.
 - **Reports:**
   - One week at a test hotel, checked to the kobo: money received per day (refunds subtracted, bar sales included, totals equal to the summary); bar sales by outlet, item, staff and method, with a voided line and a voided order; VAT and service charge per tax, with an early departure counted on the day it left; booking sources; stock value at cost.
   - Every CSV file starts with the byte-order mark, ends with a total row, uses Excel line ends and gives each bill's taxes in its own column. A guest name that looks like a formula is made harmless. Only admins can download.
@@ -801,6 +1081,9 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Every alert:** against the fake Telegram: a desk booking, check-in, desk payment, late check-out, check-out, an overstay found at Close the day, low stock (once only), a room out of order, staff login (off by default, then on), power on in an empty room and a power device that stops answering (with a fake Tuya breaker); a switched-off alert is never sent; quiet hours make non-urgent alerts silent and leave urgent ones loud; bad settings are refused; test email, SMS and Telegram arrive.
+- **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
+- **Subscriptions:** against fake Paystack, Telegram, SMS and email: the trial, the first bill a week ahead with one reminder per channel, a price change that leaves an issued bill alone, overdue, suspension (booking, guest messages and dashboard stop; the hotel PC and the cloud staff app keep working), paying by link with the webhook arriving twice, paying one bill twice (refund flagged), automatic card payment on the due date, a declined card retried once a day, a failed link payment, reactivation, and free days. Unit tests cover billing dates (31st of the month, leap years), states and SMS length.
 - **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
@@ -815,7 +1098,7 @@ Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
-2. **Security and tenant-isolation tests (T08)** and a **200-hotel load test (T02)**.
+2. **A 200-hotel load test (T02)**.
 3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
-4. **Hotel profile and public page (T25, T26)**; **alerts sent from the hotel (T28–T30)**.
+4. **Alerts sent from the hotel (T28–T30)**.
 5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.

@@ -2,7 +2,9 @@ package cloud
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -19,8 +21,11 @@ var templatesFS embed.FS
 
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
-		"naira": Naira,
-		"date":  prettyDate,
+		"naira":   Naira,
+		"date":    prettyDate,
+		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
+		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
+		"inc":     func(i int) int { return i + 1 },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -137,6 +142,10 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
 	case path == "/book" && r.Method == http.MethodPost:
 		s.bookForm(w, r, t, prefix)
+	case path == "/logo" && r.Method == http.MethodGet:
+		s.hotelLogo(w, r, t)
+	case strings.HasPrefix(path, "/media/") && r.Method == http.MethodGet:
+		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:
 		s.payReturn(w, r, t, prefix)
 	case path == "/api/availability" && r.Method == http.MethodGet:
@@ -151,7 +160,7 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 // bookingOpen says whether this hotel can take an online booking right now.
 func (s *Server) bookingOpen(t Tenant) (bool, string) {
 	switch {
-	case t.Suspended:
+	case t.Suspended || billingSuspended(t):
 		// Set by the platform admin. Bookings already being paid for are
 		// still confirmed (deliver does not check this); only new ones stop.
 		return false, "Online booking is not available for this hotel at the moment."
@@ -179,8 +188,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 	}
 	open, why := s.bookingOpen(t)
+	c := s.contactFor(r.Context(), t)
+	content, meta := s.publicContent(r.Context(), t, c)
 	data := map[string]any{
-		"Tenant": t, "Base": prefix + "/", "Open": open, "ClosedReason": why,
+		"Tenant": t, "Base": prefix + "/", "Open": open, "ClosedReason": why, "Contact": c,
+		"Page": content, "Meta": meta,
 		"CheckIn": in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
 		"RequestID": auth.RandomToken(12), "Form": r.PostForm, "PayOnline": s.payOnline(t),
 	}
@@ -204,7 +216,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 // their own server the VPS never decides: the hotel server does.
 func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
 	if open, _ := s.bookingOpen(t); !open {
-		if !t.BookingEnabled || t.Suspended {
+		if !t.BookingEnabled || t.Suspended || billingSuspended(t) {
 			return hotel.Booking{}, hotel.ErrClosed
 		}
 		return hotel.Booking{}, ErrOffline
@@ -275,7 +287,7 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 		s.hotelPage(w, r, t, prefix, msg, statusFor(err))
 		return
 	}
-	s.alert(t, bookingAlert(b, false))
+	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
 	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
 }
@@ -313,7 +325,73 @@ func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
-	s.alert(t, bookingAlert(b, false))
+	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
 	writeJSON(w, http.StatusOK, b)
+}
+
+// hotelContact is how guests reach a hotel: its profile (T25), falling back
+// to what the owner gave at sign-up.
+type hotelContact struct {
+	Address, Phone, Email, Website string
+	CheckInTime, CheckoutTime      string
+	HasLogo                        bool
+}
+
+// PhoneLink is the phone number for a tel: link: digits, with a leading +.
+func (c hotelContact) PhoneLink() string {
+	var b strings.Builder
+	for i, r := range c.Phone {
+		if (r >= '0' && r <= '9') || (r == '+' && i == 0) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// contactFor reads the hotel profile from the hotel's database (the VPS copy
+// for hotels with their own PC). Any error falls back to the sign-up details.
+func (s *Server) contactFor(ctx context.Context, t Tenant) hotelContact {
+	c := hotelContact{Address: t.City, Phone: t.Phone}
+	h, err := s.hotelDB(t)
+	if err != nil {
+		return c
+	}
+	p, err := h.GetProfile(ctx)
+	if err != nil {
+		return c
+	}
+	if p.Address != "" {
+		c.Address = p.Address
+	}
+	if p.Phone != "" {
+		c.Phone = p.Phone
+	}
+	c.Email, c.Website, c.HasLogo = p.Email, p.Website, p.Logo != ""
+	c.CheckInTime, c.CheckoutTime = p.Checkout.CheckInTime, p.Checkout.CheckoutTime
+	return c
+}
+
+// hotelLogo serves the logo saved in the hotel profile.
+func (s *Server) hotelLogo(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	mime, data, err := h.LogoImage(r.Context())
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	sum := sha256.Sum256(data)
+	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Write(data)
 }

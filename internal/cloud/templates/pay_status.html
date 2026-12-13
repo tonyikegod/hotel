@@ -1,4 +1,4 @@
-{{template "head" .Tenant.Name}}
+{{template "pagehead" (private .Tenant.Name)}}
 {{if eq .Payment.Status "paid"}}
 <meta http-equiv="refresh" content="10">
 <h1>Payment received</h1>

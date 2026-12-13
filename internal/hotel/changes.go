@@ -27,6 +27,8 @@ var replicated = map[string][]string{
 	"audit_log": {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
 	"invoices": {"id", "number", "year", "seq", "booking_id", "bill_to", "snapshot", "total_kobo", "balance_kobo",
 		"status", "paid_at", "void_reason", "staff_name", "created_at", "updated_at"},
+	"hotel_profile": {"id", "address", "phone", "email", "website", "logo", "check_in_time", "checkout_time",
+		"late_fee_kobo", "late_fee_pct", "registration_required", "invoice_header", "invoice_footer", "receipt_width", "updated_at"},
 	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
 	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
@@ -42,11 +44,13 @@ var replicated = map[string][]string{
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
 		"last_error", "last_seen", "updated_at"},
+	// Append-only: things the VPS may send alerts about (T28).
+	"events": {"id", "kind", "subject", "details", "created_at"},
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events"}
 
 // Change is one entry of the change log.
 type Change struct {

@@ -152,10 +152,10 @@ func validRegistration(r Registration) (Registration, error) {
 }
 
 // RequiredRegistration returns the fields the desk must fill in before a
-// guest can be checked in. Stored locally at the hotel; empty by default.
+// guest can be checked in. Kept in the hotel profile; none by default.
 func (h *Hotel) RequiredRegistration(ctx context.Context) ([]string, error) {
-	v, err := h.Meta(ctx, "registration_required")
-	if err != nil || v == "" {
+	var v string
+	if err := h.db.QueryRowContext(ctx, `SELECT registration_required FROM hotel_profile WHERE id = 1`).Scan(&v); err != nil || v == "" {
 		return nil, err
 	}
 	return strings.Split(v, ","), nil
@@ -180,7 +180,7 @@ func (h *Hotel) SetRequiredRegistration(ctx context.Context, fields []string) ([
 			out = append(out, f.Key)
 		}
 	}
-	return out, h.SetMeta(ctx, "registration_required", strings.Join(out, ","))
+	return out, h.updateProfile(ctx, "registration_required = ?", strings.Join(out, ","))
 }
 
 func loadRegistration(q queryer, bookingID int64) (Registration, error) {

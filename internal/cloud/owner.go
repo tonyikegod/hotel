@@ -1,8 +1,11 @@
 package cloud
 
 import (
-	_ "embed"
+	"embed"
+	"hms/internal/websec"
+	"io/fs"
 	"net/http"
+	"path"
 	"time"
 
 	"hms/internal/auth"
@@ -19,6 +22,11 @@ func (s *Server) ownerAuth(next func(http.ResponseWriter, *http.Request, Tenant)
 		t, err := s.control.TenantByID(r.Context(), c.TenantID)
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		if billingSuspended(t) && !ownerAllowedWhileUnpaid(r.URL.Path) {
+			writeJSON(w, http.StatusPaymentRequired, map[string]string{"code": "payment_required",
+				"error": "your subscription is unpaid: pay it under Subscription to use the dashboard again"})
 			return
 		}
 		next(w, r, t)
@@ -38,11 +46,17 @@ func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	account := accountKey("owner", req.Email)
+	if s.loginBlocked(w, r, account) {
+		return
+	}
 	ownerID, tenantID, err := s.control.CheckOwner(r.Context(), req.Email, req.Password)
 	if err != nil {
+		s.loginFailed(r, account)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
+	s.accountFails.Clear(account)
 	token := s.signer.Sign(auth.Claims{Kind: "owner", TenantID: tenantID, UserID: ownerID}, 12*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
 }
@@ -57,6 +71,8 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	open, why := s.bookingOpen(t)
 	if t.Suspended {
 		why = "Online booking has been suspended by the platform. Please contact support."
+	} else if billingSuspended(t) {
+		why = "Online booking is suspended because the subscription is unpaid. Pay under Subscription to restore it."
 	}
 	var lastSeen string
 	if ls := s.hub.LastSeen(t.ID); !ls.IsZero() {
@@ -264,11 +280,39 @@ func (s *Server) ownerSaveRoom(w http.ResponseWriter, r *http.Request, t Tenant)
 //go:embed owner_web/index.html
 var ownerHTML []byte
 
+// The dashboard's scripts: owner.js, plus one file per tab that has its own
+// code (owner_page.js, owner_alerts.js, ...). Each is served at /owner/<name>,
+// so a new tab needs only its file and a <script> line in index.html.
+//
+//go:embed owner_web/*.js
+var ownerScripts embed.FS
+
 func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
+	websec.Set(w, websec.App)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Frame-Options", "DENY")
 	w.Write(ownerHTML)
+}
+
+// ownerJS is the dashboard's script, kept out of the page so the page can
+// forbid inline script.
+func (s *Server) ownerJS(w http.ResponseWriter, r *http.Request) {
+	data, err := ownerScripts.ReadFile("owner_web/" + path.Base(r.URL.Path))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(data)
+}
+
+// ownerScriptRoutes serves every script in owner_web/.
+func (s *Server) ownerScriptRoutes(m *http.ServeMux) {
+	names, _ := fs.Glob(ownerScripts, "owner_web/*.js")
+	for _, n := range names {
+		m.HandleFunc("GET /owner/"+path.Base(n), s.ownerJS)
+	}
 }
 
 // The owner sees the same figures as the front desk, read from the VPS copy.

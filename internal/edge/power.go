@@ -141,6 +141,8 @@ func (p *power) sweep(ctx context.Context) {
 		if !already {
 			p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_on_vacant_room", "room "+d.RoomNumber,
 				d.Name+" is on but nobody is checked in")
+			// The owner's alert goes through the VPS (rule 1, T29).
+			p.s.Hotel.RecordEvent(ctx, hotel.EventPowerTamper, "Room "+d.RoomNumber, d.Name+" is on but nobody is checked in")
 		}
 	}
 }

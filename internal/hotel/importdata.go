@@ -127,7 +127,7 @@ func (h *Hotel) Import(ctx context.Context, d ImportData, by Actor) (map[string]
 				return err
 			}
 			if s.OnHand != 0 {
-				if err := moveStock(tx, now, s.ID, s.OnHand, "count", "Opening balance from old system", "", by); err != nil {
+				if err := h.moveStock(tx, now, s.ID, s.OnHand, "count", "Opening balance from old system", "", by); err != nil {
 					return err
 				}
 			}
