@@ -6,6 +6,7 @@
 <title>HMS</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<script src="expenses.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -66,6 +67,7 @@
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="can('admin','frontdesk','pos','kitchen')">Kitchen</a>
       <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk') && status.power_control">Power</a>
+      <a href="#/expenses" :class="view==='expenses' && 'on'" x-show="can('admin','frontdesk')">Expenses</a>
       <a href="#/reports" :class="view==='reports' && 'on'" x-show="can('admin')">Reports</a>
       <a href="#/setup" :class="view==='setup' && 'on'" x-show="can('admin')">Setup</a>
       <a href="#/audit" :class="view==='audit' && 'on'" x-show="can('admin')">Activity log</a>
@@ -505,6 +507,74 @@
     </div>
     </template>
 
+    <!-- ---------- EXPENSES (T20, code in expenses.js) ---------- -->
+    <template x-if="view==='expenses' && ex">
+    <div>
+      <h1>Expenses</h1>
+      <form class="card" @submit.prevent="addExpense()">
+        <h2>Record money spent</h2>
+        <div class="form">
+          <label>Date <input type="date" x-model="ex.date" :max="today" required></label>
+          <label>Category <input x-model="ex.category" list="ex-cats" required placeholder="Diesel, Salaries, Repairs…"></label>
+          <label>Amount (₦) <input x-model="ex.amount" inputmode="decimal" required></label>
+          <label>Paid with <select x-model="ex.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <label class="wide">What for <input x-model="ex.description" placeholder="e.g. 200 litres for the generator"></label>
+          <label>Paid by <input x-model="ex.paid_by" placeholder="Person or purse, e.g. petty cash"></label>
+          <label>Receipt number <input x-model="ex.receipt_ref"></label>
+        </div>
+        <datalist id="ex-cats"><template x-for="c in exCats" :key="c"><option :value="c"></option></template></datalist>
+        <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Record expense</button></div>
+      </form>
+
+      <template x-if="!can('admin')"><div class="card tablewrap">
+        <h2>What you recorded today and yesterday</h2>
+        <p class="muted" x-show="!exList.length">Nothing yet.</p>
+        <table x-show="exList.length">
+          <tr><th>Date</th><th>Category</th><th>What for</th><th class="right">Amount</th></tr>
+          <template x-for="e in exList" :key="e.id"><tr :class="e.voided && 'muted'">
+            <td x-text="fmtDate(e.date)"></td><td x-text="e.category"></td><td x-text="e.description + (e.voided ? ' (voided)' : '')"></td>
+            <td class="right mono" x-text="naira(e.amount_kobo)"></td></tr></template>
+        </table>
+        <p class="muted small">To correct a mistake, ask an admin to void it.</p>
+      </div></template>
+
+      <template x-if="can('admin')"><div>
+        <div class="row" style="margin:8px 0">
+          <label>Month <input type="month" x-model="exMonth" @change="loadExpenses()" :max="today.slice(0,7)"></label>
+          <button class="btn sm ghost" @click="downloadExpenses()">Download CSV</button>
+          <a class="btn sm ghost" href="#/reports" @click="rtab='profit'">See profit</a>
+        </div>
+        <template x-if="exReport"><div class="stats">
+          <div class="stat"><div class="v mono" x-text="naira(exReport.total_kobo)"></div><div class="l" x-text="'Spent in ' + monthName(exPeriod().from)"></div></div>
+          <template x-for="c in exReport.categories.slice(0, 5)" :key="c.category"><div class="stat">
+            <div class="v mono" x-text="naira(c.amount_kobo)"></div><div class="l" x-text="c.category + ' · ' + c.count + (c.count === 1 ? ' entry' : ' entries')"></div></div></template>
+        </div></template>
+        <div class="card tablewrap">
+          <p class="muted" x-show="!exList.length">No expenses recorded for this month.</p>
+          <table x-show="exList.length">
+            <tr><th>Date</th><th>Category</th><th>What for</th><th>Paid</th><th>Receipt</th><th>Recorded by</th><th class="right">Amount</th><th></th></tr>
+            <template x-for="e in exList" :key="e.id"><tr :class="e.voided && 'muted'">
+              <td x-text="fmtDate(e.date)"></td>
+              <td x-text="e.category"></td>
+              <td x-text="e.description + (e.voided ? ' · voided: ' + e.void_reason : '')"></td>
+              <td x-text="method(e.method) + (e.paid_by ? ', ' + e.paid_by : '')"></td>
+              <td class="small" x-text="e.receipt_ref"></td>
+              <td class="small" x-text="e.staff_name"></td>
+              <td class="right mono" :style="e.voided && 'text-decoration:line-through'" x-text="naira(e.amount_kobo)"></td>
+              <td><button class="btn sm ghost" x-show="!e.voided" @click="exVoid = { id: e.id, what: e.category + ' ' + naira(e.amount_kobo), reason: '' }">Void</button></td>
+            </tr></template>
+          </table>
+        </div>
+        <form class="card form" x-show="exVoid" @submit.prevent="voidExpense()">
+          <template x-if="exVoid"><div class="form" style="grid-column:1/-1">
+            <label class="wide"><span x-text="'Reason for voiding ' + exVoid.what"></span> <input x-model="exVoid.reason" required placeholder="e.g. entered twice"></label>
+            <div class="row"><button class="btn danger" :disabled="busy">Void expense</button><button type="button" class="btn ghost" @click="exVoid = null">Cancel</button></div>
+          </div></template>
+        </form>
+      </div></template>
+    </div>
+    </template>
+
     <!-- ---------- REPORTS ---------- -->
     <template x-if="view==='reports'">
     <div>
@@ -522,9 +592,52 @@
         <button class="btn sm" :class="rtab!=='tax' && 'ghost'" @click="showReport('tax')">Tax</button>
         <button class="btn sm" :class="rtab!=='stock' && 'ghost'" @click="showReport('stock')">Stock value</button>
         <button class="btn sm" :class="rtab!=='sources' && 'ghost'" @click="showReport('sources')">Booking sources</button>
+        <button class="btn sm" :class="rtab!=='profit' && 'ghost'" @click="showReport('profit')">Profit</button>
       </div>
 
       <div :class="{ stale: rdata[rtab] && rdata[rtab]._key !== rkey() }">
+      <template x-if="rtab==='profit' && rdata.profit"><div>
+        <div class="stats">
+          <div class="stat"><div class="v mono" x-text="naira(rdata.profit.revenue.total_kobo)"></div><div class="l">Earned</div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.profit.expenses_kobo)"></div><div class="l">Expenses</div></div>
+          <div class="stat"><div class="v mono" :style="rdata.profit.profit_kobo < 0 && 'color:var(--bad)'" x-text="(rdata.profit.profit_kobo < 0 ? '−' : '') + naira(Math.abs(rdata.profit.profit_kobo))"></div>
+            <div class="l" x-text="rdata.profit.profit_kobo < 0 ? 'Loss' : 'Profit' + (rdata.profit.revenue.total_kobo ? ' · ' + rdata.profit.margin_pct + '% of earnings' : '')"></div></div>
+          <div class="stat"><div class="v mono" x-text="naira(rdata.profit.money_received_kobo)"></div><div class="l">Money received</div></div>
+        </div>
+        <div class="grid2">
+          <div class="card tablewrap"><h2>Earned</h2>
+            <table>
+              <tr><td>Rooms (nights stayed in the period)</td><td class="right mono" x-text="naira(rdata.profit.revenue.rooms_kobo)"></td></tr>
+              <tr><td>Bar and restaurant</td><td class="right mono" x-text="naira(rdata.profit.revenue.bar_restaurant_kobo)"></td></tr>
+              <tr><td>Other charges on bills</td><td class="right mono" x-text="naira(rdata.profit.revenue.other_charges_kobo)"></td></tr>
+              <tr x-show="rdata.profit.revenue.discounts_kobo"><td>Less discounts</td><td class="right mono" x-text="'−' + naira(rdata.profit.revenue.discounts_kobo)"></td></tr>
+              <tr class="total"><td>Total earned</td><td class="right mono" x-text="naira(rdata.profit.revenue.total_kobo)"></td></tr>
+            </table>
+          </div>
+          <div class="card tablewrap"><h2>Expenses</h2>
+            <p class="muted" x-show="!rdata.profit.expenses.length">No expenses recorded for this period. <a href="#/expenses">Record them under Expenses.</a></p>
+            <table x-show="rdata.profit.expenses.length">
+              <template x-for="c in rdata.profit.expenses" :key="c.category"><tr><td x-text="c.category"></td><td class="right mono" x-text="naira(c.amount_kobo)"></td></tr></template>
+              <tr class="total"><td>Total expenses</td><td class="right mono" x-text="naira(rdata.profit.expenses_kobo)"></td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="card tablewrap">
+          <h2>Month by month</h2>
+          <table class="nowrap">
+            <tr><th>Month</th><th class="right">Earned</th><th class="right">Expenses</th><th class="right">Profit</th><th style="width:30%"></th></tr>
+            <template x-for="m in rdata.profit.months" :key="m.month"><tr>
+              <td x-text="monthLabel(m.month)"></td>
+              <td class="right mono" x-text="naira(m.revenue_kobo)"></td>
+              <td class="right mono" x-text="naira(m.expenses_kobo)"></td>
+              <td class="right mono" :style="m.profit_kobo < 0 && 'color:var(--bad)'" x-text="(m.profit_kobo < 0 ? '−' : '') + naira(Math.abs(m.profit_kobo))"></td>
+              <td><div class="pbar" x-show="m.profit_kobo" :class="m.profit_kobo < 0 && 'loss'" :style="'width:' + profitBar(m, rdata.profit.months) + '%'"></div></td>
+            </tr></template>
+          </table>
+        </div>
+        <p class="muted small">Earned counts room nights stayed in the period, bar and restaurant sales, and other charges on guests' bills, less discounts, before taxes (taxes belong to the government). Money received is what guests actually paid in the period: a guest who stays in one month and pays in the next is earned in the first and received in the second. Expenses are those dated in the period.</p>
+      </div></template>
+
       <template x-if="rtab==='rooms' && rdata.rooms"><div>
         <div class="stats">
           <div class="stat"><div class="v" x-text="rdata.rooms.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>

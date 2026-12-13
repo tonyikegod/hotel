@@ -124,6 +124,7 @@ function app() {
     bk: { available: false, status: {} }, bkFolder: '', bkLast: '',
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
+    ...expensesPage(), // expenses.js: expenses and the profit view
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
@@ -246,6 +247,7 @@ function app() {
         case 'guest': return this.loadGuest();
         case 'new': return this.prepNew();
         case 'reports': return this.loadReport();
+        case 'expenses': return this.loadExpenses();
         case 'setup': return this.loadSetup();
         case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;
       }
@@ -752,7 +754,7 @@ function app() {
       if (this.rdata[t] && this.rdata[t]._key === key) return;
       const { from, to } = this.period();
       const path = { rooms: '/reports/summary', money: '/reports/payments', sales: '/reports/sales',
-        tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources' }[t];
+        tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources', profit: '/reports/profit' }[t];
       const d = await this.run(() => this.api('GET', path + (t === 'stock' ? '' : `?from=${from}&to=${to}`)));
       if (d && key === this.rkey()) { d._key = key; this.rdata = { ...this.rdata, [t]: d }; }
     },

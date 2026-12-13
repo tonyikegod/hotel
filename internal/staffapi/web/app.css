@@ -246,3 +246,7 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
   td,th{border-color:#ccc;color:#000}
   .chip{background:none!important;color:#000!important;padding:0}
 }
+
+/* Profit by month (T20) */
+.pbar{height:10px;border-radius:0 4px 4px 0;background:var(--ok);min-width:2px}
+.pbar.loss{background:var(--bad)}
