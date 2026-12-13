@@ -97,15 +97,17 @@ type Config struct {
 
 // Server is the VPS application.
 type Server struct {
-	releaseMu sync.Mutex
-	metrics   activity
-	directory catalogue
-	cfg       Config
-	control   *Control
-	hub       *Hub
-	signer    *auth.Signer
-	tmpl      *template.Template
-	limiter   *rateLimiter
+	releaseMu    sync.Mutex
+	releases     map[string]releaseInfo // verified release builds (updates.go)
+	releaseSlots chan struct{}          // limits simultaneous release downloads
+	metrics      activity
+	directory    catalogue
+	cfg          Config
+	control      *Control
+	hub          *Hub
+	signer       *auth.Signer
+	tmpl         *template.Template
+	limiter      *rateLimiter
 	// Wrong passwords: per address, shared by staff, owner and admin logins
 	// (so guesses can't be spread over hotels or login pages), and per
 	// owner or admin email. Staff usernames are locked in each hotel's own
@@ -176,6 +178,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
+		releaseSlots: make(chan struct{}, releaseDownloads),
 		cfg:          cfg,
 		control:      control,
 		hub:          newHub(cfg.Lease),

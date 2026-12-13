@@ -710,7 +710,7 @@ code:
   fixed IP address is the fallback when mDNS doesn't work.
 
 ### T40: Auto-update with signed releases
-- The hotel PC checks only its paired VPS. A signed build uses 03:30 Lagos time by default and waits if a cash shift is open. Only an authorised Update now request can interrupt a shift.
+- The hotel PC checks only its paired VPS. A signed build checks at its own time between 02:00 and 04:59 Lagos time by default and waits if a cash shift is open. Only an authorised Update now request can interrupt a shift.
 - Next, the owner chooses custody of the signing key, approves a tag and runs the pilot checks.
 
 ### T41: Tuya protocol 3.4 and energy use

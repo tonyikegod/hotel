@@ -2,6 +2,8 @@ package edge
 
 import (
 	"context"
+	"fmt"
+	"hash/fnv"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -12,11 +14,28 @@ import (
 	"hms/internal/update"
 )
 
-func (s *Server) updateLoop(ctx context.Context) {
-	at := s.cfg.UpdateTime
-	if at == "" {
-		at = "03:30"
+// updateTime is when this PC checks for updates (Lagos time). Unless the
+// operator set HMS_UPDATE_TIME, each hotel gets its own minute between 02:00
+// and 04:59, so 200 hotels don't all download from the VPS at once.
+func (s *Server) updateTime(ctx context.Context) string {
+	if s.cfg.UpdateTime != "" {
+		return s.cfg.UpdateTime
 	}
+	_, token := s.linkConfig(ctx)
+	return spreadTime(token)
+}
+
+func spreadTime(seed string) string {
+	if seed == "" {
+		return "03:30"
+	}
+	h := fnv.New32a()
+	h.Write([]byte(seed))
+	m := 2*60 + int(h.Sum32()%180)
+	return fmt.Sprintf("%02d:%02d", m/60, m%60)
+}
+
+func (s *Server) updateLoop(ctx context.Context) {
 	lagos := time.FixedZone("WAT", 3600)
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
@@ -27,7 +46,7 @@ func (s *Server) updateLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 			now := time.Now().In(lagos)
-			if now.Format("15:04") != at || now.Format("2006-01-02") == last {
+			if now.Format("15:04") != s.updateTime(ctx) || now.Format("2006-01-02") == last {
 				continue
 			}
 			last = now.Format("2006-01-02")
@@ -50,7 +69,9 @@ func (s *Server) install(ctx context.Context, manual bool) (string, error) {
 		return "Updates need a paired PC running a signed build", nil
 	}
 	url := strings.TrimRight(base, "/") + update.Path + update.Target() + "?after=" + strconv.FormatUint(update.Current(), 10)
-	b, err := update.Fetch(ctx, &http.Client{Timeout: 45 * time.Second, Transport: s.client.Transport}, url, token)
+	// A release is about 25 MB: allow a slow hotel line (and waiting for a
+	// free download slot on the VPS) plenty of time.
+	b, err := update.Fetch(ctx, &http.Client{Timeout: 30 * time.Minute, Transport: s.client.Transport}, url, token)
 	if err != nil {
 		return "Cannot check now. The hotel will continue working.", err
 	}

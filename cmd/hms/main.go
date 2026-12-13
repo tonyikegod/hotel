@@ -163,9 +163,9 @@ func runEdge(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var restart func()
-	updateAt := env("HMS_UPDATE_TIME", "03:30")
+	updateAt := env("HMS_UPDATE_TIME", "") // "" = this hotel's own time between 02:00 and 04:59
 	if update.Key() != nil && update.Current() > 0 && !*setupOnly && *pair == "" {
-		if _, err := time.Parse("15:04", updateAt); err != nil {
+		if _, err := time.Parse("15:04", updateAt); updateAt != "" && err != nil {
 			return errors.New("HMS_UPDATE_TIME must be HH:MM")
 		}
 		if os.Getenv(update.Child) == "" {
