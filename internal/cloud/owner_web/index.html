@@ -377,6 +377,14 @@
     </div>
     <div class="card" x-show="st.guest_sms || st.guest_email">
       <h2>Messages to guests</h2>
+      <form x-show="st.guest_sms" class="form" @submit.prevent="save({whatsapp:true,whatsapp_template:$refs.waName.value}, 'WhatsApp enabled')">
+        <h3>Send confirmations by WhatsApp</h3>
+        <p x-text="st.tenant.whatsapp?'On · '+st.tenant.whatsapp_template:'Off'"></p>
+        <p>Each message costs money. SMS is used if Termii rejects the WhatsApp request. Guest messages must be on.</p>
+        <label>Approved template name<input x-ref="waName" :value="st.tenant.whatsapp_template" required></label>
+        <button class="btn" :disabled="busy">Enable WhatsApp</button>
+        <button class="btn ghost" type="button" x-show="st.tenant.whatsapp" @click="save({whatsapp:false}, 'WhatsApp disabled')">Disable WhatsApp</button>
+      </form>
       <p class="muted">Guests who book online get their confirmation by <span x-text="[st.guest_sms && 'SMS', st.guest_email && 'email'].filter(Boolean).join(' and ')"></span>, with your phone number.</p>
       <div class="row">
         <button class="btn danger" x-show="st.tenant.notify_guests" @click="save({notify_guests:false}, 'Guest messages off')" :disabled="busy">Turn off</button>

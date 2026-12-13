@@ -174,6 +174,8 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 		PayOnline          *bool   `json:"pay_online"`
 		PaystackSubaccount *string `json:"paystack_subaccount"`
 		TelegramChatID     *string `json:"telegram_chat_id"`
+		WhatsApp           *bool   `json:"whatsapp"`
+		WhatsAppTemplate   string  `json:"whatsapp_template"`
 		NotifyGuests       *bool   `json:"notify_guests"`
 	}
 	if err := readJSON(w, r, &req, 4<<10); err != nil {
@@ -181,6 +183,20 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 		return
 	}
 	ctx := r.Context()
+	if req.WhatsApp != nil {
+		name := strings.TrimSpace(req.WhatsAppTemplate)
+		if *req.WhatsApp && (!s.cfg.SMS.enabled() || s.cfg.SMS.WhatsAppDevice == "" || s.cfg.SMS.templateID(name) == "") {
+			s.writeErr(w, bad("ask the platform for an approved WhatsApp template name and sender"))
+			return
+		}
+		if !*req.WhatsApp {
+			name = ""
+		}
+		if _, err := s.control.db.ExecContext(ctx, "UPDATE tenants SET whatsapp=?,whatsapp_template=? WHERE id=?", *req.WhatsApp, name, t.ID); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+	}
 	if req.BookingEnabled != nil {
 		if err := s.control.SetBookingEnabled(ctx, t.ID, *req.BookingEnabled); err != nil {
 			s.writeErr(w, err)
