@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -144,6 +145,14 @@ func TestVPSNightlyBackupIncludesClosedHotels(t *testing.T) {
 	staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2000000})
 	signup(t, ts.URL, "quietinn", "edge")
 	tenantFiles, _ := filepath.Glob(filepath.Join(data, "tenants", "*.db"))
+	// City Lodge has a cover photo on its booking page.
+	if status, out := uploadPhoto(t, ownerLogin(t, ts.URL, "citylodge"), "kind=cover", phonePhoto(1200, 900, false)); status != http.StatusOK {
+		t.Fatalf("photo upload: %d %v", status, out)
+	}
+	photos, _ := filepath.Glob(filepath.Join(data, "media", "*", "*.jpg"))
+	if len(photos) == 0 {
+		t.Fatal("no photo files")
+	}
 
 	res, err := s.Backup(ctx)
 	if err != nil {
@@ -155,12 +164,24 @@ func TestVPSNightlyBackupIncludesClosedHotels(t *testing.T) {
 	if want := 1 + len(tenantFiles); res.Files != want {
 		t.Fatalf("backed up %d files, want %d (control.db + %d hotels)", res.Files, want, len(tenantFiles))
 	}
-	got, err := backup.Restore(ctx, res.Dir, filepath.Join(t.TempDir(), "new-vps"))
+	target := filepath.Join(t.TempDir(), "new-vps")
+	got, err := backup.Restore(ctx, res.Dir, target)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Kind != "cloud" || len(got.Files) != res.Files {
 		t.Fatalf("restore %+v", got)
+	}
+	// The photos were copied beside the nightly folder and came back.
+	if res.Media == nil || res.Media.Copied != len(photos) || got.Media != len(photos) {
+		t.Fatalf("photos: backed up %+v, restored %d, want %d", res.Media, got.Media, len(photos))
+	}
+	for _, p := range photos {
+		rel, _ := filepath.Rel(data, p)
+		want, _ := os.ReadFile(p)
+		if back, err := os.ReadFile(filepath.Join(target, rel)); err != nil || !bytes.Equal(back, want) {
+			t.Fatalf("%s not restored: %v", rel, err)
+		}
 	}
 }
 

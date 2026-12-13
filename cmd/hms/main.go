@@ -298,6 +298,9 @@ func runRestore(args []string) error {
 	for _, f := range res.Files {
 		fmt.Println("  " + f)
 	}
+	if res.Kind == "cloud" {
+		fmt.Printf("and %d booking-page photo file(s) into %s\n", res.Media, filepath.Join(*data, "media"))
+	}
 	if res.Kind == "hotel" {
 		fmt.Println("\nNext: start the hotel server with -data " + *data + ".")
 		fmt.Println("If this hotel is linked to the cloud and the internet works, restoring from the cloud copy")

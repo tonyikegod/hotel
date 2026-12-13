@@ -17,13 +17,17 @@ type Restored struct {
 	// control.db plus every hotel copy).
 	Kind  string
 	Files []string
+	// Media is how many booking-page photo files were copied back (VPS).
+	Media int
 }
 
 // Restore copies a backup into dataDir, which must be empty or missing.
 //
 //   - from is a .db file: it becomes dataDir/hotel.db (a hotel PC).
 //   - from is a backup folder of the VPS (it has control.db): control.db
-//     and tenants/*.db are copied into dataDir.
+//     and tenants/*.db are copied into dataDir, and the booking-page
+//     photos kept beside it (../media and ../media-trash) into
+//     dataDir/media.
 //   - from is a backup folder of a hotel PC (it has hotel.db): as a file.
 //
 // Every database is checked before anything is written, and files are
@@ -74,6 +78,13 @@ func Restore(ctx context.Context, from, dataDir string) (Restored, error) {
 			return out, err
 		}
 		out.Files = append(out.Files, p.dst)
+	}
+	if out.Kind == "cloud" {
+		n, err := restoreMedia(ctx, filepath.Dir(filepath.Clean(from)), dataDir)
+		out.Media = n
+		if err != nil {
+			return out, fmt.Errorf("databases restored, but copying photos back failed: %w", err)
+		}
 	}
 	return out, nil
 }
