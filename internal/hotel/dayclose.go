@@ -75,12 +75,22 @@ type CloseDayRequest struct {
 	NoShows   []string `json:"no_shows"`
 	By        Actor    `json:"-"`
 	Automatic bool     `json:"-"`
+	// NoShowUnpaid also marks as no-shows the guests who didn't arrive and
+	// have paid nothing (the automatic close, when the hotel allows it).
+	// Decided inside the close's transaction, so a payment taken a moment
+	// before still counts.
+	NoShowUnpaid bool `json:"-"`
 }
 
 // DayCloseSettings switch the automatic close on, at a time after midnight.
 type DayCloseSettings struct {
 	Auto bool   `json:"auto"`
 	Time string `json:"time"` // HH:MM hotel time, from 00:00 to 11:59
+	// NoShowUnpaid: the automatic close marks guests who didn't arrive and
+	// paid nothing as no-shows, freeing their rooms (on by default; the
+	// owner's decision, docs/decisions.md). Guests who paid anything, a
+	// deposit or online, stay "not arrived" for the desk to decide.
+	NoShowUnpaid bool `json:"no_show_unpaid"`
 }
 
 func addDays(date string, n int) string {
@@ -226,7 +236,8 @@ func (h *Hotel) CloseDay(ctx context.Context, req CloseDayRequest) (DayClose, er
 		c = DayClose{Date: req.Date, ClosedBy: by, Automatic: req.Automatic, CreatedAt: ts(now),
 			NoShows: []DayCloseItem{}, NotArrived: []DayCloseItem{}}
 		for _, it := range waiting {
-			if !pick[it.Ref] {
+			unpaid := req.NoShowUnpaid && it.PaidKobo <= 0
+			if !pick[it.Ref] && !unpaid {
 				c.NotArrived = append(c.NotArrived, it)
 				continue
 			}
@@ -342,7 +353,12 @@ func (h *Hotel) DayCloseSettings(ctx context.Context) (DayCloseSettings, error) 
 	if err != nil {
 		return s, err
 	}
+	noShow, err := h.Meta(ctx, "day_close_no_show_unpaid")
+	if err != nil {
+		return s, err
+	}
 	s.Auto = auto == "1"
+	s.NoShowUnpaid = noShow != "0" // on unless switched off
 	if at != "" {
 		s.Time = at
 	}
@@ -354,11 +370,17 @@ func (h *Hotel) SetDayCloseSettings(ctx context.Context, s DayCloseSettings) (Da
 	if _, err := time.Parse("15:04", s.Time); err != nil || len(s.Time) != 5 || s.Time >= "12:00" {
 		return s, invalid("the automatic close runs after midnight: choose a time from 00:00 to 11:59")
 	}
-	auto := "0"
+	auto, noShow := "0", "0"
 	if s.Auto {
 		auto = "1"
 	}
+	if s.NoShowUnpaid {
+		noShow = "1"
+	}
 	if err := h.SetMeta(ctx, "day_close_auto", auto); err != nil {
+		return s, err
+	}
+	if err := h.SetMeta(ctx, "day_close_no_show_unpaid", noShow); err != nil {
 		return s, err
 	}
 	return s, h.SetMeta(ctx, "day_close_time", s.Time)
@@ -384,7 +406,7 @@ func (h *Hotel) AutoClose(ctx context.Context) ([]DayClose, error) {
 		if err != nil || next >= today {
 			return out, err
 		}
-		c, err := h.CloseDay(ctx, CloseDayRequest{Date: next, By: system, Automatic: true})
+		c, err := h.CloseDay(ctx, CloseDayRequest{Date: next, By: system, Automatic: true, NoShowUnpaid: set.NoShowUnpaid})
 		if err != nil {
 			return out, err
 		}

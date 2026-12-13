@@ -64,6 +64,9 @@ func (a *API) setDayCloseSettings(w http.ResponseWriter, r *http.Request, st hot
 		what := "automatic close off"
 		if s.Auto {
 			what = "automatic close at " + s.Time
+			if s.NoShowUnpaid {
+				what += ", unpaid guests who didn't arrive become no-shows"
+			}
 		}
 		a.record(r, st, "day_close_settings", "close the day", what)
 	}

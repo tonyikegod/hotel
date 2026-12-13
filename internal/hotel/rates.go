@@ -23,10 +23,13 @@ type Season struct {
 // Tax is a percentage added to bills, for stays checking in from
 // EffectiveFrom (and before EffectiveTo, once it has been stopped).
 type Tax struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
-	RateBP        int    `json:"rate_bp"`    // basis points: 750 = 7.5%
-	AppliesTo     string `json:"applies_to"` // rooms | all
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	RateBP    int    `json:"rate_bp"`    // basis points: 750 = 7.5%
+	AppliesTo string `json:"applies_to"` // rooms | all
+	// InBarPrices: bar and restaurant prices already include this tax, so
+	// it is not added again on bar items charged to a guest's bill.
+	InBarPrices   bool   `json:"in_bar_prices"`
 	Active        bool   `json:"active"`
 	EffectiveFrom string `json:"effective_from"`
 	EffectiveTo   string `json:"effective_to"`
@@ -38,6 +41,9 @@ type TaxLine struct {
 	RateBP     int    `json:"rate_bp"`
 	BaseKobo   int64  `json:"base_kobo,omitempty"` // what it was charged on
 	AmountKobo int64  `json:"amount_kobo"`
+	// BarIncluded: the bill has bar items, left out of the base because
+	// their prices already include this tax.
+	BarIncluded bool `json:"bar_included,omitempty"`
 }
 
 // NightPrice is the price of one night and why.
@@ -111,9 +117,10 @@ func priceStay(q queryer, typeID int64, in, out string) ([]NightPrice, int64, er
 
 // computeTaxes works out the taxes on a bill for a stay checking in on
 // checkIn. Taxes for "rooms" use the room charge; taxes for "all" use
-// room + extras - discounts.
-func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, discountsKobo int64) ([]TaxLine, int64, error) {
-	rows, err := q.Query(`SELECT name, rate_bp, applies_to FROM taxes
+// room + extras - discounts, leaving out bar and restaurant items (barKobo,
+// part of chargesKobo) for a tax their prices already include.
+func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, barKobo, discountsKobo int64) ([]TaxLine, int64, error) {
+	rows, err := q.Query(`SELECT name, rate_bp, applies_to, in_bar_prices FROM taxes
 		WHERE effective_from <= ? AND (effective_to = '' OR ? < effective_to) ORDER BY id`, checkIn, checkIn)
 	if err != nil {
 		return nil, 0, err
@@ -124,12 +131,18 @@ func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, discountsKob
 	for rows.Next() {
 		var t TaxLine
 		var applies string
-		if err := rows.Scan(&t.Name, &t.RateBP, &applies); err != nil {
+		var inBar bool
+		if err := rows.Scan(&t.Name, &t.RateBP, &applies, &inBar); err != nil {
 			return nil, 0, err
 		}
 		base := roomKobo
 		if applies == "all" {
-			base = max(roomKobo+chargesKobo-discountsKobo, 0)
+			extras := chargesKobo
+			if inBar && barKobo > 0 {
+				extras -= barKobo
+				t.BarIncluded = true
+			}
+			base = max(roomKobo+extras-discountsKobo, 0)
 		}
 		t.BaseKobo = base
 		t.AmountKobo = (base*int64(t.RateBP) + 5000) / 10000
@@ -161,7 +174,7 @@ func (h *Hotel) QuoteStay(ctx context.Context, typeID int64, in, out string) (Qu
 	if q.Nights, q.RoomKobo, err = priceStay(h.db, typeID, in, out); err != nil {
 		return q, err
 	}
-	if q.Taxes, q.TaxKobo, err = computeTaxes(h.db, in, q.RoomKobo, 0, 0); err != nil {
+	if q.Taxes, q.TaxKobo, err = computeTaxes(h.db, in, q.RoomKobo, 0, 0, 0); err != nil {
 		return q, err
 	}
 	q.GrandKobo = q.RoomKobo + q.TaxKobo
@@ -173,7 +186,7 @@ func (h *Hotel) fillTax(b *Booking) {
 	if b.ID == 0 {
 		return
 	}
-	_, tax, err := computeTaxes(h.db, b.CheckIn, roomCharge(b.Status, b.TotalKobo), 0, 0)
+	_, tax, err := computeTaxes(h.db, b.CheckIn, roomCharge(b.Status, b.TotalKobo), 0, 0, 0)
 	if err == nil {
 		b.TaxKobo = tax
 		b.GrandTotalKobo = roomCharge(b.Status, b.TotalKobo) + tax
@@ -258,6 +271,9 @@ func (h *Hotel) SaveTax(ctx context.Context, t Tax) (Tax, error) {
 	if t.AppliesTo != "rooms" && t.AppliesTo != "all" {
 		return t, invalid("applies_to must be rooms or all")
 	}
+	if t.InBarPrices && t.AppliesTo != "all" {
+		return t, invalid("only a tax charged on room + extras can be included in bar and restaurant prices")
+	}
 	today := h.Today()
 	if t.EffectiveFrom == "" {
 		t.EffectiveFrom = today
@@ -265,35 +281,108 @@ func (h *Hotel) SaveTax(ctx context.Context, t Tax) (Tax, error) {
 	if _, err := time.Parse(dateLayout, t.EffectiveFrom); err != nil {
 		return t, invalid("start date must be a date like 2026-01-31")
 	}
+	// Bills never change after the fact (rule 8): a guest's taxes are those
+	// in force on their check-in day, so adding, changing, stopping or
+	// restarting a tax must not reach a day on which guests have already
+	// arrived. Such a change starts tomorrow at the earliest (as a new
+	// version of the tax when it changes one in use); a tax nobody has
+	// stayed under yet is simply corrected.
+	tomorrow := mustDate(today).AddDate(0, 0, 1).Format(dateLayout)
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
-		if t.ID == 0 {
-			if !t.Active {
-				t.EffectiveTo = t.EffectiveFrom
+		// arrived: has anyone checked in, or been due, from `from` up to
+		// today (and before `before`, if set)?
+		arrived := func(from, before string) (bool, error) {
+			if from > today {
+				return false, nil
 			}
-			res, err := tx.Exec(`INSERT INTO taxes (name, rate_bp, applies_to, active, effective_from, effective_to, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`, t.Name, t.RateBP, t.AppliesTo, t.Active, t.EffectiveFrom, t.EffectiveTo, ts(now))
+			var yes bool
+			err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM bookings WHERE check_in >= ? AND check_in <= ?
+				AND (? = '' OR check_in < ?))`, from, today, before, before).Scan(&yes)
+			return yes, err
+		}
+		if t.ID == 0 {
+			yes, err := arrived(t.EffectiveFrom, "")
 			if err != nil {
 				return err
 			}
-			t.ID, _ = res.LastInsertId()
-			return logChange(tx, now, "taxes", t.ID)
+			if yes {
+				t.EffectiveFrom = tomorrow
+			}
+			if !t.Active {
+				t.EffectiveTo = t.EffectiveFrom
+			}
+			return h.insertTax(tx, now, &t)
 		}
-		var oldTo string
-		if err := tx.QueryRow(`SELECT effective_to FROM taxes WHERE id = ?`, t.ID).Scan(&oldTo); err != nil {
+		var old Tax
+		if err := tx.QueryRow(`SELECT name, rate_bp, applies_to, in_bar_prices, effective_from, effective_to FROM taxes WHERE id = ?`,
+			t.ID).Scan(&old.Name, &old.RateBP, &old.AppliesTo, &old.InBarPrices, &old.EffectiveFrom, &old.EffectiveTo); err != nil {
 			return ErrNotFound
 		}
-		// Stopping a tax ends it today; turning it back on removes the end.
+		if old.EffectiveTo != "" {
+			var newer int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM taxes WHERE id != ? AND name = ? AND effective_from >= ?`,
+				t.ID, old.Name, old.EffectiveTo).Scan(&newer); err != nil {
+				return err
+			}
+			if newer > 0 {
+				return invalid("this is an older version of %s: edit the current one instead", old.Name)
+			}
+		}
+		version := false
+		var err error
+		if t.RateBP != old.RateBP || t.AppliesTo != old.AppliesTo || t.InBarPrices != old.InBarPrices {
+			// Guests who arrived under it keep the old rate, base or bar setting.
+			if version, err = arrived(old.EffectiveFrom, old.EffectiveTo); err != nil {
+				return err
+			}
+		}
+		if !version && t.Active && old.EffectiveTo != "" && old.EffectiveTo <= today {
+			// Turning a stopped tax back on must not add it to guests who
+			// arrived while it was off.
+			if version, err = arrived(old.EffectiveTo, ""); err != nil {
+				return err
+			}
+		}
+		if version {
+			from := max(t.EffectiveFrom, tomorrow)
+			end := from
+			if old.EffectiveTo != "" && old.EffectiveTo < end {
+				end = old.EffectiveTo
+			}
+			if _, err := tx.Exec(`UPDATE taxes SET effective_to = ?, updated_at = ? WHERE id = ?`, end, ts(now), t.ID); err != nil {
+				return err
+			}
+			if err := logChange(tx, now, "taxes", t.ID); err != nil {
+				return err
+			}
+			t.ID, t.EffectiveFrom, t.EffectiveTo = 0, from, ""
+			if !t.Active {
+				t.EffectiveTo = from
+			}
+			return h.insertTax(tx, now, &t)
+		}
 		switch {
-		case !t.Active && oldTo == "":
+		case !t.Active && old.EffectiveTo == "":
+			// Stopping ends it today, or tomorrow if guests already
+			// arrived today with it on their bill.
 			t.EffectiveTo = today
+			if old.EffectiveFrom <= today {
+				yes, err := arrived(today, "")
+				if err != nil {
+					return err
+				}
+				if yes {
+					t.EffectiveTo = tomorrow
+				}
+			}
 		case !t.Active:
-			t.EffectiveTo = oldTo
-		default:
+			t.EffectiveTo = old.EffectiveTo
+		default: // still on, or back on with nobody arrived while it was off
 			t.EffectiveTo = ""
 		}
-		if _, err := tx.Exec(`UPDATE taxes SET name = ?, rate_bp = ?, applies_to = ?, active = ?, effective_from = ?,
-			effective_to = ?, updated_at = ? WHERE id = ?`, t.Name, t.RateBP, t.AppliesTo, t.Active, t.EffectiveFrom,
+		if _, err := tx.Exec(`UPDATE taxes SET name = ?, rate_bp = ?, applies_to = ?, in_bar_prices = ?, active = ?, effective_from = ?,
+			effective_to = ?, updated_at = ? WHERE id = ?`, t.Name, t.RateBP, t.AppliesTo, t.InBarPrices, t.Active, t.EffectiveFrom,
 			t.EffectiveTo, ts(now), t.ID); err != nil {
 			return err
 		}
@@ -302,8 +391,18 @@ func (h *Hotel) SaveTax(ctx context.Context, t Tax) (Tax, error) {
 	return t, err
 }
 
+func (h *Hotel) insertTax(tx *sql.Tx, now time.Time, t *Tax) error {
+	res, err := tx.Exec(`INSERT INTO taxes (name, rate_bp, applies_to, in_bar_prices, active, effective_from, effective_to, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, t.Name, t.RateBP, t.AppliesTo, t.InBarPrices, t.Active, t.EffectiveFrom, t.EffectiveTo, ts(now))
+	if err != nil {
+		return err
+	}
+	t.ID, _ = res.LastInsertId()
+	return logChange(tx, now, "taxes", t.ID)
+}
+
 func (h *Hotel) ListTaxes(ctx context.Context) ([]Tax, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT id, name, rate_bp, applies_to, active, effective_from, effective_to FROM taxes ORDER BY id`)
+	rows, err := h.db.QueryContext(ctx, `SELECT id, name, rate_bp, applies_to, in_bar_prices, active, effective_from, effective_to FROM taxes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +410,7 @@ func (h *Hotel) ListTaxes(ctx context.Context) ([]Tax, error) {
 	out := []Tax{}
 	for rows.Next() {
 		var t Tax
-		if err := rows.Scan(&t.ID, &t.Name, &t.RateBP, &t.AppliesTo, &t.Active, &t.EffectiveFrom, &t.EffectiveTo); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.RateBP, &t.AppliesTo, &t.InBarPrices, &t.Active, &t.EffectiveFrom, &t.EffectiveTo); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
