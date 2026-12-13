@@ -185,6 +185,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/orders/{ref}/void", a.with(admin, a.voidOrder))
 	m.HandleFunc("GET /api/v1/kitchen", a.with(cook, a.kitchen))
 	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(cook, a.kitchenStatus))
+	a.posExtraRoutes(m, sell, admin) // pos_extras.go: T22 tables, holds, splits, discounts, categories
 	m.HandleFunc("GET /api/v1/stock", a.with(store, a.listStock))
 	m.HandleFunc("POST /api/v1/stock", a.with(store, a.saveStock))
 	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(store, a.moveStock))
@@ -307,9 +308,12 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
+	case "too_much", "wrong_total":
+		status = http.StatusBadRequest
 	case "not_yours", "own_room":
 		status = http.StatusForbidden
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed":
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "day_closed",
+		"table_busy", "out_of_stock":
 		status = http.StatusConflict
 	}
 	msg := err.Error()

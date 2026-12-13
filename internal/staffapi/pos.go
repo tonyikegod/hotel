@@ -75,13 +75,14 @@ func (a *API) closedOrders(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 func (a *API) openOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	var req struct {
 		OutletID int64  `json:"outlet_id"`
+		TableID  int64  `json:"table_id"` // T22: a table of the outlet, or 0
 		Label    string `json:"label"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
-	o, err := a.o.Hotel.OpenOrder(r.Context(), req.OutletID, req.Label, actor(st))
+	o, err := a.o.Hotel.OpenTableOrder(r.Context(), req.OutletID, req.TableID, req.Label, actor(st))
 	a.ok(w, o, err)
 }
 
