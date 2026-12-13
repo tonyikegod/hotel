@@ -9,6 +9,7 @@ function admin() {
   return {
     // The token lives in sessionStorage: it is gone when the tab closes.
     token: sessionStorage.getItem('hms_admin') || '', me: null, email: '', password: '', error: '',
+    drafts: [],
     tab: 'hotels', totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
     q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
     suspendFor: null, reason: '', busy: false, toasts: [],

@@ -70,6 +70,7 @@ type Config struct {
 
 	// Guest confirmations (either or both).
 	SMS  *Termii
+	OTP  codeSender
 	Mail *Mailer
 
 	// BackupDir receives a nightly copy of control.db and every hotel
@@ -252,7 +253,6 @@ func (s *Server) routes() {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", s.landing)
 	s.platformRoutes(m)
-	m.HandleFunc("POST /signup", s.signup)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	// Path-style hotel pages: /h/<slug>/...

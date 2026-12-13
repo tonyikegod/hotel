@@ -1474,3 +1474,9 @@ Every remaining task, with its priority and what counts as done, is in
 ## allhotel.ng
 
 Point both allhotel.ng and *.allhotel.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain allhotel.ng and -public-url https://allhotel.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
+
+### SMS setup
+
+Use /signup. Only final confirmation registers a hotel. Register the Termii sender ID, configure HMS_TERMII_KEY and HMS_TERMII_SENDER, and set HMS_OTP_SMS_CHANNEL=dnd for Nigerian DND numbers after approval. HMS_OTP_DAILY_CAP defaults to 300 per rolling day. Set HMS_ADMIN_CHAT_ID for Telegram notices. For isolated development only, without a sender, HMS_DEV_OTP_LOG=1 logs the code. Use HTTPS for the secure wizard cookie. Owners can sign in by phone or email and reset by SMS. Unverified drafts expire after a day and unfinished verified drafts after 30 days.
+
+Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults to https://tile.openstreetmap.org/{z}/{x}/{y}.png. HMS_MAP_ATTRIBUTION adds provider credit alongside OpenStreetMap. Respect the tile usage policy, keep browser caching and attribution, never download areas in bulk and switch providers before heavy traffic. City centres adapted from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

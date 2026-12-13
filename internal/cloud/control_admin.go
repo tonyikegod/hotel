@@ -165,7 +165,7 @@ func (c *Control) SetSuspended(ctx context.Context, tenantID int64, on bool, rea
 // OwnerEmail returns the login email of a hotel's owner.
 func (c *Control) OwnerEmail(ctx context.Context, tenantID int64) (string, error) {
 	var email string
-	err := c.db.QueryRowContext(ctx, `SELECT email FROM owners WHERE tenant_id = ? ORDER BY id LIMIT 1`, tenantID).Scan(&email)
+	err := c.db.QueryRowContext(ctx, `SELECT coalesce(email,'') FROM owners WHERE tenant_id = ? ORDER BY id LIMIT 1`, tenantID).Scan(&email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", hotel.ErrNotFound
 	}
@@ -189,7 +189,7 @@ func (c *Control) ResetOwnerPassword(ctx context.Context, tenantID int64) (email
 	if err != nil {
 		return "", "", err
 	}
-	_, err = c.db.ExecContext(ctx, `UPDATE owners SET pass_hash = ? WHERE tenant_id = ? AND email = ?`, hash, tenantID, email)
+	_, err = c.db.ExecContext(ctx, `UPDATE owners SET pass_hash = ? WHERE tenant_id = ? AND coalesce(email,'') = ?`, hash, tenantID, email)
 	return email, password, err
 }
 
@@ -213,7 +213,7 @@ func (c *Control) PaymentTotals(ctx context.Context, from, to string) (count int
 
 // OwnerEmails maps each hotel to its owner's login email.
 func (c *Control) OwnerEmails(ctx context.Context) (map[int64]string, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT tenant_id, email FROM owners ORDER BY id DESC`)
+	rows, err := c.db.QueryContext(ctx, `SELECT tenant_id, coalesce(email,'') FROM owners ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}

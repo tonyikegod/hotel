@@ -52,7 +52,7 @@ func startEventsCloud(t *testing.T, data string, tg *fakeTelegram, maxAge time.D
 	t.Helper()
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second,
 		Telegram: &cloud.Telegram{Token: "TOKEN", BaseURL: tg.srv.URL}, AlertEvery: time.Hour, SummaryAt: 23 * time.Hour,
 		EventDelayedAfter: eventDelayedAfter, EventMaxAge: maxAge})

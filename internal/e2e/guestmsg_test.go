@@ -111,7 +111,7 @@ func TestGuestConfirmations(t *testing.T) {
 
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		SMS:  &cloud.Termii{APIKey: "TK", Sender: "GrandView", Channel: "dnd", BaseURL: termii.URL},
 		Mail: &cloud.Mailer{Host: host, Port: port, User: "u", Pass: "p", From: "bookings@hms.test"}})
 	if err != nil {

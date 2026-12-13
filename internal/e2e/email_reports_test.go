@@ -97,7 +97,7 @@ func TestDailyEmailAndWeeklyDigest(t *testing.T) {
 
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second,
 		Mail: &cloud.Mailer{Host: host, Port: port, User: "u", Pass: "p", From: "reports@hms.test"},
 		Now:  clock.now, ReportEvery: time.Hour, BillingEvery: time.Hour, AlertEvery: time.Hour})

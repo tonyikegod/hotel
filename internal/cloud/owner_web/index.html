@@ -38,16 +38,18 @@
   <h1>Owner dashboard</h1>
   <p class="muted small">Your hotel's figures from anywhere</p>
   <form @submit.prevent="login()">
-    <label>Email <input type="email" x-model="email" required autocomplete="username"></label>
+    <label>Phone or email <input type="text" x-model="email" required autocomplete="username"></label>
     <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
     <div class="err" x-show="error" x-text="error"></div>
     <button class="btn">Log in</button>
+    <a href="/signup/reset">Reset password by SMS</a>
   </form>
 </div></div>
 </template>
 
 <template x-if="st">
 <div class="main" style="max-width:1200px;margin:0 auto">
+  <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
   <div class="top">
     <div>
       <h1 x-text="st.tenant.name"></h1>

@@ -178,14 +178,14 @@ func (c *Control) TenantByID(ctx context.Context, id int64) (Tenant, error) {
 }
 
 // CheckOwner verifies an owner login.
-func (c *Control) CheckOwner(ctx context.Context, email, password string) (ownerID, tenantID int64, err error) {
+func (c *Control) CheckOwner(ctx context.Context, email, password string) (ownerID, tenantID, version int64, err error) {
 	var hash string
-	err = c.db.QueryRowContext(ctx, `SELECT id, tenant_id, pass_hash FROM owners WHERE email = ?`,
-		strings.ToLower(strings.TrimSpace(email))).Scan(&ownerID, &tenantID, &hash)
+	err = c.db.QueryRowContext(ctx, `SELECT id, tenant_id, pass_hash,version FROM owners WHERE email = ? OR phone = ?`,
+		strings.ToLower(strings.TrimSpace(email)), mobile(email)).Scan(&ownerID, &tenantID, &hash, &version)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !auth.CheckPassword(hash, password)) {
-		return 0, 0, bad("wrong email or password")
+		return 0, 0, 0, bad("wrong phone, email or password")
 	}
-	return ownerID, tenantID, err
+	return ownerID, tenantID, version, err
 }
 
 // SetBookingEnabled lets an owner switch online booking off and on.

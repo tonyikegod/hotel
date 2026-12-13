@@ -106,6 +106,7 @@ func (s *Server) billingLoop(ctx context.Context) {
 		every = time.Hour
 	}
 	for {
+		s.purgeDrafts(ctx)
 		if err := s.RunBilling(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("billing run", "err", err)
 		}

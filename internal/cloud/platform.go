@@ -19,7 +19,7 @@ var platform embed.FS
 var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira}).ParseFS(platform, "platform_web/*.html"))
 
 func (s *Server) platformRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /signup", s.initialForm)
+	s.signupRoutes(m)
 	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}

@@ -85,7 +85,7 @@ func TestAutomaticDayCloseReachesOwner(t *testing.T) {
 	tg := newFakeTelegram(t)
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Start()
-	s, err := cloud.New(cloud.Config{
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t),
 		DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second,
 		Telegram: &cloud.Telegram{Token: "TOKEN", BaseURL: tg.srv.URL}, TelegramBot: "@TestHMSBot",

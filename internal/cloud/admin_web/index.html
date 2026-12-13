@@ -57,11 +57,13 @@
   </div></template>
 
   <div class="row" style="margin:12px 0">
+    <button class="btn sm" @click="tab='drafts';drafts=await api('GET','/drafts')">Unfinished sign-ups</button>
     <button class="btn sm" :class="tab!=='hotels' && 'ghost'" @click="tab='hotels'">Hotels</button>
     <button class="btn sm" :class="tab!=='prices' && 'ghost'" @click="tab='prices'; loadPrices()">Prices</button>
     <button class="btn sm" :class="tab!=='audit' && 'ghost'" @click="tab='audit'; loadAdminAudit()">Admin activity</button>
   </div>
 
+  <section class="card" x-show="tab==='drafts'"><h2>Unfinished sign-ups · not registered</h2><template x-for="d in drafts"><p x-text="d"></p></template></section>
   <template x-if="tab==='hotels'"><div class="card tablewrap">
     <form class="row" @submit.prevent="search()" style="margin-bottom:8px">
       <input x-model="q" placeholder="Search name, web address, city or owner email" style="flex:1;min-width:180px">
