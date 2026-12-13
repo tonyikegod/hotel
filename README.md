@@ -45,6 +45,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, activity log, online booking switch |
+| Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
 | Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, Paystack and Telegram setup, connecting a hotel computer |
 
 **Staff roles**
@@ -301,6 +302,40 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
 
+### Platform admin console
+
+`/admin/` is your own view of every hotel. Its accounts are separate from
+hotel owners. Create one on the VPS (it asks for the password, at least 10
+characters; or set `HMS_ADMIN_PASSWORD`):
+
+```bash
+sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
+```
+
+Run the same command again to change that admin's password.
+
+- **Hotels:** name, address, owner, online or offline (and since when), rooms,
+  bookings made this month, Paystack status and whether online booking is
+  open. You can search and filter (offline 24 hours or more, suspended,
+  with or without a hotel PC). The list shows 50 hotels a page.
+- **Totals:** hotels, bookings and online payments this month, hotel PCs
+  offline for 24 hours or more, suspended hotels, and payments needing a
+  refund. Room and booking counts are read from each hotel's file and
+  reused for 2 minutes; press **Refresh figures** for new ones.
+- **Suspend online booking:** the hotel's booking page says booking is not
+  available, and new online bookings are refused. A guest who had already
+  started paying is still confirmed. Nothing else stops: the hotel PC, its
+  staff app, syncing and the owner dashboard all keep working, and the owner
+  sees that the platform suspended booking. A reason is required; only admins
+  see it.
+- **Reset owner password:** gives the owner a new random password, shown to
+  you once to read out by phone. The old password stops working at once, but
+  an owner already logged in stays logged in for up to 12 hours.
+- **New pairing code:** for a new or replacement hotel PC, valid 24 hours.
+- **Activity:** a hotel's own activity log, and every admin action (logins,
+  suspensions, resets, codes, and each time a hotel's log is opened) in
+  `admin_audit`. Passwords and codes are never written there.
+
 **Backups:** see [Backups](#backups). The VPS backs itself up every night
 into `/var/lib/hms/backups`; copy that folder off the server too.
 
@@ -455,6 +490,10 @@ GET  /api/availability
 POST /api/book
 ```
 
+**Platform admin, at `/admin/api`** (admin token from `POST /admin/api/login`): `GET /me`, `GET /totals`,
+`GET /hotels?q=&filter=all|offline|suspended|edge|cloud&page=&fresh=1`, `GET /hotels/{id}/audit`,
+`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`.
+
 **Platform:** `POST /paystack/webhook`, plus the `/edge/v1/*` endpoints for hotel servers (`/edge/v1/snapshot` is used for restores).
 
 ## Done and tested
@@ -472,6 +511,7 @@ Run `go test ./...`. Highlights:
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
 - **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
