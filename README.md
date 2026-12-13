@@ -1623,6 +1623,14 @@ Set up a paid WhatsApp sender on the existing Termii account. In the VPS environ
 
 The queue attempts WhatsApp for online confirmations. Rejection or timeout falls back to one SMS part and retries failed SMS sends. Acceptance is not a delivery receipt. A timeout can result in both arriving. Sign-up codes always use SMS.
 
+## Booking.com, Airbnb and Expedia calendars
+
+In owner Settings choose one room and paste each site's private HTTPS iCal URL. Give the site the room's export URL. Copy it when shown and keep it private. Generating a replacement invalidates the previous URL immediately. Exclude calendar URLs from proxy access logs. Use `GET/POST /owner/api/calendars` and `GET /calendar/{token}.ics`. The exported dates include bookings and blocks on the VPS copy, which may lag during outages. No guest names are sent.
+
+The VPS checks every 15 minutes. A complete all-day feed replaces that site's blocks by UID. A cancelled or missing event releases its dates. Removal takes effect on the next successful sync. The hotel PC applies changes for offline-capable hotels when connected. Invalid responses, unsupported recurrence or timed events, files over 1 MiB or 2,000 events, and requests exceeding ten seconds leave previous blocks intact.
+
+**iCal is not instant. Sites can take 30 minutes to several hours to refresh. A room can still sell twice in that gap. Sell some rooms on one channel only.** Check that each site offers iCal for your listing and avoid feeds that re-export imported blocks back to their source.
+
 ## Next
 
 Every remaining task, with its priority and what counts as done, is in
@@ -1632,7 +1640,7 @@ Every remaining task, with its priority and what counts as done, is in
 2. **Real-world pilot checks (T09):** real Tuya breakers, Paystack, Termii, email (the daily report) and Telegram accounts, and the Windows installer on a real PC.
 3. **Kitchen tickets, room service and the service board (T23)**, then the **main store (T21)**.
 4. **Finding power devices automatically (T33)**, the **installable phone app (T34)** and the **hotel PC tray helper (T35)**.
-5. **Calendar availability (T46)**, then compaction (T38) and the **user guide (T45)**.
+5. **Change-log compaction (T38)** and the **user guide (T45)**.
 
 ## allhotel.ng
 

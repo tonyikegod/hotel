@@ -58,6 +58,7 @@ type BoardBooking struct {
 
 // BoardRoom is one tile on the room board.
 type BoardRoom struct {
+	Block string `json:"block,omitempty"`
 	Room
 	// State: vacant | occupied | due_out | arriving | out_of_order
 	State   string        `json:"state"`
@@ -97,9 +98,26 @@ func (h *Hotel) RoomBoard(ctx context.Context) ([]BoardRoom, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	blocks, err := h.db.QueryContext(ctx, "SELECT room_id,channel FROM room_blocks WHERE check_in<=? AND check_out>? ORDER BY id", today, today)
+	if err != nil {
+		return nil, err
+	}
+	defer blocks.Close()
+	labels := map[int64]string{}
+	for blocks.Next() {
+		var id int64
+		var name string
+		if err := blocks.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		labels[id] = "Booked on " + name
+	}
+	if err := blocks.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]BoardRoom, 0, len(rooms))
 	for _, r := range rooms {
-		br := BoardRoom{Room: r, Current: current[r.ID], Arrival: arriving[r.ID], State: "vacant"}
+		br := BoardRoom{Block: labels[r.ID], Room: r, Current: current[r.ID], Arrival: arriving[r.ID], State: "vacant"}
 		switch {
 		case r.HKStatus == "out_of_order":
 			br.State = "out_of_order"
@@ -109,6 +127,8 @@ func (h *Hotel) RoomBoard(ctx context.Context) ([]BoardRoom, error) {
 			br.State = "occupied"
 		case br.Arrival != nil:
 			br.State = "arriving"
+		case br.Block != "":
+			br.State = "blocked"
 		}
 		out = append(out, br)
 	}

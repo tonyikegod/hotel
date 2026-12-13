@@ -27,7 +27,8 @@ import (
 
 // Config for the VPS server.
 type Config struct {
-	DataDir string
+	CalendarClient *http.Client // injectable calendar transport
+	DataDir        string
 	// BaseDomain is the platform domain without port, e.g. "hms.example.com".
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
 	BaseDomain string
@@ -301,6 +302,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/status", s.ownerAuth(s.ownerStatus))
 	m.HandleFunc("GET /owner/api/report", s.ownerAuth(s.ownerReport))
 	m.HandleFunc("GET /owner/api/export.zip", s.ownerAuth(s.ownerExport))
+	m.HandleFunc("GET /calendar/{name}", s.exportCalendar)
+	m.HandleFunc("GET /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
+	m.HandleFunc("POST /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("GET /owner/api/bookings", s.ownerAuth(s.ownerBookings))
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
