@@ -48,11 +48,13 @@ var replicated = map[string][]string{
 		"last_error", "last_seen", "updated_at"},
 	// Append-only: things the VPS may send alerts about (T28).
 	"events": {"id", "kind", "subject", "details", "created_at"},
+	"expenses": {"id", "date", "category", "description", "amount_kobo", "method", "paid_by", "receipt_ref", "voided",
+		"void_reason", "staff_id", "staff_name", "created_at", "updated_at"},
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events"}
+	"outlets", "stock_items", "stock_moves", "menu_items", "orders", "order_lines", "power_devices", "day_closes", "hotel_profile", "events", "expenses"}
 
 // Change is one entry of the change log.
 type Change struct {

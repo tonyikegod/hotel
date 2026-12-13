@@ -44,7 +44,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
-| Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, activity log, online booking switch |
+| Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, expenses and profit, activity log, online booking switch |
 | Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
 | Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
@@ -346,6 +346,41 @@ in Excel. They are UTF-8 with a byte-order mark, so "₦" and accented names
 show correctly. Amounts are plain naira numbers with two decimals, so they
 add up, and each file ends with a total row. Text that Excel would run as a
 formula (a guest typed as "=…") is made harmless with a leading apostrophe.
+
+## Expenses and profit
+
+**Expenses** (staff app) records money the hotel spends: diesel, salaries,
+repairs, supplies and so on.
+
+- **Recording.** Each expense has a date, a category, an amount, how it was
+  paid (cash, POS, transfer or other), who paid, what it was for and a
+  receipt number.
+  - The date can be up to a year back, because receipts often arrive late,
+    but not in the future.
+  - Categories are typed freely, with the hotel's own categories suggested
+    first. "diesel" and "Diesel" count as one.
+- **Mistakes** are voided by an admin, with a reason. The expense stays on
+  the list, crossed out, and stops counting. Nothing is deleted.
+- **Who sees what.** Salaries are in there, so:
+  - the front desk can record an expense, and sees only what they recorded
+    today and yesterday;
+  - admins see every expense, by month, with totals by category, and can
+    download the month as a CSV for the accountant (voided lines are
+    listed but not added up).
+- **Reports → Profit** (admins only):
+  - **Earned:** room nights stayed in the period (as in the Rooms report),
+    bar and restaurant sales, and other charges on guests' bills, less
+    discounts. Taxes are left out, because they belong to the government.
+    Bar orders charged to a room count once.
+  - **Expenses** dated in the period, by category.
+  - **Profit or loss:** earned minus expenses, and profit as a share of
+    earnings.
+  - **Money received**, shown alongside: what guests actually paid in the
+    period. A guest who stays in one month and pays in the next is earned in
+    the first month and received in the second.
+  - **Month by month:** the twelve months up to the chosen one.
+- **Activity log and VPS copy.** Every expense and void is in the activity
+  log. Expenses reach the VPS copy and come back on a restore.
 
 ## Closing the day (night audit)
 
@@ -967,6 +1002,14 @@ POST /groups/{id}/payments          AF   {amount_kobo, method, reference?}: shar
 POST /groups/{id}/check-in          AF   every room still to arrive, all or none
 POST /groups/{id}/check-out         AF   {force?}: every room checked in; force (A only) while the group owes
 POST /bookings                      AF   group_id adds a room to a group; with no guest name it goes on the contact
+GET  /expenses?from=&to=            AF   A: every expense dated in the period; F: only their own, today and yesterday
+POST /expenses                      AF   {date, category, amount_kobo, method?, description?, paid_by?, receipt_ref?}
+GET  /expenses/categories           AF   the hotel's categories, most used first, then the usual ones
+POST /expenses/{id}/void            A    {reason}
+GET  /reports/expenses?from=&to=    A    totals by category and by payment method
+GET  /reports/profit?from=&to=      A    revenue (rooms, bar and restaurant, other charges, discounts), expenses by category,
+                                          profit, margin, money received, and the twelve months up to the period
+GET  /reports/csv/expenses          A    every expense in the period, for the accountant
 GET  /settings/checkout             AF   {check_in_time, checkout_time, late_fee_kobo, late_fee_pct}      POST: A
 GET  /profile                       all  contact, logo (data URI), checkout, registration_required, invoice
 POST /profile                       A    {address, phone, email, website}
@@ -1093,6 +1136,15 @@ Run `go test ./...`. Highlights:
   - The owner gets one alert per group action. The activity log records each one.
   - The group reaches the VPS copy and comes back on restore.
   - The all-or-nothing rule, the balance check and the reference check were each checked to fail when switched off.
+- **Expenses and profit:**
+  - Expenses are checked: no future dates, none over a year back, no empty category, no zero or absurd amounts. A void needs a reason and can't happen twice.
+  - The report adds categories case-insensitively and leaves out voided expenses and other months.
+  - Profit counts room nights in the month (a stay over New Year is split), bar sales, and other charges less discounts. A bar order charged to a room counts once; voided bill lines don't count.
+  - The figures are checked to the kobo, including the twelve-month table.
+  - The front desk can record expenses but sees only their own. Bar staff can't record any. The report, profit, download and voids are admin-only.
+  - The download lists voided lines without adding them, and every action is in the activity log.
+  - Expenses reach the VPS copy.
+  - Counting bar sales once and leaving out voided expenses were each checked to fail when switched off.
 - **Hotel profile:**
   - Settings saved the old way, on the hotel PC only, are copied into the profile by the upgrade.
   - Contact details are checked. Logos are shrunk, and transparency is kept.

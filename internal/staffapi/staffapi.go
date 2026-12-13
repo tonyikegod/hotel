@@ -198,6 +198,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/taxes", a.with(admin, a.taxReport))
 	m.HandleFunc("GET /api/v1/reports/sources", a.with(admin, a.sourcesReport))
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(admin, a.reportCSV))
+	a.expenseRoutes(m, desk, admin) // expenses.go: expenses and the profit view
 	m.HandleFunc("GET /api/v1/audit", a.with(admin, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(admin, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(admin, a.createStaff))
