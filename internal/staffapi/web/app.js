@@ -837,18 +837,18 @@ function app() {
       this.allMenu = (await this.run(() => this.api('GET', '/menu?all=1'))) || [];
       if (!this.stock.length) this.stock = (await this.run(() => this.api('GET', '/stock'))) || [];
       this.ol = { id: 0, name: '', active: true };
-      this.om = { id: 0, outlet_id: this.outlets[0]?.id || '', name: '', category: '', price: '', kitchen: false, stock_item_id: '', stock_qty: 1, shop: false, active: true };
+      this.om = { recipe:[], id: 0, outlet_id: this.outlets[0]?.id || '', name: '', category: '', price: '', kitchen: false, stock_item_id: '', stock_qty: 1, shop: false, active: true };
       this.loadPosSetup();
     },
     async saveOutlet() {
       const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Outlet saved');
       if (ok) this.loadSetup();
     },
-    editMenu(m) { this.om = { ...m, price: String(m.price_kobo / 100), stock_item_id: m.stock_item_id || '' }; },
+    editMenu(m) { this.om = { ...m,recipe:(m.recipe||[]).map(p=>({...p})), price: String(m.price_kobo / 100), stock_item_id: m.stock_item_id || '' }; },
     async saveMenu() {
       const m = this.om;
       const body = { id: m.id, outlet_id: Number(m.outlet_id), name: m.name, category: m.category, price_kobo: toKobo(m.price),
-        kitchen: m.kitchen, stock_item_id: m.stock_item_id ? Number(m.stock_item_id) : null, stock_qty: Number(m.stock_qty) || 1,
+        recipe:(m.recipe||[]).map(p=>({item:Number(p.item),qty:Number(p.qty)})), kitchen: m.kitchen, stock_item_id: m.stock_item_id ? Number(m.stock_item_id) : null, stock_qty: Number(m.stock_qty) || 1,
         shop: !!m.shop && !!m.stock_item_id, active: m.active };
       const ok = await this.run(() => this.api('POST', '/menu', body), 'Menu item saved');
       if (ok) this.loadSetup();
@@ -963,7 +963,22 @@ function app() {
     },
 
     // ---- stock ----
+    depart:null, depName:'', depItem:0, depFrom:1, depTo:2, depQty:'', depNote:'', depKind:'request', depStart:'', depEnd:'',
+    async departmentData(){
+      this.depStart ||= this.today; this.depEnd ||= this.today;
+      this.depart=await this.run(()=>this.api('GET','/departments?from='+this.depStart+'&to='+this.depEnd));
+      if(!this.has('stock.manage')) this.stock=this.depart?.Items || [];
+    },
+    async depSave(kind,request=0,outlet=0,to=this.depTo){
+      const body={kind,request,outlet,to:Number(to),name:this.depName,item:Number(this.depItem),from:Number(this.depFrom),qty:Number(this.depQty),note:this.depNote};
+      if(await this.run(()=>this.api('POST','/departments',body),'Saved')){
+        this.depQty=this.depNote=this.depName=''; await this.loadStock();
+      }
+    },
     async loadStock() {
+      if(this.has('stock.request'))await this.departmentData();
+      if(!this.has('stock.manage')) return;
+      this.outlets=(await this.run(()=>this.api('GET','/outlets')))||[];
       this.stock = (await this.run(() => this.api('GET', '/stock'))) || [];
       this.si = { id: 0, name: '', unit: 'pcs', reorder_level: 0, cost: '', active: true };
     },
@@ -977,13 +992,13 @@ function app() {
     },
     async saveStockItem() {
       const s = this.si;
-      const ok = await this.run(() => this.api('POST', '/stock', { id: s.id, name: s.name, unit: s.unit, reorder_level: Number(s.reorder_level) || 0,
+      const ok = await this.run(() => this.api('POST', '/stock', { id: s.id, name: s.name, category:s.category||"", unit: s.unit, reorder_level: Number(s.reorder_level) || 0,
         cost_kobo: toKobo(s.cost), active: s.active }), 'Item saved');
       if (ok) this.loadStock();
     },
     editStockItem(it) { this.item = null; this.si = { ...it, cost: String(it.cost_kobo / 100) }; },
     lowCount() { return this.stock.filter(s => s.low).length; },
-    qty(n) { return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, ''); },
+    qty(n) { return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''); },
     editType(t) { this.rt = { ...t, rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
     async saveType() {
       const r = this.rt;

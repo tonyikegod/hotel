@@ -34,10 +34,13 @@ var replicated = map[string][]string{
 	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
 	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
-	"outlets":     {"id", "name", "active", "updated_at"},
-	"stock_items": {"id", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
-	"stock_moves": {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
-	"menu_items": {"id", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
+	"departments":    {"id", "name", "updated_at"},
+	"stock_requests": {"id", "item_id", "department_id", "units", "status", "requested_by", "handled_by", "created_at", "updated_at"},
+	"stock_journal":  {"id", "item_id", "department_id", "units", "kind", "note", "staff_name", "created_at"},
+	"outlets":        {"id", "department_id", "name", "active", "updated_at"},
+	"stock_items":    {"id", "category", "name", "unit", "on_hand", "reorder_level", "cost_kobo", "active", "updated_at"},
+	"stock_moves":    {"id", "stock_item_id", "kind", "qty", "on_hand_after", "note", "ref", "staff_name", "created_at"},
+	"menu_items": {"id", "recipe", "outlet_id", "name", "category", "category_id", "price_kobo", "kitchen", "stock_item_id", "stock_qty",
 		"shop", "active", "updated_at"},
 	"orders": {"id", "room_service", "ref", "outlet_id", "label", "status", "total_kobo", "method", "booking_id", "staff_id",
 		"staff_name", "created_at", "closed_at", "updated_at", "table_id", "held", "held_label", "subtotal_kobo",
@@ -48,7 +51,7 @@ var replicated = map[string][]string{
 	"shifts": {"id", "staff_id", "staff_name", "opened_at", "float_kobo", "closed_at", "closed_by", "cash_in_kobo", "cash_out_kobo",
 		"pos_kobo", "transfer_kobo", "other_kobo", "expected_cash_kobo", "counted_cash_kobo", "counted_pos_kobo", "counted_transfer_kobo",
 		"note", "updated_at"},
-	"order_lines": {"id", "started_at", "ready_at", "served_at", "dispatched_at", "runner", "delivered_at", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
+	"order_lines": {"id", "ingredients", "department_id", "started_at", "ready_at", "served_at", "dispatched_at", "runner", "delivered_at", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
@@ -74,7 +77,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"outlets", "stock_items", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
+	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests"}
 
 // Change is one entry of the change log.

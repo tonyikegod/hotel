@@ -75,7 +75,7 @@
       <a href="#/close" :class="view==='close' && 'on'" x-show="can('admin','frontdesk')">Close the day</a>
       <a href="#/pos" :class="view==='pos' && 'on'" x-show="can('admin','frontdesk','pos')">Bar &amp; restaurant</a>
       <a href="#/kitchen" :class="view==='kitchen' && 'on'" x-show="has('kitchen.work') || has('roomservice.dispatch') || has('kitchen.report')">Kitchen</a>
-      <a href="#/stock" :class="view==='stock' && 'on'" x-show="can('admin','store')">Stock</a>
+      <a href="#/stock" :class="view==='stock' && 'on'" x-show="has('stock.manage') || has('stock.request')">Stock</a>
       <a href="#/power" :class="view==='power' && 'on'" x-show="can('admin','frontdesk','housekeeping') && status.power_control">Power</a>
       <a href="#/maintenance" :class="view==='maintenance' && 'on'">Maintenance</a>
       <a href="#/shifts" :class="view==='shifts' && 'on'" x-show="has('shift.own')">Cash shift</a>
@@ -1783,6 +1783,14 @@
             <label>Takes from stock <select x-model="om.stock_item_id"><option value="">Nothing</option>
               <template x-for="s in stock" :key="s.id"><option :value="s.id" x-text="s.name + ' (' + s.unit + ')'"></option></template></select></label>
             <label x-show="om.stock_item_id">Amount per sale <input x-model="om.stock_qty" inputmode="decimal"></label>
+            <div>
+              <button type="button" class="btn sm ghost" @click="om.recipe.push({item:0,qty:1})">+ Recipe ingredient</button>
+              <template x-for="(part,i) in (om.recipe||[])"><div class="row">
+                <select x-model.number="part.item"><option value="0">Ingredient</option><template x-for="s in stock" :key="s.id"><option :value="s.id" x-text="s.name+' · '+s.unit"></option></template></select>
+                <input type="number" step="0.001" min="0.001" required x-model.number="part.qty" aria-label="Quantity per sale">
+                <button type="button" class="btn sm ghost" @click="om.recipe.splice(i,1)">Remove</button>
+              </div></template>
+            </div>
             <label class="check"><input type="checkbox" x-model="om.kitchen"> Kitchen prepares it</label>
             <label class="check" x-show="om.stock_item_id"><input type="checkbox" x-model="om.shop"> Shop or minibar item: sold straight from stock</label>
             <label class="check"><input type="checkbox" x-model="om.active"> On sale</label>
@@ -2221,6 +2229,46 @@
     <!-- ---------- STOCK ---------- -->
     <template x-if="view==='stock'">
     <div>
+      <template x-if="depart && has('stock.request')"><div>
+        <h1>Departments</h1>
+        <form class="card form" @submit.prevent="depSave(depKind)">
+          <label>Action<select x-model="depKind">
+            <option value="request">Request from main store</option>
+            <template x-for="k in (has('stock.manage')?['transfer','count','waste']:[])"><option :value="k" x-text="label(k)"></option></template>
+          </select></label>
+          <label>Stock item<select x-model.number="depItem"><option value="0">Choose an item</option><template x-for="s in stock" :key="s.id"><option :value="s.id" x-text="s.name+(s.unit?' · '+s.unit:'')"></option></template></select></label>
+          <label x-show="depKind!=='request'">From<select x-model.number="depFrom"><template x-for="d in depart.Departments"><option :value="d.id" x-text="d.name"></option></template></select></label>
+          <label x-show="['request','transfer'].includes(depKind)">To<select x-model.number="depTo"><template x-for="d in (depart.Departments||[]).filter(d=>depKind!=='request'||d.id!==1)"><option :value="d.id" x-text="d.name"></option></template></select></label>
+          <label>Quantity<input type="number" step="0.001" min="0" required x-model="depQty"></label>
+          <label x-show="depKind!=='request'">Note<input x-model="depNote" :required="depKind==='waste'"></label>
+          <button class="btn" :disabled="busy || !depItem" x-text="depKind==='request'?'Send request':'Save movement'"></button>
+        </form>
+        <template x-if="depart.Balances"><div>
+          <details class="card" open><summary>Stock requests</summary>
+            <p class="muted" x-show="!depart.Requests.length">No requests yet</p>
+            <template x-for="r in depart.Requests" :key="r.ID"><div class="row">
+              <strong x-text="(depart.Departments.find(d=>d.id===r.Department)?.name||'')+' · '+r.Qty+' × '+stockName(r.Item)"></strong>
+              <span x-text="r.By+' · '+r.Status+' '+r.Handler"></span>
+              <button class="btn sm" x-show="r.Status==='requested'" @click="depSave('approve',r.ID)" :disabled="busy">Approve</button>
+              <button class="btn sm" x-show="r.Status==='approved'" @click="depSave('dispatch',r.ID)" :disabled="busy">Issue stock</button>
+              <button class="btn sm ghost" x-show="['requested','approved'].includes(r.Status)" @click="depSave('cancel',r.ID)" :disabled="busy">Cancel</button>
+            </div></template>
+          </details>
+          <details class="card"><summary>Balances and use</summary>
+            <div class="row"><label>Used from<input type="date" x-model="depStart"></label><label>Through<input type="date" x-model="depEnd"></label><button class="btn" @click="departmentData()">Refresh</button></div>
+            <template x-for="d in depart.Departments" :key="d.id"><div class="tablewrap"><h3 x-text="d.name"></h3>
+              <table><tr><th>Item</th><th>Now</th><th>Used</th></tr>
+              <template x-for="s in stock"><tr><td x-text="s.name+' · '+s.unit"></td><td x-text="qty(depart.Balances[d.id][s.id]||0)"></td><td x-text="qty(depart.Used[d.id][s.id]||0)"></td></tr></template>
+              </table></div></template>
+          </details>
+          <details class="card"><summary>Departments and outlets</summary>
+            <div class="row"><input placeholder="Department name" x-model="depName"><button class="btn" @click="depSave('create')" :disabled="busy">Add department</button></div>
+            <template x-for="o in outlets.filter(()=>has('menu.manage'))"><label><span x-text="o.name+' takes stock from'"></span>
+              <select x-model="depart.Outlets[o.id]" @change="depSave('assign',0,o.id,$event.target.value)"><template x-for="d in depart.Departments"><option :value="d.id" x-text="d.name"></option></template></select></label></template>
+          </details>
+        </div></template>
+      </div></template>
+      <div x-show="has('stock.manage')">
       <div class="spread"><h1>Stock</h1><span class="chip cancelled" x-show="lowCount()" x-text="lowCount() + ' running low'"></span></div>
       <div class="card tablewrap">
         <p class="muted" x-show="!stock.length">No stock items yet. Add drinks, ingredients and supplies below.</p>
@@ -2236,7 +2284,7 @@
       <form class="card" @submit.prevent="saveStockItem()">
         <h2 x-text="si.id ? 'Edit ' + si.name : 'Add stock item'"></h2>
         <div class="form">
-          <label>Name <input x-model="si.name" required placeholder="Star lager, Rice (50kg)…"></label>
+          <label>Category <input x-model="si.category" placeholder="Food, drinks, linen"></label><label>Name <input x-model="si.name" required placeholder="Star lager, Rice (50kg)…"></label>
           <label>Unit <input x-model="si.unit" placeholder="bottle, kg, pcs"></label>
           <label>Reorder when at or below <input x-model="si.reorder_level" inputmode="decimal"></label>
           <label>Unit cost (₦) <input x-model="si.cost" inputmode="decimal"></label>
@@ -2252,12 +2300,12 @@
         <form class="card" @submit.prevent="moveItem()" style="display:flex;flex-direction:column;gap:10px">
           <div class="row">
             <button type="button" class="btn sm" :class="mv.kind!=='receive' && 'ghost'" @click="mv.kind='receive'">Receive</button>
-            <button type="button" class="btn sm" :class="mv.kind!=='issue' && 'ghost'" @click="mv.kind='issue'">Issue</button>
+            <button type="button" class="btn sm" :class="mv.kind!=='issue' && 'ghost'" @click="mv.kind='issue'">Use up</button>
             <button type="button" class="btn sm" :class="mv.kind!=='count' && 'ghost'" @click="mv.kind='count'">Count</button>
           </div>
-          <label x-text="mv.kind==='count' ? 'Counted on the shelf' : 'Quantity'"></label>
+          <label x-text="mv.kind==='count' ? 'Counted in main store' : 'Quantity'"></label>
           <input x-model="mv.qty" inputmode="decimal" required>
-          <label>Note <input x-model="mv.note" :required="mv.kind==='issue'" :placeholder="mv.kind==='issue' ? 'To: Bar, Kitchen, Housekeeping…' : mv.kind==='receive' ? 'Supplier / invoice' : 'Night count, monthly count…'"></label>
+          <label>Note <input x-model="mv.note" :required="mv.kind==='issue'" :placeholder="mv.kind==='issue' ? 'Reason for use (use Transfer to move stock)' : mv.kind==='receive' ? 'Supplier / invoice' : 'Night count, monthly count…'"></label>
           <button class="btn" :disabled="busy">Save</button>
           <button type="button" class="btn ghost sm" @click="editStockItem(item)">Edit item details</button>
         </form>
@@ -2269,6 +2317,7 @@
           <td class="right mono muted" x-text="qty(m.on_hand_after)"></td></tr></template></table>
       </div></div>
       </template>
+      </div>
     </div>
     </template>
 

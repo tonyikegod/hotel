@@ -189,6 +189,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/kitchen", a.with(hotel.PermKitchen, a.kitchen))
 	m.HandleFunc("POST /api/v1/kitchen/lines/{id}", a.with(hotel.PermKitchen, a.kitchenStatus))
 	a.posExtraRoutes(m) // pos_extras.go: T22 tables, holds, splits, discounts, categories
+	m.HandleFunc("GET /api/v1/departments", a.with(hotel.PermStockRequest, a.departments))
+	m.HandleFunc("POST /api/v1/departments", a.with(hotel.PermStockRequest, a.departments))
 	m.HandleFunc("GET /api/v1/stock", a.with(hotel.PermStockManage, a.listStock))
 	m.HandleFunc("POST /api/v1/stock", a.with(hotel.PermStockManage, a.saveStock))
 	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(hotel.PermStockManage, a.moveStock))

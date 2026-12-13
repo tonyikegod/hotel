@@ -49,7 +49,7 @@ func TestBuiltinRolesStartWithDefaults(t *testing.T) {
 		t.Fatalf("front desk: %v", desk.Perms)
 	}
 	kitchen := staffWith(t, h, "chef", "kitchen")
-	if !slices.Equal(kitchen.Perms, []Perm{PermKitchen, PermMaintReport}) {
+	if !slices.Equal(kitchen.Perms, []Perm{PermKitchen, PermMaintReport, PermStockRequest}) {
 		t.Fatalf("kitchen: %v", kitchen.Perms)
 	}
 	if desk.RoleName != "Front desk" || desk.Base != "frontdesk" || len(desk.Added) != 0 || len(desk.Removed) != 0 {
