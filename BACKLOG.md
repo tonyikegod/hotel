@@ -98,6 +98,7 @@ apply to every task here.
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
+| T53 | Responsive platform operations, provider setup, message counts and hotel follow-ups | P1 | L | T52 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

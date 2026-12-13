@@ -1039,8 +1039,10 @@ To change it without logging anyone out:
 3. After 14 hours (the longest session), remove `HMS_SECRET_PREVIOUS` and
    restart again. Sessions signed with the old secret now end.
 
-If the old secret may have leaked, skip step 3's wait: change it and restart
-without `HMS_SECRET_PREVIOUS`, and everyone logs in again.
+If the old secret may have leaked, restore server defaults for any delivery
+overrides before retiring the key. Rotate affected provider credentials.
+Change the secret and restart without `HMS_SECRET_PREVIOUS` to end old
+sessions immediately. Reconfigure the providers under **Integrations**.
 `HMS_SECRET_PREVIOUS` can hold several old values, separated by commas.
 
 How to report a security problem: see [SECURITY.md](SECURITY.md).
@@ -1126,14 +1128,77 @@ sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
 
 Run the same command again to change that admin's password.
 
+### Platform operations at `/admin/`
+
+Sign in with a platform admin account. The phone layout has a bottom bar
+and a **More** menu. The desktop layout has a sidebar and hotel search.
+All controls use the existing admin session. Hotel owners and staff cannot
+open the platform APIs with their own tokens.
+
+- **Overview** compares daily registrations, SMS, email, WhatsApp and failed
+  attempts over 7, 30 or 90 Lagos calendar days. Use the cards or chart
+  legend to open the related list. Counts for rooms, booking availability
+  and current subscriptions are snapshots. Monthly figures stay on the
+  current calendar month.
+- **Hotels and locations** let you search by owner, hotel, phone or address,
+  group by state or city and open a hotel's map pin in OpenStreetMap. Filter
+  by setup, booking, billing, location, phone verification, messages or
+  follow-ups. The hotel, location, daily activity and usage views export CSV.
+  Treat downloads as private operational data.
+- **Registrations** counts completed hotels separately. Unfinished sign-ups
+  show one active step per phone. A code must still be valid or a verified
+  draft must have been updated in the last 30 days. The detail list shows
+  the latest 100 verified drafts. A returning owner may need to verify again.
+- **Follow-ups** record a hotel, action, due date, priority and administrator.
+  Open a hotel to preselect it. Staff with platform admin access can mark
+  tasks complete or reopen them. Keep personal data and passwords out of tasks.
+- **Payments** shows up to 100 guest transactions, putting refunds and
+  unresolved payments first, including older ones. Review billing attempts
+  inside a hotel. This view does not issue refunds or charge a card.
+- **Marketplace** covers featured slots, listing verification, visibility,
+  referrals, reports, demo requests and review moderation.
+
+**Integrations and messages**
+
+In **Integrations**, choose Termii SMS or SMTP email. Saved settings take
+effect across hotels and override the server defaults. Restore defaults
+to remove an override. Use the test controls after saving. Email goes to
+the signed-in admin. Test SMS goes to the entered Nigerian mobile number
+and can cost money. Check the destination to confirm receipt.
+
+- Termii needs an approved sender, API key and generic or DND channel.
+  `HMS_OTP_SMS_CHANNEL` still takes precedence for codes. WhatsApp templates,
+  device and endpoint settings stay on the server.
+- SMTP needs a sender address, login and password. Choose port 587 with
+  STARTTLS or 465 with TLS. For another host, add its exact hostname to
+  `HMS_ADMIN_SMTP_HOSTS` (comma separated) and restart. The configured
+  `HMS_SMTP_HOST` and the built-in provider list are also available.
+- The control database stores encrypted overrides. Keep `HMS_SECRET` backed
+  up separately. Follow the staged rotation instructions above. Startup
+  re-encrypts overrides with the current key when it finds the old key
+  in `HMS_SECRET_PREVIOUS`. A backup needs a key that can open its settings.
+- Tracking starts when migration 0017 runs. Earlier activity is unavailable.
+  Counts measure provider acceptance and failed attempts, including retries.
+  They cannot establish receipt or billable SMS segments. Platform sign-up
+  codes and admin tests are separate from each hotel's usage. Counters
+  contain no recipients, message contents or verification codes. A failed
+  counter write is logged and does not cause a repeat send.
+- Admin API routes under `/admin/api` include `GET /operations?days=30&page=1`
+  (200 hotels per page), `GET /tasks?closed=0&before=0` (100 at a time),
+  `POST /tasks` (create, close or reopen), `GET /delivery` (masked settings),
+  `POST /delivery` (save or restore) and `POST /delivery/test`. Provider
+  settings, tests and task changes appear under **Admin activity**.
+
+**Hotel management**
+
 - **Hotels:** name, address, owner, online or offline (and since when), rooms,
   bookings made this month, Paystack status and whether online booking is
   open. You can search and filter (offline 24 hours or more, suspended,
-  with or without a hotel PC). The list shows 50 hotels a page.
+  with or without a hotel PC). The list shows 20 hotels a page.
 - **Totals:** hotels, bookings and online payments this month, hotel PCs
   offline for 24 hours or more, suspended hotels, and payments needing a
   refund. Room and booking counts are read from each hotel's file and
-  reused for 2 minutes; press **Refresh figures** for new ones.
+  reused for 2 minutes; press the **Refresh** icon for new ones.
 - **Suspend online booking:** the hotel's booking page says booking is not
   available, and new online bookings are refused. A guest who had already
   started paying is still confirmed. Nothing else stops: the hotel PC, its
@@ -1652,6 +1717,10 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+For the platform console, pilot one opted-in hotel with the actual Termii
+and SMTP accounts. Check a received test message, its usage counter and
+the admin activity log. Verify the location link on a physical phone.
 
 Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
