@@ -42,6 +42,12 @@ func newInternet(t *testing.T, cloudURL string) *internet {
 
 func (n *internet) point(cloudURL string) { u, _ := url.Parse(cloudURL); n.target.Store(u) }
 
+// eventDelayedAfter is the age at which tests expect an alert to be marked
+// as delayed. Event times are saved to the whole second, so it must be well
+// over a second: at 500 ms, an alert sent at once was marked "Delayed"
+// whenever its check-in fell late in a second.
+const eventDelayedAfter = 2500 * time.Millisecond
+
 func startEventsCloud(t *testing.T, data string, tg *fakeTelegram, maxAge time.Duration) (*httptest.Server, *cloud.Server, func()) {
 	t.Helper()
 	ts := httptest.NewUnstartedServer(nil)
@@ -49,7 +55,7 @@ func startEventsCloud(t *testing.T, data string, tg *fakeTelegram, maxAge time.D
 	s, err := cloud.New(cloud.Config{DataDir: data, PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second,
 		Telegram: &cloud.Telegram{Token: "TOKEN", BaseURL: tg.srv.URL}, AlertEvery: time.Hour, SummaryAt: 23 * time.Hour,
-		EventDelayedAfter: 500 * time.Millisecond, EventMaxAge: maxAge})
+		EventDelayedAfter: eventDelayedAfter, EventMaxAge: maxAge})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +118,7 @@ func TestHotelEventsReachTheOwner(t *testing.T) {
 	net.up.Store(false)
 	time.Sleep(3 * lease)
 	ref2 := newCheckIn(t, desk, rooms[1], "Bayo Ade")
-	time.Sleep(700 * time.Millisecond)
+	time.Sleep(eventDelayedAfter + time.Second) // offline long enough to count as delayed
 	if tg.count("Check-in ("+ref2) != 0 {
 		t.Fatal("an alert went out while the hotel was offline")
 	}
