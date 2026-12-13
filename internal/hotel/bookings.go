@@ -340,7 +340,10 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 		if err != nil {
 			return err
 		}
-		return logChange(tx, now, "bookings", id)
+		if err := logChange(tx, now, "bookings", id); err != nil {
+			return err
+		}
+		return h.notifyOnlineBooking(tx, now, id) // T27
 	})
 	if err != nil {
 		return Booking{}, err

@@ -89,6 +89,7 @@ func (h *Hotel) AssignRooms(ctx context.Context, date string, roomIDs []int64, s
 	if len(roomIDs) == 0 || len(roomIDs) > 500 {
 		return nil, invalid("choose the rooms to assign")
 	}
+	var numbers []string // for the housekeeper's notification
 	err = h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
 		staffName := ""
@@ -145,8 +146,14 @@ func (h *Hotel) AssignRooms(ctx context.Context, date string, roomIDs []int64, s
 					return err
 				}
 			}
+			numbers = append(numbers, number)
 		}
-		return nil
+		when := "today"
+		if date != today {
+			when = noteDate(date)
+		}
+		return h.notifyStaff(tx, now, staffID, NoteRoomsGiven, "Rooms to clean "+when,
+			by.Name+" gave you "+plural(len(numbers), "room", "rooms")+": "+strings.Join(numbers, ", ")+".", "#/hk")
 	})
 	if err != nil {
 		return nil, err
@@ -298,6 +305,10 @@ func (h *Hotel) FinishHKTask(ctx context.Context, taskID int64, used []HKSupply,
 		if err := logChange(tx, now, "hk_tasks", t.ID); err != nil {
 			return err
 		}
+		if err := h.notify(tx, now, NoteRoomCleaned, "Room "+t.RoomNumber+" cleaned", "By "+staffName+". Ready to inspect.",
+			"#/hk", ""); err != nil {
+			return err
+		}
 		return h.setRoomHK(tx, now, t.RoomID, "clean")
 	})
 	if err != nil {
@@ -346,6 +357,9 @@ func (h *Hotel) InspectHKTask(ctx context.Context, taskID int64, pass bool, note
 		room := "inspected"
 		if !pass {
 			room = "dirty"
+			if err := h.notifyStaff(tx, now, t.StaffID, NoteSentBack, "Room "+t.RoomNumber+" sent back", by.Name+": "+note, "#/hk"); err != nil {
+				return err
+			}
 		}
 		return h.setRoomHK(tx, now, t.RoomID, room)
 	})

@@ -111,6 +111,16 @@ func (h *Hotel) ReportFault(ctx context.Context, f FaultReport, by Actor) (Maint
 		if err := logChange(tx, now, "maintenance_requests", id); err != nil {
 			return err
 		}
+		place := f.Area
+		if f.RoomID != 0 {
+			if err := tx.QueryRow(`SELECT 'Room ' || number FROM rooms WHERE id = ?`, f.RoomID).Scan(&place); err != nil {
+				return err
+			}
+		}
+		if err := h.notify(tx, now, NoteFault, "Fault ("+f.Priority+"): "+place, f.Title+". Reported by "+by.Name+".",
+			"#/maintenance", ""); err != nil {
+			return err
+		}
 		if f.OutOfOrder {
 			return h.faultOutOfOrder(tx, now, id, true)
 		}
@@ -225,7 +235,15 @@ func (h *Hotel) AssignFault(ctx context.Context, id, staffID int64, name string,
 			updated_at = ? WHERE id = ?`, status, staffID, name, ts(now), ts(now), id); err != nil {
 			return err
 		}
-		return logChange(tx, now, "maintenance_requests", id)
+		if err := logChange(tx, now, "maintenance_requests", id); err != nil {
+			return err
+		}
+		m, err := faultTx(tx, id)
+		if err != nil {
+			return err
+		}
+		return h.notifyStaff(tx, now, staffID, NoteFaultJob, "A job for you: "+m.place, m.title+" ("+m.priority+"). Given by "+by.Name+".",
+			"#/maintenance")
 	})
 	if err != nil {
 		return Maintenance{}, err
@@ -298,12 +316,27 @@ func (h *Hotel) FinishFault(ctx context.Context, id int64, resolution string, co
 		if err := logChange(tx, now, "maintenance_requests", id); err != nil {
 			return err
 		}
+		m, err := faultTx(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := h.notify(tx, now, NoteFaultFixed, "Fixed: "+m.place, m.title+": "+resolution+" ("+by.Name+").",
+			"#/maintenance", ""); err != nil {
+			return err
+		}
 		return h.faultOutOfOrder(tx, now, id, false)
 	})
 	if err != nil {
 		return Maintenance{}, err
 	}
 	return h.Fault(ctx, id)
+}
+
+// faultTx reads a request's place, title and priority inside a write.
+func faultTx(tx *sql.Tx, id int64) (m struct{ place, title, priority string }, err error) {
+	err = tx.QueryRow(`SELECT COALESCE('Room ' || r.number, m.area), m.title, m.priority FROM maintenance_requests m
+		LEFT JOIN rooms r ON r.id = m.room_id WHERE m.id = ?`, id).Scan(&m.place, &m.title, &m.priority)
+	return m, err
 }
 
 // CancelFault closes a request that won't be done (reported twice, say).
