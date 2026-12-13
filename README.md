@@ -39,7 +39,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Who | Where | What |
 |---|---|---|
 | Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
-| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Today board, arrivals and departures, new bookings, bills (charges, payments, voids), check-in and check-out, room board |
+| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Today board, arrivals and departures, new bookings and group bookings, bills (charges, payments, voids), check-in and check-out, room board |
 | Housekeeping | Same staff app, on a phone | Room board only: mark rooms clean, dirty, inspected or out of order |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
@@ -191,6 +191,47 @@ stay.
 
 **Overstays.** Guests still in after the check-out time are flagged on Today.
 To charge the extra nights, change the stay.
+
+## Group and multi-room bookings
+
+For a wedding party, a company team or a choir: **Groups → New group
+booking**.
+
+- **Booking.** Give the group a name, an optional company and a contact
+  person, the dates, and tick the rooms.
+  - A room can have its own guest's name; otherwise it is booked under the
+    contact.
+  - A room can have its own rate per night; otherwise the price list
+    applies, weekends and seasons included.
+  - **All the rooms are booked, or none are.** If one has just been taken,
+    nothing is booked, and the message names the room.
+- **One bill.** The group's page adds up every room: room charges, bar and
+  other charges, taxes, payments and what is still owed, room by room.
+  **Print group bill** prints it.
+- **Payments.**
+  - A payment for the whole group is shared out over the rooms that owe, in
+    room order. Anything over what the group owes stays as credit on the
+    first room still staying.
+  - A payment with a transfer or POS reference counts once, even if it is
+    sent twice.
+  - To pay for one room only, open that room's bill as usual.
+- **Check in and check out together.**
+  - **Check in** checks in every room still to arrive, all or none. The
+    registration details the hotel requires are checked for each room, and a
+    refusal names the room.
+  - **Check out** checks out every room that is in. The group has one bill:
+    a room that owes is covered if another room of the group has paid
+    enough. While the group owes money, only an admin can check it out
+    anyway, as for one room.
+- **More rooms later.** **Add a room** books another room for the group, on
+  dates of its own if needed.
+- **Everything else is unchanged.** Each room is still an ordinary booking,
+  so moving rooms, changing dates, invoices and reports work as before. A
+  room's bill and the bookings list show which group it belongs to.
+- **Alerts and the activity log.** The owner gets **one** Telegram alert per
+  group action (booked, paid, checked in, checked out), not one per room.
+  Each action is in the activity log, and a forced check-out says how much
+  was left owing.
 
 ## Hotel profile
 
@@ -911,6 +952,16 @@ GET  /bookings?from=&to=&status=    AF       GET /bookings/search?q=
 GET  /calendar?from=&days=          AF   rooms + stays touching those days (default today, 14; at most 62)
 POST /bookings/{ref}/change         AF   {check_in?, check_out?, room_id?, pricing: keep|list|rate, rate_kobo?, reason, preview?}
 POST /bookings/{ref}/late-checkout  AF   adds the late check-out fee once
+GET  /groups?all=1                  AF   groups staying or due (all=1: every group, newest first, at most 200)
+POST /groups                        AF   {name, company, contact: {name, phone, email}, notes, check_in, check_out,
+                                          rooms: [{room_id, rate_kobo?, guest?: {name}}], deposit_kobo?, deposit_method?}
+                                          -> the group bill; every room or none (409 names a room that was taken)
+GET  /groups/{id}                   AF   the group bill: group, rooms (booking + totals each), totals, statuses
+POST /groups/{id}                   AF   {name, company, contact_name, contact_phone, contact_email, notes}
+POST /groups/{id}/payments          AF   {amount_kobo, method, reference?}: shared out over the rooms that owe
+POST /groups/{id}/check-in          AF   every room still to arrive, all or none
+POST /groups/{id}/check-out         AF   {force?}: every room checked in; force (A only) while the group owes
+POST /bookings                      AF   group_id adds a room to a group; with no guest name it goes on the contact
 GET  /settings/checkout             AF   {check_in_time, checkout_time, late_fee_kobo, late_fee_pct}      POST: A
 GET  /profile                       all  contact, logo (data URI), checkout, registration_required, invoice
 POST /profile                       A    {address, phone, email, website}
@@ -1023,6 +1074,15 @@ Run `go test ./...`. Highlights:
 - **Online and offline:** a full online → offline → online booking cycle over real HTTP.
 - **Paystack:** pay now through a fake Paystack, including a payment that arrives while the hotel is offline and is delivered when it reconnects. A forged webhook is rejected.
 - **Cloud-only hotels:** their staff app works, and a staff token cannot be used at another hotel.
+- **Group bookings:**
+  - One taken room refuses the whole group: no booking, no group and nothing in the change log is left behind.
+  - The group bill adds up the rooms, including a desk rate and a deposit shared out from the first room.
+  - A group payment is shared out in room order; a repeated transfer reference counts once.
+  - Group check-in is all or none: a missing ID number refuses every room and names the first.
+  - Group check-out is refused while the group owes, is allowed once another room's payment covers the one that owes (a single room's check-out is still refused), and can be forced by an admin but not by the front desk.
+  - The owner gets one alert per group action. The activity log records each one.
+  - The group reaches the VPS copy and comes back on restore.
+  - The all-or-nothing rule, the balance check and the reference check were each checked to fail when switched off.
 - **Hotel profile:**
   - Settings saved the old way, on the hotel PC only, are copied into the profile by the upgrade.
   - Contact details are checked. Logos are shrunk, and transparency is kept.
@@ -1099,6 +1159,6 @@ Every remaining task, with its priority and what counts as done, is in
 
 1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
 2. **A 200-hotel load test (T02)**.
-3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
-4. **Alerts sent from the hotel (T28–T30)**.
+3. **Real-world pilot checks (T09)**.
+4. **Daily email and weekly digest (T30)**, **room power incidents and schedules (T31, T32)**, and **expenses and profit (T20)**.
 5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.

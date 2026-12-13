@@ -6,6 +6,7 @@
 <title>HMS</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<script src="groups.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -58,6 +59,7 @@
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
       <a href="#/new" :class="view==='new' && 'on'" x-show="can('admin','frontdesk')">New booking</a>
+      <a href="#/groups" :class="(view==='groups'||view==='group') && 'on'" x-show="can('admin','frontdesk')">Groups</a>
       <a href="#/guests" :class="(view==='guests'||view==='guest') && 'on'" x-show="can('admin','frontdesk')">Guests</a>
       <a href="#/register" :class="view==='register' && 'on'" x-show="can('admin','frontdesk')">Guest register</a>
       <a href="#/invoices" :class="view==='invoices' && 'on'" x-show="can('admin','frontdesk')">Invoices</a>
@@ -259,7 +261,7 @@
           <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
           <template x-for="b in bookings" :key="b.ref"><tr class="click" @click="go('booking', b.ref)">
             <td class="mono" x-text="b.ref"></td>
-            <td x-text="b.guest.name"></td>
+            <td><span x-text="b.guest.name"></span> <span class="chip online" x-show="b.group_name" x-text="b.group_name"></span></td>
             <td x-text="b.room_number"></td>
             <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
             <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
@@ -277,7 +279,8 @@
         <div>
           <h1 x-text="folio.booking.guest.name"></h1>
           <div class="muted"><span x-text="folio.booking.ref + ' · Room ' + folio.booking.room_number + ' (' + folio.booking.room_type + ')'"></span>
-            · <a class="noprint" :href="'#/guest/' + folio.booking.guest_id">Guest profile</a></div>
+            · <a class="noprint" :href="'#/guest/' + folio.booking.guest_id">Guest profile</a>
+            <span x-show="folio.booking.group_id"> · Group: <a :href="'#/group/' + folio.booking.group_id" x-text="folio.booking.group_name"></a></span></div>
         </div>
         <div class="row noprint">
           <span class="chip" :class="folio.booking.status" x-text="label(folio.booking.status)"></span>
@@ -443,7 +446,7 @@
     <!-- ---------- NEW BOOKING ---------- -->
     <template x-if="view==='new' && nb">
     <div>
-      <h1>New booking</h1>
+      <div class="spread"><h1>New booking</h1><a class="btn ghost sm" href="#/group/new">Book several rooms for a group</a></div>
       <form class="card" @submit.prevent="createBooking()">
         <div class="form">
           <label>Check-in <input type="date" x-model="nb.check_in" @change="if(nb.check_out<=nb.check_in) nb.check_out=addDaysJS(nb.check_in,1); loadFree()" required></label>
@@ -501,6 +504,166 @@
             <span class="muted small" x-show="quote && quote.taxes.length" x-text="' + ' + (quote ? quote.taxes.map(t => t.name).join(' & ') : '') + ' on the bill'"></span></div>
           <button class="btn" :disabled="busy || !nb.room_id">Create booking</button>
         </div>
+      </form>
+    </div>
+    </template>
+
+    <!-- ---------- GROUPS (T11, code in groups.js) ---------- -->
+    <template x-if="view==='groups'">
+    <div>
+      <div class="spread"><h1>Groups</h1><a class="btn" href="#/group/new">New group booking</a></div>
+      <div class="row" style="margin:8px 0">
+        <label class="check"><input type="checkbox" x-model="groupsAll" @change="loadGroups()"> Show groups that have left</label>
+      </div>
+      <div class="card tablewrap">
+        <p class="muted" x-show="!groups.length" x-text="groupsAll ? 'No group bookings yet.' : 'No groups staying or due. Tick the box to see past groups.'"></p>
+        <table x-show="groups.length">
+          <tr><th>Group</th><th>Contact</th><th>Stay</th><th class="right">Rooms</th></tr>
+          <template x-for="g in groups" :key="g.id"><tr class="click" @click="go('group', g.id)">
+            <td><strong x-text="g.name"></strong> <span class="muted small mono" x-text="g.ref"></span><div class="muted small" x-text="g.company"></div></td>
+            <td x-text="g.contact_name + (g.contact_phone ? ' · ' + g.contact_phone : '')"></td>
+            <td x-text="g.check_in ? fmtDate(g.check_in) + ' → ' + fmtDate(g.check_out) : '—'"></td>
+            <td class="right mono" x-text="g.active === g.rooms ? g.rooms : g.active + ' of ' + g.rooms + ' staying or due'"></td>
+          </tr></template>
+        </table>
+      </div>
+    </div>
+    </template>
+
+    <template x-if="view==='group' && gn">
+    <div>
+      <h1>New group booking</h1>
+      <form class="card" @submit.prevent="createGroup()">
+        <div class="form">
+          <label>Group name <input x-model="gn.name" required placeholder="e.g. Okafor wedding, Shell site team"></label>
+          <label>Company <input x-model="gn.company" placeholder="If a company is paying"></label>
+          <label>Check-in <input type="date" x-model="gn.check_in" @change="if(gn.check_out<=gn.check_in) gn.check_out=addDaysJS(gn.check_in,1); loadGroupFree()" required></label>
+          <label>Check-out <input type="date" x-model="gn.check_out" @change="loadGroupFree()" required></label>
+        </div>
+        <h2 style="margin-top:16px">Contact person</h2>
+        <div class="form">
+          <label>Full name <input x-model="gn.contact_name" required></label>
+          <label>Phone <input x-model="gn.contact_phone" type="tel"></label>
+          <label>Email <input x-model="gn.contact_email" type="email"></label>
+          <label class="wide">Notes <input x-model="gn.notes" placeholder="Arrival time, who pays for what…"></label>
+        </div>
+        <div class="spread" style="margin-top:16px">
+          <h2 style="margin:0">Rooms</h2>
+          <span class="muted small" x-text="gFree.length + ' room(s) free for these dates · ' + pickedCount() + ' chosen'"></span>
+        </div>
+        <p class="muted small">Tick the rooms. A room with no guest name is booked under the contact.</p>
+        <div class="tablewrap">
+          <table class="pick-rooms">
+            <tr><th></th><th>Room</th><th>Type</th><th>Guest in this room (optional)</th><th>Special rate per night (₦)</th></tr>
+            <template x-for="r in gFree" :key="r.id"><tr :class="gn.picked[r.id] && 'picked'">
+              <td><input type="checkbox" :checked="!!gn.picked[r.id]" @change="togglePick(r)" :aria-label="'Room ' + r.number"></td>
+              <td class="mono" x-text="r.number"></td>
+              <td><span x-text="r.type_name"></span> <span class="muted small" x-text="naira(rateOf(r.room_type_id))"></span>
+                <span class="muted small" x-show="r.hk_status==='dirty'"> (needs cleaning)</span></td>
+              <td><template x-if="gn.picked[r.id]"><input x-model="gn.picked[r.id].guest" placeholder="Contact"></template></td>
+              <td><template x-if="gn.picked[r.id]"><input x-model="gn.picked[r.id].rate" inputmode="decimal" placeholder="Price list"></template></td>
+            </tr></template>
+          </table>
+        </div>
+        <h2 style="margin-top:16px">Payment now (optional)</h2>
+        <div class="form">
+          <label>Amount (₦) <input x-model="gn.deposit" inputmode="decimal"></label>
+          <label>Method <select x-model="gn.deposit_method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+        </div>
+        <div class="spread" style="margin-top:16px">
+          <div><span class="muted">About </span><strong class="mono" x-text="naira(groupEstimate())"></strong>
+            <span class="muted" x-text="' for ' + pickedCount() + ' room(s), ' + nights(gn.check_in, gn.check_out) + ' night(s)'"></span>
+            <div class="muted small">At standard rates. Weekend and season prices and taxes show on the bill.</div></div>
+          <button class="btn" :disabled="busy || !pickedCount()" x-text="'Book ' + pickedCount() + ' room(s)'"></button>
+        </div>
+      </form>
+    </div>
+    </template>
+
+    <template x-if="view==='group' && grp">
+    <div>
+      <div class="spread">
+        <div>
+          <h1 x-text="grp.group.name"></h1>
+          <div class="muted"><span class="mono" x-text="grp.group.ref"></span><span x-show="grp.group.company" x-text="' · ' + grp.group.company"></span>
+            · <span x-text="grp.group.contact_name + (grp.group.contact_phone ? ', ' + grp.group.contact_phone : '') + (grp.group.contact_email ? ', ' + grp.group.contact_email : '')"></span></div>
+          <div class="muted small" x-show="grp.check_in" x-text="fmtDate(grp.check_in) + ' → ' + fmtDate(grp.check_out)"></div>
+          <div class="small" x-show="grp.group.notes" x-text="grp.group.notes"></div>
+        </div>
+        <div class="row noprint">
+          <button class="btn ok" x-show="groupRoomsIn('confirmed')" @click="checkInGroup()" :disabled="busy" x-text="'Check in ' + groupRoomsIn('confirmed') + ' room(s)'"></button>
+          <button class="btn ok" x-show="groupRoomsIn('checked_in')" @click="checkOutGroup()" :disabled="busy" x-text="'Check out ' + groupRoomsIn('checked_in') + ' room(s)'"></button>
+          <button class="btn ghost" @click="addRoomForm()" :disabled="busy">Add a room</button>
+          <button class="btn ghost" @click="editGroup()" :disabled="busy">Edit details</button>
+          <button class="btn ghost" @click="window.print()">Print group bill</button>
+        </div>
+      </div>
+
+      <div class="stats" style="margin-top:16px">
+        <div class="stat"><div class="v mono" x-text="naira(grp.room_kobo)"></div><div class="k">Rooms</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(grp.charges_kobo - grp.discounts_kobo)"></div><div class="k">Bar, food and other charges</div></div>
+        <div class="stat" x-show="grp.tax_kobo"><div class="v mono" x-text="naira(grp.tax_kobo)"></div><div class="k">Taxes</div></div>
+        <div class="stat"><div class="v mono" x-text="naira(grp.payments_kobo - grp.refunds_kobo)"></div><div class="k">Paid</div></div>
+        <div class="stat"><div class="v mono" :style="grp.balance_kobo > 0 && 'color:var(--bad)'" x-text="naira(Math.abs(grp.balance_kobo))"></div>
+          <div class="k" x-text="grp.balance_kobo > 0 ? 'Group owes' : grp.balance_kobo < 0 ? 'Hotel owes the group' : 'Settled'"></div></div>
+      </div>
+
+      <form class="card form noprint" x-show="gedit" @submit.prevent="saveGroup()">
+        <template x-if="gedit"><div class="form" style="grid-column:1/-1">
+          <label>Group name <input x-model="gedit.name" required></label>
+          <label>Company <input x-model="gedit.company"></label>
+          <label>Contact <input x-model="gedit.contact_name"></label>
+          <label>Phone <input x-model="gedit.contact_phone" type="tel"></label>
+          <label>Email <input x-model="gedit.contact_email" type="email"></label>
+          <label class="wide">Notes <input x-model="gedit.notes"></label>
+          <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" @click="gedit=null">Cancel</button></div>
+        </div></template>
+      </form>
+
+      <form class="card noprint" x-show="gadd" @submit.prevent="addGroupRoom()">
+        <template x-if="gadd"><div>
+          <h2>Add a room</h2>
+          <div class="form">
+            <label>Check-in <input type="date" x-model="gadd.check_in" @change="if(gadd.check_out<=gadd.check_in) gadd.check_out=addDaysJS(gadd.check_in,1); loadAddFree()" required></label>
+            <label>Check-out <input type="date" x-model="gadd.check_out" @change="loadAddFree()" required></label>
+            <label>Room <select x-model="gadd.room_id" required><option value="">Choose a free room…</option>
+              <template x-for="r in gFree" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name"></option></template></select></label>
+            <label>Guest <input x-model="gadd.guest" placeholder="Leave empty for the contact"></label>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn" :disabled="busy || !gadd.room_id">Add room</button>
+            <button type="button" class="btn ghost" @click="gadd=null">Cancel</button></div>
+        </div></template>
+      </form>
+
+      <div class="card tablewrap">
+        <table>
+          <tr><th>Room</th><th>Guest</th><th>Booking</th><th>Status</th><th class="right">Room</th><th class="right">Extras</th>
+            <th class="right" x-show="grp.tax_kobo">Tax</th><th class="right">Paid</th><th class="right">Balance</th></tr>
+          <template x-for="r in grp.rooms" :key="r.booking.ref"><tr class="click" @click="go('booking', r.booking.ref)">
+            <td class="mono" x-text="r.booking.room_number"></td>
+            <td x-text="r.booking.guest.name"></td>
+            <td class="mono small" x-text="r.booking.ref + (r.booking.check_in !== grp.check_in || r.booking.check_out !== grp.check_out ? ' · ' + fmtDate(r.booking.check_in) + ' → ' + fmtDate(r.booking.check_out) : '')"></td>
+            <td><span class="chip" :class="r.booking.status" x-text="label(r.booking.status)"></span></td>
+            <td class="right mono" x-text="naira(r.room_kobo)"></td>
+            <td class="right mono" x-text="naira(extrasOf(r))"></td>
+            <td class="right mono" x-show="grp.tax_kobo" x-text="naira(r.tax_kobo)"></td>
+            <td class="right mono" x-text="naira(r.payments_kobo - r.refunds_kobo)"></td>
+            <td class="right mono" x-text="naira(r.balance_kobo)"></td>
+          </tr></template>
+          <tr class="total"><td colspan="4"><strong>Group total</strong></td>
+            <td class="right mono" x-text="naira(grp.room_kobo)"></td><td class="right mono" x-text="naira(grp.charges_kobo - grp.discounts_kobo)"></td>
+            <td class="right mono" x-show="grp.tax_kobo" x-text="naira(grp.tax_kobo)"></td>
+            <td class="right mono" x-text="naira(grp.payments_kobo - grp.refunds_kobo)"></td><td class="right mono"><strong x-text="naira(grp.balance_kobo)"></strong></td></tr>
+        </table>
+      </div>
+
+      <form class="card form noprint" @submit.prevent="payGroup()" x-show="grp.rooms.some(r => ['confirmed','checked_in','checked_out'].includes(r.booking.status))">
+        <h2 style="grid-column:1/-1;margin:0">Take a payment for the whole group</h2>
+        <label>Amount (₦) <input x-model="gpay.amount" inputmode="decimal" required></label>
+        <label>Method <select x-model="gpay.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+        <label>Reference <input x-model="gpay.reference" placeholder="Transfer or POS reference"></label>
+        <button class="btn" :disabled="busy">Record payment</button>
+        <p class="muted small" style="grid-column:1/-1">The payment is shared out over the rooms that owe, in room order. To pay for one room only, open that room's bill.</p>
       </form>
     </div>
     </template>
