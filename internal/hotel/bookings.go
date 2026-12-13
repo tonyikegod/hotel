@@ -482,6 +482,11 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 		if err := logChange(tx, now, "bookings", id); err != nil {
 			return err
 		}
+		if d.CheckInNow { // a walk-in is checked in here, not through CheckIn
+			if err := h.checkInEvent(tx, now, id, ref); err != nil {
+				return err
+			}
+		}
 		if d.DepositKobo > 0 {
 			return h.recordPayment(tx, now, id, d.DepositKobo, d.DepositMethod, "", "Deposit", d.By)
 		}
@@ -532,7 +537,10 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 			updated_at = ? WHERE id = ?`, ts(now), ts(now), id); err != nil {
 			return err
 		}
-		return logChange(tx, now, "bookings", id)
+		if err := logChange(tx, now, "bookings", id); err != nil {
+			return err
+		}
+		return h.checkInEvent(tx, now, id, ref)
 	})
 	if err != nil {
 		return Booking{}, err
