@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -16,11 +17,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // time zones on Windows hotel PCs too
 
 	"hms/internal/auth"
+	"hms/internal/backup"
 	"hms/internal/cloud"
 	"hms/internal/edge"
 	"hms/internal/hotel"
@@ -39,6 +42,8 @@ func main() {
 		err = runEdge(os.Args[2:])
 	case "import":
 		err = runImport(os.Args[2:])
+	case "restore":
+		err = runRestore(os.Args[2:])
 	default:
 		usage()
 	}
@@ -50,14 +55,19 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy]
+  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
+            hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters;
              HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
-             HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages)
-  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW]
+             HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
+             HMS_BACKUP_S3_ENDPOINT/_REGION/_BUCKET/_PREFIX/_ACCESS_KEY/_SECRET_KEY to copy backups off the VPS)
+  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
-            (bring a hotel over from the old MySQL system; stop the hotel server first)`)
+            (bring a hotel over from the old MySQL system; stop the hotel server first)
+  hms restore -from BACKUP -data DIR
+            (put a backup back into a new, empty data folder; BACKUP is a hotel.db copy
+             or a backup folder such as backups/2026-12-12; refuses a folder that has data)`)
 	os.Exit(2)
 }
 
@@ -75,11 +85,19 @@ func runCloud(args []string) error {
 	domain := fs.String("domain", env("HMS_BASE_DOMAIN", ""), "platform domain for <slug>.<domain> pages")
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
+	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
+	createAdmin := fs.String("create-admin", "", "create a platform admin with this email (or reset its password) and exit; "+
+		"the password comes from HMS_ADMIN_PASSWORD or is typed in")
 	fs.Parse(args)
+
+	if *createAdmin != "" {
+		return runCreateAdmin(*data, *createAdmin)
+	}
 
 	cfg := cloud.Config{
 		DataDir: *data, BaseDomain: *domain, PublicURL: *publicURL,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
+		BackupDir: backupFolder(*backupDir, *data),
 	}
 	if key := os.Getenv("HMS_PAYSTACK_SECRET"); key != "" {
 		cfg.Paystack = &cloud.Paystack{Secret: key, WebhookSecret: os.Getenv("HMS_PAYSTACK_WEBHOOK_SECRET")}
@@ -91,6 +109,14 @@ func runCloud(args []string) error {
 	if host := os.Getenv("HMS_SMTP_HOST"); host != "" {
 		cfg.Mail = &cloud.Mailer{Host: host, Port: os.Getenv("HMS_SMTP_PORT"), User: os.Getenv("HMS_SMTP_USER"),
 			Pass: os.Getenv("HMS_SMTP_PASS"), From: os.Getenv("HMS_SMTP_FROM")}
+	}
+	if bucket := os.Getenv("HMS_BACKUP_S3_BUCKET"); bucket != "" {
+		cfg.BackupS3 = &backup.S3{Endpoint: os.Getenv("HMS_BACKUP_S3_ENDPOINT"), Region: os.Getenv("HMS_BACKUP_S3_REGION"),
+			Bucket: bucket, Prefix: os.Getenv("HMS_BACKUP_S3_PREFIX"),
+			AccessKey: os.Getenv("HMS_BACKUP_S3_ACCESS_KEY"), SecretKey: os.Getenv("HMS_BACKUP_S3_SECRET_KEY")}
+		if cfg.BackupDir == "" {
+			return errors.New("HMS_BACKUP_S3_* uploads the nightly backup, so nightly backups must be on (not -backup-dir off)")
+		}
 	}
 	if tok := os.Getenv("HMS_TELEGRAM_TOKEN"); tok != "" {
 		cfg.Telegram = &cloud.Telegram{Token: tok}
@@ -117,13 +143,14 @@ func runEdge(args []string) error {
 	adminPW := fs.String("admin-password", "", "password for the first admin account (default: random)")
 	restore := fs.Bool("restore", false, "fill this new, empty machine from the cloud copy (replacing a dead hotel PC)")
 	setupOnly := fs.Bool("setup-only", false, "pair (and restore) then exit, without serving; used by installers")
+	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	tuyaPort, _ := strconv.Atoi(os.Getenv("HMS_TUYA_PORT")) // advanced: default 6668
 	s, err := edge.New(ctx, edge.Config{DataDir: *data, CloudURL: *cloudURL, PairCode: *pair, AdminPassword: *adminPW,
-		Restore: *restore, TuyaPort: tuyaPort})
+		Restore: *restore, TuyaPort: tuyaPort, BackupDir: backupFolder(*backupDir, *data)})
 	if err != nil {
 		return err
 	}
@@ -138,6 +165,18 @@ func runEdge(args []string) error {
 	s.Start(ctx)
 	slog.Info("hotel server listening", "addr", *listen)
 	return serve(ctx, *listen, s)
+}
+
+// backupFolder turns the -backup-dir flag into a folder: empty means
+// <data>/backups, "off" disables nightly backups.
+func backupFolder(flagValue, data string) string {
+	switch flagValue {
+	case "":
+		return filepath.Join(data, "backups")
+	case "off":
+		return ""
+	}
+	return flagValue
 }
 
 func serve(ctx context.Context, addr string, h http.Handler) error {
@@ -236,6 +275,58 @@ func runImport(args []string) error {
 	}
 	if !*dry {
 		fmt.Println("\nNext: start the hotel server. If it is paired, everything uploads to the cloud copy automatically.")
+	}
+	return nil
+}
+
+func runRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	from := fs.String("from", "", "backup to restore: a hotel.db copy, or a backup folder (backups/YYYY-MM-DD)")
+	data := fs.String("data", "", "new, empty data folder to restore into")
+	fs.Parse(args)
+	if *from == "" || *data == "" {
+		return errors.New("give both -from BACKUP and -data DIR")
+	}
+	ctx := context.Background()
+	res, err := edge.RestoreBackup(ctx, *from, *data)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Restored %d file(s) into %s:\n", len(res.Files), *data)
+	for _, f := range res.Files {
+		fmt.Println("  " + f)
+	}
+	if res.Kind == "hotel" {
+		fmt.Println("\nNext: start the hotel server with -data " + *data + ".")
+		fmt.Println("If this hotel is linked to the cloud and the internet works, restoring from the cloud copy")
+		fmt.Println("(hms edge -cloud URL -pair NEW-CODE -restore) is usually newer than a local backup.")
+	} else {
+		fmt.Println("\nNext: start hms cloud with -data " + *data + ". Hotel servers upload anything newer when they reconnect.")
+	}
+	return nil
+}
+
+// runCreateAdmin makes a platform admin account for /admin/. The password is
+// read from HMS_ADMIN_PASSWORD, or from the terminal, never from a flag (flags
+// show up in the process list and shell history).
+func runCreateAdmin(data, email string) error {
+	pw := os.Getenv("HMS_ADMIN_PASSWORD")
+	if pw == "" {
+		fmt.Fprint(os.Stderr, "Password for "+email+" (at least 10 characters): ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("no password given")
+		}
+		pw = strings.TrimRight(line, "\r\n")
+	}
+	a, created, err := cloud.CreateAdminAccount(context.Background(), data, email, pw)
+	if err != nil {
+		return err
+	}
+	if created {
+		fmt.Printf("Admin %s created. Log in at <public URL>/admin/\n", a.Email)
+	} else {
+		fmt.Printf("Password changed for admin %s.\n", a.Email)
 	}
 	return nil
 }

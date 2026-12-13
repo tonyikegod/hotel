@@ -238,12 +238,20 @@ func (s *Server) pushLoop(ctx context.Context) {
 			sleep(ctx, backoff(fails, 30*time.Second))
 			continue
 		}
+		if err := s.checkRestoredBackup(ctx, st.LastSeq); err != nil {
+			s.mu.Lock()
+			s.syncBlocked = err.Error()
+			s.mu.Unlock()
+			s.log.Error("not pushing", "err", err)
+			sleep(ctx, 5*time.Minute)
+			continue
+		}
 		local, _ := s.Hotel.LastChangeSeq(ctx)
 		if st.LastSeq > local {
 			// The VPS has changes this machine does not: it was probably
 			// restored from an old backup. Do not overwrite the VPS copy.
 			s.mu.Lock()
-			s.linkErr = fmt.Sprintf("the cloud copy is ahead of this machine (cloud %d, local %d). If this PC replaced another, "+
+			s.syncBlocked = fmt.Sprintf("the cloud copy is ahead of this machine (cloud %d, local %d). If this PC replaced another, "+
 				"run: hms edge -data <new empty folder> -cloud <url> -pair <new code> -restore", st.LastSeq, local)
 			s.mu.Unlock()
 			s.log.Error("cloud copy is ahead of this hotel server; not pushing", "cloud", st.LastSeq, "local", local)
@@ -252,6 +260,7 @@ func (s *Server) pushLoop(ctx context.Context) {
 		}
 		s.mu.Lock()
 		s.pushedSeq = st.LastSeq
+		s.syncBlocked = ""
 		s.mu.Unlock()
 		break
 	}

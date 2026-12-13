@@ -45,6 +45,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, activity log, online booking switch |
+| Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
 | Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, online payments and refunds, Paystack and Telegram setup, connecting a hotel computer |
 
 **Staff roles**
@@ -521,14 +522,130 @@ The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `/etc/hms/env`. The main ones are `HMS_SECRET`, `HMS_PAYSTACK_SECRET`,
 `HMS_PAYSTACK_WEBHOOK_SECRET`, `HMS_TELEGRAM_TOKEN` and `HMS_TELEGRAM_BOT`.
 For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
+For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
 
-**Backups:** copy `/var/lib/hms` off the server. Use Litestream for
-continuous replication to object storage, or a nightly `sqlite3 <db> "VACUUM
-INTO '/backup/x.db'"` for each file. The VPS copy of each hotel is also that
-hotel's off-site backup.
+### Platform admin console
+
+`/admin/` is your own view of every hotel. Its accounts are separate from
+hotel owners. Create one on the VPS (it asks for the password, at least 10
+characters; or set `HMS_ADMIN_PASSWORD`):
+
+```bash
+sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
+```
+
+Run the same command again to change that admin's password.
+
+- **Hotels:** name, address, owner, online or offline (and since when), rooms,
+  bookings made this month, Paystack status and whether online booking is
+  open. You can search and filter (offline 24 hours or more, suspended,
+  with or without a hotel PC). The list shows 50 hotels a page.
+- **Totals:** hotels, bookings and online payments this month, hotel PCs
+  offline for 24 hours or more, suspended hotels, and payments needing a
+  refund. Room and booking counts are read from each hotel's file and
+  reused for 2 minutes; press **Refresh figures** for new ones.
+- **Suspend online booking:** the hotel's booking page says booking is not
+  available, and new online bookings are refused. A guest who had already
+  started paying is still confirmed. Nothing else stops: the hotel PC, its
+  staff app, syncing and the owner dashboard all keep working, and the owner
+  sees that the platform suspended booking. A reason is required; only admins
+  see it.
+- **Reset owner password:** gives the owner a new random password, shown to
+  you once to read out by phone. The old password stops working at once, but
+  an owner already logged in stays logged in for up to 12 hours.
+- **New pairing code:** for a new or replacement hotel PC, valid 24 hours.
+- **Activity:** a hotel's own activity log, and every admin action (logins,
+  suspensions, resets, codes, and each time a hotel's log is opened) in
+  `admin_audit`. Passwords and codes are never written there.
+
+**Backups:** see [Backups](#backups). The VPS backs itself up every night
+into `/var/lib/hms/backups`; copy that folder off the server too.
 
 **Hotel PC:** keep it on an inverter or UPS. When it is off, online booking
 pauses.
+
+## Backups
+
+**Every night, on both machines.** At 03:00 Lagos time the VPS copies
+`control.db` and every hotel's database, and each hotel PC copies its own
+`hotel.db`. If the machine was off at 03:00 (a power cut, or the PC is
+switched off at night), the backup runs two minutes after it starts again.
+
+- **Where:** `<data>/backups/YYYY-MM-DD/`, for example
+  `/var/lib/hms/backups/2026-12-12/` on the VPS or
+  `C:\HMS\data\backups\2026-12-12\` on a hotel PC. Choose another folder
+  with `-backup-dir DIR` or `HMS_BACKUP_DIR`; `off` turns nightly backups off.
+- **How long:** the last 7 nights, plus the newest copy of each of the 4 weeks
+  before that (about five weeks in all). Older copies are deleted, but only
+  after a backup that fully worked, so a full disk never eats the history.
+- **How:** SQLite `VACUUM INTO`, which makes a consistent copy while staff keep
+  working. Each copy is checked after it is written. Hotels that have not been
+  used since the VPS started are backed up too.
+- **If one hotel's file is damaged,** the others are still backed up, and the
+  problem is written to `ERRORS.txt` in that night's folder and to the log.
+
+**Off-site copy of the VPS backups (optional).** A backup on the same disk
+as the data does not survive that disk. Set these on the VPS and each
+night's folder is also uploaded to S3-compatible storage (AWS S3,
+Cloudflare R2, Backblaze B2, Wasabi or MinIO):
+
+| Variable | Example |
+|---|---|
+| `HMS_BACKUP_S3_ENDPOINT` | `https://s3.eu-west-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` |
+| `HMS_BACKUP_S3_REGION` | `eu-west-1` (`auto` for R2; default `us-east-1`) |
+| `HMS_BACKUP_S3_BUCKET` | `hms-backups` (setting this turns uploads on) |
+| `HMS_BACKUP_S3_PREFIX` | `vps1` (optional folder in the bucket) |
+| `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` | a key that can only write to that bucket |
+
+- **Where files go:** `<prefix>/YYYY-MM-DD/control.db` and `<prefix>/YYYY-MM-DD/tenants/<id>.db`.
+- **Failures:** if an upload fails, the local backup is still kept, and the error goes to the log.
+- **Old copies:** HMS does not delete anything in the bucket. Set a lifecycle rule on the bucket, for example "delete after 35 days".
+- **Security:** keep the bucket private and switch on its encryption. Only `https` endpoints are accepted.
+
+Hotel PCs never upload anywhere. Their off-site copy is the VPS copy, and a USB drive.
+
+**"Back up now" at the hotel.** Admins see Setup → Backups on the hotel PC.
+It shows the last backup and any error. **Back up now** makes a copy at once.
+To copy to a USB drive, plug it in and type its folder as the PC sees it (for
+example `E:\`); the copy goes into `E:\HMS-backups\YYYY-MM-DD\`. Nothing on
+the drive is ever deleted. Every manual backup goes in the activity log.
+The nightly copy sits on the same disk as the data, so a USB copy now and
+then is what saves a hotel whose PC is stolen or whose disk dies.
+
+Cloud-only hotels have no button: the VPS backs them up.
+
+**Backups contain secrets:** staff password hashes, Tuya device keys and the
+hotel PC's link token. Files are created with permission `0600` and folders
+with `0700`, so only the account running HMS can read them. On Windows these
+permissions don't apply, so keep `C:\HMS` and any USB drive away from guests
+and casual users. When you copy backups off the VPS, store them encrypted.
+
+### Restore
+
+Stop HMS, then restore into a **new, empty** folder:
+
+```bash
+# A hotel PC (a hotel.db copy, or that night's folder)
+hms restore -from E:\HMS-backups\2026-12-12\hotel.db -data C:\HMS\data-restored
+# The VPS (that night's folder: control.db plus tenants/)
+hms restore -from /var/lib/hms/backups/2026-12-12 -data /var/lib/hms-restored
+```
+
+Then point the service at the new folder (or rename the folders) and start it.
+The restore checks every file first, and refuses a folder that already holds
+anything, so it can never overwrite a live hotel.
+
+- **Hotel PC linked to the cloud:** if the internet works, restoring from the
+  VPS copy (see *Replacing a dead or stolen hotel PC*) is usually newer than
+  a local backup. If you restore a local backup that is *older* than the VPS
+  copy, the hotel PC keeps working but stops uploading, and Setup → Online
+  booking says why. Otherwise the two copies would quietly disagree. Contact
+  support to merge them.
+- **VPS:** after a restore, each hotel PC uploads whatever is newer when it
+  reconnects. Anything that lives only on the VPS goes back to that night:
+  cloud-only hotels' work, sign-ups, and hotel PCs paired since then (pair
+  them again). **Online payments taken since that night are not in the
+  restored `control.db`:** check them against the Paystack dashboard.
 
 ## API
 
@@ -585,6 +702,7 @@ GET  /audit                         A
 GET  /staff   POST /staff   POST /staff/{id}       A   {full_name, role, active, password?}: a password set here is temporary
 POST /staff/{id}/unlock   POST /staff/{id}/sign-out   A
 POST /settings/online-booking       A    {enabled}
+GET  /backup   POST /backup {folder} A   hotel PC only: last backup, "Back up now" (folder empty = nightly folder)
 
 Bar, kitchen and stock (roles: S = admin, frontdesk, pos · K = S + kitchen · T = admin, store)
 GET  /outlets  /menu?outlet_id=     all     POST: A
@@ -626,6 +744,10 @@ GET  /pay/return
 GET  /api/availability
 POST /api/book
 ```
+
+**Platform admin, at `/admin/api`** (admin token from `POST /admin/api/login`): `GET /me`, `GET /totals`,
+`GET /hotels?q=&filter=all|offline|suspended|edge|cloud&page=&fresh=1`, `GET /hotels/{id}/audit`,
+`POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`.
 
 **Platform:** `POST /paystack/webhook`, plus the `/edge/v1/*` endpoints for hotel servers (`/edge/v1/snapshot` is used for restores).
 
@@ -678,6 +800,8 @@ Run `go test ./...`. Highlights:
 - **Bar and kitchen:** a bar order goes through the kitchen screen, is paid in cash or charged to a room, and stock moves with every sale, void and count.
 - **Telegram:** the test message, booking alert, a single morning summary, and the offline and back-online alerts (against a fake Telegram).
 - **Replacing a PC:** a dead hotel PC is replaced from the VPS copy and syncing carries on. Restoring into a folder that already has data is refused.
+- **Backups:** a backup restored into a new folder matches the original row for row, including a hotel whose database was not open. Old backups are pruned to 7 daily + 4 weekly, folders that are not backups are never touched, a restore into a folder with data is refused, and a PC restored from a backup older than the VPS copy stops uploading.
+- **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to.
 - **Guest messages:** SMS and email confirmations are sent (against a fake Termii and a fake SMTP server), Nigerian numbers are normalised, and owners can switch messages off.
@@ -687,9 +811,11 @@ Run `go test ./...`. Highlights:
 
 ## Next
 
-1. **Tuya protocol 3.4.**
-2. **Power reports.** Energy use per room, where devices report it.
-3. **A tax report.** VAT collected per period, for remittance.
-4. **WhatsApp confirmations.** These need approved templates.
-5. **Finer permissions.** For example, a supervisor role.
-6. **Maintenance.** Change-log compaction, `hms.local` discovery, and auto-update.
+Every remaining task, with its priority and what counts as done, is in
+[BACKLOG.md](BACKLOG.md). The next ones are:
+
+1. **Lock the SQLite driver (T01).** Commit `go.sum` from a machine with internet, so CI runs with the real driver.
+2. **Security and tenant-isolation tests (T08)** and a **200-hotel load test (T02)**.
+3. **Hotel subscriptions (T04)**, then **real-world pilot checks (T09)**.
+4. **Hotel profile and public page (T25, T26)**; **alerts sent from the hotel (T28–T30)**.
+5. **Roles and supervisor approvals (T15)**, then **shifts and cashier close-out (T16)**.

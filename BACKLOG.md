@@ -48,9 +48,9 @@ apply to every task here.
 |---|---|---|---|---|---|
 | T01 | Lock the SQLite dependency, add CI and release builds | P0 | S | – | [ ] |
 | T02 | Load test: 200 hotels on one small VPS | P0 | M | T01 | [ ] |
-| T03 | Platform admin console (super-admin) | P0 | M | – | [ ] |
+| T03 | Platform admin console (super-admin) | P0 | M | – | [x] |
 | T04 | Hotel subscriptions (platform billing) | P0 | M | T03 | [ ] |
-| T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [ ] |
+| T05 | Backups: VPS nightly + hotel PC local | P0 | M | – | [x] |
 | T06 | Staff passwords: change, force change, lockout, sign out everywhere | P0 | S | – | [x] |
 | T07 | Guest registration details + police/immigration register | P0 | M | – | [x] |
 | T08 | Security hardening and tenant-isolation tests | P0 | M | – | [ ] |

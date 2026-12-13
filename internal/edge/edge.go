@@ -49,6 +49,11 @@ type Config struct {
 	PowerSweepEvery time.Duration
 	TuyaPort        int
 
+	// BackupDir receives a nightly copy of hotel.db (BackupDir/YYYY-MM-DD/);
+	// empty turns nightly backups off ("Back up now" to a chosen folder
+	// still works). BackupAt is the time after Lagos midnight (default 03:00).
+	BackupDir string
+	BackupAt  time.Duration
 	// CloseEvery is how often the automatic end-of-day close is checked
 	// (default 1 minute). It only does anything when the hotel switched it on.
 	CloseEvery time.Duration
@@ -63,6 +68,7 @@ type Server struct {
 	log    *slog.Logger
 	api    *staffapi.API
 	power  *power
+	backup *backups
 	notify chan struct{}
 
 	// GeneratedPassword is set when the first admin password was generated
@@ -72,7 +78,11 @@ type Server struct {
 	mu         sync.Mutex
 	lastPollOK time.Time
 	linkErr    string
-	pushedSeq  int64
+	// syncBlocked says why uploads to the VPS are stopped. Unlike linkErr,
+	// a successful poll does not clear it: the problem is with the data,
+	// not the connection, so staff must keep seeing it.
+	syncBlocked string
+	pushedSeq   int64
 }
 
 // New opens the hotel database, creates the first admin and, when given a
@@ -108,6 +118,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	s := &Server{cfg: cfg, Hotel: h, client: cfg.Client, log: slog.Default(), notify: make(chan struct{}, 1)}
 	s.power = newPower(s, cfg.PowerOffDelay)
+	s.backup = newBackups(s)
 	h.OnChange = s.kick
 	h.OnRoomEvent = s.power.roomEvent
 
@@ -177,6 +188,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.expiryLoop(ctx)
 	go s.closeLoop(ctx)
 	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
+	go s.backup.loop(ctx)
 	if url, token := s.linkConfig(ctx); url != "" && token != "" {
 		go s.pollLoop(ctx)
 		go s.pushLoop(ctx)

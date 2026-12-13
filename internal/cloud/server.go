@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"hms/internal/auth"
+	"hms/internal/backup"
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
@@ -61,6 +62,14 @@ type Config struct {
 	// Guest confirmations (either or both).
 	SMS  *Termii
 	Mail *Mailer
+
+	// BackupDir receives a nightly copy of control.db and every hotel
+	// database (BackupDir/YYYY-MM-DD/); empty turns nightly backups off.
+	// BackupAt is the time after Lagos midnight (default 03:00).
+	BackupDir string
+	BackupAt  time.Duration
+	// BackupS3 also uploads each nightly backup off the VPS (optional).
+	BackupS3 *backup.S3
 }
 
 // Server is the VPS application.
@@ -73,12 +82,17 @@ type Server struct {
 	limiter *rateLimiter
 	alerts  *alerter
 	guests  *guestSender
+	backups *backup.Job
 	log     *slog.Logger
 	mux     *http.ServeMux
 
 	mu     sync.Mutex
 	hotels map[int64]*hotel.Hotel
 	staff  map[int64]*staffapi.API
+
+	stats     statsCache // admin console figures, filled on demand
+	seenMu    sync.Mutex
+	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
 }
 
 // New opens the databases and builds the routes.
@@ -229,6 +243,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
 
 	// Hotel owners (remote dashboard).
+	// Platform admin console.
+	m.Handle("GET /admin/assets/", http.StripPrefix("/admin/assets", staffapi.Assets()))
+	s.adminRoutes(m)
+
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })

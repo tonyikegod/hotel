@@ -1,0 +1,52 @@
+# Builds the hms binaries when a version tag (v1.2.3) is pushed and attaches
+# them, with a SHA256SUMS file, to a GitHub release. Pure Go, no cgo, so the
+# same runner builds Linux and Windows binaries.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: true
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          build() {
+            GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w" -o "dist/$3" ./cmd/hms
+          }
+          build linux   amd64 hms-linux-amd64
+          build linux   arm64 hms-linux-arm64
+          build windows amd64 hms.exe
+          cd dist && sha256sum hms-linux-amd64 hms-linux-arm64 hms.exe > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --generate-notes \
+            dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/SHA256SUMS

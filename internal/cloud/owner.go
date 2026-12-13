@@ -55,6 +55,9 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	seq, _ := h.ReplicaSeq(r.Context())
 	open, why := s.bookingOpen(t)
+	if t.Suspended {
+		why = "Online booking has been suspended by the platform. Please contact support."
+	}
 	var lastSeen string
 	if ls := s.hub.LastSeen(t.ID); !ls.IsZero() {
 		lastSeen = ls.UTC().Format(time.RFC3339)

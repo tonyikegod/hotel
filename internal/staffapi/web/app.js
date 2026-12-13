@@ -121,6 +121,7 @@ function app() {
     om: {}, ol: { id: 0, name: '', active: true }, allMenu: [],
     seasons: [], taxes: [], se: {}, tx: {}, quote: null,
     devices: [], pd: null, importText: '',
+    bk: { available: false, status: {} }, bkFolder: '', bkLast: '',
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
 
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
@@ -755,6 +756,7 @@ function app() {
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
       if (this.can('admin')) this.staff = (await this.run(() => this.api('GET', '/staff'))) || [];
+      if (this.can('admin')) this.loadBackup();
       this.loadRegSetup(true);
       this.loadCorForm();
       this.loadInvForm();
@@ -969,6 +971,15 @@ function app() {
       const s = this.editing;
       const ok = await this.run(() => this.api('POST', '/staff/' + s.id, { full_name: s.full_name, role: s.role, active: s.active, password: s.password }), 'Staff updated');
       if (ok) { this.editing = null; this.loadSetup(); }
+    },
+    async loadBackup() {
+      try { this.bk = await this.api('GET', '/backup'); } catch (e) { this.bk = { available: false, status: {} }; }
+      this.bk.status = this.bk.status || {};
+    },
+    async backupNow(folder) {
+      const r = await this.run(() => this.api('POST', '/backup', { folder }), 'Backup saved');
+      if (r) this.bkLast = r.dir;
+      this.loadBackup();
     },
     async toggleOnline(on) {
       const ok = await this.run(() => this.api('POST', '/settings/online-booking', { enabled: on }), on ? 'Online booking on' : 'Online booking off');

@@ -1,0 +1,55 @@
+# Checks every push and pull request with the real pure-Go SQLite driver
+# (modernc.org/sqlite), the same one release builds use. Never add
+# -tags devsqlite here: that would test a different driver than we ship.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: true
+
+      # Fails if go.mod/go.sum are missing an entry or out of date, so a
+      # dependency can never change without being committed. Then check the
+      # downloaded modules match the hashes in go.sum.
+      - name: Check go.mod and go.sum are committed and tidy
+        run: |
+          go mod tidy -diff
+          go mod verify
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "These files need gofmt:"
+            echo "$out"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -count=1 -race ./...
+
+      # Release builds use no cgo (rule 12); make sure all three still build.
+      - name: Cross-build without cgo
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          GOOS=linux   GOARCH=amd64 go build -o /dev/null ./cmd/hms
+          GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/hms
+          GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/hms
