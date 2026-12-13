@@ -95,7 +95,7 @@ function app() {
     ...powerPage(),
     token: localStorage.getItem(KEY) || '',
     me: null, hotel: '', today: '', status: {},
-    view: '', param: '', busy: false, error: '', toasts: [],
+    drawer: false, view: '', param: '', busy: false, error: '', toasts: [],
     theme: localStorage.getItem('hms_theme') || 'dark',
     login: { username: '', password: '' },
     pw: null,
@@ -201,7 +201,7 @@ function app() {
         this.route();
       } catch (e) { this.error = e.message; }
     },
-    logout() { this.token = ''; this.me = null; localStorage.removeItem(KEY); },
+    logout() { this.drawer = false; this.token = ''; this.me = null; localStorage.removeItem(KEY); },
     async loadMe() {
       try {
         const r = await this.api('GET', '/me');
@@ -218,7 +218,7 @@ function app() {
     can(...roles) { return !!this.me && roles.includes(this.me.base || this.me.role); },
     has(p) { return !!this.me && (this.me.perms || []).includes(p); },
     home() {
-      const r = this.me && this.me.role;
+      const r = this.me && (this.me.base || this.me.role);
       return { housekeeping: 'hk', pos: 'pos', kitchen: 'kitchen', store: 'stock' }[r] || 'today';
     },
     link() {
