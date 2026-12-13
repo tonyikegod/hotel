@@ -248,6 +248,11 @@ func (c *Control) SettleInvoice(ctx context.Context, inv Invoice, by, reference,
 		WHERE tenant_id = ?`, newDue, anchor, c.ts(), inv.TenantID); err != nil {
 		return false, err
 	}
+	if inv.AmountKobo > 0 && by != "free" {
+		if err = c.rewardReferral(tx, inv.TenantID); err != nil {
+			return false, err
+		}
+	}
 	return true, tx.Commit()
 }
 

@@ -219,6 +219,11 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 	if e != nil {
 		return t, d, bad("Phone or email already registered")
 	}
+	if d.Ref != "" {
+		if _, e = tx.Exec(`INSERT INTO referrals(tenant_id,referrer,days) SELECT ?,t.id,b.referral_days FROM tenants t JOIN owners o ON o.tenant_id=t.id CROSS JOIN billing_settings b WHERE t.slug=? AND t.id!=? AND coalesce(o.phone,t.phone)!=? AND t.phone!=? AND b.referral_days>0 LIMIT 1`, tid, d.Ref, tid, phone, phone); e != nil {
+			return t, d, e
+		}
+	}
 	if _, e = tx.Exec(`INSERT INTO listings(tenant_id) VALUES(?)`, tid); e != nil {
 		return t, d, e
 	}

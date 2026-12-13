@@ -1486,3 +1486,7 @@ Guests can search by city, area, price and booking status or choose Hotels near 
 ### Featured placements
 
 In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@allhotel.ng mailbox alias for Paystack when the owner has no email.
+
+### Directory operations
+
+Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Overview shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.

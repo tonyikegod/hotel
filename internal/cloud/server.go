@@ -94,6 +94,7 @@ type Config struct {
 
 // Server is the VPS application.
 type Server struct {
+	metrics   activity
 	directory catalogue
 	cfg       Config
 	control   *Control
