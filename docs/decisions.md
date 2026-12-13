@@ -141,3 +141,19 @@ Use embedded Leaflet 1.9.4 with attributed OpenStreetMap tiles. List completed h
 ## 10. Featured hotels
 
 Label placements. Allow admin grants and platform Paystack purchases for 7 or 30 days at admin prices, limited per state. No automatic refunds.
+
+## 11. WhatsApp confirmations (13 December 2026)
+
+Use Termii on the SMS account. Each message costs money, so each hotel must opt in. Fall back to SMS when WhatsApp fails.
+
+## 12. Travel sites
+
+Use iCal calendar links for Booking.com, Airbnb and Expedia. There is no paid channel manager. Delayed calendar updates can still lead to double sales.
+
+## 13. Hotel PC helper
+
+Use a desktop shortcut and a status page. This keeps the installer simple and avoids another dependency or tray icon.
+
+## 14. Optional Tuya setup
+
+An administrator can use a Tuya developer login during setup on the hotel PC only. Keep it off the VPS, let the administrator delete it after setup and keep daily switching local.
