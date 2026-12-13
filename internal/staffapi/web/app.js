@@ -127,6 +127,8 @@ function app() {
 
     ...groupsPage(), // groups.js: group and multi-room bookings
     ...expensesPage(), // expenses.js: expenses and the profit view
+    ...housekeepingPage(), // housekeeping.js: housekeeping tasks, inspection and supplies (T18)
+    trimQty,
     naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
@@ -203,7 +205,7 @@ function app() {
     can(...roles) { return !!this.me && roles.includes(this.me.role); },
     home() {
       const r = this.me && this.me.role;
-      return { housekeeping: 'rooms', pos: 'pos', kitchen: 'kitchen', store: 'stock' }[r] || 'today';
+      return { housekeeping: 'hk', pos: 'pos', kitchen: 'kitchen', store: 'stock' }[r] || 'today';
     },
     link() {
       const s = this.status;
@@ -252,6 +254,7 @@ function app() {
         case 'group': return this.loadGroup();
         case 'reports': return this.loadReport();
         case 'expenses': return this.loadExpenses();
+        case 'hk': return this.loadHK();
         case 'setup': return this.loadSetup();
         case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;
       }

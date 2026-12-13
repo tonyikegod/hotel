@@ -9,6 +9,7 @@
 <script src="groups.js"></script>
 <script src="expenses.js"></script>
 <script src="power2.js"></script>
+<script src="housekeeping.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
@@ -57,6 +58,7 @@
     <div class="brand"><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div>
     <nav class="nav">
       <a href="#/today" :class="view==='today' && 'on'" x-show="can('admin','frontdesk')">Today</a>
+      <a href="#/hk" :class="view==='hk' && 'on'" x-show="can('admin','frontdesk','housekeeping')" x-text="can('housekeeping') ? 'My rooms' : 'Housekeeping'"></a>
       <a href="#/rooms" :class="view==='rooms' && 'on'" x-show="can('admin','frontdesk','housekeeping')">Rooms</a>
       <a href="#/bookings" :class="(view==='bookings'||view==='booking') && 'on'" x-show="can('admin','frontdesk')">Bookings</a>
       <a href="#/calendar" :class="view==='calendar' && 'on'" x-show="can('admin','frontdesk')">Calendar</a>
@@ -235,12 +237,163 @@
           <div class="row" style="margin-top:12px">
             <button class="btn ok" @click="setHK('clean')" :disabled="busy">Clean</button>
             <button class="btn ghost" @click="setHK('dirty')" :disabled="busy">Dirty</button>
-            <button class="btn ghost" @click="setHK('inspected')" :disabled="busy">Inspected</button>
+            <button class="btn ghost" @click="setHK('inspected')" :disabled="busy" x-show="can('admin','frontdesk')">Inspected</button>
             <button class="btn danger" @click="setHK('out_of_order')" :disabled="busy">Out of order</button>
           </div>
         </div>
       </div>
       </template>
+    </div>
+    </template>
+
+    <!-- ---------- HOUSEKEEPING (T18, housekeeping.js) ---------- -->
+    <template x-if="view==='hk'">
+    <div>
+      <div class="spread">
+        <h1 x-text="hkSup() ? 'Housekeeping' : 'My rooms today'"></h1>
+        <div class="row">
+          <label x-show="hkSup()">Day <input type="date" x-model="hk.date" :min="today" :max="addDaysJS(today, 7)" @change="loadHK()"></label>
+          <button class="btn ghost sm" @click="loadHK()">Refresh</button>
+        </div>
+      </div>
+      <div class="stats" x-show="hkSup()">
+        <div class="stat"><div class="v" x-text="hkCount('to_clean')"></div><div class="l">To clean</div></div>
+        <div class="stat"><div class="v" x-text="hkCount('cleaning')"></div><div class="l">Being cleaned</div></div>
+        <div class="stat"><div class="v" x-text="hkCount('done')"></div><div class="l">To inspect</div></div>
+        <div class="stat"><div class="v" x-text="hkCount('inspected')"></div><div class="l">Inspected</div></div>
+      </div>
+
+      <!-- Housekeepers: my rooms -->
+      <template x-if="!hkSup()"><div>
+        <p class="muted" x-show="!hk.tasks.length">No rooms have been given to you today. Ask your supervisor.</p>
+        <template x-for="t in hk.tasks" :key="t.id"><div class="card">
+          <div class="spread"><h2 x-text="'Room ' + t.room_number"></h2><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span></div>
+          <div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
+          <div class="note" x-show="t.status==='to_clean' && t.sent_back > 0" x-text="'Sent back by ' + t.inspected_by + ': ' + t.inspect_note"></div>
+          <div class="small" x-show="t.supplies.length" x-text="'Used: ' + hkSupplies(t.supplies)"></div>
+          <div class="row" style="margin-top:10px" x-show="t.status==='to_clean' || t.status==='cleaning'">
+            <button class="btn" x-show="t.status==='to_clean'" @click="hkStart(t)" :disabled="busy">Start cleaning</button>
+            <button class="btn ok" @click="hkOpenDone(t)" :disabled="busy">Done</button>
+          </div>
+          <template x-if="hkFin && hkFin.id===t.id"><form class="card" style="margin:12px 0 0" @submit.prevent="hkFinish()">
+            <h3>Supplies you put in the room</h3>
+            <template x-for="(r, i) in hkFin.rows" :key="i"><div class="row" style="margin-bottom:8px">
+              <select x-model="r.stock_item_id" :aria-label="'Supply ' + (i + 1)" style="flex:1;min-width:140px">
+                <option value="">Choose…</option>
+                <template x-for="it in hk.items" :key="it.stock_item_id"><option :value="it.stock_item_id" :selected="it.stock_item_id == r.stock_item_id" x-text="it.name + ' (' + it.unit + ')'"></option></template>
+              </select>
+              <input type="number" min="0" step="any" inputmode="decimal" x-model="r.qty" :aria-label="'How many ' + hkItemName(r.stock_item_id)" style="width:80px">
+            </div></template>
+            <button type="button" class="btn ghost sm" @click="hkFin.rows.push({ stock_item_id: '', qty: 1 })">Add another supply</button>
+            <label style="margin-top:10px">Note (optional) <input x-model="hkFin.note" maxlength="300" placeholder="e.g. towel torn, AC remote missing"></label>
+            <div class="row" style="margin-top:12px"><button class="btn ok" :disabled="busy">Room is clean</button><button type="button" class="btn ghost" @click="hkFin=null">Cancel</button></div>
+          </form></template>
+        </div></template>
+      </div></template>
+
+      <!-- Supervisors -->
+      <template x-if="hkSup()"><div>
+        <div class="card">
+          <h2>Give rooms out</h2>
+          <div class="row" style="margin-bottom:10px">
+            <label>To <select x-model="hk.to">
+              <template x-for="s in hk.staff" :key="s.id"><option :value="String(s.id)" x-text="s.name + (s.role === 'housekeeping' ? '' : ' (' + label(s.role) + ')')"></option></template>
+              <option value="0">Nobody (take rooms back)</option>
+            </select></label>
+            <button class="btn ghost sm" @click="hkPickDirty()">Tick rooms to clean</button>
+            <button class="btn" @click="hkAssign()" :disabled="busy">Give ticked rooms</button>
+          </div>
+          <div class="tablewrap"><table>
+            <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
+            <template x-for="r in hk.rooms" :key="r.id"><tr>
+              <td><input type="checkbox" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
+              <td><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
+              <td><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td>
+              <td class="small" x-text="r.current ? r.current.guest + (r.state==='due_out' ? ' (leaving)' : '') : (r.arrival ? 'Arriving: ' + r.arrival.guest : '')"></td>
+              <td class="small" x-text="hkTask(r.id) ? (hkTask(r.id).staff_name || 'Nobody yet') : ''"></td>
+              <td><span class="chip" x-show="hkTask(r.id)" :class="hkTask(r.id) && hkTask(r.id).status" x-text="hkTask(r.id) ? hkWord(hkTask(r.id).status) : ''"></span></td>
+            </tr></template>
+          </table></div>
+          <p class="muted small" x-show="!hk.rooms.length">No rooms yet. An admin can add them under Setup.</p>
+        </div>
+
+        <div class="card tablewrap">
+          <h2>Rooms to inspect and progress</h2>
+          <p class="muted" x-show="!hk.tasks.length">No rooms given out for this day yet.</p>
+          <table x-show="hk.tasks.length">
+            <tr><th>Room</th><th>Housekeeper</th><th>Job</th><th>Supplies used</th><th>Note</th><th></th></tr>
+            <template x-for="t in hk.tasks" :key="t.id"><tr>
+              <td><strong x-text="t.room_number"></strong> <span class="muted small" x-text="hkGuest(t)"></span></td>
+              <td x-text="t.staff_name || 'Nobody yet'"></td>
+              <td><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
+                <div class="muted small" x-show="t.sent_back > 0" x-text="'Sent back ' + t.sent_back + '×: ' + t.inspect_note"></div>
+                <div class="muted small" x-show="t.status==='inspected'" x-text="'By ' + t.inspected_by + ' at ' + fmtTime(t.inspected_at)"></div></td>
+              <td class="small" x-text="hkSupplies(t.supplies)"></td>
+              <td class="small" x-text="t.note"></td>
+              <td><div class="row" x-show="t.status==='done' && t.staff_id !== me.id">
+                <button class="btn sm ok" @click="hkPass(t)" :disabled="busy">Pass</button>
+                <button class="btn sm ghost" @click="hkBack = { id: t.id, room: t.room_number, who: t.staff_name, note: '' }">Send back</button>
+              </div></td>
+            </tr></template>
+          </table>
+        </div>
+        <form class="card" x-show="hkBack" @submit.prevent="hkSendBack()">
+          <template x-if="hkBack"><div>
+            <label><span x-text="'What needs doing again in room ' + hkBack.room + '?'"></span>
+              <input x-model="hkBack.note" required maxlength="300" placeholder="e.g. bathroom floor still wet"></label>
+            <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Send back</button><button type="button" class="btn ghost" @click="hkBack=null">Cancel</button></div>
+          </div></template>
+        </form>
+
+        <div class="card">
+          <h2>Supplies used</h2>
+          <div class="row">
+            <label>From <input type="date" x-model="hkRp.from"></label>
+            <label>To (not including) <input type="date" x-model="hkRp.to"></label>
+            <label>By <select x-model="hkRp.by"><option value="room">Room</option><option value="staff">Housekeeper</option></select></label>
+            <button class="btn ghost sm" @click="hkLoadReport()" :disabled="busy">Show</button>
+          </div>
+          <template x-if="hkRep"><div class="tablewrap" style="margin-top:10px">
+            <p class="muted small" x-text="hkRep.rooms + ' room(s) cleaned · supplies worth ' + naira(hkRep.total_kobo)"></p>
+            <p class="muted" x-show="!hkRep.lines.length">No supplies recorded in this period.</p>
+            <table x-show="hkRep.lines.length">
+              <tr><th x-text="hkRep.by === 'room' ? 'Room' : 'Housekeeper'"></th><th>Item</th><th class="right">Quantity</th><th class="right">Cost</th></tr>
+              <template x-for="(l, i) in hkRep.lines" :key="i"><tr>
+                <td x-text="l.key"></td><td x-text="l.item"></td>
+                <td class="right mono" x-text="trimQty(l.qty) + ' ' + l.unit"></td><td class="right mono" x-text="naira(l.cost_kobo)"></td>
+              </tr></template>
+            </table>
+          </div></template>
+        </div>
+
+        <div class="card" x-show="can('admin')">
+          <h2>Standard supplies per room type</h2>
+          <p class="muted small">What a cleaned room of each type should get. It fills in the housekeeper's form; they change it if they used more or less.</p>
+          <div class="tablewrap"><table>
+            <template x-for="a in hk.amen" :key="a.room_type_id"><tr>
+              <td><strong x-text="a.room_type"></strong></td>
+              <td class="small" x-text="a.items.length ? hkSupplies(a.items) : 'None set'"></td>
+              <td><button class="btn sm ghost" @click="hkEditAm(a)">Change</button></td>
+            </tr></template>
+          </table></div>
+          <template x-if="hkAm"><form class="card" style="margin:12px 0 0" @submit.prevent="hkSaveAm()">
+            <h3 x-text="'Standard supplies: ' + hkAm.name"></h3>
+            <template x-for="(r, i) in hkAm.rows" :key="i"><div class="row" style="margin-bottom:8px">
+              <select x-model="r.stock_item_id" :aria-label="'Item ' + (i + 1)" style="flex:1;min-width:140px">
+                <option value="">Choose…</option>
+                <template x-for="it in hk.items" :key="it.stock_item_id"><option :value="it.stock_item_id" :selected="it.stock_item_id == r.stock_item_id" x-text="it.name + ' (' + it.unit + ')'"></option></template>
+              </select>
+              <input type="number" min="0" step="any" x-model="r.qty" :aria-label="'Quantity ' + (i + 1)" style="width:80px">
+              <button type="button" class="btn sm ghost" @click="hkAm.rows.splice(i, 1)">Remove</button>
+            </div></template>
+            <p class="muted small" x-show="!hk.items.length">Add soap, toilet rolls and so on under Stock first.</p>
+            <div class="row" style="margin-top:8px">
+              <button type="button" class="btn ghost sm" @click="hkAm.rows.push({ stock_item_id: '', qty: 1 })">Add item</button>
+              <button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" @click="hkAm=null">Cancel</button>
+            </div>
+          </form></template>
+        </div>
+      </div></template>
     </div>
     </template>
 
