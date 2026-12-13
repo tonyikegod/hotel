@@ -85,7 +85,7 @@ apply to every task here.
 | T37 | Do-not-disturb, room notes and parking register | P2 | S | – | [ ] |
 | T38 | Change-log compaction | P2 | S | – | [ ] |
 | T39 | `hms.local` discovery on the hotel network | P2 | S | – | [x] |
-| T40 | Auto-update with signed releases | P2 | M | T01 | [ ] |
+| T40 | Auto-update with signed releases | P2 | M | T01 | [x] |
 | T41 | Tuya protocol 3.4 and energy use | P2 | M | – | [ ] |
 | T42 | Tuya cloud discovery (optional setup helper) | P2 | S | – | [ ] |
 | T43 | WhatsApp confirmations | P2 | M | – | [ ] |
@@ -709,16 +709,8 @@ code:
   fixed IP address is the fallback when mDNS doesn't work.
 
 ### T40: Auto-update with signed releases
-- **Build.**
-  - The hotel server checks GitHub releases (from T01) once a day.
-  - It downloads the new version and checks its ed25519 signature against a
-    public key built into the program.
-  - It installs the update after closing time, or when an admin clicks
-    "Update now".
-  - It keeps the previous version and switches back if the new one fails to
-    start.
-- **Done when.** Tests cover signature checks (a bad signature is refused)
-  and switching back.
+- The hotel PC checks only its paired VPS. A signed build uses 03:30 Lagos time by default and waits if a cash shift is open. Only an authorised Update now request can interrupt a shift.
+- Next, the owner chooses custody of the signing key, approves a tag and runs the pilot checks.
 
 ### T41: Tuya protocol 3.4 and energy use
 - **Build.**

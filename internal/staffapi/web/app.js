@@ -212,6 +212,11 @@ function app() {
         this.refreshStatus();
       } catch (e) { }
     },
+    async installUpdate() {
+      if (!confirm('Restart the hotel server now if an update is available? This interrupts all staff, even during a shift.')) return;
+      const result = await this.run(() => this.api('POST','/computer/update',{}));
+      if (result) this.toast(result.message);
+    },
     async refreshStatus() { try { this.status = await this.api('GET', '/status'); } catch (e) { } },
     // can: the screens for a built-in role (a hotel's own role uses the one it
     // is based on). has: one permission, for buttons that do something.
