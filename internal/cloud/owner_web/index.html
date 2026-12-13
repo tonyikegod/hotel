@@ -72,7 +72,18 @@
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Online payments.'"></div>
 
-  <template x-if="tab==='overview' && today && report"><div>
+  <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
+<template x-if="loc"><section class="card">
+<h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
+<progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
+<p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
+<details><summary>Edit hotel location</summary><form @submit.prevent="api('POST','/location',loc.form).then(x=>{loc=x;toast('Saved. Refresh shortly.')}).catch(e=>toast(e.message,true))">
+<label>State<select x-model="loc.form.state" required><template x-for="state in Object.keys(loc.states)"><option :value="state" x-text="state"></option></template></select></label>
+<template x-for="key in ['city','area','address','lat','lng']"><label><span x-text="key"></span><input x-model="loc.form[key]" required></label></template>
+<label>Or paste a full Google Maps link<input x-model="loc.form.link"></label>
+<label><input type="checkbox" @change="loc.form.outside=$event.target.checked?'yes':''">Confirm outside Nigeria</label><button class="btn">Save location</button>
+</form></details></section></template></div></template>
+<template x-if="tab==='overview' && today && report"><div>
     <h3>Today</h3>
     <div class="stats">
       <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -117,6 +118,9 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 			return
 		}
 		http.StripPrefix(prefix+"/staff", api).ServeHTTP(w, r)
+		if r.Method == "POST" && (strings.HasSuffix(r.URL.Path, "/rooms") || strings.HasSuffix(r.URL.Path, "/room-types")) {
+			s.markListing(t.ID)
+		}
 	case path == "/" && r.Method == http.MethodGet:
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
 	case path == "/book" && r.Method == http.MethodPost:
@@ -187,6 +191,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
 		}
+	}
+	data["ShareURL"] = s.HotelURL(t.Slug)
+	var lat, lng float64
+	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {
+		data["Directions"] = fmt.Sprintf("https://www.google.com/maps/dir/?api=1&destination=%f,%f", lat/1e6, lng/1e6)
 	}
 	s.page(w, status, "hotel", data)
 }

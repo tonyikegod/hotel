@@ -20,11 +20,21 @@ var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira
 
 func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.signupRoutes(m)
+	s.directoryRoutes(m)
 	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", staffapi.Assets())
-	m.Handle("GET /platform_web/", http.FileServerFS(platform))
+	static := http.FileServerFS(platform)
+	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/platform_web/offline.html" {
+			platformPolicy(w)
+		} else if strings.HasSuffix(r.URL.Path, ".html") || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		static.ServeHTTP(w, r)
+	})
 	h := sha256.New()
 	fs.WalkDir(platform, ".", func(p string, d fs.DirEntry, e error) error {
 		if e == nil && !d.IsDir() {
@@ -63,6 +73,9 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		}
 		d["Billing"] = b
 		d["Title"] = "Hotel management for Nigerian hotels"
+	}
+	if !s.directoryPage(w, r, d) {
+		return
 	}
 	if e := platformPages.ExecuteTemplate(w, "index.html", d); e != nil {
 		s.log.Error("platform page", "err", e)

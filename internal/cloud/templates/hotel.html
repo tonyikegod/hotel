@@ -4,6 +4,7 @@
   {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}"{{end}} alt="{{$.Tenant.Name}}" fetchpriority="high"></a>{{end}}
 {{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
 <h1>{{.Tenant.Name}}</h1>
+{{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}} <a class="btn" href="https://wa.me/?text={{.ShareURL}}">Share</a>
 <p class="muted">{{.Contact.Address}}{{if and .Contact.Address .Contact.Phone}} · {{end}}{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}{{with .Contact.Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Contact.Website}} · <a href="{{.}}" rel="noopener">Website</a>{{end}}</p>
 {{if or .Page.WhatsApp .Page.MapURL}}<div class="links">
   {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
