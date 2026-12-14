@@ -134,7 +134,7 @@ function app() {
     cancelReason: '',
     nb: null, freeRooms: [], types: [],
     rp: { custom: false, month: '', from: '', to: '' }, rtab: 'rooms', rdata: {}, rgen: 0, trend: null, trendSrc: null,
-    tab: 'types', rooms: [], staff: [], audit: [],
+    tab: 'types', rooms: [], staff: [], audit: [], unreachable: false, startError: '', retryIn: 10, retryTimer: null, lost: false,
     rt: {}, rm: {}, sf: {}, editing: null,
 
     outlets: [], outlet: null, menu: [], cat: '', orders: [], closed: [], order: null, newLabel: '', inHouse: [], chargeRef: '',
@@ -188,7 +188,8 @@ function app() {
       try {
         res = await fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
       } catch (e) {
-        throw new Error('Cannot reach the hotel server. Check the network cable or Wi-Fi.');
+        const err = new Error("Can't reach " + this.serverName() + '. ' + this.lostHelp());
+        err.network = true; throw err;
       }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/auth/login') { this.logout(); throw new Error('Please log in again'); }
@@ -254,17 +255,54 @@ function app() {
         const r = await this.api('GET', '/me');
         this.me = r.staff; this.hotel = r.hotel; this.today = r.today;
         document.title = r.hotel + ' · HMS';
+        this.unreachable = false; this.lost = false; this.stopRetry();
         this.loadProfile();
         if (this.me.must_change_password) this.pw = { current: '', next: '', again: '', err: '' };
         this.refreshStatus();
-      } catch (e) { }
+      } catch (e) {
+        // Signed in, but the hotel PC didn't answer: keep the sign-in, say so
+        // and try again every 10 seconds (T62). A refused sign-in (401) has
+        // already logged out, so the Sign in screen shows.
+        if (this.token) { this.unreachable = e.network ? 'network' : 'error'; this.startError = e.message; this.startRetry(); }
+      }
+    },
+    // Where the staff app comes from: the hotel computer, or (a hotel with
+    // no hotel PC) allhotel.ng over the internet.
+    cloudMode() {
+      if (this.status && this.status.mode) return this.status.mode === 'cloud';
+      try { return localStorage.getItem('hms_mode') === 'cloud'; } catch (e) { return false; }
+    },
+    serverName(start) { return this.cloudMode() ? 'allhotel.ng' : (start ? 'The' : 'the') + ' hotel computer'; },
+    lostHelp() {
+      return this.cloudMode() ? 'Check this device is connected to the internet.'
+        : 'Check it is on and connected to the hotel network, and that this device is on the hotel Wi-Fi.';
+    },
+    startRetry() {
+      if (this.retryTimer) return;
+      this.retryIn = 10;
+      this.retryTimer = setInterval(() => { if (--this.retryIn <= 0) this.retryNow(); }, 1000);
+    },
+    stopRetry() { clearInterval(this.retryTimer); this.retryTimer = null; },
+    async retryNow() {
+      this.retryIn = 10;
+      this.busy = true;
+      try { await this.loadMe(); } finally { this.busy = false; }
+      if (this.me) this.route(); // back to the screen in the address (#/...)
     },
     async installUpdate() {
       if (!await this.confirmAsk('Restart the hotel server now?', { body: 'If an update is ready it is installed now. Everyone is logged out for a minute, even during a shift.', yes: 'Restart and update', danger: true })) return;
       const result = await this.run(() => this.api('POST','/computer/update',{}));
       if (result) this.toast(result.message);
     },
-    async refreshStatus() { try { this.status = await this.api('GET', '/status'); } catch (e) { } },
+    // Every 15 seconds (and on Try again). Not reaching the hotel PC shows a
+    // banner; the screen and anything typed stay as they are.
+    async refreshStatus() {
+      try {
+        this.status = await this.api('GET', '/status'); this.lost = false;
+        try { localStorage.setItem('hms_mode', this.status.mode || ''); } catch (e) { }
+      }
+      catch (e) { if (e.network) { this.lost = true; setTimeout(() => { if (this.lost && this.me) this.refreshStatus(); }, 10000); } }
+    },
     // can: the screens for a built-in role (a hotel's own role uses the one it
     // is based on). has: one permission, for buttons that do something.
     can(...roles) { return !!this.me && roles.includes(this.me.base || this.me.role); },
@@ -634,7 +672,7 @@ function app() {
     async closeDay() {
       const d = this.dc.date, picked = this.dcPicked();
       let msg = 'Close ' + fmtDate(d) + '?\n\nIts figures will be frozen, and nothing more can be added to that day.';
-      if (picked.length) msg += '\n\n' + picked.length + ' booking(s) will become no-shows and their rooms will be freed.';
+      if (picked.length) msg += '\n\n' + (picked.length === 1 ? '1 booking will become a no-show and its room will be freed.' : picked.length + ' bookings will become no-shows and their rooms will be freed.');
       if (!await this.confirmAsk('Close ' + fmtDate(d) + '?', { body: msg.split('\n\n').slice(1).join(' '), yes: 'Close the day', danger: true })) return;
       const c = await this.run(() => this.api('POST', '/day-close', { date: d, no_shows: picked }), fmtDate(d) + ' is closed');
       if (c) await this.loadDayClose();
@@ -933,6 +971,16 @@ function app() {
       const [t, s] = await Promise.all([this.api('GET', '/reports/summary' + q).catch(() => null),
         this.api('GET', '/reports/sources' + q).catch(() => null)]);
       this.trend = t; this.trendSrc = s;
+    },
+    // Nights since the first one with a room sold, in the last 30: the Home
+    // charts need a week of history, or they look broken (T62).
+    historyNights() {
+      const d = (this.trend && this.trend.daily) || [], first = d.findIndex(x => x.sold > 0);
+      return first < 0 ? 0 : d.length - first;
+    },
+    // New booking's quick dates: arrive on `from`, stay `n` nights (at least 1)
+    nbDates(from, n) {
+      this.nb.check_in = from; this.nb.check_out = addDays(from, Math.max(1, n || 1)); this.loadFree();
     },
     sum(obj) { return Object.values(obj || {}).reduce((a, b) => a + b, 0); },
     share(n, total) { return total ? Math.round(100 * n / total) : 0; },

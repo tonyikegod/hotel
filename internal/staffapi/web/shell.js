@@ -278,7 +278,26 @@ function shellPage() {
 //   <i x-icon="plus"></i>                     an icon from icons.svg
 //   <span x-status="b.status"></span>         a booking status: word + icon + colour
 //   <div class="pager" x-pager="['guests', guestList]"></div>   Previous · Page 2 of 5 · Next
+//   <nav x-scrollfade>                        fades the edge that has more to scroll to
+//   <input type="date" x-model="d" x-date>    writes "Mon 14 Dec" under the field, whatever the phone's language
 document.addEventListener('alpine:init', () => {
+  Alpine.directive('date', (el, {}, { evaluateLater, effect }) => {
+    const model = [...el.attributes].find(a => a.name.startsWith('x-model'));
+    if (!model) return;
+    const get = evaluateLater(model.value), hint = document.createElement('span');
+    hint.className = 'datehint'; hint.id = 'dh' + Math.random().toString(36).slice(2, 8);
+    el.setAttribute('aria-describedby', hint.id); el.after(hint);
+    effect(() => get(v => { hint.textContent = v ? fmtDate(v) : ''; }));
+  });
+  Alpine.directive('scrollfade', el => {
+    const mark = () => {
+      el.classList.toggle('more-up', el.scrollTop > 2);
+      el.classList.toggle('more-down', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    };
+    el.addEventListener('scroll', mark, { passive: true });
+    new ResizeObserver(mark).observe(el);
+    new MutationObserver(mark).observe(el, { childList: true, subtree: true });
+  });
   const svg = name => '<svg class="i" aria-hidden="true"><use href="icons.svg#' + name + '"/></svg>';
   Alpine.directive('icon', (el, { expression }) => { el.innerHTML = svg(expression); });
   Alpine.directive('status', (el, { expression }, { evaluateLater, effect }) => {

@@ -56,7 +56,7 @@ function powerPage() {
     powerResultToast(res, word) {
       const bad = res.filter(x => !x.ok);
       if (bad.length) this.toast(bad.map(x => x.name).join(', ') + ' did not answer', true);
-      else this.toast(res.length + ' device(s) ' + word);
+      else this.toast(this.plural(res.length, 'device', 'devices') + ' ' + word);
     },
     async loadSchedules() {
       this.psched = (await this.run(() => this.api('GET', '/power/schedules'))) || [];
