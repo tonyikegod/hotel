@@ -39,7 +39,7 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 | Who | Where | What |
 |---|---|---|
 | Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
-| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Today board, arrivals and departures, new bookings and group bookings, bills (charges, payments, voids), check-in and check-out, room board |
+| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Home with today's jobs; Today's guests (arriving, leaving, in the hotel); search for a guest, room or booking code; new bookings in three steps and group bookings; bills (payments, charges, discounts, removing a line with a reason; "take payment and check out" on the last day), check-in and check-out, room board |
 | Housekeeping | Same staff app, on a phone | My rooms: start and finish the rooms given to them, with the supplies used; the room board |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
@@ -356,7 +356,7 @@ practices and SEO.
 
 ## Reports and charts
 
-**Today page (admins).** Two charts for the last 30 nights, tonight
+**Home page (admins and anyone who can see reports).** Two charts for the last 30 nights, tonight
 included: room revenue and occupancy. Hover or use the arrow keys to read a
 night. Below them is a list of where the guests arriving in that time
 booked: online, walk-ins (booked at the desk on the day) and reservations

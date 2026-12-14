@@ -663,6 +663,82 @@ the hand counts in section 10.
 398,000 bytes (+14%). The budget is +20% for the whole redesign, so later
 phases must replace old markup rather than add to it.
 
+## 11b. Phase 2: front desk (PR #65)
+
+- **Today's guests:** three small numbers (arriving, leaving, rooms in
+  use), then the three lists that are the desk's work. Each row has one
+  action: "Check in", "Check out" or "Take payment". The 30-night charts
+  moved to Home for people who can see reports.
+- **Booking page:**
+  - the amount still to pay is the biggest thing on the page, with the
+    payment form right under it;
+  - the payment form uses tap choices (Payment · Charge · Discount ·
+    Refund; Cash · POS / card · Transfer · Other) instead of drop-downs;
+  - the button says what will happen ("Take ₦19,500 cash");
+  - on the last day of a stay, if the payment clears the bill, the main
+    button is "Take ₦19,500 and check out";
+  - other actions sit under "More";
+  - refunds and discounts ask first, with the amount and room;
+  - removing a bill line or cancelling a booking asks for the reason in
+    the same calm dialog (no browser prompt).
+- **New booking:** three numbered steps on one page. Free rooms are cards
+  with their price (one tap instead of a drop-down). ID and address are
+  folded unless the hotel needs them to check in now. The main button says
+  what it will do ("Book room 105 and check in") and stays at the bottom
+  of the screen on phones.
+- **Bookings, Guests, Groups, Guest register:** search as you type, filters
+  folded, rows that work on a phone, and paging (25 rows on a computer, 20
+  on a phone).
+- **Calendar:** bigger day labels and booking bars. Phones get a
+  day-by-day list of who arrives and leaves instead of the grid.
+- **Everywhere:**
+  - booking status as word + icon + colour (Booked, In the hotel, Left,
+    Waiting for payment, Cancelled, No-show);
+  - plain words from `docs/ui-words.md`;
+  - small buttons are now 44 px;
+  - a "Skip to the page" button for keyboard users;
+  - three small reusable pieces (`x-icon`, `x-status`, `x-pager`) that
+    keep markup short.
+- **Moved:** Rooms and Parking go to Phase 3, and Invoices to Phase 5 (see
+  Decisions).
+
+**Checks** (`uicheck.py`, all six roles, 360 · 390 · 768 · 1024 · 1280 ·
+1920 px, light and dark):
+- no console errors and no sideways scrolling;
+- no raw dates, codes or kobo on any front-desk screen;
+- every remaining small control or raw value is on a later phase's screen
+  (Bar, Reports, Setup, Stock, Activity log, Room power).
+
+| | After Phase 1 | After Phase 2 |
+|---|---:|---:|
+| Text under 14 px (360 and 1280, both themes) | 356 pieces | 36 |
+| Screens with a control under 44 px | 164 of 256 | 28 of 256 |
+| Screens with a control under 40 px | 40 | 28 |
+
+**Tap counts** (360 px phone, after logging in):
+
+| Job | Phase 1 | Phase 2 |
+|---|---:|---:|
+| Walk-in check-in | 4 | **3** |
+| Take a payment | 3 | 3 |
+| Check-out (guest leaving today who owes) | 4 | **3** |
+| Mark a room clean | 3 | 3 (Phase 3) |
+| Waiter order to a table | 4 | 4 (Phase 4) |
+| Close a cash shift | 2 | 2 (Phase 5) |
+
+**Size:** counting every HTML, JS, CSS and SVG file of the staff app,
+Alpine included:
+
+| | Bytes | Compared with main |
+|---|---:|---:|
+| Main | 396,325 | – |
+| After Phase 1 | 444,697 | +12.2% |
+| After Phase 2 | 463,368 | +16.9% |
+
+The limit is +20% (475,590 bytes), which leaves about 12 KB for Phases 3–6.
+So those phases must remove at least as much old markup as they add; the
+shared `x-icon`, `x-status` and `x-pager` pieces are there for that.
+
 ## 12. Follow-ups that need new data (not done here; now T57–T59)
 
 Screens only: no Go handler, API answer, permission or database change in

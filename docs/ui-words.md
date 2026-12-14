@@ -26,6 +26,17 @@ pick the one a guest or a cleaner would use, then add it to this list.
 | Remove from the bill | void | The record keeps "removed by … because …" |
 | Discount | adjustment | |
 | Walk-in | walk_in | |
+| Booked | confirmed | A booking's status before the guest arrives |
+| In the hotel | checked_in | Status badge; "Guests in the hotel" for the list |
+| Left | checked_out | |
+| Waiting for payment | hold | An online booking while the guest pays |
+| Booked at the desk | desk (source) | Versus "Booked online" |
+| Arrives, Leaves | arrival, departure, check-in date | On forms; "Check in" and "Check out" are the actions |
+| Remove from the bill | void a line | The reason is kept and printed as "Removed: …" |
+| Change dates or room | change stay, amend | |
+| Special price per night | rate override | |
+| Still to pay, Paid in full, To give back to the guest | balance due, settled, credit | The big number on a booking |
+| Take ₦19,500 cash | Post | Buttons say the amount and how; never just "Post" or "OK" |
 | Booked online | online, OTA | |
 | No-show | no_show | |
 | Close the day | night audit, day close | |
@@ -53,6 +64,8 @@ pick the one a guest or a cleaner would use, then add it to this list.
   another day).
 - Never show `2026-12-13`, `14:57` or `2026-12-13T13:57:14Z` on a screen.
 - Counts: "1 guest", "3 guests". Never "guest(s)".
+- A bill line always shows its date and time ("Mon 14 Dec, 2:30 pm"), even
+  today, because the bill is printed and kept.
 
 ## Messages
 
