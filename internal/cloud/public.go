@@ -28,12 +28,13 @@ func parseTemplates() *template.Template {
 			svg, _ := qr.SVG(ref)
 			return template.HTML(svg)
 		},
-		"naira":   Naira,
-		"date":    prettyDate,
-		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
-		"brand":   Brand,
-		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
-		"inc":     func(i int) int { return i + 1 },
+		"naira":    Naira,
+		"date":     prettyDate,
+		"meta":     func(title string) pageMeta { return pageMeta{Title: title} },
+		"brand":    Brand,
+		"private":  func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
+		"inc":      func(i int) int { return i + 1 },
+		"slidekey": func(p Photo) string { return slideKey("p", p) },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -206,6 +207,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
 		}
+		rooms := make([]galleryRoom, len(opts))
+		for i, o := range opts {
+			rooms[i] = galleryRoom{ID: o.ID, Name: o.Name, Rate: o.AvgNightKobo}
+		}
+		data["Gallery"] = hotelGallery(prefix+"/", rooms, content.RoomPhotos) // T67; nil without photos
 	}
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")

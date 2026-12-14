@@ -28,7 +28,7 @@
 {{else}}
 <section class="hero"><div><small>EXPLORE NIGERIA</small><h1>Find a hotel<br>near you.</h1><form action="/find" class="row"><input type="search" name="q" aria-label="Search hotels" placeholder="Hotel, city or area"><button>Search</button></form><button id="near">◎　Hotels near me</button><p id="hint" role="status"></p></div><img src="/platform_web/coast.svg" alt=""></section>
 {{if .Results}}<h2>Explore stays</h2>{{template "cards" .}}{{end}}
-{{if .Rooms}}<h2>Rooms to book</h2><div class="grid">{{range .Rooms}}<a class="room-card" href="{{.Link}}?from=directory&amp;{{$.Dates}}"><img width="400" height="267" src="{{.RoomPhoto}}" alt="" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}<h3>{{.RoomName}}</h3>{{.Name}} · {{.City}}<p><strong>{{naira .RoomRate}}</strong> / night</p></div></a>{{end}}</div>{{end}}
+{{with .Rooms}}<h2>Rooms to book</h2>{{template "gallery" .}}{{end}}
 <h2>Choose a city</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
 <details><summary>Browse all states and cities</summary><div class="grid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}">{{.City}} · {{.State}}</a>{{end}}</div></details>
 <section class="banner"><h2>List your hotel on {{brand}}</h2><a class="btn" href="/for-hotels">See how it works →</a></section>
