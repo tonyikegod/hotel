@@ -57,7 +57,7 @@ func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref
 	}
 	if sms && len(link) <= 120 {
 		job.phone = b.Guest.Phone
-		job.sms = "allhotel.ng - Rate your stay: " + link
+		job.sms = Brand() + " - Rate your stay: " + link
 	}
 	select {
 	case s.guests.q <- job:

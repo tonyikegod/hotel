@@ -18,6 +18,7 @@ function owner() {
         e.volts != null && e.volts.toFixed(1) + ' V', e.amps != null && e.amps.toFixed(3) + ' A'].filter(Boolean).join(' · ');
     },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
+    brand: { platform: '', hotel: '', logo: '' }, // T65: whose login this is
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
@@ -26,7 +27,10 @@ function owner() {
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
-    async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
+    async init() {
+      fetch('/owner/api/brand').then(r => r.json()).then(b => { this.brand = b; if (b.hotel) document.title = b.hotel + ' · Owner'; }).catch(() => {});
+      if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000);
+    },
     async api(method, path, body) {
       const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));

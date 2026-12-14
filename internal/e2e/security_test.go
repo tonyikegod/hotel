@@ -110,7 +110,10 @@ func TestStaffTokenNeverCrossesHotels(t *testing.T) {
 
 	fill := strings.NewReplacer("{ref}", ref, "{id}", "1", "{number}", "1", "{date}", addDate(t, today, -1),
 		"{name}", "rooms", "{action}", "check-in", "{$}", "")
-	public := map[string]bool{"GET /": true, "POST /api/v1/auth/login": true}
+	// The sign-in screen's hotel name and logo (T65) answer anyone, with the
+	// name and logo of the hotel whose address it is: both are on its
+	// public booking page.
+	public := map[string]bool{"GET /": true, "POST /api/v1/auth/login": true, "GET /api/v1/welcome": true, "GET /api/v1/welcome/logo": true}
 	checked := 0
 	for _, route := range staffapi.Routes() {
 		if public[route] {

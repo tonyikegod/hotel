@@ -8,15 +8,42 @@ import (
 	"hms/internal/websec"
 	"html/template"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 )
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira}).ParseFS(platform, "platform_web/*.html"))
+var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand}).ParseFS(platform, "platform_web/*.html"))
+
+// brandName is the platform's name as people see it: its domain (T65).
+var brandName atomic.Value
+
+// DefaultBrand is the platform's name when the server runs without a public
+// domain (on a laptop or in tests).
+const DefaultBrand = "ghms.ng"
+
+// Brand is the platform's name in pages, SMS and emails: the domain the
+// platform runs on, such as ghms.ng, so a new domain needs no code change.
+func Brand() string {
+	if b, _ := brandName.Load().(string); b != "" {
+		return b
+	}
+	return DefaultBrand
+}
+
+// setBrand takes the brand from the platform's domain, unless the domain is
+// a local one.
+func setBrand(domain string) {
+	if strings.Contains(domain, ".") && !strings.HasSuffix(domain, ".localhost") && net.ParseIP(domain) == nil &&
+		!strings.HasSuffix(domain, ".example.com") && domain != "example.com" {
+		brandName.Store(domain)
+	}
+}
 
 func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.signupRoutes(m)

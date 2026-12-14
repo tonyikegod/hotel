@@ -134,7 +134,7 @@ function app() {
     cancelReason: '',
     nb: null, freeRooms: [], types: [],
     rp: { custom: false, month: '', from: '', to: '' }, rtab: 'rooms', rdata: {}, rgen: 0, trend: null, trendSrc: null,
-    tab: 'types', rooms: [], staff: [], audit: [],
+    tab: 'types', rooms: [], staff: [], audit: [], welcome: { hotel: '', logo: false }, BASE,
     rt: {}, rm: {}, sf: {}, editing: null,
 
     outlets: [], outlet: null, menu: [], cat: '', orders: [], closed: [], order: null, newLabel: '', inHouse: [], chargeRef: '',
@@ -168,6 +168,8 @@ function app() {
 
     async init() {
       document.documentElement.dataset.theme = this.theme;
+      // T65: the sign-in screen shows whose hotel this is
+      fetch(BASE + '/welcome').then(r => r.json()).then(w => { this.welcome = w; if (w.hotel && !this.me) document.title = w.hotel + ' · Staff'; }).catch(() => {});
       window.addEventListener('hashchange', () => this.route());
       window.addEventListener('afterprint', () => {
         document.body.classList.remove('printing-doc');

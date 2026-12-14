@@ -132,6 +132,8 @@ func New(o Options) *API {
 	// signed-in person. The defaults match the role groups used before T15.
 
 	m.HandleFunc("POST /api/v1/auth/login", a.login)
+	m.HandleFunc("GET /api/v1/welcome", a.welcome)          // T65: the sign-in screen's hotel name and logo
+	m.HandleFunc("GET /api/v1/welcome/logo", a.welcomeLogo) // no sign-in: both are on the public booking page
 	m.HandleFunc("POST /api/v1/auth/password", a.pending(hotel.PermAny, a.changePassword))
 	m.HandleFunc("POST /api/v1/auth/sign-out-everywhere", a.with(hotel.PermAny, a.signOutEverywhere))
 	m.HandleFunc("GET /api/v1/me", a.pending(hotel.PermAny, a.me))
@@ -452,6 +454,28 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	token := a.token(st)
 	a.record(r, st, "login", st.Username, "")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "staff": st})
+}
+
+// welcome tells the sign-in screen which hotel this is: its name and
+// whether it has a logo (T65). Nothing secret: both are on the booking page.
+func (a *API) welcome(w http.ResponseWriter, r *http.Request) {
+	name := ""
+	if a.o.HotelName != nil {
+		name = a.o.HotelName(r.Context())
+	}
+	_, logo, err := a.o.Hotel.LogoImage(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"hotel": name, "logo": err == nil && len(logo) > 0})
+}
+
+func (a *API) welcomeLogo(w http.ResponseWriter, r *http.Request) {
+	mime, data, err := a.o.Hotel.LogoImage(r.Context())
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Write(data)
 }
 
 func (a *API) me(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

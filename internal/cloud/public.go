@@ -31,6 +31,7 @@ func parseTemplates() *template.Template {
 		"naira":   Naira,
 		"date":    prettyDate,
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
+		"brand":   Brand,
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
 		"inc":     func(i int) int { return i + 1 },
 	}).ParseFS(templatesFS, "templates/*.html"))
@@ -139,6 +140,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.bookForm(w, r, t, prefix)
 	case path == "/logo" && r.Method == http.MethodGet:
 		s.hotelLogo(w, r, t)
+	case path == "/login" && r.Method == http.MethodGet:
+		s.hotelLoginPage(w, r, t, prefix)
 	case strings.HasPrefix(path, "/media/") && r.Method == http.MethodGet:
 		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:
@@ -405,4 +408,20 @@ func (s *Server) hotelLogo(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Write(data)
+}
+
+// hotelLoginPage is a hotel's own login page (T65), at
+// firsthotel.ghms.ng/login: the owner's login, and the staff login for a
+// hotel with no hotel PC (the others sign in on the hotel computer).
+func (s *Server) hotelLoginPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
+	data := map[string]any{"Title": "Sign in · " + t.Name, "Hotel": t.Name, "Page": prefix + "/", "Logo": "", "StaffURL": ""}
+	if t.Mode == "cloud" {
+		data["StaffURL"] = prefix + "/staff/"
+	}
+	if h, err := s.hotelDB(t); err == nil {
+		if _, logo, err := h.LogoImage(r.Context()); err == nil && len(logo) > 0 {
+			data["Logo"] = prefix + "/logo"
+		}
+	}
+	s.page(w, http.StatusOK, "login", data)
 }

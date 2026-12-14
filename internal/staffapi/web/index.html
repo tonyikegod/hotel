@@ -29,7 +29,8 @@
 <template x-if="!me">
 <div class="login">
   <div class="card">
-    <div class="brand" style="padding:0 0 16px"><span class="mark" aria-hidden="true">H</span><div><h1 style="font-size:inherit;margin:0">Staff login</h1><small>Hotel management system</small></div></div>
+    <img class="login-logo" x-show="welcome.logo" :src="welcome.logo ? BASE + '/welcome/logo' : ''" alt="">
+    <div class="brand" style="padding:0 0 16px"><span class="mark" aria-hidden="true" x-show="!welcome.logo" x-text="(welcome.hotel || 'H').trim().charAt(0).toUpperCase()">H</span><div><h1 style="font-size:inherit;margin:0" x-text="welcome.hotel || 'Staff login'">Staff login</h1><small x-text="welcome.hotel ? 'Staff login' : 'Hotel management system'">Hotel management system</small></div></div>
     <form @submit.prevent="doLogin()">
       <label>Username <input x-model="login.username" autocomplete="username" required autofocus></label>
       <label>Password <input type="password" x-model="login.password" autocomplete="current-password" required></label>

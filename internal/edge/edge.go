@@ -27,7 +27,7 @@ type Config struct {
 	UpdateTime string
 	DataDir    string
 	Listen     string // actual staff server listen address
-	// CloudURL is the platform, e.g. https://hms.example.com. It is saved at
+	// CloudURL is the platform, e.g. https://ghms.ng. It is saved at
 	// pairing time, so it only needs to be given once.
 	CloudURL string
 	// PairCode is the one-time code from signup (or the owner dashboard).

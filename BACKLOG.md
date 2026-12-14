@@ -92,7 +92,7 @@ apply to every task here.
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [x] |
 | T45 | Owner and staff user guide | P2 | S | most P1 | [x] |
 | T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [x] |
-| T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
+| T47 | ghms.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
 | T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
@@ -103,6 +103,7 @@ apply to every task here.
 | T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
+| T65 | ghms.ng, each hotel's own address with its logins, name and logo | P0 | M | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

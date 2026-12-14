@@ -38,15 +38,15 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 
 | Who | Where | What |
 |---|---|---|
-| Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
-| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Home with today's jobs; Today's guests (arriving, leaving, in the hotel); search for a guest, room or booking code; new bookings in three steps and group bookings; bills (payments, charges, discounts, removing a line with a reason; "take payment and check out" on the last day), check-in and check-out, room board |
+| Guest | `https://<slug>.ghms.ng`, for example `firsthotel.ghms.ng` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
+| Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `https://<slug>.ghms.ng/staff/`) | Home with today's jobs; Today's guests (arriving, leaving, in the hotel); search for a guest, room or booking code; new bookings in three steps and group bookings; bills (payments, charges, discounts, removing a line with a reason; "take payment and check out" on the last day), check-in and check-out, room board |
 | Housekeeping | Same staff app, on a phone | My rooms: start and finish the rooms given to them, with the supplies used; the room board |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, expenses and profit, activity log, online booking switch |
-| Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
-| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, cash shifts with any shortages, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
+| Platform admin (you) | `https://ghms.ng/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
+| Owner | `https://<slug>.ghms.ng/owner/` (or `https://ghms.ng/owner/`) | Today and monthly figures, bookings, live room board, bar sales, staff activity, cash shifts with any shortages, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
 **Staff roles and permissions**
 
@@ -1072,7 +1072,7 @@ Then, in PowerShell as Administrator:
 
 ```powershell
 cd C:\HMS
-.\install.ps1 -CloudUrl https://hms.example.com -PairCode ABCD-EFGH
+.\install.ps1 -CloudUrl https://ghms.ng -PairCode ABCD-EFGH
 ```
 
 The script:
@@ -1097,6 +1097,34 @@ What happens:
 - **The old PC is locked out.** Its token is revoked, so it can never sell rooms again.
 - **Staff logins start fresh.** Staff accounts are kept only on the hotel PC, so recreate them after the first admin login.
 
+## Each hotel's own address
+
+The platform runs at **ghms.ng** (the `-domain` setting). Its name in pages,
+SMS and emails is that domain, so moving to another domain needs no code
+change.
+
+- **Made from the name.** At sign-up, the web address fills itself in from
+  the hotel's name: "First Hotel" becomes `firsthotel`, so the hotel lives at
+  `firsthotel.ghms.ng`. Letters and digits only. If it's taken, the city is
+  added, then a number. The owner can type another.
+- **Everything at that address.**
+  - `firsthotel.ghms.ng`: the booking page, with a "Hotel staff and owner
+    login" link at the bottom.
+  - `firsthotel.ghms.ng/login`: the hotel's own sign-in page, with its name
+    and logo.
+  - `firsthotel.ghms.ng/owner/`: the owner dashboard. Its login shows the
+    hotel's name and logo, and accepts only this hotel's owner; other owners
+    are told to use their own address. `ghms.ng/owner/` still takes every
+    owner.
+  - `firsthotel.ghms.ng/staff/`: the staff app, for a hotel with no hotel PC.
+    A hotel with one signs in on the hotel computer.
+- **The logo** is set by the hotel's admin in the staff app under Setup →
+  Hotel profile. It shows on the booking page, both logins and the owner
+  dashboard's header. Without one, the staff login shows the hotel name's
+  first letter.
+- **DNS.** Point `ghms.ng` and `*.ghms.ng` (wildcard) at the VPS, and give
+  Caddy the wildcard certificate (below).
+
 ## Deploy on the VPS
 
 **How big a VPS?** One vCPU and 2 GB is plenty for 200 hotels. In the load
@@ -1104,14 +1132,14 @@ test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
 `cmd/hmsload` to run the test again.
 
-Caddy in front gives every hotel `https://<slug>.hms.example.com`. A wildcard
+Caddy in front gives every hotel `https://<slug>.ghms.ng`. A wildcard
 certificate needs the DNS challenge, so build Caddy with your DNS provider's
 plugin (for example `xcaddy build --with github.com/caddy-dns/cloudflare`).
 
 See `deploy/linux/Caddyfile`:
 
 ```
-hms.example.com, *.hms.example.com {
+ghms.ng, *.ghms.ng {
 	tls {
 		dns cloudflare {env.CF_API_TOKEN}
 	}
@@ -1119,7 +1147,7 @@ hms.example.com, *.hms.example.com {
 }
 ```
 
-DNS: an `A` record for `hms.example.com` and one for `*.hms.example.com`, both pointing at the VPS.
+DNS: an `A` record for `ghms.ng` and one for `*.ghms.ng`, both pointing at the VPS.
 
 The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `/etc/hms/env`. The main ones are `HMS_SECRET`, `HMS_PAYSTACK_SECRET`,
@@ -1743,9 +1771,9 @@ Every remaining task, with its priority and what counts as done, is in
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
 
-## allhotel.ng
+## ghms.ng
 
-Point both allhotel.ng and *.allhotel.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain allhotel.ng and -public-url https://allhotel.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
+Point both ghms.ng and *.ghms.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain ghms.ng and -public-url https://ghms.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
 
 ### SMS setup
 
@@ -1757,7 +1785,7 @@ Guests can search by city, area, price and booking status or choose Hotels near 
 
 ### Featured placements
 
-In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@allhotel.ng mailbox alias for Paystack when the owner has no email.
+In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@ghms.ng mailbox alias for Paystack when the owner has no email.
 
 ### Directory operations
 
@@ -1769,7 +1797,7 @@ A checked-out booking can receive one invitation through the existing message qu
 
 ### Launch checks
 
-Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
+Use HMS_BASE_DOMAIN=ghms.ng and HMS_PUBLIC_URL=https://ghms.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
 
 Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.
 
@@ -1810,7 +1838,7 @@ The PC answers multicast DNS requests for `hms.local` on private hotel networks.
 
 ## Put staff work on a phone
 
-On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://allhotel.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
+On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://ghms.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
 
 The manifest and `staff-sw.js` live beside the staff app. The worker uses the local staff scope and allows only the dedicated PC's static shell into its cache. It leaves every cloud `/h/` request and every API response alone. The app needs its server for all data. The PC continues serving staff during an internet outage, while a cloud hotel requires internet.
 

@@ -201,9 +201,11 @@ func (s *Server) exportCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//allhotel.ng//Hotel availability//EN\r\n")
+	fmt.Fprint(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ghms.ng//Hotel availability//EN\r\n")
 	stamp := time.Now().UTC().Format("20060102T150405Z")
 	for _, d := range dates {
+		// The UID's "@allhotel.ng" stays: travel sites match events by UID,
+		// and a new one would look like every blocked night was replaced.
 		fmt.Fprintf(w, "BEGIN:VEVENT\r\nUID:%d-%s@allhotel.ng\r\nDTSTAMP:%s\r\nDTSTART;VALUE=DATE:%s\r\nDTEND;VALUE=DATE:%s\r\nSUMMARY:Unavailable\r\nEND:VEVENT\r\n", tid, d.UID, stamp, strings.ReplaceAll(d.Start, "-", ""), strings.ReplaceAll(d.End, "-", ""))
 	}
 	fmt.Fprint(w, "END:VCALENDAR\r\n")

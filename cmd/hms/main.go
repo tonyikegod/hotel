@@ -66,7 +66,7 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   hms doctor [-vps] [-data DIR] [-check]
-  hms cloud [-data DIR] [-listen ADDR] [-domain hms.example.com] [-public-url https://hms.example.com] [-trust-proxy] [-backup-dir DIR|off]
+  hms cloud [-data DIR] [-listen ADDR] [-domain ghms.ng] [-public-url https://ghms.ng] [-trust-proxy] [-backup-dir DIR|off]
             hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters; while changing it, put the
              old one in HMS_SECRET_PREVIOUS so nobody is logged out (see README);
@@ -74,7 +74,7 @@ func usage() {
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
              HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
              HMS_BACKUP_S3_ENDPOINT/_REGION/_BUCKET/_PREFIX/_ACCESS_KEY/_SECRET_KEY to copy backups off the VPS)
-  hms edge  [-data DIR] [-listen ADDR] [-cloud https://hms.example.com -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
+  hms edge  [-data DIR] [-listen ADDR] [-cloud https://ghms.ng -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
             (bring a hotel over from the old MySQL system; stop the hotel server first)
   hms restore -from BACKUP -data DIR
