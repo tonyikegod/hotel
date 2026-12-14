@@ -1,0 +1,316 @@
+package cloud
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/mail"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Each send uses an immutable provider snapshot. Restoring the VPS defaults
+// does not interrupt messages already in flight.
+type providers struct {
+	mu    sync.Mutex
+	sms   atomic.Pointer[Termii]
+	email atomic.Pointer[Mailer]
+}
+
+func (s *Server) smsProvider() *Termii {
+	if v := s.delivery.sms.Load(); v != nil {
+		return v
+	}
+	if s.cfg.SMS != nil {
+		return s.cfg.SMS
+	}
+	return &Termii{}
+}
+func (s *Server) emailProvider() *Mailer {
+	if v := s.delivery.email.Load(); v != nil {
+		return v
+	}
+	if s.cfg.Mail != nil {
+		return s.cfg.Mail
+	}
+	return &Mailer{}
+}
+
+type deliveryInput struct {
+	Channel, Sender, Route, Key, Host, Port, User, Password, From string
+	Reset                                                         bool
+}
+
+func providerCipher(secret string) (cipher.AEAD, error) {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("allhotel.ng/delivery-settings/v1"))
+	block, e := aes.NewCipher(mac.Sum(nil))
+	if e != nil {
+		return nil, e
+	}
+	return cipher.NewGCM(block)
+}
+
+func (s *Server) applyDelivery(d deliveryInput) {
+	if d.Channel == "sms" {
+		if d.Reset {
+			s.delivery.sms.Store(nil)
+			return
+		}
+		t := Termii{}
+		if s.cfg.SMS != nil {
+			t = *s.cfg.SMS
+		}
+		t.APIKey, t.Sender, t.Channel = d.Key, d.Sender, d.Route
+		s.delivery.sms.Store(&t)
+	} else {
+		if d.Reset {
+			s.delivery.email.Store(nil)
+			return
+		}
+		s.delivery.email.Store(&Mailer{Host: d.Host, Port: d.Port, User: d.User, Pass: d.Password, From: d.From})
+	}
+}
+
+func sealDelivery(secret string, d deliveryInput) ([]byte, error) {
+	box, err := providerCipher(secret)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, box.NonceSize())
+	if _, err = rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	return box.Seal(nonce, nonce, data, []byte(d.Channel)), nil
+}
+
+func (s *Server) loadDelivery() error {
+	var rotate []deliveryInput
+	rows, e := s.control.db.Query("SELECT channel,sealed FROM delivery_settings")
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var channel string
+		var box []byte
+		if e = rows.Scan(&channel, &box); e != nil {
+			return e
+		}
+		var d deliveryInput
+		for i, key := range append([]string{s.cfg.Secret}, s.cfg.PreviousSecrets...) {
+			a, e := providerCipher(key)
+			if e != nil {
+				return e
+			}
+			n := a.NonceSize()
+			if len(box) <= n {
+				break
+			}
+			data, err := a.Open(nil, box[:n], box[n:], []byte(channel))
+			if err == nil && json.Unmarshal(data, &d) == nil && d.Channel == channel {
+				if i > 0 {
+					rotate = append(rotate, d)
+				}
+				break
+			}
+		}
+		if d.Channel != channel {
+			return errors.New("cannot open delivery settings: restore the previous HMS secret before restarting")
+		}
+		s.applyDelivery(d)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Rewrap during a staged key change, before the previous key is retired.
+	for _, d := range rotate {
+		sealed, err := sealDelivery(s.cfg.Secret, d)
+		if err != nil {
+			return err
+		}
+		if _, err = s.control.db.Exec("UPDATE delivery_settings SET sealed=? WHERE channel=?", sealed, d.Channel); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) mailHosts() []string {
+	out := []string{"smtp.gmail.com", "smtp.office365.com", "smtp.zoho.com", "smtp.sendgrid.net", "smtp.postmarkapp.com", "smtp.mailgun.org"}
+	hosts := os.Getenv("HMS_ADMIN_SMTP_HOSTS")
+	if s.cfg.Mail != nil {
+		hosts += "," + s.cfg.Mail.Host
+	}
+	for _, h := range strings.Split(hosts, ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func (s *Server) saveDelivery(ctx context.Context, a Admin, d deliveryInput) error {
+	if d.Channel != "sms" && d.Channel != "email" {
+		return bad("choose SMS or email")
+	}
+	if !d.Reset {
+		if d.Channel == "email" {
+			ok := false
+			for _, v := range s.mailHosts() {
+				if d.Host == v {
+					ok = true
+				}
+			}
+			from, e := mail.ParseAddress(d.From)
+			if !ok || e != nil || from.Address != d.From || d.User == "" || d.Password == "" || (d.Port != "465" && d.Port != "587") {
+				return bad("check the SMTP server, port, sender and login")
+			}
+			d = deliveryInput{Channel: "email", Host: d.Host, Port: d.Port, From: d.From, User: d.User, Password: d.Password}
+		} else {
+			d.Sender = strings.TrimSpace(d.Sender)
+			if d.Sender == "" || len(d.Sender) > 32 || strings.TrimSpace(d.Key) == "" || (d.Route != "generic" && d.Route != "dnd") {
+				return bad("enter the approved sender, channel and Termii API key")
+			}
+			d = deliveryInput{Channel: "sms", Sender: d.Sender, Route: d.Route, Key: d.Key}
+		}
+	}
+	s.delivery.mu.Lock()
+	defer s.delivery.mu.Unlock()
+	tx, e := s.control.db.BeginTx(ctx, nil)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	action := "delivery_updated"
+	if d.Reset {
+		action = "delivery_restored"
+		_, e = tx.Exec("DELETE FROM delivery_settings WHERE channel=?", d.Channel)
+	} else {
+		sealed, err := sealDelivery(s.cfg.Secret, d)
+		if err != nil {
+			return err
+		}
+		_, e = tx.Exec(`INSERT INTO delivery_settings(channel,sealed,updated_at) VALUES(?,?,?) ON CONFLICT(channel) DO UPDATE SET sealed=excluded.sealed,updated_at=excluded.updated_at`, d.Channel, sealed, stamp(s.now()))
+	}
+	if e != nil {
+		return e
+	}
+	if _, e = tx.Exec("INSERT INTO admin_audit(admin_id,admin_email,action,details,created_at) VALUES(?,?,?,?,?)", a.ID, a.Email, action, d.Channel, stamp(s.now())); e != nil {
+		return e
+	}
+	if e = tx.Commit(); e != nil {
+		return e
+	}
+	s.applyDelivery(d)
+	return nil
+}
+
+func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) {
+	if r.Method == "POST" {
+		var d deliveryInput
+		if e := readJSON(w, r, &d, 12<<10); e != nil {
+			s.writeErr(w, bad("invalid provider settings"))
+			return
+		}
+		if e := s.saveDelivery(r.Context(), a, d); e != nil {
+			s.writeErr(w, e)
+			return
+		}
+	}
+	t, m := s.smsProvider(), s.emailProvider()
+	route := t.Channel
+	if route == "" {
+		route = "generic"
+	}
+	port := m.Port
+	if port == "" {
+		port = "587"
+	}
+	otp := os.Getenv("HMS_OTP_SMS_CHANNEL")
+	if otp == "" {
+		otp = route
+	}
+	if s.cfg.OTP != nil {
+		otp = "custom"
+	}
+	writeJSON(w, 200, map[string]any{
+		"sms": t.enabled(), "sender": t.Sender, "route": route, "otp": otp, "sms_custom": s.delivery.sms.Load() != nil,
+		"email": m.enabled(), "host": m.Host, "port": port, "from": m.From, "hosts": s.mailHosts(), "email_custom": s.delivery.email.Load() != nil,
+		"whatsapp": t.enabled() && t.WhatsAppDevice != "" && t.WhatsAppTemplates != "", "paystack": s.cfg.Paystack.enabled(), "telegram": s.cfg.Telegram.enabled(),
+	})
+}
+
+func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Admin) {
+	var in struct{ Channel, To string }
+	if e := readJSON(w, r, &in, 1024); e != nil {
+		s.writeErr(w, bad("invalid test request"))
+		return
+	}
+	sms, m := s.smsProvider(), s.emailProvider()
+	phone := NigerianNumber(in.To)
+	if !(in.Channel == "sms" && phone != "" && sms.enabled() || in.Channel == "email" && m.enabled()) {
+		s.writeErr(w, bad("check the provider and test destination"))
+		return
+	}
+	if !s.limiter.allow(fmt.Sprintf("delivery-test/%d", a.ID)) {
+		writeJSON(w, 429, map[string]string{"error": "Wait a minute before testing again"})
+		return
+	}
+	if e := s.control.RecordAdmin(r.Context(), a, "delivery_test", 0, in.Channel); e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	var e error
+	if in.Channel == "sms" {
+		e = sms.Send(ctx, phone, "allhotel.ng: This is your platform administrator SMS test.")
+	} else {
+		e = m.Send(ctx, a.Email, "allhotel.ng", "Email delivery test", "Your allhotel.ng platform email test reached this inbox.")
+	}
+	if s.track(0, in.Channel, "admin_test", e) != nil {
+		s.writeErr(w, bad("test failed, check the provider settings"))
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"accepted": true})
+}
+
+func otpLimit() int {
+	if n, e := strconv.Atoi(os.Getenv("HMS_OTP_DAILY_CAP")); e == nil && n >= 0 {
+		return n
+	}
+	return 300
+}
+
+// Never retry a successful send just because the counter write failed.
+func (s *Server) track(id int64, channel, purpose string, deliveryErr error) error {
+	ok, fail := 1, 0
+	if deliveryErr != nil {
+		ok, fail = 0, 1
+	}
+	now := s.now()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, e := s.control.db.ExecContext(ctx, `INSERT INTO message_usage(day,tenant_id,channel,purpose,accepted,failed,last_at)
+ VALUES(?,?,?,?,?,?,?) ON CONFLICT(day,tenant_id,channel,purpose) DO UPDATE SET accepted=accepted+excluded.accepted,failed=failed+excluded.failed,last_at=max(last_at,excluded.last_at)`, lagosDate(now), id, channel, purpose, ok, fail, stamp(now))
+	if e != nil {
+		s.log.Warn("could not count message", "channel", channel)
+	}
+	return deliveryErr
+}

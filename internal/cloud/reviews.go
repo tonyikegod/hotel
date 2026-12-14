@@ -25,7 +25,7 @@ func (s *Server) reviewRoutes(m *http.ServeMux) {
 	}
 }
 func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref string) {
-	if t.Suspended || billingSuspended(t) || !t.NotifyGuests || !s.cfg.Mail.enabled() && !s.cfg.SMS.enabled() {
+	if t.Suspended || billingSuspended(t) || !t.NotifyGuests || !s.emailProvider().enabled() && !s.smsProvider().enabled() {
 		return
 	}
 	b, e := h.GetBooking(ctx, ref)
@@ -36,8 +36,8 @@ func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref
 	if s.control.db.QueryRowContext(ctx, "SELECT review_sms FROM listings WHERE tenant_id=?", t.ID).Scan(&sms) != nil {
 		return
 	}
-	sms = sms && s.cfg.SMS.enabled() && mobile(b.Guest.Phone) != ""
-	email := s.cfg.Mail.enabled() && strings.Contains(b.Guest.Email, "@")
+	sms = sms && s.smsProvider().enabled() && mobile(b.Guest.Phone) != ""
+	email := s.emailProvider().enabled() && strings.Contains(b.Guest.Email, "@")
 	if !sms && !email {
 		return
 	}
@@ -50,7 +50,7 @@ func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref
 		return
 	}
 	link := s.cfg.PublicURL + "/review/" + token
-	job := guestJob{hotel: t.Name, subject: "How was your stay?"}
+	job := guestJob{tenant: t.ID, purpose: "review", hotel: t.Name, subject: "How was your stay?"}
 	if email {
 		job.email = b.Guest.Email
 		job.mail = "Thank you for staying at " + t.Name + ". Share a review of your stay using this private, single-use link:\n" + link

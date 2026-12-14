@@ -58,6 +58,9 @@ func NigerianNumber(p string) string {
 }
 
 func (t *Termii) Send(ctx context.Context, to, text string) error {
+	if !t.enabled() {
+		return fmt.Errorf("SMS is not configured")
+	}
 	channel := t.Channel
 	if channel == "" {
 		channel = "generic"
@@ -158,6 +161,9 @@ func crlf(s string) string {
 }
 
 func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string) error {
+	if !m.enabled() {
+		return fmt.Errorf("email is not configured")
+	}
 	port := m.Port
 	if port == "" {
 		port = "587"
@@ -173,19 +179,43 @@ func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string
 	if m.User != "" {
 		a = smtp.PlainAuth("", m.User, m.Pass, m.Host)
 	}
-	if port != "465" {
-		return smtp.SendMail(addr, a, m.From, []string{to}, []byte(msg)) // upgrades to TLS when offered
+	tlsConfig := &tls.Config{ServerName: m.Host, MinVersion: tls.VersionTLS12}
+	dial := net.Dialer{Timeout: 15 * time.Second}
+	var conn net.Conn
+	var err error
+	if port == "465" {
+		d := tls.Dialer{NetDialer: &dial, Config: tlsConfig}
+		conn, err = d.DialContext(ctx, "tcp", addr)
+	} else {
+		conn, err = dial.DialContext(ctx, "tcp", addr)
 	}
-	d := tls.Dialer{Config: &tls.Config{ServerName: m.Host}}
-	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}
+	defer conn.Close()
+	deadline := time.Now().Add(30 * time.Second)
+	if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
+		deadline = end
+	}
+	if err = conn.SetDeadline(deadline); err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	c, err := smtp.NewClient(conn, m.Host)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
+	if port != "465" {
+		if offered, _ := c.Extension("STARTTLS"); offered {
+			if err := c.StartTLS(tlsConfig); err != nil {
+				return err
+			}
+		} else if port == "587" {
+			return fmt.Errorf("SMTP submission requires STARTTLS")
+		}
+	}
 	if a != nil {
 		if err := c.Auth(a); err != nil {
 			return err
@@ -219,22 +249,23 @@ func domainOf(addr string) string {
 
 // guestJob is one message to a guest.
 type guestJob struct {
+	tenant                                        int64
+	purpose                                       string
 	template                                      string
 	phone, email, hotel, subject, sms, mail, code string
 }
 
 type guestSender struct {
-	sms  *Termii
-	mail *Mailer
-	q    chan guestJob
-	log  func(string, ...any)
+	server *Server
+	q      chan guestJob
+	done   chan struct{}
+	stop   func()
 }
 
-func newGuestSender(sms *Termii, mail *Mailer, log func(string, ...any)) *guestSender {
-	g := &guestSender{sms: sms, mail: mail, q: make(chan guestJob, 500), log: log}
-	if sms.enabled() || mail.enabled() {
-		go g.run()
-	}
+func newGuestSender(s *Server) *guestSender {
+	ctx, cancel := context.WithCancel(context.Background())
+	g := &guestSender{server: s, q: make(chan guestJob, 500), done: make(chan struct{}), stop: cancel}
+	go g.run(ctx)
 	return g
 }
 
@@ -261,29 +292,38 @@ func (m *Mailer) sendGuest(ctx context.Context, j guestJob) error {
 	return m.send(ctx, j.email, j.hotel, j.subject, body.String())
 }
 
-func (g *guestSender) run() {
-	for j := range g.q {
+func (g *guestSender) run(parent context.Context) {
+	defer close(g.done)
+	for {
+		var j guestJob
+		select {
+		case <-parent.Done():
+			return
+		case j = <-g.q:
+		}
+		sms, mail := g.server.smsProvider(), g.server.emailProvider()
+		track := func(channel string, e error) error { return g.server.track(j.tenant, channel, j.purpose, e) }
 		for attempt := 1; attempt <= 3; attempt++ {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 			var errs []string
-			if to := NigerianNumber(j.phone); to != "" && g.sms.enabled() && j.sms != "" {
+			if to := NigerianNumber(j.phone); to != "" && sms.enabled() && j.sms != "" {
 				sent := false
 				if j.template != "" {
 					wa, cancelWA := context.WithTimeout(ctx, 8*time.Second)
-					sent = g.sms.whatsapp(wa, to, j) == nil
+					sent = track("whatsapp", sms.whatsapp(wa, to, j)) == nil
 					cancelWA()
 					j.template = "" // subsequent attempts retry only SMS
 				}
 				if sent {
 					j.sms = ""
-				} else if err := g.sms.Send(ctx, to, j.sms); err != nil {
+				} else if err := track("sms", sms.Send(ctx, to, j.sms)); err != nil {
 					errs = append(errs, err.Error())
 				} else {
 					j.sms = "" // do not resend on retry
 				}
 			}
-			if strings.Contains(j.email, "@") && g.mail.enabled() && j.mail != "" {
-				if err := g.mail.sendGuest(ctx, j); err != nil {
+			if strings.Contains(j.email, "@") && mail.enabled() && j.mail != "" {
+				if err := track("email", mail.sendGuest(ctx, j)); err != nil {
 					errs = append(errs, err.Error())
 				} else {
 					j.mail = ""
@@ -293,8 +333,14 @@ func (g *guestSender) run() {
 			if len(errs) == 0 {
 				break
 			}
-			g.log("guest message failed", "err", strings.Join(errs, "; "), "attempt", attempt)
-			time.Sleep(time.Duration(attempt) * 5 * time.Second)
+			g.server.log.Warn("guest message failed", "attempt", attempt)
+			if attempt < 3 {
+				select {
+				case <-parent.Done():
+					return
+				case <-time.After(time.Duration(attempt) * 5 * time.Second):
+				}
+			}
 		}
 	}
 }
@@ -309,7 +355,7 @@ func shortDate(d string) string {
 
 // tellGuest queues a confirmation for an online booking.
 func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
-	if !t.NotifyGuests || billingSuspended(t) || (!s.cfg.SMS.enabled() && !s.cfg.Mail.enabled()) {
+	if !t.NotifyGuests || billingSuspended(t) || (!s.smsProvider().enabled() && !s.emailProvider().enabled()) {
 		return
 	}
 	total := b.GrandTotalKobo
@@ -359,7 +405,7 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
 	}
 	sms = onePart(sms, code, smsMoney)
 	select {
-	case s.guests.q <- guestJob{template: template, code: code, phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
+	case s.guests.q <- guestJob{tenant: t.ID, purpose: kind, template: template, code: code, phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
 	default:
 		s.log.Warn("guest message queue full")
 	}

@@ -123,6 +123,7 @@ type Server struct {
 	hotels map[int64]*hotel.Hotel
 	staff  map[int64]*staffapi.API
 
+	delivery  providers
 	stats     statsCache // admin console figures, filled on demand
 	seenMu    sync.Mutex
 	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
@@ -192,13 +193,19 @@ func New(cfg Config) (*Server, error) {
 		staff:        map[int64]*staffapi.API{},
 	}
 	s.alerts = newAlerter(cfg.Telegram, s.log.Warn)
-	s.guests = newGuestSender(cfg.SMS, cfg.Mail, s.log.Warn)
+	if e := s.loadDelivery(); e != nil {
+		control.close()
+		return nil, e
+	}
+	s.guests = newGuestSender(s)
 	s.routes()
 	return s, nil
 }
 
 // Close closes every open database.
 func (s *Server) Close() {
+	s.guests.stop()
+	<-s.guests.done
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, h := range s.hotels {

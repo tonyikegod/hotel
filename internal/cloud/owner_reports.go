@@ -23,7 +23,7 @@ func (s *Server) ownerReports(w http.ResponseWriter, r *http.Request, t Tenant) 
 		return
 	}
 	email, _ := s.control.OwnerEmail(r.Context(), t.ID)
-	writeJSON(w, http.StatusOK, map[string]any{"prefs": p, "email": s.cfg.Mail.enabled(), "owner_email": email})
+	writeJSON(w, http.StatusOK, map[string]any{"prefs": p, "email": s.emailProvider().enabled(), "owner_email": email})
 }
 
 func (s *Server) ownerSetReports(w http.ResponseWriter, r *http.Request, t Tenant) {
@@ -42,7 +42,7 @@ func (s *Server) ownerSetReports(w http.ResponseWriter, r *http.Request, t Tenan
 // ownerTestReport sends today's daily report to the owner straight away, so
 // they can see what it looks like. It does not count as today's email.
 func (s *Server) ownerTestReport(w http.ResponseWriter, r *http.Request, t Tenant) {
-	if !s.cfg.Mail.enabled() {
+	if !s.emailProvider().enabled() {
 		s.writeErr(w, bad("email is not set up on this platform yet"))
 		return
 	}
@@ -66,7 +66,7 @@ func (s *Server) ownerTestReport(w http.ResponseWriter, r *http.Request, t Tenan
 	if err == nil {
 		var text, html string
 		if text, html, err = renderReport(v); err == nil {
-			err = s.cfg.Mail.SendHTML(ctx, to, "HMS", v.Subject, text, html)
+			err = s.track(t.ID, "email", "report_test", s.emailProvider().SendHTML(ctx, to, "HMS", v.Subject, text, html))
 		}
 	}
 	if err != nil {

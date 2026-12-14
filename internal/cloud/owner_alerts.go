@@ -36,8 +36,8 @@ func (s *Server) ownerAlerts(w http.ResponseWriter, r *http.Request, t Tenant) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kinds": kinds, "quiet_from": prefs.QuietFrom, "quiet_to": prefs.QuietTo,
 		"telegram": s.cfg.Telegram.enabled(), "telegram_chat": t.TelegramChatID != "",
-		"email": s.cfg.Mail.enabled(), "owner_email": email,
-		"sms": s.cfg.SMS.enabled(), "phone": t.Phone, "sms_ok": NigerianNumber(t.Phone) != "",
+		"email": s.emailProvider().enabled(), "owner_email": email,
+		"sms": s.smsProvider().enabled(), "phone": t.Phone, "sms_ok": NigerianNumber(t.Phone) != "",
 	})
 }
 
@@ -64,7 +64,7 @@ func (s *Server) testAllowed(w http.ResponseWriter, t Tenant, channel string) bo
 }
 
 func (s *Server) ownerTestEmail(w http.ResponseWriter, r *http.Request, t Tenant) {
-	if !s.cfg.Mail.enabled() {
+	if !s.emailProvider().enabled() {
 		s.writeErr(w, bad("email is not set up on this platform yet"))
 		return
 	}
@@ -78,8 +78,8 @@ func (s *Server) ownerTestEmail(w http.ResponseWriter, r *http.Request, t Tenant
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if err := s.cfg.Mail.Send(ctx, email, "HMS", t.Name+": test email",
-		"This is a test email from HMS for "+t.Name+". Email is working."); err != nil {
+	if err := s.track(t.ID, "email", "owner_test", s.emailProvider().Send(ctx, email, "HMS", t.Name+": test email",
+		"This is a test email from HMS for "+t.Name+". Email is working.")); err != nil {
 		s.log.Error("test email", "hotel", t.Slug, "err", err)
 		s.writeErr(w, bad("the email could not be sent: %v", err))
 		return
@@ -88,7 +88,7 @@ func (s *Server) ownerTestEmail(w http.ResponseWriter, r *http.Request, t Tenant
 }
 
 func (s *Server) ownerTestSMS(w http.ResponseWriter, r *http.Request, t Tenant) {
-	if !s.cfg.SMS.enabled() {
+	if !s.smsProvider().enabled() {
 		s.writeErr(w, bad("SMS is not set up on this platform yet"))
 		return
 	}
@@ -103,7 +103,7 @@ func (s *Server) ownerTestSMS(w http.ResponseWriter, r *http.Request, t Tenant) 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	// Plain characters only, so it is one SMS part.
-	if err := s.cfg.SMS.Send(ctx, to, fitSMSName("HMS test SMS for {hotel}. SMS is working.", t.Name)); err != nil {
+	if err := s.track(t.ID, "sms", "owner_test", s.smsProvider().Send(ctx, to, fitSMSName("HMS test SMS for {hotel}. SMS is working.", t.Name))); err != nil {
 		s.log.Error("test sms", "hotel", t.Slug, "err", err)
 		s.writeErr(w, bad("the SMS could not be sent: %v", err))
 		return

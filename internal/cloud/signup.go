@@ -87,8 +87,8 @@ func (s *Server) notifyPlatform(ctx context.Context, msg string) {
 }
 func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (string, error) {
 	sender := s.cfg.OTP
-	if sender == nil && s.cfg.SMS.enabled() {
-		t := *s.cfg.SMS
+	if sms := s.smsProvider(); sender == nil && sms.enabled() {
+		t := *sms
 		if v := os.Getenv("HMS_OTP_SMS_CHANNEL"); v != "" {
 			t.Channel = v
 		}
@@ -121,10 +121,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 	if e != nil {
 		return "", e
 	}
-	cap := 300
-	if n, e := strconv.Atoi(os.Getenv("HMS_OTP_DAILY_CAP")); e == nil && n >= 0 {
-		cap = n
-	}
+	cap := otpLimit()
 	if total >= cap || addr >= 10 || hour >= 3 {
 		return "", bad("SMS limit reached. Try again later.")
 	}
@@ -152,8 +149,19 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 	}
 	if sender == nil {
 		s.log.Info("development SMS", "code", code)
-	} else if sender.Send(ctx, phone[1:], "allhotel.ng code: "+code+". It expires in 10 min. Never share it.") != nil {
-		return "", bad("SMS delivery failed. Try again later.")
+	} else {
+		var tenant int64
+		label := purpose
+		if strings.HasPrefix(purpose, "link") {
+			tenant, _ = strconv.ParseInt(strings.TrimPrefix(purpose, "link"), 10, 64)
+			label = "link"
+		}
+		if purpose == "reset" {
+			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
+		}
+		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], "allhotel.ng code: "+code+". It expires in 10 min. Never share it.")) != nil {
+			return "", bad("SMS delivery failed. Try again later.")
+		}
 	}
 	return id, nil
 }
@@ -248,7 +256,7 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
 }
 func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
-	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step!='replaced' ORDER BY updated_at DESC LIMIT 100`)
+	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step IN ('hotel','location','review') AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=signups.phone) ORDER BY updated_at DESC LIMIT 100`, stamp(s.now().AddDate(0, 0, -30)))
 	if e != nil {
 		s.writeErr(w, e)
 		return

@@ -50,16 +50,20 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 		}
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := fn(cctx); err != nil {
+		err = fn(cctx)
+		if channel == "email" || channel == "sms" {
+			s.track(t.ID, channel, "billing", err)
+		}
+		if err != nil {
 			s.control.ReleaseNotice(ctx, key, channel) // try again on the next run
 			s.log.Error("billing reminder", "hotel", t.Slug, "kind", kind, "channel", channel, "err", err)
 		}
 	}
-	send("email", s.cfg.Mail.enabled() && strings.Contains(email, "@"), func(c context.Context) error {
-		return s.cfg.Mail.Send(c, email, "HMS", t.Name+": "+m.subject, t.Name+"\n\n"+m.text)
+	send("email", s.emailProvider().enabled() && strings.Contains(email, "@"), func(c context.Context) error {
+		return s.emailProvider().Send(c, email, "HMS", t.Name+": "+m.subject, t.Name+"\n\n"+m.text)
 	})
-	send("sms", m.sms2 && s.cfg.SMS.enabled() && NigerianNumber(t.Phone) != "", func(c context.Context) error {
-		return s.cfg.SMS.Send(c, NigerianNumber(t.Phone), m.sms)
+	send("sms", m.sms2 && s.smsProvider().enabled() && NigerianNumber(t.Phone) != "", func(c context.Context) error {
+		return s.smsProvider().Send(c, NigerianNumber(t.Phone), m.sms)
 	})
 	send("telegram", s.cfg.Telegram.enabled() && t.TelegramChatID != "", func(c context.Context) error {
 		return s.cfg.Telegram.Send(c, t.TelegramChatID, t.Name+"\n"+m.text)
