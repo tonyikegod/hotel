@@ -92,7 +92,7 @@ apply to every task here.
 | T44 | Hotel data export (CSV/zip) | P2 | S | – | [x] |
 | T45 | Owner and staff user guide | P2 | S | most P1 | [x] |
 | T46 | Channel manager / OTA sync | P2 | L | T11, T12 | [x] |
-| T47 | allhotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
+| T47 | gethotel.ng public shell, live pricing, PWA and platform policy | P1 | M | T04 | [x] |
 | T48 | SMS registration, location, owner recovery and unfinished leads | P1 | L | T47 | [x] |
 | T49 | Directory, map, saved hotels, search, SEO and setup checklist | P1 | L | T48, T26 | [x] |
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
@@ -756,6 +756,10 @@ code:
 - **Needs owner.** Which channel manager to use and its contract.
 
 ### T53: UI redesign (staff app, owner dashboard, public polish)
+- **Status.** Phases 0–2 merged in #67. Phases 3–9 prepared together for
+  review. See the results in `docs/design.md`. The measured tap counts for
+  cleaning and a first restaurant order are unchanged. Keep this open for
+  review, remaining tap targets and merge.
 - **Build.** Redesign the screens so staff with no computer training can do
   their daily jobs in a few taps, on any screen from a cheap Android phone to
   an office monitor: one design system (tokens in CSS variables, light and

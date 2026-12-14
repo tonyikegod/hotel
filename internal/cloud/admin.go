@@ -140,7 +140,6 @@ type adminHotel struct {
 	Photos          int    `json:"photos"`      // booking-page photos (T26)
 	PhotoBytes      int64  `json:"photo_bytes"` // disk they use on the VPS
 	StatsError      string `json:"stats_error,omitempty"`
-	Paystack        string `json:"paystack"` // ready, no_subaccount, off
 	BookingOpen     bool   `json:"booking_open"`
 	ClosedReason    string `json:"closed_reason,omitempty"`
 	Suspended       bool   `json:"suspended"`
@@ -156,14 +155,6 @@ func (s *Server) adminRow(t Tenant, owner string, st hotelStats, now time.Time) 
 		ID: t.ID, Name: t.Name, Slug: t.Slug, City: t.City, Phone: t.Phone, Mode: t.Mode, OwnerEmail: owner,
 		HotelURL: s.HotelURL(t.Slug), Rooms: st.Rooms, BookingsMonth: st.BookingsMonth, StatsError: st.Err,
 		Suspended: t.Suspended, SuspendedReason: t.SuspendedReason, SuspendedAt: t.SuspendedAt, CreatedAt: t.CreatedAt,
-	}
-	switch {
-	case !t.PayOnline:
-		row.Paystack = "off"
-	case t.PaystackSubaccount == "":
-		row.Paystack = "no_subaccount"
-	default:
-		row.Paystack = "ready"
 	}
 	if t.Mode == "cloud" {
 		row.Online = true
@@ -302,14 +293,8 @@ func (s *Server) adminTotals(w http.ResponseWriter, r *http.Request, a Admin) {
 		bookings += h.BookingsMonth
 		rooms += h.Rooms
 	}
-	n, kobo, refunds, err := s.control.PaymentTotals(r.Context(), from, to)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
 	tot["hotels"], tot["edge"], tot["cloud"], tot["rooms"] = hotels, edge, cloudOnly, rooms
 	tot["offline_24h"], tot["suspended"], tot["bookings_month"] = offlineLong, suspended, bookings
-	tot["payments_month"], tot["payments_month_kobo"], tot["refunds_needed"] = n, kobo, refunds
 	tot["unpaid"], tot["trial"] = unpaid, trial
 	subKobo, subRefunds, err := s.control.SubscriptionTotals(r.Context(), from, to)
 	if err != nil {

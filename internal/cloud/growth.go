@@ -146,8 +146,8 @@ func (s *Server) enquiry(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, e)
 		return
 	}
-	s.notifyPlatform(r.Context(), "New "+kind+" "+slug+" on allhotel.ng. See Admin → Directory.")
-	s.page(w, 200, "message", map[string]any{"Title": "Thank you", "Text": "Your message has reached the allhotel.ng team."})
+	s.notifyPlatform(r.Context(), "New "+kind+" "+slug+" on gethotel.ng. See Admin → Directory.")
+	s.page(w, 200, "message", map[string]any{"Title": "Thank you", "Text": "Your message has reached the gethotel.ng team."})
 }
 func (s *Server) moderation(w http.ResponseWriter, r *http.Request, a Admin) {
 	ctx := r.Context()

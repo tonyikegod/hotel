@@ -1,4 +1,4 @@
-{{template "top" .}}<section class="panel"><small>ALLHOTEL.NG / {{if eq .Path "/signup/reset"}}PASSWORD RESET{{else}}HOTEL SETUP{{end}}</small>
+{{template "top" .}}<section class="panel"><small>GETHOTEL.NG / {{if eq .Path "/signup/reset"}}PASSWORD RESET{{else}}HOTEL SETUP{{end}}</small>
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="{{.Path}}/step?ref={{.Ref}}" id="wizard">
 <input type="hidden" name="step" value="{{.Step}}">
@@ -9,13 +9,13 @@
 <label>Six-digit code<input autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" name="code" required></label><button>Verify →</button>
 {{else if eq .Step "reset"}}<h1>Reset password</h1><label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><button>Change password</button>
 {{else if eq .Step "hotel"}}<h1>Tell us about your hotel</h1>
-<label>Hotel name<input required name="name" value="{{.D.Name}}"></label><label>Web address · .allhotel.ng<input required id="slug" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"></label><output id="available"></output>
+<label>Hotel name<input required name="name" value="{{.D.Name}}"></label><label>Choose your hotel address<input required id="slug" autocapitalize="none" autocomplete="off" placeholder="firsthotel" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"></label><strong id="preview">firsthotel.gethotel.ng</strong><output role="status" id="available"></output>
 <label>Owner’s full name<input required name="owner" value="{{.D.Owner}}"></label><label>Email (optional)<input type="email" name="email" value="{{.D.Email}}"></label>
 <label>Password · at least 10 characters<input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
 <label>Plan<select name="mode"><option value="edge">Offline + online</option><option value="cloud" {{if eq .D.Mode "cloud"}}selected{{end}}>Cloud only</option></select></label>
 <input type="hidden" name="ref" value="{{or .D.Ref .Ref}}"><button>Choose location →</button>
 {{else if eq .Step "location"}}<h1>Pin your hotel</h1>{{template "pin" .}}<button>Review →</button>
-{{else}}<h1>Review your hotel</h1><h2>{{.D.Name}}</h2>{{.D.Slug}}.allhotel.ng · {{.D.Mode}}<p>{{.D.Owner}} · {{.Phone}} {{.D.Email}}</p>{{.D.Address}}, {{.D.Area}}, {{.D.City}}, {{.D.State}}<p>{{.Lat}}, {{.Lng}}</p>
+{{else}}<h1>Review your hotel</h1><h2>{{.D.Name}}</h2>{{.D.Slug}}.gethotel.ng · {{.D.Mode}}<p>{{.D.Owner}} · {{.Phone}} {{.D.Email}}</p>{{.D.Address}}, {{.D.Area}}, {{.D.City}}, {{.D.State}}<p>{{.Lat}}, {{.Lng}}</p>
 <button name="confirm" value="yes">Create hotel</button> <button name="edit" value="yes">Edit</button>{{end}}</form>
 {{if eq .Step "code"}}<form method="post" action="{{.Path}}/step?ref={{.Ref}}"><input type="hidden" name="step" value="resend"><button id="resend">Resend after 60 seconds</button></form><a href="{{.Path}}?restart=1">Change phone</a>{{end}}
 <p><a href="/owner/">Log in</a> · <a href="/signup/reset">Reset password</a></p></section>{{template "bottom" .}}

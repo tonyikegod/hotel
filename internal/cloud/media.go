@@ -444,6 +444,7 @@ type pageView struct {
 }
 
 type roomTypePhotos struct {
+	Online bool    `json:"online"`
 	ID     int64   `json:"id"`
 	Name   string  `json:"name"`
 	Photos []Photo `json:"photos"`
@@ -472,7 +473,7 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 	index := map[int64]int{}
 	for _, rt := range types {
 		index[rt.ID] = len(v.RoomTypes)
-		v.RoomTypes = append(v.RoomTypes, roomTypePhotos{ID: rt.ID, Name: rt.Name, Photos: []Photo{}})
+		v.RoomTypes = append(v.RoomTypes, roomTypePhotos{Online: rt.SellOnline, ID: rt.ID, Name: rt.Name, Photos: []Photo{}})
 	}
 	var bytes int64
 	for _, p := range photos {

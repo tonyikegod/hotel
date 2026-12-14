@@ -86,7 +86,7 @@ func probe(location, token string) func(context.Context) bool {
 }
 func (d *doctor) cloud() {
 	key := os.Getenv("HMS_PAYSTACK_SECRET")
-	d.report("Paystack account", key != "", probe("https://api.paystack.co/balance", key))
+	d.report("Subscription Paystack account", key != "", probe("https://api.paystack.co/balance", key))
 	key = os.Getenv("HMS_TERMII_KEY")
 	base := strings.TrimRight(env("HMS_TERMII_URL", "https://api.ng.termii.com"), "/")
 	d.report("Termii messaging account", key != "" && os.Getenv("HMS_TERMII_SENDER") != "", func(ctx context.Context) bool {

@@ -1,7 +1,7 @@
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { timeZone:'Africa/Lagos', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
-const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
+
 const BILL = { trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
 const toKobo = n => Math.round(Number(n || 0) * 100);
 
@@ -14,7 +14,7 @@ function admin() {
     q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
     suspendFor: null, reason: '', busy: false, toasts: [],
     prices: null, billing: null, extendDays: 7, extendReason: '',
-    naira, fmtTime, label, paystack: p => PAYSTACK[p] || p,
+    naira, fmtTime, label,
 
     async init() { if (this.token) await this.refresh(); },
     async api(method, path, body) {
@@ -100,7 +100,7 @@ const NAV = [
  ['drafts','Registrations','M15 21v-2a5 5 0 00-5-5H7a5 5 0 00-5 5v2M13 7a4 4 0 11-8 0 4 4 0 018 0M19 8v6M16 11h6'],
  ['tasks','Follow-ups','M8 4H5v17h14V4h-3M9 2h6v4H9z M8 13l3 3 5-6'],
  ['messages','Messages','M4 4h16a1 1 0 011 1v11a1 1 0 01-1 1H9l-6 4V5a1 1 0 011-1M7 9h10M7 13h6'],
- ['payments','Payments','M3 5h18v14H3zM3 10h18M7 15h2M12 15h2'],
+ ['payments','Subscriptions','M3 5h18v14H3zM3 10h18M7 15h2M12 15h2'],
  ['prices','Subscriptions','M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6M9 16h3'],
  ['featured','Featured hotels','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
  ['directory','Directory & leads','M3 5h7l2 2h9v13H3zM8 12h8M8 16h5'],
@@ -108,7 +108,7 @@ const NAV = [
  ['delivery','Integrations','M8 3v6M16 3v6M5 9h14v2a7 7 0 01-14 0zM12 18v4'],
  ['audit','Admin activity','M3 12h4l3-8 4 16 3-8h4']
 ];
-const FILTERS={all:'All hotels',open:'Booking open',paused:'Booking paused',offline:'Offline 24h+',suspended:'Suspended',edge:'Hotel PC',cloud:'Cloud only',paid:'Paid plan',trial:'Free trial',unpaid:'Payment due',pin:'Missing pin',missing:'Needs setup',photos:'No photos',rooms:'No rooms',ready:'Paystack ready',listed:'Public listing',verified:'Listing verified',featured:'Featured',owner:'Phone verified',wa:'WhatsApp on',sent:'SMS used',smsFailed:'SMS errors',failed:'Failed sends',recent:'New this period',notify:'Guest alerts off',tasks:'Open follow-ups'};
+const FILTERS={all:'All hotels',open:'Booking open',paused:'Booking paused',offline:'Offline 24h+',suspended:'Suspended',edge:'Hotel PC',cloud:'Cloud only',paid:'Paid plan',trial:'Free trial',unpaid:'Payment due',pin:'Missing pin',missing:'Needs setup',photos:'No photos',rooms:'No rooms',listed:'Public listing',verified:'Listing verified',featured:'Featured',owner:'Phone verified',wa:'WhatsApp on',sent:'SMS used',smsFailed:'SMS errors',failed:'Failed sends',recent:'New this period',notify:'Guest alerts off',tasks:'Open follow-ups'};
 const sumBy=(items,key)=>items.reduce((n,h)=>n+(Number(h[key])||0),0);
 const dayLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Africa/Lagos'});
 const localDay=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos'});
@@ -156,7 +156,7 @@ function opsConsole(){
     case 'unpaid':return ['past_due','suspended'].includes(h.billing_state);
     case 'trial':return h.billing_state==='trial';case 'paid':return h.billing_state==='active';
     case 'offline':return h.offline_long;case 'suspended':return h.suspended;
-    case 'ready':return h.paystack==='ready';case 'photos':return !h.photos;case 'rooms':return !h.rooms&&!h.stats_error;
+    case 'photos':return !h.photos;case 'rooms':return !h.rooms&&!h.stats_error;
     case 'pin':return !h.Pin;case 'listed':return h.Listed;case 'verified':return h.Verified;
     case 'owner':return h.PhoneVerified;case 'wa':return h.WhatsApp;case 'featured':return h.Featured;
     case 'missing':return !h.Listed;case 'sent':return h.SMS>0;case 'smsFailed':return h.SMSFailed>0;case 'failed':return h.Failed>0;
@@ -202,9 +202,9 @@ function opsConsole(){
    return line+(area?' L600 162 L0 162 Z':'')
   },
   point(e){const b=e.currentTarget.getBoundingClientRect();this.hover=Math.max(0,Math.min(this.op.daily.length-1,Math.round((e.clientX-b.left)/b.width*(this.op.daily.length-1))))},
-  colors:['#127b65','#78ba99','#e7aa53','#d55d56'],
+  colors:['var(--chart)','var(--lime)','var(--warn)','var(--bad)'],
   plans(){return ['paid','trial','unpaid'].map((f,i)=>({f,n:this.count(f),label:['Paid','In trial','Payment due'][i],color:this.colors[i===2?2:i]}))},
-  ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',#ecf0ee 0)'},
+  ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',var(--surface-2) 0)'},
   async fetchTasks(more=false){
    try{const last=more?this.taskRows.at(-1)?.ID:0;const rows=await this.api('GET','/tasks?closed='+(this.tasksClosed?1:0)+'&before='+last);this.taskRows=more?this.taskRows.concat(rows):rows;this.moreTasks=rows.length===100}
    catch(e){this.toast(e.message,true)}
@@ -243,7 +243,7 @@ function opsConsole(){
    }[kind]();
    const quote=v=>'"'+String(v??'').replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"';
    const url=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-   const a=document.createElement('a');a.href=url;a.download='allhotel-'+kind+'-'+this.op.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+   const a=document.createElement('a');a.href=url;a.download='gethotel-'+kind+'-'+this.op.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
  }
 }

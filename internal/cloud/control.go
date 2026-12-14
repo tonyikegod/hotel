@@ -32,14 +32,14 @@ type Tenant struct {
 	Mode           string `json:"mode"`
 	BookingEnabled bool   `json:"booking_enabled"`
 	CreatedAt      string `json:"created_at"`
-	// PayOnline offers "pay now" (Paystack) on the booking page.
-	PayOnline          bool   `json:"pay_online"`
-	PaystackSubaccount string `json:"paystack_subaccount"`
-	TelegramChatID     string `json:"telegram_chat_id"`
-	LastSummary        string `json:"-"`
-	WhatsApp           bool   `json:"whatsapp"`
-	WhatsAppTemplate   string `json:"whatsapp_template"`
-	NotifyGuests       bool   `json:"notify_guests"`
+	// PayOnline offers "pay now" on the booking page.
+	PayOnline bool `json:"pay_online"`
+
+	TelegramChatID   string `json:"telegram_chat_id"`
+	LastSummary      string `json:"-"`
+	WhatsApp         bool   `json:"whatsapp"`
+	WhatsAppTemplate string `json:"whatsapp_template"`
+	NotifyGuests     bool   `json:"notify_guests"`
 	// Suspended by the platform admin: no new online bookings (see
 	// bookingOpen). The reason is for the admin only.
 	Suspended       bool   `json:"suspended"`
@@ -151,14 +151,14 @@ func (c *Control) CreateTenant(ctx context.Context, in SignupInput) (Tenant, err
 	return c.tenantWhere(ctx, "id = ?", id)
 }
 
-const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online, paystack_subaccount,
+const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online,
 	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state,whatsapp,whatsapp_template`
 
 // scanTenant reads one row of tenantCols. Every query that lists tenants
 // uses it, so a new column cannot be read in one place and missed in another.
 func scanTenant(sc interface{ Scan(...any) error }) (Tenant, error) {
 	var t Tenant
-	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
+	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline,
 		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState, &t.WhatsApp, &t.WhatsAppTemplate)
 	return t, err
 }
@@ -263,19 +263,10 @@ func (c *Control) TenantForToken(ctx context.Context, token string) (Tenant, err
 	return c.TenantByID(ctx, tenantID)
 }
 
-// SetPayments sets the hotel's online-payment settings.
-func (c *Control) SetPayments(ctx context.Context, tenantID int64, payOnline bool, subaccount string) error {
-	subaccount = strings.TrimSpace(subaccount)
-	if payOnline && !strings.HasPrefix(subaccount, "ACCT_") {
-		return bad("enter the hotel's Paystack subaccount code (starts with ACCT_) before turning on online payment")
-	}
-	_, err := c.db.ExecContext(ctx, `UPDATE tenants SET pay_online = ?, paystack_subaccount = ? WHERE id = ?`,
-		payOnline, subaccount, tenantID)
-	return err
-}
-
 // Payment is one online payment attempt.
 type Payment struct {
+	GatewayID  int64  `json:"-"`
+	Provider   string `json:"provider"`
 	ID         int64  `json:"id"`
 	TenantID   int64  `json:"-"`
 	BookingRef string `json:"booking_ref"`
@@ -290,20 +281,26 @@ type Payment struct {
 	UpdatedAt  string `json:"updated_at"`
 }
 
-const paymentCols = `id, tenant_id, booking_ref, reference, amount_kobo, email, guest_name, status, attempts, last_error, created_at, updated_at`
+const paymentCols = `id, tenant_id, booking_ref, reference, amount_kobo, email, guest_name, status, attempts, last_error, created_at, updated_at, COALESCE(gateway_id,0),provider`
 
 func scanPayment(s interface{ Scan(...any) error }) (Payment, error) {
 	var p Payment
 	err := s.Scan(&p.ID, &p.TenantID, &p.BookingRef, &p.Reference, &p.AmountKobo, &p.Email, &p.GuestName,
-		&p.Status, &p.Attempts, &p.LastError, &p.CreatedAt, &p.UpdatedAt)
+		&p.Status, &p.Attempts, &p.LastError, &p.CreatedAt, &p.UpdatedAt, &p.GatewayID, &p.Provider)
 	return p, err
 }
 
 func (c *Control) CreatePayment(ctx context.Context, p Payment) error {
-	_, err := c.db.ExecContext(ctx, `INSERT INTO payments (tenant_id, booking_ref, reference, amount_kobo, email, guest_name,
-		status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-		p.TenantID, p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, c.ts(), c.ts())
-	return err
+	res, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO payments (tenant_id, booking_ref, reference, amount_kobo, email, guest_name,
+ status,created_at,updated_at,gateway_id,provider) SELECT tenant_id,?,?,?,?,?,'pending',?,?,id,provider FROM hotel_gateways WHERE id=? AND tenant_id=? AND active=1 AND provider=?`,
+		p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, c.ts(), c.ts(), p.GatewayID, p.TenantID, p.Provider)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return errCheckout
+	}
+	return nil
 }
 
 func (c *Control) PaymentByReference(ctx context.Context, ref string) (Payment, error) {
@@ -314,7 +311,7 @@ func (c *Control) PaymentByReference(ctx context.Context, ref string) (Payment, 
 	return p, err
 }
 
-// MarkPaid moves a payment to 'paid' once Paystack has confirmed it. It
+// MarkPaid moves a payment to 'paid' once the provider has confirmed it. It
 // returns false if it was already past that point (webhook + return page
 // both arrive; only one should act).
 func (c *Control) MarkPaid(ctx context.Context, ref string) (bool, error) {
@@ -340,7 +337,7 @@ func (c *Control) PaymentsToDeliver(ctx context.Context) ([]Payment, error) {
 
 // ListPayments lists a hotel's recent payments.
 func (c *Control) ListPayments(ctx context.Context, tenantID int64) ([]Payment, error) {
-	return c.payments(ctx, `tenant_id = ? AND status != 'abandoned' ORDER BY id DESC LIMIT 200`, tenantID)
+	return c.payments(ctx, `tenant_id = ? ORDER BY id DESC LIMIT 200`, tenantID)
 }
 
 // AbandonStale marks checkouts the guest never finished.

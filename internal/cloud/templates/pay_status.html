@@ -15,10 +15,10 @@
   <p class="muted">Payment reference: {{.Payment.Reference}}</p>
 </section>
 {{else}}
-<h1>Payment not completed</h1>
+<h1>Awaiting payment confirmation</h1>
 <section class="card">
-  <p>Your payment did not go through, so no money was taken and no room is booked.</p>
-  <p><a href="{{.Base}}">Try again</a>{{with .Tenant.Phone}} or call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
+  <p>Your hotel has not confirmed this payment yet. If you were charged, do not pay again. Refresh this page or contact the hotel with reference {{.Payment.Reference}}.</p>
+  <p><a href="{{.Base}}">Return to hotel</a>{{with .Tenant.Phone}} or call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
 </section>
 {{end}}
 {{template "foot"}}

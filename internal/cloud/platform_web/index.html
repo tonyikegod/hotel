@@ -2,7 +2,7 @@
 {{if .Billing}}
 <section class="hero"><div><small>FOR HOTEL OWNERS</small><h1>Run your hotel, even offline.</h1><p>Take direct bookings, manage every shift and see what you earned from anywhere.</p><a class="btn" href="/signup">Start free trial →</a>　<a href="#pricing">Pricing</a></div><img src="/platform_web/coast.svg" alt=""></section>
 <h2>From the first booking to day close</h2>
-<div class="grid"><article><small>01 / BOOKINGS</small><h3>Get booked directly</h3>Your hotel gets its own booking page. Accept Paystack payments into your own account.</article><article><small>02 / OPERATIONS</small><h3>Keep every team in sync</h3>Run the front desk, bills and invoices. Assign housekeeping and maintenance, control room power and track bar, kitchen and stock.</article><article><small>03 / REPORTS</small><h3>Know where the money went</h3>Close each day with reports. Get Telegram alerts as things happen and a daily email summary.</article></div>
+<div class="grid"><article><small>01 / BOOKINGS</small><h3>Get booked directly</h3>Your hotel gets its own booking page. Receive guest payments through your own Paystack, Flutterwave, Kora, OPay or Monnify account.</article><article><small>02 / OPERATIONS</small><h3>Keep every team in sync</h3>Run the front desk, bills and invoices. Assign housekeeping and maintenance, control room power and track bar, kitchen and stock.</article><article><small>03 / REPORTS</small><h3>Know where the money went</h3>Close each day with reports. Get Telegram alerts as things happen and a daily email summary.</article></div>
 <section class="banner" id="pricing"><div><small>MONTHLY PRICING</small><h2>{{naira .Billing.PricePerRoomKobo}} per active room</h2>{{naira .Billing.MinimumKobo}} monthly minimum · {{.Billing.TrialDays}} days free</div><a class="btn" href="/signup">Start free trial →</a></section>
 <h2>How it works</h2><ol><li>Verify your phone by SMS and pin the hotel on the map.</li><li>Add rooms, prices and photos. Connect a hotel PC for offline work or choose cloud only.</li><li>Share your booking link and start welcoming guests.</li></ol>
 {{if .Results}}<h2>Featured hotels</h2>{{template "cards" .}}{{end}}
@@ -26,26 +26,37 @@
 {{if .Near}}<p>{{if .CityCenter}}Distances from the city centre{{else}}Hotels within 25 km{{end}}</p>{{end}}<div class="split"><div class="maps">{{template "map" .}}<button id="area" hidden>Search this area</button></div>
 <div>{{if .Results}}{{template "cards" .}}{{else}}<article><h3>No matching hotels yet</h3>Try another area or clear your filters. <a href="/find">Show all</a></article>{{end}}</div></div>
 {{else}}
-<section class="hero"><div><small>EXPLORE NIGERIA</small><h1>Find a hotel<br>near you.</h1><form action="/find" class="row"><input type="search" name="q" aria-label="Search hotels" placeholder="Hotel, city or area"><button>Search</button></form><button id="near">◎　Hotels near me</button><p id="hint" role="status"></p></div><img src="/platform_web/coast.svg" alt=""></section>
-{{if .Results}}<h2>Explore stays</h2>{{template "cards" .}}{{end}}
+<section class="hero" id="explore"><div><small>EXPLORE NIGERIA</small><h1>Find a hotel<br>near you.</h1><form action="/find" class="row"><input type="search" name="q" aria-label="Search hotels" placeholder="Hotel, city or area"><button>Search</button></form><button id="near">◎　Hotels near me</button><p id="hint" role="status"></p></div><img src="/platform_web/coast.svg" alt=""></section>
+<section id="closest" hidden aria-label="Nearest hotel">
+  <div class="route-panel">
+    <div><small>NEAREST HOTEL</small><h2><a id="hotel-name"></a></h2>
+      <p id="distance" role="status"></p>
+      <div class="trip-actions"><a id="navigate" class="btn" rel="noopener noreferrer" target="_blank">Get directions ↗</a><a id="room-link">View rooms →</a></div>
+    </div>
+    <div id="map" data-routing="{{.Routing}}" data-url="{{.Tile}}" data-credit="{{.Credit}}" aria-label="Your location and the hotel"></div>
+  </div>
+  <div id="matches"></div>
+</section>
+<link rel="stylesheet" href="/platform_web/leaflet.css"><script defer src="/platform_web/leaflet.js"></script><script defer src="/platform_web/closest.js"></script>
+<div id="suggested">{{if .Results}}<h2>Explore stays</h2>{{template "cards" .}}{{end}}</div>
 <h2>Choose a city</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
 <details><summary>Browse all states and cities</summary><div class="grid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}">{{.City}} · {{.State}}</a>{{end}}</div></details>
-<section class="banner"><h2>List your hotel on allhotel.ng</h2><a class="btn" href="/for-hotels">See how it works →</a></section>
+<section class="banner"><h2>List your hotel on gethotel.ng</h2><a class="btn" href="/for-hotels">See how it works →</a></section>
 {{end}}
 {{template "bottom" .}}
-{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#093e35"><title>{{.Title}} · allhotel.ng</title><meta name="description" content="Discover hotels across Nigeria and book directly. Get a booking page and offline front desk for your hotel.">{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}<link rel="icon" href="/platform_web/192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/platform_web/app.css"><script defer src="/platform_web/app.js"></script>{{if .Image}}<meta property="og:image" content="{{.Image}}">{{end}}{{if .Schema}}<script type="application/ld+json">{{.Schema}}</script>{{end}}</head>
-<body><header><a href="/" class="brand"><img width="34" height="34" src="/platform_web/192.png" alt="">allhotel.ng</a><nav>
+{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f5c4d"><title>{{.Title}} · gethotel.ng</title><meta name="description" content="{{or .Description "Discover hotels across Nigeria, compare room prices, view photos and get directions. Book directly with your hotel."}}">{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}"><meta property="og:url" content="{{.Canonical}}"><meta property="og:title" content="{{.Title}}"><meta name="robots" content="max-image-preview:large">{{end}}<link rel="icon" href="/platform_web/192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/platform_web/app.css"><script defer src="/platform_web/app.js"></script>{{if .Image}}<meta property="og:image" content="{{.Image}}">{{end}}{{if .Schema}}<script type="application/ld+json">{{.Schema}}</script>{{end}}</head>
+<body><header><a href="/" class="brand"><img width="34" height="34" src="/platform_web/192.png" alt="">gethotel.ng</a><nav>
 <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-3 5-5 3 3-5z"/></svg>Explore</a>
 <a href="/find#map" {{if eq .Path "/find"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>Map</a>
 <a href="/saved" {{if eq .Path "/saved"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21L3 12C-2 3 8 0 12 6c4-6 14-3 9 6z"/></svg>Saved</a>
 <a href="/for-hotels" {{if eq .Path "/for-hotels"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V3h16v18H4m5-14h1m4 0h1m-6 5h1m4 0h1m-5 9v-5h4v5"/></svg>For hotels</a>
 </nav><a href="/owner/">Owner login ↗</a></header><main>{{end}}
-{{define "bottom"}}<footer><strong>allhotel.ng</strong><button id="install" hidden>Install the app</button></footer></main></body></html>{{end}}
+{{define "bottom"}}<footer><strong>gethotel.ng</strong><button id="install" hidden>Install the app</button></footer></main></body></html>{{end}}
 {{define "cards"}}<div class="grid">{{range .Results}}
 <article class="stay" data-lat="{{.Lat}}" data-lng="{{.Lng}}" data-slug="{{.Slug}}">
-<a class="book" href="{{.URL}}?from=directory&amp;{{$.Dates}}"><img width="400" height="210" src="{{.Cover}}" alt="" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}{{if .Verified}}✓ Verified{{end}} {{if .Rating}}★ {{printf "%.1f" .Rating}} / 5{{end}}<h3>{{.Name}}</h3></div></a>
+<a class="book" href="{{.Canonical}}?from=directory&amp;{{$.Dates}}"><img width="400" height="210" src="{{.Cover}}" alt="{{.Name}} in {{.City}}, {{.State}}" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}{{if .Verified}}✓ Verified{{end}} {{if .Rating}}★ {{printf "%.1f" .Rating}} / 5{{end}}<h3>{{.Name}}</h3></div></a>
 {{.Area}}, {{.City}}{{if $.Near}} · {{printf "%.1f" .Distance}} km{{if $.CityCenter}} from centre{{end}}{{end}}
 <p>From <strong>{{naira .Price}}</strong> / night</p>
 {{if .Open}}Booking open now{{else}}Online booking paused — call the hotel{{end}}
-<div class="actions">{{if .Phone}}<a href="tel:{{.Phone}}">Call</a>{{end}}{{if .WhatsApp}}<a href="https://wa.me/{{.WhatsApp}}">WhatsApp</a>{{end}}<a href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Directions</a><a class="share" href="https://wa.me/?text={{$.Origin}}{{.URL}}" data-url="{{.URL}}">Share</a><button class="save">♡ Save</button></div><details><summary>Report a problem with this listing</summary><form method="post" action="/report/{{.Slug}}"><label>What went wrong?<input name="problem" maxlength="400" required></label><button>Send report</button></form></details></article>
+<div class="actions">{{if .Phone}}<a href="tel:{{.Phone}}">Call</a>{{end}}{{if .WhatsApp}}<a href="https://wa.me/{{.WhatsApp}}">WhatsApp</a>{{end}}<a href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Directions</a><a class="share" href="https://wa.me/?text={{.Canonical}}" data-url="{{.URL}}" data-canonical="{{.Canonical}}">Share</a><button class="save">♡ Save</button></div><details><summary>Report a problem with this listing</summary><form method="post" action="/report/{{.Slug}}"><label>What went wrong?<input name="problem" maxlength="400" required></label><button>Send report</button></form></details></article>
 {{end}}</div>{{end}}

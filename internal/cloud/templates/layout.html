@@ -9,6 +9,8 @@
 <title>{{.Title}}</title>
 {{- if .NoIndex}}
 <meta name="robots" content="noindex">
+{{- else if .Canonical}}
+<meta name="robots" content="max-image-preview:large">
 {{- end}}
 {{- with .Description}}
 <meta name="description" content="{{.}}">
@@ -31,49 +33,51 @@
 {{- with .LD}}
 <script type="application/ld+json">{{.}}</script>
 {{- end}}
+<link rel="stylesheet" href="/theme.css">
 <style>
-:root{--ink:#1d1b16;--muted:#6b6457;--line:#e4ddd0;--bg:#faf7f1;--card:#fff;--brand:#0f5c4d;--brand-ink:#fff;--warn:#8a4b08;--warn-bg:#fdf1dc;--err:#9b1c1c;--err-bg:#fdecec}
+:root{--ink:var(--text);--err:var(--bad);--err-bg:var(--bad-bg)}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0;font:16px/1.55 Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
 h1{font-size:1.9rem;line-height:1.2;margin:0 0 4px}
 h2{font-size:1.2rem;margin:0 0 6px}
-a{color:var(--brand)}
+a{color:var(--accent)}
 .muted{color:var(--muted);margin:0}
 .small{font-size:.875rem;margin-top:8px}
 .logo{display:block;max-height:64px;max-width:220px;margin:0 0 10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:18px;margin:14px 0}
 .notice{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:14px 16px;margin:18px 0}
 .notice p{margin:6px 0 0}
 .error{background:var(--err-bg);color:var(--err);border-radius:10px;padding:12px 16px;margin:16px 0}
 form.dates{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:20px 0}
 label{display:flex;flex-direction:column;font-size:.9rem;color:var(--muted);gap:4px;flex:1;min-width:150px}
-input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
-button{font:inherit;font-weight:600;padding:11px 18px;border:0;border-radius:8px;background:var(--brand);color:var(--brand-ink);cursor:pointer}
-button.secondary{background:transparent;color:var(--brand);border:1px solid var(--brand)}
+input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:11px 18px;border:0;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.secondary{background:transparent;color:var(--accent);border:1px solid var(--accent)}
 .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
 .price{font-weight:700;font-size:1.15rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
-details summary{cursor:pointer;color:var(--brand);font-weight:600;margin-top:10px}
+details summary{min-height:var(--tap);cursor:pointer;color:var(--accent);font-weight:600;margin-top:10px}
 .ref{font:700 1.6rem/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em}
-.code{font:700 1.3rem ui-monospace,Menlo,Consolas,monospace;background:#f1ece2;padding:4px 10px;border-radius:6px}
-pre{background:#1d1b16;color:#f5efe3;padding:12px;border-radius:8px;overflow:auto}
+.code{font:700 1.3rem ui-monospace,Menlo,Consolas,monospace;background:var(--surface-2);padding:4px 10px;border-radius:6px}
+pre{background:var(--brand);color:var(--on-brand);padding:12px;border-radius:var(--r);overflow:auto}
 .radio{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink)}
 form .muted{margin:12px 0}
 footer{margin-top:40px;font-size:.85rem;color:var(--muted)}
-.cover{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;border-radius:12px;margin:0 0 18px;background:var(--line)}
+.cover{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;border-radius:var(--r-lg);margin:0 0 18px;background:var(--line)}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
-a.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:9px 16px;border-radius:8px;font-weight:600;text-decoration:none;border:1px solid var(--brand)}
-a.btn.wa{background:#146c43;border-color:#146c43;color:#fff}
+a.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:9px 16px;border-radius:var(--r);font-weight:600;text-decoration:none;border:1px solid var(--accent)}
+a.btn.wa{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .about p{margin:10px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:12px 0 0}
-.chips li{background:#efe9dd;border-radius:999px;padding:4px 12px;font-size:.9rem}
+.chips li{background:var(--accent-soft);border-radius:999px;padding:4px 12px;font-size:.9rem}
 .photos{display:flex;gap:6px;overflow-x:auto;margin:10px 0 4px;scroll-snap-type:x mandatory}
 .photos a{flex:none;scroll-snap-align:start}
-.photos img{display:block;height:120px;width:auto;border-radius:8px;background:var(--line)}
+.photos img{display:block;height:120px;width:auto;border-radius:var(--r);background:var(--line)}
 h3{font-size:1.05rem;margin:28px 0 4px}
+article{overflow-wrap:anywhere}
 </style>
 </head>
 <body><main>{{end}}
 
-{{define "foot"}}<footer>Powered by HMS</footer></main></body></html>{{end}}
+{{define "foot"}}<footer>Powered by gethotel.ng</footer></main></body></html>{{end}}

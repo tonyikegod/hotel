@@ -1,6 +1,6 @@
 # /etc/caddy/Caddyfile — wildcard needs the DNS challenge, so build Caddy with
 # your DNS provider plugin, e.g.  xcaddy build --with github.com/caddy-dns/cloudflare
-allhotel.ng, *.allhotel.ng {
+gethotel.ng, *.gethotel.ng {
 	tls {
 		dns cloudflare {env.CF_API_TOKEN}
 	}

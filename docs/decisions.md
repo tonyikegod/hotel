@@ -128,7 +128,7 @@ hotel every night.
 
 ## 7. Public platform scripts (13 December 2026)
 
-The owner approved a rule 12 exception for same-origin scripts on allhotel.ng platform pages. Hotel booking and payment pages remain script-free. The root worker leaves staff and sensitive routes alone.
+The owner approved a rule 12 exception for same-origin scripts on gethotel.ng platform pages. Hotel booking and payment pages remain script-free. The root worker leaves staff and sensitive routes alone.
 
 ## 8. Verified registration
 

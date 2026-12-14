@@ -45,6 +45,6 @@ function shiftsPage() {
       if (d === 0) return 'balances';
       return naira(Math.abs(d)) + (d < 0 ? ' short' : ' over');
     },
-    methodName(m) { return { cash: 'Cash', pos: 'Card (POS)', transfer: 'Transfer', other: 'Other', paystack: 'Paystack' }[m] || m; },
+    methodName(m) { return { cash: 'Cash', pos: 'Card (POS)', transfer: 'Transfer', other: 'Other', kora:'Kora',monnify:'Monnify',opay:'OPay',flutterwave:'Flutterwave',paystack: 'Paystack' }[m] || m; },
   };
 }

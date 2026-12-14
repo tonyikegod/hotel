@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"hms/internal/auth"
+
 	"net/http"
-	"strings"
+
 	"time"
 )
 
@@ -117,8 +117,8 @@ func (s *Server) adminFeature(w http.ResponseWriter, r *http.Request, a Admin) {
 		var id int64
 		switch in.Action {
 		case "settings":
-			if in.Week < 0 || in.Month < 0 || in.Week > 1000000000 || in.Month > 1000000000 || in.Slots < 1 || in.Slots > 100 {
-				e = bad("Check prices and capacity")
+			if in.Week != 0 || in.Month != 0 || in.Slots < 1 || in.Slots > 100 {
+				e = bad("Choose capacity only. Paid placements are off")
 				break
 			}
 			_, e = tx.Exec(`UPDATE billing_settings SET week_kobo=?,month_kobo=?,slots=? WHERE id=1`, in.Week, in.Month, in.Slots)
@@ -218,47 +218,12 @@ func (s *Server) ownerFeature(w http.ResponseWriter, r *http.Request, t Tenant) 
 		writeJSON(w, 200, o)
 		return
 	}
-	var in struct {
-		Days   int
-		Amount int64
-	}
-	if e = readJSON(w, r, &in, 4096); e != nil {
-		s.writeErr(w, e)
-		return
-	}
-	price, next := o.Week, week
-	if in.Days == 30 {
-		price, next = o.Month, month
-	}
-	if !o.Ready || !s.cfg.Paystack.enabled() || price == 0 || price != in.Amount || in.Days != 7 && in.Days != 30 || next.After(now) {
-		s.writeErr(w, bad("Placement unavailable. Check current price and dates."))
-		return
-	}
-	ref := "feat-" + strings.ReplaceAll(auth.RandomToken(16), "_", "-")
-	_, e = tx.Exec(`INSERT INTO featured(tenant_id,state,starts_at,ends_at,source,amount_kobo,paystack_ref,created_at,created_by,status,days) VALUES(?,?,?,?,'paid',?,?,?,?,'pending',?)`, t.ID, o.State, stamp(now), stamp(now.AddDate(0, 0, in.Days)), price, ref, stamp(now), t.Slug, in.Days)
-	if e == nil {
-		e = tx.Commit()
-	}
-	if e != nil {
-		s.writeErr(w, e)
-		return
-	}
-	email, e := s.checkoutEmail(ctx, t.ID)
-	if e != nil {
-		s.writeErr(w, e)
-		return
-	}
-	u, e := s.cfg.Paystack.Initialize(ctx, email, price, ref, s.cfg.PublicURL+"/owner/", "", map[string]any{"kind": "featured", "tenant_id": t.ID})
-	if e != nil {
-		s.writeErr(w, e)
-		return
-	}
-	writeJSON(w, 200, map[string]string{"url": u})
+	s.writeErr(w, bad("Featured placements are managed without an extra payment"))
 }
 func (s *Server) checkoutEmail(ctx context.Context, id int64) (string, error) {
 	email, e := s.control.OwnerEmail(ctx, id)
 	if email == "" {
-		email = fmt.Sprintf("billing+%d@allhotel.ng", id)
+		email = fmt.Sprintf("billing+%d@gethotel.ng", id)
 	}
 	return email, e
 }

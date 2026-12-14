@@ -45,7 +45,10 @@ type Config struct {
 	// with them.
 	PreviousSecrets []string
 
-	// Paystack enables "pay now" for hotels that have a subaccount.
+	// Guest checkout has no access to subscription credentials.
+	GuestTransport   http.RoundTripper
+	GuestPaystackURL string // test endpoint only
+	// Paystack handles platform subscriptions and legacy callbacks.
 	Paystack *Paystack
 
 	Lease      time.Duration // default link.Lease
@@ -167,6 +170,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.BaseDomain = strings.ToLower(cfg.BaseDomain)
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	if cfg.PublicURL == "https://gethotel.ng" && cfg.BaseDomain == "" {
+		cfg.BaseDomain = "gethotel.ng"
+	}
+	if cfg.BaseDomain == "gethotel.ng" && cfg.PublicURL == "" {
+		cfg.PublicURL = "https://gethotel.ng"
+	}
 	signer, err := auth.NewSigner(cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
 		return nil, fmt.Errorf("HMS_SECRET: %w", err)
@@ -196,6 +205,10 @@ func New(cfg Config) (*Server, error) {
 	if e := s.loadDelivery(); e != nil {
 		control.close()
 		return nil, e
+	}
+	if err := s.rotateMerchants(); err != nil {
+		control.close()
+		return nil, err
 	}
 	s.guests = newGuestSender(s)
 	s.routes()
@@ -321,12 +334,17 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("POST /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("GET /owner/api/bookings", s.ownerAuth(s.ownerBookings))
+	m.HandleFunc("POST /owner/api/gateway", s.ownerAuth(s.ownerGateway))
+	m.HandleFunc("POST /owner/api/payments/{ref}/verify", s.ownerAuth(s.ownerRecheck))
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
+	m.HandleFunc("GET /owner/api/posts", s.ownerAuth(s.ownerPosts))
+	m.HandleFunc("POST /owner/api/posts", s.ownerAuth(s.ownerPosts))
+	m.HandleFunc("DELETE /owner/api/posts/{id}", s.ownerAuth(s.ownerPosts))
 	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
 	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
 	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
@@ -352,6 +370,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !websec.LimitBody(w, r, limit) {
 		return
+	}
+	// Theme assets also belong to hotel pages on a dedicated subdomain.
+	if r.URL.Path == "/theme.css" || strings.HasPrefix(r.URL.Path, "/fonts/") {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	if privatePath(r.URL.Path) {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	if slug, ok := s.subdomain(r.Host); ok {
 		t, err := s.control.TenantBySlug(r.Context(), slug)

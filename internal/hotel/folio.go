@@ -122,7 +122,7 @@ func recordOnlinePayment(tx *sql.Tx, now time.Time, bookingID, amount int64, ref
 		return err
 	}
 	return addLine(tx, now, bookingID, FolioLine{Kind: "payment", Description: "Online payment", AmountKobo: amount,
-		Method: "paystack", Reference: reference}, Actor{Name: "online"})
+		Method: onlineMethod(reference), Reference: reference}, Actor{Name: "online"})
 }
 
 func paymentRecorded(tx *sql.Tx, bookingID int64, reference string) (bool, error) {
@@ -298,4 +298,17 @@ func lastClosedDay(q queryer) (string, error) {
 	var last string
 	err := q.QueryRow(`SELECT COALESCE(MAX(date), '') FROM day_closes`).Scan(&last)
 	return last, err
+}
+
+// New payment references include the provider so edge PCs can record the
+// method without changing the sync protocol. Old references used Paystack.
+func onlineMethod(ref string) string {
+	parts := strings.SplitN(ref, "-", 4)
+	if len(parts) == 4 && parts[0] == "HMS" {
+		switch parts[2] {
+		case "flutterwave", "kora", "monnify", "opay":
+			return parts[2]
+		}
+	}
+	return "paystack"
 }

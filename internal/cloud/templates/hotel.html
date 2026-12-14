@@ -1,7 +1,7 @@
 {{template "pagehead" .Meta}}
 {{with .Page.Cover}}<a href="{{$.Base}}media/{{.Large}}"><img class="cover" src="{{$.Base}}media/{{.Medium}}"
   srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 760px) 100vw, 724px"
-  {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}"{{end}} alt="{{$.Tenant.Name}}" fetchpriority="high"></a>{{end}}
+  {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}"{{end}} alt="{{$.Tenant.Name}}{{with $.Tenant.City}} in {{.}}{{end}}" fetchpriority="high"></a>{{end}}
 {{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
 <h1>{{.Tenant.Name}}</h1>
 {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}} <a class="btn" href="https://wa.me/?text={{.ShareURL}}">Share</a>
@@ -43,7 +43,7 @@
   </div>
   {{with index $.Page.RoomPhotos .ID}}<div class="photos">{{range $i, $p := .}}<a href="{{$.Base}}media/{{$p.Large}}"><img
     src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
-    alt="{{$room}}, photo {{inc $i}}"></a>{{end}}</div>{{end}}
+    alt="{{$room}}, photo {{inc $i}}" title="{{$room}} at {{$.Tenant.Name}}" srcset="{{$.Base}}media/{{$p.Small}} 400w, {{$.Base}}media/{{$p.Medium}} 800w, {{$.Base}}media/{{$p.Large}} 1600w" sizes="(max-width:600px) 55vw, 240px"></a>{{end}}</div>{{end}}
   {{with .Description}}<p class="muted">{{.}}</p>{{end}}
   <p class="muted">Sleeps {{.Capacity}} · Total {{naira .GrandKobo}}{{if gt .TaxKobo 0}} incl. taxes{{end}} ·
     {{if gt .Free 0}}{{.Free}} left{{else}}<strong>Sold out for these dates</strong>{{end}}</p>
@@ -61,7 +61,7 @@
         <label>Email{{if not $.PayOnline}} (optional){{end}} <input name="email" type="email" maxlength="160" value="{{$.Form.Get "email"}}"></label>
       </div>
       {{if $.PayOnline}}
-      <p class="muted">Pay now by card, bank transfer or USSD, or pay at the hotel on arrival.</p>
+      <p class="muted">Pay now through the hotel’s payment provider or pay at the hotel on arrival.</p>
       <div class="row">
         <button name="pay" value="online">Pay now · {{naira .GrandKobo}}</button>
         <button name="pay" value="hotel" class="secondary">Pay at hotel</button>
@@ -83,5 +83,7 @@
   <h3>Hotel policies</h3>
   {{range .}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
+{{if .Posts}}<section class="card"><h2>Updates from {{.Tenant.Name}}</h2>
+{{range .Posts}}<p><a href="{{.URL}}">{{.Title}}</a> · {{date (slice .Published 0 10)}}</p>{{end}}</section>{{end}}
 {{if .Reviews}}<h2>Guest reviews</h2>{{range .Reviews}}<article class="card"><strong>{{.Rating}} / 5</strong><p>{{.Comment}}</p>{{if .Reply}}<p>Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}{{end}}
 {{template "foot"}}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
+
 	"html/template"
 	"math"
 	"net/http"
@@ -28,6 +28,7 @@ type listing struct {
 	WhatsApp      string  `json:"whatsapp"`
 	Cover         string  `json:"cover"`
 	URL           string  `json:"url"`
+	Canonical     string  `json:"canonical"`
 	Lat           float64 `json:"lat"`
 	Lng           float64 `json:"lng"`
 	Distance      float64 `json:"distance_km"`
@@ -116,6 +117,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		h.Lat /= 1e6
 		h.Lng /= 1e6
 		h.URL = "/h/" + h.Slug + "/"
+		h.Canonical = s.HotelURL(h.Slug)
 		h.Cover = h.URL + "media/" + h.Cover + "-400.jpg"
 		if h.WhatsApp == "" {
 			h.WhatsApp = NigerianNumber(h.Phone)
@@ -157,7 +159,7 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 	var hidden string
 	var pin bool
 	var cover string
-	e = s.control.db.QueryRowContext(ctx, `SELECT (SELECT hidden_reason FROM listings WHERE tenant_id=tenants.id),lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL,coalesce((SELECT file FROM photos WHERE tenant_id=tenants.id ORDER BY kind,id LIMIT 1),'') FROM tenants WHERE id=?`, id).Scan(&hidden, &pin, &cover)
+	e = s.control.db.QueryRowContext(ctx, `SELECT (SELECT hidden_reason FROM listings WHERE tenant_id=tenants.id),lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL,coalesce((SELECT file FROM photos WHERE tenant_id=tenants.id AND kind='cover' ORDER BY id LIMIT 1),'') FROM tenants WHERE id=?`, id).Scan(&hidden, &pin, &cover)
 	if e != nil {
 		return e
 	}
@@ -179,6 +181,18 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 		rates := map[int64]int64{}
 		for _, rt := range types {
 			rates[rt.ID] = rt.RateKobo
+		}
+		if cover == "" {
+			photos, err := s.control.Photos(ctx, id)
+			if err != nil {
+				return err
+			}
+			for _, photo := range photos {
+				if rates[photo.RoomTypeID] > 0 {
+					cover = photo.File
+					break
+				}
+			}
 		}
 		for _, r := range rooms {
 			if rate := rates[r.RoomTypeID]; r.Active && rate > 0 {
@@ -217,7 +231,7 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 		return nil, e
 	}
 	km := 25.
-	if q.Get("km") != "" {
+	if q.Get("km") != "" && q.Get("km") != "world" {
 		km, e = strconv.ParseFloat(q.Get("km"), 64)
 		if e != nil || !(km > 0 && km <= 2000) {
 			return nil, bad("Invalid radius")
@@ -247,7 +261,7 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 		}
 		if near {
 			h.Distance = haversine(float64(a)/1e6, float64(b)/1e6, h.Lat, h.Lng)
-			if h.Distance > km {
+			if h.Distance > km && q.Get("km") != "world" {
 				continue
 			}
 		}
@@ -265,7 +279,7 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 		h.Distance = math.Round(h.Distance*10) / 10
 		if h.Featured {
 			h.Label = "Featured"
-			if len(promoted) < 3 {
+			if !near && q.Get("sort") != "price" && len(promoted) < 3 {
 				promoted = append(promoted, h)
 				continue
 			}
@@ -297,35 +311,10 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 	})
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
-	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "User-agent: *\nAllow: /\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
-	})
-	m.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-		seen := map[string]bool{}
-		add := func(path string) {
-			if !seen[path] {
-				fmt.Fprintf(w, "<url><loc>%s</loc></url>", html.EscapeString(s.cfg.PublicURL+path))
-				seen[path] = true
-			}
-		}
-		add("/")
-		add("/for-hotels")
-		for _, p := range cities {
-			path := "/hotels/" + url.PathEscape(p.State)
-			add(path)
-			add(path + "/" + url.PathEscape(p.City))
-		}
-		s.directory.RLock()
-		list := s.directory.list
-		s.directory.RUnlock()
-		for _, h := range list {
-			add(h.URL)
-			add("/hotels/" + url.PathEscape(h.State) + "/" + url.PathEscape(h.City))
-		}
-		fmt.Fprint(w, "</urlset>")
-	})
+	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) { robots(w, s.cfg.PublicURL+"/") })
+	m.HandleFunc("GET /sitemap.xml", s.siteMap)
+	m.HandleFunc("POST /api/closest", s.closest)
+	m.HandleFunc("POST /api/directions", s.drivingRoute)
 	m.HandleFunc("GET /owner/api/location", s.ownerAuth(s.ownerLocation))
 	m.HandleFunc("POST /owner/api/location", s.ownerAuth(s.ownerLocation))
 }
@@ -376,6 +365,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		q.Set("city", city)
 		d["Title"] = "Hotels in " + strings.TrimSpace(city+" "+state)
 		d["Place"] = d["Title"]
+		d["Description"] = d["Title"].(string) + ". Compare room prices, see hotel photos, get directions and book directly with the hotel."
 	}
 	// When GPS is unavailable, a selected city still centres the map and orders the list.
 	if !q.Has("lat") {
@@ -418,7 +408,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	items := []any{}
 	for i, h := range list {
 		s.countTap(h.ID, "view")
-		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": s.cfg.PublicURL + h.URL})
+		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": s.HotelURL(h.Slug)})
 	}
 	schema, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})
 	d["Schema"] = template.JS(schema)
@@ -441,4 +431,30 @@ func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {
 
 func (s *Server) recordTestBooking(id int64) {
 	s.control.db.Exec("UPDATE listings SET test_booking=1 WHERE tenant_id=? AND test_booking=0", id)
+}
+
+// Coordinates are posted, not put in a shareable URL or saved in history.
+func (s *Server) closest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid location", 400)
+		return
+	}
+	q := url.Values{"lat": {r.PostForm.Get("lat")}, "lng": {r.PostForm.Get("lng")}, "km": {"world"}, "limit": {"6"}}
+	list, e := s.search(q)
+	if e != nil {
+		http.Error(w, "Invalid location", 400)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if len(list) == 0 {
+		w.WriteHeader(204)
+		return
+	}
+	for _, h := range list {
+		s.countTap(h.ID, "view")
+	}
+	if e = platformPages.ExecuteTemplate(w, "cards", map[string]any{"Results": list, "Near": true}); e != nil {
+		s.log.Error("nearby cards", "err", e)
+	}
 }

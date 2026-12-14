@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +23,57 @@
 .page-form .full{grid-column:1/-1}
 @media(max-width:700px){.page-form{grid-template-columns:1fr}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.owner-shell{max-width:1560px;margin:auto;display:grid;grid-template-columns:226px minmax(0,1fr)}
+.owner-shell .main{overflow-wrap:anywhere}
+.owner-head,.owner-status,.owner-title{margin:var(--s5) 0}
+.owner-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.owner-head .row{flex:none}
+.owner-head small,.owner-mark{color:var(--link);font-weight:600;font-size:var(--t-small)}
+.owner-mark{font-size:24px;padding:14px 12px 24px;letter-spacing:-1px}
+.owner-status a{margin-left:auto;display:flex;align-items:center;min-height:44px;font-size:14px}
+.owner-nav{position:sticky;top:0;height:100dvh;padding:16px;background:var(--surface);border-right:1px solid var(--line);overflow:auto}
+.owner-nav button,.owner-bottom button{display:flex;align-items:center;gap:10px;font:inherit;background:none;color:var(--text-2);width:100%;min-height:46px;padding:10px;border:0;border-radius:var(--r);cursor:pointer}
+.owner-nav button:hover,.owner-bottom button:hover,.owner-shell button.selected{background:var(--accent-soft);color:var(--link);font-weight:600}
+.owner-nav button:last-child{margin-top:16px}
+.owner-bottom,.owner-mask{display:none}
+.owner-shell .stats{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.owner-shell .stats .stat:first-child{background:var(--brand);border-color:var(--brand);color:var(--lime)}
+.owner-shell .stats .stat:first-child .l{color:inherit}
+.owner-shell .bars{display:flex;height:160px;align-items:end;gap:4px;margin:18px 0 8px;border-bottom:1px solid var(--line)}
+.owner-shell .bars>div{flex:1;background:var(--chart);border-radius:5px 5px 0 0}
+.owner-shell .axis{display:flex;justify-content:space-between;font-size:14px;color:var(--text-2)}
+.owner-shell .btn{white-space:normal}
+.owner-shell progress{accent-color:var(--accent);width:100%}
+.owner-shell summary{color:var(--link);font-size:16px}
+.owner-shell section.card details{border-top:1px solid var(--line)}
+@media(max-width:900px){
+ .owner-shell{display:block}
+ .owner-nav{display:none}
+ .owner-nav.open{display:block;position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));top:auto;max-height:74dvh;height:auto;border-radius:var(--r-lg);z-index:70}
+ .owner-mask{display:block;position:fixed;inset:0;background:var(--scrim);z-index:65;border:0}
+ .owner-bottom{display:flex;position:fixed;inset:auto 0 0;z-index:68;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+ .owner-bottom button{flex-direction:column;gap:4px;font-size:14px;min-width:0;justify-content:center;padding:6px 0}
+ .owner-shell .main{padding:0 14px calc(90px + env(safe-area-inset-bottom))}
+ .owner-head,.owner-title,.owner-status{margin:14px 0}
+ .owner-head .row{gap:2px}
+ .owner-status{gap:6px}
+ .owner-status a{margin-left:0}
+ .owner-shell .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .owner-shell .stat{padding:12px}
+ .owner-shell .stat .v{font-size:clamp(18px,5.5vw,24px)}
+ .owner-shell .owner-list table,.owner-list tbody,.owner-list td,.owner-list tr{display:block;min-width:0;width:100%;white-space:normal}
+ .owner-list tr:has(th){display:none}
+ .owner-list tr{padding:10px 0;border-bottom:1px solid var(--line)}
+ .owner-list td{display:flex;justify-content:space-between;gap:12px;text-align:right;flex-wrap:wrap;border:0;padding:4px 0;overflow-wrap:anywhere}
+ .owner-list td::before{content:attr(data-title);font:500 14px Outfit;color:var(--text-2)}
+ .owner-list td div{max-width:100%}
+}
+.merchant{margin-bottom:18px}
+.merchant form{max-width:760px}
+.merchant label,.merchant input{min-width:0;width:100%}
+.providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:18px 0}
+.providers button{min-height:52px;padding:8px}
+.owner-list td{overflow-wrap:anywhere}
 </style>
 <script src="owner_page.js"></script>
 <script src="owner_alerts.js"></script>
@@ -31,7 +82,7 @@
 <script src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 </head>
-<body x-data="owner()" x-init="init()">
+<body x-data="owner()">
 
 <template x-if="!st">
 <div class="login"><div class="card">
@@ -48,53 +99,45 @@
 </template>
 
 <template x-if="st">
-<div class="main" style="max-width:1200px;margin:0 auto">
-  <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
-  <div class="top">
-    <div>
-      <h1 x-text="st.tenant.name"></h1>
-      <a class="small" :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a>
-    </div>
-    <div class="row">
+<div class="owner-shell" @keydown.escape.window="more=false">
+  <button class="owner-mask" x-show="more" aria-label="Close menu" @click="more=false"></button>
+  <aside class="owner-nav" :class="more && 'open'">
+    <div class="owner-mark">gethotel.ng</div>
+    <template x-for="[k,v,icon] in sections" :key="k">
+      <button x-show="!unpaid() || k==='billing'" :class="{'selected':tab===k}" @click="show(k)">
+        <svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#'+icon"/></svg><span x-text="v"></span>
+      </button>
+    </template>
+    <button @click="logout()"><svg class="i"><use href="assets/icons.svg#logout"/></svg>Log out</button>
+  </aside>
+  <nav class="owner-bottom" x-show="!unpaid()">
+    <template x-for="[k,v,icon] in sections.slice(0,4)" :key="k">
+      <button @click="show(k)" :class="{'selected':tab===k}"><svg class="i"><use :href="'assets/icons.svg#'+icon"/></svg><span x-text="k==='payments'?'Payments':v"></span></button>
+    </template>
+    <button @click="more=!more" :class="{'selected':more||!sections.slice(0,4).some(x=>x[0]===tab)}"><svg class="i"><use href="assets/icons.svg#menu"/></svg>More</button>
+  </nav>
+  <main class="main">
+    <header class="owner-head">
+      <div><small>Owner dashboard</small><h1 x-text="st.tenant.name"></h1></div>
+      <div class="row">
+        <button class="iconbtn" @click="refresh()" aria-label="Refresh"><svg class="i"><use href="assets/icons.svg#cloud"/></svg></button>
+        <button class="iconbtn" @click="swapTheme()" aria-label="Switch light and dark mode"><svg class="i"><use :href="'assets/icons.svg#'+(theme==='dark'?'sun':'moon')"/></svg></button>
+        <button class="btn sm ghost" x-show="unpaid()" @click="logout()">Log out</button>
+      </div>
+    </header>
+    <div class="row owner-status">
       <span class="pill" :class="pill().cls"><i></i><span x-text="pill().text"></span></span>
       <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></span></span>
-      <a href="#" class="small" @click.prevent="logout()">Log out</a>
+      <a :href="st.hotel_url" target="_blank" rel="noopener">View hotel ↗</a>
     </div>
-  </div>
-
-  <div class="row" style="margin-bottom:16px">
-    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['shifts','Cash shifts'],['page','Booking page'],['settings','Settings'],['alerts','Alerts'],['billing','Subscription']]" :key="k">
-      <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v" x-show="!unpaid() || k==='billing'"></button>
-    </template>
-    <span class="grow"></span>
-    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='overview'||tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
-  </div>
+    <div class="spread owner-title">
+      <h2 x-text="sections.find(x=>x[0]===tab)?.[1]"></h2>
+      <label x-show="['overview','bookings','shifts'].includes(tab)"><input type="month" aria-label="Report month" x-model="month" @change="show(tab)"></label>
+    </div>
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Online payments.'"></div>
 
-  <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
-<template x-if="loc"><section class="card">
-<details x-data="{o:null}"><summary @click="api('GET','/featured').then(x=>o=x)">Feature my hotel</summary>
-<template x-if="o"><div><p x-text="o.Ready?o.State+' · Featured placements':'Finish your listing first'"></p>
-<template x-for="plan in [[7,o.Week,o.Next7],[30,o.Month,o.Next30]]"><p><span x-text="plan[0]+' days · '+(plan[1]?'₦'+(plan[1]/100)+' · Next slot '+fmtTime(plan[2]):'Unavailable')"></span>
-<button class="btn" x-show="o.Ready && plan[1]>0" @click="api('POST','/featured',{days:plan[0],amount:plan[1]}).then(x=>location.assign(x.url)).catch(e=>toast(e.message,true))">Pay with Paystack</button></p></template>
-<p>Placement starts after payment if space remains. Contact support if your payment needs review.</p></div></template></details>
-<details x-data="{stats:null}"><summary @click="api('GET','/traffic').then(x=>stats=x)">Directory activity and referrals</summary><template x-if="stats"><div><h3>Invite a hotel</h3><p x-text="stats.days?'Both hotels get '+stats.days+' free days after their first payment.':'Free days are currently off.'"></p><input readonly :value="stats.link"><h3>Last 30 days</h3><template x-for="line in stats.counts"><p x-text="line"></p></template></div></template></details>
-<details x-data="{reviews:null}"><summary @click="api('GET','/reviews').then(x=>reviews=x)">Guest reviews</summary>
-<template x-if="reviews"><div>
-<label><input type="checkbox" :checked="reviews.sms" @change="api('POST','/reviews',{sms:$event.target.checked}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Ask guests for a review by SMS (charges apply)</label>
-<template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
-</div></template></details>
-<h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
-<progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
-<p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
-<details><summary>Edit hotel location</summary><form @submit.prevent="api('POST','/location',loc.form).then(x=>{loc=x;toast('Saved. Refresh shortly.')}).catch(e=>toast(e.message,true))">
-<label>State<select x-model="loc.form.state" required><template x-for="state in Object.keys(loc.states)"><option :value="state" x-text="state"></option></template></select></label>
-<template x-for="key in ['city','area','address','lat','lng']"><label><span x-text="key"></span><input x-model="loc.form[key]" required></label></template>
-<label>Or paste a full Google Maps link<input x-model="loc.form.link"></label>
-<label><input type="checkbox" @change="loc.form.outside=$event.target.checked?'yes':''">Confirm outside Nigeria</label><button class="btn">Save location</button>
-</form></details></section></template></div></template>
-<template x-if="tab==='overview' && today && report"><div>
+<template x-if="tab==='overview' && today && report"><div class="figures">
     <h3>Today</h3>
     <div class="stats">
       <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>
@@ -104,7 +147,7 @@
       <div class="stat"><div class="v" x-text="naira(today.payments_today_kobo)"></div><div class="l">Received today</div></div>
       <div class="stat"><div class="v" x-text="naira(today.pos_sales_today_kobo)"></div><div class="l">Bar &amp; restaurant today</div></div>
     </div>
-    <h3>This month</h3>
+    <h3>Selected month</h3>
     <div class="stats">
       <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
       <div class="stat"><div class="v" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
@@ -127,16 +170,33 @@
       <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
     </div>
   </div></template>
+  <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
+<template x-if="loc"><section class="card">
+<details x-data="{stats:null}"><summary @click="api('GET','/traffic').then(x=>stats=x)">Directory activity and referrals</summary><template x-if="stats"><div><h3>Invite a hotel</h3><p x-text="stats.days?'Both hotels get '+stats.days+' free days after their first payment.':'Free days are currently off.'"></p><input readonly :value="stats.link"><h3>Last 30 days</h3><template x-for="line in stats.counts"><p x-text="line"></p></template></div></template></details>
+<details x-data="{reviews:null}"><summary @click="api('GET','/reviews').then(x=>reviews=x)">Guest reviews</summary>
+<template x-if="reviews"><div>
+<label><input type="checkbox" :checked="reviews.sms" @change="api('POST','/reviews',{sms:$event.target.checked}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Ask guests for a review by SMS (charges apply)</label>
+<template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
+</div></template></details>
+<h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
+<progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
+<p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
+<details><summary>Edit hotel location</summary><form @submit.prevent="api('POST','/location',loc.form).then(x=>{loc=x;toast('Saved. Refresh shortly.')}).catch(e=>toast(e.message,true))">
+<label>State<select x-model="loc.form.state" required><template x-for="state in Object.keys(loc.states)"><option :value="state" x-text="state"></option></template></select></label>
+<template x-for="key in ['city','area','address','lat','lng']"><label><span x-text="key"></span><input x-model="loc.form[key]" required></label></template>
+<label>Or paste a full Google Maps link<input x-model="loc.form.link"></label>
+<label><input type="checkbox" @change="loc.form.outside=$event.target.checked?'yes':''">Confirm outside Nigeria</label><button class="btn">Save location</button>
+</form></details></section></template></div></template>
 
-  <template x-if="tab==='bookings'"><div class="card tablewrap">
+  <template x-if="tab==='bookings'"><div class="card tablewrap owner-list">
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>
-    <table x-show="bookings.length">
+    <div class="pager" x-show="bookings.length>20"><button class="btn sm ghost" :disabled="page<=1" @click="page--">Previous</button><span x-text="page+' / '+Math.ceil(bookings.length/20)"></span><button class="btn sm ghost" :disabled="page*20>=bookings.length" @click="page++">Next</button></div><table x-show="bookings.length">
       <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
-      <template x-for="b in bookings" :key="b.ref"><tr>
-        <td class="mono" x-text="b.ref"></td><td x-text="b.guest.name"></td><td x-text="b.room_number"></td>
-        <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
-        <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
-        <td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
+      <template x-for="b in visible(bookings)" :key="b.ref"><tr>
+        <td data-title="Ref" class="mono" x-text="b.ref"></td><td data-title="Guest" x-text="b.guest.name"></td><td data-title="Room" x-text="b.room_number"></td>
+        <td data-title="Stay" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
+        <td data-title="Status"><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
+        <td data-title="Total" class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
     </table>
   </div></template>
 
@@ -160,39 +220,61 @@
     </div></template>
   </div></template>
 
-  <template x-if="tab==='payments'"><div class="card tablewrap">
+  <template x-if="tab==='payments'"><div>
+    <section class="card merchant" x-data="{provider:st.gateway||'paystack',editing:!st.gateway}">
+      <div class="spread"><h2>Receive guest payments</h2><span class="chip" x-text="st.gateway?gateways[st.gateway]:'Pay at hotel'"></span></div>
+      <p class="muted">Your provider settles directly to your hotel. Manage refunds in your merchant dashboard. Your GetHotel subscription is billed separately.</p>
+      <div class="row" x-show="st.gateway && !editing">
+        <button class="btn" @click="editing=true">Change account</button>
+        <button class="btn ghost" :disabled="busy" @click="if(confirm('Stop new online checkouts? Existing payments will still be checked.')) connectGateway({disable:true}).then(ok=>editing=ok)">Disconnect</button>
+      </div>
+      <template x-if="editing"><form autocomplete="off" @submit.prevent="connectGateway({provider,...Object.fromEntries(new FormData($el))}).then(ok=>{if(ok) editing=false})">
+        <div class="providers" role="group" aria-label="Payment provider">
+          <template x-for="[key,name] in Object.entries(gateways)" :key="key"><button type="button" class="btn" :class="provider!==key && 'ghost'" :aria-pressed="provider===key" @click="if(provider!==key){$el.form.reset();provider=key}" x-text="name"></button></template>
+        </div>
+        <div class="page-form">
+          <template x-if="provider==='opay'||provider==='monnify'"><label><span x-text="provider==='opay'?'Merchant ID':'Contract code'"></span><input name="account" required maxlength="512" autocomplete="off"></label></template>
+          <template x-if="provider==='opay'||provider==='monnify'"><label><span x-text="provider==='opay'?'Public key':'API key'"></span><input name="public" type="password" required maxlength="512" autocomplete="new-password"></label></template>
+          <label class="full"><span x-text="provider==='flutterwave'?'Live secret key (v3)':'Live secret key'"></span><input name="secret" type="password" minlength="12" maxlength="512" autocomplete="new-password" required></label>
+        </div>
+        <p class="muted small">Use your hotel’s live NGN account. Keys are stored encrypted. Only one account receives new payments at a time. Check your first payment with your provider.</p>
+        <div class="row"><button class="btn" :disabled="busy">Save and enable checkout</button><button x-show="st.gateway" type="button" class="btn ghost" @click="editing=false;provider=st.gateway">Cancel</button></div>
+      </form></template>
+    </section>
+    <div class="card tablewrap owner-list"><h2>Guest transactions</h2>
     <p class="muted" x-show="!payments.length">No online payments yet.</p>
-    <table x-show="payments.length">
+    <div class="pager" x-show="payments.length>20"><button class="btn sm ghost" :disabled="page<=1" @click="page--">Previous</button><span x-text="page+' / '+Math.ceil(payments.length/20)"></span><button class="btn sm ghost" :disabled="page*20>=payments.length" @click="page++">Next</button></div><table x-show="payments.length">
       <tr><th>When</th><th>Guest</th><th>Booking</th><th>Status</th><th class="right">Amount</th></tr>
-      <template x-for="p in payments" :key="p.reference"><tr>
-        <td class="small" x-text="fmtTime(p.created_at)"></td>
-        <td><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
-        <td class="mono" x-text="p.booking_ref"></td>
-        <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
+      <template x-for="p in visible(payments)" :key="p.reference"><tr>
+        <td data-title="When" class="small" x-text="fmtTime(p.created_at)"></td>
+        <td data-title="Guest"><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
+        <td data-title="Booking"><span x-text="p.booking_ref"></span><div class="muted small" x-text="gateways[p.provider]+' · '+p.reference"></div>
+        <button class="btn sm ghost" x-show="['pending','abandoned'].includes(p.status)" :disabled="busy" @click="recheck(p)">Check payment</button></td>
+        <td data-title="Status"><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
           <div class="muted small" x-show="p.status==='paid'">Waiting for the hotel's system to come online</div></td>
-        <td class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
+        <td data-title="Amount" class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
+    </table>
+  </div></div></template>
+
+  <template x-if="tab==='activity'"><div class="card tablewrap owner-list">
+    <div class="pager" x-show="audit.length>20"><button class="btn sm ghost" :disabled="page<=1" @click="page--">Previous</button><span x-text="page+' / '+Math.ceil(audit.length/20)"></span><button class="btn sm ghost" :disabled="page*20>=audit.length" @click="page++">Next</button></div><table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
+      <template x-for="e in visible(audit)" :key="e.id"><tr>
+        <td data-title="When" class="small" x-text="fmtTime(e.created_at)"></td><td data-title="Who" x-text="e.staff_name"></td>
+        <td data-title="What" x-text="label(e.action) + ' ' + e.subject"></td><td data-title="Details" class="muted small" x-text="e.details"></td></tr></template>
     </table>
   </div></template>
 
-  <template x-if="tab==='activity'"><div class="card tablewrap">
-    <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
-      <template x-for="e in audit" :key="e.id"><tr>
-        <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
-        <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
-    </table>
-  </div></template>
-
-  <template x-if="tab==='shifts'"><div class="card tablewrap">
+  <template x-if="tab==='shifts'"><div class="card tablewrap owner-list">
     <p class="muted small">Each cashier's shift: the cash that should have been in the drawer (float plus cash taken, less cash refunds), what they counted, and the difference.</p>
     <p class="muted" x-show="!shifts.length">No cash shifts this month.</p>
-    <table x-show="shifts.length"><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Counted</th><th class="right">Difference</th><th>Note</th></tr>
-      <template x-for="s in shifts" :key="s.id"><tr>
-        <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
-        <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
-        <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
-        <td class="right mono" x-text="s.open ? '' : naira(s.counted_cash_kobo)"></td>
-        <td class="right mono" :class="s.cash_difference_kobo < 0 && 'bad'" x-text="s.open ? '' : (s.cash_difference_kobo === 0 ? 'balances' : (s.cash_difference_kobo < 0 ? '−' : '+') + naira(Math.abs(s.cash_difference_kobo)))"></td>
-        <td class="muted small" x-text="s.note"></td></tr></template>
+    <div class="pager" x-show="shifts.length>20"><button class="btn sm ghost" :disabled="page<=1" @click="page--">Previous</button><span x-text="page+' / '+Math.ceil(shifts.length/20)"></span><button class="btn sm ghost" :disabled="page*20>=shifts.length" @click="page++">Next</button></div><table x-show="shifts.length"><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Counted</th><th class="right">Difference</th><th>Note</th></tr>
+      <template x-for="s in visible(shifts)" :key="s.id"><tr>
+        <td data-title="Who" x-text="s.staff_name"></td><td data-title="Opened" class="small" x-text="fmtTime(s.opened_at)"></td>
+        <td data-title="Closed" class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
+        <td data-title="Cash should be" class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
+        <td data-title="Counted" class="right mono" x-text="s.open ? '' : naira(s.counted_cash_kobo)"></td>
+        <td data-title="Difference" class="right mono" :class="s.cash_difference_kobo < 0 && 'bad'" x-text="s.open ? '' : (s.cash_difference_kobo === 0 ? 'balances' : (s.cash_difference_kobo < 0 ? '−' : '+') + naira(Math.abs(s.cash_difference_kobo)))"></td>
+        <td data-title="Note" class="muted small" x-text="s.note"></td></tr></template>
     </table>
   </div></template>
 
@@ -200,8 +282,25 @@
     <p class="muted" x-show="!pg">Loading…</p>
     <template x-if="pg"><div>
     <div class="card">
+      <h2>Your hotel address</h2>
+      <p><a :href="pg.preview_url" x-text="pg.preview_url"></a></p>
+      <div class="row"><button class="btn ghost" @click="navigator.clipboard.writeText(pg.preview_url).then(()=>toast('Link copied')).catch(()=>toast('Select and copy the address above'))">Copy link</button>
+      <a class="btn" x-show="st.tenant.mode==='cloud'" :href="pg.preview_url+'staff/'">Staff login ↗</a></div>
+    </div>
+    <details class="card"><summary>Hotel updates and photo posts</summary>
+      <p>Updates are public once your listing is ready. Only use photos and information you have permission to publish.</p>
+      <form class="page-form" @submit.prevent="updatePosts()">
+        <label class="full">Title<input required maxlength="100" x-model="post.title"></label>
+        <label class="full">Update<textarea rows="4" required maxlength="3000" x-model="post.body"></textarea></label>
+        <label>Booking page photo<select x-model.number="post.photo_id"><option value="0">No photo</option><template x-for="ph in postPhotos()" :key="ph.id"><option :value="ph.id" x-text="ph.name"></option></template></select></label>
+        <label x-show="post.photo_id">Describe this photo<input maxlength="160" :required="!!post.photo_id" x-model="post.alt"></label>
+        <button class="btn" :disabled="busy">Publish update</button>
+      </form>
+      <template x-for="item in posts" :key="item.id"><p class="spread"><a :href="item.url" x-text="item.title"></a><button class="btn ghost" :disabled="busy" @click="updatePosts(item.id)">Remove</button></p></template>
+    </details>
+    <div class="card">
       <h2>About your hotel</h2>
-      <p class="muted small">Guests see this on your booking page: <a :href="pg.preview_url" target="_blank" rel="noopener">open it</a>. The first lines of the description also show in Google results and when someone shares the link.</p>
+      <p class="muted small">Guests see this on your booking page: <a :href="pg.preview_url" target="_blank" rel="noopener">open it</a>. The first lines of the description may also appear in Google results and when someone shares the link.</p>
       <form class="page-form" @submit.prevent="savePage()">
         <label class="full">Description <textarea rows="5" maxlength="2000" x-model="pgForm.description" placeholder="A quiet hotel five minutes from the airport, with a pool, restaurant and 24-hour power."></textarea>
           <span class="muted small" x-text="pgForm.description.length + ' / 2,000'"></span></label>
@@ -363,6 +462,7 @@
   </div></template>
 
   <template x-if="tab==='settings'"><div>
+  <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
     <div class="card">
       <h2>Booking site calendars</h2>
       <p>Each link covers one room. Sites can take 30 minutes to several hours to update. The same room could sell twice. Keep some rooms on one channel only.</p>
@@ -392,19 +492,9 @@
       </div>
     </div>
     <div class="card">
-      <h2>Online payment (Paystack)</h2>
-      <p class="muted" x-show="!st.paystack">Online payment is not set up on this platform yet.</p>
-      <template x-if="st.paystack"><div>
-        <p class="muted">Guests can pay when they book. Money settles to your bank through your Paystack subaccount.</p>
-        <div class="form">
-          <label>Subaccount code <input x-model="sub" placeholder="ACCT_…"></label>
-          <div class="row">
-            <button class="btn" @click="save({paystack_subaccount: sub, pay_online: true}, 'Online payment is on')" :disabled="busy">Save and turn on</button>
-            <button class="btn ghost" x-show="st.tenant.pay_online" @click="save({pay_online: false}, 'Online payment is off')" :disabled="busy">Turn off</button>
-          </div>
-        </div>
-        <p class="small" x-text="st.tenant.pay_online ? 'Status: guests can pay online.' : 'Status: guests pay at the hotel.'"></p>
-      </div></template>
+      <h2>Guest payments</h2>
+      <p x-text="st.gateway ? 'Connected to '+gateways[st.gateway] : 'Guests pay at the hotel.'"></p>
+      <button class="btn ghost" @click="show('payments')">Manage payment account</button>
     </div>
     <div class="card" x-show="st.guest_sms || st.guest_email">
       <h2>Messages to guests</h2>
@@ -447,7 +537,7 @@
       <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
     </div>
   </div></template>
-</div>
+</main></div>
 </template>
 <div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
 </body>

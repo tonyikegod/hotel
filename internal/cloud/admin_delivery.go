@@ -280,9 +280,9 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	defer cancel()
 	var e error
 	if in.Channel == "sms" {
-		e = sms.Send(ctx, phone, "allhotel.ng: This is your platform administrator SMS test.")
+		e = sms.Send(ctx, phone, "gethotel.ng: This is your platform administrator SMS test.")
 	} else {
-		e = m.Send(ctx, a.Email, "allhotel.ng", "Email delivery test", "Your allhotel.ng platform email test reached this inbox.")
+		e = m.Send(ctx, a.Email, "gethotel.ng", "Email delivery test", "Your gethotel.ng platform email test reached this inbox.")
 	}
 	if s.track(0, in.Channel, "admin_test", e) != nil {
 		s.writeErr(w, bad("test failed, check the provider settings"))

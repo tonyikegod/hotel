@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
 </head>
 <body x-data="admin()" x-cloak @keydown.escape.window="provider=blankProvider();drawer=false;sel=null;secret=null;suspendFor=null">
 <template x-if="!me"><main class="signin"><div class="card">
-<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>allhotel<span>.ng</span></div>
+<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="var(--brand)"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>gethotel<span>.ng</span></div>
 <h1>Platform admin</h1><p>Sign in to manage your hotel network.</p>
 <form @submit.prevent="login()">
 <label>Admin email<input type="email" x-model="email" required autocomplete="username"></label>
@@ -21,7 +21,7 @@
 <template x-if="me"><div class="desk">
 <div class="shade" x-show="drawer" @click="drawer=false"></div>
 <aside :class="{shown:drawer}">
-<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>allhotel<span>.ng</span></div>
+<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="var(--brand)"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>gethotel<span>.ng</span></div>
 <nav><template x-for="(n,i) in nav"><div>
 <small x-show="[0,5,8,11].includes(i)" x-text="({0:'Workspace',5:'Operations',8:'Marketplace',11:'System'})[i]"></small>
 <button @click="navigate(n[0])" :class="{active:tab===n[0]}" :data-tab="n[0]"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="n[2]"/></svg><span x-text="n[1]"></span><em x-show="i===4 && sumBy(rows,'Tasks')" x-text="sumBy(rows,'Tasks')"></em></button>
@@ -30,7 +30,7 @@
 </aside>
 <header>
 <button class="mobile" @click="drawer=true" aria-label="Menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-<div class="mobile"><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>allhotel<span>.ng</span></div></div>
+<div class="mobile"><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="var(--brand)"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>gethotel<span>.ng</span></div></div>
 <form class="quick" x-data="{term:''}" @submit.prevent="browse();q=term;term=''"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0M16 16l5 5"/></svg><input aria-label="Quick search" x-model="term" placeholder="Search hotels, cities, phone numbers…" type="search"></form>
 <button class="round" @click="refresh(true)" :disabled="loading" title="Refresh data" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8 8 0 104 15a8 8 0 0015 0M20 4v6h-6"/></svg></button>
 <button class="round" @click="navigate('tasks')" aria-label="Follow-ups" title="Follow-ups"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1114 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg><i x-show="sumBy(rows,'Tasks')"></i></button>
@@ -51,8 +51,8 @@
 <div class="plot" @pointermove="point($event)" @pointerleave="hover=-1">
 <template x-for="i in 5"><div class="gridline" :style="{top:(i-1)*25+'%'}"><small x-text="scale()*(5-i)/4"></small></div></template>
 <svg class="graph" viewBox="0 0 600 164" preserveAspectRatio="none" aria-hidden="true">
-<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#23b18a" stop-opacity=".32"/><stop offset="1" stop-color="#23b18a" stop-opacity=".02"/></linearGradient></defs>
-<path :d="chart(true)" fill="url(#wash)"/><path :d="chart()" stroke="#13886e" vector-effect="non-scaling-stroke" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>
+<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--chart)" stop-opacity=".32"/><stop offset="1" stop-color="var(--chart)" stop-opacity=".02"/></linearGradient></defs>
+<path :d="chart(true)" fill="url(#wash)"/><path :d="chart()" stroke="var(--chart)" vector-effect="non-scaling-stroke" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>
 <div class="cursor" x-show="hover>=0" :style="{left:hover*100/(op.daily.length-1)+'%'}"><i :style="{bottom:series()[hover]*100/scale()+'%'}"></i></div>
 <div class="ticks"><template x-for="i in 5"><small x-text="dayLabel(op.daily[Math.round((op.daily.length-1)*(i-1)/4)].Day)"></small></template></div></div>
 <small x-show="channel!=='Joined'" x-text="'Tracking from '+fmtTime(op.start)+' · Lagos days'"></small>
@@ -76,7 +76,7 @@
 </div></template>
 <template x-if="tab==='home'"><section class="card"><h2>Needs attention</h2><div class="row">
 <template x-for="f in ['failed','unpaid','offline','missing','pin','tasks']"><button class="btn ghost" @click="browse(f)" x-text="filters[f]+' · '+count(f)"></button></template>
-<button class="btn ghost" @click="navigate('payments')" x-text="'Refunds · '+(totals.refunds_needed+totals.subscription_refunds)"></button>
+<button class="btn ghost" @click="navigate('payments')" x-text="'Refunds · '+totals.subscription_refunds"></button>
 </div></section></template>
 <template x-if="tab==='hotels'||tab==='messages'"><section class="card">
 <div class="spread"><h2 x-text="(tab==='hotels'?'Hotel directory':'Hotel usage')+' · '+filtered().length"></h2><button @click="exportTable(tab)" x-text="tab==='hotels'?'Export selection ↓':'Export all usage ↓'"></button></div>
@@ -121,14 +121,13 @@
 <button class="btn ghost" :disabled="busy" @click="saveTask(t)" x-text="t.Closed?'Reopen':'Mark complete'"></button></article></template>
 <button x-show="moreTasks" @click="fetchTasks(true)">Load more</button></section></div></template>
 <template x-if="tab==='payments'||tab==='prices'"><section class="card"><div class="spread"><h2 x-text="'This month · '+totals.month"></h2><button @click="browse('unpaid')" x-text="totals.unpaid+' unpaid hotels →'"></button></div>
-<div class="line"><span x-text="totals.payments_month+' guest payments'"></span><b x-text="naira(totals.payments_month_kobo)"></b></div>
 <div class="line"><span>Subscription revenue</span><b x-text="naira(totals.subscriptions_month_kobo)"></b></div>
 <p x-text="totals.bookings_month+' bookings this month · '+totals.rooms+' rooms across the network'"></p>
-<h3>Outstanding refunds</h3><p x-text="totals.refunds_needed+' guest payments · '+totals.subscription_refunds+' subscriptions'"></p></section></template>
-<template x-if="tab==='payments'"><section class="card"><h2>Paystack transactions</h2><p>Up to 100 recent updates, including older unresolved payments and refunds. Confirm settlement in Paystack before taking action.</p>
-<div class="row"><input type="search" placeholder="Hotel, reference or booking" aria-label="Search payments" x-model="payQuery"><select aria-label="Payment status" x-model="payFilter"><option value="">All statuses</option><template x-for="k in [...new Set(op.payments.map(p=>p.Status))]"><option :value="k" x-text="label(k)"></option></template></select></div>
+<h3>Outstanding refunds</h3><p x-text="totals.subscription_refunds+' subscriptions'"></p></section></template>
+<template x-if="tab==='payments'"><section class="card"><h2>Subscription transactions</h2><p>Up to 100 recent updates, including older unresolved payments and refunds. Confirm settlement in Paystack before taking action.</p>
+<div class="row"><input type="search" placeholder="Hotel, reference or billing period" aria-label="Search payments" x-model="payQuery"><select aria-label="Payment status" x-model="payFilter"><option value="">All statuses</option><template x-for="k in [...new Set(op.payments.map(p=>p.Status))]"><option :value="k" x-text="label(k)"></option></template></select></div>
 <p x-show="!op.payments.length">No transactions in this period.</p>
-<template x-for="p in op.payments.filter(p=>(!payFilter||p.Status===payFilter)&&[name(p.Hotel),p.Reference,p.Booking].join(' ').toLowerCase().includes(payQuery.toLowerCase()))"><button class="entry" @click="open(rows.find(h=>h.id===p.Hotel))"><span class="info"><b x-text="name(p.Hotel)"></b><small x-text="p.Reference+' · '+p.Booking"></small></span><span><b x-text="naira(p.Amount)"></b><small x-text="label(p.Status)+' · '+fmtTime(p.Updated)"></small></span></button></template></section></template>
+<template x-for="p in op.payments.filter(p=>(!payFilter||p.Status===payFilter)&&[name(p.Hotel),p.Reference,p.Period].join(' ').toLowerCase().includes(payQuery.toLowerCase()))"><button class="entry" @click="open(rows.find(h=>h.id===p.Hotel))"><span class="info"><b x-text="name(p.Hotel)"></b><small x-text="p.Reference+' · '+p.Period"></small></span><span><b x-text="naira(p.Amount)"></b><small x-text="label(p.Status)+' · '+fmtTime(p.Updated)"></small></span></button></template></section></template>
 <template x-if="tab==='delivery'"><div>
 <div class="split equal"><template x-for="ch in ['sms','email']"><section class="card">
 <div class="spread"><h2 x-text="ch==='sms'?'Termii SMS':'SMTP email'"></h2><span class="chip" :class="delivery[ch]?'online':'hold'" x-text="delivery[ch]?'Configured':'Setup needed'"></span></div>
@@ -152,7 +151,7 @@
 <label>From address<input type="email" required x-model="provider.from"></label><label>SMTP username<input required x-model="provider.user"></label>
 <label>SMTP password<input type="password" autocomplete="new-password" required x-model="provider.password"></label></div></template>
 <div class="row"><button class="btn" :disabled="busy">Save settings</button><button type="button" @click="navigate('delivery')">Cancel</button></div></form></section></div></template>
-<section class="card"><h2>Server integrations</h2><template x-for="(v,k) in {whatsapp:'WhatsApp',paystack:'Paystack',telegram:'Telegram'}"><div class="line"><span x-text="v"></span><b x-text="delivery[k]?'Configured':'Off'"></b></div></template></section></div></template>
+<section class="card"><h2>Server integrations</h2><template x-for="(v,k) in {whatsapp:'WhatsApp',paystack:'Subscription billing',telegram:'Telegram'}"><div class="line"><span x-text="v"></span><b x-text="delivery[k]?'Configured':'Off'"></b></div></template></section></div></template>
 <template x-if="tab==='reviews'">  <section class="card" x-data="{reviews:[]}" x-init="api('GET','/reviews').then(x=>reviews=x).catch(e=>toast(e.message,true))">
 <p x-show="!reviews.length">No reviews to moderate.</p><template x-for="review in reviews"><article x-data="{reason:''}"><strong x-text="review.Slug+' · '+review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><p x-text="review.Reply"></p><label>Reason<input x-model="reason"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reason}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Remove abuse</button></article></template></section>
 </template>
@@ -165,11 +164,9 @@
 <h2>Latest reports and demos</h2><template x-for="item in box.items"><p x-text="item"></p></template></div></template></section>
 </template>
 <template x-if="tab==='featured'"><section class="card" x-data="{o:null,slug:'',start:'',end:''}" x-init="api('GET','/featured').then(x=>o=x).catch(e=>toast(e.message,true))">
-<template x-if="o"><div><h2>Placement prices</h2>
-<label>7 days ₦<input type="number" min="0" step="0.01" :value="o.Week/100" @input="o.Week=Math.round($event.target.value*100)"></label>
-<label>30 days ₦<input type="number" min="0" step="0.01" :value="o.Month/100" @input="o.Month=Math.round($event.target.value*100)"></label>
+<template x-if="o"><div><h2>Featured placement capacity</h2>
 <label>Slots per state<input type="number" min="1" x-model.number="o.Slots"></label>
-<button class="btn" @click="api('POST','/featured',{action:'settings',week:o.Week,month:o.Month,slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save prices</button>
+<button class="btn" @click="api('POST','/featured',{action:'settings',slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save capacity</button>
 <h2>Free placement</h2><label>Hotel<select x-model="slug"><option value="">Choose hotel</option><template x-for="h in rows"><option :value="h.slug" x-text="h.name+' · '+h.slug"></option></template></select></label><label>First day<input type="date" x-model="start"></label><label>End date (exclusive)<input type="date" x-model="end"></label>
 <button class="btn" :disabled="!slug||!start||!end" @click="api('POST','/featured',{action:'grant',slug,start,end}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Feature free</button>
 <template x-for="p in o.Items"><p><span x-text="[p.Hotel,p.State,p.Source,fmtTime(p.Start),fmtTime(p.End),p.Flag?'Check suspension or state':p.Status].join(' · ')"></span> <button class="btn" x-show="p.Status==='active'" @click="api('POST','/featured',{action:'stop',id:p.ID}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Stop</button></p></template></div></template></section>
@@ -209,7 +206,7 @@
 <p x-text="[sel.Address,sel.Area,sel.city,sel.State].filter(Boolean).join(', ')"></p>
 <a x-show="sel.Pin" target="_blank" rel="noopener noreferrer" :href="'https://www.openstreetmap.org/?mlat='+sel.Lat/1e6+'&amp;mlon='+sel.Lng/1e6">View map pin ↗</a>
 <p x-text="[seen(sel).text,sel.booking_open?'Booking open':sel.closed_reason||'Paused',sel.Listed?'Public listing':sel.Reason||'Unlisted',sel.Verified?'Verified listing':'',sel.Featured?'Featured':''].filter(Boolean).join(' · ')"></p>
-<p x-text="sel.stats_error||[sel.rooms+' rooms',sel.bookings_month+' bookings this month',sel.photos+' photos',Math.round(sel.photo_bytes/1024)+' KB','Paystack '+paystack(sel.paystack)].join(' · ')"></p>
+<p x-text="sel.stats_error||[sel.rooms+' rooms',sel.bookings_month+' bookings this month',sel.photos+' photos',Math.round(sel.photo_bytes/1024)+' KB'].join(' · ')"></p>
 <p x-text="[sel.owner_email,sel.PhoneVerified?'Phone verified':'Phone unverified',sel.Notify?'Guest alerts on':'Guest alerts off',sel.WhatsApp?'WhatsApp on':''].filter(Boolean).join(' · ')"></p>
 <h3 x-text="'Messages · last '+days+' days'"></h3>
 <p x-text="[sel.SMS+' SMS',sel.Email+' emails',sel.WA+' WhatsApp',sel.Failed+' failed attempts ('+sel.SMSFailed+' SMS)',fmtTime(sel.LastSend)].filter(Boolean).join(' · ')"></p>
