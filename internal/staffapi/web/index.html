@@ -333,19 +333,23 @@
 
     <!-- ---------- ROOM BOARD ---------- -->
     <template x-if="view==='rooms'">
-    <div>
+    <div x-data="{state:'', query:'', roomMatches(board){return board.filter(t=>(!this.state||t.state===this.state||this.state==='turn' &amp;&amp; ['due_out','arriving'].includes(t.state)) &amp;&amp; [t.number,t.type_name,t.block,t.current?.guest,t.arrival?.guest].join(' ').toLowerCase().includes(this.query.trim().toLowerCase()))}}">
       <div class="spread"><h1>Rooms</h1><button class="btn ghost sm" @click="load()">Refresh</button></div>
-      <div class="legend">
-        <span style="--c:var(--ok)" x-text="'Vacant ' + boardCount('vacant')"></span>
-        <span style="--c:var(--accent)" x-text="'Occupied ' + boardCount('occupied')"></span>
-        <span style="--c:var(--warn)" x-text="'Due out / arriving ' + (boardCount('due_out') + boardCount('arriving'))"></span>
-        <span style="--c:var(--bad)" x-text="'Out of order ' + boardCount('out_of_order')"></span>
+<div class="work-modes"><input type="search" x-model="query" aria-label="Find a room" placeholder="Room, guest or block" @input="pageReset('board')">
+<button class="btn sm" :class="state && 'ghost'" @click="state='';pageReset('board')" x-text="'All · '+board.length"></button>
+        <button class="btn sm" :class="state!=='vacant' && 'ghost'" @click="state='vacant';pageReset('board')" style="--c:var(--ok)" x-text="'Vacant ' + boardCount('vacant')"></button>
+        <button class="btn sm" :class="state!=='occupied' && 'ghost'" @click="state='occupied';pageReset('board')" style="--c:var(--accent)" x-text="'Occupied ' + boardCount('occupied')"></button>
+        <button class="btn sm" :class="state!=='turn' && 'ghost'" @click="state='turn';pageReset('board')" style="--c:var(--warn)" x-text="'Due out / arriving ' + (boardCount('due_out') + boardCount('arriving'))"></button>
+        <button class="btn sm" :class="state!=='out_of_order' && 'ghost'" @click="state='out_of_order';pageReset('board')" style="--c:var(--bad)" x-text="'Out of order ' + boardCount('out_of_order')"></button>
       </div>
+        <div class="pager" x-pager="['board', roomMatches(board)]"></div>
+<p class="note" x-show="board.length && !roomMatches(board).length">No rooms match your search.</p>
       <p class="muted" x-show="!board.length">No rooms yet. An admin can add them under Setup.</p>
       <div class="tiles">
-        <template x-for="t in board" :key="t.id">
-          <div class="tile" :class="t.state" @click="openTile(t)">
+        <template x-for="t in paged('board', roomMatches(board))" :key="t.id">
+          <div class="tile" :class="t.state" role="button" tabindex="0" @keydown.enter.prevent="openTile(t)" @keydown.space.prevent="openTile(t)" @click="openTile(t)">
             <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
+<div class="room-state" x-text="({vacant:'Vacant',occupied:'Occupied',arriving:'Arriving',due_out:'Due out',out_of_order:'Out of order'})[t.state]||label(t.state)"></div>
             <strong x-text="t.block"></strong><strong x-show="t.dnd">Do not disturb</strong><div class="muted small" x-text="t.type_name"></div>
             <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
             <div class="small" x-show="!t.current && t.arrival" x-text="t.arrival && ('Arriving: ' + t.arrival.guest)"></div>
@@ -412,14 +416,15 @@
       <!-- Housekeepers: my rooms -->
       <template x-if="!hkSup()"><div>
         <p class="muted" x-show="!hk.tasks.length">No rooms have been given to you today. Ask your supervisor.</p>
-        <template x-for="t in hk.tasks" :key="t.id"><div class="card">
+        <div class="pager" x-pager="['myTasks', hk.tasks]"></div>
+        <template x-for="t in paged('myTasks', hk.tasks)" :key="t.id"><div class="card room-job" :class="t.status">
           <div class="spread"><h2 x-text="'Room ' + t.room_number"></h2><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span></div>
           <strong x-show="t.dnd">Do not disturb · skip this room</strong><div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
           <div class="note" x-show="t.status==='to_clean' && t.sent_back > 0" x-text="'Sent back by ' + t.inspected_by + ': ' + t.inspect_note"></div>
           <div class="small" x-show="t.supplies.length" x-text="'Used: ' + hkSupplies(t.supplies)"></div>
           <div class="row" style="margin-top:10px" x-show="!t.dnd && (t.status==='to_clean' || t.status==='cleaning')">
             <button class="btn" x-show="t.status==='to_clean'" @click="hkStart(t)" :disabled="busy">Start cleaning</button>
-            <button class="btn ok" @click="hkOpenDone(t)" :disabled="busy">Done</button>
+            <button class="btn ok" x-show="t.status==='cleaning'" @click="hkOpenDone(t)" :disabled="busy">Done</button>
           </div>
           <template x-if="hkFin && hkFin.id===t.id"><form class="card" style="margin:12px 0 0" @submit.prevent="hkFinish()">
             <h3>Supplies you put in the room</h3>
@@ -438,8 +443,9 @@
       </div></template>
 
       <!-- Supervisors -->
-      <template x-if="hkSup()"><div>
-        <div class="card">
+      <template x-if="hkSup()"><div x-data="{panel:'assign'}">
+<div class="work-modes"><button type="button" class="btn sm" :class="panel!=='assign' && 'ghost'" :aria-pressed="panel==='assign'" @click="panel='assign'">Assign rooms</button><button type="button" class="btn sm" :class="panel!=='check' && 'ghost'" :aria-pressed="panel==='check'" @click="panel='check'">Inspect rooms</button><button type="button" class="btn sm" :class="panel!=='use' && 'ghost'" :aria-pressed="panel==='use'" @click="panel='use'">Supplies</button></div>
+        <div x-show="panel==='assign'" class="card">
           <h2>Give rooms out</h2>
           <div class="row" style="margin-bottom:10px">
             <label>To <select x-model="hk.to">
@@ -449,9 +455,10 @@
             <button class="btn ghost sm" @click="hkPickDirty()">Tick rooms to clean</button>
             <button class="btn" @click="hkAssign()" :disabled="busy">Give ticked rooms</button>
           </div>
+        <div class="pager" x-pager="['assign', hk.rooms]"></div>
           <div class="tablewrap"><table>
             <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
-            <template x-for="r in hk.rooms" :key="r.id"><tr>
+            <template x-for="r in paged('assign', hk.rooms)" :key="r.id"><tr>
               <td><input type="checkbox" :disabled="r.dnd" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
               <td><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
               <td><strong x-show="r.dnd">Do not disturb</strong><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td>
@@ -463,12 +470,13 @@
           <p class="muted small" x-show="!hk.rooms.length">No rooms yet. An admin can add them under Setup.</p>
         </div>
 
-        <div class="card tablewrap">
+        <div x-show="panel==='check'" class="card tablewrap">
           <h2>Rooms to inspect and progress</h2>
           <p class="muted" x-show="!hk.tasks.length">No rooms given out for this day yet.</p>
+        <div class="pager" x-pager="['inspect', hk.tasks]"></div>
           <table x-show="hk.tasks.length">
             <tr><th>Room</th><th>Housekeeper</th><th>Job</th><th>Supplies used</th><th>Note</th><th></th></tr>
-            <template x-for="t in hk.tasks" :key="t.id"><tr>
+            <template x-for="t in paged('inspect', hk.tasks)" :key="t.id"><tr>
               <td><strong x-text="t.room_number"></strong> <span class="muted small" x-text="hkGuest(t)"></span></td>
               <td x-text="t.staff_name || 'Nobody yet'"></td>
               <td><strong x-show="t.dnd">Skip · do not disturb</strong><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
@@ -483,7 +491,7 @@
             </tr></template>
           </table>
         </div>
-        <form class="card" x-show="hkBack" @submit.prevent="hkSendBack()">
+        <form class="card" x-show="panel==='check' && hkBack"  @submit.prevent="hkSendBack()">
           <template x-if="hkBack"><div>
             <label><span x-text="'What needs doing again in room ' + hkBack.room + '?'"></span>
               <input x-model="hkBack.note" required maxlength="300" placeholder="e.g. bathroom floor still wet"></label>
@@ -491,7 +499,7 @@
           </div></template>
         </form>
 
-        <div class="card">
+        <div x-show="panel==='use'" class="card">
           <h2>Supplies used</h2>
           <div class="row">
             <label>From <input type="date" x-model="hkRp.from"></label>
@@ -502,9 +510,10 @@
           <template x-if="hkRep"><div class="tablewrap" style="margin-top:10px">
             <p class="muted small" x-text="hkRep.rooms + ' room(s) cleaned · supplies worth ' + naira(hkRep.total_kobo)"></p>
             <p class="muted" x-show="!hkRep.lines.length">No supplies recorded in this period.</p>
+        <div class="pager" x-pager="['usage', hkRep.lines]"></div>
             <table x-show="hkRep.lines.length">
               <tr><th x-text="hkRep.by === 'room' ? 'Room' : 'Housekeeper'"></th><th>Item</th><th class="right">Quantity</th><th class="right">Cost</th></tr>
-              <template x-for="(l, i) in hkRep.lines" :key="i"><tr>
+              <template x-for="(l, i) in paged('usage', hkRep.lines)" :key="i"><tr>
                 <td x-text="l.key"></td><td x-text="l.item"></td>
                 <td class="right mono" x-text="trimQty(l.qty) + ' ' + l.unit"></td><td class="right mono" x-text="naira(l.cost_kobo)"></td>
               </tr></template>
@@ -512,11 +521,12 @@
           </div></template>
         </div>
 
-        <div class="card" x-show="has('housekeeping.standards')">
+        <div class="card" x-show="panel==='use' && has('housekeeping.standards')">
           <h2>Standard supplies per room type</h2>
           <p class="muted small">What a cleaned room of each type should get. It fills in the housekeeper's form; they change it if they used more or less.</p>
+        <div class="pager" x-pager="['supplies', hk.amen]"></div>
           <div class="tablewrap"><table>
-            <template x-for="a in hk.amen" :key="a.room_type_id"><tr>
+            <template x-for="a in paged('supplies', hk.amen)" :key="a.room_type_id"><tr>
               <td><strong x-text="a.room_type"></strong></td>
               <td class="small" x-text="a.items.length ? hkSupplies(a.items) : 'None set'"></td>
               <td><button class="btn sm ghost" @click="hkEditAm(a)">Change</button></td>
@@ -547,8 +557,8 @@
     <template x-if="view==='maintenance' && mtNew">
     <div>
       <div class="spread"><h1>Maintenance</h1><button class="btn ghost sm" @click="loadMaintenance()">Refresh</button></div>
+<details class="fold work-fold"><summary>Report a fault</summary>
       <form class="card" @submit.prevent="mtReport()">
-        <h2>Report a fault</h2>
         <div class="form">
           <label>Where <select x-model="mtNew.room_id">
             <option value="">Somewhere else…</option>
@@ -567,13 +577,15 @@
           <input type="checkbox" x-model="mtNew.out_of_order" style="width:auto"> Take the room out of order until it is fixed (it won't be sold)</label>
         <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Report fault</button></div>
       </form>
+</details>
 
       <div class="row" style="margin-bottom:10px">
         <button class="btn sm" :class="mt.show==='active' ? '' : 'ghost'" @click="mtShow('active')">To fix</button>
         <button class="btn sm" :class="mt.show==='closed' ? '' : 'ghost'" @click="mtShow('closed')">Fixed or cancelled</button>
       </div>
       <p class="muted" x-show="!mt.list.length" x-text="mt.show==='active' ? 'Nothing to fix. Well done.' : 'Nothing fixed yet.'"></p>
-      <template x-for="m in mt.list" :key="m.id"><div class="card">
+        <div class="pager" x-pager="['fix', mt.list]"></div>
+      <template x-for="m in paged('fix', mt.list)" :key="m.id"><div class="card">
         <div class="spread">
           <h3 style="margin:0" x-text="mtPlace(m) + ': ' + m.title"></h3>
           <div class="row"><span class="chip" :class="m.priority" x-text="label(m.priority)"></span><span class="chip" :class="m.status" x-text="mtStatus(m.status)"></span></div>
@@ -607,8 +619,8 @@
         </form></template>
       </div></template>
 
+<details class="fold work-fold"><summary>Maintenance report</summary>
       <div class="card" x-show="mtManager()">
-        <h2>Maintenance report</h2>
         <div class="row"><label>Month <input type="month" x-model="mtMonth" :max="today.slice(0,7)"></label>
           <button class="btn ghost sm" @click="mtLoadReport()" :disabled="busy">Show</button></div>
         <template x-if="mtRep"><div style="margin-top:10px">
@@ -626,11 +638,13 @@
           <p class="muted" x-show="!mtRep.by_place.length">No faults reported that month.</p>
         </div></template>
       </div>
+</details>
     </div>
     </template>
 
     <template x-if="view==='parking' && has('parking.manage')"><div>
       <h1>Parking register</h1>
+<details class="fold work-fold"><summary>Log a vehicle arrival</summary>
       <form class="card form" @submit.prevent="logCar(0)">
         <label>Plate <input required x-model="car.plate" placeholder="ABC 123 XY"></label>
         <label>Vehicle <input required x-model="car.vehicle" placeholder="Silver Honda"></label>
@@ -638,12 +652,14 @@
         <label x-show="!car.ref">Or visitor's name <input x-model="car.visitor" :required="!car.ref" placeholder="For a visitor's car"></label>
         <button class="btn" :disabled="busy">Log arrival</button>
       </form>
-      <form class="card form" @submit.prevent="loadCars()">
+</details>
+      <form class="card form" @submit.prevent="pageReset('cars');loadCars()">
         <label>Find a car or guest <input x-model="carQuery" placeholder="Blank for cars here now"></label>
         <button class="btn ghost">Search</button>
       </form>
       <p x-show="!cars.length" class="muted">No matching cars.</p>
-      <template x-for="v in cars" :key="v.id"><div class="card">
+        <div class="pager" x-pager="['cars', cars]"></div>
+      <template x-for="v in paged('cars', cars)" :key="v.id"><div class="card">
         <h2 x-text="v.plate+' · '+v.vehicle"></h2>
         <p x-text="v.ref ? v.guest+' · Room '+v.room+' · '+v.ref : 'Visitor: '+v.visitor"></p>
         <p class="small" x-text="'In '+fmtTime(v.in)+' · '+v.logged_by"></p>

@@ -524,3 +524,17 @@ details.fold[open]>summary::before{content:"−"}
  .hits{position:fixed;left:8px;right:8px;top:60px}
 }
 @media print{.bottombar,.menu-scrim,.top .tools,.top .find{display:none!important}}
+
+/* Daily workspaces share the shell controls and colour tokens. */
+.work-modes{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s4) 0}
+.work-modes input{flex:1 1 200px;min-width:0}
+.work-modes .btn{flex:1 1 auto}
+.work-fold{margin:var(--s4) 0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s2) var(--s4)}
+.work-fold[open]>summary{margin-bottom:var(--s3)}
+.work-fold>.card{box-shadow:none;border:0;padding:0}
+details>summary{min-height:var(--tap);padding-block:var(--s3);cursor:pointer;font-size:var(--t-small);color:var(--link);font-weight:600}
+.room-job{border-inline-start:5px solid var(--line)}
+.room-job.to_clean{border-color:var(--warn)}
+.room-job.cleaning{border-color:var(--accent)}
+.room-state{font-size:var(--t-small);font-weight:600;margin-block:var(--s1)}
+.tile:focus-visible{outline:3px solid var(--focus)}
