@@ -3,16 +3,53 @@
 // and each room type's details. Kept apart from
 // owner.js so changes to other tabs don't collide with this one.
 const mb = b => ((b || 0) / 1048576).toFixed(1) + ' MB';
+// "2026-12-24" → "Thu 24 Dec"
+const fmtDay = d => { const x = new Date(d + 'T12:00:00Z'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); };
 // The server keeps WhatsApp numbers as 2348031234567; owners know them as 0803 123 4567.
 const localPhone = n => /^234\d{10}$/.test(n || '') ? '0' + n.slice(3, 6) + ' ' + n.slice(6, 9) + ' ' + n.slice(9) : (n || '');
 
 function ownerPage() {
   return {
+    ann: null, annForm: { id: 0, title: '', body: '', show_from: '', show_until: '' },
     pg: null, pgForm: { description: '', amenities: '', policies: '', rules: {}, map_url: '', whatsapp: '' }, uploading: '',
     mb,
 
     async loadPage() {
       try { this.setPage(await this.api('GET', '/page')); } catch (e) { this.toast(e.message, true); }
+      this.loadAnnouncements();
+    },
+    // ---- announcements (T66) ----
+    newAnnouncement() { return { id: 0, title: '', body: '', show_from: '', show_until: '' }; },
+    async loadAnnouncements() {
+      try { this.ann = await this.api('GET', '/announcements'); } catch (e) { this.toast(e.message, true); }
+    },
+    annState(a) {
+      const today = this.ann.today;
+      if (a.show_until && a.show_until < today) return 'Ended';
+      if (a.show_from && a.show_from > today) return 'From ' + fmtDay(a.show_from);
+      const showing = this.ann.announcements.filter(x => (!x.show_from || x.show_from <= today) && (!x.show_until || x.show_until >= today));
+      return showing.indexOf(a) < this.ann.shown ? 'Showing now' : 'Waiting: ' + this.ann.shown + ' newer ones show first';
+    },
+    annDates(a) {
+      if (a.show_from && a.show_until) return fmtDay(a.show_from) + ' to ' + fmtDay(a.show_until);
+      if (a.show_until) return 'until ' + fmtDay(a.show_until);
+      if (a.show_from) return 'from ' + fmtDay(a.show_from);
+      return '';
+    },
+    editAnnouncement(a) { this.annForm = { ...a }; },
+    async saveAnnouncement() {
+      this.busy = true;
+      try {
+        await this.api('POST', '/announcements', this.annForm);
+        this.toast(this.annForm.id ? 'Announcement saved' : 'Announcement posted');
+        this.annForm = this.newAnnouncement();
+        await this.loadAnnouncements();
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async deleteAnnouncement(a) {
+      if (!confirm('Delete "' + a.title + '" from your booking page?')) return;
+      try { await this.api('DELETE', '/announcements/' + a.id); this.toast('Announcement deleted'); await this.loadAnnouncements(); }
+      catch (e) { this.toast(e.message, true); }
     },
     setPage(v) {
       for (const rt of v.room_types) rt.features = rt.features || [];

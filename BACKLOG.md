@@ -107,6 +107,7 @@ apply to every task here.
 | T63 | Room details and house rules on the booking page; hotel admin can manage photos and rules | P1 | M | – | [ ] |
 | T64 | Booking rules: early check-in, overstays, cancellation rule, guest self-cancel, receipt codes and email/SMS, continue in another room | P0 | L | – | [ ] |
 | T65 | ghms.ng, each hotel's own address with its logins, name and logo | P0 | M | – | [ ] |
+| T66 | Hotel announcements; ghms.ng shows featured hotels and rooms, each linking to its hotel's own page | P0 | S | T65 | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

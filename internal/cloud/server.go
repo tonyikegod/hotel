@@ -332,6 +332,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
 	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
 	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
+	m.HandleFunc("GET /owner/api/announcements", s.ownerAuth(s.ownerAnnouncements)) // T66
+	m.HandleFunc("POST /owner/api/announcements", s.ownerAuth(s.ownerSaveAnnouncement))
+	m.HandleFunc("DELETE /owner/api/announcements/{id}", s.ownerAuth(s.ownerDeleteAnnouncement))
 	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
 	m.HandleFunc("DELETE /owner/api/photos/{id}", s.ownerAuth(s.ownerPhotoDelete))
 	s.mux = m

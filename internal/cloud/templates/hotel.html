@@ -11,6 +11,8 @@
   {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
 </div>{{end}}
 
+{{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>
+{{end}}
 {{if not .Open}}
 <div class="notice">
   <strong>{{.ClosedReason}}</strong>

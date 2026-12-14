@@ -23,3 +23,8 @@ details,footer{border-top:1px solid var(--line);padding:12px 0}footer{margin-top
 .row button,.strip a{flex:none;white-space:nowrap}.strip{margin-bottom:20px}.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.maps{order:2;position:sticky;top:20px;align-self:start}.maps #map{height:65dvh!important}.filters{max-width:840px}.filters details{margin-top:12px}main>#near{color:inherit}.stay{padding:16px}.book{display:block}.book img{width:100%;border-radius:14px;object-fit:cover}.book b{display:inline-block;background:var(--lime);color:#093e35;padding:3px 10px;border-radius:10px;font-size:14px}.actions{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;margin-top:10px}.maps button{margin-top:12px}
 @media(max-width:860px){.split{display:block}.maps{position:relative;top:0;margin:0 0 16px}.maps #map{height:42dvh!important}}
 main>.card{padding:16px 24px;margin:16px 0;border-radius:18px;background:var(--card);border:1px solid var(--line)}.card pre{white-space:pre-wrap}.code{font-weight:600}.panel [role=alert]{background:#ffdfcd;color:#70250e;padding:14px;border-radius:12px}
+/* T66: Rooms to book */
+.room-card{display:block;padding:12px;border-radius:18px;background:var(--card,#fff);color:inherit;text-decoration:none;border:1px solid rgba(0,0,0,.08)}
+.room-card img{width:100%;aspect-ratio:3/2;height:auto;border-radius:14px;object-fit:cover}
+.room-card h3{margin:8px 0 2px}.room-card p{margin:6px 0 0}
+.room-card b{display:inline-block;background:var(--lime);color:#093e35;padding:3px 10px;border-radius:10px;font-size:14px}
