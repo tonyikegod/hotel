@@ -33,6 +33,11 @@ const label = s => (s || '').replace(/_/g, ' ');
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
+// What guests see about a room type (T63): the same codes and words as
+// internal/hotel/roomdetails.go (a Go test keeps them the same).
+const ROOM_FEATURES = [['ac', 'Air conditioning'], ['wifi', 'Wi-Fi'], ['tv', 'TV'], ['fridge', 'Fridge'],
+  ['bathroom', 'Own bathroom'], ['hot_water', 'Hot water'], ['desk', 'Work desk'], ['balcony', 'Balcony']];
+const BED_TYPES = [['single', 'Single bed'], ['double', 'Double bed'], ['queen', 'Queen bed'], ['king', 'King bed'], ['twin', 'Two single beds']];
 const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk', desk: 'Booked at the desk' };
 
 // ---- charts: plain SVG built as text, no chart library ----
@@ -163,7 +168,7 @@ function app() {
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
-    naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays,
+    naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
     async init() {
@@ -946,7 +951,7 @@ function app() {
       this.loadRegSetup(true);
       this.loadCorForm();
       this.loadInvForm();
-      this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true };
+      this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true, bed: '', features: [] };
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];
       this.taxes = (await this.run(() => this.api('GET', '/taxes'))) || [];
       this.se = { id: 0, name: '', start_date: this.today, end_date: this.today, room_type_id: '', rate: '', adjust_pct: 0, active: true };
@@ -1119,11 +1124,17 @@ function app() {
     editStockItem(it) { this.item = null; this.si = { ...it, cost: String(it.cost_kobo / 100) }; },
     lowCount() { return this.stock.filter(s => s.low).length; },
     qty(n) { n = Number(n) || 0; return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''); },
-    editType(t) { this.rt = { ...t, rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
+    editType(t) { this.rt = { ...t, features: [...(t.features || [])], bed: t.bed || '', rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
+    // "Queen bed · Air conditioning · Wi-Fi" for a room type's list row
+    roomDetails(t) {
+      const bed = (BED_TYPES.find(b => b[0] === t.bed) || [])[1];
+      return [bed, ...(t.features || []).map(f => (ROOM_FEATURES.find(x => x[0] === f) || [])[1])].filter(Boolean).join(' · ');
+    },
     async saveType() {
       const r = this.rt;
       const ok = await this.run(() => this.api('POST', '/room-types', { id: r.id, name: r.name, description: r.description,
-        capacity: Number(r.capacity), rate_kobo: toKobo(r.rate), weekend_rate_kobo: toKobo(r.weekend), sell_online: r.sell_online }), 'Room type saved');
+        capacity: Number(r.capacity), rate_kobo: toKobo(r.rate), weekend_rate_kobo: toKobo(r.weekend), sell_online: r.sell_online,
+        bed: r.bed || '', features: r.features || [] }), 'Room type saved');
       if (ok) this.loadSetup();
     },
     editSeason(x) { this.se = { ...x, room_type_id: x.room_type_id || '', rate: x.rate_kobo ? String(x.rate_kobo / 100) : '' }; },
