@@ -1,6 +1,6 @@
 // The owner dashboard's Subscription tab (T04). Kept apart from owner.js;
 // see owner_page.js.
-const BILL_STATES = { trial: 'Free trial', active: 'Paid', past_due: 'Payment due', suspended: 'Unpaid: online booking suspended' };
+const BILL_STATES = { free: 'Free, no end date', trial: 'Free trial', active: 'Paid', past_due: 'Payment due', suspended: 'Unpaid: online booking suspended' };
 function ownerBilling() {
   return {
     bill: null,

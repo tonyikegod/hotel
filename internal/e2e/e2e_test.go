@@ -107,8 +107,8 @@ func signup(t *testing.T, base, slug, mode string) string {
 	c := &wizardClient{t: t, base: base}
 	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
 	c.post("code", url.Values{"code": {smsCode(t, phone)}})
-	c.post("hotel", url.Values{"owner": {"Test Owner"}, "name": {"Hotel " + slug}, "slug": {slug}, "email": {slug + "@example.com"}, "password": {"owner-password"}, "mode": {mode}})
-	c.post("location", testPin())
+	c.details(url.Values{"owner": {"Test Owner"}, "name": {"Hotel " + slug}, "slug": {slug}, "email": {slug + "@example.com"}, "password": {"owner-password"}, "mode": {mode}})
+	c.place()
 	resp := c.post("review", url.Values{"confirm": {"yes"}})
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)

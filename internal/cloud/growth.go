@@ -124,7 +124,15 @@ func (s *Server) enquiry(w http.ResponseWriter, r *http.Request) {
 	v := r.PostForm.Get
 	slug := r.PathValue("slug")
 	kind, details := "report", strings.TrimSpace(v("problem"))
-	if slug == "" {
+	if slug == "" && v("kind") == "contact" { // T70: the Contact page
+		kind = "contact"
+		name, reach, msg := strings.TrimSpace(v("name")), strings.TrimSpace(v("reach")), strings.TrimSpace(v("message"))
+		if name == "" || len(name) > 100 || reach == "" || len(reach) > 160 || msg == "" {
+			http.Error(w, "Enter your name, a mobile number or email we can reply to, and your message.", 400)
+			return
+		}
+		details = name + " · " + reach + ": " + msg
+	} else if slug == "" {
 		kind = "demo"
 		phone := mobile(v("phone"))
 		rooms, _ := strconv.Atoi(v("rooms"))

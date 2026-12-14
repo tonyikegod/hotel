@@ -57,10 +57,23 @@ func parsePin(lat, lng, link string) (int64, int64, error) {
 	return int64(math.Round(a * 1e6)), int64(math.Round(b * 1e6)), nil
 }
 func (d *draft) location(v url.Values) error {
+	if e := d.address(v); e != nil {
+		return e
+	}
+	return d.pin(v)
+}
+
+// address reads the street address, area, city and state.
+func (d *draft) address(v url.Values) error {
 	d.Address, d.Area, d.City, d.State = strings.TrimSpace(v.Get("address")), strings.TrimSpace(v.Get("area")), strings.TrimSpace(v.Get("city")), v.Get("state")
 	if !states[d.State] || d.Address == "" || d.Area == "" || d.City == "" || len(d.City) > 60 || len(d.Area) > 80 || len(d.Address) > 200 {
 		return bad("Fill in the address, area, city and state")
 	}
+	return nil
+}
+
+// pin reads the map pin (or a Google Maps link).
+func (d *draft) pin(v url.Values) error {
 	a, b, e := parsePin(v.Get("lat"), v.Get("lng"), v.Get("link"))
 	if e != nil {
 		return e
@@ -85,7 +98,10 @@ func (s *Server) notifyPlatform(ctx context.Context, msg string) {
 		s.cfg.Telegram.Send(ctx, chat, msg)
 	}
 }
-func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (string, error) {
+
+// otpVia is how sign-up codes go out: the configured sender, else Termii
+// SMS when set up, else nil.
+func (s *Server) otpVia() codeSender {
 	sender := s.cfg.OTP
 	if sms := s.smsProvider(); sender == nil && sms.enabled() {
 		t := *sms
@@ -94,61 +110,83 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 		}
 		sender = &t
 	}
-	if sender == nil && os.Getenv("HMS_DEV_OTP_LOG") != "1" {
-		return "", bad("SMS verification is unavailable. Try again later.")
+	return sender
+}
+
+// signupTesting reports sign-up test mode (T70): HMS_SIGNUP_TEST=1 while no
+// SMS is set up, for testing before the SMS sender name is approved. The
+// sign-up code is then shown on screen instead of sent, so anyone can sign up
+// with any number: hotels registered then are free with no end date. It never
+// applies to password resets or phone changes, whose codes are never shown.
+// Once SMS is set up, codes go by SMS whatever this says.
+func (s *Server) signupTesting() bool {
+	return os.Getenv("HMS_SIGNUP_TEST") == "1" && s.otpVia() == nil
+}
+
+// sendCode makes and sends a code. In sign-up test mode a sign-up code is
+// returned as shown, for the page to display; otherwise shown is empty.
+func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (id, shown string, err error) {
+	sender := s.otpVia()
+	testing := sender == nil && purpose == "signup" && s.signupTesting()
+	if sender == nil && os.Getenv("HMS_DEV_OTP_LOG") != "1" && !testing {
+		return "", "", bad("SMS verification is unavailable. Try again later.")
 	}
 	if phone == "" {
-		return "", bad("Enter a Nigerian mobile number")
+		return "", "", bad("Enter a Nigerian mobile number")
 	}
 	now := s.now()
 	tx, e := s.control.db.BeginTx(ctx, nil)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	defer tx.Rollback()
 	var exists bool
 	if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM owners WHERE phone=?)`, phone).Scan(&exists); e != nil {
-		return "", e
+		return "", "", e
 	}
 	if exists && purpose != "reset" {
-		return "", bad("This phone already has an account. Log in or reset your password.")
+		return "", "", bad("This phone already has an account. Log in or reset your password.")
 	}
 	if !exists && purpose == "reset" {
-		return "", bad("Use the verified phone on your account")
+		return "", "", bad("Use the verified phone on your account")
 	}
 	var total, addr, hour, recent int
 	e = tx.QueryRow(`SELECT count(*),count(case when ip=? then 1 end),count(case when phone=? and created_at>? then 1 end),count(case when phone=? and created_at>? then 1 end) FROM signups WHERE created_at>?`, ip, phone, stamp(now.Add(-time.Hour)), phone, stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour))).Scan(&total, &addr, &hour, &recent)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	cap := otpLimit()
 	if total >= cap || addr >= 10 || hour >= 3 {
-		return "", bad("SMS limit reached. Try again later.")
+		return "", "", bad("SMS limit reached. Try again later.")
 	}
 	if recent > 0 {
-		return "", bad("Wait 60 seconds before requesting another code")
+		return "", "", bad("Wait 60 seconds before requesting another code")
 	}
-	id := auth.RandomToken(32)
+	id = auth.RandomToken(32)
 	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	code := fmt.Sprintf("%06d", n)
 	if _, e = tx.Exec(`UPDATE signups SET code_hash='' WHERE phone=? AND verified_at IS NULL`, phone); e != nil {
-		return "", e
+		return "", "", e
 	}
 	_, e = tx.Exec(`INSERT INTO signups(id,phone,purpose,code_hash,code_expires_at,ip,created_at,updated_at,sends) VALUES(?,?,?,?,?,?,?,?,?)`, id, phone, purpose, s.digest(id, code), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	if e = tx.Commit(); e != nil {
-		return "", e
+		return "", "", e
 	}
 	if total+1 == cap {
 		s.notifyPlatform(ctx, Brand()+" SMS code limit reached")
 	}
 	if sender == nil {
-		s.log.Info("development SMS", "code", code)
+		if testing {
+			shown = code
+		} else {
+			s.log.Info("development SMS", "code", code)
+		}
 	} else {
 		var tenant int64
 		label := purpose
@@ -160,10 +198,10 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
 		}
 		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+code+". It expires in 10 min. Never share it.")) != nil {
-			return "", bad("SMS delivery failed. Try again later.")
+			return "", "", bad("SMS delivery failed. Try again later.")
 		}
 	}
-	return id, nil
+	return id, shown, nil
 }
 func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error {
 	tx, e := s.control.db.BeginTx(ctx, nil)
@@ -288,6 +326,15 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 	if _, e = tx.Exec(`INSERT INTO listings(tenant_id) VALUES(?)`, tid); e != nil {
 		return t, d, e
 	}
+	if s.signupTesting() { // T70: hotels that join in test mode are free, no end date
+		today := lagosDate(s.now())
+		if _, e = tx.Exec(`INSERT INTO subscriptions(tenant_id,due_date,anchor_day,trial,free,updated_at) VALUES(?,?,?,1,1,?)`, tid, today, dayOf(today), now); e != nil {
+			return t, d, e
+		}
+		if _, e = tx.Exec(`UPDATE tenants SET billing_state='free' WHERE id=?`, tid); e != nil {
+			return t, d, e
+		}
+	}
 	if _, e = tx.Exec(`UPDATE signups SET tenant_id=?,step='complete',data='{}',updated_at=? WHERE id=?`, tid, now, id); e != nil {
 		return t, d, e
 	}
@@ -339,7 +386,7 @@ func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	kind := fmt.Sprintf("link%d", t.ID)
 	if in.ID == "" {
-		id, e := s.sendCode(r.Context(), mobile(in.Phone), s.clientIP(r), kind)
+		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), s.clientIP(r), kind)
 		if e != nil {
 			s.writeErr(w, e)
 			return
@@ -388,6 +435,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	if step == "reset" && verified <= stamp(s.now().Add(-10*time.Minute)) {
 		step = "phone"
 	}
+	var shownCode string
 	show := func(msg string) {
 		lat, lng := "", ""
 		if d.Lat != 0 || d.Lng != 0 {
@@ -395,7 +443,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -409,6 +457,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	}
 	v := r.PostForm.Get
 	act := v("step")
+	act0 := act
 	if !s.limiter.allow("wizard|" + step + "|" + s.clientIP(r)) {
 		http.Error(w, "Try again later", 429)
 		return
@@ -421,11 +470,12 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		newID, e := s.sendCode(ctx, phone, s.clientIP(r), purpose)
+		newID, code, e := s.sendCode(ctx, phone, s.clientIP(r), purpose)
 		if e != nil {
 			show(e.Error())
 			return
 		}
+		shownCode = code
 		http.SetCookie(w, &http.Cookie{Name: cookie, Value: newID, Path: "/signup", MaxAge: 2592000, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 		step = "code"
 		show("")
@@ -436,7 +486,14 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var next string
+	if v("back") == "yes" { // T70: one step back, keeping what was saved
+		if prev := prevStep(step); prev != "" {
+			next = prev
+			step, act = "back", "back"
+		}
+	}
 	switch step {
+	case "back":
 	case "code":
 		if e := s.verifyCode(ctx, id, v("code"), purpose); e != nil {
 			show(e.Error())
@@ -481,13 +538,30 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/owner/", 303)
 		return
-	case "hotel":
-		d.Name, d.Slug, d.Owner, d.Email, d.Mode, d.Ref = strings.TrimSpace(v("name")), strings.ToLower(strings.TrimSpace(v("slug"))), strings.TrimSpace(v("owner")), strings.ToLower(strings.TrimSpace(v("email"))), v("mode"), v("ref")
+	case "hotel": // the hotel's name and web address
+		d.Name, d.Slug, d.Ref = strings.TrimSpace(v("name")), strings.ToLower(strings.TrimSpace(v("slug"))), v("ref")
 		if d.Slug == "" && d.Name != "" { // left empty: made from the name (T65)
 			d.Slug = s.suggestSlug(ctx, d.Name, d.City)
 		}
-		if d.Name == "" || len(d.Name) > 100 || d.Owner == "" || len(d.Owner) > 100 || !s.available(ctx, d.Slug) || (d.Mode != "edge" && d.Mode != "cloud") {
-			show("Check your names, plan and web address")
+		if d.Name == "" || len(d.Name) > 100 {
+			show("Enter the hotel's name")
+			return
+		}
+		if !s.available(ctx, d.Slug) {
+			show("That web address is taken or not allowed. Try another: letters and numbers only.")
+			return
+		}
+		next = "owner"
+	case "plan":
+		if d.Mode = v("mode"); d.Mode != "edge" && d.Mode != "cloud" {
+			show("Choose a plan")
+			return
+		}
+		next = "location"
+	case "owner": // the owner's name, email and password
+		d.Owner, d.Email = strings.TrimSpace(v("owner")), strings.ToLower(strings.TrimSpace(v("email")))
+		if d.Owner == "" || len(d.Owner) > 100 {
+			show("Enter the owner's full name")
 			return
 		}
 		if d.Email != "" {
@@ -506,9 +580,15 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Hash = hash
-		next = "location"
-	case "location":
-		if e := d.location(r.PostForm); e != nil {
+		next = "plan"
+	case "location": // the map pin
+		if e := d.pin(r.PostForm); e != nil {
+			show(e.Error())
+			return
+		}
+		next = "address"
+	case "address":
+		if e := d.address(r.PostForm); e != nil {
 			show(e.Error())
 			return
 		}
@@ -533,6 +613,9 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		show("Request a new code")
 		return
 	}
+	if step == "back" {
+		step = act0
+	}
 	b, _ := json.Marshal(d)
 	res, e := s.control.db.ExecContext(ctx, `UPDATE signups SET step=?,data=?,updated_at=? WHERE id=? AND step=? AND data=? AND tenant_id IS NULL`, next, string(b), stamp(s.now()), id, step, raw)
 	if e != nil {
@@ -546,6 +629,38 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	step = next
 	show("")
 }
+
+// signupSteps is the sign-up, one small thing at a time (T70). A draft saved
+// under an older, bigger step carries on at the matching one.
+var signupSteps = []struct{ step, name string }{
+	{"phone", "Your phone"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
+	{"plan", "Plan"}, {"location", "Map pin"}, {"address", "Address"}, {"review", "Review"},
+}
+
+func stepNum(step string) int {
+	for i, x := range signupSteps {
+		if x.step == step {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func stepName(step string) string {
+	if n := stepNum(step); n > 0 {
+		return signupSteps[n-1].name
+	}
+	return ""
+}
+
+// prevStep is where Back goes: the steps after the code, never before it.
+func prevStep(step string) string {
+	if n := stepNum(step); n > 3 {
+		return signupSteps[n-2].step
+	}
+	return ""
+}
+
 func httpSize(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 16384)
 	return r.ParseForm() == nil

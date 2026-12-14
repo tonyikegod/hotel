@@ -239,7 +239,7 @@
       <p class="muted" x-show="!billing">Loading…</p>
       <template x-if="billing"><div>
         <p><span class="chip" :class="bill(billing?.state)[1]" x-text="bill(billing?.state)[0]"></span>
-          <span x-text="(billing?.trial ? ' Trial ends ' : ' Due ') + billing?.due_date"></span>
+          <span x-show="!billing?.free" x-text="(billing?.trial ? ' Trial ends ' : ' Due ') + billing?.due_date"></span>
           <span class="muted small" x-show="billing?.card_label" x-text="' · ' + billing?.card_label + (billing?.auto_charge ? ', charged automatically' : '')"></span></p>
         <div class="tablewrap"><table x-show="billing?.invoices?.length"><tr><th>Period</th><th class="right">Rooms</th><th class="right">Amount</th><th>Status</th></tr>
           <template x-for="i in billing?.invoices" :key="i.id"><tr><td class="small" x-text="i.period_start + ' to ' + i.period_end"></td><td class="right" x-text="i.rooms"></td>
@@ -250,7 +250,9 @@
         <form class="row extension" @submit.prevent="extend(sel)" style="margin-top:8px">
           <input type="number" min="1" max="366" x-model="extendDays" aria-label="Number of free days" required>
           <input x-model="extendReason" aria-label="Reason for free days" placeholder="Reason for extension" required>
-          <button class="btn sm" :disabled="busy">Give free days</button>
+          <button class="btn sm" :disabled="busy" x-show="!billing?.free">Give free days</button>
+          <button type="button" class="btn sm" :disabled="busy || !extendReason" x-show="!billing?.free" @click="setFree(sel, true)">Make free (no end date)</button>
+          <button type="button" class="btn sm" :disabled="busy || !extendReason" x-show="billing?.free" @click="setFree(sel, false)">End free use</button>
         </form>
       </div></template>
 

@@ -353,6 +353,7 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 		}
 		add("/")
 		add("/for-hotels")
+		add("/contact")
 		for _, p := range cities {
 			path := "/hotels/" + url.PathEscape(p.State)
 			add(path)
@@ -430,7 +431,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 			}
 		}
 	}
-	if path == "/saved" {
+	if path == "/saved" || path == "/contact" {
 		return true
 	}
 	if path == "/" || path == "/for-hotels" {

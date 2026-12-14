@@ -146,7 +146,7 @@ type adminHotel struct {
 	Suspended       bool   `json:"suspended"`
 	SuspendedReason string `json:"suspended_reason,omitempty"`
 	SuspendedAt     string `json:"suspended_at,omitempty"`
-	BillingState    string `json:"billing_state"` // trial, active, past_due, suspended (T04)
+	BillingState    string `json:"billing_state"` // free, trial, active, past_due, suspended (T04, T70)
 	BillingDue      string `json:"billing_due,omitempty"`
 	CreatedAt       string `json:"created_at"`
 }

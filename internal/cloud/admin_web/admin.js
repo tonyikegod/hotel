@@ -2,7 +2,7 @@ const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFra
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { timeZone:'Africa/Lagos', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
 const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
-const BILL = { trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
+const BILL = { free: ['Free, no end date', 'checked_in'], trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
 const toKobo = n => Math.round(Number(n || 0) * 100);
 
 function admin() {
@@ -56,6 +56,15 @@ function admin() {
       try {
         const r = await this.api('POST', '/hotels/' + h.id + '/billing/extend', { days: Number(this.extendDays), reason: this.extendReason });
         this.toast(h.name + ': now due ' + r.due_date); this.extendReason = '';
+        await this.refresh(); await this.loadBilling(h);
+        this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async setFree(h, free) {
+      this.busy = true;
+      try {
+        const r = await this.api('POST', '/hotels/' + h.id + '/billing/free', { free, reason: this.extendReason });
+        this.toast(h.name + (free ? ': free with no end date' : ': free use ended, trial until ' + r.due_date)); this.extendReason = '';
         await this.refresh(); await this.loadBilling(h);
         this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }

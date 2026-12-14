@@ -62,3 +62,15 @@ document.addEventListener('click',event=>{
  const action=link.matches('.book')?'card':link.textContent.trim().toLowerCase();
  if(['card','call','whatsapp','directions'].includes(action))navigator.sendBeacon?.('/api/tap/'+link.closest('.stay').dataset.slug+'/'+action);
 });
+
+// T70: long lists show one page at a time, with Previous and Next.
+document.querySelectorAll('.pager').forEach(p=>{
+ const items=[...p.querySelectorAll('.citygrid>a')],size=+p.dataset.size||12,pages=Math.ceil(items.length/size);
+ if(pages<2)return;
+ const nav=p.querySelector('.pages'),count=nav.querySelector('.count'),prev=nav.querySelector('.prev'),next=nav.querySelector('.next');
+ let page=0;
+ const show=()=>{items.forEach((a,i)=>a.hidden=Math.floor(i/size)!==page);count.textContent='Page '+(page+1)+' of '+pages;prev.disabled=page===0;next.disabled=page===pages-1};
+ prev.onclick=()=>{if(page>0){page--;show()}};
+ next.onclick=()=>{if(page<pages-1){page++;show()}};
+ nav.hidden=false;show();
+});

@@ -143,10 +143,11 @@ func (s *Server) adminOperations(w http.ResponseWriter, r *http.Request, a Admin
 		return
 	}
 	stages := map[string]int{"code": 0, "hotel": 0, "location": 0, "review": 0}
-	// Count a phone once at its most advanced active step. Never count
+	// Count a phone once at its most advanced active step. The smaller T70
+	// steps count with the old stage they belong to (hotel details, location). Never count
 	// completed owners, reset attempts, or earlier replaced sessions.
-	e = query(`SELECT stage,count(*) FROM (SELECT MAX(CASE step WHEN 'review' THEN 3 WHEN 'location' THEN 2 WHEN 'hotel' THEN 1 ELSE 0 END) stage
- FROM signups s WHERE purpose='signup' AND tenant_id IS NULL AND step IN ('code','hotel','location','review')
+	e = query(`SELECT stage,count(*) FROM (SELECT MAX(CASE step WHEN 'review' THEN 3 WHEN 'location' THEN 2 WHEN 'address' THEN 2 WHEN 'hotel' THEN 1 WHEN 'owner' THEN 1 WHEN 'plan' THEN 1 ELSE 0 END) stage
+ FROM signups s WHERE purpose='signup' AND tenant_id IS NULL AND step IN ('code','hotel','owner','plan','location','address','review')
  AND ((verified_at IS NOT NULL AND updated_at>=?) OR (verified_at IS NULL AND code_expires_at>? AND code_hash!='' AND code_tries<5))
  AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=s.phone) GROUP BY phone) GROUP BY stage`, func(rows *sql.Rows) error {
 		var n, k int

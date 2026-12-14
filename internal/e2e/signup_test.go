@@ -82,6 +82,20 @@ func (c *wizardClient) post(step string, v url.Values) *http.Response {
 	}
 	return res
 }
+
+// details walks the hotel, owner and plan steps (T70), each with its fields.
+func (c *wizardClient) details(v url.Values) {
+	c.post("hotel", url.Values{"name": {v.Get("name")}, "slug": {v.Get("slug")}})
+	c.post("owner", url.Values{"owner": {v.Get("owner")}, "email": {v.Get("email")}, "password": {v.Get("password")}})
+	c.post("plan", url.Values{"mode": {v.Get("mode")}})
+}
+
+// place walks the map pin and address steps.
+func (c *wizardClient) place() {
+	c.post("location", testPin())
+	c.post("address", testPin())
+}
+
 func TestDirectPostRemoved(t *testing.T) {
 	ts, _ := startCloud(t)
 	res, e := http.PostForm(ts.URL+"/signup", url.Values{"slug": {"direct"}})
@@ -101,7 +115,7 @@ func TestPhoneOnlyOwnerReset(t *testing.T) {
 	c := &wizardClient{t: t, base: ts.URL}
 	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
 	c.post("code", url.Values{"code": {smsCode(t, phone)}})
-	c.post("hotel", url.Values{"owner": {"Test Owner"}, "name": {"Solo Inn"}, "slug": {"solo"}, "password": {"owner-password"}, "mode": {"cloud"}})
+	c.details(url.Values{"owner": {"Test Owner"}, "name": {"Solo Inn"}, "slug": {"solo"}, "password": {"owner-password"}, "mode": {"cloud"}})
 	if res, _ := send(t, "GET", ts.URL+"/h/solo/", "", "", "", nil); res.StatusCode != 404 {
 		t.Fatal("registered early")
 	}
@@ -109,7 +123,7 @@ func TestPhoneOnlyOwnerReset(t *testing.T) {
 	c.cookie = nil
 	c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
 	c.post("code", url.Values{"code": {smsCode(t, phone)}})
-	c.post("location", testPin())
+	c.place()
 	resp := c.post("review", url.Values{"confirm": {"yes"}})
 	resp.Body.Close()
 	if resp.StatusCode != 201 {

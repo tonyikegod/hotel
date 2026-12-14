@@ -7,6 +7,30 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/app.css">
 <style>
+/* T70: the owner dashboard in the ghms.ng look: near-black, warm white, gold,
+   serif headings, square edges. The staff app keeps its own colours. */
+@font-face{font-family:"Cormorant Garamond";src:url(/fonts/cormorant-garamond-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+html[data-theme=dark]{
+  --brand:#c9a45c;--lime:#c9a45c;
+  --bg:#0c0c0b;--surface:#151513;--surface-2:#1c1b18;--line:#2e2b25;--line-2:#3d392f;
+  --text:#f3eee4;--text-2:#aaa293;
+  --accent:#c9a45c;--accent-ink:#0c0c0b;--accent-soft:#2a2316;--link:#dcbd7c;
+  --focus:#dcbd7c;--chart:#c9a45c;--chart-hi:#dcbd7c;
+  --r-sm:0px;--r:0px;--r-lg:0px;--r-xl:0px;
+  --shadow:none;--shadow-lg:0 12px 32px rgba(0,0,0,.55);
+}
+html[data-theme=dark] h1,html[data-theme=dark] h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;letter-spacing:.01em}
+html[data-theme=dark] h1{font-size:30px;line-height:1.15}
+html[data-theme=dark] h2{font-size:24px}
+.btn{text-transform:uppercase;letter-spacing:.1em;font-size:14px}
+.login .card{border:1px solid var(--line)}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 10px;color:var(--text-2);text-decoration:none;font-size:15px}
+.back:hover{color:var(--link)}
+.login .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin-top:14px}
+progress{accent-color:var(--accent);-webkit-appearance:none;appearance:none;height:6px;border:0;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--accent)}
+progress::-moz-progress-bar{background:var(--accent)}
 /* Booking page tab (T26) */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,170px));gap:12px;margin:10px 0}
@@ -50,6 +74,7 @@
 
 <template x-if="!st">
 <div class="login"><div class="card">
+  <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
   <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
   <h1 x-text="brand.hotel || 'Owner dashboard'">Owner dashboard</h1>
   <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere · ' + (brand.platform || '')"></p>
@@ -58,7 +83,7 @@
     <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
     <div class="err" x-show="error" x-text="error"></div>
     <button class="btn">Log in</button>
-    <a href="/signup/reset">Reset password by SMS</a>
+    <div class="foot"><a href="/signup/reset">Reset password</a><a href="/signup" x-show="!brand.hotel">New hotel? Sign up free</a></div>
   </form>
 </div></div>
 </template>
@@ -382,15 +407,16 @@
     <template x-if="bill"><div>
       <div class="card">
         <div class="spread"><h2>Subscription</h2>
-          <span class="pill" :class="{trial:'ok',active:'ok',past_due:'warn',suspended:'bad'}[bill.state]"><i></i><span x-text="billState(bill.state)"></span></span></div>
-        <p x-show="bill.plan.price_per_room_kobo > 0">
+          <span class="pill" :class="{free:'ok',trial:'ok',active:'ok',past_due:'warn',suspended:'bad'}[bill.state]"><i></i><span x-text="billState(bill.state)"></span></span></div>
+        <p x-show="bill.state==='free'"><strong>Your hotel uses the platform free, with no end date.</strong></p>
+        <p x-show="bill.plan.price_per_room_kobo > 0 && bill.state!=='free'">
           <span x-text="naira(bill.plan.price_per_room_kobo)"></span> per room each month<span x-show="bill.plan.minimum_kobo > 0"> (at least <span x-text="naira(bill.plan.minimum_kobo)"></span>)</span>.
           With <span x-text="bill.plan.rooms"></span> rooms that is <strong x-text="naira(bill.plan.estimate_kobo)"></strong> a month.</p>
         <p x-show="bill.plan.price_per_room_kobo === 0 && bill.plan.minimum_kobo === 0" class="muted">There is nothing to pay at the moment.</p>
         <p x-show="bill.trial && bill.state==='trial'">Your free trial ends on <strong x-text="fmtDate(bill.due_date)"></strong>.</p>
         <p x-show="!bill.trial && bill.state==='active'">Paid until <strong x-text="fmtDate(bill.due_date)"></strong>.</p>
         <p x-show="bill.state==='past_due'">Your payment was due on <strong x-text="fmtDate(bill.due_date)"></strong>. Online booking stops on <strong x-text="fmtDate(bill.suspends_on)"></strong> unless it is paid.</p>
-        <p class="muted small" x-show="!bill.open_invoice && bill.state!=='past_due' && bill.state!=='suspended'">Your next bill is ready from <span x-text="fmtDate(bill.bill_from)"></span>.</p>
+        <p class="muted small" x-show="!bill.open_invoice && bill.state!=='past_due' && bill.state!=='suspended' && bill.state!=='free'">Your next bill is ready from <span x-text="fmtDate(bill.bill_from)"></span>.</p>
         <template x-if="bill.open_invoice"><div class="card">
           <div class="spread"><div>
             <h3 style="margin:0">Bill due <span x-text="fmtDate(bill.open_invoice.period_start)"></span></h3>
