@@ -31,6 +31,7 @@ import (
 	"hms/internal/edge"
 	"hms/internal/hotel"
 	"hms/internal/importer"
+	"hms/internal/staffapi"
 )
 
 var restartRequested atomic.Bool
@@ -228,6 +229,7 @@ func serve(ctx context.Context, addr string, h http.Handler) error {
 		}
 	}
 	go func() { errc <- srv.Serve(listener) }()
+	go staffapi.Prepare() // compress the app's files now, not on the first open (T61)
 	select {
 	case err := <-errc:
 		return err
