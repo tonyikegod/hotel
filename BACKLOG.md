@@ -110,6 +110,7 @@ apply to every task here.
 | T66 | Hotel announcements; ghms.ng shows featured hotels and rooms, each linking to its hotel's own page | P0 | S | T65 | [ ] |
 | T67 | Sliding room pictures with a bigger view on tap (hotel page and ghms.ng); photos compressed as far as they look the same | P0 | S | T66 | [ ] |
 | T68 | Premium dark luxury look for guest pages and ghms.ng, with a full-width banner | P0 | S | T67 | [ ] |
+| T69 | One-command VPS install and update, with on-demand certificates for hotel addresses | P0 | S | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

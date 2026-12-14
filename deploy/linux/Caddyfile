@@ -7,3 +7,24 @@ ghms.ng, *.ghms.ng {
 	encode gzip
 	reverse_proxy 127.0.0.1:8080
 }
+
+# Simpler alternative, with no DNS plugin (what install-vps.sh sets up): each
+# hotel address gets its own certificate on first visit, after HMS confirms
+# it's a real hotel. The global block must be first in the file.
+#
+# {
+# 	on_demand_tls {
+# 		ask http://127.0.0.1:8080/tls/allow
+# 	}
+# }
+# ghms.ng, www.ghms.ng {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:8080
+# }
+# *.ghms.ng {
+# 	tls {
+# 		on_demand
+# 	}
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:8080
+# }
