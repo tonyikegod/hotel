@@ -54,7 +54,11 @@ func TooMany(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusTooManyRequests)
-	fmt.Fprintf(w, `{"code":"too_many","error":"Too many wrong passwords. Try again in %d minute(s)."}`+"\n", mins)
+	when := "1 minute"
+	if mins != 1 {
+		when = strconv.Itoa(mins) + " minutes"
+	}
+	fmt.Fprintf(w, `{"code":"too_many","error":"Too many wrong passwords. Try again in %s."}`+"\n", when)
 }
 
 // LimitBody caps a request body. A body that says it is bigger is refused at
