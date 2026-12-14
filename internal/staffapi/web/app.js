@@ -142,6 +142,27 @@ function app() {
       return diff === 0 ? "Cash balances" : (diff < 0 ? "Short by " : "Over by ") + naira(Math.abs(diff));
     },
     foodQuery: '',
+    setupName(tab) {
+      return ({types:'Room types',rooms:'Rooms',rates:'Seasons and taxes',menu:'Menu',staff:'Staff',
+        roles:'Roles and permissions',profile:'Hotel profile',settings:'Online booking',checkin:'Check-in and out',
+        invoices:'Invoices and receipts',backup:'Backups'})[tab] || 'Choose a section';
+    },
+    logEntries(q) {
+      return this.audit.filter(e => [e.staff_name,this.actionName(e.action),e.subject,e.details].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
+    },
+    actionName(k) {
+      const words = label(k);
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    },
+    activityDetails(e) {
+      let s = e.details || '';
+      // Only format money for known audit formats that record whole naira.
+      if (e.action === 'expense_added') s = s.replace(/^(\S+ \S+ )(\d+)\b/, (_, prefix,n) => prefix + naira(Number(n)*100));
+      else if (e.action === 'expense_voided') s = s.replace(/ (\d+):/, (_,n) => ' '+naira(Number(n)*100)+':');
+      else if (/^(menu_saved|room_type_saved|order_paid|order_charged|season_saved|group_payment|fault_done)$/.test(e.action))
+        s = s.replace(/ (\d+)$/, (_,n) => ' '+naira(Number(n)*100));
+      return s.replace(/\b20\d\d-\d\d-\d\d\b/g, fmtDate).replace(/\bout_of_order\b/g,'out of order');
+    },
     inventory(q) { return this.stock.filter(it => it.name.toLowerCase().includes(q.trim().toLowerCase())); },
     dishState(s) {
       return ({none:'',new:'New',preparing:'Cooking',ready:'Ready',served:'Served',dispatched:'On the way',delivered:'Delivered'})[s] ?? label(s);
