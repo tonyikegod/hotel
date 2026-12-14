@@ -98,7 +98,11 @@ apply to every task here.
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
-| T53 | Responsive platform operations, provider setup, message counts and hotel follow-ups | P1 | L | T52 | [x] |
+| T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
+| T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
+| T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
+| T59 | Paging on the server for long lists | P2 | M | – | [ ] |
+| T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -750,6 +754,64 @@ code:
   hold and confirm, exactly like online bookings. While the hotel is offline,
   close its availability on those channels.
 - **Needs owner.** Which channel manager to use and its contract.
+
+### T53: UI redesign (staff app, owner dashboard, public polish)
+- **Build.** Redesign the screens so staff with no computer training can do
+  their daily jobs in a few taps, on any screen from a cheap Android phone to
+  an office monitor: one design system (tokens in CSS variables, light and
+  dark), home task tiles from permissions, grouped navigation with a phone
+  bottom bar, one search box, guided steps for the common jobs, a plain word
+  list, and a "?" help link on each screen. Then the owner dashboard, then
+  polish of the public and platform pages so all three look like one
+  product. The plan, screen review and design direction are in
+  `docs/design.md`.
+- **Phases, one PR each.** 0 review and plan; 1 design system and app shell;
+  2 front desk; 3 rooms, housekeeping, maintenance, parking; 4 bar, kitchen,
+  stock; 5 money and reports; 6 setup, roles, power, Hotel PC,
+  notifications, audit, help; 7 owner dashboard; 8 public and platform
+  polish; 9 handbook screenshots, guide and README.
+- **Watch.** Screens only: no change to Go handlers, API answers,
+  permissions or the database (needs go in the PR as follow-ups). Keep every
+  `has()` check, the supervisor PIN, cash shifts, the cloud status, Add to
+  Home Screen, light and dark, and print views. CSP: no inline script. Every
+  new file goes in `staff-sw.js`. Staff app at most about 20% bigger than
+  416 KB. No guest-facing wording, price or booking-step change without the
+  owner's OK. Code starts only after the "Merge lanes 1–4 (T21–T46) with
+  fixes" PR is on main.
+- **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
+  passing for every role at 360–1920 px in light and dark, fewer taps for the
+  six counted jobs, and CI green.
+
+### T57: Balance owed per in-house guest for the front desk
+- **Build.** Add each in-house guest's bill balance (kobo) to `/today` or
+  `/in-house`, so the home tile "Take payment" can say "3 guests owe
+  ₦64,500" and list them without opening every bill. Agreed by the owner
+  during T53 Phase 0 (`docs/design.md`, section 12).
+- **Watch.** Rule 13: one query, not one bill calculation per guest per
+  request if it can be avoided; limit the list. Access matrix unchanged.
+- **Done when.** The balance is in the answer, tested with exact kobo, and
+  the T53 home tile uses it.
+
+### T58: Plain names for Activity log actions
+- **Build.** Show actions in the Activity log in plain words ("Signed in",
+  "Gave a discount of ₦850 on table 1") instead of internal names
+  ("login", "pos_discount"). Either the server sends a label with each entry
+  or the screen keeps a fixed list; prefer the server, so new actions are
+  covered.
+- **Done when.** Every action recorded today has a plain label, with a test
+  that fails when a new action has none.
+
+### T59: Paging on the server for long lists
+- **Build.** Page long lists on the server (bookings, guests, expenses,
+  invoices, the Activity log, parking, kitchen history, stock moves,
+  shifts): a page size and a cursor or page number, and the total. Today
+  the server sends a capped list (some at 50 or 100 rows) and the screens
+  page it themselves (T53).
+- **Watch.** Rule 13 (limit and paginate lists). Keep the current answers
+  working for older screens, or change screen and server together; access
+  matrix unchanged.
+- **Done when.** Each list can reach its oldest record a page at a time, with
+  tests for the first, middle and last page.
 
 ---
 

@@ -9,7 +9,7 @@ function powerPage() {
       if (result) this.toast(result.devices + ' devices saved. Check them in Power.');
     },
     async forgetProject() {
-      if (!confirm('Delete the Tuya project login from this PC? Device keys will stay.')) return;
+      if (!await this.confirmAsk('Delete the Tuya project login from this PC?', { body: 'The switches you already added keep working.', yes: 'Delete', danger: true })) return;
       await this.run(() => this.api('DELETE', '/power/project'), 'Tuya login removed');
     },
     energyDay: '', energyRows: null,
