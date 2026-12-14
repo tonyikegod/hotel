@@ -21,9 +21,9 @@ The owner answered the questions in section 13:
    remembered as today.
 3. **Home tiles: as listed** in section 5.
 4. **New data:** the two follow-ups in section 12 are opened as separate
-   tasks (T54 and T55), not built inside this redesign.
+   tasks (T57 and T58), not built inside this redesign.
 5. **Page every list, on every screen** (the owner's addition). See "Lists
-   and paging" in section 7. Server-side paging is a third follow-up (T56).
+   and paging" in section 7. Server-side paging is a third follow-up (T59).
 
 Contents:
 1. How this review was done
@@ -414,7 +414,7 @@ to 16.3:1, and secondary text 6.2 to 9.0:1.
     every row, not one page.
   - This is done in the screen code from the lists the server already sends.
     The server still cuts some lists short (for example the last 50
-    expenses, 50 kitchen tickets, 100 parking entries); T56 adds real paging
+    expenses, 50 kitchen tickets, 100 parking entries); T59 adds real paging
     on the server so phones download less and older records can be reached.
 - **Tables turn into cards under 700 px.** On phones, each step and form ends
   in a bar of buttons stuck to the bottom of the screen.
@@ -584,7 +584,7 @@ errors.
 - `TestSetupTabsAreSiblings` and `TestOfflineHandbook`;
 - every new file listed in `staff-sw.js`.
 
-## 12. Follow-ups that need new data (not done here; now T54–T56)
+## 12. Follow-ups that need new data (not done here; now T57–T59)
 
 Screens only: no Go handler, API answer, permission or database change in
 this work. These would make the screens better and need the owner's OK as
@@ -602,8 +602,8 @@ separate tasks:
    shifts), so phones download one page at a time and records past today's
    fixed limits can be reached.
 
-The owner agreed to open all three as separate tasks: **T54** (balance owed
-per in-house guest), **T55** (plain names in the Activity log) and **T56**
+The owner agreed to open all three as separate tasks: **T57** (balance owed
+per in-house guest), **T58** (plain names in the Activity log) and **T59**
 (paging on the server).
 
 ## 13. Questions for the owner (answered; see "Decisions" at the top)

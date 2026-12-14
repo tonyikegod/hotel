@@ -99,9 +99,9 @@ apply to every task here.
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
 | T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
-| T54 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
-| T55 | Plain names for Activity log actions | P2 | S | – | [ ] |
-| T56 | Paging on the server for long lists | P2 | M | – | [ ] |
+| T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
+| T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
+| T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -781,7 +781,7 @@ code:
   passing for every role at 360–1920 px in light and dark, fewer taps for the
   six counted jobs, and CI green.
 
-### T54: Balance owed per in-house guest for the front desk
+### T57: Balance owed per in-house guest for the front desk
 - **Build.** Add each in-house guest's bill balance (kobo) to `/today` or
   `/in-house`, so the home tile "Take payment" can say "3 guests owe
   ₦64,500" and list them without opening every bill. Agreed by the owner
@@ -791,7 +791,7 @@ code:
 - **Done when.** The balance is in the answer, tested with exact kobo, and
   the T53 home tile uses it.
 
-### T55: Plain names for Activity log actions
+### T58: Plain names for Activity log actions
 - **Build.** Show actions in the Activity log in plain words ("Signed in",
   "Gave a discount of ₦850 on table 1") instead of internal names
   ("login", "pos_discount"). Either the server sends a label with each entry
@@ -800,7 +800,7 @@ code:
 - **Done when.** Every action recorded today has a plain label, with a test
   that fails when a new action has none.
 
-### T56: Paging on the server for long lists
+### T59: Paging on the server for long lists
 - **Build.** Page long lists on the server (bookings, guests, expenses,
   invoices, the Activity log, parking, kitchen history, stock moves,
   shifts): a page size and a cursor or page number, and the total. Today
