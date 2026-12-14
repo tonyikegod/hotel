@@ -1,11 +1,24 @@
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
 const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone:'Africa/Lagos', hour12:true, hour:'numeric', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
 
 function owner() {
   return {
+    sections: [
+      ['overview','Overview','home'], ['bookings','Bookings','calendar'], ['rooms','Rooms','rooms'],
+      ['payments','Online payments','money'], ['activity','Staff activity','users'], ['shifts','Cash shifts','cash'],
+      ['page','Booking page','list'], ['settings','Settings','gear'], ['alerts','Alerts','bell'], ['billing','Subscription','receipt']
+    ],
+    theme: localStorage.getItem('hms_theme') || (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),
+    swapTheme() {
+      this.theme = this.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = this.theme;
+      localStorage.setItem('hms_theme',this.theme);
+    },
+    more:false, page:1,
+    visible(rows) { return rows.slice((this.page-1)*20,this.page*20); },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;
@@ -26,7 +39,7 @@ function owner() {
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
-    async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
+    async init() { document.documentElement.dataset.theme=this.theme; if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
     async api(method, path, body) {
       const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
@@ -96,6 +109,9 @@ function owner() {
     },
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
+      this.more = false;
+      this.page = 1;
+      if (tab !== this.tab) window.scrollTo(0,0);
       this.tab = tab;
       try {
         if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}

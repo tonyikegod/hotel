@@ -202,9 +202,9 @@ function opsConsole(){
    return line+(area?' L600 162 L0 162 Z':'')
   },
   point(e){const b=e.currentTarget.getBoundingClientRect();this.hover=Math.max(0,Math.min(this.op.daily.length-1,Math.round((e.clientX-b.left)/b.width*(this.op.daily.length-1))))},
-  colors:['#127b65','#78ba99','#e7aa53','#d55d56'],
+  colors:['var(--chart)','var(--lime)','var(--warn)','var(--bad)'],
   plans(){return ['paid','trial','unpaid'].map((f,i)=>({f,n:this.count(f),label:['Paid','In trial','Payment due'][i],color:this.colors[i===2?2:i]}))},
-  ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',#ecf0ee 0)'},
+  ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',var(--surface-2) 0)'},
   async fetchTasks(more=false){
    try{const last=more?this.taskRows.at(-1)?.ID:0;const rows=await this.api('GET','/tasks?closed='+(this.tasksClosed?1:0)+'&before='+last);this.taskRows=more?this.taskRows.concat(rows):rows;this.moreTasks=rows.length===100}
    catch(e){this.toast(e.message,true)}

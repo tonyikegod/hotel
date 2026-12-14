@@ -286,6 +286,7 @@ document.addEventListener('alpine:init', () => {
     effect(() => get(s => { const b = app.bs(s); el.className = 'chip ' + b.c; el.innerHTML = svg(b.i); el.append(b.t); }));
   });
   Alpine.directive('pager', (el, { expression }, { evaluateLater, effect }) => {
+    el.classList.add('pager');
     const get = evaluateLater(expression), app = Alpine.$data(el);
     el.innerHTML = '<button type="button" class="btn sm ghost">Previous</button><span></span><button type="button" class="btn sm ghost">Next</button>';
     const [prev, text, next] = el.children;

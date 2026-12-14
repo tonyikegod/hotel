@@ -154,6 +154,12 @@ python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uic
 python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
 ```
 
+The staff app, owner dashboard, platform console, public directory, hotel
+pages and offline handbook use Outfit and the shared palette in
+`internal/staffapi/web/theme.css`. Keep new colours there. Staff and owners
+can choose a theme. Guest pages follow the device setting. When changing
+the shared stylesheet, update both service worker cache versions.
+
 Words on screen follow `docs/ui-words.md`; the look follows `docs/design.md`.
 
 ## Online payment (Paystack)
@@ -1729,6 +1735,10 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+Check the redesigned staff screens on a low-cost Android phone, an iPhone
+and a hotel PC. Try a kitchen alert with the screen awake and a printed
+receipt. Check the offline handbook after installing the latest app.
 
 For the platform console, pilot one opted-in hotel with the actual Termii
 and SMTP accounts. Check a received test message, its usage counter and
