@@ -1125,6 +1125,26 @@ change.
 - **DNS.** Point `ghms.ng` and `*.ghms.ng` (wildcard) at the VPS, and give
   Caddy the wildcard certificate (below).
 
+## Each hotel's page and the ghms.ng main page
+
+Every hotel's own page is the one to share: it shows only that hotel's
+rooms, prices, photos and announcements, with no other hotel on it.
+ghms.ng itself is the shared shop window.
+
+- **Announcements.** On the owner dashboard, under **Booking page →
+  Announcements**, the owner posts news, offers or notices ("Christmas: 20%
+  off weekends", "The pool is closed until Friday"): a title of up to 80
+  characters, optional text of up to 500, and optional first and last days.
+  Up to 10 can be saved and the 3 newest that are showing appear near the
+  top of the hotel's page. Dates are in hotel time; one with no last day
+  stays until it is deleted. Announcements appear on that hotel's page only,
+  never on ghms.ng.
+- **The ghms.ng main page** lists hotels (featured first) and, under **Rooms
+  to book**, one room from each hotel: its cheapest room type that is sold
+  online and has a photo. Every card opens the hotel's own address, and
+  **Share** sends that address, so a guest who follows a shared link lands
+  on that one hotel.
+
 ## Deploy on the VPS
 
 **How big a VPS?** One vCPU and 2 GB is plenty for 200 hotels. In the load

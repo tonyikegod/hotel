@@ -53,7 +53,7 @@ document.querySelectorAll('.stay').forEach(node=>{
  const active=()=>readList('saved').some(x=>x.path===path);
  const label=()=>btn.textContent=active()?'♥ Saved':'♡ Save';label();
  btn.onclick=()=>{saveList('saved',active()?readList('saved').filter(x=>x.path!==path):[{title,path},...readList('saved')]);label()};
- const url=location.origin+path;share.href='https://wa.me/?text='+encodeURIComponent(url);
+ const url=share.dataset.link||location.origin+path;share.href='https://wa.me/?text='+encodeURIComponent(url);
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
 if(location.pathname==='/'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward')el('near')?.click()}).catch(()=>{});

@@ -211,6 +211,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		s.countTap(t.ID, "booking page")
 	}
 	data["Reviews"], _ = s.readReviews(r.Context(), t.ID, 5)
+	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
 	data["ShareURL"] = s.HotelURL(t.Slug)
 	var lat, lng float64
 	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {

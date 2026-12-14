@@ -17,17 +17,24 @@ import (
 )
 
 type listing struct {
-	Rating        float64 `json:"rating,omitempty"`
-	ID            int64   `json:"-"`
-	Name          string  `json:"name"`
-	Slug          string  `json:"slug"`
-	Area          string  `json:"area"`
-	City          string  `json:"city"`
-	State         string  `json:"state"`
-	Phone         string  `json:"phone"`
-	WhatsApp      string  `json:"whatsapp"`
-	Cover         string  `json:"cover"`
-	URL           string  `json:"url"`
+	Rating   float64 `json:"rating,omitempty"`
+	ID       int64   `json:"-"`
+	Name     string  `json:"name"`
+	Slug     string  `json:"slug"`
+	Area     string  `json:"area"`
+	City     string  `json:"city"`
+	State    string  `json:"state"`
+	Phone    string  `json:"phone"`
+	WhatsApp string  `json:"whatsapp"`
+	Cover    string  `json:"cover"`
+	URL      string  `json:"url"`
+	// Link is the hotel's own address, such as https://firsthotel.ghms.ng/
+	// (T66): what cards open and share.
+	Link string `json:"link"`
+	// A room to show under "Rooms to book" (T66), when one has a photo.
+	RoomName      string  `json:"room_name,omitempty"`
+	RoomRate      int64   `json:"room_rate_kobo,omitempty"`
+	RoomPhoto     string  `json:"room_photo,omitempty"`
 	Lat           float64 `json:"lat"`
 	Lng           float64 `json:"lng"`
 	Distance      float64 `json:"distance_km"`
@@ -100,7 +107,8 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 			s.log.Error("listing refresh", "id", id, "err", e)
 		}
 	}
-	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0)
+	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
+ l.room_name,l.room_rate_kobo,l.room_photo
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -110,13 +118,17 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating); e != nil {
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.RoomName, &h.RoomRate, &h.RoomPhoto); e != nil {
 			return e
 		}
 		h.Lat /= 1e6
 		h.Lng /= 1e6
 		h.URL = "/h/" + h.Slug + "/"
 		h.Cover = h.URL + "media/" + h.Cover + "-400.jpg"
+		h.Link = s.HotelURL(h.Slug)
+		if h.RoomPhoto != "" {
+			h.RoomPhoto = h.URL + "media/" + h.RoomPhoto + "-400.jpg"
+		}
 		if h.WhatsApp == "" {
 			h.WhatsApp = NigerianNumber(h.Phone)
 		}
@@ -163,6 +175,8 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 	}
 	var price int64
 	count := 0
+	var roomName, roomPhoto string // T66: the room for "Rooms to book"
+	var roomRate int64
 	if pin {
 		h, e := s.hotelDB(t)
 		if e != nil {
@@ -180,12 +194,36 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 		for _, rt := range types {
 			rates[rt.ID] = rt.RateKobo
 		}
+		withRooms := map[int64]bool{}
 		for _, r := range rooms {
 			if rate := rates[r.RoomTypeID]; r.Active && rate > 0 {
 				count++
+				withRooms[r.RoomTypeID] = true
 				if price == 0 || rate < price {
 					price = rate
 				}
+			}
+		}
+		photos := map[int64]string{} // each room type's first photo
+		prows, e := s.control.db.QueryContext(ctx, `SELECT room_type_id, file FROM photos WHERE tenant_id = ? AND kind = 'room' ORDER BY id`, id)
+		if e != nil {
+			return e
+		}
+		for prows.Next() {
+			var tid int64
+			var file string
+			if e := prows.Scan(&tid, &file); e != nil {
+				prows.Close()
+				return e
+			}
+			if photos[tid] == "" {
+				photos[tid] = file
+			}
+		}
+		prows.Close()
+		for _, rt := range types { // the cheapest room type sold online, with a photo
+			if withRooms[rt.ID] && photos[rt.ID] != "" && rt.RateKobo > 0 && (roomRate == 0 || rt.RateKobo < roomRate) {
+				roomName, roomRate, roomPhoto = rt.Name, rt.RateKobo, photos[rt.ID]
 			}
 		}
 	}
@@ -202,7 +240,8 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 	case cover == "":
 		why = "Add a booking photo"
 	}
-	_, e = s.control.db.ExecContext(ctx, `UPDATE listings SET ready=?,why_not=?,rooms=?,from_price_kobo=?,cover=?,refreshed_at=?,dirty=0 WHERE tenant_id=? AND dirty=?`, why == "", why, count, price, cover, stamp(s.now()), id, n)
+	_, e = s.control.db.ExecContext(ctx, `UPDATE listings SET ready=?,why_not=?,rooms=?,from_price_kobo=?,cover=?,room_name=?,room_rate_kobo=?,room_photo=?,refreshed_at=?,dirty=0 WHERE tenant_id=? AND dirty=?`,
+		why == "", why, count, price, cover, roomName, roomRate, roomPhoto, stamp(s.now()), id, n)
 	return e
 }
 func haversine(a, b, c, d float64) float64 {
@@ -427,6 +466,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Image"] = s.cfg.PublicURL + list[0].Cover
 	}
 	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, dates.Encode(), q.Has("lat")
+	if path == "/" { // T66: rooms with a photo, featured hotels first
+		var rooms []listing
+		for _, h := range list {
+			if h.RoomPhoto != "" {
+				rooms = append(rooms, h)
+			}
+		}
+		sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].Featured && !rooms[j].Featured })
+		d["Rooms"] = rooms
+	}
 	if d["CenterLat"] != nil {
 		d["CityCenter"] = true
 	}

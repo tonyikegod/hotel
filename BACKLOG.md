@@ -104,6 +104,7 @@ apply to every task here.
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
 | T65 | ghms.ng, each hotel's own address with its logins, name and logo | P0 | M | – | [ ] |
+| T66 | Hotel announcements; ghms.ng shows featured hotels and rooms, each linking to its hotel's own page | P0 | S | T65 | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
