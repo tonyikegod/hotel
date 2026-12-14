@@ -9,11 +9,20 @@ pos, kitchen and store, and opens every screen each person can see at
   * errors in the browser console,
   * sideways scrolling,
   * text that overlaps other text,
-  * tap targets smaller than 40 px,
-  * raw values: ISO dates, 24-hour times, internal codes or kobo amounts.
+  * tap targets smaller than 44 px,
+  * text smaller than 14 px,
+  * text contrast under 4.5:1 (3:1 for large text), from the real colours,
+  * a button or field left hidden behind a fixed or sticky bar, even when
+    the page is scrolled as far as it goes,
+  * an empty list with no message saying so,
+  * layout shift over 0.1 while a screen loads,
+  * raw values: ISO dates, 24-hour times, internal codes, kobo amounts and
+    "(s)" plurals.
 
-It also counts text smaller than 14 px and screens with a control under 44 px. Screenshots go to tools/uicheck/out/
-(not committed).
+Once per person it also checks that every menu item can be reached on a
+1280 px wide screen 700, 800 and 900 px tall, and that the app shows "Can't
+reach the hotel computer" (not Sign in) when the hotel PC stops answering.
+Screenshots go to tools/uicheck/out/ (not committed).
 
 Needs Python 3, Playwright (pip install playwright) and Chrome or Chromium:
 
@@ -136,16 +145,47 @@ def seed(BASE):
 
 
 MEASURE = r"""() => {
-  const W = document.documentElement.clientWidth, out = {sideways: document.documentElement.scrollWidth > W + 1, small: [], small44: 0, tiny: 0, overlap: []};
+  const W = document.documentElement.clientWidth, out = {sideways: document.documentElement.scrollWidth > W + 1, small: [], small44: 0, tiny: 0, tinyAt: [], overlap: [], lowContrast: [], emptyList: []};
+  // ---- contrast, from the real colours: the text colour over the first solid background behind it ----
+  const rgba = c => {
+    let m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(c);
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    m = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/.exec(c);
+    if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+    return null;
+  };
+  const over = (top, under) => { const a = top[3]; return [0, 1, 2].map(i => top[i] * a + under[i] * (1 - a)).concat(1); };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const contrast = (el, cs) => {
+    let fg = rgba(cs.color); if (!fg) return null;
+    let alpha = 1, layers = [];
+    for (let p = el; p; p = p.parentElement) {
+      const pcs = getComputedStyle(p);
+      if (pcs.backgroundImage !== 'none' || (pcs.maskImage && pcs.maskImage !== 'none') || (pcs.webkitMaskImage && pcs.webkitMaskImage !== 'none')) return null; // a picture, gradient or fade: can't tell
+      alpha *= +pcs.opacity;
+      const bg = rgba(pcs.backgroundColor);
+      if (bg && bg[3] > 0) { layers.push(bg); if (bg[3] >= 1) break; }
+    }
+    let bg = [255, 255, 255, 1];
+    for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+    fg = over([fg[0], fg[1], fg[2], fg[3] * alpha], bg);
+    const a = lum(fg), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700);
+    return { ratio, need: large ? 3 : 4.5 };
+  };
   const vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.opacity !== '0' ? r : null; };
+  // inside a closed fold (Chrome still reports a size for it), apart from the fold's own header
+  const folded = el => !!el.closest('details:not([open])') && !el.closest('details:not([open]) > summary');
   for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, summary')) {
-    if (el.closest('.printonly, .print-doc, .chart')) continue;
+    if (el.closest('.printonly, .print-doc, .chart') || folded(el)) continue;
     const r = vis(el); if (!r) continue;
     // a link inside running text is fine; a control on its own must be big enough to tap
     if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.parentElement && el.parentElement.innerText.trim() !== el.innerText.trim()) continue;
-    if (r.height < 44 || r.width < 44) out.small44 = (out.small44 || 0) + 1;
-    if (r.height < 40 || r.width < 40) out.small.push((el.innerText || el.getAttribute('aria-label') || el.placeholder || el.tagName).trim().slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    if (r.height < 44 || r.width < 44) {
+      out.small44 = (out.small44 || 0) + 1;
+      out.small.push((el.innerText || el.getAttribute('aria-label') || el.placeholder || el.tagName).trim().slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    }
   }
   const texts = [];
   for (const el of document.querySelectorAll('body *')) {
@@ -153,7 +193,10 @@ MEASURE = r"""() => {
     if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const r = vis(el); if (!r || r.width <= 1 || r.height <= 1) continue; // screen-reader-only text
     if (!el.innerText.trim()) continue; // inside a closed fold: not drawn
-    if (parseFloat(getComputedStyle(el).fontSize) < 14) out.tiny++;
+    const ecs = getComputedStyle(el);
+    if (parseFloat(ecs.fontSize) < 14) { out.tiny++; if (out.tinyAt.length < 6) out.tinyAt.push(el.innerText.trim().slice(0, 24) + ' ' + ecs.fontSize); }
+    const cr = contrast(el, ecs);
+    if (cr && cr.ratio < cr.need && out.lowContrast.length < 8) out.lowContrast.push(el.innerText.trim().slice(0, 24) + ' ' + cr.ratio.toFixed(2) + ':1');
     // what can be seen: cut by every scrolling or clipping box around it
     let clip = {left: 0, top: 0, right: innerWidth, bottom: innerHeight}, pinned = '';
     for (let p = el; p && p !== document.body; p = p.parentElement) {
@@ -185,16 +228,114 @@ MEASURE = r"""() => {
   out.raw = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const pats = [['date', /\b20\d\d-\d\d-\d\d(T[\d:.]+Z?)?\b/], ['24h time', /(?<![\d:])([01]?\d|2[0-3]):[0-5]\d(?!\s?(am|pm|AM|PM))(?![\d:])/],
-                ['code', /\b[a-z]+_[a-z_]+\b/], ['kobo', /\bkobo\b|(?<![+\d-])\d{5,}(?!\d)/]];
+                ['code', /\b[a-z]+_[a-z_]+\b/], ['kobo', /\bkobo\b|(?<![+\d-])\d{5,}(?!\d)/], ['plural', /\w\(s\)/]];
   for (let n; (n = walker.nextNode()) && out.raw.length < 12;) {
     const t = n.textContent.trim(); if (!t || t.includes('://')) continue;
     const el = n.parentElement; if (!el || el.closest('script, style, svg, .printonly, .print-doc, datalist, template, select, textarea, code, pre')) continue;
     const r = vis(el); if (!r || !el.innerText.trim()) continue;
     for (const [k, re] of pats) { const m = re.exec(t); if (m && !(k === 'kobo' && /(\+?234|\b0[789]\d{9}|BK-|ACCT|#)/.test(t))) out.raw.push(k + ': ' + t.slice(Math.max(0, m.index - 12), m.index + 24)); }
   }
+  // ---- an empty list must say so ----
+  for (const list of document.querySelectorAll('.items, table')) {
+    if (list.closest('.printonly, .print-doc, .chart') || !list.parentElement || !vis(list.parentElement)) continue; // the list's own place is hidden
+    const rows = list.tagName === 'TABLE' ? [...list.querySelectorAll('tr')].filter(tr => !tr.querySelector('th')).length : list.querySelectorAll('.item').length;
+    if (rows) continue;
+    if (list.tagName === 'TABLE' && !vis(list)) continue; // a table hidden while empty: its card speaks for it
+    const box = list.closest('.card, section') || list.parentElement;
+    const said = [...box.querySelectorAll('.empty, [role=status]')].some(e => vis(e) && e.innerText.trim());
+    if (!said && vis(box)) out.emptyList.push((box.querySelector('h2, h1') || {innerText: list.className || list.tagName}).innerText.trim().slice(0, 40));
+  }
   out.small = out.small.slice(0, 8).concat(out.small.length > 8 ? ['… ' + (out.small.length - 8) + ' more'] : []);
   return out;
 }"""
+
+
+# Layout shift: counted from the start of each screen (reset before it opens).
+CLS = """window.__cls = 0; try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; })
+  .observe({type: 'layout-shift', buffered: true}); } catch (e) {}"""
+
+# A button or field the person needs, covered by a fixed or sticky bar (the
+# bottom bar, a sticky action bar, the top bar) at this scroll position.
+# Checked at the top of the page for bars at the top of the screen, and
+# scrolled to the very bottom for bars at the bottom: a control still
+# covered there can never be uncovered by scrolling.
+COVERED = r"""(edge) => {
+  const out = [];
+  for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=radio]')) {
+    if (el.closest('.printonly, .print-doc, .toasts, .menu-pop, .side')) continue;
+    const d = el.closest('details:not([open])'); if (d && !el.closest('details:not([open]) > summary')) continue; // inside a closed fold
+    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0 || r.right < 0 || r.bottom < 0) continue;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (y < 0 || y > innerHeight || x < 0 || x > innerWidth) continue;
+    const top = document.elementFromPoint(x, y);
+    if (!top || top === el || el.contains(top) || top.contains(el)) continue;
+    let pin = null;
+    for (let p = top; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.position === 'fixed' || cs.position === 'sticky') { pin = p; break; } }
+    if (!pin || pin.contains(el) || pin.closest('.toasts')) continue;
+    const pr = pin.getBoundingClientRect(), atTop = pr.top + pr.height / 2 < innerHeight / 2;
+    if ((edge === 'top') !== atTop) continue;
+    out.push((el.innerText || el.getAttribute('aria-label') || el.placeholder || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 30) + ' under ' + (pin.className || pin.tagName).toString().split(' ')[0]);
+  }
+  return out;
+}"""
+
+# Every menu item on a computer screen: scrolled to, it must be the thing
+# under the pointer (not the name card, not off the bottom).
+MENU = r"""() => {
+  const nav = document.querySelector('#staff-menu .nav'), hidden = [];
+  if (!nav || !nav.offsetParent) return hidden;
+  for (const a of nav.querySelectorAll('a')) {
+    if (!a.offsetParent) continue;
+    a.scrollIntoView({block: 'nearest'});
+    const r = a.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!(top && (top === a || a.contains(top))) || r.bottom > innerHeight + 1) hidden.push(a.innerText.trim());
+  }
+  nav.scrollTop = 0;
+  return hidden;
+}"""
+
+
+def check_menu(browser, base, user):
+    """Menu items that can't be reached on a 1280 px screen 700, 800 and 900 px tall."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}); pg = ctx.new_page()
+    login(pg, base, user)
+    bad = []
+    for h in (700, 800, 900):
+        pg.set_viewport_size({"width": 1280, "height": h}); pg.wait_for_timeout(300)
+        bad += [f"{t} (at {h} px)" for t in pg.evaluate(MENU)]
+    ctx.close()
+    return bad
+
+
+def check_unreachable(browser, base, user):
+    """The hotel PC stops answering: the app must say so (not show Sign in),
+    keep the person signed in, and go back to the same screen when it answers."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page()
+    login(pg, base, user)
+    pg.goto(base + "/#/rooms"); pg.wait_for_timeout(600)
+    pg.route("**/api/v1/**", lambda r: r.abort())
+    pg.reload(); pg.wait_for_timeout(1200)
+    bad = []
+    if pg.locator("input[type=password]").count() and pg.locator("input[type=password]").first.is_visible():
+        bad.append("shows Sign in when the hotel PC can't be reached")
+    if not pg.locator("text=Can't reach").count():
+        bad.append("doesn't say it can't reach the hotel computer")
+    if not pg.locator("button:has-text('Try again')").count():
+        bad.append("no Try again button")
+    pg.unroute("**/api/v1/**")
+    if pg.locator("button:has-text('Try again')").count():
+        pg.click("button:has-text('Try again')"); pg.wait_for_timeout(1200)
+    if not pg.url.endswith("#/rooms") or not pg.evaluate("() => !!document.body._x_dataStack[0].me"):
+        bad.append("doesn't go back to the same screen, signed in, when the hotel PC answers")
+    ctx.close()
+    return bad
+
+
+def login(pg, base, user):
+    pg.goto(base + "/")
+    pg.fill("input[autocomplete=username]", user); pg.fill("input[type=password]", USERS[user])
+    pg.click("form button"); pg.wait_for_timeout(1000)
 
 
 # ---- tap counts: six everyday jobs, done the way a person would on a phone ----
@@ -314,6 +455,7 @@ def main():
     ap.add_argument("--out", default=str(HERE / "out"))
     ap.add_argument("--chrome", default=shutil.which("google-chrome") or shutil.which("chromium") or "")
     ap.add_argument("--no-shots", action="store_true", help="check only, save no screenshots")
+    ap.add_argument("--no-once", action="store_true", help="skip the once-per-person checks (menu heights, hotel PC unreachable)")
     ap.add_argument("--taps", action="store_true", help="only count taps for the six everyday jobs (on a 360 px phone)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
@@ -348,6 +490,7 @@ def main():
                 for theme in a.themes.split(","):
                     for w in widths:
                         ctx = browser.new_context(viewport={"width": w, "height": 860 if w >= 1024 else 800}, color_scheme=theme)
+                        ctx.add_init_script(CLS)
                         pg = ctx.new_page(); errs = []
                         # name the failing request instead of the browser's "Failed to load resource"
                         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
@@ -360,15 +503,32 @@ def main():
                         menu = pg.evaluate("() => [...document.querySelectorAll('#staff-menu .nav a[href^=\"#/\"]')].filter(x => !x.closest('[style*=\"display: none\"]')).map(x => x.getAttribute('href').slice(2))")
                         for v in [v for v in a.views.split(",") if v in menu or v == start]:
                             errs.clear()
+                            pg.evaluate("window.__cls = 0")
                             pg.goto(base + "/#/" + v); pg.wait_for_timeout(700)
+                            cls = pg.evaluate("window.__cls || 0")
                             m = pg.evaluate(MEASURE); seen += 1; tiny_total += m["tiny"]; small44 += 1 if m["small44"] else 0
+                            pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(100)
+                            covered = pg.evaluate(COVERED, "top")
+                            pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)"); pg.wait_for_timeout(150)
+                            covered = list(dict.fromkeys(covered + pg.evaluate(COVERED, "bottom")))
+                            pg.evaluate("window.scrollTo(0, 0)")
                             where = f"{ROLE[user]:12} {theme:5} {w:4} {v}"
                             for kind, bad in [("console error", errs[:3]), ("sideways scroll", ["page wider than the screen"] if m["sideways"] else []),
-                                              ("overlapping text", m["overlap"]), ("tap target under 40px", m["small"]), ("raw date, time, code or kobo", m["raw"])]:
+                                              ("overlapping text", m["overlap"]), ("tap target under 44px", m["small"]),
+                                              ("text under 14px", m["tinyAt"]), ("text contrast too low", m["lowContrast"]),
+                                              ("hidden behind a bar", covered[:5]), ("empty list with no message", m["emptyList"]),
+                                              ("layout shift over 0.1", [f"{cls:.2f}"] if cls > 0.1 else []),
+                                              ("raw date, time, code, kobo or (s)", m["raw"])]:
                                 if bad: problems.append((where, kind, bad))
                             if not a.no_shots:
                                 pg.screenshot(path=str(out / f"{ROLE[user]}-{v}-{w}-{theme}.png"), full_page=w >= 1024)
                         ctx.close()
+                if not a.no_once:
+                    menu_bad = check_menu(browser, base, user)
+                    if menu_bad: problems.append((f"{ROLE[user]:12} light 1280 menu", "menu item out of reach", menu_bad))
+            if not a.no_once:
+                bad = check_unreachable(browser, base, "admin")
+                if bad: problems.append(("admin        light  390 rooms", "hotel PC unreachable", bad))
             browser.close()
     finally:
         if proc: proc.terminate(); proc.wait()
@@ -376,7 +536,7 @@ def main():
     kinds = {}
     for where, kind, bad in problems:
         kinds.setdefault(kind, []).append((where, bad))
-    print(f"\n{seen} screens checked; text under 14px: {tiny_total} pieces; screens with a control under 44px: {small44}")
+    print(f"\n{seen} screens checked; text under 14px: {tiny_total} pieces; screens with a control under 44px: {small44}; findings: {len(problems)}")
     for kind, rows in kinds.items():
         print(f"\n{kind}: {len(rows)} screens")
         for where, bad in rows[:40]: print(f"  {where}: {'; '.join(bad)}")

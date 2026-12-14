@@ -1,5 +1,79 @@
 # Screen review against the modern design checklist
 
+## T62 Part 1: known failures fixed (Mon 14 Dec 2026)
+
+`tools/uicheck/uicheck.py` now fails on more things (see README), so it was
+run on main first with the new checks: all six roles, 360 · 390 · 768 ·
+1024 · 1280 · 1920 px, light and dark (768 screen views), plus the menu at
+700/800/900 px tall and the "hotel PC can't be reached" check.
+
+| Finding | Main | After Part 1 |
+|---|---:|---:|
+| Text contrast under 4.5:1 | 144 screens | 0 |
+| Raw dates, 24-hour times, codes, kobo, "(s)" | 108 screens | 0 |
+| Tap targets under 44 px | 84 screens | 0 |
+| Text under 14 px | 36 screens (108 pieces) | 0 |
+| Hidden behind a fixed or sticky bar | 0 | 0 |
+| Empty list with no message | 0 | 0 |
+| Layout shift over 0.1 | 0 | 0 |
+| Menu item out of reach (700/800/900 px) | 0 | 0 |
+| Shows Sign in when the hotel PC can't be reached | yes | no: "Can't reach the hotel computer" |
+| **All findings** | **373** | **0** |
+
+The 768 views cover the staff app only. The menu check and the hotel-PC
+check run once per person on top of them.
+
+**Tap counts** for the six daily jobs (360 px phone, after signing in) are
+the same as on main: walk-in check-in 3, take a payment 3, check-out 3, mark
+a room clean 3, waiter order 4, close a cash shift 2.
+
+**Size:** the staff app's HTML, JS, CSS and icons grew from 463,368 to
+about 472,000 bytes (+1.9%; the limit is +10%).
+
+**Speed** (`tools/speedcheck`, cheap phone on hotel Wi-Fi, middle of 5
+runs; this machine varied ±40 ms between runs, so each was run 2–3 times):
+opening the app 1.46–1.65 s on main and 1.56–1.77 s here; screen switches
+Home → Today 174–235 ms on main and 192–269 ms here; Rooms → a booking
+297–360 ms on main and 329–391 ms here. These ranges overlap. A first
+version of the menu fade used a CSS mask and an `html:has()` rule, which
+made screen switches about 15% slower; both were replaced before this
+measurement.
+
+**Before and after** (main on the left):
+
+| | |
+|---|---|
+| ![Activity log, phone](design/shots/t62/audit-360-light.png) | ![Activity log, computer, dark](design/shots/t62/audit-1280-dark.png) |
+| ![New booking, phone](design/shots/t62/new-360-light.png) | ![New booking, phone, dark](design/shots/t62/new-360-dark.png) |
+| ![Hotel PC can't be reached, phone](design/shots/t62/unreachable-390-light.png) | ![Hotel PC can't be reached, dark](design/shots/t62/unreachable-1280-dark.png) |
+| ![Home](design/shots/t62/home-1280-light.png) | ![Room power schedules](design/shots/t62/power-1280-light.png) |
+
+**Found by the new checks, not in the brief (item 10), all fixed:**
+- Disabled buttons were faded to 55%: "Choose a room first", "Power on for
+  cleaning" and "Send request" read at 3.4–3.6:1. Disabled buttons now keep
+  full-strength grey text on a grey, dashed button (6:1 or more), clearly
+  different from a button that works.
+- Calendar: past days were faded the same way (day names at 2.5:1). They now
+  use a grey background and grey text that stays readable.
+- Bar & restaurant: menu prices were 13.3 px (the browser's own size for
+  `<small>`), and the "All" filter was 43 px wide on phones.
+- "1 bar & restaurant order(s) are still open" on Close the day, and "Try
+  again in 15 minute(s)" when a sign-in is locked.
+
+**Left for later phases (not counted by the check today):**
+- Chart labels inside the SVG charts are 11 px (Reports, Home). Phase 5.
+- The owner dashboard, admin console and public page are not in `uicheck`
+  yet. Phase 7 adds them, and phase 8 the public pages.
+- Telegram and email texts to owners still say "room(s)" and "payment(s)".
+  Phase 7.
+
+**Not checked on real devices:** a cheap Android phone in sunlight, an
+iPhone, Windows PC browsers, a screen reader, and a real printer. The phone
+checks use Chrome's 4× slower CPU on this machine.
+
+---
+
+
 Done on Mon 14 Dec 2026 (T53, before Phase 2). It covers main plus the
 unmerged T53 Phase 1 (#63), because that is what staff will get next.
 
