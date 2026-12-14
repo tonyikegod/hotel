@@ -3,9 +3,15 @@
 # VPS that may already run other sites behind Caddy.
 #
 #     sudo bash install-vps.sh            # install, or update to the newest main
+#     sudo hms-update                     # the same, once installed (no copying)
 #
 # Settings (optional, as environment variables):
-#     DOMAIN=ghms.ng   PORT=8090   BRANCH=main
+#     DOMAIN=ghms.ng   PORT=8090   BRANCH=main   AUTO_UPDATE=1
+#
+# Automatic updates: the install adds a timer that runs "hms-update --auto"
+# every 15 minutes. That does nothing unless main on GitHub has a new commit
+# whose GitHub checks (tests) have all passed; then it updates as below.
+# Turn it off with: sudo systemctl disable --now hms-update.timer
 #
 # What it does, in order. It stops at the first problem.
 #   1. Checks the port is free (another site may already use 8080).
@@ -21,12 +27,15 @@
 #      real hotel addresses get one. The old Caddyfile is kept, and restored
 #      if the new one doesn't validate.
 #   8. Says whether DNS for the domain points here yet.
+#   9. Installs the hms-update command and the automatic update timer.
 set -euo pipefail
 
 DOMAIN=${DOMAIN:-ghms.ng}
 PORT=${PORT:-8090}
 BRANCH=${BRANCH:-main}
-REPO=https://github.com/tonyikegod/hotel.git
+AUTO_UPDATE=${AUTO_UPDATE:-1}
+GITHUB=tonyikegod/hotel
+REPO=https://github.com/$GITHUB.git
 GOVER=1.24.7
 SRC=/opt/hms-src
 DATA=/var/lib/hms
@@ -34,11 +43,46 @@ ENVF=/etc/hms/env
 UNIT=/etc/systemd/system/hms.service
 CADDYFILE=/etc/caddy/Caddyfile
 STAMP=$(date +%Y%m%d-%H%M%S)
+DEPLOYED=/etc/hms/deployed-commit
+AUTO=0
+[ "${1:-}" = "--auto" ] && AUTO=1
+export HOME=${HOME:-/root} # Go needs it for its download cache, also under systemd
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
+
+# checks_passed COMMIT: have all GitHub checks (the tests) passed for it?
+checks_passed() {
+	curl -fsSL -m 20 -H "Accept: application/vnd.github+json" \
+		"https://api.github.com/repos/$GITHUB/commits/$1/check-runs?per_page=100" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    runs = json.load(sys.stdin).get("check_runs", [])
+except ValueError:  # GitHub unreachable or no such commit: wait for next time
+    sys.exit(1)
+ok = runs and all(r["status"] == "completed" and r["conclusion"] in ("success", "skipped", "neutral") for r in runs)
+sys.exit(0 if ok else 1)'
+}
+
+# Which commit to build: the newest on the branch, fixed now so the one
+# checked is the one built.
+TARGET=""
+if [ -d "$SRC/.git" ]; then
+	git -C "$SRC" fetch -q origin "$BRANCH"
+	TARGET=$(git -C "$SRC" rev-parse "origin/$BRANCH")
+	if [ "$AUTO" = 1 ]; then
+		[ "$(cat "$DEPLOYED" 2>/dev/null)" = "$TARGET" ] && exit 0 # up to date: say nothing
+		if ! checks_passed "$TARGET"; then
+			echo "New code ${TARGET:0:7} hasn't passed its GitHub checks yet (or they failed): not updating."
+			exit 0
+		fi
+		echo "Updating to ${TARGET:0:7}, which passed its GitHub checks."
+	elif ! checks_passed "$TARGET"; then
+		echo "NOTE: ${TARGET:0:7} hasn't passed its GitHub checks yet (or they failed). Updating anyway, as you ran this by hand."
+	fi
+fi
 
 say "1. Is port $PORT free?"
 if ss -ltnp "sport = :$PORT" 2>/dev/null | grep -q LISTEN; then
@@ -73,11 +117,11 @@ for r in json.load(sys.stdin):
 fi
 
 say "3. Code ($BRANCH) and build"
-if [ -d "$SRC/.git" ]; then
-	git -C "$SRC" fetch -q origin "$BRANCH"
-	git -C "$SRC" checkout -q -B "$BRANCH" "origin/$BRANCH"
+if [ -n "$TARGET" ]; then
+	git -C "$SRC" checkout -q -f -B "$BRANCH" "$TARGET"
 else
 	git clone -q --branch "$BRANCH" "$REPO" "$SRC"
+	TARGET=$(git -C "$SRC" rev-parse HEAD)
 fi
 git -C "$SRC" log -1 --format='Building %h (%ci): %s'
 ( cd "$SRC" && CGO_ENABLED=0 GOFLAGS=-trimpath /usr/local/go/bin/go build -o /usr/local/bin/hms.new ./cmd/hms )
@@ -144,7 +188,8 @@ for _ in $(seq 30); do
 	sleep 1
 done
 if curl -fs "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
-	echo "HMS is running on 127.0.0.1:$PORT."
+	echo "$TARGET" > "$DEPLOYED"
+	echo "HMS ${TARGET:0:7} is running on 127.0.0.1:$PORT."
 else
 	journalctl -u hms -n 30 --no-pager
 	if [ -f /usr/local/bin/hms.previous ]; then
@@ -207,13 +252,58 @@ fi
 say "8. DNS"
 here=$(curl -fs4 -m 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 for name in "$DOMAIN" "test.$DOMAIN"; do
-	got=$(getent ahostsv4 "$name" | awk 'NR==1{print $1}')
+	got=$( (getent ahostsv4 "$name" || true) | awk 'NR==1{print $1}') # no record yet is not an error
 	if [ "$got" = "$here" ]; then
 		echo "$name -> $got  (good)"
 	else
 		echo "$name -> ${got:-nothing}  (should be $here)"
 	fi
 done
+
+say "9. Updates from GitHub"
+cat > /usr/local/bin/hms-update <<UPDATER
+#!/bin/sh
+# Updates HMS from GitHub ($GITHUB, $BRANCH) with the newest install script.
+# "hms-update --auto" is what the timer runs: it updates only when there is
+# new code that passed its GitHub checks.
+set -e
+git -C $SRC fetch -q origin $BRANCH
+git -C $SRC checkout -q -f -B $BRANCH origin/$BRANCH
+DOMAIN=$DOMAIN PORT=$PORT BRANCH=$BRANCH AUTO_UPDATE=$AUTO_UPDATE exec bash $SRC/deploy/linux/install-vps.sh "\$@"
+UPDATER
+chmod 755 /usr/local/bin/hms-update
+echo "Update by hand any time with: sudo hms-update"
+if [ "$AUTO_UPDATE" = 1 ]; then
+	cat > /etc/systemd/system/hms-update.service <<UNITFILE
+[Unit]
+Description=Update HMS from GitHub when $BRANCH has new code that passed its checks
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+Nice=10
+ExecStart=/usr/local/bin/hms-update --auto
+UNITFILE
+	cat > /etc/systemd/system/hms-update.timer <<UNITFILE
+[Unit]
+Description=Check GitHub for HMS updates every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+UNITFILE
+	systemctl daemon-reload
+	systemctl enable -q --now hms-update.timer
+	echo "Automatic updates: on (every 15 minutes, only code that passed its checks)."
+	echo "See what they did: journalctl -u hms-update -n 50"
+fi
+[ "$AUTO" = 1 ] && exit 0
 
 cat <<EOF
 
@@ -224,5 +314,5 @@ Done. Next:
   * Create your platform admin login (asks for a password):
         sudo -u hms /usr/local/bin/hms cloud -data $DATA -create-admin you@example.com
   * Fill in Paystack, SMS and email in $ENVF, then: sudo systemctl restart hms
-  * Run this script again any time to update to the newest version.
+  * Updates now come from GitHub by themselves. To update at once: sudo hms-update
 EOF

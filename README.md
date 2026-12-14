@@ -1258,6 +1258,18 @@ existing Caddyfile without touching other sites, keeping the old file, and
 restoring it if Caddy rejects the new one. Finally it says whether DNS points
 at the VPS.
 
+**Updates come from GitHub by themselves.** The install also adds the
+`hms-update` command and a timer that runs `hms-update --auto` every 15
+minutes. It does nothing unless `main` has a new commit whose GitHub checks
+(the tests) have all passed. Then it backs up, builds that exact commit,
+restarts and checks it answers, putting the previous version back if not.
+So a merge into `main` reaches the VPS within about 20 minutes of its tests
+passing, with nothing copied by hand. Update at once with `sudo hms-update`.
+See what happened with `journalctl -u hms-update -n 50`, and turn automatic
+updates off with `sudo systemctl disable --now hms-update.timer`. The commit
+running now is in `/etc/hms/deployed-commit`. Keep `main` deployable: every
+merge goes live.
+
 It uses **on-demand certificates**: each hotel's address gets its own
 certificate the first time someone visits it, using the normal HTTP check,
 so any domain registrar works and Caddy needs no plugins. Before getting
