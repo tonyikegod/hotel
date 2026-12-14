@@ -552,3 +552,10 @@ details>summary{min-height:var(--tap);padding-block:var(--s3);cursor:pointer;fon
  .order-jump button:last-child{flex:1}
  .food-list,.order-panel{scroll-margin-top:134px}
 }
+.cash-total{background:var(--brand);color:var(--lime);padding:var(--s4);border-radius:var(--r);display:grid;gap:var(--s1)}
+.cash-total strong{color:var(--lime);font-size:var(--t-num)}
+.report-select{display:none}
+@media(max-width:700px){
+ .report-tabs{display:none!important}
+ .report-select{display:grid;gap:6px;margin:var(--s4) 0}
+}

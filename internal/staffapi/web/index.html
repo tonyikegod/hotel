@@ -1145,6 +1145,8 @@
       <template x-if="shift && !shiftView"><div>
         <div class="card">
           <h2 x-text="'Open since ' + fmtTime(shift.opened_at)"></h2>
+<div class="cash-total"><span>Expected cash including float</span><strong x-text="naira(shift.expected_cash_kobo)"></strong></div>
+<details class="fold"><summary>Sales by payment method</summary>
           <table>
             <tr><td>Float</td><td class="right mono" x-text="naira(shift.float_kobo)"></td></tr>
             <tr><td>Cash taken</td><td class="right mono" x-text="naira(shift.cash_in_kobo)"></td></tr>
@@ -1154,6 +1156,7 @@
             <tr><td>Transfer</td><td class="right mono" x-text="naira(shift.transfer_kobo)"></td></tr>
             <tr x-show="shift.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shift.other_kobo)"></td></tr>
           </table>
+</details>
         </div>
         <form class="card noprint" @submit.prevent="closeShift(shift)">
           <h2>Close your shift</h2>
@@ -1164,6 +1167,7 @@
             <label>Transfers received (₦, optional) <input x-model="sClose.transfer" inputmode="decimal"></label>
             <label>Note <input x-model="sClose.note" maxlength="300" placeholder="Needed if the cash doesn't balance"></label>
           </div>
+<p class="note" aria-live="polite" x-show="String(sClose.cash).trim() && Number.isFinite(Number(sClose.cash))" x-text="cashFeedback(shift.expected_cash_kobo,sClose.cash)"></p>
           <div class="err" x-show="sClose.err" x-text="sClose.err"></div>
           <div class="row" style="margin-top:10px"><button class="btn" :disabled="busy">Close shift</button></div>
         </form>
@@ -1201,8 +1205,9 @@
 
       <div class="card tablewrap noprint" x-show="!shiftView && shiftList.length">
         <h2 x-text="has('shift.all') ? 'Shifts, last 7 days' : 'Your shifts, last 7 days'"></h2>
+        <div class="pager" x-pager="['shifts', shiftList]"></div>
         <table><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Cash</th><th></th></tr>
-          <template x-for="s in shiftList" :key="s.id"><tr class="click" @click="viewShift(s.id)">
+          <template x-for="s in paged('shifts', shiftList)" :key="s.id"><tr class="click" @click="viewShift(s.id)">
             <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
             <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
             <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
@@ -1217,8 +1222,8 @@
     <template x-if="view==='expenses' && ex">
     <div>
       <h1>Expenses</h1>
+<details class="fold work-fold"><summary>Record money spent</summary>
       <form class="card" @submit.prevent="addExpense()">
-        <h2>Record money spent</h2>
         <div class="form">
           <label>Date <input type="date" x-model="ex.date" :max="today" required></label>
           <label>Category <input x-model="ex.category" list="ex-cats" required placeholder="Diesel, Salaries, Repairs…"></label>
@@ -1231,13 +1236,15 @@
         <datalist id="ex-cats"><template x-for="c in exCats" :key="c"><option :value="c"></option></template></datalist>
         <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Record expense</button></div>
       </form>
+</details>
 
       <template x-if="!has('expense.view_all')"><div class="card tablewrap">
         <h2>What you recorded today and yesterday</h2>
         <p class="muted" x-show="!exList.length">Nothing yet.</p>
+        <div class="pager" x-pager="['ownExpenses', exList]"></div>
         <table x-show="exList.length">
           <tr><th>Date</th><th>Category</th><th>What for</th><th class="right">Amount</th></tr>
-          <template x-for="e in exList" :key="e.id"><tr :class="e.voided && 'muted'">
+          <template x-for="e in paged('ownExpenses', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
             <td x-text="fmtDate(e.date)"></td><td x-text="e.category"></td><td x-text="e.description + (e.voided ? ' (voided)' : '')"></td>
             <td class="right mono" x-text="naira(e.amount_kobo)"></td></tr></template>
         </table>
@@ -1257,9 +1264,10 @@
         </div></template>
         <div class="card tablewrap">
           <p class="muted" x-show="!exList.length">No expenses recorded for this month.</p>
+        <div class="pager" x-pager="['allExpenses', exList]"></div>
           <table x-show="exList.length">
             <tr><th>Date</th><th>Category</th><th>What for</th><th>Paid</th><th>Receipt</th><th>Recorded by</th><th class="right">Amount</th><th></th></tr>
-            <template x-for="e in exList" :key="e.id"><tr :class="e.voided && 'muted'">
+            <template x-for="e in paged('allExpenses', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
               <td x-text="fmtDate(e.date)"></td>
               <td x-text="e.category"></td>
               <td x-text="e.description + (e.voided ? ' · voided: ' + e.void_reason : '')"></td>
@@ -1291,7 +1299,12 @@
         <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">From <input type="date" x-model="rp.from" @change="loadReport()"></label>
         <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">To <input type="date" x-model="rp.to" :min="rp.from" @change="loadReport()"></label>
       </div>
-      <div class="row" style="margin:12px 0 16px;flex-wrap:wrap">
+<label class="report-select">Report
+<select :value="rtab" @change="showReport($event.target.value)">
+<option value="rooms">Rooms</option><option value="money">Money received</option><option value="sales">Bar &amp; restaurant</option>
+<option value="tax">Tax</option><option value="stock">Stock value</option><option value="sources">Booking sources</option><option value="profit">Profit</option>
+</select></label>
+      <div class="row report-tabs" style="margin:12px 0 16px;flex-wrap:wrap">
         <button class="btn sm" :class="rtab!=='rooms' && 'ghost'" @click="showReport('rooms')">Rooms</button>
         <button class="btn sm" :class="rtab!=='money' && 'ghost'" @click="showReport('money')">Money received</button>
         <button class="btn sm" :class="rtab!=='sales' && 'ghost'" @click="showReport('sales')">Bar &amp; restaurant</button>
@@ -1323,17 +1336,19 @@
           </div>
           <div class="card tablewrap"><h2>Expenses</h2>
             <p class="muted" x-show="!rdata.profit.expenses.length">No expenses recorded for this period. <a href="#/expenses">Record them under Expenses.</a></p>
+        <div class="pager" x-pager="['byCategory', rdata.profit.expenses]"></div>
             <table x-show="rdata.profit.expenses.length">
-              <template x-for="c in rdata.profit.expenses" :key="c.category"><tr><td x-text="c.category"></td><td class="right mono" x-text="naira(c.amount_kobo)"></td></tr></template>
+              <template x-for="c in paged('byCategory', rdata.profit.expenses)" :key="c.category"><tr><td x-text="c.category"></td><td class="right mono" x-text="naira(c.amount_kobo)"></td></tr></template>
               <tr class="total"><td>Total expenses</td><td class="right mono" x-text="naira(rdata.profit.expenses_kobo)"></td></tr>
             </table>
           </div>
         </div>
         <div class="card tablewrap">
           <h2>Month by month</h2>
+        <div class="pager" x-pager="['months', rdata.profit.months]"></div>
           <table class="nowrap">
             <tr><th>Month</th><th class="right">Earned</th><th class="right">Expenses</th><th class="right">Profit</th><th style="width:30%"></th></tr>
-            <template x-for="m in rdata.profit.months" :key="m.month"><tr>
+            <template x-for="m in paged('months', rdata.profit.months)" :key="m.month"><tr>
               <td x-text="monthLabel(m.month)"></td>
               <td class="right mono" x-text="naira(m.revenue_kobo)"></td>
               <td class="right mono" x-text="naira(m.expenses_kobo)"></td>
@@ -1386,9 +1401,10 @@
           <div class="spread"><h2>Night by night</h2><button class="btn sm ghost" @click="download('rooms')">Download CSV</button></div>
           <p class="muted small">Room revenue is the room charge, spread evenly over each stay's nights. ADR is revenue per room sold; RevPAR is revenue per room the hotel has.</p>
           <details><summary>Show the table</summary>
+        <div class="pager" x-pager="['nights', rdata.rooms.daily]"></div>
           <table class="nowrap">
             <tr><th>Night</th><th class="right">Rooms sold</th><th class="right">Occupancy</th><th class="right">Room revenue</th></tr>
-            <template x-for="d in rdata.rooms.daily" :key="d.date"><tr><td x-text="fmtDate(d.date)"></td><td class="right" x-text="d.sold"></td>
+            <template x-for="d in paged('nights', rdata.rooms.daily)" :key="d.date"><tr><td x-text="fmtDate(d.date)"></td><td class="right" x-text="d.sold"></td>
               <td class="right" x-text="d.occupancy_pct + '%'"></td><td class="right mono" x-text="naira(d.revenue_kobo)"></td></tr></template>
             <tr class="total"><td>Total</td><td class="right" x-text="rdata.rooms.sold_room_nights"></td><td class="right" x-text="rdata.rooms.occupancy_pct + '%'"></td><td class="right mono" x-text="naira(rdata.rooms.revenue_kobo)"></td></tr>
           </table></details>
@@ -1400,9 +1416,10 @@
           <div class="spread"><h2>Money received</h2><button class="btn sm ghost" @click="download('payments')">Download CSV</button></div>
           <p class="muted small">Payments on guests' bills, less refunds, plus bar and restaurant sales paid on the spot. Days with nothing are left out here and kept in the CSV.</p>
           <p class="muted" x-show="!rdata.money.methods.length">No money received in this period.</p>
+        <div class="pager" x-pager="['money', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)]"></div>
           <table class="nowrap" x-show="rdata.money.methods.length">
             <tr><th>Day</th><template x-for="m in rdata.money.methods" :key="m"><th class="right" x-text="method(m)"></th></template><th class="right">Total</th></tr>
-            <template x-for="d in rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)" :key="d.date"><tr>
+            <template x-for="d in paged('money', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length))" :key="d.date"><tr>
               <td x-text="fmtDate(d.date)"></td>
               <template x-for="m in rdata.money.methods" :key="m"><td class="right mono" x-text="d.by_method[m] ? naira(d.by_method[m]) : '—'"></td></template>
               <td class="right mono" x-text="naira(d.total_kobo)"></td></tr></template>
@@ -1433,9 +1450,10 @@
         <div class="card tablewrap">
           <div class="spread"><h2>By item</h2><button class="btn sm ghost" @click="download('sales-items')">Download CSV</button></div>
           <p class="muted" x-show="!rdata.sales.by_item.length">No sales in this period.</p>
+        <div class="pager" x-pager="['products', rdata.sales.by_item]"></div>
           <table x-show="rdata.sales.by_item.length">
             <tr><th>Item</th><th>Outlet</th><th class="right">Quantity</th><th class="right">Sales</th></tr>
-            <template x-for="l in rdata.sales.by_item" :key="l.outlet + l.name + l.category"><tr>
+            <template x-for="l in paged('products', rdata.sales.by_item)" :key="l.outlet + l.name + l.category"><tr>
               <td><span x-text="l.name"></span><div class="muted small" x-text="l.category"></div></td><td x-text="l.outlet"></td>
               <td class="right" x-text="l.qty"></td><td class="right mono" x-text="naira(l.kobo)"></td></tr></template>
           </table>
@@ -1468,9 +1486,10 @@
         </div>
         <div class="card tablewrap" x-show="rdata.tax.bills.length">
           <div class="spread"><h2>Bills</h2><button class="btn sm ghost" @click="download('tax-bills')">Download CSV</button></div>
+        <div class="pager" x-pager="['bills', rdata.tax.bills]"></div>
           <table class="nowrap">
             <tr><th>Closed</th><th>Booking</th><th>Guest</th><th>Room</th><th class="right">Room charge</th><th class="right">Other charges</th><th class="right">Discounts</th><th class="right">Tax</th><th class="right">Bill total</th></tr>
-            <template x-for="b in rdata.tax.bills" :key="b.ref"><tr>
+            <template x-for="b in paged('bills', rdata.tax.bills)" :key="b.ref"><tr>
               <td x-text="fmtDate(b.closed)"></td><td><a class="mono" :href="'#/booking/' + b.ref" x-text="b.ref"></a> <span class="chip" :class="b.status" x-show="b.status !== 'checked_out'" x-text="label(b.status)"></span></td>
               <td x-text="b.guest"></td><td x-text="b.room"></td><td class="right mono" x-text="naira(b.room_kobo)"></td><td class="right mono" x-text="naira(b.charges_kobo)"></td>
               <td class="right mono" x-text="b.discounts_kobo ? '−' + naira(b.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(b.tax_kobo)"></td><td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
@@ -1489,9 +1508,10 @@
         <div class="card tablewrap">
           <div class="spread"><h2>Stock value</h2><button class="btn sm ghost" @click="download('stock')">Download CSV</button></div>
           <p class="muted small">What the store holds right now, at each item's cost price. This doesn't depend on the period above. Items with no cost price add nothing; set it under Stock.</p>
+        <div class="pager" x-pager="['values', rdata.stock.items]"></div>
           <table>
             <tr><th>Item</th><th class="right">On hand</th><th class="right">Cost price</th><th class="right">Value</th></tr>
-            <template x-for="l in rdata.stock.items" :key="l.name"><tr><td><span x-text="l.name"></span> <span class="chip warn" x-show="l.low">low</span></td>
+            <template x-for="l in paged('values', rdata.stock.items)" :key="l.name"><tr><td><span x-text="l.name"></span> <span class="chip warn" x-show="l.low">low</span></td>
               <td class="right nowrap" x-text="l.on_hand + ' ' + l.unit"></td><td class="right mono" x-text="l.cost_kobo ? naira(l.cost_kobo) : '—'"></td><td class="right mono" x-text="naira(l.value_kobo)"></td></tr></template>
             <tr class="total"><td>Total</td><td></td><td></td><td class="right mono" x-text="naira(rdata.stock.total_kobo)"></td></tr>
           </table>
@@ -1705,9 +1725,10 @@
         <p class="muted" x-show="!dc.not_arrived.length">Every guest due by this day has checked in.</p>
         <div x-show="dc.not_arrived.length">
           <p class="muted small">Tick the guests who are not coming: they become no-shows and their rooms are freed. Leave guests who are still expected unticked; they will be listed again tomorrow.</p>
+        <div class="pager" x-pager="['missed', dc.not_arrived]"></div>
           <table>
             <tr><th></th><th>Guest</th><th>Room</th><th>Stay</th><th>Booked</th><th class="right">Paid</th></tr>
-            <template x-for="b in dc.not_arrived" :key="b.ref"><tr>
+            <template x-for="b in paged('missed', dc.not_arrived)" :key="b.ref"><tr>
               <td style="width:34px"><input type="checkbox" x-model="dcPick[b.ref]" :aria-label="'Mark ' + b.guest + ' as a no-show'"></td>
               <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a><div class="muted small" x-text="b.phone"></div></td>
               <td x-text="b.room"></td>
@@ -1721,9 +1742,10 @@
       <div class="card tablewrap" x-show="dc.ready && dc.overstays.length">
         <h2>Still in after their departure date</h2>
         <p class="muted small">Check them out, or change the stay so the extra nights are charged.</p>
+        <div class="pager" x-pager="['late', dc.overstays]"></div>
         <table>
           <tr><th>Guest</th><th>Room</th><th>Stay</th><th class="right">Paid</th></tr>
-          <template x-for="b in dc.overstays" :key="b.ref"><tr>
+          <template x-for="b in paged('late', dc.overstays)" :key="b.ref"><tr>
             <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a></td><td x-text="b.room"></td>
             <td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
             <td class="right mono" x-text="naira(b.paid_kobo)"></td></tr></template>
@@ -1733,9 +1755,10 @@
       <div class="card tablewrap">
         <h2>Closed days</h2>
         <p class="muted" x-show="!dc.recent.length">None yet.</p>
+        <div class="pager" x-pager="['days', dc.recent]"></div>
         <table class="nowrap" x-show="dc.recent.length">
           <tr><th>Day</th><th>Closed by</th><th class="right">Occupancy</th><th class="right">Room revenue</th><th class="right">Bar &amp; rest.</th><th class="right">Received</th><th class="right">No-shows</th><th></th></tr>
-          <template x-for="c in dc.recent" :key="c.id"><tr>
+          <template x-for="c in paged('days', dc.recent)" :key="c.id"><tr>
             <td class="nowrap" x-text="fmtDate(c.date)"></td>
             <td><span x-text="c.automatic ? 'Automatic' : c.closed_by"></span><div class="muted small" x-text="fmtTime(c.created_at)"></div></td>
             <td class="right" x-text="c.totals.occupancy_pct + '%'"></td>
@@ -1748,8 +1771,8 @@
         </table>
       </div>
 
+<details class="fold work-fold"><summary>Automatic close settings</summary>
       <div class="card">
-        <h2>Automatic close</h2>
         <template x-if="has('settings.manage')"><form class="row" @submit.prevent="saveDayClose()">
           <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" x-model="dcSet.auto" style="width:auto"> Close each day automatically at</label>
           <input type="time" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
@@ -1757,11 +1780,12 @@
             Mark guests who didn't arrive and paid nothing as no-shows, so their rooms are free again</label>
           <button class="btn sm" :disabled="busy">Save</button>
         </form></template>
-        <p class="muted small" x-show="!has('settings.manage')" x-text="dc.settings.auto ? 'Days close automatically at ' + dc.settings.time + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
+        <p class="muted small" x-show="!has('settings.manage')" x-text="dc.settings.auto ? 'Days close automatically at ' + fmtTime(dc.settings.time) + '.' : 'Days are closed by hand. An admin can switch on the automatic close.'"></p>
         <p class="muted small" x-text="dc.settings.no_show_unpaid
           ? 'The automatic close runs after midnight. Guests who didn\'t arrive and paid nothing become no-shows; anyone who paid a deposit or paid online stays booked and is listed here for the desk to decide.'
           : 'The automatic close runs after midnight and never marks no-shows by itself: guests who didn\'t arrive stay booked and are listed here for the desk.'"></p>
       </div>
+</details>
     </div>
     </template>
 
@@ -1769,7 +1793,7 @@
     <template x-if="view==='invoices'">
     <div>
       <h1>Invoices</h1>
-      <form class="card row" @submit.prevent="loadInvoices()">
+      <form class="card row" @submit.prevent="pageReset('invoices');loadInvoices()">
         <label>From <input type="date" x-model="invf.from" required></label>
         <label>To <input type="date" x-model="invf.to" required></label>
         <label>Status <select x-model="invf.status" @change="loadInvoices()"><option value="">All</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="void">Void</option></select></label>
@@ -1782,9 +1806,10 @@
       </div>
       <div class="card tablewrap">
         <p class="muted" x-show="!invoices.length">No invoices for these dates.</p>
+        <div class="pager" x-pager="['invoices', invoices]"></div>
         <table x-show="invoices.length">
           <tr><th>Number</th><th>Made</th><th>Guest / bill to</th><th>Booking</th><th class="right">Total</th><th>Status</th><th></th></tr>
-          <template x-for="i in invoices" :key="i.number"><tr :class="i.status==='void' && 'void'">
+          <template x-for="i in paged('invoices', invoices)" :key="i.number"><tr :class="i.status==='void' && 'void'">
             <td class="mono" x-text="i.number"></td><td x-text="fmtTime(i.created_at)"></td>
             <td><span x-text="(i.bill_to || i.guest_name).split('\n')[0]"></span><div class="muted small" x-show="i.bill_to" x-text="i.guest_name"></div></td>
             <td><a :href="'#/booking/' + i.booking_ref" class="mono" x-text="i.booking_ref"></a></td>

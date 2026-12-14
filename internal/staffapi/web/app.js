@@ -137,6 +137,10 @@ function app() {
     tab: 'types', rooms: [], staff: [], audit: [],
     rt: {}, rm: {}, sf: {}, editing: null,
 
+    cashFeedback(expected, counted) {
+      const diff = Math.round(Number(counted) * 100) - expected;
+      return diff === 0 ? "Cash balances" : (diff < 0 ? "Short by " : "Over by ") + naira(Math.abs(diff));
+    },
     foodQuery: '',
     inventory(q) { return this.stock.filter(it => it.name.toLowerCase().includes(q.trim().toLowerCase())); },
     dishState(s) {
