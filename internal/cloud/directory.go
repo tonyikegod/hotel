@@ -35,6 +35,7 @@ type listing struct {
 	RoomName      string  `json:"room_name,omitempty"`
 	RoomRate      int64   `json:"room_rate_kobo,omitempty"`
 	RoomPhoto     string  `json:"room_photo,omitempty"`
+	roomPic       Photo   // the same photo, for the main page's slideshow (T67)
 	Lat           float64 `json:"lat"`
 	Lng           float64 `json:"lng"`
 	Distance      float64 `json:"distance_km"`
@@ -108,7 +109,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		}
 	}
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
- l.room_name,l.room_rate_kobo,l.room_photo
+ l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0)
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -118,7 +119,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.RoomName, &h.RoomRate, &h.RoomPhoto); e != nil {
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height); e != nil {
 			return e
 		}
 		h.Lat /= 1e6
@@ -127,6 +128,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		h.Cover = h.URL + "media/" + h.Cover + "-400.jpg"
 		h.Link = s.HotelURL(h.Slug)
 		if h.RoomPhoto != "" {
+			h.roomPic.File = h.RoomPhoto
 			h.RoomPhoto = h.URL + "media/" + h.RoomPhoto + "-400.jpg"
 		}
 		if h.WhatsApp == "" {
@@ -474,7 +476,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 			}
 		}
 		sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].Featured && !rooms[j].Featured })
-		d["Rooms"] = rooms
+		d["Rooms"] = mainGallery(rooms, dates.Encode()) // T67: sliding; nil with no rooms
 	}
 	if d["CenterLat"] != nil {
 		d["CityCenter"] = true

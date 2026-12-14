@@ -104,11 +104,30 @@ func Orient(src *image.RGBA, o int) *image.RGBA {
 // Sized is one saved size of a photo.
 type Sized struct {
 	JPEG          []byte
+	Quality       int // the JPEG quality BestJPEG chose
 	Width, Height int
 }
 
+// sizeLook gives, for a size, how alike (SSIM) the saved photo must be to
+// the resized picture, and the highest quality allowed. Smaller sizes pack
+// more detail into each pixel, so the same quality scores lower on them
+// without looking worse. The highest quality is what every photo used
+// before (80, and 72 for thumbnails), so no photo comes out bigger than it
+// used to; most come out a quarter to a third smaller.
+func sizeLook(box int) (float64, int) {
+	switch {
+	case box > 800:
+		return 0.985, 80
+	case box > 400:
+		return 0.98, 80
+	default:
+		return 0.97, 72
+	}
+}
+
 // Photo prepares an uploaded photo: upright, then shrunk to fit each of the
-// given boxes (largest first) and saved as JPEG. Re-encoding drops all camera
+// given boxes (largest first) and saved as JPEG at the smallest quality
+// that still looks the same (BestJPEG). Re-encoding drops all camera
 // data, including any GPS position.
 func Photo(data []byte, boxes ...int) ([]Sized, error) {
 	img, err := Decode(data)
@@ -126,11 +145,9 @@ func Photo(data []byte, boxes ...int) ([]Sized, error) {
 		} else {
 			cur = Fit(prev, box, box)
 		}
-		q := 80
-		if box <= 400 {
-			q = 72
-		}
-		out = append(out, Sized{JPEG: JPEG(cur, q), Width: cur.Bounds().Dx(), Height: cur.Bounds().Dy()})
+		look, maxQ := sizeLook(box)
+		data, q := BestJPEG(cur, look, maxQ)
+		out = append(out, Sized{JPEG: data, Quality: q, Width: cur.Bounds().Dx(), Height: cur.Bounds().Dy()})
 		prev = cur
 	}
 	return out, nil

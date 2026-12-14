@@ -181,8 +181,15 @@ func TestBookingPagePhotosAndText(t *testing.T) {
 			t.Errorf("hotel page lacks %s", want)
 		}
 	}
-	if n := strings.Count(page, `loading="lazy"`); n != 6 {
-		t.Errorf("%d lazy room photos, want 6", n)
+	// Every picture but the cover and logo waits until it is near the screen
+	// (the T67 slideshow's big pictures, until they are opened).
+	for _, img := range regexp.MustCompile(`<img [^>]*>`).FindAllString(page, -1) {
+		if !strings.Contains(img, `loading="lazy"`) && !strings.Contains(img, `class="cover"`) && !strings.Contains(img, `class="logo"`) {
+			t.Errorf("picture loads straight away: %s", img)
+		}
+	}
+	if n := len(regexp.MustCompile(`alt="Standard, photo \d"`).FindAllString(page, -1)); n != 6 { // the strip's say "photo 2 of 6"
+		t.Errorf("%d room card photos, want 6", n)
 	}
 	if len(page) > 50<<10 {
 		t.Errorf("hotel page is %d bytes, over 50 KB", len(page))

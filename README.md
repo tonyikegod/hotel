@@ -365,7 +365,18 @@ because the page and its photos are kept on the VPS.
 - **Cover photo:** the large photo at the top, also used for link previews.
   A new cover replaces the old one.
 - **Room photos:** up to 6 for each room type, shown as a strip on that room
-  type's card. Tapping one opens it full size.
+  type's card. Tapping one opens it bigger.
+- **Sliding room pictures.** Near the top of the page, the room photos move
+  slowly across the screen on their own, with each room's name and price.
+  The strip takes one photo from each room type in turn, up to 20. A finger
+  or mouse resting on it stops it. Tapping a picture opens it bigger over the
+  whole screen, edge to edge, with square corners. A solid bar at the top
+  holds "2 of 7" and ×; a solid bar at the bottom holds the previous and
+  next arrows, the room and price, and a **See this room** button. Nothing
+  floats over the picture. Close it with × or the phone's back button. It's done in CSS alone, as public pages run no script. Phones load
+  the 800 px picture and computers the 1600 px one, and only when it's
+  opened. People who have turned off motion on their phone get a strip they
+  swipe themselves instead.
 - **Room details:** each room type's bed (single, double, queen, king or two
   single beds), what is in the room (air conditioning, Wi-Fi, TV, fridge,
   own bathroom, hot water, work desk, balcony) and a short text of up to 300
@@ -379,7 +390,16 @@ because the page and its photos are kept on the VPS.
 up to 10 MB each.
 - The VPS turns each photo upright, as phones store many photos sideways.
 - It keeps three sizes, all JPEG: 1600 px (full size and link previews),
-  800 px (the cover on the page) and 400 px (room thumbnails).
+  800 px (the cover, and the bigger view on phones) and 400 px (thumbnails).
+- **Each photo is compressed as far as it can go without looking worse.**
+  Every size is saved at a few qualities and compared with the original
+  using SSIM, the usual measure of how alike two pictures look. The
+  smallest file that still looks the same is kept. Plain photos shrink a
+  lot; detailed ones keep more. No photo is ever bigger than the old fixed
+  setting (quality 80, or 72 for thumbnails). In tests the 1600 px and 800 px
+  sizes came out about a quarter to a third smaller. Existing photos are
+  unchanged; upload one again to shrink it. This adds under a second per
+  upload.
 - Re-saving removes camera data, including any GPS position.
 - Each hotel can have up to **40 photos and 20 MB**. A typical phone photo
   takes about 400 KB for all three sizes.
@@ -1213,7 +1233,9 @@ ghms.ng itself is the shared shop window.
   never on ghms.ng.
 - **The ghms.ng main page** lists hotels (featured first) and, under **Rooms
   to book**, one room from each hotel: its cheapest room type that is sold
-  online and has a photo. Every card opens the hotel's own address, and
+  online and has a photo. The rooms slide past on their own like a hotel's
+  own page, with the room, price and hotel name; tapping one opens it bigger
+  with a **See (hotel name)** button. Every card opens the hotel's own address, and
   **Share** sends that address, so a guest who follows a shared link lands
   on that one hotel.
 

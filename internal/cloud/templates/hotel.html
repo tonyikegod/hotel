@@ -13,6 +13,7 @@
 
 {{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>
 {{end}}
+{{with .Gallery}}{{template "gallery" .}}{{end}}
 {{if not .Open}}
 <div class="notice">
   <strong>{{.ClosedReason}}</strong>
@@ -38,12 +39,12 @@
 {{if .Options}}
 <p class="muted">{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</p>
 {{range .Options}}{{$room := .Name}}
-<section class="card">
+<section class="card" id="room-{{.ID}}">
   <div class="row">
     <h2>{{.Name}}</h2>
     <span class="price">{{naira .AvgNightKobo}} <span class="muted">/ night{{if ne .AvgNightKobo .RateKobo}} avg{{end}}</span></span>
   </div>
-  {{with index $.Page.RoomPhotos .ID}}<div class="photos">{{range $i, $p := .}}<a href="{{$.Base}}media/{{$p.Large}}"><img
+  {{with index $.Page.RoomPhotos .ID}}<div class="photos">{{range $i, $p := .}}<a href="{{if $.Gallery.Has $p}}#{{slidekey $p}}{{else}}{{$.Base}}media/{{$p.Large}}{{end}}"><img
     src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
     alt="{{$room}}, photo {{inc $i}}"></a>{{end}}</div>{{end}}
   {{with .Description}}<p class="muted">{{.}}</p>{{end}}

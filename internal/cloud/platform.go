@@ -18,7 +18,8 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand}).ParseFS(platform, "platform_web/*.html"))
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand}).
+	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
 var brandName atomic.Value

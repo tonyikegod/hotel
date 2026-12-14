@@ -35,8 +35,9 @@ func parseTemplates() *template.Template {
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
 		"inc":     func(i int) int { return i + 1 },
 		// T63: a room type's bed and features in words
-		"bed":     func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
-		"feature": func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
+		"bed":      func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
+		"feature":  func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
+		"slidekey": func(p Photo) string { return slideKey("p", p) },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -209,6 +210,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
 		}
+		rooms := make([]galleryRoom, len(opts))
+		for i, o := range opts {
+			rooms[i] = galleryRoom{ID: o.ID, Name: o.Name, Rate: o.AvgNightKobo}
+		}
+		data["Gallery"] = hotelGallery(prefix+"/", rooms, content.RoomPhotos) // T67; nil without photos
 	}
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")

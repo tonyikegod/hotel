@@ -65,8 +65,13 @@ func TestHotelPagesAndTheMainPage(t *testing.T) {
 		return strings.Contains(home, "Hotel alpha") && strings.Contains(home, "Hotel beta") && strings.Contains(home, "Rooms to book")
 	})
 	home := getPage(t, ts.URL+"/")
-	if !strings.Contains(home, "<h3>Garden room alpha</h3>") || strings.Contains(home, "<h3>Garden room beta</h3>") {
+	if !strings.Contains(home, "<strong>Garden room alpha</strong>") || strings.Contains(home, "Garden room beta") {
 		t.Fatal("Rooms to book should show alpha's room (it has a photo) and not beta's")
+	}
+	// T67: tapping it shows it bigger, with a button to the hotel's own page.
+	if !strings.Contains(home, `class="gal-view" id="r`) || !strings.Contains(home, `href="`+ts.URL+`/h/alpha/?from=directory`) ||
+		!strings.Contains(home, ">See Hotel alpha</a>") {
+		t.Fatal("the main page's room should open bigger with a link to the hotel's own page")
 	}
 	if !strings.Contains(home, `data-link="`+ts.URL+`/h/alpha/"`) {
 		t.Fatal("a card's Share should use the hotel's own address")
@@ -74,4 +79,56 @@ func TestHotelPagesAndTheMainPage(t *testing.T) {
 	if len(home) > 50000 {
 		t.Fatalf("main page is %d bytes", len(home))
 	}
+}
+
+// T67: a hotel's page slides its room photos and opens each one bigger,
+// with no script, and stays small with the most photos the strip holds.
+func TestHotelPageSlideshow(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "gamma", "cloud")
+	o := ownerLogin(t, ts.URL, "gamma")
+	staff := staffLogin(t, ts.URL+"/h/gamma/staff", "admin", "owner-password")
+	var first string
+	for i := 0; i < 5; i++ { // 5 room types × 6 photos = 30, more than the strip's 20
+		rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Room kind " + string(rune('A'+i)), "rate_kobo": 2000000 + 100000*i, "sell_online": true})
+		staff.must("POST", "/api/v1/rooms", map[string]any{"number": "10" + string(rune('1'+i)), "room_type_id": rt["id"], "active": true})
+		for j := 0; j < 6; j++ {
+			code, p := uploadPhoto(t, o, "kind=room&room_type_id="+jsonID(rt), phonePhoto(300+j, 200, false))
+			if code != http.StatusOK && code != http.StatusCreated {
+				t.Fatalf("upload: %d %v", code, p)
+			}
+			if first == "" { // the reply is the page's photos, by room type
+				first = p["room_types"].([]any)[0].(map[string]any)["photos"].([]any)[0].(map[string]any)["file"].(string)
+			}
+		}
+	}
+	page := getPage(t, ts.URL+"/h/gamma/")
+	if n := strings.Count(page, `class="gal-view"`); n != 20 {
+		t.Fatalf("%d bigger views, want 20 (the strip's limit)", n)
+	}
+	if !strings.Contains(page, `class="gal-track"`) || !strings.Contains(page, "animation:gal-move") {
+		t.Fatal("the photo strip should move on its own")
+	}
+	if strings.Contains(page, "<script>") || strings.Contains(page, "onclick") {
+		t.Fatal("public pages run no script")
+	}
+	key := "p" + first[:10]
+	if !strings.Contains(page, `id="`+key+`"`) || !strings.Contains(page, `href="#`+key+`"><img`) {
+		t.Fatal("the first room photo should open in its bigger view, from the strip and from the room card")
+	}
+	if !strings.Contains(page, `>See this room</a>`) || !strings.Contains(page, `id="room-`) {
+		t.Fatal("the bigger view should link to its room")
+	}
+	if !strings.Contains(page, `-1600.jpg 1600w`) || !strings.Contains(page, `loading="lazy"`) {
+		t.Fatal("big pictures should load only when opened, at the size the screen needs")
+	}
+	// Each room type's 5th and 6th photos are past the strip's 20 (taken
+	// in turn): they still open bigger, as the picture itself.
+	if !strings.Contains(page, `-1600.jpg"><img`) {
+		t.Fatal("photos outside the strip should still open bigger")
+	}
+	if len(page) > 50000 {
+		t.Fatalf("hotel page is %d bytes, over the 50 KB budget", len(page))
+	}
+	t.Logf("hotel page with 30 photos: %d bytes", len(page))
 }

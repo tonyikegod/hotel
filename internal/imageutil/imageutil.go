@@ -94,16 +94,20 @@ func Opaque(img *image.RGBA) bool {
 
 // JPEG encodes an opaque image. Any transparency is laid on white first.
 func JPEG(img *image.RGBA, quality int) []byte {
-	var src image.Image = img
-	if !Opaque(img) {
-		white := image.NewRGBA(img.Bounds())
-		draw.Draw(white, white.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-		draw.Draw(white, white.Bounds(), img, img.Bounds().Min, draw.Over)
-		src = white
-	}
 	var buf bytes.Buffer
-	jpeg.Encode(&buf, src, &jpeg.Options{Quality: quality})
+	jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: quality})
 	return buf.Bytes()
+}
+
+// onWhite lays any transparency on white; an opaque image comes back as is.
+func onWhite(img *image.RGBA) *image.RGBA {
+	if Opaque(img) {
+		return img
+	}
+	white := image.NewRGBA(img.Bounds())
+	draw.Draw(white, white.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(white, white.Bounds(), img, img.Bounds().Min, draw.Over)
+	return white
 }
 
 // PNG encodes an image, keeping transparency, as small as the standard

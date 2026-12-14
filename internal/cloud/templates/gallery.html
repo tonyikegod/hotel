@@ -1,0 +1,54 @@
+{{/* T67: sliding room pictures, and a bigger view on tap. No script: see gallery.go. */}}
+{{define "gallery"}}{{if .}}{{$g := .}}{{template "gallerycss"}}
+<section class="gal" id="{{$g.ID}}" aria-label="Room photos">
+<div class="gal-strip"><div class="gal-track{{if not $g.Secs}} still{{end}}" style="--secs:{{$g.Secs}}s">
+{{- range $g.Track}}<a class="gal-item" href="#{{.Key}}"{{if .Copy}} aria-hidden="true" tabindex="-1"{{end}}><img src="{{.Base}}{{.Photo.Small}}" {{with .Photo.Size 400}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="{{if not .Copy}}{{.Caption}}{{with .Sub}}, {{.}}{{end}}, photo {{.Num}} of {{$g.Total}}{{end}}" loading="lazy"><span>{{.Caption}}{{with .Price}} · {{naira .}}{{end}}{{with .Strip}}<b>{{.}}</b>{{end}}</span></a>{{end -}}
+</div></div>
+{{- range $g.Slides}}{{$s := .}}
+<div class="gal-view" id="{{.Key}}" role="dialog" aria-label="{{.Caption}}, photo {{.Num}} of {{$g.Total}}">
+<div class="gal-bar"><span>{{if gt $g.Total 1}}{{.Num}} of {{$g.Total}}{{end}}</span><a class="gal-x" href="#{{$g.ID}}" aria-label="Close">×</a></div>
+<div class="gal-pic">
+{{/* Phones get the 800 px picture: sharp enough on any phone and half the
+     download. The sizes value tells the browser so (260 px × 3 = 780). */}}
+<img src="{{.Base}}{{.Photo.Medium}}" srcset="{{.Base}}{{.Photo.Medium}} 800w, {{.Base}}{{.Photo.Large}} 1600w" sizes="(max-width: 600px) 260px, 1100px" {{with .Photo.Size 800}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="{{.Caption}}" loading="lazy">
+</div>
+<div class="gal-foot">{{if gt $g.Total 1}}<a class="gal-arrow" href="#{{.Prev}}" aria-label="Previous photo">‹</a>{{end}}
+<div class="gal-cap"><p><strong>{{.Caption}}</strong>{{with .Price}} · {{naira .}} / night{{end}}</p>{{with .Sub}}<p>{{.}}</p>{{end}}{{with .Link}}<a class="gal-go" href="{{.}}">{{$s.LinkTo}}</a>{{end}}</div>
+{{if gt $g.Total 1}}<a class="gal-arrow" href="#{{.Next}}" aria-label="Next photo">›</a>{{end}}</div>
+</div>
+{{- end}}
+</section>{{end}}{{end}}
+
+{{define "gallerycss"}}<style>
+.gal{margin:18px 0}
+.gal-strip{overflow:hidden}
+.gal-track{display:flex;gap:8px;width:max-content;animation:gal-move var(--secs) linear infinite}
+.gal-strip:hover .gal-track,.gal-strip:focus-within .gal-track,.gal-strip:active .gal-track{animation-play-state:paused}
+.gal-track.still{animation:none}
+@keyframes gal-move{to{transform:translateX(calc(-50% - 4px))}}
+.gal-item{display:block;flex:none;width:240px;background:#fff;border:1px solid #ddd6c8;color:#1d1b16;text-decoration:none}
+.gal-item img{display:block;width:240px;height:170px;object-fit:cover;background:#e8e3d9}
+.gal-item span{display:block;padding:8px 10px;font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gal-item b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.gal-view{display:none;position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;flex-direction:column}
+.gal-view:target{display:flex}
+html:has(.gal-view:target){overflow:hidden}
+.gal-bar,.gal-foot{flex:none;display:flex;align-items:center;background:#111;border-color:#2b2b2b;border-style:solid;border-width:0}
+.gal-bar{justify-content:space-between;padding-left:16px;border-bottom-width:1px;font-size:15px;color:#c9c9c9}
+.gal-foot{border-top-width:1px;padding-bottom:env(safe-area-inset-bottom)}
+.gal-pic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.gal-pic img{display:block;width:100%;height:100%;object-fit:contain}
+.gal-x,.gal-arrow{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;color:#fff;font-size:30px;line-height:1;text-decoration:none}
+.gal-x{border-left:1px solid #2b2b2b}
+.gal-arrow{align-self:stretch;height:auto;min-height:56px}
+.gal-arrow:first-child{border-right:1px solid #2b2b2b}
+.gal-arrow:last-child{border-left:1px solid #2b2b2b}
+.gal-x:hover,.gal-arrow:hover{background:#222}
+.gal-cap{flex:1;min-width:0;padding:10px 14px;font-size:15px;line-height:1.4;text-align:center}
+.gal-cap p{margin:0}
+.gal-cap p+p{color:#c9c9c9}
+.gal-go{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:0 18px;background:#fff;color:#111;font-weight:600;text-decoration:none}
+.gal-x:focus-visible,.gal-arrow:focus-visible,.gal-go:focus-visible,.gal-item:focus-visible{outline:3px solid #ffd166;outline-offset:-3px}
+@media (min-width:700px){.gal-item,.gal-item img{width:280px}.gal-item img{height:200px}}
+@media (prefers-reduced-motion:reduce){.gal-track{animation:none}.gal-strip{overflow-x:auto;scroll-snap-type:x mandatory}.gal-item{scroll-snap-align:start}.gal-item[aria-hidden]{display:none}}
+</style>{{end}}
