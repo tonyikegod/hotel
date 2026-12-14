@@ -61,7 +61,7 @@
         <label>Email{{if not $.PayOnline}} (optional){{end}} <input name="email" type="email" maxlength="160" value="{{$.Form.Get "email"}}"></label>
       </div>
       {{if $.PayOnline}}
-      <p class="muted">Pay now by card, bank transfer or USSD, or pay at the hotel on arrival.</p>
+      <p class="muted">Pay now through the hotel’s payment provider or pay at the hotel on arrival.</p>
       <div class="row">
         <button name="pay" value="online">Pay now · {{naira .GrandKobo}}</button>
         <button name="pay" value="hotel" class="secondary">Pay at hotel</button>

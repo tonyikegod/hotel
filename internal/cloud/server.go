@@ -45,7 +45,10 @@ type Config struct {
 	// with them.
 	PreviousSecrets []string
 
-	// Paystack enables "pay now" for hotels that have a subaccount.
+	// Guest checkout has no access to subscription credentials.
+	GuestTransport   http.RoundTripper
+	GuestPaystackURL string // test endpoint only
+	// Paystack handles platform subscriptions and legacy callbacks.
 	Paystack *Paystack
 
 	Lease      time.Duration // default link.Lease
@@ -197,6 +200,10 @@ func New(cfg Config) (*Server, error) {
 		control.close()
 		return nil, e
 	}
+	if err := s.rotateMerchants(); err != nil {
+		control.close()
+		return nil, err
+	}
 	s.guests = newGuestSender(s)
 	s.routes()
 	return s, nil
@@ -321,6 +328,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("POST /owner/api/calendars", s.ownerAuth(s.ownerCalendars))
 	m.HandleFunc("GET /owner/api/bookings", s.ownerAuth(s.ownerBookings))
+	m.HandleFunc("POST /owner/api/gateway", s.ownerAuth(s.ownerGateway))
+	m.HandleFunc("POST /owner/api/payments/{ref}/verify", s.ownerAuth(s.ownerRecheck))
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
