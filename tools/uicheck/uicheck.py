@@ -175,8 +175,10 @@ MEASURE = r"""() => {
   };
   const vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.opacity !== '0' ? r : null; };
+  // inside a closed fold (Chrome still reports a size for it), apart from the fold's own header
+  const folded = el => !!el.closest('details:not([open])') && !el.closest('details:not([open]) > summary');
   for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, summary')) {
-    if (el.closest('.printonly, .print-doc, .chart')) continue;
+    if (el.closest('.printonly, .print-doc, .chart') || folded(el)) continue;
     const r = vis(el); if (!r) continue;
     // a link inside running text is fine; a control on its own must be big enough to tap
     if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.parentElement && el.parentElement.innerText.trim() !== el.innerText.trim()) continue;
@@ -261,6 +263,7 @@ COVERED = r"""(edge) => {
   const out = [];
   for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=radio]')) {
     if (el.closest('.printonly, .print-doc, .toasts, .menu-pop, .side')) continue;
+    const d = el.closest('details:not([open])'); if (d && !el.closest('details:not([open]) > summary')) continue; // inside a closed fold
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
     const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0 || r.right < 0 || r.bottom < 0) continue;
     const x = r.left + r.width / 2, y = r.top + r.height / 2;

@@ -81,10 +81,12 @@ i[x-icon]{display:contents;font-style:normal}
 .brand .mark{width:36px;height:36px;border-radius:10px;background:var(--brand);color:var(--lime);display:grid;place-items:center;flex:none;font-size:18px}
 .brand small{display:block;color:var(--text-2);font-weight:400;font-size:var(--t-small)}
 .nav{flex:1;overflow-y:auto;padding:4px 10px 12px;min-height:0;overscroll-behavior:contain;--fade:40px;scroll-padding-block:var(--fade)}
-/* a soft fade where the menu has more items to scroll to (T62) */
-.nav.more-down{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--fade)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--fade)),transparent)}
-.nav.more-up{-webkit-mask-image:linear-gradient(transparent,#000 var(--fade));mask-image:linear-gradient(transparent,#000 var(--fade))}
-.nav.more-up.more-down{-webkit-mask-image:linear-gradient(transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);mask-image:linear-gradient(transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent)}
+/* a soft fade where the menu has more items to scroll to (T62): two strips
+   stuck to the menu's edges; they let taps through */
+.nav::before,.nav::after{content:"";display:block;position:sticky;height:var(--fade);pointer-events:none;z-index:1;opacity:0;transition:opacity .15s}
+.nav::before{top:-4px;margin-bottom:calc(-1 * var(--fade));background:linear-gradient(var(--surface),transparent)}
+.nav::after{bottom:-12px;margin-top:calc(-1 * var(--fade));background:linear-gradient(transparent,var(--surface))}
+.nav.more-up::before,.nav.more-down::after{opacity:1}
 .navsec{margin:14px 10px 4px;font-size:var(--t-small);font-weight:600;color:var(--text-2);letter-spacing:.02em}
 .nav a{display:flex;gap:12px;align-items:center;min-height:var(--tap);padding:8px 12px;border-radius:var(--r-sm);color:var(--text);font-weight:500}
 .nav a .i{color:var(--text-2)}
@@ -292,7 +294,8 @@ tr.total td{font-weight:600;color:var(--text);border-top:1px solid var(--line2)}
 .cal-day em{font-style:normal;font-size:var(--t-small);color:var(--ok)}
 .cal-day em.full{color:var(--bad)}
 .cal-day.today{background:var(--acc-bg)}.cal-day.today b{color:var(--accent2)}
-.cal-day.past{opacity:.55}
+/* past days: quieter colours that stay readable (no fading) */
+.cal-day.past{background:var(--surface-2)}.cal-day.past b,.cal-day.past em{color:var(--text-2);font-weight:500}
 .cal-track{position:relative;flex:0 0 calc(var(--col) * var(--n));height:56px;border-bottom:1px solid var(--line);cursor:pointer;
   background-size:100% 100%;box-shadow:inset 0 0 0 0 transparent}
 .cal-track::after{content:"";position:absolute;inset:0;pointer-events:none;
@@ -492,11 +495,11 @@ details.fold>summary{color:var(--link)}
    border-radius:var(--r-xl) var(--r-xl) 0 0;border:0;box-shadow:var(--shadow-lg)}
  .menu-scrim{position:fixed;inset:0;background:var(--scrim);z-index:44}
  .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;align-content:start}
- .navsec{grid-column:1/-1;margin:12px 6px 2px}
+ .navsec,.nav::before,.nav::after{grid-column:1/-1}
+ .navsec{margin:12px 6px 2px}
  .nav a{white-space:normal;padding:8px 10px;background:var(--surface-2)}
  .main{padding:0 14px calc(96px + env(safe-area-inset-bottom))}
- html{scroll-padding:72px 0 calc(80px + env(safe-area-inset-bottom))}
- html:has(.actionbar.sticky){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+ html{scroll-padding:72px 0 calc(150px + env(safe-area-inset-bottom))}
  .top{position:sticky;top:0;z-index:35;background:var(--bg);margin:0 -14px 8px;padding:8px 14px;min-height:56px;gap:6px;flex-wrap:nowrap}
  .top .find{min-width:0;max-width:none}
  .top .find.closed{display:none}
@@ -529,7 +532,7 @@ details.fold>summary{color:var(--link)}
  .login .card,.card,.form>*,.spread>*,.row>*,label,input,textarea,select,.btn{min-width:0;max-width:100%}
  input,textarea,select{font-size:16px}
  input,textarea,select,.btn{min-width:0;max-width:100%}
- .btn{white-space:normal}
+ .btn{white-space:normal;min-width:min(var(--tap),100%)}
  .ticket-line,.order-row{flex-wrap:wrap;overflow-wrap:anywhere}
  .stat .v,.ticket,.card{overflow-wrap:anywhere}
  .tablewrap table{overflow-wrap:normal}
