@@ -1047,7 +1047,7 @@ so both servers send as little as they can (T61; numbers in
   - A page holds at most 500 rows.
   - The kitchen board shows at most the newest 200 tickets waiting.
 - **Database.**
-  - Migration `0035_speed_indexes.sql` adds indexes for a guest's stays,
+  - Migration `0033_speed_indexes.sql` adds indexes for a guest's stays,
     stays by end date, and bookings by status.
   - Some report, calendar and list queries are written so SQLite reads only
     the dates asked for, not years of history.

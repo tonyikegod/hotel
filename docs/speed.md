@@ -161,7 +161,7 @@ that is part 2 work.
    - The same applies to the owner dashboard and platform pages. Booking-page
      photos were already cached for a year.
 3. **Database.**
-   - Three indexes in a new migration, `0035_speed_indexes.sql`.
+   - Three indexes in a new migration, `0033_speed_indexes.sql`.
    - Queries rewritten so that SQLite picks the right index; the `+status`
      marker tells SQLite not to use the status index where it would be slower.
    - Every list has a limit.
