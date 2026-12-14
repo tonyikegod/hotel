@@ -773,3 +773,38 @@ per in-house guest), **T58** (plain names in the Activity log) and **T59**
    kind of staff? *Recommended: as listed.*
 4. **New data.** May I open the two small follow-ups in section 12 as
    separate tasks? *Recommended: yes, the balance one especially.*
+
+## 14. Redesign review, phases 3–9
+
+The staff, owner, platform and guest screens share the original green, lime,
+warm paper and Outfit. The staff stylesheet defines both colour schemes.
+The platform serves that same file and the local fonts on hotel subdomains.
+Booking steps, prices, APIs, permissions and database records stay unchanged.
+
+| Phase | What to try |
+|---|---|
+| 3 | Filter rooms by status or guest. Assign and inspect rooms separately. Open the fault and vehicle forms when needed. |
+| 4 | Search the menu, switch to the bill, return to the last outlet and turn on kitchen alerts. Switch between store balances and requests. |
+| 5 | Count cash and review the difference before closing. Choose a report month and open history as needed. |
+| 6 | Choose a setup group, review power tools, page through notifications and search the activity log. On phones each entry wraps under the staff name. |
+| 7 | Open the owner overview, compare daily and monthly results and use the bottom tabs on phones. |
+| 8 | Compare the directory, guest booking page and admin console in both device themes. |
+| 9 | Open Help and check the new desk, kitchen and store examples offline. |
+
+Staff HTML, JS, CSS and SVG total 475,367 bytes including Alpine. The phase 2
+budget is 475,590 bytes. Keep shared icons styled by the parent SVG.
+
+| 360 px job | Before redesign | Current taps | Fields typed now |
+|---|---:|---:|---:|
+| Walk-in | 5 | 3 | 3 |
+| Take a payment | 5 | 3 | 2 |
+| Check out with a balance | 6 | 3 | 1 |
+| Clean a room | 3 | 3 | 0 |
+| First table order | 4 | 4 | 0 |
+| Close a shift | 3 | 2 | 1 |
+
+Cleaning still includes a review of supplies. The first order includes
+selecting the outlet. Returning to the same outlet can skip that choice.
+The target of fewer taps on every job remains open. The device pilot
+should include kitchen audio, printing, an installed app update and a
+phone with a slow connection. T57–T59 cover separate data needs.

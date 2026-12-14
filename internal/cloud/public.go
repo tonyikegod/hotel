@@ -279,7 +279,7 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 	if req.RequestID == "" {
 		req.RequestID = auth.RandomToken(12)
 	}
-	if r.FormValue("pay") == "online" && s.payOnline(t) {
+	if r.FormValue("pay") == "online" {
 		url, err := s.startPayment(r.Context(), t, req, s.HotelURL(t.Slug)+"pay/return")
 		if err != nil {
 			s.hotelPage(w, r, t, prefix, err.Error(), statusFor(err))

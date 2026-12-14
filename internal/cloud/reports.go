@@ -428,6 +428,14 @@ func methodName(m string) string {
 		return "Card (POS)"
 	case "transfer":
 		return "Bank transfer"
+	case "flutterwave":
+		return "Flutterwave"
+	case "opay":
+		return "OPay"
+	case "monnify":
+		return "Monnify"
+	case "kora":
+		return "Kora"
 	case "paystack", "online":
 		return "Online (Paystack)"
 	}

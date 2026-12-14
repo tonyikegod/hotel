@@ -1,11 +1,24 @@
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
 const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone:'Africa/Lagos', hour12:true, hour:'numeric', minute: '2-digit' }) : '';
 const label = s => (s || '').replace(/_/g, ' ');
-const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
+const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', kora:'Kora',monnify:'Monnify',opay:'OPay',flutterwave:'Flutterwave',paystack: 'Paystack (online)', other: 'Other' };
 
 function owner() {
   return {
+    sections: [
+      ['overview','Overview','home'], ['bookings','Bookings','calendar'], ['rooms','Rooms','rooms'],
+      ['payments','Online payments','money'], ['activity','Staff activity','users'], ['shifts','Cash shifts','cash'],
+      ['page','Booking page','list'], ['settings','Settings','gear'], ['alerts','Alerts','bell'], ['billing','Subscription','receipt']
+    ],
+    theme: localStorage.getItem('hms_theme') || (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),
+    swapTheme() {
+      this.theme = this.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = this.theme;
+      localStorage.setItem('hms_theme',this.theme);
+    },
+    more:false, page:1,
+    visible(rows) { return rows.slice((this.page-1)*20,this.page*20); },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;
@@ -19,14 +32,34 @@ function owner() {
     },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
-    code: '', sub: '', chat: '', busy: false, toasts: [],
+    code: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
-    async init() { if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
+    gateways: {paystack:'Paystack',flutterwave:'Flutterwave',kora:'Kora',opay:'OPay',monnify:'Moniepoint (Monnify)'},
+    async connectGateway(data) {
+      this.busy=true;
+      try {
+        await this.api('POST','/gateway',data);
+        this.st.gateway=data.disable?'':data.provider;
+        await this.loadStatus();
+        this.toast(data.disable?'Online checkout paused':'Account saved for new bookings');
+        return true;
+      } catch(e) { this.toast(e.message,true);return false; }
+      finally { this.busy=false; }
+    },
+    async recheck(payment) {
+      this.busy=true;
+      try {
+        await this.api('POST','/payments/'+encodeURIComponent(payment.reference)+'/verify');
+        this.payments=await this.api('GET','/payments');
+        this.toast('Payment status refreshed');
+      } catch(e){this.toast(e.message,true);} finally {this.busy=false;}
+    },
+    async init() { document.documentElement.dataset.theme=this.theme; if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000); },
     async api(method, path, body) {
       const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
@@ -59,7 +92,7 @@ function owner() {
     async loadStatus() {
       try {
         this.st = await this.api('GET', '/status');
-        this.sub = this.sub || this.st.tenant.paystack_subaccount;
+
         this.chat = this.chat || this.st.tenant.telegram_chat_id;
       } catch (e) { }
     },
@@ -96,6 +129,9 @@ function owner() {
     },
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
+      this.more = false;
+      this.page = 1;
+      if (tab !== this.tab) window.scrollTo(0,0);
       this.tab = tab;
       try {
         if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}

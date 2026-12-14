@@ -26,8 +26,8 @@ type taskRow struct {
 	Subject, Priority, Due, Author, Created, Closed, By string
 }
 type paymentRow struct {
-	Hotel, Amount                       int64
-	Reference, Booking, Status, Updated string
+	Hotel, Amount                      int64
+	Reference, Period, Status, Updated string
 }
 
 func (s *Server) adminOperations(w http.ResponseWriter, r *http.Request, a Admin) {
@@ -168,9 +168,12 @@ func (s *Server) adminOperations(w http.ResponseWriter, r *http.Request, a Admin
 		return
 	}
 	payments := []paymentRow{}
-	e = query(`SELECT tenant_id,amount_kobo,reference,booking_ref,status,updated_at FROM payments WHERE updated_at>=? OR status IN ('paid','refund_needed') ORDER BY status='refund_needed' DESC,status='paid' DESC,updated_at DESC LIMIT 100`, func(rows *sql.Rows) error {
+	e = query(`SELECT i.tenant_id,i.amount_kobo,a.reference,i.period_start,a.status,a.updated_at
+ FROM billing_attempts a JOIN billing_invoices i ON a.invoice_id=i.id
+ WHERE a.updated_at>=? OR a.status IN ('pending','refund_needed')
+ ORDER BY a.status='refund_needed' DESC,a.updated_at DESC LIMIT 100`, func(rows *sql.Rows) error {
 		var p paymentRow
-		if e := rows.Scan(&p.Hotel, &p.Amount, &p.Reference, &p.Booking, &p.Status, &p.Updated); e != nil {
+		if e := rows.Scan(&p.Hotel, &p.Amount, &p.Reference, &p.Period, &p.Status, &p.Updated); e != nil {
 			return e
 		}
 		payments = append(payments, p)

@@ -20,12 +20,10 @@ const App = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'sel
 
 // Page is the policy for public pages: the sign-up page and each hotel's
 // booking pages. They run no script at all. The booking form posts to us and
-// is then sent on to Paystack's checkout (checkout.paystack.com today);
-// browsers check that hop against form-action, so Paystack's own addresses
-// are the one outside place a form may lead.
+// redirects to a hosted checkout on the selected provider.
 const Page = "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
-	"base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://paystack.com https://*.paystack.com"
+	"base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://paystack.com https://*.paystack.com https://flutterwave.com https://*.flutterwave.com https://*.korapay.com https://*.opaycheckout.com https://monnify.com https://*.monnify.com"
 
 // Set writes the security headers with the given content security policy.
 func Set(w http.ResponseWriter, csp string) {

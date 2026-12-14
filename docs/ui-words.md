@@ -8,6 +8,10 @@ pick the one a guest or a cleaner would use, then add it to this list.
 
 | Say | Not | Notes |
 |---|---|---|
+| Assign rooms | allocate tasks | Choose rooms and a cleaner |
+| Inspect rooms | quality control | Accept a cleaned room or send it back |
+| Requests & movements | inventory transactions | Follow a request through issue or return |
+| Sound on | enable notifications | Turn on the kitchen chime on this device |
 | Bill | folio, ledger | "Add to the bill", "The bill", "Print the bill" |
 | Booking code | ref, reference, booking ID | Shown as it is printed, e.g. `HMS-4K2P` |
 | Room ready | clean, vacant clean, VC | For a free room that can be sold now |

@@ -90,7 +90,7 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 		"booking_open":  open,
 		"closed_reason": why,
 		"replica_seq":   seq,
-		"paystack":      s.cfg.Paystack.enabled(),
+		"gateway":       s.activeProvider(r.Context(), t.ID),
 		"telegram":      s.cfg.Telegram.enabled(),
 		"telegram_bot":  s.cfg.TelegramBot,
 		"guest_sms":     s.smsProvider().enabled(),
@@ -167,16 +167,13 @@ func (s *Server) ownerPairingCode(w http.ResponseWriter, r *http.Request, t Tena
 	writeJSON(w, http.StatusOK, map[string]any{"code": code, "expires_in_hours": 24})
 }
 
-// ownerSettings changes any of: booking_enabled, pay_online, paystack_subaccount.
 func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant) {
 	var req struct {
-		BookingEnabled     *bool   `json:"booking_enabled"`
-		PayOnline          *bool   `json:"pay_online"`
-		PaystackSubaccount *string `json:"paystack_subaccount"`
-		TelegramChatID     *string `json:"telegram_chat_id"`
-		WhatsApp           *bool   `json:"whatsapp"`
-		WhatsAppTemplate   string  `json:"whatsapp_template"`
-		NotifyGuests       *bool   `json:"notify_guests"`
+		BookingEnabled   *bool   `json:"booking_enabled"`
+		TelegramChatID   *string `json:"telegram_chat_id"`
+		WhatsApp         *bool   `json:"whatsapp"`
+		WhatsAppTemplate string  `json:"whatsapp_template"`
+		NotifyGuests     *bool   `json:"notify_guests"`
 	}
 	if err := readJSON(w, r, &req, 4<<10); err != nil {
 		s.writeErr(w, err)
@@ -199,19 +196,6 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 	}
 	if req.BookingEnabled != nil {
 		if err := s.control.SetBookingEnabled(ctx, t.ID, *req.BookingEnabled); err != nil {
-			s.writeErr(w, err)
-			return
-		}
-	}
-	if req.PayOnline != nil || req.PaystackSubaccount != nil {
-		pay, sub := t.PayOnline, t.PaystackSubaccount
-		if req.PayOnline != nil {
-			pay = *req.PayOnline
-		}
-		if req.PaystackSubaccount != nil {
-			sub = *req.PaystackSubaccount
-		}
-		if err := s.control.SetPayments(ctx, t.ID, pay, sub); err != nil {
 			s.writeErr(w, err)
 			return
 		}

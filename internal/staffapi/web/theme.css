@@ -1,0 +1,125 @@
+@font-face{font-family:Outfit;font-display:swap;font-weight:400;src:url(fonts/outfit-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-display:swap;font-weight:500;src:url(fonts/outfit-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-display:swap;font-weight:600;src:url(fonts/outfit-latin-600-normal.woff2) format("woff2")}
+
+/* ==== Design tokens (T53, see docs/design.md). Every colour lives here. ==== */
+:root{
+  /* brand: allhotel.ng green and lime */
+--brand:#0f5c4d;--on-brand:#fff;--lime:#daf79e;
+--bg:#f6f5f0;--surface:#fff;--surface-2:#efeee7;--line:#dedcd2;--line-2:#c9c7bc;
+--text:#11241f;--text-2:#4a5b55;
+--accent:#0f5c4d;--accent-ink:#fff;--accent-soft:#e2efe8;--link:#0f5c4d;
+  /* states: always with a word, never colour alone */
+--good:#1b6e3f;--good-bg:#e3f3e8;--good-ink:#fff;
+--warn:#8a5300;--warn-bg:#fcefd6;
+--bad:#b3261e;--bad-bg:#fde8e6;--bad-ink:#fff;
+--info:#1d5bb8;--info-bg:#e6eefb;
+--focus:#1d5bb8;
+--chart:#1f7a66;--chart-hi:#0f5c4d;
+--scrim:rgba(11,25,23,.45);
+  /* 4/8 spacing, one radius set, soft shadows */
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+--r-sm:8px;--r:12px;--r-lg:16px;--r-xl:24px;
+--shadow:0 1px 2px rgba(17,36,31,.06),0 2px 8px rgba(17,36,31,.05);
+--shadow-lg:0 8px 28px rgba(17,36,31,.16);
+  /* type: body 16 on phones, never below 14 */
+--t-small:14px;--t-body:16px;--t-lead:18px;--t-h3:17px;--t-h2:20px;--t-h1:24px;--t-num:28px;
+--tap:44px;
+  /* older names, kept so every screen picks up the new look */
+--bg2:var(--surface);--card:var(--surface);--card2:var(--surface-2);--line2:var(--line-2);
+--text2:var(--text-2);--muted:var(--text-2);--accent2:var(--link);--acc-bg:var(--accent-soft);
+--ok:var(--good);--ok-bg:var(--good-bg);
+--radius:var(--r);
+  /* Night values used by both the system preference and explicit switch. */
+--n-bg:#0b1917;
+--n-surface:#12241f;
+--n-surface-2:#183029;
+--n-line:#26403a;
+--n-line-2:#36544c;
+--n-text:#eef5ef;
+--n-text-2:#a8bbb4;
+--n-accent:#daf79e;
+--n-accent-ink:#0b2a24;
+--n-accent-soft:#1f3a31;
+--n-link:#c4ec84;
+--n-good:#6fd69c;
+--n-good-bg:#173a2a;
+--n-good-ink:#0b2a24;
+--n-warn:#f2b84b;
+--n-warn-bg:#3a2e14;
+--n-bad:#ff8f86;
+--n-bad-bg:#3d1d1b;
+--n-bad-ink:#2a0e0c;
+--n-info:#93b8ff;
+--n-info-bg:#1b2b45;
+--n-focus:#93b8ff;
+--n-chart:#a6d96a;
+--n-chart-hi:#daf79e;
+--n-scrim:rgba(0,0,0,.6);
+--n-shadow:0 1px 2px rgba(0,0,0,.35);
+--n-shadow-lg:0 10px 30px rgba(0,0,0,.5);
+  color-scheme:light;
+}
+[data-theme=dark]{
+--bg:var(--n-bg);
+--surface:var(--n-surface);
+--surface-2:var(--n-surface-2);
+--line:var(--n-line);
+--line-2:var(--n-line-2);
+--text:var(--n-text);
+--text-2:var(--n-text-2);
+--accent:var(--n-accent);
+--accent-ink:var(--n-accent-ink);
+--accent-soft:var(--n-accent-soft);
+--link:var(--n-link);
+--good:var(--n-good);
+--good-bg:var(--n-good-bg);
+--good-ink:var(--n-good-ink);
+--warn:var(--n-warn);
+--warn-bg:var(--n-warn-bg);
+--bad:var(--n-bad);
+--bad-bg:var(--n-bad-bg);
+--bad-ink:var(--n-bad-ink);
+--info:var(--n-info);
+--info-bg:var(--n-info-bg);
+--focus:var(--n-focus);
+--chart:var(--n-chart);
+--chart-hi:var(--n-chart-hi);
+--scrim:var(--n-scrim);
+--shadow:var(--n-shadow);
+--shadow-lg:var(--n-shadow-lg);
+  color-scheme:dark;
+}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]){
+--bg:var(--n-bg);
+--surface:var(--n-surface);
+--surface-2:var(--n-surface-2);
+--line:var(--n-line);
+--line-2:var(--n-line-2);
+--text:var(--n-text);
+--text-2:var(--n-text-2);
+--accent:var(--n-accent);
+--accent-ink:var(--n-accent-ink);
+--accent-soft:var(--n-accent-soft);
+--link:var(--n-link);
+--good:var(--n-good);
+--good-bg:var(--n-good-bg);
+--good-ink:var(--n-good-ink);
+--warn:var(--n-warn);
+--warn-bg:var(--n-warn-bg);
+--bad:var(--n-bad);
+--bad-bg:var(--n-bad-bg);
+--bad-ink:var(--n-bad-ink);
+--info:var(--n-info);
+--info-bg:var(--n-info-bg);
+--focus:var(--n-focus);
+--chart:var(--n-chart);
+--chart-hi:var(--n-chart-hi);
+--scrim:var(--n-scrim);
+--shadow:var(--n-shadow);
+--shadow-lg:var(--n-shadow-lg);
+  color-scheme:dark;
+ }
+}
+@media (min-width:1024px){:root{--t-h1:28px;--t-h2:21px;--t-num:30px}}
