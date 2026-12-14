@@ -1,15 +1,25 @@
 {{template "pagehead" .Meta}}
-{{with .Page.Cover}}<a href="{{$.Base}}media/{{.Large}}"><img class="cover" src="{{$.Base}}media/{{.Medium}}"
-  srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 760px) 100vw, 724px"
-  {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}"{{end}} alt="{{$.Tenant.Name}}" fetchpriority="high"></a>{{end}}
-{{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
-<h1>{{.Tenant.Name}}</h1>
-{{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}} <a class="btn" href="https://wa.me/?text={{.ShareURL}}">Share</a>
-<p class="muted">{{.Contact.Address}}{{if and .Contact.Address .Contact.Phone}} · {{end}}{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}{{with .Contact.Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Contact.Website}} · <a href="{{.}}" rel="noopener">Website</a>{{end}}</p>
-{{if or .Page.WhatsApp .Page.MapURL}}<div class="links">
+<header class="hero{{if not .Page.Cover}} plain{{end}}">
+{{- with .Page.Cover}}
+{{/* Phones take the 800 px photo (260 px × 3 = 780): sharp on any phone and
+     about half the download; computers take 1600 px. */}}
+<img class="hero-img" src="{{$.Base}}media/{{.Medium}}" srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w, {{$.Base}}media/{{.Large}} 1600w"
+  sizes="(max-width: 600px) 260px, 100vw" {{with .Size 800}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="" fetchpriority="high">
+{{- end}}
+<div class="hero-in">
+  {{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
+  {{with .Tenant.City}}<p class="eyebrow">{{.}}</p>{{end}}
+  <h1>{{.Tenant.Name}}</h1>
+  <span class="rule"></span>
+</div>
+</header>
+<p class="where">{{.Contact.Address}}{{if and .Contact.Address .Contact.Phone}} · {{end}}{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}{{with .Contact.Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Contact.Website}} · <a href="{{.}}" rel="noopener">Website</a>{{end}}</p>
+<div class="links">
   {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
+  {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}}
   {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
-</div>{{end}}
+  <a class="btn" href="https://wa.me/?text={{.ShareURL}}">Share</a>
+</div>
 
 {{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>
 {{end}}

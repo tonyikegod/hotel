@@ -26,10 +26,10 @@
 .gal-strip:hover .gal-track,.gal-strip:focus-within .gal-track,.gal-strip:active .gal-track{animation-play-state:paused}
 .gal-track.still{animation:none}
 @keyframes gal-move{to{transform:translateX(calc(-50% - 4px))}}
-.gal-item{display:block;flex:none;width:240px;background:#fff;border:1px solid #ddd6c8;color:#1d1b16;text-decoration:none}
-.gal-item img{display:block;width:240px;height:170px;object-fit:cover;background:#e8e3d9}
+.gal-item{display:block;flex:none;width:240px;background:var(--panel,#fff);border:1px solid var(--line,#ddd6c8);color:var(--ink,#1d1b16);text-decoration:none}
+.gal-item img{display:block;width:240px;height:170px;object-fit:cover;background:var(--panel-2,#e8e3d9)}
 .gal-item span{display:block;padding:8px 10px;font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gal-item b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.gal-item b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;color:var(--gold-hi,inherit)}
 .gal-view{display:none;position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;flex-direction:column}
 .gal-view:target{display:flex}
 html:has(.gal-view:target){overflow:hidden}
@@ -47,7 +47,7 @@ html:has(.gal-view:target){overflow:hidden}
 .gal-cap{flex:1;min-width:0;padding:10px 14px;font-size:15px;line-height:1.4;text-align:center}
 .gal-cap p{margin:0}
 .gal-cap p+p{color:#c9c9c9}
-.gal-go{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:0 18px;background:#fff;color:#111;font-weight:600;text-decoration:none}
+.gal-go{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;padding:0 22px;background:var(--gold,#fff);color:var(--gold-ink,#111);font-weight:600;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
 .gal-x:focus-visible,.gal-arrow:focus-visible,.gal-go:focus-visible,.gal-item:focus-visible{outline:3px solid #ffd166;outline-offset:-3px}
 @media (min-width:700px){.gal-item,.gal-item img{width:280px}.gal-item img{height:200px}}
 @media (prefers-reduced-motion:reduce){.gal-track{animation:none}.gal-strip{overflow-x:auto;scroll-snap-type:x mandatory}.gal-item{scroll-snap-align:start}.gal-item[aria-hidden]{display:none}}

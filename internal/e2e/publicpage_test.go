@@ -184,7 +184,7 @@ func TestBookingPagePhotosAndText(t *testing.T) {
 	// Every picture but the cover and logo waits until it is near the screen
 	// (the T67 slideshow's big pictures, until they are opened).
 	for _, img := range regexp.MustCompile(`<img [^>]*>`).FindAllString(page, -1) {
-		if !strings.Contains(img, `loading="lazy"`) && !strings.Contains(img, `class="cover"`) && !strings.Contains(img, `class="logo"`) {
+		if !strings.Contains(img, `loading="lazy"`) && !strings.Contains(img, `class="hero-img"`) && !strings.Contains(img, `class="logo"`) {
 			t.Errorf("picture loads straight away: %s", img)
 		}
 	}

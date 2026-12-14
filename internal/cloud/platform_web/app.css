@@ -24,3 +24,25 @@ details,footer{border-top:1px solid var(--line);padding:12px 0}footer{margin-top
 @media(max-width:860px){.split{display:block}.maps{position:relative;top:0;margin:0 0 16px}.maps #map{height:42dvh!important}}
 main>.card{padding:16px 24px;margin:16px 0;border-radius:18px;background:var(--card);border:1px solid var(--line)}.card pre{white-space:pre-wrap}.code{font-weight:600}.panel [role=alert]{background:#ffdfcd;color:#70250e;padding:14px;border-radius:12px}
 /* T66: Rooms to book */
+/* T68: dark luxury, matching the hotel pages. Near-black, warm white, gold;
+   serif headings; square edges (the map keeps its round pins). */
+@font-face{font-family:"Cormorant Garamond";src:url(/fonts/cormorant-garamond-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+body{--paper:#0c0c0b;--card:#151513;--ink:#f3eee4;--line:#2e2b25;--lime:#c9a45c;--panel:#151513;--panel-2:#1c1b18;--muted:#aaa293;--gold:#c9a45c;--gold-hi:#dcbd7c;--gold-ink:#0c0c0b;color-scheme:dark}
+body{background:var(--paper);color:var(--ink)}
+*:not(#map *){border-radius:0!important}
+h1,h2,h3{font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:.005em;line-height:1.08}
+h2{font-size:clamp(30px,3.4vw,42px)}
+.hero,.banner{background:radial-gradient(120% 120% at 0% 0%,#24211b 0%,#0c0c0b 65%);border:1px solid var(--line);color:var(--ink)}
+.hero small,.banner small,small{color:var(--gold-hi);letter-spacing:.24em}
+.hero img{opacity:.85;filter:sepia(.35) saturate(.8)}
+button,.btn{background:var(--gold);color:var(--gold-ink);border:1px solid var(--gold);text-transform:uppercase;letter-spacing:.12em;font-size:14px}
+button:hover,.btn:hover{filter:none;background:var(--gold-hi)}
+input,select,.strip a{background:var(--paper);color:var(--ink);border-color:var(--line)}
+input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
+.row{background:var(--card);border:1px solid var(--line)}
+#near{color:var(--gold-hi)}
+[aria-current]{color:var(--gold-hi)}
+nav{background:var(--paper)}
+article,.panel,main>.card{background:var(--card);border-color:var(--line)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--gold-hi);outline-offset:3px}
+.panel [role=alert]{background:#2d1512;color:#ffb4ab}
