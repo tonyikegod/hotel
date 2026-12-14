@@ -24,6 +24,24 @@ The owner answered the questions in section 13:
    tasks (T57 and T58), not built inside this redesign.
 5. **Page every list, on every screen** (the owner's addition). See "Lists
    and paging" in section 7. Server-side paging is a third follow-up (T59).
+6. **Carry on alongside #64** (Mon 14 Dec). The other agent's platform
+   admin console doesn't touch the staff app or the owner dashboard.
+7. **Hotel brand:** every hotel's logo shows on its staff app, receipts and
+   public page. A hotel's own accent colour comes on paid plans only, and
+   it is checked so text stays readable. This is built in T54, not T53.
+8. **Languages:** English only for now. Every word stays in
+   `docs/ui-words.md`, so Pidgin, Yoruba, Hausa or Igbo can be added later
+   once translators check them.
+9. **Sounds:** a short sound for new kitchen tickets and new online
+   bookings at the desk, on by default, with an on/off switch on each
+   screen. Built in Phase 4 (kitchen) and Phase 2 (desk) if the existing
+   answers show a new online booking; otherwise in T54 part D.
+
+**Who does what between phases** (to keep each PR to one area):
+- Phase 2: Today, New booking, Bookings, the booking page and bill, Change
+  a stay, Calendar, Groups, Guests and Guest register.
+- Rooms and Parking move to Phase 3, with housekeeping.
+- Invoices move to Phase 5, with the rest of the money screens.
 
 Contents:
 1. How this review was done
