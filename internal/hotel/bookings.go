@@ -737,13 +737,17 @@ func (h *Hotel) GetBooking(ctx context.Context, ref string) (Booking, error) {
 
 // ListBookings returns bookings whose stay overlaps [from, to), optionally
 // filtered by status, newest check-in first.
-func (h *Hotel) ListBookings(ctx context.Context, from, to, status string) ([]Booking, error) {
+func (h *Hotel) ListBookings(ctx context.Context, from, to, status string, page ...Page) ([]Booking, error) {
+	limit, offset := pageOf(page, 1000)
 	if _, err := h.stay(from, to, false); err != nil {
 		return nil, err
 	}
+	// The stays are found from their end date (recent ones only), not by
+	// walking every booking back from the start date (T61: 15 → 2 ms for a
+	// month on the big test hotel). "+b.status": see salesByOutletSQL.
 	rows, err := h.db.QueryContext(ctx, bookingSelect+`
-		WHERE b.check_in < ? AND b.check_out > ? AND (? = '' OR b.status = ?)
-		ORDER BY b.check_in DESC, b.id DESC LIMIT 1000`, to, from, status, status)
+		WHERE b.id IN (SELECT id FROM bookings WHERE check_out > ? AND check_in < ?) AND (? = '' OR +b.status = ?)
+		ORDER BY b.check_in DESC, b.id DESC LIMIT ? OFFSET ?`, from, to, status, status, limit, offset)
 	if err != nil {
 		return nil, err
 	}

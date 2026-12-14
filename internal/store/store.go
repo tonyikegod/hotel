@@ -31,13 +31,22 @@ const pragmas = "?_txlock=immediate" +
 	"&_pragma=cache_size(-2000)"
 
 // Open opens (creating if needed) the SQLite file at path.
-func Open(path string) (*sql.DB, error) {
+func Open(path string) (*sql.DB, error) { return open(path, 2) }
+
+// OpenOneOfMany is Open for a database that is one of hundreds kept open
+// together: the VPS's copies of each hotel. It keeps one idle connection
+// instead of two, because each connection holds its own page cache (T61:
+// about 10 MB less memory with 200 hotels, rule 13). The settings that make
+// writes safe are the same as Open's.
+func OpenOneOfMany(path string) (*sql.DB, error) { return open(path, 1) }
+
+func open(path string, idle int) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path+pragmas)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(8)
-	db.SetMaxIdleConns(2)
+	db.SetMaxIdleConns(idle)
 	// Idle hotels release their connections, so 200+ files stay cheap.
 	db.SetConnMaxIdleTime(5 * time.Minute)
 	if err := db.Ping(); err != nil {

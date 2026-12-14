@@ -147,12 +147,13 @@ func (h *Hotel) LeaveParking(ctx context.Context, id int64, by Actor) error {
 		return logChange(tx, now, "parking_exits", exit)
 	})
 }
-func (h *Hotel) Parking(ctx context.Context, q string) ([]Parking, error) {
+func (h *Hotel) Parking(ctx context.Context, q string, page ...Page) ([]Parking, error) {
+	limit, offset := pageOf(page, 100)
 	q = strings.TrimSpace(q)
 	rows, err := h.db.QueryContext(ctx, `SELECT p.id,p.plate,p.vehicle,coalesce(b.ref,''),coalesce(r.number,''),coalesce(g.name,''),p.visitor,p.created_at,p.logged_by,coalesce(e.created_at,''),coalesce(e.logged_by,'')
  FROM parking p LEFT JOIN bookings b ON b.id=p.booking_id LEFT JOIN guests g ON g.id=b.guest_id LEFT JOIN rooms r ON r.id=b.room_id LEFT JOIN parking_exits e ON e.parking_id=p.id
  WHERE (?='' AND e.id IS NULL) OR (?<>'' AND (instr(p.plate,?)>0 OR instr(lower(coalesce(g.name,'')||' '||coalesce(r.number,'')||' '||p.vehicle||' '||coalesce(b.ref,'')||' '||p.visitor),lower(?))>0))
- ORDER BY p.id DESC LIMIT 100`, q, q, plateKey(q), q)
+ ORDER BY p.id DESC LIMIT ? OFFSET ?`, q, q, plateKey(q), q, limit, offset)
 	if err != nil {
 		return nil, err
 	}

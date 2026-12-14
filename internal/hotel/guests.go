@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 )
@@ -93,9 +94,13 @@ func scanGuestSummaries(rows *sql.Rows) ([]GuestSummary, error) {
 
 // SearchGuests finds guests by name, phone (any format), email or ID number.
 // With no search text it lists the most recent guests.
-func (h *Hotel) SearchGuests(ctx context.Context, q string, limit int) ([]GuestSummary, error) {
+func (h *Hotel) SearchGuests(ctx context.Context, q string, limit int, page ...Page) ([]GuestSummary, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
+	}
+	offset := 0
+	if len(page) > 0 && page[0].Limit > 0 {
+		limit, offset = pageOf(page, limit)
 	}
 	q = strings.TrimSpace(q)
 	where, args := "g.merged_into = 0", []any{}
@@ -108,12 +113,125 @@ func (h *Hotel) SearchGuests(ctx context.Context, q string, limit int) ([]GuestS
 		}
 		where += " AND (" + strings.Join(conds, " OR ") + ")"
 	}
-	rows, err := h.db.QueryContext(ctx, guestSummarySelect+" WHERE "+where+
-		" ORDER BY last_stay DESC, g.id DESC LIMIT ?", append(args, limit)...)
+	// Pick the guests first, then work out the totals for those few only
+	// (T61). The order is the same as always: the latest stay first, then the
+	// newest guest.
+	var ids []int64
+	var err error
+	if q == "" {
+		ids, err = h.recentGuests(ctx, limit+offset)
+		ids = cut(ids, []Page{{Limit: limit, Offset: offset}})
+	} else {
+		ids, err = queryIDs(ctx, h.db, `SELECT g.id FROM guests g WHERE `+where+`
+			ORDER BY (SELECT COALESCE(MAX(b.check_in), '') FROM bookings b WHERE b.guest_id = g.id AND b.status IN `+stayStatuses+`) DESC, g.id DESC
+			LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	}
+	if err != nil || len(ids) == 0 {
+		return []GuestSummary{}, err
+	}
+	return h.guestSummaries(ctx, ids)
+}
+
+// recentGuests returns up to limit guests, the latest stay first, then
+// guests who never stayed, newest first. It walks the bookings from the
+// latest arrival back and stops as soon as it has enough guests, instead of
+// working out every guest's last stay and sorting them all (T61: the Guests
+// screen of a hotel with 30,000 guests, 44 → about 2 ms).
+func (h *Hotel) recentGuests(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := h.db.QueryContext(ctx, `SELECT b.guest_id, b.check_in FROM bookings b JOIN guests g ON g.id = b.guest_id
+		WHERE g.merged_into = 0 AND +b.status IN `+stayStatuses+` ORDER BY b.check_in DESC`)
 	if err != nil {
 		return nil, err
 	}
-	return scanGuestSummaries(rows)
+	type seen struct {
+		id  int64
+		day string
+	}
+	var got []seen
+	have := map[int64]bool{}
+	for rows.Next() {
+		var s seen
+		if err := rows.Scan(&s.id, &s.day); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// Enough guests, and this arrival is older than the last one kept:
+		// every guest still to come stayed last on an earlier day.
+		if len(got) >= limit && s.day < got[len(got)-1].day {
+			break
+		}
+		if !have[s.id] { // the first time a guest appears is their latest stay
+			have[s.id] = true
+			got = append(got, s)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(got, func(i, j int) bool {
+		if got[i].day != got[j].day {
+			return got[i].day > got[j].day
+		}
+		return got[i].id > got[j].id
+	})
+	if len(got) > limit {
+		got = got[:limit]
+	}
+	ids := make([]int64, 0, limit)
+	for _, s := range got {
+		ids = append(ids, s.id)
+	}
+	if len(ids) < limit { // then the guests who never stayed
+		more, err := queryIDs(ctx, h.db, `SELECT g.id FROM guests g WHERE g.merged_into = 0
+			AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.guest_id = g.id AND b.status IN `+stayStatuses+`)
+			ORDER BY g.id DESC LIMIT ?`, limit-len(ids))
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, more...)
+	}
+	return ids, nil
+}
+
+// guestSummaries returns the guests' summaries in the order of ids.
+func (h *Hotel) guestSummaries(ctx context.Context, ids []int64) ([]GuestSummary, error) {
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := h.db.QueryContext(ctx, guestSummarySelect+" WHERE g.id IN ("+ph+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	list, err := scanGuestSummaries(rows)
+	if err != nil {
+		return nil, err
+	}
+	at := map[int64]int{}
+	for i, id := range ids {
+		at[id] = i
+	}
+	sort.Slice(list, func(i, j int) bool { return at[list[i].ID] < at[list[j].ID] })
+	return list, nil
+}
+
+func queryIDs(ctx context.Context, db *sql.DB, q string, args ...any) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // GuestProfile returns a guest's details, every stay and possible duplicates.

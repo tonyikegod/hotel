@@ -162,7 +162,8 @@ func (h *Hotel) GetInvoice(ctx context.Context, number string) (Invoice, error) 
 
 // ListInvoices lists invoices made between two hotel dates (inclusive),
 // newest first, optionally only one status or one booking.
-func (h *Hotel) ListInvoices(ctx context.Context, from, to, status, bookingRef string) ([]Invoice, error) {
+func (h *Hotel) ListInvoices(ctx context.Context, from, to, status, bookingRef string, page ...Page) ([]Invoice, error) {
+	limit, offset := pageOf(page, 500)
 	where, args := []string{"1 = 1"}, []any{}
 	if from != "" || to != "" {
 		f, err1 := time.Parse(dateLayout, from)
@@ -180,7 +181,7 @@ func (h *Hotel) ListInvoices(ctx context.Context, from, to, status, bookingRef s
 	if bookingRef != "" {
 		where, args = append(where, "b.ref = ?"), append(args, bookingRef)
 	}
-	rows, err := h.db.QueryContext(ctx, invoiceSelect+" WHERE "+strings.Join(where, " AND ")+" ORDER BY i.id DESC LIMIT 500", args...)
+	rows, err := h.db.QueryContext(ctx, invoiceSelect+" WHERE "+strings.Join(where, " AND ")+" ORDER BY i.id DESC LIMIT ? OFFSET ?", append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}

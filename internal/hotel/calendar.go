@@ -59,7 +59,7 @@ func (h *Hotel) Calendar(ctx context.Context, from string, days int) (Calendar, 
 	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, b.room_id, g.name, b.check_in, b.check_out, b.status, b.source
 		FROM bookings b JOIN guests g ON g.id = b.guest_id
 		WHERE b.check_in < ? AND b.check_out > ?
-		  AND (b.status IN ('confirmed', 'checked_in', 'checked_out') OR (b.status = 'hold' AND b.hold_expires_at > ?))
+		  AND (+b.status IN ('confirmed', 'checked_in', 'checked_out') OR (+b.status = 'hold' AND b.hold_expires_at > ?))
 		UNION ALL SELECT 'BLOCK-'||id,room_id,'Booked on '||channel,check_in,check_out,'blocked','calendar' FROM room_blocks WHERE check_in<? AND check_out>?
  ORDER BY 2,4 LIMIT 5000`, to, from, ts(h.now()), to, from)
 	if err != nil {

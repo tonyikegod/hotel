@@ -193,9 +193,10 @@ func (h *Hotel) MoveStock(ctx context.Context, itemID int64, kind string, qty fl
 }
 
 // StockMoves lists an item's history, newest first.
-func (h *Hotel) StockMoves(ctx context.Context, itemID int64) ([]StockMove, error) {
+func (h *Hotel) StockMoves(ctx context.Context, itemID int64, page ...Page) ([]StockMove, error) {
+	limit, offset := pageOf(page, 200)
 	rows, err := h.db.QueryContext(ctx, `SELECT id, kind, qty, on_hand_after, note, ref, staff_name, created_at
-		FROM stock_moves WHERE stock_item_id = ? ORDER BY id DESC LIMIT 200`, itemID)
+		FROM stock_moves WHERE stock_item_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`, itemID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
