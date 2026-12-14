@@ -272,6 +272,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /{$}", s.landing)
 	s.platformRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	m.HandleFunc("GET /tls/allow", s.tlsAllow)
 
 	// Path-style hotel pages: /h/<slug>/...
 	m.HandleFunc("GET /h/{slug}", func(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +406,27 @@ func (s *Server) subdomain(hostport string) (string, bool) {
 		return "", false
 	}
 	return slug, true
+}
+
+// tlsAllow answers Caddy's on-demand TLS question (deploy/linux/Caddyfile):
+// may it get a certificate for this name? Yes for the platform domain, its
+// www name and every hotel's own address; no for anything else, so made-up
+// names can't make the VPS ask for certificates. It reveals only whether a
+// hotel address exists, which its page already shows.
+func (s *Server) tlsAllow(w http.ResponseWriter, r *http.Request) {
+	name := strings.ToLower(strings.TrimSuffix(r.URL.Query().Get("domain"), "."))
+	ok := s.cfg.BaseDomain != "" && (name == s.cfg.BaseDomain || name == "www."+s.cfg.BaseDomain)
+	if !ok {
+		if slug, sub := s.subdomain(name); sub {
+			_, err := s.control.TenantBySlug(r.Context(), slug)
+			ok = err == nil
+		}
+	}
+	if !ok {
+		http.Error(w, "not a hotel address", http.StatusNotFound)
+		return
+	}
+	w.Write([]byte("ok"))
 }
 
 // HotelURL is the public address of a hotel's page.

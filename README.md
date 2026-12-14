@@ -1246,9 +1246,29 @@ test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
 `cmd/hmsload` to run the test again.
 
-Caddy in front gives every hotel `https://<slug>.ghms.ng`. A wildcard
-certificate needs the DNS challenge, so build Caddy with your DNS provider's
-plugin (for example `xcaddy build --with github.com/caddy-dns/cloudflare`).
+**Quickest: `deploy/linux/install-vps.sh`.** On an Ubuntu VPS with Caddy,
+`sudo bash install-vps.sh` does the whole install, and running it again
+updates to the newest `main`. It installs Go, builds `hms` from the code,
+creates the `hms` user, `/var/lib/hms` and `/etc/hms/env` (with a new
+`HMS_SECRET`; existing settings are never changed), backs up every database
+before an update, installs the service on port 8090 (`PORT=` to change; it
+refuses a port another program uses), and checks it answers. It puts the old
+program back if the new one doesn't start. It adds the platform to an
+existing Caddyfile without touching other sites, keeping the old file, and
+restoring it if Caddy rejects the new one. Finally it says whether DNS points
+at the VPS.
+
+It uses **on-demand certificates**: each hotel's address gets its own
+certificate the first time someone visits it, using the normal HTTP check,
+so any domain registrar works and Caddy needs no plugins. Before getting
+one, Caddy asks HMS (`GET /tls/allow?domain=...`), which says yes only for
+the platform domain, its `www` name and real hotel addresses. The first visit
+to a new hotel's address takes a few seconds longer. Let's Encrypt allows 50
+new names a week for one domain, so add hotels in batches of under 50 a week.
+
+**Or, a wildcard certificate.** This needs the DNS challenge, so build Caddy
+with your DNS provider's plugin (for example
+`xcaddy build --with github.com/caddy-dns/cloudflare`).
 
 See `deploy/linux/Caddyfile`:
 

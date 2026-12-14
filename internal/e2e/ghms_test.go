@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -94,6 +95,34 @@ func TestSlugFromName(t *testing.T) {
 		"Hôtel Élégance": "hotelelegance", "  OK ": "okhotel", "Ọ̀nà Lodge 2": "onalodge2"} {
 		if got := cloud.SlugFromName(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// T69: Caddy asks before getting a certificate for a name (on-demand TLS).
+// Only the platform's own names and real hotel addresses get one.
+func TestCertificatesOnlyForRealAddresses(t *testing.T) {
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Start()
+	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t), DataDir: t.TempDir(), BaseDomain: "ghms.ng",
+		PublicURL: "https://ghms.ng", Secret: strings.Repeat("s", 40)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = s
+	t.Cleanup(func() { ts.Close(); s.Close() })
+	signup(t, ts.URL, "firsthotel", "cloud")
+	for name, want := range map[string]int{
+		"ghms.ng": 200, "www.ghms.ng": 200, "firsthotel.ghms.ng": 200, "FirstHotel.ghms.ng.": 200,
+		"nohotel.ghms.ng": 404, "a.b.ghms.ng": 404, "ghms.ng.evil.com": 404, "oyainvoice.com.ng": 404, "": 404,
+	} {
+		res, err := http.Get(ts.URL + "/tls/allow?domain=" + url.QueryEscape(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("certificate for %q: %d, want %d", name, res.StatusCode, want)
 		}
 	}
 }
