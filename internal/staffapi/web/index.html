@@ -63,6 +63,7 @@
 <!-- ============ APP ============ -->
 <template x-if="me && !me.must_change_password">
 <div class="shell">
+  <button type="button" class="skip" @click="$refs.main.focus()">Skip to the page</button>
   <div class="menu-scrim noprint" x-show="drawer" @click="drawer=false"></div>
   <aside class="side" id="staff-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu">
     <div class="brand"><span class="mark" aria-hidden="true" x-text="(hotel || 'H').slice(0,1)"></span><div><span x-text="hotel"></span><small x-text="fmtDate(today)"></small></div></div>
@@ -77,11 +78,11 @@
       </template>
       <div class="acct">
       <div class="navsec">Help and account</div>
-      <a :href="helpLink()" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="icons.svg#help"/></svg><span>Help for this screen</span></a>
-      <a href="#" @click.prevent="installStaff()"><svg class="i" aria-hidden="true"><use href="icons.svg#download"/></svg><span>Add to Home Screen</span></a>
-      <a href="#" @click.prevent="setTheme()"><svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></a>
-      <a href="#" @click.prevent="openPassword()"><svg class="i" aria-hidden="true"><use href="icons.svg#key"/></svg><span>Password</span></a>
-      <a href="#" @click.prevent="logout()"><svg class="i" aria-hidden="true"><use href="icons.svg#logout"/></svg><span>Log out</span></a>
+      <a :href="helpLink()" target="_blank" rel="noopener"><i x-icon="help"></i><span>Help for this screen</span></a>
+      <a href="#" @click.prevent="installStaff()"><i x-icon="download"></i><span>Add to Home Screen</span></a>
+      <a href="#" @click.prevent="setTheme()"><i x-icon="moon"></i><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></a>
+      <a href="#" @click.prevent="openPassword()"><i x-icon="key"></i><span>Password</span></a>
+      <a href="#" @click.prevent="logout()"><i x-icon="logout"></i><span>Log out</span></a>
       </div>
     </nav>
     <div class="foot">
@@ -89,15 +90,15 @@
     </div>
   </aside>
 
-  <main class="main">
+  <main class="main" x-ref="main" tabindex="-1">
     <div class="top" :class="find.phone && 'searching'">
       <div class="printonly"><h1 x-text="hotel"></h1></div>
       <div class="phonetitle" :class="find.phone && 'closed'" x-text="title()"></div>
       <div class="find rel" x-show="canFind()" :class="!find.phone && 'closed'" @click.outside="find.open=false">
-        <label class="search"><span class="sr">Search</span><svg class="i" aria-hidden="true"><use href="icons.svg#search"/></svg>
+        <label class="search"><span class="sr">Search</span><i x-icon="search"></i>
           <input id="find-q" type="search" x-model="find.q" @input="findInput()" @keydown="findKey($event)" @focus="find.open = find.q.trim().length > 0"
             placeholder="Find a guest, room or booking code" autocomplete="off" role="combobox" aria-controls="find-hits" :aria-expanded="find.open">
-          <button type="button" class="iconbtn" x-show="find.phone" @click="findClose()" aria-label="Close search"><svg class="i" aria-hidden="true"><use href="icons.svg#x"/></svg></button>
+          <button type="button" class="iconbtn" x-show="find.phone" @click="findClose()" aria-label="Close search"><i x-icon="x"></i></button>
         </label>
         <div class="hits" id="find-hits" role="listbox" x-show="find.open">
           <template x-for="(h, k) in findHits()" :key="h.key">
@@ -109,14 +110,14 @@
         </div>
       </div>
       <div class="tools">
-        <button class="iconbtn phoneonly" x-show="canFind() && !find.phone" @click="findPhone()" aria-label="Search"><svg class="i" aria-hidden="true"><use href="icons.svg#search"/></svg></button>
+        <button class="iconbtn phoneonly" x-show="canFind() && !find.phone" @click="findPhone()" aria-label="Search"><i x-icon="search"></i></button>
         <span class="status" :class="link().cls" :title="link().text"><i></i><span class="txt" x-text="link().text"></span><span class="sr" x-text="link().text"></span></span>
         <span class="muted small" x-show="status.changes_waiting_upload > 0" x-text="status.changes_waiting_upload + ' changes waiting to upload'"></span>
-        <a class="iconbtn" :href="helpLink()" target="_blank" rel="noopener" aria-label="Help for this screen" title="Help for this screen"><svg class="i" aria-hidden="true"><use href="icons.svg#help"/></svg></a>
+        <a class="iconbtn" :href="helpLink()" target="_blank" rel="noopener" aria-label="Help for this screen" title="Help for this screen"><i x-icon="help"></i></a>
           <div class="bell" x-init="startBell()" @keydown.escape.window="bell.open=false">
             <button class="iconbtn" @click="toggleBell($event)" aria-haspopup="true" :aria-expanded="bell.open"
               :aria-label="bell.unread ? 'Notifications, ' + bell.unread + ' unread' : 'Notifications'">
-              <svg class="i" aria-hidden="true"><use href="icons.svg#bell"/></svg>
+              <i x-icon="bell"></i>
               <span class="count" x-show="bell.unread > 0" x-text="bell.unread > 99 ? '99+' : bell.unread"></span>
             </button>
             <div class="bellpanel" x-show="bell.open" :style="bellStyle()" @click.outside="bell.open=false" role="dialog" aria-label="Notifications">
@@ -138,11 +139,11 @@
           <div class="menu-pop" x-show="userOpen" @click="userOpen=false">
             <div class="who" style="cursor:default"><span><span x-text="me.full_name || me.username"></span><small x-text="roleName()"></small></span></div>
             <hr>
-            <button class="hit" @click="setTheme()"><svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></button>
-            <button class="hit" @click="openPassword()"><svg class="i" aria-hidden="true"><use href="icons.svg#key"/></svg><span>Password</span></button>
-            <button class="hit" @click="installStaff()"><svg class="i" aria-hidden="true"><use href="icons.svg#download"/></svg><span>Add to Home Screen</span></button>
+            <button class="hit" @click="setTheme()"><i x-icon="moon"></i><span x-text="theme==='dark' ? 'Light mode' : 'Dark mode'"></span></button>
+            <button class="hit" @click="openPassword()"><i x-icon="key"></i><span>Password</span></button>
+            <button class="hit" @click="installStaff()"><i x-icon="download"></i><span>Add to Home Screen</span></button>
             <hr>
-            <button class="hit" @click="logout()"><svg class="i" aria-hidden="true"><use href="icons.svg#logout"/></svg><span>Log out</span></button>
+            <button class="hit" @click="logout()"><i x-icon="logout"></i><span>Log out</span></button>
           </div>
         </div>
       </div>
@@ -192,7 +193,7 @@
       <section>
         <div class="hello"><h1 x-text="greeting()"></h1><p x-text="fmtDate(today) + ' · What do you want to do?'"></p></div>
         <template x-for="(al, k) in alerts()" :key="k">
-          <div class="alert" :class="al.cls" role="status"><svg class="i" aria-hidden="true"><use href="icons.svg#alert"/></svg><span><span x-text="al.text"></span> <a x-show="al.href" :href="'#/' + al.href" x-text="al.link"></a></span></div>
+          <div class="alert" :class="al.cls" role="status"><i x-icon="alert"></i><span><span x-text="al.text"></span> <a x-show="al.href" :href="'#/' + al.href" x-text="al.link"></a></span></div>
         </template>
         <div class="jobs">
           <template x-for="(j, k) in jobs()" :key="j.title">
@@ -214,59 +215,7 @@
             </div>
           </div>
         </template>
-        <p class="muted small" x-show="navMenu().length > 1">Everything else is in the menu<span class="deskonly"> on the left</span>.</p>
-      </section>
-    </template>
-
-    <!-- ---------- TODAY ---------- -->
-    <template x-if="view==='today' && dash">
-    <div>
-      <div class="note spread" x-show="dcReminder()" style="margin-top:0">
-        <span x-text="dcReminder()"></span><a class="btn sm" href="#/close">Close the day</a>
-      </div>
-      <div class="stats">
-        <div class="stat"><div class="v" x-text="dash.in_house + ' / ' + dash.rooms"></div><div class="l">In house</div></div>
-        <div class="stat"><div class="v" x-text="dash.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
-        <div class="stat"><div class="v" x-text="dash.arrivals.length"></div><div class="l">Arrivals</div></div>
-        <div class="stat"><div class="v" x-text="dash.departures.length"></div><div class="l">Departures</div></div>
-        <div class="stat"><div class="v" x-text="dash.dirty"></div><div class="l">Rooms to clean</div></div>
-        <div class="stat"><div class="v mono" x-text="naira(dash.payments_today_kobo)"></div><div class="l">Received today</div></div>
-        <div class="stat"><div class="v mono" x-text="naira(dash.pos_sales_today_kobo)"></div><div class="l" x-text="'Bar &amp; restaurant · ' + dash.open_orders + ' open'"></div></div>
-      </div>
-      <div class="note" x-show="dash.low_stock > 0 && has('stock.manage')"><a href="#/stock" x-text="dash.low_stock + ' stock item(s) are running low.'"></a></div>
-      <div class="note" x-show="dash.online_holds > 0" x-text="dash.online_holds + ' online guest(s) are paying right now; their rooms are held.'"></div>
-      <div class="warnbox" x-show="dash.overstays && dash.overstays.length"
-        x-text="dash.overstays.length + ' guest(s) are past check-out time (' + dash.checkout_time + '). Check them out, extend the stay or add a late check-out fee.'"></div>
-
-      <div class="card">
-        <h2>Arrivals</h2>
-        <p class="muted" x-show="!dash.arrivals.length">No more arrivals today.</p>
-        <div class="tablewrap" x-show="dash.arrivals.length"><table>
-          <tr><th>Guest</th><th>Room</th><th>Nights</th><th>Source</th><th></th></tr>
-          <template x-for="b in dash.arrivals" :key="b.ref"><tr>
-            <td><a :href="'#/booking/'+b.ref" x-text="b.guest.name"></a><div class="muted small" x-text="b.guest.phone"></div></td>
-            <td x-text="b.room_number + ' · ' + b.room_type"></td>
-            <td x-text="nights(b.check_in,b.check_out)"></td>
-            <td><span class="chip" :class="b.source" x-text="b.source"></span><span class="chip no_show" x-show="b.check_in < dash.date">late</span></td>
-            <td class="right"><button class="btn sm ok" @click="act(b.ref,'check-in')" :disabled="busy">Check in</button></td>
-          </tr></template>
-        </table></div>
-      </div>
-
-      <div class="card">
-        <h2>Departures</h2>
-        <p class="muted" x-show="!dash.departures.length">No departures due.</p>
-        <div class="tablewrap" x-show="dash.departures.length"><table>
-          <tr><th>Guest</th><th>Room</th><th>Due out</th><th></th></tr>
-          <template x-for="b in dash.departures" :key="b.ref"><tr>
-            <td x-text="b.guest.name"></td><td x-text="b.room_number"></td>
-            <td><span x-text="fmtDate(b.check_out)"></span> <span class="chip warn" x-show="overstaying(b)">past check-out</span></td>
-            <td class="right"><button class="btn sm" @click="go('booking', b.ref)">Bill &amp; check out</button></td>
-          </tr></template>
-        </table></div>
-      </div>
-
-      <template x-if="has('report.view') && trend && trend.daily.length">
+        <template x-if="has('report.view') && trend && trend.daily.length">
       <div>
         <div class="grid2">
           <div class="card">
@@ -299,7 +248,7 @@
           </div>
         </div>
         <div class="card" x-show="trendSrc && trendSrc.bookings">
-          <div class="spread"><h2>Where bookings came from</h2><a class="small" href="#/reports">Reports</a></div>
+          <div class="spread"><h2>Where bookings came from</h2><a class="btn sm quiet" href="#/reports">Reports</a></div>
           <p class="muted small" x-text="'Guests arriving in the last 30 nights: ' + (trendSrc ? trendSrc.bookings : 0) + ' booking(s). Nights and revenue for each are under Reports.'"></p>
           <template x-if="trendSrc"><div class="meters">
           <template x-for="l in trendSrc.lines" :key="l.source"><div class="m"
@@ -312,7 +261,74 @@
         </div>
       </div>
       </template>
-    </div>
+        <p class="muted small" x-show="navMenu().length > 1">Everything else is in the menu<span class="deskonly"> on the left</span>.</p>
+      </section>
+    </template>
+
+    <!-- ---------- TODAY'S GUESTS (T53 Phase 2): the desk's work list ---------- -->
+    <template x-if="view==='today'">
+    <section>
+      <div class="pagehead">
+        <div><h1>Today's guests</h1><p x-text="fmtDate(today)"></p></div>
+        <a class="btn" href="#/new" x-show="has('booking.manage')"><i x-icon="plus"></i>Walk-in / New booking</a>
+      </div>
+      <template x-if="!dash"><div><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></template>
+      <template x-if="dash"><div>
+      <div class="alert" x-show="dcReminder()"><i x-icon="clock"></i><span><span x-text="dcReminder()"></span> <a href="#/close">Close the day</a></span></div>
+      <div class="alert" x-show="dash.overstays && dash.overstays.length"><i x-icon="alert"></i><span x-text="plural(dash.overstays.length, 'guest is', 'guests are') + ' past check-out time (' + fmtTime(dash.checkout_time) + '). Check them out, change the stay or add a late check-out fee.'"></span></div>
+      <div class="alert info" x-show="dash.online_holds > 0"><i x-icon="clock"></i><span x-text="plural(dash.online_holds, 'online guest is', 'online guests are') + ' paying right now; their rooms are held.'"></span></div>
+      <div class="nums">
+        <div><b x-text="arriving().length"></b><span>Arriving</span></div>
+        <div><b x-text="leaving().length"></b><span>Leaving</span></div>
+        <div><b x-text="dash.in_house + ' of ' + dash.rooms"></b><span>Rooms in use</span></div>
+      </div>
+
+      <div class="card" id="arriving">
+        <h2>Arriving today<span class="count" x-text="arriving().length"></span></h2>
+        <p class="empty" x-show="!arriving().length">No one else is arriving today.</p>
+        <div class="items">
+          <template x-for="b in paged('arriving', arriving())" :key="b.ref"><div class="item">
+            <span class="roomno" x-text="b.room_number"></span>
+            <a class="it" :href="'#/booking/'+b.ref"><b x-text="b.guest.name"></b><span x-text="nightsText(b) + ' · ' + b.room_type + ' · ' + (SOURCES[b.source] || label(b.source))"></span></a>
+            <div class="end">
+              <span class="chip warn" x-show="b.check_in < dash.date"><i x-icon="alert"></i>Late</span>
+              <button class="btn sm ok" x-show="has('booking.manage')" @click="act(b.ref,'check-in')" :disabled="busy" :aria-label="'Check in ' + b.guest.name + ', room ' + b.room_number">Check in</button>
+            </div>
+          </div></template>
+        </div>
+        <div class="pager" x-pager="['arriving', arriving()]"></div>
+      </div>
+
+      <div class="card" id="leaving">
+        <h2>Leaving today<span class="count" x-text="leaving().length"></span></h2>
+        <p class="empty" x-show="!leaving().length">No one else is leaving today.</p>
+        <div class="items">
+          <template x-for="b in paged('leaving', leaving())" :key="b.ref"><div class="item">
+            <span class="roomno" x-text="b.room_number"></span>
+            <a class="it" :href="'#/booking/'+b.ref"><b x-text="b.guest.name"></b><span x-text="'Leaving ' + fmtDate(b.check_out)"></span></a>
+            <div class="end">
+              <span class="chip warn" x-show="overstaying(b)"><i x-icon="clock"></i>Past check-out</span>
+              <a class="btn sm" :href="'#/booking/'+b.ref" :aria-label="'Check out ' + b.guest.name + ', room ' + b.room_number">Check out</a>
+            </div>
+          </div></template>
+        </div>
+        <div class="pager" x-pager="['leaving', leaving()]"></div>
+      </div>
+
+      <div class="card" id="in-hotel" x-show="has('rooms.view')">
+        <h2>In the hotel<span class="count" x-text="inHotel().length"></span></h2>
+        <p class="empty" x-show="!inHotel().length">No guests in the hotel.</p>
+        <div class="items">
+          <template x-for="r in paged('inhotel', inHotel())" :key="r.id"><div class="item">
+            <span class="roomno" x-text="r.number"></span>
+            <a class="it" :href="'#/booking/'+r.current.ref"><b x-text="r.current.guest"></b><span x-text="'Until ' + fmtDate(r.current.check_out)"></span></a>
+            <div class="end"><a class="btn sm ghost" :href="'#/booking/'+r.current.ref" x-show="has('folio.post')" :aria-label="'Take payment from ' + r.current.guest + ', room ' + r.number">Take payment</a></div>
+          </div></template>
+        </div>
+        <div class="pager" x-pager="['inhotel', inHotel()]"></div>
+      </div>
+      </div></template>
+    </section>
     </template>
 
     <!-- ---------- ROOM BOARD ---------- -->
@@ -635,73 +651,137 @@
         <button class="btn ghost" x-show="!v.out" @click="logCar(v.id)" :disabled="busy">Log departure</button>
       </div></template>
     </div></template>
-    <!-- ---------- BOOKINGS ---------- -->
+    <!-- ---------- BOOKINGS (T53 Phase 2) ---------- -->
     <template x-if="view==='bookings'">
-    <div>
-      <h1>Bookings</h1>
-      <form class="card form" @submit.prevent="loadBookings()">
-        <label>Search <input x-model="bf.q" placeholder="Name, phone or BK-…"></label>
-        <label x-show="canScanBooking">Scan QR <input type="file" accept="image/*" capture="environment" @change="scanBooking($event.target)"></label>
-        <p class="small muted">Type the booking code or use a USB scanner. Check the guest’s ID before check-in.</p>
-        <label>From <input type="date" x-model="bf.from"></label>
-        <label>To <input type="date" x-model="bf.to"></label>
-        <label>Status <select x-model="bf.status">
-          <option value="">All</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option>
-          <option value="checked_out">Checked out</option><option value="hold">Online hold</option>
-          <option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
-        <button class="btn">Show</button>
+    <section>
+      <div class="pagehead"><div><h1>Bookings</h1><p x-text="bf.q.trim().length >= 2 ? 'Matching “' + bf.q.trim() + '”' : fmtDate(bf.from) + ' to ' + fmtDate(bf.to)"></p></div>
+        <a class="btn" href="#/new" x-show="has('booking.manage')"><i x-icon="plus"></i>New booking</a></div>
+      <form class="card" @submit.prevent="pageReset('bookings'); loadBookings()">
+        <label class="search"><span class="sr">Find a booking</span><i x-icon="search"></i><input type="search" x-model="bf.q" @input.debounce.350ms="pageReset('bookings'); loadBookings()" placeholder="Name, phone or booking code"></label>
+        <p class="small muted" style="margin:8px 0 0">You can also scan the booking's QR code with a USB scanner. Check the guest's ID before check-in.</p>
+        <details class="fold"><summary>More ways to find bookings</summary>
+          <div class="form">
+            <label x-show="canScanBooking">Scan the QR with this phone <input type="file" accept="image/*" capture="environment" @change="scanBooking($event.target)"></label>
+            <label>From <input type="date" x-model="bf.from"></label>
+            <label>To <input type="date" x-model="bf.to"></label>
+            <label>Status <select x-model="bf.status">
+              <option value="">All</option><option value="confirmed">Booked</option><option value="checked_in">In the hotel</option>
+              <option value="checked_out">Left</option><option value="hold">Waiting for payment</option>
+              <option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+            <button class="btn ghost">Show</button>
+          </div>
+        </details>
       </form>
-      <div class="card tablewrap">
-        <p class="muted" x-show="!bookings.length">No bookings found.</p>
-        <table x-show="bookings.length">
-          <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
-          <template x-for="b in bookings" :key="b.ref"><tr class="click" @click="go('booking', b.ref)">
-            <td class="mono" x-text="b.ref"></td>
-            <td><span x-text="b.guest.name"></span> <span class="chip online" x-show="b.group_name" x-text="b.group_name"></span></td>
-            <td x-text="b.room_number"></td>
-            <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
-            <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
-            <td class="right mono" x-text="naira(b.total_kobo)"></td>
-          </tr></template>
-        </table>
+      <div class="card">
+        <p class="empty" x-show="!bookings.length">No bookings found. Try another name or dates.</p>
+        <div class="items">
+          <template x-for="b in paged('bookings', bookings)" :key="b.ref"><a class="item" :href="'#/booking/'+b.ref">
+            <span class="roomno" x-text="b.room_number"></span>
+            <span class="it"><b x-text="b.guest.name + (b.group_name ? ' · ' + b.group_name : '')"></b><span x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out) + ' · ' + b.ref + (b.source==='online' ? ' · Booked online' : '')"></span></span>
+            <span class="end"><span x-status="b.status"></span><b class="mono" x-text="naira(b.total_kobo)"></b></span>
+          </a></template>
+        </div>
+        <div class="pager" x-pager="['bookings', bookings]"></div>
       </div>
-    </div>
+    </section>
     </template>
 
-    <!-- ---------- BOOKING + BILL ---------- -->
+    <!-- ---------- BOOKING + BILL (T53 Phase 2): what is owed first, one main action by state ---------- -->
     <template x-if="view==='booking' && folio">
-    <div>
-      <div class="spread">
+    <section x-data="{more: false}">
+      <div class="pagehead">
         <div>
           <h1 x-text="folio.booking.guest.name"></h1>
-          <div class="muted"><span x-text="folio.booking.ref + ' · Room ' + folio.booking.room_number + ' (' + folio.booking.room_type + ')'"></span>
-            · <a class="noprint" :href="'#/guest/' + folio.booking.guest_id">Guest profile</a>
-            <span x-show="folio.booking.group_id"> · Group: <a :href="'#/group/' + folio.booking.group_id" x-text="folio.booking.group_name"></a></span></div>
+          <p><span x-text="'Room ' + folio.booking.room_number + ' · ' + folio.booking.room_type + ' · Booking code ' + folio.booking.ref"></span> <span x-status="folio.booking.status"></span></p>
+          <p class="small noprint"><a :href="'#/guest/' + folio.booking.guest_id">Guest profile</a>
+            <span x-show="folio.booking.group_id"> · Group: <a :href="'#/group/' + folio.booking.group_id" x-text="folio.booking.group_name"></a></span></p>
         </div>
-        <div class="row noprint">
-          <span class="chip" :class="folio.booking.status" x-text="label(folio.booking.status)"></span>
-          <template x-if="folio.booking.status==='confirmed'"><div class="row">
-            <button class="btn ok" @click="act(folio.booking.ref,'check-in')" :disabled="busy">Check in</button>
-            <button class="btn ghost" @click="act(folio.booking.ref,'no-show')" :disabled="busy">No-show</button>
-            <button class="btn ghost" @click="openChange()" :disabled="busy">Change stay</button>
-            <button class="btn danger" @click="cancelBooking(folio.booking.ref)" :disabled="busy">Cancel</button>
-          </div></template>
-          <template x-if="folio.booking.status==='checked_in'"><div class="row">
-            <button class="btn ok" @click="checkOut(folio)" :disabled="busy">Check out</button>
-            <button class="btn ghost" @click="openChange()" :disabled="busy">Change stay</button>
-            <button class="btn ghost" x-show="lateFeeText() && folio.booking.check_out <= today && !folio.lines.some(l => l.reference==='late-checkout' && !l.voided)"
-              @click="lateCheckout()" :disabled="busy">Late check-out</button>
-          </div></template>
-          <button class="btn ghost" @click="window.print()">Print bill</button>
+        <div class="row noprint" x-show="has('booking.manage')">
+          <button class="btn ok" x-show="folio.booking.status==='confirmed'" @click="act(folio.booking.ref,'check-in')" :disabled="busy"><i x-icon="checkin"></i>Check in</button>
+          <button class="btn" :class="folio.balance_kobo > 0 && has('folio.post') && 'ghost'" x-show="folio.booking.status==='checked_in'" @click="checkOut(folio)" :disabled="busy"><i x-icon="checkout"></i>Check out</button>
+          <div class="rel" @click.outside="more=false" @keydown.escape="more=false">
+            <button class="btn ghost" @click="more=!more" :aria-expanded="more" aria-haspopup="true">More</button>
+            <div class="menu-pop" x-show="more" @click="more=false">
+              <button class="hit" x-show="folio.booking.status==='confirmed' || folio.booking.status==='checked_in'" @click="openChange()"><i x-icon="calendar"></i>Change dates or room</button>
+              <button class="hit" x-show="folio.booking.status==='checked_in' && lateFeeText() && folio.booking.check_out <= today && !folio.lines.some(l => l.reference==='late-checkout' && !l.voided)" @click="lateCheckout()"><i x-icon="clock"></i>Add late check-out fee</button>
+              <button class="hit" @click="window.print()"><i x-icon="receipt"></i>Print bill</button>
+              <button class="hit" x-show="folio.booking.status==='confirmed'" @click="act(folio.booking.ref,'no-show')"><i x-icon="alert"></i>Mark as no-show</button>
+              <button class="hit" x-show="folio.booking.status==='confirmed'" style="color:var(--bad)" @click="cancelBooking(folio.booking.ref)"><i x-icon="x"></i>Cancel booking</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn ghost noprint" x-show="!has('booking.manage')" @click="window.print()">Print bill</button>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <p class="muted" style="margin:0" x-text="folio.balance_kobo>0 ? 'Still to pay' : folio.balance_kobo<0 ? 'To give back to the guest' : 'Paid in full'"></p>
+          <div class="big" :style="folio.balance_kobo>0 ? 'color:var(--warn)' : folio.balance_kobo<0 ? 'color:var(--bad)' : 'color:var(--good)'" x-text="naira(Math.abs(folio.balance_kobo))"></div>
+          <p class="muted small" x-text="'Charges ' + naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo) + ' · paid ' + naira(folio.payments_kobo - folio.refunds_kobo)"></p>
+          <form class="noprint" x-show="folio.booking.status!=='hold' && has('folio.post')" @submit.prevent="addLine()">
+            <div class="seg" role="group" aria-label="What to add" x-show="has('folio.discount')">
+              <template x-for="k in [['payment','Payment'],['charge','Charge'],['discount','Discount'],['refund','Refund']]" :key="k[0]">
+                <button type="button" :aria-pressed="line.kind===k[0]" @click="line.kind=k[0]" x-text="k[1]"></button></template>
+            </div>
+            <div class="seg" role="group" aria-label="What to add" x-show="!has('folio.discount')">
+              <template x-for="k in [['payment','Payment'],['charge','Charge']]" :key="k[0]">
+                <button type="button" :aria-pressed="line.kind===k[0]" @click="line.kind=k[0]" x-text="k[1]"></button></template>
+            </div>
+            <div class="form" style="margin-top:12px">
+              <label>Amount (₦) <input x-model="line.amount" inputmode="decimal" required></label>
+              <label x-show="line.kind!=='payment'"><span x-text="line.kind==='charge' ? 'What for' : 'Why'"></span> <input x-model="line.description" :required="line.kind==='charge'||line.kind==='discount'" :placeholder="line.kind==='charge' ? 'Laundry, bar, extra bed…' : ''"></label>
+              <label x-show="line.kind==='payment'">Slip or transfer number (optional) <input x-model="line.reference"></label>
+            </div>
+            <div class="seg" role="group" aria-label="How" style="margin-top:12px" x-show="line.kind==='payment'||line.kind==='refund'">
+              <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+                <button type="button" :aria-pressed="line.method===m[0]" @click="line.method=m[0]" x-text="m[1]"></button></template>
+            </div>
+            <div class="actionbar">
+              <button class="btn ghost" x-show="canPayOut()" :disabled="busy">Take payment only</button>
+              <button type="button" class="btn" x-show="canPayOut()" @click="payAndCheckOut()" :disabled="busy" x-text="'Take ' + naira(toKobo(line.amount)) + ' and check out'"></button>
+              <button class="btn" x-show="!canPayOut()" :disabled="busy" x-text="lineButton()"></button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Stay</h2>
+          <div class="kv">
+            <div><small>Arrives</small><span x-text="fmtDate(folio.booking.check_in)"></span></div>
+            <div><small>Leaves</small><span x-text="fmtDate(folio.booking.check_out) + ' · ' + nightsText(folio.booking)"></span></div>
+            <div><small>Phone</small><span x-text="folio.booking.guest.phone || '—'"></span></div>
+            <div><small>Email</small><span x-text="folio.booking.guest.email || '—'"></span></div>
+          </div>
         </div>
       </div>
 
-      <div class="stats" style="margin-top:16px">
-        <div class="stat"><div class="v" x-text="fmtDate(folio.booking.check_in)"></div><div class="l">Check-in</div></div>
-        <div class="stat"><div class="v" x-text="fmtDate(folio.booking.check_out)"></div><div class="l" x-text="nights(folio.booking.check_in, folio.booking.check_out) + ' night(s)'"></div></div>
-        <div class="stat"><div class="v" x-text="folio.booking.guest.phone || '—'"></div><div class="l" x-text="folio.booking.guest.email || 'Phone'"></div></div>
-        <div class="stat"><div class="v mono" :style="folio.balance_kobo>0 ? 'color:var(--warn)' : folio.balance_kobo<0 ? 'color:var(--bad)' : 'color:var(--ok)'" x-text="naira(Math.abs(folio.balance_kobo))"></div>
-          <div class="l" x-text="folio.balance_kobo>0 ? 'Balance due' : folio.balance_kobo<0 ? 'Refund owed to guest' : 'Settled'"></div></div>
+      <div class="card tablewrap">
+        <h2>Bill</h2>
+        <table>
+          <tr><th>Date</th><th>Item</th><th class="hide-sm">By</th><th class="right">Amount</th><th class="noprint"></th></tr>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="'Room ' + folio.booking.room_number + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
+            <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
+          <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
+            <td x-text="fmtDate(l.created_at) + ', ' + fmtClock(l.created_at)"></td>
+            <td><span x-text="l.description"></span> <span class="muted small" x-show="l.reference && l.reference!=='late-checkout'" x-text="'· Ref ' + l.reference"></span>
+              <div class="muted small" x-show="l.voided" x-text="'Removed: ' + l.void_reason"></div></td>
+            <td class="muted small hide-sm" x-text="l.staff_name"></td>
+            <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
+            <td class="right noprint"><button class="btn sm ghost" x-show="has('folio.void') && !l.voided && !l.locked" @click="voidLine(l)" :aria-label="'Remove ' + l.description + ' from the bill'">Remove</button>
+              <span class="muted small" x-show="has('folio.void') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
+          </tr></template>
+          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td class="hide-sm"></td>
+            <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
+          <tr><th colspan="2">Total charges</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
+          <tr><th colspan="2">Paid</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
+          <tr><th colspan="2">Balance</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.balance_kobo)"></th><th class="noprint"></th></tr>
+        </table>
+        <div x-show="folio.changes && folio.changes.length" style="margin-top:14px">
+          <h3>Changes to the stay</h3>
+          <template x-for="c in folio.changes" :key="c.id"><div class="small" style="padding:4px 0;border-top:1px solid var(--line)">
+            <span class="muted" x-text="fmtTime(c.created_at)"></span> · <span x-text="changeText(c)"></span>
+            <span class="muted" x-text="(c.staff_name ? ' · ' + c.staff_name : '') + (c.reason ? ' · ' + c.reason : '')"></span>
+          </div></template>
+        </div>
       </div>
 
       <template x-if="regView">
@@ -709,7 +789,7 @@
         <div class="spread">
           <h2>Registration</h2>
           <div class="row">
-            <button class="btn sm ghost" @click="openReg(folio.booking.ref)">Edit details</button>
+            <button class="btn sm ghost" x-show="has('booking.manage')" @click="openReg(folio.booking.ref)">Edit details</button>
             <button class="btn sm ghost" @click="printCard()">Print registration card</button>
           </div>
         </div>
@@ -728,37 +808,7 @@
       </div>
       </template>
 
-      <div class="card tablewrap">
-        <h2>Bill</h2>
-        <table>
-          <tr><th>Date</th><th>Item</th><th>By</th><th class="right">Amount</th><th class="noprint"></th></tr>
-          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="'Room ' + folio.booking.room_number + ', ' + nights(folio.booking.check_in, folio.booking.check_out) + ' night(s)'"></td><td></td>
-            <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
-          <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
-            <td x-text="fmtTime(l.created_at)"></td>
-            <td><span x-text="l.description"></span> <span class="muted small" x-show="l.reference && l.reference!=='late-checkout'" x-text="'· ' + l.reference"></span>
-              <div class="muted small" x-show="l.voided" x-text="'Voided: ' + l.void_reason"></div></td>
-            <td class="muted small" x-text="l.staff_name"></td>
-            <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
-            <td class="right noprint"><button class="btn sm ghost" x-show="has('folio.void') && !l.voided && !l.locked" @click="voidLine(l.id)">Void</button>
-              <span class="muted small" x-show="has('folio.void') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
-          </tr></template>
-          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td></td>
-            <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
-          <tr><th colspan="3">Total charges</th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
-          <tr><th colspan="3">Paid</th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
-          <tr><th colspan="3">Balance</th><th class="right mono" x-text="naira(folio.balance_kobo)"></th><th class="noprint"></th></tr>
-        </table>
-        <div x-show="folio.changes && folio.changes.length" style="margin-top:14px">
-          <h3>Changes to the stay</h3>
-          <template x-for="c in folio.changes" :key="c.id"><div class="small" style="padding:4px 0;border-top:1px solid var(--line)">
-            <span class="muted" x-text="fmtTime(c.created_at)"></span> · <span x-text="changeText(c)"></span>
-            <span class="muted" x-text="(c.staff_name ? ' · ' + c.staff_name : '') + (c.reason ? ' · ' + c.reason : '')"></span>
-          </div></template>
-        </div>
-      </div>
-
-      <div class="card noprint" x-show="folio.booking.status!=='hold'">
+      <div class="card noprint" x-show="folio.booking.status!=='hold' && has('invoice.manage')">
         <div class="spread">
           <h2>Invoices</h2>
           <div class="row">
@@ -775,7 +825,7 @@
             <td class="mono" x-text="i.number"></td><td x-text="fmtTime(i.created_at)"></td>
             <td class="small" x-text="(i.bill_to || i.guest_name).split('\n')[0]"></td>
             <td class="right mono" x-text="naira(i.total_kobo)"></td>
-            <td><span class="chip" :class="{paid:'checked_in', unpaid:'hold', void:''}[i.status]" x-text="i.status"></span></td>
+            <td><span class="chip" :class="{paid:'good', unpaid:'warn', void:''}[i.status]" x-text="{paid:'Paid', unpaid:'Not paid', void:'Voided'}[i.status]"></span></td>
             <td class="right"><div class="row" style="justify-content:flex-end">
               <button class="btn sm ghost" @click="printInvoice(i)">Print</button>
               <button class="btn sm ghost" x-show="i.status==='unpaid'" @click="invoiceStatus(i,'paid')">Mark paid</button>
@@ -785,33 +835,19 @@
         </table>
       </div>
 
-      <form class="card noprint" x-show="folio.booking.status!=='hold'" @submit.prevent="addLine()">
-        <h2>Post to bill</h2>
-        <div class="form">
-          <label>Type <select x-model="line.kind">
-            <option value="payment">Payment</option><option value="charge">Charge (laundry, bar…)</option>
-            <option value="discount" :disabled="!has('folio.discount')">Discount</option><option value="refund" :disabled="!has('folio.discount')">Refund</option></select></label>
-          <label x-show="line.kind==='payment'||line.kind==='refund'">Method <select x-model="line.method">
-            <option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
-          <label>Amount (₦) <input x-model="line.amount" inputmode="decimal" required></label>
-          <label>Description <input x-model="line.description" :required="line.kind==='charge'||line.kind==='discount'" placeholder="Optional for payments"></label>
-          <label x-show="line.kind==='payment'">Reference <input x-model="line.reference" placeholder="POS slip / transfer ref"></label>
-          <button class="btn" :disabled="busy">Post</button>
-        </div>
-      </form>
-    </div>
+    </section>
     </template>
 
     <!-- ---------- CHANGE A STAY ---------- -->
     <template x-if="chg && folio">
     <div class="overlay" @click.self="chg=null">
       <form class="drawer" @submit.prevent="saveChange()">
-        <div class="spread"><h1>Change stay</h1><button type="button" class="btn ghost sm" @click="chg=null">Close</button></div>
-        <p class="muted" x-text="folio.booking.guest.name + ' · ' + chg.ref"></p>
+        <div class="spread"><h1>Change dates or room</h1><button type="button" class="btn ghost sm" @click="chg=null">Close</button></div>
+        <p class="muted" x-text="folio.booking.guest.name + ' · Booking code ' + chg.ref"></p>
         <p class="muted small" x-show="chg.status==='checked_in'">The guest is in, so only the departure date and the room can change.</p>
         <div class="form">
-          <label>Arrival <input type="date" x-model="chg.check_in" :disabled="chg.status==='checked_in'" @change="chgRooms()"></label>
-          <label>Departure <input type="date" x-model="chg.check_out" @change="chgRooms()"></label>
+          <label>Arrives <input type="date" x-model="chg.check_in" :disabled="chg.status==='checked_in'" @change="chgRooms()"></label>
+          <label>Leaves <input type="date" x-model="chg.check_out" @change="chgRooms()"></label>
           <label class="wide">Room <select x-model="chg.room_id" @change="chgPreview()">
             <template x-for="r in chg.rooms" :key="r.id"><option :value="String(r.id)" :selected="String(r.id)===chg.room_id"
               :disabled="r.occupied && chg.status==='checked_in'"
@@ -821,65 +857,70 @@
         <h3 style="margin-top:14px">Price</h3>
         <div style="display:flex;flex-direction:column;gap:6px">
           <label class="check"><input type="radio" value="keep" x-model="chg.pricing" @change="chgPreview()"> Keep what the guest pays now; new nights from the price list</label>
-          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> Price list for the whole stay (for an upgrade)</label>
-          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> Special rate per night</label>
-          <label x-show="chg.pricing==='rate'">Rate per night (₦) <input x-model="chg.rate" inputmode="decimal" @input.debounce.400ms="chgPreview()"></label>
+          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> Price list for the whole stay (for a better room)</label>
+          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> Special price per night</label>
+          <label x-show="chg.pricing==='rate'">Price per night (₦) <input x-model="chg.rate" inputmode="decimal" @input.debounce.400ms="chgPreview()"></label>
         </div>
         <label style="margin-top:12px">Reason <input x-model="chg.reason" placeholder="e.g. staying longer, AC broken in old room"></label>
         <div class="err" x-show="chg.err" x-text="chg.err"></div>
         <template x-if="chg.preview"><div class="card" style="margin-top:12px">
           <div class="spread"><span class="muted">Room charge</span>
             <strong class="mono" x-text="naira(chg.preview.old_total_kobo) + ' → ' + naira(chg.preview.new_total_kobo)"></strong></div>
-          <div class="small" x-text="nights(chg.preview.new_check_in, chg.preview.new_check_out) + ' night(s) in room ' + chg.preview.new_room + ' · ' + diffText(chg.preview)"></div>
+          <div class="small" x-text="plural(nights(chg.preview.new_check_in, chg.preview.new_check_out), 'night', 'nights') + ' in room ' + chg.preview.new_room + ' · ' + diffText(chg.preview)"></div>
         </div></template>
-        <div class="row" style="margin-top:14px">
-          <button class="btn ok" :disabled="busy || !chg.preview">Save change</button>
+        <div class="actionbar">
           <button type="button" class="btn ghost" @click="chg=null">Cancel</button>
+          <button class="btn" :disabled="busy || !chg.preview" x-text="chg.preview ? 'Save: room charge ' + naira(chg.preview.new_total_kobo) : 'Choose the new dates or room'"></button>
         </div>
       </form>
     </div>
     </template>
 
-    <!-- ---------- NEW BOOKING ---------- -->
+    <!-- ---------- NEW BOOKING (T53 Phase 2): dates and room → guest → payment, on one page ---------- -->
     <template x-if="view==='new' && nb">
-    <div>
-      <div class="spread"><h1>New booking</h1><a class="btn ghost sm" href="#/group/new">Book several rooms for a group</a></div>
+    <section>
+      <div class="pagehead"><div><h1>New booking</h1><p>Walk-in or reservation</p></div>
+        <a class="btn ghost" href="#/group/new"><i x-icon="users"></i>Several rooms for a group</a></div>
       <form class="card" @submit.prevent="createBooking()">
+        <div class="step"><i>1</i><h2>Dates and room</h2></div>
         <div class="form">
-          <label>Check-in <input type="date" x-model="nb.check_in" @change="if(nb.check_out<=nb.check_in) nb.check_out=addDaysJS(nb.check_in,1); loadFree()" required></label>
-          <label>Check-out <input type="date" x-model="nb.check_out" @change="loadFree()" required></label>
-          <label>Room <select x-model="nb.room_id" @change="pickRoom()" required>
-            <option value="">Choose a free room…</option>
-            <template x-for="r in freeRooms" :key="r.id"><option :value="r.id" :selected="r.id == nb.room_id" x-text="r.number + ' · ' + r.type_name + (r.occupied ? ' (guest still in)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
-          </select></label>
-          <label>Special rate per night (₦) <input x-model="nb.rate" inputmode="decimal" placeholder="Leave empty for price list"></label>
+          <label>Arrives <input type="date" x-model="nb.check_in" @change="if(nb.check_out<=nb.check_in) nb.check_out=addDaysJS(nb.check_in,1); loadFree()" required></label>
+          <label>Leaves <input type="date" x-model="nb.check_out" @change="loadFree()" required></label>
         </div>
-        <p class="muted small" x-text="freeRooms.length + ' room(s) free for these dates'"></p>
-        <template x-if="quote && !nb.rate"><div class="small muted">
-          <span x-text="quote.nights.map(n => fmtDate(n.date) + ' ' + naira(n.rate_kobo) + (n.why!=='standard' ? ' (' + n.why + ')' : '')).join(' · ')"></span>
-        </div></template>
-        <h2 style="margin-top:16px">Guest</h2>
+        <p class="muted small" x-text="fmtDate(nb.check_in) + ' to ' + fmtDate(nb.check_out) + ' · ' + plural(nights(nb.check_in, nb.check_out), 'night', 'nights') + ' · ' + plural(freeRooms.length, 'room free', 'rooms free')"></p>
+        <div class="choice" role="radiogroup" aria-label="Room">
+          <template x-for="r in (nb.allRooms ? freeRooms : freeRooms.slice(0, 12))" :key="r.id">
+            <button type="button" role="radio" :aria-checked="String(r.id) === String(nb.room_id)" @click="nb.room_id = String(r.id); pickRoom()">
+              <b x-text="r.number"></b><span x-text="r.type_name + ' · ' + naira(rateOf(r.room_type_id))"></span>
+              <span x-show="r.occupied || r.hk_status==='dirty'" style="color:var(--warn)" x-text="r.occupied ? 'Guest still in' : 'Needs cleaning'"></span>
+            </button>
+          </template>
+        </div>
+        <button type="button" class="btn quiet" x-show="!nb.allRooms && freeRooms.length > 12" @click="nb.allRooms = true" x-text="'Show all ' + freeRooms.length + ' free rooms'"></button>
+        <p class="empty" x-show="!freeRooms.length">No room is free for these dates. Try other dates.</p>
+        <p class="small muted" x-show="quote && !nb.rate" x-text="quote ? quote.nights.map(n => fmtDate(n.date) + ' ' + naira(n.rate_kobo) + (n.why!=='standard' ? ' (' + n.why + ')' : '')).join(' · ') : ''"></p>
+        <details class="fold"><summary>Special price per night</summary>
+          <label>Price per night (₦) <input x-model="nb.rate" inputmode="decimal" placeholder="Leave empty for the price list"></label>
+        </details>
+
+        <div class="step"><i>2</i><h2>Guest</h2></div>
         <div class="form">
-          <label>Full name <input x-model="nb.name" required @input.debounce.400ms="findReturning()"></label>
-          <label>Phone <input x-model="nb.phone" type="tel" @input.debounce.400ms="findReturning()"></label>
-          <label>Email <input x-model="nb.email" type="email"></label>
+          <label>Full name <input x-model="nb.name" required autocomplete="off" @input.debounce.400ms="findReturning()"></label>
+          <label>Phone <input x-model="nb.phone" type="tel" autocomplete="off" @input.debounce.400ms="findReturning()"></label>
+          <label>Email (optional) <input x-model="nb.email" type="email" autocomplete="off"></label>
         </div>
-        <div class="note" x-show="nbGuest" style="margin-top:8px">
-          <div class="spread"><span x-text="nbGuest ? 'Returning guest · ' + nbGuest.stays + ' stay(s)' + (nbGuest.last_stay ? ', last ' + fmtDate(nbGuest.last_stay) : '') + (nbGuest.notes ? ' · ' + nbGuest.notes : '') : ''"></span>
-            <button type="button" class="btn sm ghost" @click="forgetGuest()">Not this guest</button></div>
+        <div class="alert info" x-show="nbGuest" style="margin-top:8px"><i x-icon="user"></i>
+          <span class="grow" x-text="nbGuest ? 'Returning guest · ' + plural(nbGuest.stays, 'stay', 'stays') + (nbGuest.last_stay ? ', last ' + fmtDate(nbGuest.last_stay) : '') + (nbGuest.notes ? ' · ' + nbGuest.notes : '') : ''"></span>
+          <button type="button" class="btn sm ghost" @click="forgetGuest()">Not this guest</button>
         </div>
-        <div class="card" x-show="!nb.guest_id && nbMatches.length" style="margin-top:8px;padding:10px 12px">
-          <h3 style="margin:0 0 6px">Stayed before?</h3>
-          <template x-for="g in nbMatches" :key="g.id"><div class="spread small" style="padding:4px 0;border-top:1px solid var(--line)">
-            <span x-text="g.name + ' · ' + (g.phone || g.email) + ' · ' + g.stays + ' stay(s)' + (g.last_stay ? ', last ' + fmtDate(g.last_stay) : '')"></span>
+        <div x-show="!nb.guest_id && nbMatches.length" style="margin-top:8px">
+          <h3>Stayed before?</h3>
+          <div class="items"><template x-for="g in nbMatches" :key="g.id"><div class="item">
+            <span class="it"><b x-text="g.name"></b><span x-text="(g.phone || g.email) + ' · ' + plural(g.stays, 'stay', 'stays') + (g.last_stay ? ', last ' + fmtDate(g.last_stay) : '')"></span></span>
             <button type="button" class="btn sm" @click="useGuest(g)">Use this guest</button>
-          </div></template>
+          </div></template></div>
         </div>
-        <div class="spread" style="margin-top:16px">
-          <h2 style="margin:0">Registration <span class="muted small" x-show="!walkInNeedsReg()">(optional now, needed at check-in)</span></h2>
-          <button type="button" class="btn sm ghost" x-show="!walkInNeedsReg()" @click="nb.showReg=!nb.showReg" x-text="nb.showReg ? 'Hide' : 'Add details now'"></button>
-        </div>
-        <div x-show="walkInNeedsReg() || nb.showReg" style="margin-top:8px">
+        <details class="fold" :open="walkInNeedsReg()"><summary x-text="walkInNeedsReg() ? 'ID and address (needed to check in now)' : 'ID and address (optional now, needed at check-in)'"></summary>
         <div class="form">
           <label><span x-text="'ID type' + star('id_type')"></span> <select x-model="nb.reg.id_type"><option value="">—</option>
             <template x-for="t in idTypeList" :key="t[0]"><option :value="t[0]" :selected="nb.reg.id_type===t[0]" x-text="t[1]"></option></template></select></label>
@@ -888,66 +929,69 @@
           <label>Children <input type="number" min="0" max="20" x-model="nb.reg.children"></label>
         </div>
         <p class="muted small" x-show="walkInNeedsReg() && regMissing(nb.reg).length" x-text="'Needed to check in now: ' + regMissing(nb.reg).join(', ')"></p>
-        </div>
-        <h2 style="margin-top:16px">Payment now (optional)</h2>
+        </details>
+
+        <div class="step"><i>3</i><h2>Payment now <span class="muted small">(optional)</span></h2></div>
         <div class="form">
           <label>Amount (₦) <input x-model="nb.deposit" inputmode="decimal"></label>
-          <label>Method <select x-model="nb.deposit_method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
-          <label class="check" x-show="nb.check_in===today"><input type="checkbox" x-model="nb.check_in_now"> Check the guest in now</label>
         </div>
-        <div class="spread" style="margin-top:16px">
-          <div><span class="muted">Room </span><strong class="mono" x-text="naira(nbTotal())"></strong>
-            <span class="muted" x-text="' for ' + nights(nb.check_in, nb.check_out) + ' night(s)'"></span>
+        <div class="seg" role="group" aria-label="How" style="margin-top:10px">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+            <button type="button" :aria-pressed="nb.deposit_method===m[0]" @click="nb.deposit_method=m[0]" x-text="m[1]"></button></template>
+        </div>
+        <label class="check" x-show="nb.check_in===today"><input type="checkbox" x-model="nb.check_in_now"> Check the guest in now</label>
+
+        <div class="actionbar sticky">
+          <div x-show="!nb.room_id" class="muted">Pick a room above.</div>
+          <div x-show="nb.room_id"><b class="mono" x-text="naira(nbTotal())"></b> <span class="muted" x-text="'for ' + plural(nights(nb.check_in, nb.check_out), 'night', 'nights')"></span>
             <span class="muted small" x-show="quote && quote.taxes.length" x-text="' + ' + (quote ? quote.taxes.map(t => t.name).join(' & ') : '') + ' on the bill'"></span></div>
-          <button class="btn" :disabled="busy || !nb.room_id">Create booking</button>
+          <button class="btn big" :disabled="busy || !nb.room_id" x-text="!nb.room_id ? 'Choose a room first' : 'Book room ' + roomNo(nb.room_id) + (nb.check_in===today && nb.check_in_now ? ' and check in' : '')"></button>
         </div>
       </form>
-    </div>
+    </section>
     </template>
 
     <!-- ---------- GROUPS (T11, code in groups.js) ---------- -->
     <template x-if="view==='groups'">
-    <div>
-      <div class="spread"><h1>Groups</h1><a class="btn" href="#/group/new">New group booking</a></div>
-      <div class="row" style="margin:8px 0">
-        <label class="check"><input type="checkbox" x-model="groupsAll" @change="loadGroups()"> Show groups that have left</label>
+    <section>
+      <div class="pagehead"><div><h1>Groups</h1><p>Weddings, teams and tours with several rooms</p></div>
+        <a class="btn" href="#/group/new" x-show="has('booking.manage')"><i x-icon="plus"></i>New group booking</a></div>
+      <div class="seg" role="group" aria-label="Which groups" style="margin-bottom:12px">
+        <button type="button" :aria-pressed="!groupsAll" @click="groupsAll=false; pageReset('groups'); loadGroups()">Staying or due</button>
+        <button type="button" :aria-pressed="groupsAll" @click="groupsAll=true; pageReset('groups'); loadGroups()">All, including past</button>
       </div>
-      <div class="card tablewrap">
-        <p class="muted" x-show="!groups.length" x-text="groupsAll ? 'No group bookings yet.' : 'No groups staying or due. Tick the box to see past groups.'"></p>
-        <table x-show="groups.length">
-          <tr><th>Group</th><th>Contact</th><th>Stay</th><th class="right">Rooms</th></tr>
-          <template x-for="g in groups" :key="g.id"><tr class="click" @click="go('group', g.id)">
-            <td><strong x-text="g.name"></strong> <span class="muted small mono" x-text="g.ref"></span><div class="muted small" x-text="g.company"></div></td>
-            <td x-text="g.contact_name + (g.contact_phone ? ' · ' + g.contact_phone : '')"></td>
-            <td x-text="g.check_in ? fmtDate(g.check_in) + ' → ' + fmtDate(g.check_out) : '—'"></td>
-            <td class="right mono" x-text="g.active === g.rooms ? g.rooms : g.active + ' of ' + g.rooms + ' staying or due'"></td>
-          </tr></template>
-        </table>
+      <div class="card">
+        <p class="empty" x-show="!groups.length" x-text="groupsAll ? 'No group bookings yet.' : 'No groups staying or due. Choose “All” to see past groups.'"></p>
+        <div class="items">
+          <template x-for="g in paged('groups', groups)" :key="g.id"><a class="item" :href="'#/group/' + g.id">
+            <span class="it"><b x-text="g.name"></b><span x-text="[g.company, g.contact_name + (g.contact_phone ? ' · ' + g.contact_phone : ''), g.check_in ? fmtDate(g.check_in) + ' to ' + fmtDate(g.check_out) : ''].filter(Boolean).join(' · ')"></span></span>
+            <span class="end"><span class="chip" x-text="g.active === g.rooms ? plural(g.rooms, 'room', 'rooms') : g.active + ' of ' + g.rooms + ' rooms staying or due'"></span></span>
+          </a></template>
+        </div>
+        <div class="pager" x-pager="['groups', groups]"></div>
       </div>
-    </div>
+    </section>
     </template>
 
     <template x-if="view==='group' && gn">
-    <div>
-      <h1>New group booking</h1>
+    <section>
+      <div class="pagehead"><div><h1>New group booking</h1><p>One booking per room, all on one group bill</p></div></div>
       <form class="card" @submit.prevent="createGroup()">
+        <div class="step"><i>1</i><h2>Group and dates</h2></div>
         <div class="form">
           <label>Group name <input x-model="gn.name" required placeholder="e.g. Okafor wedding, Shell site team"></label>
           <label>Company <input x-model="gn.company" placeholder="If a company is paying"></label>
           <label>Check-in <input type="date" x-model="gn.check_in" @change="if(gn.check_out<=gn.check_in) gn.check_out=addDaysJS(gn.check_in,1); loadGroupFree()" required></label>
           <label>Check-out <input type="date" x-model="gn.check_out" @change="loadGroupFree()" required></label>
         </div>
-        <h2 style="margin-top:16px">Contact person</h2>
+        <div class="step"><i>2</i><h2>Contact person</h2></div>
         <div class="form">
           <label>Full name <input x-model="gn.contact_name" required></label>
           <label>Phone <input x-model="gn.contact_phone" type="tel"></label>
           <label>Email <input x-model="gn.contact_email" type="email"></label>
           <label class="wide">Notes <input x-model="gn.notes" placeholder="Arrival time, who pays for what…"></label>
         </div>
-        <div class="spread" style="margin-top:16px">
-          <h2 style="margin:0">Rooms</h2>
-          <span class="muted small" x-text="gFree.length + ' room(s) free for these dates · ' + pickedCount() + ' chosen'"></span>
-        </div>
+        <div class="step"><i>3</i><h2>Rooms</h2><span class="muted small" x-text="plural(gFree.length, 'room free', 'rooms free') + ' · ' + pickedCount() + ' chosen'"></span></div>
         <p class="muted small">Tick the rooms. A room with no guest name is booked under the contact.</p>
         <div class="tablewrap">
           <table class="pick-rooms">
@@ -962,37 +1006,38 @@
             </tr></template>
           </table>
         </div>
-        <h2 style="margin-top:16px">Payment now (optional)</h2>
-        <div class="form">
-          <label>Amount (₦) <input x-model="gn.deposit" inputmode="decimal"></label>
-          <label>Method <select x-model="gn.deposit_method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+        <div class="step"><i>4</i><h2>Payment now <span class="muted small">(optional)</span></h2></div>
+        <div class="form"><label>Amount (₦) <input x-model="gn.deposit" inputmode="decimal"></label></div>
+        <div class="seg" role="group" aria-label="How" style="margin-top:10px">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+            <button type="button" :aria-pressed="gn.deposit_method===m[0]" @click="gn.deposit_method=m[0]" x-text="m[1]"></button></template>
         </div>
-        <div class="spread" style="margin-top:16px">
-          <div><span class="muted">About </span><strong class="mono" x-text="naira(groupEstimate())"></strong>
-            <span class="muted" x-text="' for ' + pickedCount() + ' room(s), ' + nights(gn.check_in, gn.check_out) + ' night(s)'"></span>
-            <div class="muted small">At standard rates. Weekend and season prices and taxes show on the bill.</div></div>
-          <button class="btn" :disabled="busy || !pickedCount()" x-text="'Book ' + pickedCount() + ' room(s)'"></button>
+        <div class="actionbar sticky">
+          <div><span class="muted">About </span><b class="mono" x-text="naira(groupEstimate())"></b>
+            <span class="muted" x-text="' for ' + plural(pickedCount(), 'room', 'rooms') + ', ' + plural(nights(gn.check_in, gn.check_out), 'night', 'nights')"></span>
+            <div class="muted small">At standard prices. Weekend and season prices and taxes show on the bill.</div></div>
+          <button class="btn big" :disabled="busy || !pickedCount()" x-text="pickedCount() ? 'Book ' + plural(pickedCount(), 'room', 'rooms') : 'Choose rooms first'"></button>
         </div>
       </form>
-    </div>
+    </section>
     </template>
 
     <template x-if="view==='group' && grp">
-    <div>
-      <div class="spread">
+    <section>
+      <div class="pagehead">
         <div>
           <h1 x-text="grp.group.name"></h1>
-          <div class="muted"><span class="mono" x-text="grp.group.ref"></span><span x-show="grp.group.company" x-text="' · ' + grp.group.company"></span>
+          <div class="muted"><span x-text="'Group code ' + grp.group.ref"></span><span x-show="grp.group.company" x-text="' · ' + grp.group.company"></span>
             · <span x-text="grp.group.contact_name + (grp.group.contact_phone ? ', ' + grp.group.contact_phone : '') + (grp.group.contact_email ? ', ' + grp.group.contact_email : '')"></span></div>
-          <div class="muted small" x-show="grp.check_in" x-text="fmtDate(grp.check_in) + ' → ' + fmtDate(grp.check_out)"></div>
+          <div class="muted small" x-show="grp.check_in" x-text="fmtDate(grp.check_in) + ' to ' + fmtDate(grp.check_out)"></div>
           <div class="small" x-show="grp.group.notes" x-text="grp.group.notes"></div>
         </div>
         <div class="row noprint">
-          <button class="btn ok" x-show="groupRoomsIn('confirmed')" @click="checkInGroup()" :disabled="busy" x-text="'Check in ' + groupRoomsIn('confirmed') + ' room(s)'"></button>
-          <button class="btn ok" x-show="groupRoomsIn('checked_in')" @click="checkOutGroup()" :disabled="busy" x-text="'Check out ' + groupRoomsIn('checked_in') + ' room(s)'"></button>
-          <button class="btn ghost" @click="addRoomForm()" :disabled="busy">Add a room</button>
-          <button class="btn ghost" @click="editGroup()" :disabled="busy">Edit details</button>
-          <button class="btn ghost" @click="window.print()">Print group bill</button>
+          <button class="btn ok" x-show="has('booking.manage') && groupRoomsIn('confirmed')" @click="checkInGroup()" :disabled="busy" x-text="'Check in ' + plural(groupRoomsIn('confirmed'), 'room', 'rooms')"></button>
+          <button class="btn" :class="groupRoomsIn('confirmed') && 'ghost'" x-show="has('booking.manage') && groupRoomsIn('checked_in')" @click="checkOutGroup()" :disabled="busy" x-text="'Check out ' + plural(groupRoomsIn('checked_in'), 'room', 'rooms')"></button>
+          <button class="btn ghost" x-show="has('booking.manage')" @click="addRoomForm()" :disabled="busy">Add a room</button>
+          <button class="btn quiet" x-show="has('booking.manage')" @click="editGroup()" :disabled="busy">Edit details</button>
+          <button class="btn quiet" @click="window.print()">Print group bill</button>
         </div>
       </div>
 
@@ -1039,8 +1084,8 @@
           <template x-for="r in grp.rooms" :key="r.booking.ref"><tr class="click" @click="go('booking', r.booking.ref)">
             <td class="mono" x-text="r.booking.room_number"></td>
             <td x-text="r.booking.guest.name"></td>
-            <td class="mono small" x-text="r.booking.ref + (r.booking.check_in !== grp.check_in || r.booking.check_out !== grp.check_out ? ' · ' + fmtDate(r.booking.check_in) + ' → ' + fmtDate(r.booking.check_out) : '')"></td>
-            <td><span class="chip" :class="r.booking.status" x-text="label(r.booking.status)"></span></td>
+            <td class="small" x-text="r.booking.ref + (r.booking.check_in !== grp.check_in || r.booking.check_out !== grp.check_out ? ' · ' + fmtDate(r.booking.check_in) + ' to ' + fmtDate(r.booking.check_out) : '')"></td>
+            <td><span class="chip" :class="bs(r.booking.status).c" x-text="bs(r.booking.status).t"></span></td>
             <td class="right mono" x-text="naira(r.room_kobo)"></td>
             <td class="right mono" x-text="naira(extrasOf(r))"></td>
             <td class="right mono" x-show="grp.tax_kobo" x-text="naira(r.tax_kobo)"></td>
@@ -1054,15 +1099,20 @@
         </table>
       </div>
 
-      <form class="card form noprint" @submit.prevent="payGroup()" x-show="grp.rooms.some(r => ['confirmed','checked_in','checked_out'].includes(r.booking.status))">
-        <h2 style="grid-column:1/-1;margin:0">Take a payment for the whole group</h2>
-        <label>Amount (₦) <input x-model="gpay.amount" inputmode="decimal" required></label>
-        <label>Method <select x-model="gpay.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
-        <label>Reference <input x-model="gpay.reference" placeholder="Transfer or POS reference"></label>
-        <button class="btn" :disabled="busy">Record payment</button>
-        <p class="muted small" style="grid-column:1/-1">The payment is shared out over the rooms that owe, in room order. To pay for one room only, open that room's bill.</p>
+      <form class="card noprint" @submit.prevent="payGroup()" x-show="has('folio.post') && grp.rooms.some(r => ['confirmed','checked_in','checked_out'].includes(r.booking.status))">
+        <h2>Take a payment for the whole group</h2>
+        <div class="form">
+          <label>Amount (₦) <input x-model="gpay.amount" inputmode="decimal" required></label>
+          <label>Slip or transfer number (optional) <input x-model="gpay.reference"></label>
+        </div>
+        <div class="seg" role="group" aria-label="How" style="margin-top:10px">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+            <button type="button" :aria-pressed="gpay.method===m[0]" @click="gpay.method=m[0]" x-text="m[1]"></button></template>
+        </div>
+        <div class="actionbar"><span class="muted small">The payment is shared over the rooms that owe, in room order. To pay for one room only, open that room's bill.</span>
+          <button class="btn" :disabled="busy" x-text="'Take ' + naira(toKobo(gpay.amount))"></button></div>
       </form>
-    </div>
+    </section>
     </template>
 
     <!-- ---------- CASH SHIFTS (T16, code in shifts.js) ---------- -->
@@ -1456,32 +1506,29 @@
     </div>
     </template>
 
-    <!-- ---------- BOOKING CALENDAR ---------- -->
+    <!-- ---------- BOOKING CALENDAR (T53 Phase 2): grid on computers, day list on phones ---------- -->
     <template x-if="view==='calendar' && cal">
-    <div>
-      <div class="spread">
-        <div><h1>Calendar</h1><p class="muted" x-text="monthName(cal.from) + (monthName(addDaysJS(cal.to,-1)) !== monthName(cal.from) ? ' – ' + monthName(addDaysJS(cal.to,-1)) : '')"></p></div>
+    <section>
+      <div class="pagehead">
+        <div><h1>Calendar</h1><p x-text="fmtDate(cal.from) + ' to ' + fmtDate(addDaysJS(cal.to,-1))"></p></div>
         <div class="row">
-          <button class="btn sm ghost" @click="calMove(-7)" :disabled="busy">← Week</button>
-          <button class="btn sm ghost" @click="calToday()" :disabled="busy">Today</button>
-          <button class="btn sm ghost" @click="calMove(7)" :disabled="busy">Week →</button>
-          <input type="date" class="sm" x-model="calFrom" @change="loadCalendar()" style="width:auto">
-          <button class="btn sm" :class="calDays!==14 && 'ghost'" @click="calSize(14)">2 weeks</button>
-          <button class="btn sm" :class="calDays!==30 && 'ghost'" @click="calSize(30)">30 days</button>
+          <button class="btn ghost" @click="calMove(-7)" :disabled="busy" aria-label="Week before"><i x-icon="back"></i></button>
+          <button class="btn ghost" @click="calToday()" :disabled="busy">Today</button>
+          <button class="btn ghost" @click="calMove(7)" :disabled="busy" aria-label="Week after"><i x-icon="arrow"></i></button>
+          <div class="seg deskonly" role="group" aria-label="How many days">
+            <button type="button" :aria-pressed="calDays===14" @click="calSize(14)">2 weeks</button>
+            <button type="button" :aria-pressed="calDays===30" @click="calSize(30)">30 days</button>
+          </div>
         </div>
       </div>
-      <div class="row small muted" style="margin:6px 0 10px">
-        <span><i class="cal-key confirmed"></i>Booked</span><span><i class="cal-key checked_in"></i>In house</span>
-        <span><i class="cal-key hold"></i>Online, waiting for payment</span><span><i class="cal-key checked_out"></i>Left</span>
-        <span>· Click a free day to book that room.</span>
-      </div>
+      <details class="fold"><summary>Go to a date</summary><label>Start from <input type="date" x-model="calFrom" @change="loadCalendar()"></label></details>
       <p class="muted" x-show="!cal.rooms.length">No rooms yet. Add them under Setup.</p>
-      <div class="cal" x-show="cal.rooms.length" :style="'--col:' + calCol() + 'px;--n:' + cal.days">
+      <div class="cal deskonly-b" x-show="cal.rooms.length" :style="'--col:' + calCol() + 'px;--n:' + cal.days">
         <div class="cal-row cal-head">
           <div class="cal-room">Room</div>
           <div class="cal-days">
             <template x-for="(d, i) in calDates" :key="d"><div class="cal-day" :class="{ today: d===cal.today, past: d < cal.today }">
-              <small x-text="dayName(d)"></small><b x-text="dayNum(d)"></b><em :class="calFree[i]===0 && 'full'" x-text="calFree[i] + ' free'"></em></div></template>
+              <small x-text="dayName(d)"></small><b x-text="dayNum(d)"></b><em :class="calFree[i]===0 && 'full'" x-text="calDays > 20 ? calFree[i] : calFree[i] + ' free'" :title="calFree[i] + ' free'"></em></div></template>
           </div>
         </div>
         <template x-for="r in cal.rooms" :key="r.id">
@@ -1496,44 +1543,54 @@
           </div>
         </template>
       </div>
-    </div>
+      <p class="row small muted deskonly-b" style="margin-top:10px">
+        <span><i class="cal-key confirmed"></i>Booked</span><span><i class="cal-key checked_in"></i>In the hotel</span>
+        <span><i class="cal-key hold"></i>Online, waiting for payment</span><span><i class="cal-key checked_out"></i>Left</span>
+        <span x-show="has('booking.manage')">· Click a free day to book that room.</span>
+      </p>
+      <div class="phoneonly-b">
+        <template x-for="d in calWeek()" :key="d.d"><div class="card">
+          <div class="spread"><h2 style="margin:0" x-text="fmtDate(d.d) + (d.d===cal.today ? ' · Today' : '')"></h2><span class="chip" :class="d.free ? 'good' : 'bad'" x-text="d.free ? plural(d.free, 'room free', 'rooms free') : 'Full'"></span></div>
+          <p class="empty" x-show="!d.arrive.length && !d.leave.length">No one arriving or leaving.</p>
+          <div class="items">
+            <template x-for="st in d.arrive" :key="'a' + st.ref"><a class="item" :href="'#/booking/' + st.ref"><span class="roomno" x-text="st.room_number"></span><span class="it"><b x-text="st.guest"></b><span x-text="'Arriving · ' + plural(nights(st.check_in, st.check_out), 'night', 'nights')"></span></span></a></template>
+            <template x-for="st in d.leave" :key="'l' + st.ref"><a class="item" :href="'#/booking/' + st.ref"><span class="roomno" x-text="st.room_number"></span><span class="it"><b x-text="st.guest"></b><span>Leaving</span></span></a></template>
+          </div>
+        </div></template>
+        <a class="btn ghost" href="#/new" x-show="has('booking.manage')" style="width:100%"><i x-icon="plus"></i>New booking</a>
+      </div>
+    </section>
     </template>
 
-    <!-- ---------- GUESTS ---------- -->
+    <!-- ---------- GUESTS (T53 Phase 2) ---------- -->
     <template x-if="view==='guests'">
-    <div>
-      <h1>Guests</h1>
-      <form class="card row" @submit.prevent="loadGuests()">
-        <input class="grow" x-model="gq" placeholder="Name, phone, email or ID number" @input.debounce.400ms="loadGuests()">
-        <button class="btn" :disabled="busy">Search</button>
+    <section>
+      <div class="pagehead"><div><h1>Guests</h1><p x-text="gq ? 'Matching “' + gq + '”' : 'Most recent guests first'"></p></div></div>
+      <form class="card" @submit.prevent="pageReset('guests'); loadGuests()">
+        <label class="search"><span class="sr">Find a guest</span><i x-icon="search"></i><input type="search" x-model="gq" placeholder="Name, phone, email or ID number" @input.debounce.400ms="pageReset('guests'); loadGuests()"></label>
       </form>
-      <div class="card tablewrap">
-        <p class="muted" x-show="!guestList.length" x-text="gq ? 'No guest matches.' : 'No guests yet.'"></p>
-        <table x-show="guestList.length">
-          <tr><th>Guest</th><th>Phone</th><th>ID</th><th class="right">Stays</th><th>Last stay</th><th class="right">Paid</th></tr>
-          <template x-for="g in guestList" :key="g.id"><tr class="click" @click="go('guest', g.id)">
-            <td class="nowrap"><span x-text="g.name"></span><div class="muted small clip" x-show="g.company || g.notes" :title="g.notes" x-text="[g.company, g.notes].filter(Boolean).join(' · ')"></div></td>
-            <td class="nowrap" x-text="g.phone || g.email"></td>
-            <td class="small" x-text="g.id_type ? idTypeName(g.id_type) + ' ' + g.id_number : '—'"></td>
-            <td class="right" x-text="g.stays"></td>
-            <td class="nowrap" x-text="g.last_stay ? fmtDate(g.last_stay) : '—'"></td>
-            <td class="right mono nowrap" x-text="naira(g.paid_kobo)"></td>
-          </tr></template>
-        </table>
-        <p class="muted small" x-show="!gq && guestList.length">Most recent guests first. Search to find anyone else.</p>
+      <div class="card">
+        <p class="empty" x-show="!guestList.length" x-text="gq ? 'No guest matches. Check the spelling or try the phone number.' : 'No guests yet. They appear here after their first booking.'"></p>
+        <div class="items">
+          <template x-for="g in paged('guests', guestList)" :key="g.id"><a class="item" :href="'#/guest/' + g.id">
+            <span class="it"><b x-text="g.name"></b><span x-text="[g.phone || g.email, g.company, g.id_type ? idTypeName(g.id_type) + ' ' + g.id_number : ''].filter(Boolean).join(' · ')"></span></span>
+            <span class="end"><span class="muted small" x-text="plural(g.stays, 'stay', 'stays') + (g.last_stay ? ' · last ' + fmtDate(g.last_stay) : '')"></span><b class="mono" x-text="naira(g.paid_kobo)"></b></span>
+          </a></template>
+        </div>
+        <div class="pager" x-pager="['guests', guestList]"></div>
       </div>
-    </div>
+    </section>
     </template>
 
     <template x-if="view==='guest' && guest">
     <div>
-      <div class="spread">
+      <div class="pagehead">
         <div><h1 x-text="guest.name"></h1>
-          <div class="muted" x-text="[guest.phone, guest.email, guest.company].filter(Boolean).join(' · ')"></div></div>
+          <p x-text="[guest.phone, guest.email, guest.company].filter(Boolean).join(' · ')"></p></div>
         <div class="row"><button class="btn ghost" @click="editGuest()">Edit details</button>
-          <button class="btn" @click="go('new')">New booking</button></div>
+          <button class="btn" x-show="has('booking.manage')" @click="go('new')"><i x-icon="plus"></i>New booking</button></div>
       </div>
-      <div class="stats" style="margin-top:14px">
+      <div class="stats">
         <div class="stat"><div class="v" x-text="guest.stays"></div><div class="l">Stays</div></div>
         <div class="stat"><div class="v" x-text="guest.last_stay ? fmtDate(guest.last_stay) : '—'"></div><div class="l">Last arrival</div></div>
         <div class="stat"><div class="v mono" x-text="naira(guest.paid_kobo)"></div><div class="l">Paid, all stays</div></div>
@@ -1547,32 +1604,34 @@
           <div class="wide"><small>Notes</small><span style="white-space:pre-line" x-text="guest.notes || '—'"></span></div>
         </div>
       </div>
-      <div class="card tablewrap">
-        <h2>Stays</h2>
-        <table>
-          <tr><th>Booking</th><th>Stay</th><th>Room</th><th>Status</th><th class="right">Room charge</th></tr>
-          <template x-for="b in guest.bookings" :key="b.ref"><tr class="click" @click="go('booking', b.ref)">
-            <td class="mono nowrap" x-text="b.ref"></td><td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
-            <td x-text="b.room_number"></td><td><span class="chip" :class="b.status" x-text="label(b.status)"></span></td>
-            <td class="right mono nowrap" x-text="naira(b.total_kobo)"></td></tr></template>
-        </table>
+      <div class="card">
+        <h2>Stays<span class="count" x-text="guest.bookings.length"></span></h2>
+        <div class="items">
+          <template x-for="b in paged('gstays', guest.bookings)" :key="b.ref"><a class="item" :href="'#/booking/' + b.ref">
+            <span class="roomno" x-text="b.room_number"></span>
+            <span class="it"><b x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out)"></b><span x-text="'Booking code ' + b.ref"></span></span>
+            <span class="end"><span x-status="b.status"></span><b class="mono" x-text="naira(b.total_kobo)"></b></span>
+          </a></template>
+        </div>
+        <div class="pager" x-pager="['gstays', guest.bookings]"></div>
       </div>
       <div class="card" x-show="guest.duplicates.length">
         <h2>Same phone number, separate record</h2>
         <p class="muted small">These look like the same person booked as a new guest. An admin can merge them into this record.</p>
         <template x-for="d in guest.duplicates" :key="d.id"><div class="spread" style="padding:6px 0;border-top:1px solid var(--line)">
-          <span x-text="d.name + ' · ' + d.phone + ' · ' + d.stays + ' stay(s)'"></span>
+          <span x-text="d.name + ' · ' + d.phone + ' · ' + plural(d.stays, 'stay', 'stays')"></span>
           <div class="row"><a class="btn sm ghost" :href="'#/guest/' + d.id">Open</a>
             <button class="btn sm" x-show="has('guest.merge')" @click="mergeInto(d)">Merge into this guest</button></div>
         </div></template>
       </div>
       <div class="card" x-show="has('guest.merge')">
-        <h2>Merge another record into this guest</h2>
-        <input x-model="mergeQ" placeholder="Search by name, phone or ID number" @input.debounce.400ms="findMerge()">
+        <details class="fold"><summary>Merge another record into this guest</summary>
+        <label>Find the other record <input x-model="mergeQ" placeholder="Name, phone or ID number" @input.debounce.400ms="findMerge()"></label>
         <template x-for="d in mergeHits" :key="d.id"><div class="spread small" style="padding:6px 0;border-top:1px solid var(--line)">
-          <span x-text="d.name + ' · ' + (d.phone || d.email) + ' · ' + d.stays + ' stay(s)'"></span>
+          <span x-text="d.name + ' · ' + (d.phone || d.email) + ' · ' + plural(d.stays, 'stay', 'stays')"></span>
           <button class="btn sm" @click="mergeInto(d)">Merge into this guest</button>
         </div></template>
+        </details>
       </div>
       <template x-if="ge">
       <div class="overlay" @click.self="ge=null">
@@ -1729,28 +1788,34 @@
 
     <!-- ---------- GUEST REGISTER ---------- -->
     <template x-if="view==='register'">
-    <div>
-      <div class="spread">
-        <div><h1>Guest register</h1><p class="muted">Guests checked in on these dates, for the police and immigration.</p></div>
-        <button class="btn" @click="printRegister()" :disabled="!registerList.length">Print register</button>
+    <section>
+      <div class="pagehead">
+        <div><h1>Guest register</h1><p>Guests checked in on these dates, for the police and immigration.</p></div>
+        <button class="btn" @click="printRegister()" :disabled="!registerList.length"><i x-icon="receipt"></i>Print register</button>
       </div>
-      <form class="card row" @submit.prevent="loadRegister()">
-        <label>From <input type="date" x-model="rg.from" required></label>
-        <label>To <input type="date" x-model="rg.to" required></label>
-        <button class="btn" :disabled="busy">Show</button>
-        <button type="button" class="btn sm ghost" @click="rg.from=today; rg.to=today; loadRegister()">Today</button>
-        <button type="button" class="btn sm ghost" @click="rg.from=addDaysJS(today,-6); rg.to=today; loadRegister()">Last 7 days</button>
-        <button type="button" class="btn sm ghost" @click="rg.from=today.slice(0,8)+'01'; rg.to=today; loadRegister()">This month</button>
-      </form>
+      <div class="card">
+        <div class="seg" role="group" aria-label="Dates">
+          <button type="button" :aria-pressed="rg.from===today && rg.to===today" @click="rg.from=today; rg.to=today; pageReset('register'); loadRegister()">Today</button>
+          <button type="button" :aria-pressed="rg.from===addDaysJS(today,-6) && rg.to===today" @click="rg.from=addDaysJS(today,-6); rg.to=today; pageReset('register'); loadRegister()">Last 7 days</button>
+          <button type="button" :aria-pressed="rg.from===today.slice(0,8)+'01' && rg.to===today" @click="rg.from=today.slice(0,8)+'01'; rg.to=today; pageReset('register'); loadRegister()">This month</button>
+        </div>
+        <details class="fold"><summary>Other dates</summary>
+          <form class="form" @submit.prevent="pageReset('register'); loadRegister()">
+            <label>From <input type="date" x-model="rg.from" required></label>
+            <label>To <input type="date" x-model="rg.to" required></label>
+            <button class="btn ghost" :disabled="busy">Show</button>
+          </form>
+        </details>
+      </div>
       <div class="card tablewrap">
-        <p class="muted" x-show="!registerList.length">No guests were checked in on these dates.</p>
+        <p class="empty" x-show="!registerList.length">No guests were checked in on these dates.</p>
         <table x-show="registerList.length">
           <tr><th>#</th><th>Arrived</th><th>Room</th><th>Guest</th><th>Nationality</th><th>ID</th><th>Home address</th><th>From → to</th><th>Purpose</th><th>Vehicle</th><th>Guests</th></tr>
-          <template x-for="(e, i) in registerList" :key="e.ref"><tr class="click" @click="go('booking', e.ref)">
-            <td class="muted" x-text="i + 1"></td>
+          <template x-for="(e, i) in paged('register', registerList)" :key="e.ref"><tr class="click" @click="go('booking', e.ref)">
+            <td class="muted" x-text="pg('register', registerList).from + i"></td>
             <td x-text="e.checked_in_at ? fmtTime(e.checked_in_at) : fmtDate(e.check_in)"></td>
             <td x-text="e.room_number"></td>
-            <td><span x-text="e.guest_name"></span> <span class="chip warn" x-show="regMissing(e).length" :title="'Missing: ' + regMissing(e).join(', ')">incomplete</span>
+            <td><span x-text="e.guest_name"></span> <span class="chip warn" x-show="regMissing(e).length" :title="'Missing: ' + regMissing(e).join(', ')"><i x-icon="alert"></i>Details missing</span>
               <div class="muted small" x-text="e.phone"></div></td>
             <td x-text="e.nationality || '—'"></td>
             <td><span x-text="e.id_type ? idTypeName(e.id_type) : '—'"></span><div class="small mono" x-text="e.id_number"></div></td>
@@ -1761,9 +1826,10 @@
             <td class="small" x-text="party(e)"></td>
           </tr></template>
         </table>
-        <p class="muted small" x-show="registerList.length" x-text="registerList.length + ' check-in(s), ' + registerGuests() + ' guest(s)'"></p>
+        <div class="pager" x-pager="['register', registerList]"></div>
+        <p class="muted small" x-show="registerList.length" x-text="plural(registerList.length, 'check-in', 'check-ins') + ', ' + plural(registerGuests(), 'guest', 'guests')"></p>
       </div>
-    </div>
+    </section>
     </template>
 
     <!-- ---------- SETUP ---------- -->
@@ -2638,7 +2704,7 @@
     <template x-for="b in shortcuts()" :key="b.href">
       <a :href="'#/' + b.href" :class="view===b.href && !drawer && 'on'" @click="drawer=false"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + b.icon"/></svg><span x-text="b.text"></span></a>
     </template>
-    <button type="button" :class="drawer && 'on'" aria-controls="staff-menu" :aria-expanded="drawer" @click="drawer=!drawer"><svg class="i" aria-hidden="true"><use href="icons.svg#menu"/></svg><span x-text="drawer ? 'Close' : 'Menu'"></span></button>
+    <button type="button" :class="drawer && 'on'" aria-controls="staff-menu" :aria-expanded="drawer" @click="drawer=!drawer"><i x-icon="menu"></i><span x-text="drawer ? 'Close' : 'Menu'"></span></button>
   </nav>
 </div>
 </template>
@@ -2851,7 +2917,8 @@
   <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
     <h2 id="ask-title" x-text="ask.title"></h2>
     <p class="muted" x-show="ask.body" x-text="ask.body"></p>
-    <div class="acts"><button type="button" class="btn ghost" @click="askDone(false)" x-text="ask.no"></button><button type="button" class="btn" :class="ask.danger && 'danger solid'" @click="askDone(true)" x-text="ask.yes" x-init="$nextTick(() => $el.focus())"></button></div>
+    <template x-if="ask.input"><label><span x-text="ask.input"></span><input x-model="ask.value" x-init="$nextTick(() => $el.focus())" @keydown.enter.prevent="(!ask.required || ask.value.trim()) && askDone(true)"></label></template>
+    <div class="acts"><button type="button" class="btn ghost" @click="askDone(false)" x-text="ask.no"></button><button type="button" class="btn" :class="ask.danger && 'danger solid'" @click="askDone(true)" :disabled="ask.required && !ask.value.trim()" x-text="ask.yes" x-init="ask.input || $nextTick(() => $el.focus())"></button></div>
   </div>
 </div>
 </template>

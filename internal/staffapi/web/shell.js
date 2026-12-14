@@ -108,6 +108,7 @@ function shellPage() {
         this.has('rooms.view') ? this.api('GET', '/board').catch(() => null) : null,
       ]);
       this.homeData = { today, board };
+      if (this.has('report.view')) this.loadTrend(); // the 30-night charts on Home
     },
     greeting() {
       const h = +new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Lagos' }).format(new Date());
@@ -226,12 +227,28 @@ function shellPage() {
     findClose() { this.find.open = false; this.find.phone = false; this.find.q = ''; },
     findPhone() { this.find.phone = true; this.$nextTick(() => { const el = document.getElementById('find-q'); if (el) el.focus(); }); },
 
+    // ---- words shared by the front desk screens (docs/ui-words.md) ----
+    plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); },
+    nightsText(b) { return this.plural(nights(b.check_in, b.check_out), 'night', 'nights'); },
+    // A booking's status as word + icon + colour class.
+    bs(s) {
+      return ({ hold: { t: 'Waiting for payment', i: 'clock', c: 'warn' }, confirmed: { t: 'Booked', i: 'calendar', c: 'info' },
+        checked_in: { t: 'In the hotel', i: 'bed', c: 'good' }, checked_out: { t: 'Left', i: 'checkout', c: '' },
+        cancelled: { t: 'Cancelled', i: 'x', c: 'bad' }, no_show: { t: 'No-show', i: 'alert', c: 'bad' } })[s] || { t: label(s), i: 'list', c: '' };
+    },
+    arriving() { return this.dash ? this.dash.arrivals.filter(b => b.status !== 'checked_in' && b.status !== 'cancelled') : []; },
+    leaving() { return this.dash ? this.dash.departures.filter(b => b.status === 'checked_in') : []; },
+    inHotel() { return (this.board || []).filter(r => r.current && r.current.status === 'checked_in').sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true })); },
+
     // ---- confirm: a calm dialog (a sheet on phones) instead of the browser's box ----
     // await this.confirmAsk('Check out room 104?', { body, yes: 'Check out', danger: true })
+    // With input: 'Why?' it asks for a line of text and resolves to it ('' allowed
+    // unless required), or false when the person cancels.
     confirmAsk(title, opts = {}) {
-      return new Promise(resolve => { this.ask = { title, body: opts.body || '', yes: opts.yes || 'Yes', no: opts.no || 'Cancel', danger: !!opts.danger, resolve }; });
+      return new Promise(resolve => { this.ask = { title, body: opts.body || '', yes: opts.yes || 'Yes', no: opts.no || 'Cancel', danger: !!opts.danger,
+        input: opts.input || '', required: !!opts.required, value: '', resolve }; });
     },
-    askDone(ok) { const a = this.ask; this.ask = null; if (a) a.resolve(ok); },
+    askDone(ok) { const a = this.ask; this.ask = null; if (a) a.resolve(ok && a.input ? a.value.trim() : ok); },
 
     // ---- paging: 25 rows on a computer, 20 on a phone ----
     pageSize() { return window.innerWidth < 700 ? 20 : 25; },
@@ -250,8 +267,34 @@ function shellPage() {
       const total = (list || []).length, n = this.pageSize(), p = this.pageNo(name, total), last = Math.max(1, Math.ceil(total / n));
       return { p, last, total, from: total ? (p - 1) * n + 1 : 0, to: Math.min(total, p * n), show: total > n };
     },
+    pg(name, list) { const i = this.pageInfo(name, list); i.text = 'Page ' + i.p + ' of ' + i.last + ' · ' + i.from + '–' + i.to + ' of ' + i.total; return i; },
     pageGo(name, list, d) { this.pages[name] = this.pageNo(name, (list || []).length) + d; },
     pageReset(name) { this.pages[name] = 1; },
     printingList: false,
   };
 }
+
+// Small reusable pieces, so screens repeat less markup (T53):
+//   <i x-icon="plus"></i>                     an icon from icons.svg
+//   <span x-status="b.status"></span>         a booking status: word + icon + colour
+//   <div class="pager" x-pager="['guests', guestList]"></div>   Previous · Page 2 of 5 · Next
+document.addEventListener('alpine:init', () => {
+  const svg = name => '<svg class="i" aria-hidden="true"><use href="icons.svg#' + name + '"/></svg>';
+  Alpine.directive('icon', (el, { expression }) => { el.innerHTML = svg(expression); });
+  Alpine.directive('status', (el, { expression }, { evaluateLater, effect }) => {
+    const get = evaluateLater(expression), app = Alpine.$data(el);
+    effect(() => get(s => { const b = app.bs(s); el.className = 'chip ' + b.c; el.innerHTML = svg(b.i); el.append(b.t); }));
+  });
+  Alpine.directive('pager', (el, { expression }, { evaluateLater, effect }) => {
+    const get = evaluateLater(expression), app = Alpine.$data(el);
+    el.innerHTML = '<button type="button" class="btn sm ghost">Previous</button><span></span><button type="button" class="btn sm ghost">Next</button>';
+    const [prev, text, next] = el.children;
+    let cur = ['', []];
+    prev.addEventListener('click', () => app.pageGo(cur[0], cur[1], -1));
+    next.addEventListener('click', () => app.pageGo(cur[0], cur[1], 1));
+    effect(() => get(v => {
+      cur = v; const i = app.pg(v[0], v[1]);
+      el.hidden = !i.show; text.textContent = i.text; prev.disabled = i.p < 2; next.disabled = i.p >= i.last;
+    }));
+  });
+});

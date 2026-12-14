@@ -33,7 +33,7 @@ const label = s => (s || '').replace(/_/g, ' ');
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
-const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk' };
+const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk', desk: 'Booked at the desk' };
 
 // ---- charts: plain SVG built as text, no chart library ----
 // Every value drawn here is a number or a date we made, and still escaped.
@@ -315,11 +315,12 @@ function app() {
           this.pc = null;
           this.pc = await this.run(() => this.api('GET', '/computer'));
           return;
-        case 'today':
-          this.dash = await this.run(() => this.api('GET', '/today'));
-          this.dcToday = await this.api('GET', '/day-close').catch(() => null);
-          if (this.has('report.view')) this.loadTrend();
+        case 'today': {
+          const [d, dc, board] = await Promise.all([this.run(() => this.api('GET', '/today')), this.api('GET', '/day-close').catch(() => null),
+            this.has('rooms.view') ? this.api('GET', '/board').catch(() => []) : []]);
+          this.dash = d; this.dcToday = dc; this.board = board;
           break;
+        }
         case 'close': return this.loadDayClose();
         case 'parking': return this.loadCars();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
@@ -433,22 +434,41 @@ function app() {
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
+    // The bill's button says exactly what will happen.
+    lineButton() {
+      const l = this.line, amt = naira(toKobo(l.amount)), how = { cash: ' cash', pos: ' by POS', transfer: ' by transfer', other: '' }[l.method] || '';
+      return { payment: 'Take ' + amt + how, charge: 'Add ' + amt + ' to the bill', discount: 'Give ' + amt + ' discount', refund: 'Refund ' + amt + how }[l.kind];
+    },
+    // On the last day, a payment that clears the bill can check the guest out in the same tap.
+    canPayOut() {
+      const f = this.folio, l = this.line;
+      return !!f && f.booking.status === 'checked_in' && f.booking.check_out <= this.today && l.kind === 'payment' &&
+        f.balance_kobo > 0 && toKobo(l.amount) >= f.balance_kobo && this.has('booking.manage');
+    },
+    async payAndCheckOut() {
+      if (!await this.addLine()) return;
+      if (this.folio.balance_kobo <= 0) await this.checkOut(this.folio);
+    },
     async addLine() {
       const l = this.line;
+      if ((l.kind === 'refund' || l.kind === 'discount') && !await this.confirmAsk(
+        (l.kind === 'refund' ? 'Refund ' : 'Give a discount of ') + naira(toKobo(l.amount)) + ' to room ' + this.folio.booking.room_number + '?',
+        { body: this.folio.booking.guest.name + (l.description ? ' · ' + l.description : ''), yes: l.kind === 'refund' ? 'Refund ' + naira(toKobo(l.amount)) : 'Give discount' })) return false;
       const body = { kind: l.kind, amount_kobo: toKobo(l.amount), description: l.description, reference: l.reference };
       if (l.kind === 'payment' || l.kind === 'refund') body.method = l.method;
-      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body), label(l.kind) + ' posted');
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body), { payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
       if (f) { this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' }; }
+      return !!f;
     },
-    async voidLine(id) {
-      const reason = prompt('Why is this line being voided?');
+    async voidLine(l) {
+      const reason = await this.confirmAsk('Remove ' + l.description + ' (' + naira(l.amount_kobo) + ') from the bill?', { input: 'Why? (kept with the bill)', required: true, yes: 'Remove it', danger: true });
       if (!reason) return;
-      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio/${id}/void`, { reason }), 'Line voided');
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio/${l.id}/void`, { reason }), 'Removed from the bill');
       if (f) this.folio = f;
     },
     async cancelBooking(ref) {
-      const reason = prompt('Reason for cancelling?');
-      if (reason === null) return;
+      const reason = await this.confirmAsk('Cancel booking ' + ref + '?', { body: 'The room becomes free for these dates.', input: 'Why is it cancelled?', yes: 'Cancel the booking', no: 'Keep it', danger: true });
+      if (reason === false) return;
       return this.act(ref, 'cancel', { reason });
     },
 
@@ -576,7 +596,7 @@ function app() {
     },
     async invoiceStatus(inv, status) {
       let reason = '';
-      if (status === 'void') { reason = prompt('Why is invoice ' + inv.number + ' being voided?'); if (!reason) return; }
+      if (status === 'void') { reason = await this.confirmAsk('Void invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Void the invoice', danger: true }); if (!reason) return; }
       const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + status);
       if (r) this.load();
     },
@@ -705,7 +725,14 @@ function app() {
     calMove(n) { this.calFrom = addDays(this.calFrom, n); this.loadCalendar(); },
     calToday() { this.calFrom = addDays(this.today, -1); this.loadCalendar(); },
     calSize(days) { this.calDays = days; this.loadCalendar(); },
-    calCol() { return this.calDays > 20 ? 38 : 62; },
+    calCol() { return this.calDays > 20 ? 48 : 76; },
+    // Phones: the first 7 days as a list of who arrives and leaves.
+    calWeek() {
+      const c = this.cal, num = {}; if (!c) return [];
+      for (const r of c.rooms) num[r.id] = r.number;
+      const live = c.stays.filter(st => st.status !== 'blocked' && st.status !== 'cancelled' && st.status !== 'no_show').map(st => ({ ...st, room_number: num[st.room_id] }));
+      return this.calDates.slice(0, 7).map((d, i) => ({ d, free: this.calFree[i], arrive: live.filter(st => st.check_in === d), leave: live.filter(st => st.check_out === d) }));
+    },
     // Bars run from the middle of the arrival day to the middle of the
     // departure day, so changeover days show both guests.
     barStyle(st) {
@@ -729,7 +756,7 @@ function app() {
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
-        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0 };
+        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0, allRooms: false };
       this.nbMatches = []; this.nbGuest = null;
       this.loadRegSetup();
       const [roomId, date] = (this.param || '').split('|');
@@ -746,6 +773,7 @@ function app() {
       if (!this.freeRooms.find(r => r.id == this.nb.room_id)) this.nb.room_id = '';
       this.pickRoom();
     },
+    roomNo(id) { const r = this.freeRooms.find(r => String(r.id) === String(id)); return r ? r.number : ''; },
     rateOf(typeId) { const t = this.types.find(t => t.id == typeId); return t ? t.rate_kobo : 0; },
     async pickRoom() {
       this.quote = null;
