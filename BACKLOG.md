@@ -105,6 +105,7 @@ apply to every task here.
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
 | T62 | UI quality pass: fix failures, world-standard screens (includes T58 and T53 phases 3–9) | P1 | L | – | [ ] |
 | T63 | Room details and house rules on the booking page; hotel admin can manage photos and rules | P1 | M | – | [ ] |
+| T64 | Booking rules: early check-in, overstays, cancellation rule, guest self-cancel, receipt codes and email/SMS, continue in another room | P0 | L | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -823,6 +824,23 @@ code:
   `page.manage`, new routes in the access matrix.
 - **Watch.** Guest-facing: the owner sees screenshots before merging. Rule 4
   (new room_types columns replicated), rule 13 (page under 50 KB).
+### T64: Booking rules the owner asked about
+- **Part 1 (done in #74).** Scenario tests of the booking rules. Fixed: no
+  check-in before the arrival date; a guest overstaying blocks the room for
+  online sales. Each hotel's cancellation rule (hours of free cancellation,
+  then keep everything paid or one night), fixed on the booking when it is
+  cancelled or marked no-show.
+- **Part 2.** Guests cancel an online booking themselves from a link in the
+  confirmation; the page says what they get back; Paystack payments due back
+  are flagged for refund. Owner dashboard shows and (no hotel PC) sets the
+  rule.
+- **Part 3.** Receipts: a verification code on every receipt, checkable at
+  allhotel.ng; email and SMS link to the guest after a payment and at
+  check-out (queued when offline).
+- **Part 4.** Continue in another room from a date, on one bill and booking
+  code: the stay is split into parts, each room checked free for its nights.
+- **Watch.** Money rules agreed by the owner on Mon 14 Dec 2026: each hotel
+  sets its own cancellation rule (default 24 hours, keep everything paid).
 
 ### T57: Balance owed per in-house guest for the front desk
 - **Build.** Add each in-house guest's bill balance (kobo) to `/today` or

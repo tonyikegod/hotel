@@ -63,3 +63,30 @@ func (a *API) setCheckoutRules(w http.ResponseWriter, r *http.Request, st hotel.
 	}
 	a.ok(w, rules, err)
 }
+
+// ---- cancellation rule (T64) ----
+
+func (a *API) getCancelRules(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	rules, err := a.o.Hotel.CancelRules(r.Context())
+	a.ok(w, rules, err)
+}
+
+func (a *API) setCancelRules(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var rules hotel.CancelRules
+	if err := readJSON(w, r, &rules); err != nil {
+		a.fail(w, err)
+		return
+	}
+	rules, err := a.o.Hotel.SetCancelRules(r.Context(), rules)
+	if err == nil {
+		a.record(r, st, "cancel_rules", "cancellation", strconv.Itoa(rules.FreeHours)+" hours free, then keep "+rules.Keep)
+	}
+	a.ok(w, rules, err)
+}
+
+// cancelQuote tells the front desk, before cancelling, what the guest paid,
+// what the hotel keeps and what is due back.
+func (a *API) cancelQuote(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	q, err := a.o.Hotel.CancelQuote(r.Context(), r.PathValue("ref"))
+	a.ok(w, q, err)
+}

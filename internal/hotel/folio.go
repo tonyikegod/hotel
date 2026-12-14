@@ -69,23 +69,36 @@ func nairaText(kobo int64) string {
 	return "₦" + b.String()
 }
 
-// roomCharge counts only for bookings that are (or were) going ahead.
-func roomCharge(status string, total int64) int64 {
+// roomCharge counts only for bookings that are (or were) going ahead. A
+// cancelled or no-show booking charges what the hotel kept under its
+// cancellation rule (T64): fee.
+func roomCharge(status string, total, fee int64) int64 {
 	switch status {
 	case "hold", "confirmed", "checked_in", "checked_out":
 		return total
+	case "cancelled", "no_show":
+		return fee
 	}
 	return 0
 }
 
+// taxedRoom is the room charge taxes apply to: none on an amount kept from
+// a cancelled or no-show booking, which is what the guest already paid.
+func taxedRoom(status string, room int64) int64 {
+	if status == "cancelled" || status == "no_show" {
+		return 0
+	}
+	return room
+}
+
 func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 	var f Folio
-	var total, bar int64
+	var total, fee, bar int64
 	var checkIn string
-	if err := q.QueryRow(`SELECT total_kobo, check_in FROM bookings WHERE id = ?`, bookingID).Scan(&total, &checkIn); err != nil {
+	if err := q.QueryRow(`SELECT total_kobo, cancel_fee_kobo, check_in FROM bookings WHERE id = ?`, bookingID).Scan(&total, &fee, &checkIn); err != nil {
 		return f, err
 	}
-	f.RoomKobo = roomCharge(status, total)
+	f.RoomKobo = roomCharge(status, total, fee)
 	err := q.QueryRow(`SELECT
 		COALESCE(SUM(CASE WHEN kind = 'charge'   THEN amount_kobo END), 0),
 		COALESCE(SUM(CASE WHEN kind = 'discount' THEN amount_kobo END), 0),
@@ -97,7 +110,7 @@ func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 	if err != nil {
 		return f, err
 	}
-	if f.Taxes, f.TaxKobo, err = computeTaxes(q, checkIn, f.RoomKobo, f.ChargesKobo, bar, f.DiscountsKobo); err != nil {
+	if f.Taxes, f.TaxKobo, err = computeTaxes(q, checkIn, taxedRoom(status, f.RoomKobo), f.ChargesKobo, bar, f.DiscountsKobo); err != nil {
 		return f, err
 	}
 	f.BalanceKobo = f.RoomKobo + f.ChargesKobo - f.DiscountsKobo + f.TaxKobo - f.PaymentsKobo + f.RefundsKobo
