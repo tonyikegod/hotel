@@ -367,6 +367,7 @@ type groupMember struct {
 	id, roomID   int64
 	ref, status  string
 	number       string
+	checkInDate  string
 	checkOutDate string
 }
 
@@ -379,7 +380,7 @@ func groupMembers(tx *sql.Tx, groupID int64) (Group, []groupMember, error) {
 	if err != nil {
 		return g, nil, err
 	}
-	rows, err := tx.Query(`SELECT b.id, b.room_id, b.ref, b.status, r.number, b.check_out FROM bookings b
+	rows, err := tx.Query(`SELECT b.id, b.room_id, b.ref, b.status, r.number, b.check_in, b.check_out FROM bookings b
 		JOIN rooms r ON r.id = b.room_id WHERE b.group_id = ? ORDER BY r.number, b.id`, groupID)
 	if err != nil {
 		return g, nil, err
@@ -388,7 +389,7 @@ func groupMembers(tx *sql.Tx, groupID int64) (Group, []groupMember, error) {
 	var out []groupMember
 	for rows.Next() {
 		var m groupMember
-		if err := rows.Scan(&m.id, &m.roomID, &m.ref, &m.status, &m.number, &m.checkOutDate); err != nil {
+		if err := rows.Scan(&m.id, &m.roomID, &m.ref, &m.status, &m.number, &m.checkInDate, &m.checkOutDate); err != nil {
 			return g, nil, err
 		}
 		out = append(out, m)
@@ -511,9 +512,13 @@ func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, err
 		}
 		now := h.now()
 		var numbers []string
-		until := ""
+		until, today, later := "", h.Today(), 0
 		for _, m := range members {
 			if m.status != "confirmed" {
+				continue
+			}
+			if m.checkInDate > today { // a room the group takes from a later day (T64)
+				later++
 				continue
 			}
 			if err := roomStillOccupied(tx, m.roomID, m.id); err != nil {
@@ -538,6 +543,9 @@ func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, err
 			until = max(until, m.checkOutDate)
 		}
 		if len(numbers) == 0 {
+			if later > 0 {
+				return &Error{"too_early", "this group's rooms start on a later day: check them in on their arrival date, or move the arrival to today first"}
+			}
 			return &Error{"bad_state", "no room in this group is waiting to check in"}
 		}
 		return h.event(tx, now, EventCheckIn, g.Ref, fmt.Sprintf("Group %s: %d %s (%s), until %s", g.Name, len(numbers),

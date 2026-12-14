@@ -92,8 +92,39 @@ type TypeAvailability struct {
 const blocking = `(b.status IN ('confirmed','checked_in') OR (b.status = 'hold' AND b.hold_expires_at > ?))`
 
 // Two stays overlap when each starts before the other ends. Check-out day is
-// free for the next guest.
-const overlaps = `b.check_in < ? AND b.check_out > ?`
+// free for the next guest. For online sales, a guest still checked in after
+// their check-out (overstaying, as in overstaying()) goes on occupying the
+// room until tomorrow, so tonight isn't sold online under them (T64); the
+// front desk can see the room, and roomStillOccupied stops a check-in.
+// Arguments: the stay's check-out, then stillIn's cutoff and tomorrow, then
+// its check-in.
+const overlaps = `b.check_in < ? AND MAX(b.check_out, CASE WHEN b.status = 'checked_in' AND b.check_out <= ? THEN ? ELSE '' END) > ?`
+
+// stillIn gives overlaps' two dates for the moment now (a UTC timestamp):
+// a checked-in stay whose check-out is on or before cutoff is overstaying
+// (the departure date has passed, or it is today and the check-out time
+// has passed), and runs to tomorrow. Not online: no cutoff, so overstays
+// don't count.
+func stillIn(q queryer, now string, online bool) (cutoff, tomorrow string, err error) {
+	if !online {
+		return "", "", nil
+	}
+	t, err := time.Parse(time.RFC3339, now)
+	if err != nil {
+		return "", "", err
+	}
+	t = t.In(lagosLoc)
+	var checkoutTime string
+	if err := q.QueryRow(`SELECT checkout_time FROM hotel_profile WHERE id = 1`).Scan(&checkoutTime); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", "", err
+	}
+	today := t.Format(dateLayout)
+	cutoff = t.AddDate(0, 0, -1).Format(dateLayout)
+	if checkoutTime != "" && t.Format("15:04") > checkoutTime {
+		cutoff = today
+	}
+	return cutoff, t.AddDate(0, 0, 1).Format(dateLayout), nil
+}
 
 const noCalendarBlock = `NOT EXISTS (SELECT 1 FROM room_blocks x WHERE x.room_id=r.id AND x.check_in<? AND x.check_out>?)`
 
@@ -104,6 +135,10 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 		return nil, err
 	}
 	now := ts(h.now())
+	cutoff, tomorrow, err := stillIn(h.db, now, onlineOnly)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online,
 		  (SELECT COUNT(*) FROM rooms r
@@ -112,7 +147,7 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 		        WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`))
 		FROM room_types rt
 		WHERE (? = 0 OR rt.sell_online = 1)
-		ORDER BY rt.rate_kobo, rt.id`, checkOut, checkIn, checkOut, checkIn, now, onlineOnly)
+		ORDER BY rt.rate_kobo, rt.id`, checkOut, checkIn, checkOut, cutoff, tomorrow, checkIn, now, onlineOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -141,21 +176,36 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 	return out, nil
 }
 
+// freeRoomOfType picks a free room of a type for an online booking (Hold,
+// Confirm): a room with an overstaying guest isn't free.
 func freeRoomOfType(tx *sql.Tx, typeID int64, in, out, now string, excludeBooking int64) (int64, error) {
 	var id int64
-	err := tx.QueryRow(`SELECT r.id FROM rooms r
+	cutoff, tomorrow, err := stillIn(tx, now, true)
+	if err != nil {
+		return 0, err
+	}
+	err = tx.QueryRow(`SELECT r.id FROM rooms r
 		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
 		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
 		    WHERE b.room_id = r.id AND b.id != ? AND `+overlaps+` AND `+blocking+`)
-		ORDER BY r.number LIMIT 1`, typeID, out, in, excludeBooking, out, in, now).Scan(&id)
+		ORDER BY r.number LIMIT 1`, typeID, out, in, excludeBooking, out, cutoff, tomorrow, in, now).Scan(&id)
 	return id, err
 }
 
 func roomIsFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking int64) (bool, error) {
+	return roomFree(tx, roomID, in, out, now, excludeBooking, false)
+}
+
+// roomFree is roomIsFree; online also counts an overstaying guest.
+func roomFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking int64, online bool) (bool, error) {
 	var one int
-	err := tx.QueryRow(`SELECT 1 FROM room_blocks WHERE room_id=? AND check_in<? AND check_out>? UNION ALL SELECT 1 FROM bookings b
+	cutoff, tomorrow, err := stillIn(tx, now, online)
+	if err != nil {
+		return false, err
+	}
+	err = tx.QueryRow(`SELECT 1 FROM room_blocks WHERE room_id=? AND check_in<? AND check_out>? UNION ALL SELECT 1 FROM bookings b
 		WHERE b.room_id = ? AND b.id != ? AND `+overlaps+` AND `+blocking+` LIMIT 1`,
-		roomID, out, in, roomID, excludeBooking, out, in, now).Scan(&one)
+		roomID, out, in, roomID, excludeBooking, out, cutoff, tomorrow, in, now).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
@@ -317,7 +367,7 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 		}
 		// An imported calendar block can arrive even while a hold is live.
 		{
-			free, err := roomIsFree(tx, roomID, in, out, ts(now), id)
+			free, err := roomFree(tx, roomID, in, out, ts(now), id, true)
 			if err != nil {
 				return err
 			}
@@ -569,8 +619,8 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 	}
 	err = h.write(ctx, func(tx *sql.Tx) error {
 		var id, roomID int64
-		var status string
-		err := tx.QueryRow(`SELECT id, room_id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &roomID, &status)
+		var status, checkIn string
+		err := tx.QueryRow(`SELECT id, room_id, status, check_in FROM bookings WHERE ref = ?`, ref).Scan(&id, &roomID, &status, &checkIn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -579,6 +629,14 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 		}
 		if status != "confirmed" {
 			return &Error{"bad_state", "a " + status + " booking cannot become checked_in"}
+		}
+		// Checking in before the stay starts would put the guest in a room
+		// for nights nobody booked, which can still be sold (T64). Move the
+		// arrival to today first: that checks the room and prices the night.
+		if today := h.Today(); checkIn > today {
+			d, _ := time.Parse(dateLayout, checkIn)
+			return &Error{"too_early", "this booking starts on " + d.Format("Mon 2 Jan") +
+				". To check the guest in today, change the arrival date to today first"}
 		}
 		if err := roomStillOccupied(tx, roomID, id); err != nil {
 			return err
@@ -770,12 +828,17 @@ func (h *Hotel) FreeRoomsExcept(ctx context.Context, checkIn, checkOut, exceptRe
 	if _, err := h.stay(checkIn, checkOut, false); err != nil {
 		return nil, err
 	}
+	now := ts(h.now())
+	cutoff, tomorrow, err := stillIn(h.db, now, false) // the desk sees who is still in
+	if err != nil {
+		return nil, err
+	}
 	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.number, r.room_type_id, t.name, r.active, r.hk_status, r.hk_note,
 		EXISTS (SELECT 1 FROM bookings o WHERE o.room_id = r.id AND o.status = 'checked_in' AND o.ref != ?)
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
 		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
 		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
-		ORDER BY t.rate_kobo, r.number`, exceptRef, checkOut, checkIn, exceptRef, checkOut, checkIn, ts(h.now()))
+		ORDER BY t.rate_kobo, r.number`, exceptRef, checkOut, checkIn, exceptRef, checkOut, cutoff, tomorrow, checkIn, now)
 	if err != nil {
 		return nil, err
 	}

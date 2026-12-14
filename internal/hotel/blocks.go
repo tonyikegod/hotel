@@ -109,10 +109,14 @@ func (h *Hotel) SyncBlocks(ctx context.Context, f FeedBlocks) ([]Clash, error) {
 
 // blockClashes finds our bookings on the block's dates and tells the desk.
 func (h *Hotel) blockClashes(tx *sql.Tx, now time.Time, f FeedBlocks, blk Block) ([]Clash, error) {
+	cutoff, tomorrow, err := stillIn(tx, ts(now), false)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(`SELECT b.ref, g.name, r.number, b.check_in, b.check_out
 		FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
 		WHERE b.room_id = ? AND `+overlaps+` AND `+blocking+` ORDER BY b.check_in LIMIT 20`,
-		f.RoomID, blk.End, blk.Start, ts(now))
+		f.RoomID, blk.End, cutoff, tomorrow, blk.Start, ts(now))
 	if err != nil {
 		return nil, err
 	}

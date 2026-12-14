@@ -46,8 +46,8 @@ func TestGuestRegistrationOverAPI(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/settings/registration", rules)
 
-	b := desk.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": "2030-01-10",
-		"check_out": "2030-01-12", "guest": map[string]any{"name": "Ngozi Eze", "phone": "08031112222"}})
+	b := desk.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": lagosToday(),
+		"check_out": addDate(t, lagosToday(), 2), "guest": map[string]any{"name": "Ngozi Eze", "phone": "08031112222"}})
 	ref := b["ref"].(string)
 
 	// Check-in is refused with a clear message until the details are in.
