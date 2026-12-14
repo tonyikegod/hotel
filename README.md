@@ -326,9 +326,10 @@ because the page and its photos are kept on the VPS.
   slowly across the screen on their own, with each room's name and price.
   The strip takes one photo from each room type in turn, up to 20. A finger
   or mouse resting on it stops it. Tapping a picture opens it bigger over the
-  page, with previous and next arrows, "2 of 7", and a **See this room**
-  button. Close it with ×, by tapping outside it, or with the phone's back
-  button. It's done in CSS alone, as public pages run no script. Phones load
+  whole screen, edge to edge, with square corners. A solid bar at the top
+  holds "2 of 7" and ×; a solid bar at the bottom holds the previous and
+  next arrows, the room and price, and a **See this room** button. Nothing
+  floats over the picture. Close it with × or the phone's back button. It's done in CSS alone, as public pages run no script. Phones load
   the 800 px picture and computers the 1600 px one, and only when it's
   opened. People who have turned off motion on their phone get a strip they
   swipe themselves instead.
