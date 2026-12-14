@@ -76,7 +76,7 @@
 </div></template>
 <template x-if="tab==='home'"><section class="card"><h2>Needs attention</h2><div class="row">
 <template x-for="f in ['failed','unpaid','offline','missing','pin','tasks']"><button class="btn ghost" @click="browse(f)" x-text="filters[f]+' · '+count(f)"></button></template>
-<button class="btn ghost" @click="navigate('payments')" x-text="'Refunds · '+(totals.refunds_needed+totals.subscription_refunds)"></button>
+<button class="btn ghost" @click="navigate('payments')" x-text="'Refunds · '+totals.subscription_refunds"></button>
 </div></section></template>
 <template x-if="tab==='hotels'||tab==='messages'"><section class="card">
 <div class="spread"><h2 x-text="(tab==='hotels'?'Hotel directory':'Hotel usage')+' · '+filtered().length"></h2><button @click="exportTable(tab)" x-text="tab==='hotels'?'Export selection ↓':'Export all usage ↓'"></button></div>
@@ -121,14 +121,13 @@
 <button class="btn ghost" :disabled="busy" @click="saveTask(t)" x-text="t.Closed?'Reopen':'Mark complete'"></button></article></template>
 <button x-show="moreTasks" @click="fetchTasks(true)">Load more</button></section></div></template>
 <template x-if="tab==='payments'||tab==='prices'"><section class="card"><div class="spread"><h2 x-text="'This month · '+totals.month"></h2><button @click="browse('unpaid')" x-text="totals.unpaid+' unpaid hotels →'"></button></div>
-<div class="line"><span x-text="totals.payments_month+' guest payments'"></span><b x-text="naira(totals.payments_month_kobo)"></b></div>
 <div class="line"><span>Subscription revenue</span><b x-text="naira(totals.subscriptions_month_kobo)"></b></div>
 <p x-text="totals.bookings_month+' bookings this month · '+totals.rooms+' rooms across the network'"></p>
-<h3>Outstanding refunds</h3><p x-text="totals.refunds_needed+' guest payments · '+totals.subscription_refunds+' subscriptions'"></p></section></template>
-<template x-if="tab==='payments'"><section class="card"><h2>Paystack transactions</h2><p>Up to 100 recent updates, including older unresolved payments and refunds. Confirm settlement in Paystack before taking action.</p>
-<div class="row"><input type="search" placeholder="Hotel, reference or booking" aria-label="Search payments" x-model="payQuery"><select aria-label="Payment status" x-model="payFilter"><option value="">All statuses</option><template x-for="k in [...new Set(op.payments.map(p=>p.Status))]"><option :value="k" x-text="label(k)"></option></template></select></div>
+<h3>Outstanding refunds</h3><p x-text="totals.subscription_refunds+' subscriptions'"></p></section></template>
+<template x-if="tab==='payments'"><section class="card"><h2>Subscription transactions</h2><p>Up to 100 recent updates, including older unresolved payments and refunds. Confirm settlement in Paystack before taking action.</p>
+<div class="row"><input type="search" placeholder="Hotel, reference or billing period" aria-label="Search payments" x-model="payQuery"><select aria-label="Payment status" x-model="payFilter"><option value="">All statuses</option><template x-for="k in [...new Set(op.payments.map(p=>p.Status))]"><option :value="k" x-text="label(k)"></option></template></select></div>
 <p x-show="!op.payments.length">No transactions in this period.</p>
-<template x-for="p in op.payments.filter(p=>(!payFilter||p.Status===payFilter)&&[name(p.Hotel),p.Reference,p.Booking].join(' ').toLowerCase().includes(payQuery.toLowerCase()))"><button class="entry" @click="open(rows.find(h=>h.id===p.Hotel))"><span class="info"><b x-text="name(p.Hotel)"></b><small x-text="p.Reference+' · '+p.Booking"></small></span><span><b x-text="naira(p.Amount)"></b><small x-text="label(p.Status)+' · '+fmtTime(p.Updated)"></small></span></button></template></section></template>
+<template x-for="p in op.payments.filter(p=>(!payFilter||p.Status===payFilter)&&[name(p.Hotel),p.Reference,p.Period].join(' ').toLowerCase().includes(payQuery.toLowerCase()))"><button class="entry" @click="open(rows.find(h=>h.id===p.Hotel))"><span class="info"><b x-text="name(p.Hotel)"></b><small x-text="p.Reference+' · '+p.Period"></small></span><span><b x-text="naira(p.Amount)"></b><small x-text="label(p.Status)+' · '+fmtTime(p.Updated)"></small></span></button></template></section></template>
 <template x-if="tab==='delivery'"><div>
 <div class="split equal"><template x-for="ch in ['sms','email']"><section class="card">
 <div class="spread"><h2 x-text="ch==='sms'?'Termii SMS':'SMTP email'"></h2><span class="chip" :class="delivery[ch]?'online':'hold'" x-text="delivery[ch]?'Configured':'Setup needed'"></span></div>
@@ -152,7 +151,7 @@
 <label>From address<input type="email" required x-model="provider.from"></label><label>SMTP username<input required x-model="provider.user"></label>
 <label>SMTP password<input type="password" autocomplete="new-password" required x-model="provider.password"></label></div></template>
 <div class="row"><button class="btn" :disabled="busy">Save settings</button><button type="button" @click="navigate('delivery')">Cancel</button></div></form></section></div></template>
-<section class="card"><h2>Server integrations</h2><template x-for="(v,k) in {whatsapp:'WhatsApp',paystack:'Paystack',telegram:'Telegram'}"><div class="line"><span x-text="v"></span><b x-text="delivery[k]?'Configured':'Off'"></b></div></template></section></div></template>
+<section class="card"><h2>Server integrations</h2><template x-for="(v,k) in {whatsapp:'WhatsApp',paystack:'Subscription billing',telegram:'Telegram'}"><div class="line"><span x-text="v"></span><b x-text="delivery[k]?'Configured':'Off'"></b></div></template></section></div></template>
 <template x-if="tab==='reviews'">  <section class="card" x-data="{reviews:[]}" x-init="api('GET','/reviews').then(x=>reviews=x).catch(e=>toast(e.message,true))">
 <p x-show="!reviews.length">No reviews to moderate.</p><template x-for="review in reviews"><article x-data="{reason:''}"><strong x-text="review.Slug+' · '+review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><p x-text="review.Reply"></p><label>Reason<input x-model="reason"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reason}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Remove abuse</button></article></template></section>
 </template>
@@ -165,11 +164,9 @@
 <h2>Latest reports and demos</h2><template x-for="item in box.items"><p x-text="item"></p></template></div></template></section>
 </template>
 <template x-if="tab==='featured'"><section class="card" x-data="{o:null,slug:'',start:'',end:''}" x-init="api('GET','/featured').then(x=>o=x).catch(e=>toast(e.message,true))">
-<template x-if="o"><div><h2>Placement prices</h2>
-<label>7 days ₦<input type="number" min="0" step="0.01" :value="o.Week/100" @input="o.Week=Math.round($event.target.value*100)"></label>
-<label>30 days ₦<input type="number" min="0" step="0.01" :value="o.Month/100" @input="o.Month=Math.round($event.target.value*100)"></label>
+<template x-if="o"><div><h2>Featured placement capacity</h2>
 <label>Slots per state<input type="number" min="1" x-model.number="o.Slots"></label>
-<button class="btn" @click="api('POST','/featured',{action:'settings',week:o.Week,month:o.Month,slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save prices</button>
+<button class="btn" @click="api('POST','/featured',{action:'settings',slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save capacity</button>
 <h2>Free placement</h2><label>Hotel<select x-model="slug"><option value="">Choose hotel</option><template x-for="h in rows"><option :value="h.slug" x-text="h.name+' · '+h.slug"></option></template></select></label><label>First day<input type="date" x-model="start"></label><label>End date (exclusive)<input type="date" x-model="end"></label>
 <button class="btn" :disabled="!slug||!start||!end" @click="api('POST','/featured',{action:'grant',slug,start,end}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Feature free</button>
 <template x-for="p in o.Items"><p><span x-text="[p.Hotel,p.State,p.Source,fmtTime(p.Start),fmtTime(p.End),p.Flag?'Check suspension or state':p.Status].join(' · ')"></span> <button class="btn" x-show="p.Status==='active'" @click="api('POST','/featured',{action:'stop',id:p.ID}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Stop</button></p></template></div></template></section>
@@ -209,7 +206,7 @@
 <p x-text="[sel.Address,sel.Area,sel.city,sel.State].filter(Boolean).join(', ')"></p>
 <a x-show="sel.Pin" target="_blank" rel="noopener noreferrer" :href="'https://www.openstreetmap.org/?mlat='+sel.Lat/1e6+'&amp;mlon='+sel.Lng/1e6">View map pin ↗</a>
 <p x-text="[seen(sel).text,sel.booking_open?'Booking open':sel.closed_reason||'Paused',sel.Listed?'Public listing':sel.Reason||'Unlisted',sel.Verified?'Verified listing':'',sel.Featured?'Featured':''].filter(Boolean).join(' · ')"></p>
-<p x-text="sel.stats_error||[sel.rooms+' rooms',sel.bookings_month+' bookings this month',sel.photos+' photos',Math.round(sel.photo_bytes/1024)+' KB','Paystack '+paystack(sel.paystack)].join(' · ')"></p>
+<p x-text="sel.stats_error||[sel.rooms+' rooms',sel.bookings_month+' bookings this month',sel.photos+' photos',Math.round(sel.photo_bytes/1024)+' KB'].join(' · ')"></p>
 <p x-text="[sel.owner_email,sel.PhoneVerified?'Phone verified':'Phone unverified',sel.Notify?'Guest alerts on':'Guest alerts off',sel.WhatsApp?'WhatsApp on':''].filter(Boolean).join(' · ')"></p>
 <h3 x-text="'Messages · last '+days+' days'"></h3>
 <p x-text="[sel.SMS+' SMS',sel.Email+' emails',sel.WA+' WhatsApp',sel.Failed+' failed attempts ('+sel.SMSFailed+' SMS)',fmtTime(sel.LastSend)].filter(Boolean).join(' · ')"></p>

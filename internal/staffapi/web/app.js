@@ -31,7 +31,7 @@ const fmtTime = s => {
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const label = s => (s || '').replace(/_/g, ' ');
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
-const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
+const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', kora:'Kora',monnify:'Monnify',opay:'OPay',flutterwave:'Flutterwave',paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
 const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk', desk: 'Booked at the desk' };
 

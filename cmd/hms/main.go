@@ -70,7 +70,7 @@ func usage() {
             hms cloud -data DIR -create-admin EMAIL   (platform admin for /admin/; password from HMS_ADMIN_PASSWORD or typed)
             (set HMS_SECRET to a random string of 32+ characters; while changing it, put the
              old one in HMS_SECRET_PREVIOUS so nobody is logged out (see README);
-             HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET to take payments;
+             HMS_PAYSTACK_SECRET and HMS_PAYSTACK_WEBHOOK_SECRET for subscriptions;
              HMS_TELEGRAM_TOKEN and HMS_TELEGRAM_BOT for owner alerts;
              HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
              HMS_BACKUP_S3_ENDPOINT/_REGION/_BUCKET/_PREFIX/_ACCESS_KEY/_SECRET_KEY to copy backups off the VPS)

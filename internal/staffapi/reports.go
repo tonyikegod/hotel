@@ -114,7 +114,7 @@ func periodName(from, to string) string {
 }
 
 var methodNames = map[string]string{"cash": "Cash", "pos": "POS / card", "transfer": "Bank transfer",
-	"paystack": "Paystack (online)", "other": "Other", "room": "Charged to room"}
+	"opay": "OPay", "kora": "Kora", "monnify": "Monnify", "flutterwave": "Flutterwave", "paystack": "Paystack (online)", "other": "Other", "room": "Charged to room"}
 
 func methodName(m string) string {
 	if n, ok := methodNames[m]; ok {

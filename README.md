@@ -38,15 +38,15 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
 
 | Who | Where | What |
 |---|---|---|
-| Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay now (Paystack) or pay at hotel |
+| Guest | `https://<slug>.yourdomain.com` | Photos, description, amenities, policies, map and WhatsApp; availability; book and pay through the hotel’s provider or pay at hotel |
 | Front desk | Hotel server, `http://<hotel-pc>:8080` (cloud-only: `/h/<slug>/staff/`) | Home with today's jobs; Today's guests (arriving, leaving, in the hotel); search for a guest, room or booking code; new bookings in three steps and group bookings; bills (payments, charges, discounts, removing a line with a reason; "take payment and check out" on the last day), check-in and check-out, room board |
 | Housekeeping | Same staff app, on a phone | My rooms: start and finish the rooms given to them, with the supplies used; the room board |
 | Bar / restaurant cashier (`pos`) | Same staff app, on a tablet | Tap-to-order menu, open tables, pay cash/POS/transfer or charge to a guest's room, kitchen screen |
 | Kitchen | Same staff app, on a screen in the kitchen | Tickets that refresh every 5 seconds: start → ready → served |
 | Storekeeper (`store`) | Same staff app | Stock: receive deliveries, issue to departments, record counts, see what's low |
 | Admin | Same staff app | Everything, plus setup (rooms, menu, staff, seasons, taxes), room power, reports, expenses and profit, activity log, online booking switch |
-| Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and Paystack status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
-| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, cash shifts with any shortages, online payments and refunds, the booking page's text and photos, alert switches, Paystack and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
+| Platform admin (you) | `https://yourdomain.com/admin/` | Every hotel: online or offline, rooms, bookings and subscription status; platform totals; suspend online booking, reset an owner's password, new pairing code, a hotel's activity log |
+| Owner | `https://yourdomain.com/owner/` | Today and monthly figures, bookings, live room board, bar sales, staff activity, cash shifts with any shortages, online payments and refunds, the booking page's text and photos, alert switches, merchant and Telegram setup, connecting a hotel computer, and the hotel's subscription (pay now, automatic card payment, bills) |
 
 **Staff roles and permissions**
 
@@ -162,25 +162,50 @@ the shared stylesheet, update both service worker cache versions.
 
 Words on screen follow `docs/ui-words.md`; the look follows `docs/design.md`.
 
-## Online payment (Paystack)
+## Guest payments and platform subscriptions
 
-1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
-   key). Also set `HMS_PAYSTACK_WEBHOOK_SECRET` (the `whsec_…` signing
-   secret) if your Paystack dashboard has one. Both the newer
-   `Paystack-Signature` header and the older `X-Paystack-Signature` are
-   checked.
-2. **Webhook URL.** In the Paystack dashboard, set it to
-   `https://yourdomain.com/paystack/webhook`.
-3. **Hotel subaccounts.** Create a subaccount for each hotel with its bank
-   details and your commission percentage. The Paystack dashboard or their
-   API both work.
-4. **Owner setup.** The owner enters the `ACCT_…` code under
-   Settings → Online payment. Their booking page then shows "Pay now", and
-   money settles to the hotel's bank.
+Each hotel chooses one active account under **Owner → Online payments**.
+Use the hotel's own live NGN merchant credentials over HTTPS. Guests can
+still pay at the hotel. Changing accounts affects only new checkouts.
+The form checks the fields locally on the server. It does not establish
+merchant approval or settlement. Verify a payment with the provider before
+offering online checkout to guests.
 
-The guest's return from Paystack is never trusted on its own. The VPS calls
-Paystack's verify endpoint, or relies on a signed webhook, before treating a
-payment as real.
+| Provider | Owner supplies |
+|---|---|
+| Paystack | Live secret key |
+| Flutterwave Standard v3 | Live secret key |
+| Kora | Live secret key |
+| OPay Cashier | Merchant ID, public key and secret key for NGN checkout |
+| Moniepoint via Monnify | Contract code, API key and secret key |
+
+The provider hosts checkout and settles with the hotel. No platform split
+or guest payment commission is requested. Manage guest refunds with the
+hotel's provider. **Check payment** asks the original provider for status.
+The server checks the reference, exact amount and NGN currency before
+confirming a booking. A guest redirect alone cannot confirm payment.
+The background worker checks unfinished payments for 48 hours even when
+guests close the browser. Review late payments in the provider dashboard.
+Retired credentials are erased after open payments settle or that window
+ends. Do not revoke old credentials at the provider before reconciliation.
+
+The control database stores encrypted keys bound to the hotel and provider.
+They never appear in owner responses, admin reports or hotel PC sync.
+Keep HMS_SECRET secure and use HMS_SECRET_PREVIOUS during rotation so
+existing merchant credentials can be re-encrypted on startup.
+
+**Upgrade from subaccounts** — Back up the database first. Migration 0018
+disables the old shared checkout. Hotels must connect their own accounts.
+Keep existing platform Paystack credentials for in-flight legacy bookings.
+The optional Paystack callback is `https://yourdomain.com/paystack/webhook`.
+Guest callbacks require the matching hotel's signature and provider check.
+
+**Platform billing** — Set HMS_PAYSTACK_SECRET and optionally
+HMS_PAYSTACK_WEBHOOK_SECRET on the VPS for subscriptions. The subscription
+account cannot be used as a fallback for new guest payments. Super admin
+sees billing attempts, invoices and subscription refunds only. Existing
+paid placement callbacks are honoured, but new featured placements are
+complimentary grants.
 
 ## Moving a hotel from the old system
 
@@ -764,7 +789,7 @@ shift*):
   (each part of a split bill by its own method). The screen shows the cash
   that should be in the drawer (float + cash taken − cash refunds) and the
   card-terminal and transfer totals. Money other people take, voided
-  payments and online (Paystack) payments don't count.
+  payments and online payments don't count.
 - **Close.** Count the cash, and add the card terminal's total and the
   transfers received if you have them. If the cash doesn't balance, the
   system says by how much (for example "₦500 short") and asks for a note.
@@ -1019,7 +1044,7 @@ How it behaves:
   is no inline script anywhere, and a test checks this. Alpine.js needs
   `'unsafe-eval'` to run its `x-…` attributes.
 - Hotel booking pages run no script at all. Their forms may go only to the platform
-  and to Paystack's checkout. Their one `<script>` tag is schema.org data
+  and to supported hosted payment pages. Their one `<script>` tag is schema.org data
   for search engines, which browsers never run.
 - Pages can't be put inside another site's frame.
 - The VPS sends HSTS when its address is `https`. The hotel PC doesn't,
@@ -1210,11 +1235,11 @@ and can cost money. Check the destination to confirm receipt.
 **Hotel management**
 
 - **Hotels:** name, address, owner, online or offline (and since when), rooms,
-  bookings made this month, Paystack status and whether online booking is
+  bookings made this month and whether online booking is
   open. You can search and filter (offline 24 hours or more, suspended,
   with or without a hotel PC). The list shows 20 hotels a page.
-- **Totals:** hotels, bookings and online payments this month, hotel PCs
-  offline for 24 hours or more, suspended hotels, and payments needing a
+- **Totals:** hotels, bookings and subscription receipts this month, hotel PCs
+  offline for 24 hours or more, suspended hotels, and subscriptions needing a
   refund. Room and booking counts are read from each hotel's file and
   reused for 2 minutes; press the **Refresh** icon for new ones.
 - **Suspend online booking:** the hotel's booking page says booking is not
@@ -1249,7 +1274,7 @@ Each hotel pays the platform every month.
   active rooms on that day (rooms x price, or the minimum).
 - **Paying.** The owner pays under **Subscription** on their dashboard, with
   **Pay now** (Paystack: card, bank transfer or USSD). Money goes to the
-  platform's own Paystack account, not the hotel's subaccount. After paying by
+  platform's own Paystack account. After paying by
   card, the owner can have that card charged automatically on each due date;
   a declined card is tried again once a day, and the owner can still pay
   another way.
@@ -1382,7 +1407,7 @@ starts. Restoring from the bucket instead? Download the night's folder and
   reconnects. Anything that lives only on the VPS goes back to that night:
   cloud-only hotels' work, sign-ups, and hotel PCs paired since then (pair
   them again). **Online payments taken since that night are not in the
-  restored `control.db`:** check them against the Paystack dashboard.
+  restored `control.db`:** check them against each hotel’s provider dashboard.
 
 ## API
 
@@ -1553,7 +1578,9 @@ POST /power/{id}/switch {on}   POST /power/{id}/check  AF
 ```
 POST /login
 GET  /status  /today  /board  /report  /bookings  /payments  /audit
-POST /settings      {booking_enabled?, pay_online?, paystack_subaccount?, telegram_chat_id?, notify_guests?}
+POST /gateway       {provider, secret, public?, account?} or {disable:true}
+POST /payments/{ref}/verify
+POST /settings      {booking_enabled?, telegram_chat_id?, notify_guests?}
 POST /telegram-test
 POST /pairing-code
 GET  /page          the Booking page tab: text, photos by room type, space used and limits
@@ -1693,7 +1720,7 @@ Run `go test ./...`. Highlights:
 - **Every alert:** against the fake Telegram: a desk booking, check-in, desk payment, late check-out, check-out, an overstay found at Close the day, low stock (once only), a room out of order, staff login (off by default, then on), power on in an empty room and a power device that stops answering (with a fake Tuya breaker); a switched-off alert is never sent; quiet hours make non-urgent alerts silent and leave urgent ones loud; bad settings are refused; test email, SMS and Telegram arrive.
 - **Hotel events:** a check-in (desk or walk-in) records exactly one event in the change log, a failed check-in records none; the event becomes one Telegram message; with the hotel's internet cut (the hotel PC keeps running) the event waits and is sent on reconnection marked as delayed; repeated pushes and a VPS restart send nothing twice; an event older than the limit is dropped; cloud-only hotels' events are sent too.
 - **Subscriptions:** against fake Paystack, Telegram, SMS and email: the trial, the first bill a week ahead with one reminder per channel, a price change that leaves an issued bill alone, overdue, suspension (booking, guest messages and dashboard stop; the hotel PC and the cloud staff app keep working), paying by link with the webhook arriving twice, paying one bill twice (refund flagged), automatic card payment on the due date, a declined card retried once a day, a failed link payment, reactivation, and free days. Unit tests cover billing dates (31st of the month, leap years), states and SMS length.
-- **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, Paystack), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
+- **Admin console:** admin login, and owner, staff and admin tokens each refused on the others' APIs. The hotel list and totals (online, never connected, rooms, bookings, subscriptions), search and filters. Suspending: the page stops offering booking and new bookings are refused, a guest already paying is still confirmed, the owner cannot switch it back on, and the hotel PC keeps working and syncing. Resetting an owner's password, a pairing code that connects a new PC, the audit log (with no passwords or codes in it), and "last seen" surviving a VPS restart.
 - **Import:** an old-system dump with messy data is imported. The bills balance, staff roles map correctly, a dry run writes nothing, and a second import is refused.
 - **Prices and taxes:** weekend rates, seasons (including one specific to a room type) and taxes are applied. A tax never changes earlier stays, and stopping one keeps it on the bills it already applied to. Changing a tax a guest has arrived under makes a new version from tomorrow at the earliest; one nobody has used yet is corrected in place. Adding a tax after a walk-in, stopping it on a day someone arrived, and restarting it after guests arrived while it was off all start the next day, leaving every arrived guest's bill as it was; each was checked to fail with the rule switched off.
 - **Taxes inside bar prices:** a room bill leaves the bar items out of VAT, the tax report finds ₦2,250 of VAT inside ₦32,250 of drinks (on the spot and charged to rooms), profit leaves it out, and with two such taxes each gets its share. Unticking it the same day leaves the guest who arrived that morning alone, and the next day's new guest pays VAT on top of their drinks. Switching the rule off was checked to fail the test.
@@ -1736,6 +1763,12 @@ Once daily during synchronisation the hotel PC removes superseded change records
 
 ## Next
 
+Before rollout, pilot each enabled provider with an approved hotel account.
+Confirm NGN settlement to the hotel, a closed checkout tab, a duplicate
+return, the hotel's refund procedure and the separate subscription receipt.
+Check that the OPay account has NGN Cashier access and the Moniepoint
+account has a Monnify contract. Until then leave online checkout off.
+
 Check the redesigned staff screens on a low-cost Android phone, an iPhone
 and a hotel PC. Try a kitchen alert with the screen awake and a printed
 receipt. Check the offline handbook after installing the latest app.
@@ -1767,7 +1800,7 @@ Guests can search by city, area, price and booking status or choose Hotels near 
 
 ### Featured placements
 
-In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@allhotel.ng mailbox alias for Paystack when the owner has no email.
+In Admin → Featured hotels, choose capacity and grant a hotel a placement for a date range. The end date is exclusive in Lagos time. There is no separate payment for placement.
 
 ### Directory operations
 
