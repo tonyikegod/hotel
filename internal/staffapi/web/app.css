@@ -538,3 +538,17 @@ details>summary{min-height:var(--tap);padding-block:var(--s3);cursor:pointer;fon
 .room-job.cleaning{border-color:var(--accent)}
 .room-state{font-size:var(--t-small);font-weight:600;margin-block:var(--s1)}
 .tile:focus-visible{outline:3px solid var(--focus)}
+.food-list>input{width:100%;margin-bottom:var(--s3)}
+.order-jump{display:none}
+.ticket{border-top-color:var(--accent);box-shadow:var(--shadow)}
+.ticket.waiting{border-top-color:var(--warn)}
+.ticket.waiting .spread{background:var(--warn-bg);padding:var(--s2);border-radius:var(--r-sm)}
+.ticket .big{font-size:var(--t-lead);font-weight:600}
+.ticket-line .dish-actions{gap:var(--s2)}
+.menu-btn{border-radius:var(--r);min-height:78px;text-align:left}
+.menu-btn small{color:var(--link);font-size:var(--t-small)}
+@media(max-width:900px){
+ .order-jump{display:flex;gap:8px;position:sticky;top:60px;padding:8px 0;background:var(--bg);z-index:6}
+ .order-jump button:last-child{flex:1}
+ .food-list,.order-panel{scroll-margin-top:134px}
+}

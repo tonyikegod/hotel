@@ -137,6 +137,17 @@ function app() {
     tab: 'types', rooms: [], staff: [], audit: [],
     rt: {}, rm: {}, sf: {}, editing: null,
 
+    foodQuery: '',
+    inventory(q) { return this.stock.filter(it => it.name.toLowerCase().includes(q.trim().toLowerCase())); },
+    dishState(s) {
+      return ({none:'',new:'New',preparing:'Cooking',ready:'Ready',served:'Served',dispatched:'On the way',delivered:'Delivered'})[s] ?? label(s);
+    },
+    chime: localStorage.getItem('kitchen-sound') !== 'off',
+    toggleChime() {
+      this.chime = !this.chime;
+      localStorage.setItem('kitchen-sound', this.chime ? 'on' : 'off');
+      if (this.chime) { enableKitchenAudio(); ringKitchen(); }
+    },
     outlets: [], outlet: null, menu: [], cat: '', orders: [], closed: [], order: null, newLabel: '', inHouse: [], chargeRef: '',
     kTab:'live', kDate:'', kStats:[], tickets: [], printerIP:'', printerOutlet:0,
     async printerConfig(id,save=false) {
@@ -178,6 +189,11 @@ function app() {
       if (this.token) await this.loadMe();
       this.route();
       this.shellInit();
+      const enable = () => {
+        if (this.me && this.has('kitchen.work') && this.chime && kitchenAudio?.state !== 'running') enableKitchenAudio();
+      };
+      window.addEventListener('pointerdown', enable);
+      window.addEventListener('keydown', enable);
       setInterval(() => { if (this.me) this.refreshStatus(); }, 15000);
     },
 
@@ -979,7 +995,7 @@ function app() {
     // ---- bar & restaurant ----
     async loadPos() {
       this.outlets = ((await this.run(() => this.api('GET', '/outlets'))) || []).filter(o => o.active);
-      if (!this.outlet || !this.outlets.find(o => o.id === this.outlet.id)) this.outlet = this.outlets[0] || null;
+      if (!this.outlet || !this.outlets.find(o => o.id === this.outlet.id)) this.outlet = this.outlets.find(o => String(o.id) === localStorage.getItem('outlet:' + BASE + ':' + this.me.id)) || this.outlets[0] || null;
       if (!this.outlet) return;
       this.menu = (await this.run(() => this.api('GET', '/menu?outlet_id=' + this.outlet.id))) || [];
       this.orders = (await this.run(() => this.api('GET', '/orders/open?outlet_id=' + this.outlet.id))) || [];
@@ -987,9 +1003,10 @@ function app() {
       if (this.order) this.order = this.orders.find(o => o.ref === this.order.ref) || null;
       await this.loadPosExtras();
     },
-    pickOutlet(o) { this.outlet = o; this.order = null; this.cat = ''; this.loadPos(); },
+    pickOutlet(o) { localStorage.setItem('outlet:' + BASE + ':' + this.me.id, o.id);
+      this.foodQuery = ''; this.pageReset('menu'); this.outlet = o; this.order = null; this.cat = ''; this.loadPos(); },
     cats() { return [...new Set(this.menu.map(m => m.category || 'Other'))]; },
-    shownMenu() { return this.menu.filter(m => !this.cat || (m.category || 'Other') === this.cat); },
+    shownMenu() { return this.menu.filter(m => (!this.cat || (m.category || 'Other') === this.cat) && m.name.toLowerCase().includes(this.foodQuery.trim().toLowerCase())); },
     async newOrder() {
       const o = await this.run(() => this.api('POST', '/orders', { outlet_id: this.outlet.id, label: this.newLabel }));
       if (o) { this.newLabel = ''; this.order = o; this.orders.push(o); }
@@ -1038,7 +1055,10 @@ function app() {
           return;
         }
         const list=await this.api('GET', '/kitchen'+(tab==='live'?'':'/'+tab));
-        if(tab===this.kTab)this.tickets=list||[];
+        if (tab !== this.kTab || this.view !== 'kitchen') return;
+        const incoming = list || [];
+        if (quiet && tab === 'live' && this.chime && incoming.some(o => !this.tickets.some(t => t.ref === o.ref))) ringKitchen();
+        this.tickets = incoming;
       } catch (e) { if (!quiet) this.toast(e.message, true); }
     },
     nextStep(s) { return { new: ['preparing', 'Start'], preparing: ['ready', 'Ready'], ready: ['served', 'Served'] }[s] || []; },
@@ -1206,4 +1226,23 @@ function app() {
       if (ok) this.refreshStatus();
     },
   };
+}
+
+// A browser may start audio only after a user gesture. Never delay tickets.
+let kitchenAudio;
+function enableKitchenAudio() {
+  try {
+    kitchenAudio ||= new AudioContext();
+    if (kitchenAudio.state === 'suspended') kitchenAudio.resume().catch(() => {});
+  } catch (_) { /* visual tickets remain available */ }
+}
+function ringKitchen() {
+  const c = kitchenAudio;
+  if (!c || c.state !== 'running') return;
+  const tone = c.createOscillator(), gain = c.createGain();
+  tone.connect(gain).connect(c.destination);
+  tone.frequency.value = 740;
+  gain.gain.setValueAtTime(.08, c.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.0001, c.currentTime + .36);
+  tone.start(); tone.stop(c.currentTime + .4);
 }
