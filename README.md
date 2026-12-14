@@ -1219,6 +1219,19 @@ change.
 
 ## Each hotel's page and the ghms.ng main page
 
+**The look (T68): dark luxury.** Every guest page (each hotel's booking
+page, its confirmation, payment, review and login pages) and ghms.ng share
+one look: near-black, warm white text, gold for buttons and prices, square
+edges, and Cormorant Garamond serif headings with Outfit for text. Both fonts
+are served by the VPS itself (`/fonts/`); the serif's licence is in
+`internal/staffapi/web/fonts/CormorantGaramond-OFL.txt`. A hotel's page opens
+with a full-width banner: its cover photo edge to edge, with the city in gold
+small capitals and the hotel's name in large serif type over it. Without a
+cover photo the banner is plain black. Phones load the 800 px cover and
+computers the 1600 px one. Printed pages (a booking confirmation, say) come
+out black on white, and the booking QR code always sits on white so it
+scans.
+
 Every hotel's own page is the one to share: it shows only that hotel's
 rooms, prices, photos and announcements, with no other hotel on it.
 ghms.ng itself is the shared shop window.
