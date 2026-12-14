@@ -10,8 +10,9 @@ import (
 // routes mounts the staff app (screens + API) at the root of the hotel server.
 func (s *Server) routes() {
 	s.api = staffapi.New(staffapi.Options{
-		Hotel:  s.Hotel,
-		Signer: s.signer,
+		GzipAnswers: true,
+		Hotel:       s.Hotel,
+		Signer:      s.signer,
 		HotelName: func(ctx context.Context) string {
 			name, _ := s.Hotel.Meta(ctx, "tenant_name")
 			if name == "" {

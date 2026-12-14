@@ -268,7 +268,7 @@ type RegisterEntry struct {
 
 // Register lists the guests who arrived between from and to (inclusive,
 // hotel dates): the check-in register police and immigration ask for.
-func (h *Hotel) Register(ctx context.Context, from, to string) ([]RegisterEntry, error) {
+func (h *Hotel) Register(ctx context.Context, from, to string, page ...Page) ([]RegisterEntry, error) {
 	f, err1 := time.Parse(dateLayout, from)
 	t, err2 := time.Parse(dateLayout, to)
 	if err1 != nil || err2 != nil {
@@ -311,7 +311,7 @@ func (h *Hotel) Register(ctx context.Context, from, to string) ([]RegisterEntry,
 		}
 		return naturalLess(a.RoomNumber, b.RoomNumber)
 	})
-	return out, rows.Err()
+	return cut(out, page), rows.Err()
 }
 
 // naturalLess orders room numbers so that "9" comes before "10".

@@ -2,11 +2,15 @@ package cloud
 
 import (
 	"embed"
+	"hms/internal/fastweb"
+	"hms/internal/staffapi"
 	"hms/internal/websec"
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"hms/internal/auth"
@@ -321,22 +325,57 @@ var ownerScripts embed.FS
 
 func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
 	websec.Set(w, websec.App)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(ownerHTML)
+	ownerPageFile().Serve(w, r, "no-cache")
 }
+
+// ownerPageFile is the dashboard page with a fingerprint on each of its
+// script and style links (owner.js?v=…, assets/app.css?v=…), worked out
+// once at start-up. A browser keeps those files for a year and fetches a
+// new copy only when the file itself changes; the page is checked on every
+// visit, which costs a 304 when nothing changed (T61).
+var ownerPageFile = sync.OnceValue(func() *fastweb.File {
+	page := ownerLinks.ReplaceAllStringFunc(string(ownerHTML), func(m string) string {
+		sub := ownerLinks.FindStringSubmatch(m)
+		v := ""
+		if name, ok := strings.CutPrefix(sub[2], "assets/"); ok {
+			v = staffapi.AssetVersion(name)
+		} else if f := ownerScriptFiles()[sub[2]]; f != nil {
+			v = f.Short
+		}
+		if v == "" {
+			return m
+		}
+		return sub[1] + `="` + sub[2] + "?v=" + v + `"`
+	})
+	return fastweb.NewFile("index.html", []byte(page))
+})
+
+var ownerLinks = regexp.MustCompile(`(src|href)="((?:assets/)?[a-z0-9_.-]+\.(?:js|css))"`)
+
+// ownerScriptFiles holds the dashboard's scripts in memory.
+var ownerScriptFiles = sync.OnceValue(func() map[string]*fastweb.File {
+	out := map[string]*fastweb.File{}
+	names, _ := fs.Glob(ownerScripts, "owner_web/*.js")
+	for _, n := range names {
+		b, _ := ownerScripts.ReadFile(n)
+		out[path.Base(n)] = fastweb.NewFile(path.Base(n), b)
+	}
+	return out
+})
 
 // ownerJS is the dashboard's script, kept out of the page so the page can
 // forbid inline script.
 func (s *Server) ownerJS(w http.ResponseWriter, r *http.Request) {
-	data, err := ownerScripts.ReadFile("owner_web/" + path.Base(r.URL.Path))
-	if err != nil {
+	f := ownerScriptFiles()[path.Base(r.URL.Path)]
+	if f == nil {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(data)
+	cc := "no-cache"
+	if fastweb.Versioned(r, f) {
+		cc = fastweb.Immutable
+	}
+	f.Serve(w, r, cc)
 }
 
 // ownerScriptRoutes serves every script in owner_web/.

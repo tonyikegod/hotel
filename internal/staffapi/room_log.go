@@ -65,8 +65,9 @@ func (a *API) parking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		}
 		a.record(r, st, "parking_in", subject, "")
 	}
-	v, err := a.o.Hotel.Parking(r.Context(), r.URL.Query().Get("q"))
-	a.ok(w, v, err)
+	p, ask := pageQuery(r)
+	v, err := a.o.Hotel.Parking(r.Context(), r.URL.Query().Get("q"), ask...)
+	a.ok(w, pageDone(w, p, v), err)
 }
 func (a *API) leaveParking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)

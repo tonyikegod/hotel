@@ -153,13 +153,14 @@ func (h *Hotel) expense(ctx context.Context, id int64) (Expense, error) {
 
 // ListExpenses lists the expenses dated in [from, to), newest first, voided
 // ones included. With staffID set, only those that person recorded.
-func (h *Hotel) ListExpenses(ctx context.Context, from, to string, staffID int64) ([]Expense, error) {
+func (h *Hotel) ListExpenses(ctx context.Context, from, to string, staffID int64, page ...Page) ([]Expense, error) {
+	limit, offset := pageOf(page, 2000)
 	if _, err := h.stay(from, to, false); err != nil {
 		return nil, err
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT `+expenseColumns+` FROM expenses
-		WHERE date >= ? AND date < ? AND (? = 0 OR staff_id = ?) ORDER BY date DESC, id DESC LIMIT 2000`,
-		from, to, staffID, staffID)
+		WHERE date >= ? AND date < ? AND (? = 0 OR staff_id = ?) ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`,
+		from, to, staffID, staffID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

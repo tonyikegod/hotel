@@ -691,18 +691,29 @@ func (h *Hotel) OpenOrders(ctx context.Context, outletID int64) ([]Order, error)
 }
 
 // ClosedOrders lists orders closed on a local date.
-func (h *Hotel) ClosedOrders(ctx context.Context, date string, outletID int64) ([]Order, error) {
+func (h *Hotel) ClosedOrders(ctx context.Context, date string, outletID int64, page ...Page) ([]Order, error) {
+	limit, offset := pageOf(page, 500)
 	from, to := h.dayBoundsUTC(date)
 	return h.ordersWhere(ctx, `o.status != 'open' AND o.closed_at >= ? AND o.closed_at < ? AND (? = 0 OR o.outlet_id = ?)
-		ORDER BY o.closed_at DESC LIMIT 500`, from, to, outletID, outletID)
+		ORDER BY o.closed_at DESC, o.id DESC LIMIT ? OFFSET ?`, from, to, outletID, outletID, limit, offset)
 }
 
-// KitchenTickets lists orders that have dishes still to prepare or serve.
+// KitchenTicketLimit caps the kitchen board (rule 13). A kitchen never has
+// this many tickets waiting; without a cap, dishes that were never marked
+// served would pile up for years and the board, asked for every 5 seconds,
+// would grow without end.
+const KitchenTicketLimit = 200
+
+// KitchenTickets lists orders that have dishes still to prepare or serve,
+// oldest first: the newest KitchenTicketLimit of them.
 func (h *Hotel) KitchenTickets(ctx context.Context) ([]Order, error) {
 	list, err := h.ordersWhere(ctx, `o.id IN (SELECT order_id FROM order_lines WHERE voided = 0
-		AND kitchen_status IN ('new','preparing','ready')) ORDER BY o.id`)
+		AND kitchen_status IN ('new','preparing','ready') ORDER BY order_id DESC LIMIT ?) ORDER BY o.id`, KitchenTicketLimit*4)
 	if err != nil {
 		return nil, err
+	}
+	if len(list) > KitchenTicketLimit {
+		list = list[len(list)-KitchenTicketLimit:]
 	}
 	for i := range list {
 		kept := list[i].Lines[:0]

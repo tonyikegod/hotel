@@ -68,7 +68,9 @@ func (a *API) saveRegistration(w http.ResponseWriter, r *http.Request, st hotel.
 
 func (a *API) register(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
-	list, err := a.o.Hotel.Register(r.Context(), from, to)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.Register(r.Context(), from, to, ask...)
+	list = pageDone(w, p, list)
 	if err == nil && r.URL.Query().Get("print") == "1" {
 		a.record(r, st, "register_printed", from+"→"+to, "")
 	}

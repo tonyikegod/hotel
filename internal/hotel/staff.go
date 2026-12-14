@@ -391,12 +391,13 @@ func (h *Hotel) Audit(ctx context.Context, by Actor, action, subject, details st
 }
 
 // ListAudit returns the newest entries first.
-func (h *Hotel) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
+func (h *Hotel) ListAudit(ctx context.Context, limit int, page ...Page) ([]AuditEntry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
+	limit, offset := pageOf(page, limit)
 	rows, err := h.db.QueryContext(ctx, `SELECT id, staff_name, action, subject, details, created_at
-		FROM audit_log ORDER BY id DESC LIMIT ?`, limit)
+		FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
