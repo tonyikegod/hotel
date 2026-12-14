@@ -248,6 +248,9 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/settings/invoice", a.with(hotel.PermSettingsManage, a.setInvoiceSettings))
 	m.HandleFunc("GET /api/v1/settings/checkout", a.with(hotel.PermSettingsView, a.getCheckoutRules))
 	m.HandleFunc("POST /api/v1/settings/checkout", a.with(hotel.PermSettingsManage, a.setCheckoutRules))
+	m.HandleFunc("GET /api/v1/settings/cancellation", a.with(hotel.PermSettingsView, a.getCancelRules))
+	m.HandleFunc("POST /api/v1/settings/cancellation", a.with(hotel.PermSettingsManage, a.setCancelRules))
+	m.HandleFunc("GET /api/v1/bookings/{ref}/cancel-quote", a.with(hotel.PermBookingManage, a.cancelQuote))
 	m.HandleFunc("GET /api/v1/day-close", a.with(hotel.PermDayClose, a.dayClosePage))
 	m.HandleFunc("POST /api/v1/day-close", a.with(hotel.PermDayClose, a.closeDay))
 	m.HandleFunc("GET /api/v1/day-closes/{date}", a.with(hotel.PermDayClose, a.dayCloseFor))
@@ -701,6 +704,9 @@ func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Sta
 		details := req.Reason
 		if req.Force {
 			details = "forced with balance owing"
+		}
+		if b.CancelFeeKobo > 0 { // kept under the cancellation rule (T64)
+			details = strings.TrimSpace(details + " kept " + strconv.FormatInt(b.CancelFeeKobo/100, 10))
 		}
 		a.record(r, st, strings.ReplaceAll(action, "-", "_"), ref, details)
 	}

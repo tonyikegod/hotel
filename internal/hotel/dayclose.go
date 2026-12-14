@@ -246,6 +246,9 @@ func (h *Hotel) CloseDay(ctx context.Context, req CloseDayRequest) (DayClose, er
 				WHERE id = ? AND status = 'confirmed'`, ts(now), it.id); err != nil {
 				return err
 			}
+			if err := keepOnCancel(tx, now, it.id); err != nil { // the cancellation rule (T64)
+				return err
+			}
 			if err := logChange(tx, now, "bookings", it.id); err != nil {
 				return err
 			}

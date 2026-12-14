@@ -232,7 +232,28 @@ one night of the stay. **Late check-out** adds the fee to the bill once per
 stay.
 
 **Overstays.** Guests still in after the check-out time are flagged on Today.
-To charge the extra nights, change the stay.
+To charge the extra nights, change the stay. While they are still in, the
+room isn't sold online for tonight: online booking counts the room as taken
+until they are checked out. The front desk can still book tonight for
+someone expected later, but can't check them in until the room is empty.
+
+**Arriving early.** A booking can't be checked in before its arrival date:
+the guest would be in a room for a night nobody booked, which could still be
+sold. Change the arrival date to today first; that checks the room is free
+tonight and adds the night to the bill.
+
+**Cancellations and no-shows.** Under Setup → Check-in & out, each hotel sets
+its rule: free cancellation until a number of hours before arrival (24 by
+default, counted from the check-in time on the arrival day), and what the
+hotel keeps after that or for a no-show: everything paid (the default) or one
+night. The hotel never keeps more than was paid, or more than the room price,
+and no tax is added to what it keeps.
+- Before cancelling or marking a no-show, the question says what the guest
+  paid, what the hotel keeps and what is due back.
+- The amount kept is fixed when the booking is cancelled, so changing the
+  rule later never changes an old bill (rule 8). A refund due shows on the
+  bill as money owed to the guest, as before.
+- The same rule applies to no-shows marked at Close the day.
 
 ## Group and multi-room bookings
 

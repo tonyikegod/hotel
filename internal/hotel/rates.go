@@ -186,10 +186,11 @@ func (h *Hotel) fillTax(b *Booking) {
 	if b.ID == 0 {
 		return
 	}
-	_, tax, err := computeTaxes(h.db, b.CheckIn, roomCharge(b.Status, b.TotalKobo), 0, 0, 0)
+	room := roomCharge(b.Status, b.TotalKobo, b.CancelFeeKobo)
+	_, tax, err := computeTaxes(h.db, b.CheckIn, taxedRoom(b.Status, room), 0, 0, 0)
 	if err == nil {
 		b.TaxKobo = tax
-		b.GrandTotalKobo = roomCharge(b.Status, b.TotalKobo) + tax
+		b.GrandTotalKobo = room + tax
 	}
 }
 

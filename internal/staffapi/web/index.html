@@ -705,7 +705,7 @@
               <button class="hit" x-show="folio.booking.status==='confirmed' || folio.booking.status==='checked_in'" @click="openChange()"><i x-icon="calendar"></i>Change dates or room</button>
               <button class="hit" x-show="folio.booking.status==='checked_in' && lateFeeText() && folio.booking.check_out <= today && !folio.lines.some(l => l.reference==='late-checkout' && !l.voided)" @click="lateCheckout()"><i x-icon="clock"></i>Add late check-out fee</button>
               <button class="hit" @click="window.print()"><i x-icon="receipt"></i>Print bill</button>
-              <button class="hit" x-show="folio.booking.status==='confirmed'" @click="act(folio.booking.ref,'no-show')"><i x-icon="alert"></i>Mark as no-show</button>
+              <button class="hit" x-show="folio.booking.status==='confirmed'" @click="noShow(folio.booking.ref)"><i x-icon="alert"></i>Mark as no-show</button>
               <button class="hit" x-show="folio.booking.status==='confirmed'" style="color:var(--bad)" @click="cancelBooking(folio.booking.ref)"><i x-icon="x"></i>Cancel booking</button>
             </div>
           </div>
@@ -2205,6 +2205,19 @@
           <label x-show="corForm.mode==='pct'">Percent of a night <input x-model="corForm.pct" type="number" min="1" max="100"></label>
           <button class="btn" @click="saveCheckoutRules()" :disabled="busy">Save</button>
         </div>
+      </div></template>
+
+      <template x-if="cxl"><div x-show="tab==='checkin'" class="card">
+        <h2>Cancellations and no-shows</h2>
+        <p class="muted">A booking cancelled early enough gets everything paid back. Later, or if the guest doesn't come, the hotel keeps what you choose here, never more than was paid. The amount is fixed when the booking is cancelled, so changing this rule never changes an old bill.</p>
+        <div class="form" style="margin-top:8px">
+          <label>Free cancellation until <select x-model="cxl.free_hours">
+            <template x-for="h in [...new Set(['0','12','24','48','72','168', cxl.free_hours])]" :key="h"><option :value="h" :selected="cxl.free_hours===h" x-text="h === '0' ? 'Arrival time' : h === '168' ? '7 days before arrival' : plural(Number(h), 'hour', 'hours') + ' before arrival'"></option></template></select></label>
+          <label>After that, the hotel keeps <select x-model="cxl.keep">
+            <option value="paid">Everything paid</option><option value="first_night">One night</option></select></label>
+          <button class="btn" @click="saveCancelRules()" :disabled="busy">Save</button>
+        </div>
+        <p class="muted small" x-text="'Arrival counts from your check-in time (' + fmtTime((corForm && corForm.check_in_time) || '14:00') + ') on the arrival day.'"></p>
       </div></template>
 
       <template x-if="invsForm"><div x-show="tab==='invoices'" class="card">

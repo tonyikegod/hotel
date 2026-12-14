@@ -33,6 +33,9 @@ type Booking struct {
 	TotalKobo     int64  `json:"total_kobo"`
 	PaymentRef    string `json:"payment_ref,omitempty"`
 	CancelReason  string `json:"cancel_reason,omitempty"`
+	// CancelFeeKobo is what the hotel kept from a cancelled or no-show
+	// booking under its cancellation rule (T64).
+	CancelFeeKobo int64  `json:"cancel_fee_kobo,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	// GroupID and GroupName are set for a room booked as part of a group.
 	GroupID   int64  `json:"group_id,omitempty"`
@@ -751,6 +754,13 @@ func (h *Hotel) transition(ctx context.Context, ref string, from []string, to, r
 			updated_at = ? WHERE id = ?`, to, reason, ts(now), id); err != nil {
 			return err
 		}
+		// A booked stay that is cancelled or doesn't come keeps what the
+		// hotel's cancellation rule says (T64). An unpaid hold keeps nothing.
+		if status == "confirmed" && (to == "cancelled" || to == "no_show") {
+			if err := keepOnCancel(tx, now, id); err != nil {
+				return err
+			}
+		}
 		return logChange(tx, now, "bookings", id)
 	})
 	if err != nil {
@@ -761,7 +771,7 @@ func (h *Hotel) transition(ctx context.Context, ref string, from []string, to, r
 
 const bookingSelect = `SELECT b.id, b.ref, b.room_id, r.number, r.room_type_id, t.name, b.guest_id,
 	g.name, g.phone, g.email, b.check_in, b.check_out, b.status, b.source,
-	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.created_at,
+	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.cancel_fee_kobo, b.created_at,
 	COALESCE(b.group_id, 0), COALESCE(bg.name, '')
 	FROM bookings b
 	JOIN rooms r ON r.id = b.room_id
@@ -773,7 +783,7 @@ func scanBooking(s interface{ Scan(...any) error }) (Booking, error) {
 	var b Booking
 	err := s.Scan(&b.ID, &b.Ref, &b.RoomID, &b.RoomNumber, &b.RoomTypeID, &b.RoomType, &b.GuestID,
 		&b.Guest.Name, &b.Guest.Phone, &b.Guest.Email, &b.CheckIn, &b.CheckOut, &b.Status, &b.Source,
-		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CreatedAt, &b.GroupID, &b.GroupName)
+		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CancelFeeKobo, &b.CreatedAt, &b.GroupID, &b.GroupName)
 	return b, err
 }
 

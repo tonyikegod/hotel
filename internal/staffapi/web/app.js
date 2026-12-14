@@ -120,7 +120,7 @@ function app() {
     theme: localStorage.getItem('hms_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
     login: { username: '', password: '' },
     pw: null,
-    chg: null, cor: null, corForm: null, profile: null, pf: null,
+    chg: null, cor: null, corForm: null, cxl: null, profile: null, pf: null,
     dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00', no_show_unpaid: true }, dcToday: null,
     guestList: [], gq: '', guest: null, ge: null, mergeQ: '', mergeHits: [], nbMatches: [], nbGuest: null,
     invs: null, invsForm: null, bookingInvoices: [], billTo: '', showBillTo: false,
@@ -466,10 +466,27 @@ function app() {
       const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio/${l.id}/void`, { reason }), 'Removed from the bill');
       if (f) this.folio = f;
     },
+    // What cancelling (or a no-show) means for the money, under the hotel's
+    // cancellation rule (T64): said in the question, before anything happens.
+    async cancelMoney(ref) {
+      const q = await this.api('GET', `/bookings/${ref}/cancel-quote`).catch(() => null);
+      if (!q) return '';
+      if (q.paid_kobo <= 0) return 'Nothing has been paid.';
+      if (q.free) return 'Cancelling now is free: the ' + naira(q.paid_kobo) + ' paid is due back to the guest.';
+      if (q.refund_kobo <= 0) return 'Too late for a free cancellation (it was free until ' + fmtTime(q.free_until) + '): the hotel keeps the ' + naira(q.kept_kobo) + ' paid.';
+      return 'Too late for a free cancellation (it was free until ' + fmtTime(q.free_until) + '): the hotel keeps ' + naira(q.kept_kobo) +
+        ' of the ' + naira(q.paid_kobo) + ' paid, and ' + naira(q.refund_kobo) + ' is due back to the guest.';
+    },
     async cancelBooking(ref) {
-      const reason = await this.confirmAsk('Cancel booking ' + ref + '?', { body: 'The room becomes free for these dates.', input: 'Why is it cancelled?', yes: 'Cancel the booking', no: 'Keep it', danger: true });
+      const money = await this.cancelMoney(ref);
+      const reason = await this.confirmAsk('Cancel booking ' + ref + '?', { body: ['The room becomes free for these dates.', money].filter(Boolean).join(' '), input: 'Why is it cancelled?', yes: 'Cancel the booking', no: 'Keep it', danger: true });
       if (reason === false) return;
       return this.act(ref, 'cancel', { reason });
+    },
+    async noShow(ref) {
+      const money = await this.cancelMoney(ref);
+      if (!await this.confirmAsk('Mark ' + ref + ' as a no-show?', { body: ['The guest did not come; the room becomes free.', money].filter(Boolean).join(' '), yes: 'Mark as no-show', no: 'Keep it', danger: true })) return;
+      return this.act(ref, 'no-show');
     },
 
     // ---- changing a stay ----
@@ -534,6 +551,14 @@ function app() {
     async lateCheckout() {
       if (!await this.confirmAsk('Add the late check-out fee of ' + this.lateFeeText() + ' to the bill?', { yes: 'Add the fee' })) return;
       if (await this.run(() => this.api('POST', `/bookings/${this.param}/late-checkout`), 'Late check-out added to the bill')) this.load();
+    },
+    async loadCancelRules() {
+      const r = await this.api('GET', '/settings/cancellation').catch(() => null);
+      this.cxl = r ? { free_hours: String(r.free_hours), keep: r.keep } : null;
+    },
+    async saveCancelRules() {
+      const r = await this.run(() => this.api('POST', '/settings/cancellation', { free_hours: Number(this.cxl.free_hours), keep: this.cxl.keep }), 'Cancellation rule saved');
+      if (r) this.cxl = { free_hours: String(r.free_hours), keep: r.keep };
     },
     async loadCorForm() {
       const r = (await this.loadCheckoutRules()) || { check_in_time: '14:00', checkout_time: '12:00', late_fee_kobo: 0, late_fee_pct: 0 };
@@ -944,7 +969,7 @@ function app() {
       if (this.has('staff.manage')) { this.staff = (await this.run(() => this.api('GET', '/staff'))) || []; this.loadRoles(); }
       if (this.has('backup.manage')) this.loadBackup();
       this.loadRegSetup(true);
-      this.loadCorForm();
+      this.loadCorForm(); this.loadCancelRules();
       this.loadInvForm();
       this.rt = { id: 0, name: '', rate: '', weekend: '', capacity: 2, description: '', sell_online: true };
       this.seasons = (await this.run(() => this.api('GET', '/seasons'))) || [];

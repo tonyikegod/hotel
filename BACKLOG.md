@@ -103,6 +103,7 @@ apply to every task here.
 | T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
+| T64 | Booking rules: early check-in, overstays, cancellation rule, guest self-cancel, receipt codes and email/SMS, continue in another room | P0 | L | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -781,6 +782,24 @@ code:
 - **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
   passing for every role at 360–1920 px in light and dark, fewer taps for the
   six counted jobs, and CI green.
+
+### T64: Booking rules the owner asked about
+- **Part 1 (done in #74).** Scenario tests of the booking rules. Fixed: no
+  check-in before the arrival date; a guest overstaying blocks the room for
+  online sales. Each hotel's cancellation rule (hours of free cancellation,
+  then keep everything paid or one night), fixed on the booking when it is
+  cancelled or marked no-show.
+- **Part 2.** Guests cancel an online booking themselves from a link in the
+  confirmation; the page says what they get back; Paystack payments due back
+  are flagged for refund. Owner dashboard shows and (no hotel PC) sets the
+  rule.
+- **Part 3.** Receipts: a verification code on every receipt, checkable at
+  allhotel.ng; email and SMS link to the guest after a payment and at
+  check-out (queued when offline).
+- **Part 4.** Continue in another room from a date, on one bill and booking
+  code: the stay is split into parts, each room checked free for its nights.
+- **Watch.** Money rules agreed by the owner on Mon 14 Dec 2026: each hotel
+  sets its own cancellation rule (default 24 hours, keep everything paid).
 
 ### T57: Balance owed per in-house guest for the front desk
 - **Build.** Add each in-house guest's bill balance (kobo) to `/today` or
