@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -45,9 +46,11 @@ type PublicPage struct {
 	Description string `json:"description"`
 	Amenities   string `json:"amenities"` // one per line
 	Policies    string `json:"policies"`
-	MapURL      string `json:"map_url"`
-	WhatsApp    string `json:"whatsapp"`
-	UpdatedAt   string `json:"updated_at"`
+	// Rules: house rules answered "allowed" or "not_allowed" (T63).
+	Rules     map[string]string `json:"rules"`
+	MapURL    string            `json:"map_url"`
+	WhatsApp  string            `json:"whatsapp"`
+	UpdatedAt string            `json:"updated_at"`
 }
 
 // Photo is one uploaded photo.
@@ -83,21 +86,32 @@ func (p Photo) Size(box int) [2]int {
 // ---- control.db ----
 
 func (c *Control) PublicPage(ctx context.Context, tenantID int64) (PublicPage, error) {
-	var p PublicPage
-	err := c.db.QueryRowContext(ctx, `SELECT description, amenities, policies, map_url, whatsapp, updated_at
-		FROM public_pages WHERE tenant_id = ?`, tenantID).Scan(&p.Description, &p.Amenities, &p.Policies, &p.MapURL, &p.WhatsApp, &p.UpdatedAt)
+	p := PublicPage{Rules: map[string]string{}}
+	var rules string
+	err := c.db.QueryRowContext(ctx, `SELECT description, amenities, policies, rules, map_url, whatsapp, updated_at
+		FROM public_pages WHERE tenant_id = ?`, tenantID).Scan(&p.Description, &p.Amenities, &p.Policies, &rules, &p.MapURL, &p.WhatsApp, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
+	}
+	if err == nil && rules != "" {
+		err = json.Unmarshal([]byte(rules), &p.Rules)
 	}
 	return p, err
 }
 
 func (c *Control) SavePublicPage(ctx context.Context, tenantID int64, p PublicPage) error {
-	_, err := c.db.ExecContext(ctx, `INSERT INTO public_pages (tenant_id, description, amenities, policies, map_url, whatsapp, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET description = excluded.description,
-		amenities = excluded.amenities, policies = excluded.policies, map_url = excluded.map_url,
+	rules, err := json.Marshal(p.Rules)
+	if err != nil {
+		return err
+	}
+	if p.Rules == nil {
+		rules = []byte("{}")
+	}
+	_, err = c.db.ExecContext(ctx, `INSERT INTO public_pages (tenant_id, description, amenities, policies, rules, map_url, whatsapp, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET description = excluded.description,
+		amenities = excluded.amenities, policies = excluded.policies, rules = excluded.rules, map_url = excluded.map_url,
 		whatsapp = excluded.whatsapp, updated_at = excluded.updated_at`,
-		tenantID, p.Description, p.Amenities, p.Policies, p.MapURL, p.WhatsApp, c.ts())
+		tenantID, p.Description, p.Amenities, p.Policies, string(rules), p.MapURL, p.WhatsApp, c.ts())
 	return err
 }
 
@@ -380,6 +394,11 @@ func cleanPublicPage(p PublicPage) (PublicPage, error) {
 		}
 	}
 	p.Amenities = strings.Join(lines, "\n")
+	rules, err := hotel.CleanHouseRules(p.Rules)
+	if err != nil {
+		return p, bad("%s", err.Error())
+	}
+	p.Rules = rules
 	switch {
 	case utf8.RuneCountInString(p.Description) > 2000:
 		return p, bad("keep the description under 2,000 characters")
@@ -441,16 +460,24 @@ type pageView struct {
 	Limits    map[string]int64 `json:"limits"`
 	Preview   string           `json:"preview_url"`
 	MediaBase string           `json:"media_base"` // same address as the dashboard, so its CSP allows the pictures
+	// T63: the words for house rules, room features and beds, and whether
+	// the owner can change room details here (no hotel PC) or on the hotel PC.
+	HouseRules    []hotel.Choice `json:"house_rules"`
+	RoomFeatures  []hotel.Choice `json:"room_features"`
+	BedTypes      []hotel.Choice `json:"bed_types"`
+	RoomsEditable bool           `json:"rooms_editable"`
 }
 
+// roomTypePhotos is a room type with its photos, and its details for the
+// owner to see (and change, for a hotel with no hotel PC: T63).
 type roomTypePhotos struct {
-	ID     int64   `json:"id"`
-	Name   string  `json:"name"`
+	hotel.RoomType
 	Photos []Photo `json:"photos"`
 }
 
 func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) {
 	v := pageView{Preview: s.HotelURL(t.Slug), MediaBase: "/h/" + t.Slug + "/media/", RoomTypes: []roomTypePhotos{}, Orphans: []Photo{},
+		HouseRules: hotel.HouseRules, RoomFeatures: hotel.RoomFeatures, BedTypes: hotel.BedTypes, RoomsEditable: t.Mode == "cloud",
 		Limits: map[string]int64{"photos": MaxPhotosPerHotel, "bytes": MaxMediaPerHotel, "per_room_type": MaxPhotosPerRoomType,
 			"upload_bytes": MaxPhotoUpload}}
 	var err error
@@ -472,7 +499,7 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 	index := map[int64]int{}
 	for _, rt := range types {
 		index[rt.ID] = len(v.RoomTypes)
-		v.RoomTypes = append(v.RoomTypes, roomTypePhotos{ID: rt.ID, Name: rt.Name, Photos: []Photo{}})
+		v.RoomTypes = append(v.RoomTypes, roomTypePhotos{RoomType: rt, Photos: []Photo{}})
 	}
 	var bytes int64
 	for _, p := range photos {
@@ -505,6 +532,14 @@ func (s *Server) ownerPageSave(w http.ResponseWriter, r *http.Request, t Tenant)
 	if err := readJSON(w, r, &p, 32<<10); err != nil {
 		s.writeErr(w, err)
 		return
+	}
+	if p.Rules == nil { // an older dashboard that doesn't know house rules: keep them
+		old, err := s.control.PublicPage(r.Context(), t.ID)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		p.Rules = old.Rules
 	}
 	p, err := cleanPublicPage(p)
 	if err == nil {

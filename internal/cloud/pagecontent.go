@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"hms/internal/hotel"
 )
 
 // pageMeta fills the page's <head>. Pages other than a hotel's only set
@@ -28,11 +30,18 @@ type pageMeta struct {
 type pageContent struct {
 	Description []string // paragraphs
 	Amenities   []string
-	Policies    []string // paragraphs
+	Policies    []string // paragraphs: the note under the house rules
+	Rules       []houseRule
 	MapURL      string
 	WhatsApp    string // wa.me link with a ready-made first message
 	Cover       *Photo
 	RoomPhotos  map[int64][]Photo
+}
+
+// houseRule is one line of the booking page's house rules (T63).
+type houseRule struct {
+	Label   string
+	Allowed bool
 }
 
 func paragraphs(s string) []string {
@@ -73,6 +82,11 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 		s.log.Error("public page photos", "tenant", t.ID, "err", err)
 	}
 	pc.Description, pc.Amenities, pc.Policies = paragraphs(p.Description), paragraphs(p.Amenities), paragraphs(p.Policies)
+	for _, r := range hotel.HouseRules { // in the usual order; unanswered rules aren't shown
+		if v := p.Rules[r.Code]; v != "" {
+			pc.Rules = append(pc.Rules, houseRule{Label: r.Label, Allowed: v == hotel.RuleAllowed})
+		}
+	}
 	pc.MapURL = p.MapURL
 	if pc.MapURL == "" && c.Address != "" {
 		pc.MapURL = "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(t.Name+", "+c.Address)

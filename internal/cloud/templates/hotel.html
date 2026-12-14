@@ -45,6 +45,7 @@
     src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
     alt="{{$room}}, photo {{inc $i}}"></a>{{end}}</div>{{end}}
   {{with .Description}}<p class="muted">{{.}}</p>{{end}}
+  {{if or .Bed .Features}}<ul class="chips" aria-label="In this room">{{with .Bed}}<li>{{bed .}}</li>{{end}}{{range .Features}}<li>{{feature .}}</li>{{end}}</ul>{{end}}
   <p class="muted">Sleeps {{.Capacity}} · Total {{naira .GrandKobo}}{{if gt .TaxKobo 0}} incl. taxes{{end}} ·
     {{if gt .Free 0}}{{.Free}} left{{else}}<strong>Sold out for these dates</strong>{{end}}</p>
   {{if and $.Open (gt .Free 0)}}
@@ -79,9 +80,10 @@
 <p class="muted">No rooms are listed yet.</p>
 {{end}}
 
-{{with .Page.Policies}}<section class="about">
-  <h3>Hotel policies</h3>
-  {{range .}}<p class="muted">{{.}}</p>{{end}}
+{{if or .Page.Rules .Page.Policies}}<section class="about">
+  <h3>House rules</h3>
+  {{with .Page.Rules}}<ul class="rules">{{range .}}<li class="{{if .Allowed}}yes{{else}}no{{end}}"><span aria-hidden="true">{{if .Allowed}}✓{{else}}✗{{end}}</span> {{.Label}}: <strong>{{if .Allowed}}allowed{{else}}not allowed{{end}}</strong></li>{{end}}</ul>{{end}}
+  {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
 {{if .Reviews}}<h2>Guest reviews</h2>{{range .Reviews}}<article class="card"><strong>{{.Rating}} / 5</strong><p>{{.Comment}}</p>{{if .Reply}}<p>Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}{{end}}
 {{template "foot"}}

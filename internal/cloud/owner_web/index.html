@@ -21,6 +21,14 @@
 .page-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;align-items:start}
 .page-form label{display:flex;flex-direction:column;gap:6px}
 .page-form .full{grid-column:1/-1}
+/* T63: house rules and room features */
+.page-form fieldset{border:0;padding:0;margin:0;min-width:0}
+.page-form legend{font-weight:600;padding:0;margin-bottom:4px}
+.page-form label.opt{flex-direction:row;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.rule{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding:4px 0;border-top:1px solid var(--line)}
+.rule>span{flex:1 1 200px;font-weight:500}
+.feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px}
+.room-form{margin:8px 0 4px}
 @media(max-width:700px){.page-form{grid-template-columns:1fr}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>
@@ -206,7 +214,18 @@
         <label class="full">Description <textarea rows="5" maxlength="2000" x-model="pgForm.description" placeholder="A quiet hotel five minutes from the airport, with a pool, restaurant and 24-hour power."></textarea>
           <span class="muted small" x-text="pgForm.description.length + ' / 2,000'"></span></label>
         <label>Amenities, one per line <textarea rows="6" x-model="pgForm.amenities" placeholder="Free Wi-Fi&#10;24-hour power&#10;Swimming pool&#10;Restaurant and bar&#10;Free parking"></textarea></label>
-        <label>Hotel policies <textarea rows="6" maxlength="3000" x-model="pgForm.policies" placeholder="Valid ID is required at check-in.&#10;No smoking in the rooms.&#10;Free cancellation up to 24 hours before arrival."></textarea></label>
+        <fieldset class="full rules">
+          <legend>House rules</legend>
+          <p class="muted small">Guests see each rule you answer with ✓ or ✗. Leave a rule as "Not said" to keep it off the page.</p>
+          <template x-for="r in pg.house_rules" :key="r.code"><div class="rule" role="radiogroup" :aria-label="r.label">
+            <span x-text="r.label"></span>
+            <template x-for="o in [['allowed','Allowed'],['not_allowed','Not allowed'],['','Not said']]" :key="o[0]">
+              <label class="opt"><input type="radio" :name="'rule-' + r.code" :value="o[0]" :checked="(pgForm.rules[r.code] || '') === o[0]" @change="pgForm.rules[r.code] = o[0]"> <span x-text="o[1]"></span></label>
+            </template>
+          </div></template>
+        </fieldset>
+        <label>Other rules and notes <textarea rows="6" maxlength="3000" x-model="pgForm.policies" placeholder="Valid ID is required at check-in.&#10;Free cancellation up to 24 hours before arrival."></textarea>
+          <span class="muted small">Shown under the house rules.</span></label>
         <label>Map link <input x-model="pgForm.map_url" inputmode="url" placeholder="https://maps.app.goo.gl/…">
           <span class="muted small">In Google Maps, find your hotel, press Share and copy the link. Left empty, the page searches the map for your address.</span></label>
         <label>WhatsApp number <input x-model="pgForm.whatsapp" inputmode="tel" placeholder="0803 123 4567">
@@ -231,11 +250,24 @@
     </div>
 
     <div class="card">
-      <h2>Room photos</h2>
+      <h2>Rooms: photos and details</h2>
       <p class="muted small" x-text="'Up to ' + pg.limits.per_room_type + ' photos for each room type. Large photos are shrunk automatically.'"></p>
+      <p class="muted small" x-show="!pg.rooms_editable && pg.room_types.length">The bed, what is in the room and its text come from your hotel computer: change them in the staff app under Setup → Room types.</p>
       <p class="muted" x-show="!pg.room_types.length">Add room types first: they come from your hotel system.</p>
       <template x-for="rt in pg.room_types" :key="rt.id"><div class="photo-type">
-        <h3 x-text="rt.name + ' (' + rt.photos.length + ' of ' + pg.limits.per_room_type + ')'"></h3>
+        <h3 x-text="rt.name + ' (' + rt.photos.length + ' of ' + pg.limits.per_room_type + ' photos)'"></h3>
+        <p class="small" x-show="!pg.rooms_editable" x-text="[roomDetails(rt), rt.description].filter(Boolean).join(' · ') || 'No details yet.'"></p>
+        <template x-if="pg.rooms_editable"><form class="page-form room-form" @submit.prevent="saveRoomDetails(rt)">
+          <label>Bed <select x-model="rt.bed"><option value="">Not said</option>
+            <template x-for="b in pg.bed_types" :key="b.code"><option :value="b.code" :selected="rt.bed===b.code" x-text="b.label"></option></template></select></label>
+          <label class="full">What guests read about this room <textarea rows="3" maxlength="300" x-model="rt.description" placeholder="Quiet room at the back, with a view of the garden."></textarea>
+            <span class="muted small" x-text="(rt.description || '').length + ' / 300'"></span></label>
+          <fieldset class="full feats"><legend>In the room</legend>
+            <template x-for="f in pg.room_features" :key="f.code"><label class="opt"><input type="checkbox" :checked="(rt.features || []).includes(f.code)"
+              @change="rt.features = $event.target.checked ? [...(rt.features || []), f.code] : (rt.features || []).filter(x => x !== f.code)"> <span x-text="f.label"></span></label></template>
+          </fieldset>
+          <div class="full"><button class="btn ghost" :disabled="busy" x-text="'Save ' + rt.name"></button></div>
+        </form></template>
         <div class="photo-grid">
           <template x-for="p in rt.photos" :key="p.id"><figure class="photo">
             <a :href="photoURL(p, 1600)" target="_blank" rel="noopener"><img :src="photoURL(p, 400)" :alt="rt.name + ' photo'" loading="lazy"></a>
