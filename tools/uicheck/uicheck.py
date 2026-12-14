@@ -9,9 +9,10 @@ pos, kitchen and store, and opens every screen each person can see at
   * errors in the browser console,
   * sideways scrolling,
   * text that overlaps other text,
-  * tap targets smaller than 40 px.
+  * tap targets smaller than 40 px,
+  * raw values: ISO dates, 24-hour times, internal codes or kobo amounts.
 
-It also counts text smaller than 14 px. Screenshots go to tools/uicheck/out/
+It also counts text smaller than 14 px and screens with a control under 44 px. Screenshots go to tools/uicheck/out/
 (not committed).
 
 Needs Python 3, Playwright (pip install playwright) and Chrome or Chromium:
@@ -62,13 +63,17 @@ def seed(BASE):
         rooms[n] = call("POST", "/rooms", {"number": n, "room_type_id": dlx["id"], "active": True}, adm)["id"]
     G = [("Ada Obi", "+2348031112233"), ("Chinedu Okafor", "+2348052223344"), ("Fatima Bello", "+2348093334455"),
          ("Emeka Nwosu", "+2348064445566"), ("Ngozi Adeyemi", "+2347015556677"), ("Ibrahim Musa", "+2348126667788"),
-         ("Kelechi Uche", "+2348137778899")]
+         ("Kelechi Uche", "+2348137778899"), ("Tolu Bakare", "+2348148889900")]
     def book(room, gi, cin, cout, now=False, dep=0):
         return call("POST", "/bookings", {"room_id": rooms[room], "check_in": cin, "check_out": cout,
             "guest": {"name": G[gi][0], "phone": G[gi][1]}, "check_in_now": now, "deposit_kobo": dep, "deposit_method": "cash"}, adm)
     inh = [book("101", 0, today, D(2), True, 2000000), book("102", 1, today, D(1), True), book("201", 2, today, D(3), True, 9000000),
            book("103", 3, today, D(1), True, 2500000)]
     book("104", 4, today, D(2)); book("202", 5, today, D(1)); book("105", 6, D(1), D(3))
+    # a guest who came yesterday and leaves today, still owing (for the check-out job)
+    lv = call("POST", "/bookings", {"room_id": rooms["204"], "check_in": D(-1), "check_out": today, "guest": {"name": G[7][0], "phone": G[7][1]},
+        "registration": {"id_type": "nin", "id_number": "12345678901", "nationality": "Nigerian", "address": "4 Isaac John St, Ikeja", "adults": 1}}, adm)
+    if lv: call("POST", "/bookings/" + lv["ref"] + "/check-in", {}, adm)
     b0 = inh[0] or {}
     if b0.get("ref"):
         call("POST", f"/bookings/{b0['ref']}/folio", {"kind": "charge", "amount_kobo": 450000, "description": "Laundry"}, adm)
@@ -130,8 +135,8 @@ def seed(BASE):
     return fails
 
 
-MEASURE = """() => {
-  const W = document.documentElement.clientWidth, out = {sideways: document.documentElement.scrollWidth > W + 1, small: [], tiny: 0, overlap: []};
+MEASURE = r"""() => {
+  const W = document.documentElement.clientWidth, out = {sideways: document.documentElement.scrollWidth > W + 1, small: [], small44: 0, tiny: 0, overlap: []};
   const vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.opacity !== '0' ? r : null; };
   for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, summary')) {
@@ -139,6 +144,7 @@ MEASURE = """() => {
     const r = vis(el); if (!r) continue;
     // a link inside running text is fine; a control on its own must be big enough to tap
     if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.parentElement && el.parentElement.innerText.trim() !== el.innerText.trim()) continue;
+    if (r.height < 44 || r.width < 44) out.small44 = (out.small44 || 0) + 1;
     if (r.height < 40 || r.width < 40) out.small.push((el.innerText || el.getAttribute('aria-label') || el.placeholder || el.tagName).trim().slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
   }
   const texts = [];
@@ -174,6 +180,17 @@ MEASURE = """() => {
       if (top && (top === a.el || top === b.el || a.el.contains(top) || b.el.contains(top)))
         { out.overlap.push(a.el.innerText.trim().slice(0, 20) + ' / ' + b.el.innerText.trim().slice(0, 20)); break; }
     }
+  }
+  // raw values people should never see: ISO dates, 24-hour times, internal codes, kobo
+  out.raw = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const pats = [['date', /\b20\d\d-\d\d-\d\d(T[\d:.]+Z?)?\b/], ['24h time', /(?<![\d:])([01]?\d|2[0-3]):[0-5]\d(?!\s?(am|pm|AM|PM))(?![\d:])/],
+                ['code', /\b[a-z]+_[a-z_]+\b/], ['kobo', /\bkobo\b|(?<![+\d-])\d{5,}(?!\d)/]];
+  for (let n; (n = walker.nextNode()) && out.raw.length < 12;) {
+    const t = n.textContent.trim(); if (!t || t.includes('://')) continue;
+    const el = n.parentElement; if (!el || el.closest('script, style, svg, .printonly, .print-doc, datalist, template, select, textarea, code, pre')) continue;
+    const r = vis(el); if (!r || !el.innerText.trim()) continue;
+    for (const [k, re] of pats) { const m = re.exec(t); if (m && !(k === 'kobo' && /(\+?234|\b0[789]\d{9}|BK-|ACCT|#)/.test(t))) out.raw.push(k + ': ' + t.slice(Math.max(0, m.index - 12), m.index + 24)); }
   }
   out.small = out.small.slice(0, 8).concat(out.small.length > 8 ? ['… ' + (out.small.length - 8) + ' more'] : []);
   return out;
@@ -224,21 +241,29 @@ class Counter:
 
 def job_walkin(c):
     c.screen("New booking") if not c.visible(".job:has-text('Walk-in')") else c.tap(".job:has-text('Walk-in')")
-    c.pick("select[x-model='nb.room_id']")
+    if c.visible(".choice button[role=radio]"): c.tap(".choice button[role=radio]")  # room cards (T53 Phase 2)
+    else: c.pick("select[x-model='nb.room_id']")
     c.type("input[x-model='nb.name']", "Walk In Guest"); c.type("input[x-model='nb.phone']", "+2348011112222")
     c.type("input[x-model='nb.deposit']", "25000")
-    c.tap("button:has-text('Create booking')")
+    c.tap("form button:has-text('Create booking'), form button:has-text('Book room')")
+    c.pg.wait_for_timeout(600)
+    if "#/booking/" not in c.pg.url: raise RuntimeError("no booking was made")
 
 def job_payment(c):
     c.booking("Ada Obi")
-    c.type("input[x-model='line.amount']", "5000"); c.tap("button:text-is('Post')")
+    c.type("input[x-model='line.amount']", "5000"); c.tap("button:text-is('Post'), form button:has-text('Take ₦')")
 
 def job_checkout(c):
-    c.booking("Chinedu Okafor")
-    owed = c.data("d.folio.balance_kobo")
-    c.type("input[x-model='line.amount']", str(owed // 100)); c.tap("button:text-is('Post')")
-    c.tap("button:text-is('Check out')")
+    """A guest leaving today who still owes: take the payment, then check out.
+    The amount is already filled in with what is owed on both old and new screens."""
+    c.booking("Tolu Bakare")
+    if c.visible("button:has-text('and check out')"):
+        c.tap("button:has-text('and check out')")
+    else:
+        c.tap("button:text-is('Post')"); c.tap("button:text-is('Check out')")
     if c.visible(".dialog button:has-text('Check out')"): c.tap(".dialog button:has-text('Check out')")
+    c.pg.wait_for_timeout(600)
+    if c.data("d.folio ? d.folio.booking.status : ''") != "checked_out": raise RuntimeError("the guest was not checked out")
 
 def job_clean(c):
     if not c.pg.url.endswith("#/hk"): c.screen("My rooms")
@@ -308,7 +333,7 @@ def main():
         for f in fails: print("   ", f)
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     widths = [int(w) for w in a.widths.split(",")]
-    problems, seen, tiny_total = [], 0, 0
+    problems, seen, tiny_total, small44 = [], 0, 0, 0
     try:
         with sync_playwright() as p:
             kw = {"args": ["--no-proxy-server"]}
@@ -336,10 +361,10 @@ def main():
                         for v in [v for v in a.views.split(",") if v in menu or v == start]:
                             errs.clear()
                             pg.goto(base + "/#/" + v); pg.wait_for_timeout(700)
-                            m = pg.evaluate(MEASURE); seen += 1; tiny_total += m["tiny"]
+                            m = pg.evaluate(MEASURE); seen += 1; tiny_total += m["tiny"]; small44 += 1 if m["small44"] else 0
                             where = f"{ROLE[user]:12} {theme:5} {w:4} {v}"
                             for kind, bad in [("console error", errs[:3]), ("sideways scroll", ["page wider than the screen"] if m["sideways"] else []),
-                                              ("overlapping text", m["overlap"]), ("tap target under 40px", m["small"])]:
+                                              ("overlapping text", m["overlap"]), ("tap target under 40px", m["small"]), ("raw date, time, code or kobo", m["raw"])]:
                                 if bad: problems.append((where, kind, bad))
                             if not a.no_shots:
                                 pg.screenshot(path=str(out / f"{ROLE[user]}-{v}-{w}-{theme}.png"), full_page=w >= 1024)
@@ -351,7 +376,7 @@ def main():
     kinds = {}
     for where, kind, bad in problems:
         kinds.setdefault(kind, []).append((where, bad))
-    print(f"\n{seen} screens checked; text under 14px: {tiny_total} pieces")
+    print(f"\n{seen} screens checked; text under 14px: {tiny_total} pieces; screens with a control under 44px: {small44}")
     for kind, rows in kinds.items():
         print(f"\n{kind}: {len(rows)} screens")
         for where, bad in rows[:40]: print(f"  {where}: {'; '.join(bad)}")
