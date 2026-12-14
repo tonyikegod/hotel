@@ -154,7 +154,25 @@ python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uic
 python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
 ```
 
+It fails (and lists each screen) on console errors, sideways scrolling,
+overlapping text, tap targets under 44 px, text under 14 px, text contrast
+under 4.5:1 (3:1 for large text) in light or dark, a button or field left
+behind a fixed or sticky bar, an empty list with no message, layout shift
+over 0.1, and raw values (ISO dates, 24-hour times, codes, kobo, "(s)").
+Once per person it also checks every menu item can be reached on a 1280 px
+screen 700, 800 and 900 px tall, and that the app shows "Can't reach the
+hotel computer" (not Sign in) when the hotel PC stops answering.
+
 Words on screen follow `docs/ui-words.md`; the look follows `docs/design.md`.
+
+**When the hotel PC can't be reached.** A phone or computer that is signed
+in but can't reach the hotel PC (switched off, unplugged, or the device is
+on another Wi-Fi) shows "Can't reach the hotel computer" with what to check,
+a Try again button and a retry every 10 seconds. The person stays signed in
+and goes back to the same screen when it answers. If the connection drops
+while someone is working, a banner says so and the screen keeps what they
+typed. For a hotel with no hotel PC, the message names allhotel.ng and the
+device's internet connection instead.
 
 ## Online payment (Paystack)
 
@@ -972,6 +990,26 @@ How it behaves:
   and on phones.
 - **Load.** One loop checks all hotels once a minute with a single query. A
   hotel's own database is opened only when one of its emails is due.
+
+## The Activity log
+
+The Activity log (in the menu under Reports) lists who did what, newest
+first: every payment, change to a bill, room or price, sign-in and
+setting. Each entry reads in plain words, for example "Cash payment ·
+Booking code BK-4K2P · Card ₦45,000 · Amaka · 2:57 pm" or "Room marked out
+of order · room 204 · AC repair".
+
+- **One list of names.** Every action the system records has one plain name
+  in `internal/hotel/actions.go`. A test reads the code for every recorded
+  action and fails if one has no name, so a new action can't show a code.
+- **Stored as written.** The rows in the database are unchanged. The API
+  adds `what`, `subject_text` and `text` next to the stored `action`,
+  `subject` and `details`, with dates as "Sun 13 Dec", times as "2:57 pm",
+  amounts as "₦45,000" and codes as words.
+- **Paging.** 25 entries a page on a computer, 20 on a phone.
+- **Owner and admin.** The owner's Staff activity and the admin console's
+  hotel activity receive the same words; their screens start using them in
+  T62 phase 7.
 
 ## Staff logins and passwords
 

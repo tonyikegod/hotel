@@ -47,6 +47,7 @@ pick the one a guest or a cleaner would use, then add it to this list.
 | Room service | delivery | |
 | Ready to serve | ready, dispatched | |
 | Hotel PC | edge server, node | |
+| Can't reach the hotel computer | network error, server unreachable, failed to fetch | Say what to check, that the person is still signed in, and that it tries again by itself. For a hotel with no hotel PC: "Can't reach allhotel.ng" and the device's internet |
 | Not connected to the cloud | unpaired, offline mode | |
 | No internet | offline, link down | Always say what still works |
 | A supervisor needs to approve this | approval required, 403 | |
@@ -63,7 +64,15 @@ pick the one a guest or a cleaner would use, then add it to this list.
   `fmtTime()` for a moment ("2:57 pm" today, "Sat 12 Dec, 9:05 am" on
   another day).
 - Never show `2026-12-13`, `14:57` or `2026-12-13T13:57:14Z` on a screen.
-- Counts: "1 guest", "3 guests". Never "guest(s)".
+- Counts: "1 guest", "3 guests". Never "guest(s)". Use `plural(n, 'guest',
+  'guests')` in the staff app; server messages that reach a screen do the
+  same.
+- Date fields: the phone's own date box can show 12/14/2026, so every date
+  field has `x-date`, which writes "Mon 14 Dec" under it.
+- Activity log: every recorded action has one plain name in
+  `internal/hotel/actions.go` ("Cash payment", "Room marked out of order").
+  Add the name in the same change as the new action; a test fails until you
+  do.
 - A bill line always shows its date and time ("Mon 14 Dec, 2:30 pm"), even
   today, because the bill is printed and kept.
 
