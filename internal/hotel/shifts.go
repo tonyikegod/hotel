@@ -318,7 +318,8 @@ func (h *Hotel) CloseShift(ctx context.Context, id int64, c ShiftClose, by Actor
 
 // ListShifts lists shifts opened from `from` (a date) up to `to` (a date,
 // not included), newest first; staffID 0 means everyone's.
-func (h *Hotel) ListShifts(ctx context.Context, from, to string, staffID int64) ([]Shift, error) {
+func (h *Hotel) ListShifts(ctx context.Context, from, to string, staffID int64, page ...Page) ([]Shift, error) {
+	limit, offset := pageOf(page, 500)
 	if _, err := time.Parse(dateLayout, from); err != nil {
 		return nil, invalid("from must be a date")
 	}
@@ -329,7 +330,7 @@ func (h *Hotel) ListShifts(ctx context.Context, from, to string, staffID int64) 
 	toUTC, _ := h.dayBoundsUTC(to)
 	rows, err := h.db.QueryContext(ctx, `SELECT `+shiftCols+` FROM shifts
 		WHERE ((opened_at >= ? AND opened_at < ?) OR closed_at = '') AND (? = 0 OR staff_id = ?)
-		ORDER BY opened_at DESC LIMIT 500`, fromUTC, toUTC, staffID, staffID)
+		ORDER BY opened_at DESC, id DESC LIMIT ? OFFSET ?`, fromUTC, toUTC, staffID, staffID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

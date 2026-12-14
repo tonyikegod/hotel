@@ -12,8 +12,9 @@ import (
 
 func (a *API) searchGuests(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := a.o.Hotel.SearchGuests(r.Context(), r.URL.Query().Get("q"), limit)
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.SearchGuests(r.Context(), r.URL.Query().Get("q"), limit, ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) guestProfile(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {

@@ -2,11 +2,13 @@ package cloud
 
 import (
 	_ "embed"
+	"hms/internal/fastweb"
 	"hms/internal/websec"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hms/internal/auth"
@@ -42,11 +44,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/api/delivery", s.adminAuth(s.adminDelivery))
 	m.HandleFunc("POST /admin/api/delivery", s.adminAuth(s.adminDelivery))
 	m.HandleFunc("POST /admin/api/delivery/test", s.adminAuth(s.adminDeliveryTest))
-	m.HandleFunc("GET /admin/console.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(consoleCSS)
-	})
+	m.HandleFunc("GET /admin/console.css", func(w http.ResponseWriter, r *http.Request) { adminCSSFile().Serve(w, r, "no-cache") })
 	s.adminBillingRoutes(m)
 }
 
@@ -59,16 +57,20 @@ var adminScript []byte
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	websec.Set(w, websec.App)
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(adminHTML)
+	adminPageFile().Serve(w, r, "no-cache")
 }
 
 func (s *Server) adminJS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(adminScript)
+	adminJSFile().Serve(w, r, "no-cache")
 }
+
+// The console's files, with fingerprints and gzip copies, prepared the first
+// time each is asked for (T61).
+var (
+	adminPageFile = sync.OnceValue(func() *fastweb.File { return fastweb.NewFile("index.html", adminHTML) })
+	adminCSSFile  = sync.OnceValue(func() *fastweb.File { return fastweb.NewFile("console.css", consoleCSS) })
+	adminJSFile   = sync.OnceValue(func() *fastweb.File { return fastweb.NewFile("admin.js", adminScript) })
+)
 
 // adminAuth checks the admin token and that the admin still exists, on
 // every request (rule 11).

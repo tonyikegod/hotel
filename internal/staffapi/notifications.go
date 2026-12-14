@@ -36,8 +36,10 @@ func (a *API) checkOverdue(r *http.Request) {
 
 func (a *API) notifications(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	a.checkOverdue(r)
-	list, err := a.o.Hotel.StaffNotifications(r.Context(), st, 30)
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.StaffNotifications(r.Context(), st, 30, ask...)
+	list.Items = pageDone(w, p, list.Items)
+	writeCheck(w, err, list, a.fail)
 }
 
 func (a *API) readNotifications(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

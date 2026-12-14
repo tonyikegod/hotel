@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
+	"hms/internal/fastweb"
 	"hms/internal/staffapi"
 	"hms/internal/websec"
 	"html/template"
@@ -28,7 +29,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", staffapi.Assets())
-	static := http.FileServerFS(platform)
+	static := fastweb.NewFiles(platform) // from memory, with fingerprints and gzip copies (T61)
 	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/platform_web/offline.html" {
 			platformPolicy(w)

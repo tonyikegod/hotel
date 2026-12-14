@@ -233,7 +233,11 @@ const forStaffSQL = `(n.staff_id = ? OR (n.staff_id = 0 AND instr(n.roles, ',' |
 
 // StaffNotifications lists someone's notifications from the last week,
 // newest first (at most limit), with their unread count.
-func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int) (Notifications, error) {
+func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int, page ...Page) (Notifications, error) {
+	skip := 0
+	if len(page) > 0 && page[0].Limit > 0 {
+		limit, skip = pageOf(page, limit)
+	}
 	out := Notifications{Items: []Notification{}}
 	since := ts(h.now().AddDate(0, 0, -noteShowDays))
 	rows, err := h.db.QueryContext(ctx, `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at IS NOT NULL
@@ -252,7 +256,9 @@ func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int) (No
 		if !n.Read {
 			out.Unread++
 		}
-		if len(out.Items) < limit {
+		if skip > 0 { // the unread count still covers every notification
+			skip--
+		} else if len(out.Items) < limit {
 			out.Items = append(out.Items, n)
 		}
 	}

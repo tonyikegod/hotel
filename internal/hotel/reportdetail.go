@@ -191,7 +191,7 @@ func (h *Hotel) Sales(ctx context.Context, from, to string) (SalesReport, error)
 	rows, err := h.db.QueryContext(ctx, `SELECT t.name, o.status, o.staff_name, COUNT(*), SUM(o.total_kobo), SUM(o.charged_kobo),
 			SUM(o.subtotal_kobo - o.total_kobo)
 		FROM orders o JOIN outlets t ON t.id = o.outlet_id
-		WHERE o.status IN ('paid','charged','void') AND o.closed_at >= ? AND o.closed_at < ?
+		WHERE +o.status IN ('paid','charged','void') AND o.closed_at >= ? AND o.closed_at < ?
 		GROUP BY t.name, o.status, o.staff_name`, fromUTC, toUTC)
 	if err != nil {
 		return r, err
@@ -227,11 +227,11 @@ func (h *Hotel) Sales(ctx context.Context, from, to string) (SalesReport, error)
 	// counts under each method it used), and what went on room bills.
 	mrows, err := h.db.QueryContext(ctx, `SELECT p.method, COUNT(DISTINCT p.order_id), SUM(p.amount_kobo)
 		FROM order_payments p JOIN orders o ON o.id = p.order_id
-		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+		WHERE +o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
 		GROUP BY p.method
 		UNION ALL
 		SELECT 'room', COUNT(*), COALESCE(SUM(charged_kobo), 0) FROM orders
-		WHERE status IN ('paid','charged') AND charged_kobo > 0 AND closed_at >= ? AND closed_at < ?`, fromUTC, toUTC, fromUTC, toUTC)
+		WHERE +status IN ('paid','charged') AND charged_kobo > 0 AND closed_at >= ? AND closed_at < ?`, fromUTC, toUTC, fromUTC, toUTC)
 	if err != nil {
 		return r, err
 	}
@@ -256,7 +256,7 @@ func (h *Hotel) Sales(ctx context.Context, from, to string) (SalesReport, error)
 			SUM(l.qty), SUM(l.qty * l.price_kobo)
 		FROM order_lines l JOIN orders o ON o.id = l.order_id JOIN outlets t ON t.id = o.outlet_id
 		LEFT JOIN menu_items m ON m.id = l.menu_item_id
-		WHERE l.voided = 0 AND o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+		WHERE l.voided = 0 AND +o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
 		GROUP BY t.name, l.name, COALESCE(m.category, '')`, fromUTC, toUTC)
 	if err != nil {
 		return r, err
@@ -429,12 +429,12 @@ func (h *Hotel) barTaxes(ctx context.Context, fromUTC, toUTC string) ([]BarTax, 
 	// What was paid on the spot follows the tax in force that day; what went
 	// on a room bill follows the guest's stay. A split bill can have both.
 	rows, err = h.db.QueryContext(ctx, `SELECT 'paid', substr(closed_at, 1, 16), '', SUM(total_kobo - charged_kobo)
-		FROM orders WHERE status IN ('paid','charged') AND total_kobo > charged_kobo AND closed_at >= ? AND closed_at < ?
+		FROM orders WHERE +status IN ('paid','charged') AND total_kobo > charged_kobo AND closed_at >= ? AND closed_at < ?
 		GROUP BY 1, 2, 3
 		UNION ALL
 		SELECT 'charged', substr(o.closed_at, 1, 16), COALESCE(b.check_in, ''), SUM(o.charged_kobo)
 		FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id
-		WHERE o.status IN ('paid','charged') AND o.charged_kobo > 0 AND o.closed_at >= ? AND o.closed_at < ?
+		WHERE +o.status IN ('paid','charged') AND o.charged_kobo > 0 AND o.closed_at >= ? AND o.closed_at < ?
 		GROUP BY 1, 2, 3`, fromUTC, toUTC, fromUTC, toUTC)
 	if err != nil {
 		return nil, 0, err
