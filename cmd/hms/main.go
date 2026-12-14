@@ -31,6 +31,7 @@ import (
 	"hms/internal/edge"
 	"hms/internal/hotel"
 	"hms/internal/importer"
+	"hms/internal/staffapi"
 )
 
 var restartRequested atomic.Bool
@@ -188,6 +189,10 @@ func runEdge(args []string) error {
 		return nil
 	}
 	s.Start(ctx)
+	// Compress the staff app's files in the background now, so the first
+	// person to open it after a restart doesn't wait (T61). Only the hotel
+	// PC does this: the VPS prepares files when someone asks (rule 13).
+	go staffapi.Prepare()
 	slog.Info("hotel server listening", "addr", *listen)
 	return serve(ctx, *listen, s)
 }

@@ -165,10 +165,7 @@ func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary,
 	prow.Close()
 
 	s.PosByOutlet = map[string]int64{}
-	orow, err := q.QueryContext(ctx, `SELECT t.name, SUM(o.total_kobo)
-		FROM orders o JOIN outlets t ON t.id = o.outlet_id
-		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
-		GROUP BY t.name`, fromUTC, toUTC)
+	orow, err := q.QueryContext(ctx, salesByOutletSQL, fromUTC, toUTC)
 	if err != nil {
 		return s, err
 	}
@@ -204,5 +201,17 @@ func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary,
 	}
 	return s, pay.Err()
 }
+
+// The "+" in "+o.status" (and "+status", "+b.status") tells SQLite not to use
+// the status index for that condition. A status such as "paid" or
+// "checked_out" covers years of history, so the status index would read all
+// of it; the date index reads only the days asked for (T61: the month report
+// on the big test hotel, 35 → 1 ms for this query). The results are the
+// same. Used here, in reportdetail.go, the calendar, the bookings list and
+// the guest list.
+const salesByOutletSQL = `SELECT t.name, SUM(o.total_kobo)
+	FROM orders o JOIN outlets t ON t.id = o.outlet_id
+	WHERE +o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+	GROUP BY t.name`
 
 func round1(f float64) float64 { return float64(int64(f*10+0.5)) / 10 }

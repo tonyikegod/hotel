@@ -201,7 +201,9 @@ and ask the owner.
    - Paystack webhooks, hub calls and change pushes can all arrive twice.
 10. **Migrations are append-only.**
     - Add `NNNN_name.sql` with the next number. Never edit or rename a
-      migration that has shipped.
+      migration that has shipped. `TestMigrationsAreNumberedWithoutGaps`
+      fails on a gap: old unmerged branches may still show numbers that
+      main has already renumbered, so check `main`, not other branches.
     - New columns need defaults, plus a backfill `UPDATE` where old rows need
       a value.
     - SQLite `ALTER TABLE` is limited: rebuild the table in the migration if

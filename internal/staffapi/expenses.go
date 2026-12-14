@@ -31,8 +31,9 @@ func (a *API) listExpenses(w http.ResponseWriter, r *http.Request, st hotel.Staf
 		from, to = today.AddDate(0, 0, -1).Format("2006-01-02"), today.AddDate(0, 0, 1).Format("2006-01-02")
 		staffID = st.ID
 	}
-	list, err := a.o.Hotel.ListExpenses(r.Context(), from, to, staffID)
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ListExpenses(r.Context(), from, to, staffID, ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) addExpense(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

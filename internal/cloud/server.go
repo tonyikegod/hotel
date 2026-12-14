@@ -221,7 +221,7 @@ func (s *Server) hotelDB(t Tenant) (*hotel.Hotel, error) {
 	if h := s.hotels[t.ID]; h != nil {
 		return h, nil
 	}
-	h, err := hotel.Open(filepath.Join(s.cfg.DataDir, "tenants", fmt.Sprintf("%d.db", t.ID)))
+	h, err := hotel.OpenOneOfMany(filepath.Join(s.cfg.DataDir, "tenants", fmt.Sprintf("%d.db", t.ID)))
 	if err != nil {
 		return nil, err
 	}
@@ -353,6 +353,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !websec.LimitBody(w, r, limit) {
 		return
 	}
+	// No compressor here (T61): Caddy compresses every answer, and the
+	// files and answers that a browser may keep (the staff app, the owner
+	// dashboard, the admin console, platform files) carry their own
+	// fingerprint. Measured with cmd/hmsload: a wrapper here only cost memory.
+	s.route(w, r)
+}
+
+// route sends the request to a hotel's pages or the platform routes.
+func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	if slug, ok := s.subdomain(r.Host); ok {
 		t, err := s.control.TenantBySlug(r.Context(), slug)
 		if err != nil {

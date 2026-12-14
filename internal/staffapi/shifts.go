@@ -33,8 +33,9 @@ func (a *API) listShifts(w http.ResponseWriter, r *http.Request, st hotel.Staff)
 	if st.Can(hotel.PermShiftAll) {
 		staffID = 0
 	}
-	list, err := a.o.Hotel.ListShifts(r.Context(), from, to, staffID)
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ListShifts(r.Context(), from, to, staffID, ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) openShift(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

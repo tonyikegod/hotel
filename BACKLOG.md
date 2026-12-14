@@ -101,8 +101,9 @@ apply to every task here.
 | T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
 | T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
 | T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
-| T59 | Paging on the server for long lists | P2 | M | – | [ ] |
+| T59 | Paging on the server for long lists (done in T61 part 1) | P2 | M | – | [x] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
+| T61 | Speed: twice as fast (includes T59) | P1 | L | T53 for part 2 | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -812,6 +813,34 @@ code:
   matrix unchanged.
 - **Done when.** Each list can reach its oldest record a page at a time, with
   tests for the first, middle and last page.
+
+
+### T61: Speed: twice as fast
+- **Build.** Make the system twice as fast for the people who use it,
+  without changing what it does. Measure first (`tools/speedcheck`, the BIG
+  test hotel from `tools/bighotel`, Go benchmarks, `cmd/hmsload`), record
+  every number in `docs/speed.md`, and repeat after each PR.
+  - **Part 1, server, network and database:**
+    - gzip and fingerprints (ETag, 304) for files and answers;
+    - cheaper repeated checks;
+    - indexes and faster queries;
+    - limits on every list;
+    - paging on the server (T59);
+    - a bigger cache on the hotel PC.
+  - **Part 2, inside the browser**, after T53: build only the open screen,
+    load less at start, a cache-first offline helper for versioned files,
+    lighter long lists, placeholders, and the owner dashboard and public
+    pages.
+- **Watch.**
+  - Rules 1, 3, 5, 7, 11, 12 and 13.
+  - Never change WAL, synchronous=FULL or foreign keys.
+  - Standard library only (gzip, no brotli).
+  - The access matrix is unchanged.
+- **Done when.**
+  - Each headline number in `docs/speed.md` is half its starting value, or
+    reported as already tiny.
+  - Nothing got slower.
+  - Every PR has before/after numbers and passes uicheck.
 
 ---
 

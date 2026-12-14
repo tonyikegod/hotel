@@ -50,8 +50,14 @@ func (h *Hotel) roomEvent(roomID int64, event string) {
 }
 
 // Open opens or creates a hotel database and applies migrations.
-func Open(path string) (*Hotel, error) {
-	db, err := store.Open(path)
+func Open(path string) (*Hotel, error) { return open(path, store.Open) }
+
+// OpenOneOfMany opens one hotel's copy on the VPS, where hundreds are open
+// at once (store.OpenOneOfMany).
+func OpenOneOfMany(path string) (*Hotel, error) { return open(path, store.OpenOneOfMany) }
+
+func open(path string, openDB func(string) (*sql.DB, error)) (*Hotel, error) {
+	db, err := openDB(path)
 	if err != nil {
 		return nil, err
 	}

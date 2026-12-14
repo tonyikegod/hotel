@@ -28,8 +28,9 @@ func (a *API) createInvoice(w http.ResponseWriter, r *http.Request, st hotel.Sta
 
 func (a *API) listInvoices(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	q := r.URL.Query()
-	list, err := a.o.Hotel.ListInvoices(r.Context(), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("booking"))
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ListInvoices(r.Context(), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("booking"), ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) getInvoice(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {

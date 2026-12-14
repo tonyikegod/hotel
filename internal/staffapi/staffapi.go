@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"hms/docs/guide"
+	"hms/internal/fastweb"
 	"hms/internal/websec"
 	"io"
 	"io/fs"
@@ -31,8 +32,11 @@ var webFS embed.FS
 
 // Options wires the API to one hotel.
 type Options struct {
-	Hotel  *hotel.Hotel
-	Signer *auth.Signer
+	// GzipAnswers compresses JSON answers (T61). The hotel PC sets it; on the
+	// VPS, Caddy compresses instead.
+	GzipAnswers bool
+	Hotel       *hotel.Hotel
+	Signer      *auth.Signer
 	// TenantID is 0 on a hotel server. On the VPS it is the hotel's ID, and
 	// a staff token only works for the hotel that issued it.
 	TenantID int64
@@ -87,8 +91,9 @@ type PowerControl interface {
 
 // API is an http.Handler.
 type API struct {
-	o   Options
-	mux *http.ServeMux
+	o       Options
+	mux     *http.ServeMux
+	handler http.Handler // mux, with answers compressed (T61)
 }
 
 type handler func(http.ResponseWriter, *http.Request, hotel.Staff)
@@ -112,18 +117,15 @@ func New(o Options) *API {
 	a := &API{o: o}
 	m := &routeMux{ServeMux: http.NewServeMux()}
 
-	static, _ := fs.Sub(webFS, "web")
-	files := http.FileServer(http.FS(static))
-	handbook := http.StripPrefix("/help", http.FileServer(http.FS(guide.Files)))
+	// The staff app and the handbook, from memory, each file with a
+	// fingerprint and a gzip copy made once (T61). The page and the offline
+	// helper are checked on every visit (cheap: 304 when unchanged); the
+	// rest may be kept for an hour, as before.
+	files, handbook := webFiles(), guideFiles()
 	m.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/help/") {
-			handbook.ServeHTTP(w, r)
+			http.StripPrefix("/help", handbook).ServeHTTP(w, r)
 			return
-		}
-		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/staff-sw.js" {
-			w.Header().Set("Cache-Control", "no-cache")
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=3600")
 		}
 		files.ServeHTTP(w, r)
 	}))
@@ -260,6 +262,10 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/settings/registration", a.with(hotel.PermSettingsView, a.getRegistrationSettings))
 	m.HandleFunc("POST /api/v1/settings/registration", a.with(hotel.PermSettingsManage, a.setRegistrationSettings))
 	a.mux = m.ServeMux
+	a.handler = fastweb.Fingerprint(a.mux)
+	if o.GzipAnswers {
+		a.handler = fastweb.Compress(a.mux)
+	}
 	return a
 }
 
@@ -305,7 +311,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !websec.LimitBody(w, r, MaxBody) {
 		return
 	}
-	a.mux.ServeHTTP(w, r)
+	a.handler.ServeHTTP(w, r)
 }
 
 // ---- plumbing ----
@@ -314,6 +320,21 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// writeCheck answers one of the screens' repeated background checks (status,
+// the bell, the kitchen board). The answer may be kept by the browser and is
+// checked against the server every time, so an unchanged answer costs a 304
+// with no body instead of the whole answer again (T61). It is still worked
+// out fresh, with the person's permissions, on every request (rule 11).
+func writeCheck(w http.ResponseWriter, err error, v any, fail func(http.ResponseWriter, error)) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-cache")
 	json.NewEncoder(w).Encode(v)
 }
 
@@ -471,7 +492,7 @@ func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 		out["online_booking_enabled"] = a.o.OnlineBooking(r.Context())
 	}
 	out["power_control"] = a.o.Power != nil
-	writeJSON(w, http.StatusOK, out)
+	writeCheck(w, nil, out, a.fail)
 }
 
 func (a *API) today(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
@@ -564,7 +585,9 @@ func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 
 func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	from, to := monthRange(a.o.Hotel, r)
-	list, err := a.o.Hotel.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"), ask...)
+	list = pageDone(w, p, list)
 	if list == nil {
 		list = []hotel.Booking{}
 	}
@@ -572,8 +595,9 @@ func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 }
 
 func (a *API) searchBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
-	list, err := a.o.Hotel.SearchBookings(r.Context(), r.URL.Query().Get("q"))
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.SearchBookings(r.Context(), r.URL.Query().Get("q"), ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) createBooking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
@@ -714,8 +738,9 @@ func (a *API) report(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 }
 
 func (a *API) audit(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
-	list, err := a.o.Hotel.ListAudit(r.Context(), 300)
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ListAudit(r.Context(), 300, ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) listStaff(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
@@ -787,8 +812,63 @@ func (a *API) setOnlineBooking(w http.ResponseWriter, r *http.Request, st hotel.
 }
 
 // Assets returns the shared static files (styles, fonts, Alpine.js) so other
-// pages, like the owner dashboard, look the same.
-func Assets() http.Handler {
-	static, _ := fs.Sub(webFS, "web")
-	return http.FileServer(http.FS(static))
+// pages, like the owner dashboard, look the same. A link that carries the
+// file's fingerprint (?v=, see AssetVersion) may be kept for a year.
+func Assets() http.Handler { return assetFiles() }
+
+// AssetVersion is the fingerprint to put in a link to a shared file
+// ("app.css" → "app.css?v=..."), or "" when there is no such file.
+func AssetVersion(name string) string {
+	if f := assetFiles().Get(name); f != nil {
+		return f.Short
+	}
+	return ""
+}
+
+var (
+	webOnce   sync.Once
+	webSet    *fastweb.Files // the staff app, as the hotel PC serves it
+	assetSet  *fastweb.Files // the same files for other pages, versioned links kept a year
+	guideOnce sync.Once
+	guideSet  *fastweb.Files
+)
+
+func loadWeb() {
+	webOnce.Do(func() {
+		static, _ := fs.Sub(webFS, "web")
+		webSet = fastweb.NewFiles(static)
+		webSet.CacheControl = func(name string, r *http.Request) string {
+			if name == "index.html" || name == "staff-sw.js" {
+				return "no-cache"
+			}
+			return "public, max-age=3600"
+		}
+		assetSet = fastweb.NewFilesFrom(webSet)
+		assetSet.CacheControl = func(name string, r *http.Request) string {
+			if f := assetSet.Get(name); f != nil && fastweb.Versioned(r, f) {
+				return fastweb.Immutable
+			}
+			return "public, max-age=3600"
+		}
+	})
+}
+
+// Prepare reads and compresses the staff app's files ahead of time. The
+// hotel PC calls it in the background just after it starts, so the first
+// person to open the app after a restart does not wait for it. The VPS does
+// not: there the files are prepared only when someone asks for them (rule 13).
+func Prepare() {
+	for _, name := range webFiles().Names() {
+		webSet.Get(name)
+	}
+}
+
+func webFiles() *fastweb.Files   { loadWeb(); return webSet }
+func assetFiles() *fastweb.Files { loadWeb(); return assetSet }
+func guideFiles() *fastweb.Files {
+	guideOnce.Do(func() {
+		guideSet = fastweb.NewFiles(guide.Files)
+		guideSet.CacheControl = func(string, *http.Request) string { return "public, max-age=3600" }
+	})
+	return guideSet
 }

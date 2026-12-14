@@ -993,6 +993,77 @@ How it behaves:
 - **Upgrading.** Staff already logged in stay logged in when a hotel moves to
   this version.
 
+## Speed: compression, caching and paging
+
+Hotels run this on old PCs and cheap phones over slow Wi-Fi or mobile data,
+so both servers send as little as they can (T61; numbers in
+[`docs/speed.md`](docs/speed.md)).
+
+- **Compression.**
+  - Files: the staff app, the handbook, the owner dashboard and the platform
+    pages are gzipped **once**, the first time someone asks for each one, and
+    kept in memory. The hotel PC prepares the staff app's files in the
+    background just after it starts, so the first person to open the app
+    doesn't wait.
+  - Answers on the hotel PC: JSON and HTML answers of 1 KB or more are
+    gzipped when the browser asks for it (every browser does).
+  - Answers on the VPS: Caddy compresses them (`encode gzip` in
+    `deploy/linux/Caddyfile`), as it did before. The program does not, which
+    keeps its memory lower with 200 hotels.
+  - Standard library only (`compress/gzip`); see `internal/fastweb`.
+- **Never twice.**
+  - Caddy leaves alone anything that already says `Content-Encoding: gzip`,
+    such as the files above, and so does the hotel PC's own compressor.
+  - Tests: `TestNeverCompressTwice`.
+  - The hotel PCs' link to the VPS (`/edge/v1/`: long polls and change
+    pushes) is not touched.
+- **Fingerprints (ETag) and 304.**
+  - Every file has a fingerprint of its content. A browser that already has
+    the file gets "304 Not Modified" with no body.
+  - The staff app page is checked on every visit; its other files may be
+    kept for an hour, as before.
+  - The owner dashboard's links carry each file's fingerprint
+    (`owner.js?v=…`), so those files are kept for a year and fetched again
+    only when they change.
+  - Booking-page photos were already kept for a year; the hotel logo already
+    had a fingerprint.
+- **Repeated checks.**
+  - The staff app asks about the connection status and the bell every 15
+    seconds, and the kitchen board every 5 seconds. Those answers carry a
+    fingerprint too, so "nothing new" costs a 304 instead of the whole
+    answer.
+  - They are still worked out fresh, with the person's permissions, every
+    time (rule 11).
+  - The status answer includes the time of the last contact with the cloud,
+    which changes with every poll, so on a paired hotel PC it rarely gets a
+    304.
+- **Paging (T59).**
+  - Long lists take `?limit=` and `?offset=`: bookings, booking search,
+    guests, the guest register, the Activity log, stock moves, closed
+    orders, expenses, invoices, shifts, parking and the bell.
+  - A page answers with the rows and an `X-Next-Offset` header when another
+    page follows.
+  - Without `limit`, each list answers exactly as before (each has a cap).
+  - A page holds at most 500 rows.
+  - The kitchen board shows at most the newest 200 tickets waiting.
+- **Database.**
+  - Migration `0033_speed_indexes.sql` adds indexes for a guest's stays,
+    stays by end date, and bookings by status.
+  - Some report, calendar and list queries are written so SQLite reads only
+    the dates asked for, not years of history.
+  - On the VPS, each hotel's copy keeps one idle database connection
+    instead of two (less memory with 200 hotels, rule 13).
+  - WAL, `synchronous=FULL`, foreign keys and the cache size are unchanged
+    everywhere. A bigger cache and memory-mapped reads were tried on the
+    hotel PC and dropped: no measurable gain (see `docs/speed.md`).
+- **Measuring.**
+  - `tools/bighotel` makes a big test hotel: three years, 120 rooms, about
+    50,000 bookings.
+  - `tools/speedcheck/speedcheck.py` times the app on a slowed-down phone.
+  - `HMS_BIG_HOTEL=… go test -bench Big ./internal/staffapi/` times the busy
+    screens' queries.
+  - All of them are for development only.
+
 ## Security
 
 **Wrong passwords.**
