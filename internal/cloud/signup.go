@@ -145,7 +145,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 		return "", e
 	}
 	if total+1 == cap {
-		s.notifyPlatform(ctx, "allhotel.ng SMS code limit reached")
+		s.notifyPlatform(ctx, "gethotel.ng SMS code limit reached")
 	}
 	if sender == nil {
 		s.log.Info("development SMS", "code", code)
@@ -159,7 +159,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 		if purpose == "reset" {
 			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
 		}
-		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], "allhotel.ng code: "+code+". It expires in 10 min. Never share it.")) != nil {
+		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], "gethotel.ng code: "+code+". It expires in 10 min. Never share it.")) != nil {
 			return "", bad("SMS delivery failed. Try again later.")
 		}
 	}
@@ -250,7 +250,7 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 		m.HandleFunc("POST "+path+"/step", s.wizard)
 	}
 	m.HandleFunc("GET /signup/available", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, s.available(r.Context(), r.URL.Query().Get("slug")))
+		writeJSON(w, 200, s.available(r.Context(), strings.ToLower(r.URL.Query().Get("slug"))))
 	})
 	m.HandleFunc("GET /admin/api/drafts", s.adminAuth(s.draftList))
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))

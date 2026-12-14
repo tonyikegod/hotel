@@ -170,6 +170,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.BaseDomain = strings.ToLower(cfg.BaseDomain)
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	if cfg.PublicURL == "https://gethotel.ng" && cfg.BaseDomain == "" {
+		cfg.BaseDomain = "gethotel.ng"
+	}
+	if cfg.BaseDomain == "gethotel.ng" && cfg.PublicURL == "" {
+		cfg.PublicURL = "https://gethotel.ng"
+	}
 	signer, err := auth.NewSigner(cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
 		return nil, fmt.Errorf("HMS_SECRET: %w", err)
@@ -336,6 +342,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
+	m.HandleFunc("GET /owner/api/posts", s.ownerAuth(s.ownerPosts))
+	m.HandleFunc("POST /owner/api/posts", s.ownerAuth(s.ownerPosts))
+	m.HandleFunc("DELETE /owner/api/posts/{id}", s.ownerAuth(s.ownerPosts))
 	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
 	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
 	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
@@ -366,6 +375,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/theme.css" || strings.HasPrefix(r.URL.Path, "/fonts/") {
 		s.mux.ServeHTTP(w, r)
 		return
+	}
+	if privatePath(r.URL.Path) {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	if slug, ok := s.subdomain(r.Host); ok {
 		t, err := s.control.TenantBySlug(r.Context(), slug)

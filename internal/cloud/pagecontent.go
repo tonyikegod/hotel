@@ -68,7 +68,7 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 	if err != nil {
 		s.log.Error("public page", "tenant", t.ID, "err", err)
 	}
-	photos, err := s.control.Photos(ctx, t.ID)
+	photos, err := s.publicPhotos(ctx, t)
 	if err != nil {
 		s.log.Error("public page photos", "tenant", t.ID, "err", err)
 	}
@@ -92,11 +92,14 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 	if pc.Cover != nil {
 		meta.Image = base + "media/" + pc.Cover.Large()
 		meta.ImageW, meta.ImageH = pc.Cover.Width, pc.Cover.Height
-		images = append(images, meta.Image)
+
 	} else if c.HasLogo {
 		meta.Image = base + "logo"
 	}
 
+	for _, ph := range photos {
+		images = append(images, base+"media/"+ph.Large())
+	}
 	if p.Description != "" {
 		meta.Description = summary(p.Description, 155)
 	} else {

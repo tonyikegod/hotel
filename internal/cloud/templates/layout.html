@@ -9,6 +9,8 @@
 <title>{{.Title}}</title>
 {{- if .NoIndex}}
 <meta name="robots" content="noindex">
+{{- else if .Canonical}}
+<meta name="robots" content="max-image-preview:large">
 {{- end}}
 {{- with .Description}}
 <meta name="description" content="{{.}}">
@@ -73,8 +75,9 @@ a.btn.wa{background:var(--accent);border-color:var(--accent);color:var(--accent-
 .photos a{flex:none;scroll-snap-align:start}
 .photos img{display:block;height:120px;width:auto;border-radius:var(--r);background:var(--line)}
 h3{font-size:1.05rem;margin:28px 0 4px}
+article{overflow-wrap:anywhere}
 </style>
 </head>
 <body><main>{{end}}
 
-{{define "foot"}}<footer>Powered by HMS</footer></main></body></html>{{end}}
+{{define "foot"}}<footer>Powered by gethotel.ng</footer></main></body></html>{{end}}

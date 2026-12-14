@@ -1103,7 +1103,7 @@ Then, in PowerShell as Administrator:
 
 ```powershell
 cd C:\HMS
-.\install.ps1 -CloudUrl https://hms.example.com -PairCode ABCD-EFGH
+.\install.ps1 -CloudUrl https://gethotel.ng -PairCode ABCD-EFGH
 ```
 
 The script:
@@ -1135,14 +1135,14 @@ test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
 `cmd/hmsload` to run the test again.
 
-Caddy in front gives every hotel `https://<slug>.hms.example.com`. A wildcard
+Caddy in front gives every hotel `https://<slug>.gethotel.ng`. A wildcard
 certificate needs the DNS challenge, so build Caddy with your DNS provider's
 plugin (for example `xcaddy build --with github.com/caddy-dns/cloudflare`).
 
 See `deploy/linux/Caddyfile`:
 
 ```
-hms.example.com, *.hms.example.com {
+gethotel.ng, *.gethotel.ng {
 	tls {
 		dns cloudflare {env.CF_API_TOKEN}
 	}
@@ -1150,7 +1150,7 @@ hms.example.com, *.hms.example.com {
 }
 ```
 
-DNS: an `A` record for `hms.example.com` and one for `*.hms.example.com`, both pointing at the VPS.
+DNS: an `A` record for `gethotel.ng` and one for `*.gethotel.ng`, both pointing at the VPS.
 
 The systemd unit is `deploy/linux/hms.service`. Its secrets go in
 `/etc/hms/env`. The main ones are `HMS_SECRET`, `HMS_PAYSTACK_SECRET`,
@@ -1786,9 +1786,9 @@ Every remaining task, with its priority and what counts as done, is in
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
 
-## allhotel.ng
+## gethotel.ng
 
-Point both allhotel.ng and *.allhotel.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain allhotel.ng and -public-url https://allhotel.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
+Point both gethotel.ng and *.gethotel.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain gethotel.ng and -public-url https://gethotel.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
 
 ### SMS setup
 
@@ -1796,7 +1796,19 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults to https://tile.openstreetmap.org/{z}/{x}/{y}.png. HMS_MAP_ATTRIBUTION adds provider credit alongside OpenStreetMap. Respect the tile usage policy, keep browser caching and attribution, never download areas in bulk and switch providers before heavy traffic. City centres adapted from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Guests can search by city, area, price and booking status or choose Hotels near me. The browser rounds guest coordinates to two decimals. Search results use straight-line distance, default 25 km. Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.
+Guests can search by city, area, price and booking status or choose Hotels near me. With browser permission, the homepage sends precise coordinates in a POST body and maps the nearest listed hotel by straight-line distance. Featured placements never override this order. Manual distance searches on /find use rounded coordinates and default to 25 km. Visitors can search by area when location access is unavailable.
+
+For road routes and travel times on the homepage, set `HMS_ROUTE_URL` to a trusted OSRM server with local road data, for example `http://127.0.0.1:5000`. Disable route access logs because requests to OSRM include the visitor location. Without routing, the map shows a direct line. Get directions opens driving directions in Google Maps.
+
+### Hotel pages and search engines
+
+Back up the control database before upgrading. Set `HMS_PUBLIC_URL=https://gethotel.ng` and `HMS_BASE_DOMAIN=gethotel.ng`. Check HTTPS for the apex and a registered hotel subdomain. The name chosen at registration gives each hotel a unique address such as `firsthotel.gethotel.ng`. Existing `/h/` links remain usable.
+
+Under **Booking page → Hotel updates and photo posts**, owners can choose a cover or online room photo, describe it and publish a post. Public hotel pages link to posts. Each listed hotel has its own `/robots.txt` and `/sitemap.xml` with public photo and post URLs. Verify the domain in Google Search Console, submit `https://gethotel.ng/sitemap.xml` and inspect a live hotel, post and image. Search engines decide which results to display.
+
+### Listing readiness
+
+Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.
 
 ### Featured placements
 
@@ -1812,7 +1824,7 @@ A checked-out booking can receive one invitation through the existing message qu
 
 ### Launch checks
 
-Use HMS_BASE_DOMAIN=allhotel.ng and HMS_PUBLIC_URL=https://allhotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
+Use HMS_BASE_DOMAIN=gethotel.ng and HMS_PUBLIC_URL=https://gethotel.ng. Behind the supplied Caddy reverse proxy only, set HMS_TRUST_PROXY=1 so per-address SMS limits work. Keep the Go listener on localhost. The current load-test command needs -fake-sms and the isolated dummy Termii settings shown at the top of cmd/hmsload/main.go.
 
 Before launch test the production SQLite build, HTTPS and wildcard routing, DND delivery, guest email, actual payment settlement, the map provider, Android and Safari installation. See docs/platform-checks.md for the local test results.
 
@@ -1853,7 +1865,7 @@ The PC answers multicast DNS requests for `hms.local` on private hotel networks.
 
 ## Put staff work on a phone
 
-On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://allhotel.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
+On the hotel's Wi-Fi, open the staff address and choose **Menu → Add to Home Screen**. Android Chrome can create a shortcut on a plain HTTP address, where the browser cannot register a service worker. In Safari use Share → Add to Home Screen. A secure cloud address such as `https://gethotel.ng/h/grandview/staff/` or localhost supports full installation in compatible browsers. Housekeepers start on their assigned rooms and kitchen staff start on their tickets. The bottom menu gives access to settings and logout.
 
 The manifest and `staff-sw.js` live beside the staff app. The worker uses the local staff scope and allows only the dedicated PC's static shell into its cache. It leaves every cloud `/h/` request and every API response alone. The app needs its server for all data. The PC continues serving staff during an internet outage, while a cloud hotel requires internet.
 

@@ -7,15 +7,20 @@ if(install){
  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)install.hidden=false;
  install.onclick=async()=>{if(!promptInstall)return alert('Tap Share → Add to Home Screen');await promptInstall.prompt();install.hidden=true;promptInstall=null};
 }
-el('near')?.addEventListener('click',()=>{
+if(!el('closest'))el('near')?.addEventListener('click',()=>{
  const fail=()=>el('hint').textContent='Location unavailable. Choose a city or search by area.';
  if(!navigator.geolocation)return fail();
  el('hint').textContent='Finding your location…';
  navigator.geolocation.getCurrentPosition(({coords:c})=>location.assign('/find?lat='+c.latitude.toFixed(2)+'&lng='+c.longitude.toFixed(2)),fail,{timeout:10000});
 });
 let slugTimer;
+function previewSlug(){
+ const input=el('slug');
+ if(input){input.value=input.value.toLowerCase();el('preview').textContent=(input.value||'firsthotel')+'.gethotel.ng'}
+}
+previewSlug();
 el('slug')?.addEventListener('input',e=>{
- clearTimeout(slugTimer);const value=e.target.value;
+ previewSlug();clearTimeout(slugTimer);const value=e.target.value;
  slugTimer=setTimeout(async()=>{
  try{const r=await fetch('/signup/available?slug='+encodeURIComponent(value));
  if(e.target.value===value)el('available').textContent=await r.json()?'Available':'Unavailable or invalid'}catch{}
@@ -37,15 +42,16 @@ function paint(k){
 const term=new URLSearchParams(location.search).get('q');
 if(term&&location.pathname==='/find')saveList('recent',[{title:term,path:'/find?q='+encodeURIComponent(term)},...readList('recent').filter(x=>x.title!==term)].slice(0,8));
 paint('saved');paint('recent');
-document.querySelectorAll('.stay').forEach(node=>{
+function bindCards(container){container.querySelectorAll('.stay').forEach(node=>{
  const btn=node.querySelector('.save'),share=node.querySelector('.share'),path=share.dataset.url,title=node.querySelector('h3').textContent;
  const active=()=>readList('saved').some(x=>x.path===path);
  const label=()=>btn.textContent=active()?'♥ Saved':'♡ Save';label();
  btn.onclick=()=>{saveList('saved',active()?readList('saved').filter(x=>x.path!==path):[{title,path},...readList('saved')]);label()};
- const url=location.origin+path;share.href='https://wa.me/?text='+encodeURIComponent(url);
+ const url=share.dataset.canonical||location.origin+path;share.href='https://wa.me/?text='+encodeURIComponent(url);
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
-if(location.pathname==='/'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted'&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward')el('near')?.click()}).catch(()=>{});
+}
+bindCards(document);
 document.addEventListener('click',event=>{
  const link=event.target.closest('.stay a');if(!link)return;
  const action=link.matches('.book')?'card':link.textContent.trim().toLowerCase();

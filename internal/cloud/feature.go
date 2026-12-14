@@ -223,7 +223,7 @@ func (s *Server) ownerFeature(w http.ResponseWriter, r *http.Request, t Tenant) 
 func (s *Server) checkoutEmail(ctx context.Context, id int64) (string, error) {
 	email, e := s.control.OwnerEmail(ctx, id)
 	if email == "" {
-		email = fmt.Sprintf("billing+%d@allhotel.ng", id)
+		email = fmt.Sprintf("billing+%d@gethotel.ng", id)
 	}
 	return email, e
 }

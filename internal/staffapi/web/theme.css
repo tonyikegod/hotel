@@ -4,7 +4,7 @@
 
 /* ==== Design tokens (T53, see docs/design.md). Every colour lives here. ==== */
 :root{
-  /* brand: allhotel.ng green and lime */
+  /* brand: gethotel.ng green and lime */
 --brand:#0f5c4d;--on-brand:#fff;--lime:#daf79e;
 --bg:#f6f5f0;--surface:#fff;--surface-2:#efeee7;--line:#dedcd2;--line-2:#c9c7bc;
 --text:#11241f;--text-2:#4a5b55;

@@ -14,8 +14,9 @@ Group=hms
 # HMS_BACKUP_DIR=/srv/hms-backups and add that folder to ReadWritePaths below.
 # Off-site copy: HMS_BACKUP_S3_ENDPOINT=https://...  HMS_BACKUP_S3_REGION=...  HMS_BACKUP_S3_BUCKET=...
 #                HMS_BACKUP_S3_PREFIX=...  HMS_BACKUP_S3_ACCESS_KEY=...  HMS_BACKUP_S3_SECRET_KEY=...
+Environment=HMS_PUBLIC_URL=https://gethotel.ng HMS_BASE_DOMAIN=gethotel.ng
 EnvironmentFile=/etc/hms/env
-ExecStart=/usr/local/bin/hms cloud -data /var/lib/hms -listen 127.0.0.1:8080 -domain hms.example.com -public-url https://hms.example.com -trust-proxy
+ExecStart=/usr/local/bin/hms cloud -data /var/lib/hms -listen 127.0.0.1:8080 -trust-proxy
 Restart=always
 RestartSec=5
 # Each hotel PC holds a long poll open, and each hotel's database uses up to

@@ -28,3 +28,24 @@ button,.btn{background:var(--accent);color:var(--accent-ink)}
 .hero .row{color:var(--text)}
 article,.panel,main>.card{box-shadow:var(--shadow)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#preview{display:block;color:var(--link);overflow-wrap:anywhere}
+#explore.located img,#explore.located h1,#explore.located small{display:none}
+#explore.located>div{display:flex;gap:16px;padding:12px;align-items:center;flex-wrap:wrap}
+#explore.located form{flex:1 1 250px;min-width:0}
+#closest{margin:18px 0;scroll-margin-top:16px}
+.route-panel{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;align-items:center;border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;background:var(--card);margin-bottom:16px;overflow-wrap:anywhere}
+.route-panel small{color:var(--link)}
+.route-panel h2{margin:6px 0}
+.route-panel #hotel-name{display:block;min-height:0}
+.route-panel p{margin:4px 0 12px}
+.route-panel #map{height:320px;border-radius:var(--r);isolation:isolate}
+.trip-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.trip-actions .btn{padding:10px 13px}
+#matches .actions button{font-size:14px}
+@media(max-width:720px){
+ .route-panel{grid-template-columns:100%;gap:12px;padding:12px}
+ .route-panel #map{height:clamp(215px,34dvh,320px)}
+ #explore.located>div{gap:2px;padding-bottom:0}
+ #explore.located #near{min-height:40px;padding:4px}
+ .trip-actions{font-size:15px}
+}

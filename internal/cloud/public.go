@@ -115,7 +115,25 @@ func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in
 // ---- a hotel's public pages ----
 
 func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, prefix, path string) {
+	if privatePath(path) {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	}
 	switch {
+	case (path == "/owner" || path == "/owner/") && r.Method == "GET":
+		http.Redirect(w, r, s.cfg.PublicURL+"/owner/", http.StatusFound)
+	case path == "/robots.txt" && r.Method == "GET":
+		robots(w, s.HotelURL(t.Slug))
+	case path == "/sitemap.xml" && r.Method == "GET":
+		var x siteURLs
+		if s.indexable(r.Context(), t) {
+			if e := s.addHotel(r.Context(), &x, t); e != nil {
+				s.writeErr(w, e)
+				return
+			}
+		}
+		x.send(w)
+	case strings.HasPrefix(path, "/posts/") && r.Method == "GET":
+		s.postPage(w, r, t, path)
 	case path == "/staff":
 		http.Redirect(w, r, prefix+"/staff/", http.StatusFound)
 	case strings.HasPrefix(path, "/staff/"):
@@ -211,8 +229,14 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	data["ShareURL"] = s.HotelURL(t.Slug)
 	var lat, lng float64
 	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {
+		meta.LD["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": lat / 1e6, "longitude": lng / 1e6}
 		data["Directions"] = fmt.Sprintf("https://www.google.com/maps/dir/?api=1&destination=%f,%f", lat/1e6, lng/1e6)
 	}
+	meta.NoIndex = !s.indexable(r.Context(), t) || status != 200 || r.Method != "GET"
+	if !meta.NoIndex {
+		data["Posts"], _ = s.posts(r.Context(), t)
+	}
+	data["Meta"] = meta
 	s.page(w, status, "hotel", data)
 }
 

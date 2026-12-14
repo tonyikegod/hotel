@@ -1,0 +1,10 @@
+{{template "pagehead" .Meta}}
+<article>
+<a href="{{.Base}}">← {{.Hotel}}</a>
+<h1>{{.Post.Title}}</h1>
+<p class="muted">{{.Hotel}} · <time datetime="{{.Post.Published}}">{{date (slice .Post.Published 0 10)}}</time></p>
+{{if .Post.Image}}<img class="cover" src="{{.Post.Image}}" alt="{{.Post.Alt}}" fetchpriority="high">{{end}}
+{{range .Text}}<p>{{.}}</p>{{end}}
+<a class="btn" href="{{.Base}}">View rooms at {{.Hotel}}</a>
+</article>
+{{template "foot"}}

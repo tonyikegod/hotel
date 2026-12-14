@@ -165,8 +165,11 @@ func TestBookingPagePhotosAndText(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("hotel page: %d", res.StatusCode)
 	}
+	rts := v["room_types"].([]any)
+	first := rts[0].(map[string]any)["photos"].([]any)[0].(map[string]any)
 	coverURL := ts.URL + "/h/palmview/media/" + cover["file"].(string) + "-1600.jpg"
 	for _, want := range []string{
+		ts.URL + "/h/palmview/media/" + first["file"].(string) + "-1600.jpg",
 		`<meta property="og:image" content="` + coverURL + `">`,
 		`<meta property="og:image:width" content="1600">`,
 		`<meta name="description" content="A quiet hotel five minutes from the airport, with a pool and 24-hour power. Breakfast is served from 7:00.">`,
@@ -210,8 +213,6 @@ func TestBookingPagePhotosAndText(t *testing.T) {
 	}
 
 	// Deleting a photo removes its files.
-	rts := v["room_types"].([]any)
-	first := rts[0].(map[string]any)["photos"].([]any)[0].(map[string]any)
 	v = owner.must("DELETE", fmt.Sprintf("/owner/api/photos/%d", int(first["id"].(float64))), nil)
 	if v["usage"].(map[string]any)["photos"] != float64(6) || countFiles(t, media) != 6*3 {
 		t.Fatalf("after delete: %v, %d files", v["usage"], countFiles(t, media))
@@ -229,7 +230,8 @@ func TestBookingPagePhotosAndText(t *testing.T) {
 // A hotel with its own PC: the room types come from the VPS copy, so the
 // owner can add photos for them from anywhere, and the page shows them.
 func TestBookingPageForHotelWithItsOwnPC(t *testing.T) {
-	ts, _ := startCloud(t)
+	ts, srv := startCloud(t)
+	srv.Start(t.Context())
 	code := signup(t, ts.URL, "harbourview", "edge")
 	pc := startEdge(t, t.TempDir(), ts.URL, code)
 	desk := staffLogin(t, pc.http.URL, "admin", "admin-password")
@@ -254,10 +256,11 @@ func TestBookingPageForHotelWithItsOwnPC(t *testing.T) {
 	if strings.Contains(page, "og:image") || !strings.Contains(page, "https://www.google.com/maps/search/?api=1&amp;query=Hotel&#43;harbourview%2C&#43;Lagos") {
 		t.Fatalf("page without cover: %s", page)
 	}
-	// Booking confirmations stay out of search engines; the hotel page doesn't.
-	if strings.Contains(page, "noindex") {
-		t.Fatal("the hotel page is hidden from search engines")
-	}
+	// Publication follows the directory refresh after the room and photo sync.
+	eventually(t, "published hotel allows indexing", func() bool {
+		res, page := send(t, "GET", ts.URL+"/h/harbourview/", "", "", "", nil)
+		return res.StatusCode == http.StatusOK && !strings.Contains(page, "noindex") && strings.Contains(page, "Sea view")
+	})
 	form := url.Values{"request_id": {"pp-1"}, "room_type_id": {jsonID(rt)}, "check_in": {addDate(t, lagosToday(), 2)},
 		"check_out": {addDate(t, lagosToday(), 3)}, "name": {"Ada Obi"}, "phone": {"08031112222"}}
 	resp, err := http.PostForm(ts.URL+"/h/harbourview/book", form)

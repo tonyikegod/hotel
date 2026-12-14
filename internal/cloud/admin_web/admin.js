@@ -243,7 +243,7 @@ function opsConsole(){
    }[kind]();
    const quote=v=>'"'+String(v??'').replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"';
    const url=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-   const a=document.createElement('a');a.href=url;a.download='allhotel-'+kind+'-'+this.op.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+   const a=document.createElement('a');a.href=url;a.download='gethotel-'+kind+'-'+this.op.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
  }
 }

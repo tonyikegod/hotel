@@ -1,7 +1,7 @@
 # Screen design: review, plan and direction (T53)
 
 This is the plan for redesigning the staff app, then the owner dashboard,
-then a light polish of the public and allhotel.ng pages, so the three look
+then a light polish of the public and gethotel.ng pages, so the three look
 like one product and anyone on the staff can do their daily work in a few
 taps without training.
 
@@ -14,7 +14,7 @@ start from main.
 
 The owner answered the questions in section 13:
 
-1. **Colours: yes.** The staff app moves to the allhotel.ng green, lime and
+1. **Colours: yes.** The staff app moves to the gethotel.ng green, lime and
    warm paper.
 2. **Light or dark: follow the device** the first time (light on most
    phones and PCs). The light/dark switch stays, and a person's own choice is
@@ -74,7 +74,7 @@ Contents:
   1280 px. A script measured sideways scrolling, tap targets under 40 px, text
   under 14 px and console errors. The same checks become
   `tools/uicheck/uicheck.py` in Phase 1.
-- I read the allhotel.ng platform CSS (`internal/cloud/platform_web/app.css`),
+- I read the gethotel.ng platform CSS (`internal/cloud/platform_web/app.css`),
   the public hotel pages (`internal/cloud/templates/layout.html`) and the owner
   dashboard, to match the brand.
 
@@ -109,7 +109,7 @@ re-measured in each phase.
    matrix stays the same).
 4. **Small text everywhere.** The base size is 15 px, with many labels at
    12–13 px. On a phone held at arm's length this is hard to read.
-5. **The look doesn't match allhotel.ng.** The staff app is purple on
+5. **The look doesn't match gethotel.ng.** The staff app is purple on
    near-black. The platform and public pages are deep green, lime and warm
    paper. Owners see both.
 6. **Technical words and codes.**
@@ -211,7 +211,7 @@ have it by default are in brackets.
 
 - The **owner dashboard** (Phase 7) has its own look and tabs. It will take
   the same tokens and components.
-- The **public hotel page and the allhotel.ng pages** (Phase 8) already use
+- The **public hotel page and the gethotel.ng pages** (Phase 8) already use
   green, warm paper and Outfit. They only get matching tokens, spacing and
   states. Guests see no changed wording, prices or booking steps without the
   owner's OK.
@@ -331,7 +331,7 @@ desktop the summary sits on the right and stays visible.
 
 ## 7. Design direction: colours, type, spacing, components
 
-**One product.** The staff app takes the allhotel.ng brand:
+**One product.** The staff app takes the gethotel.ng brand:
 - deep green `#0f5c4d` (the public pages' brand colour, close to the
   platform's `#093e35`);
 - lime `#daf79e` for the platform's highlights;
@@ -763,7 +763,7 @@ per in-house guest), **T58** (plain names in the Activity log) and **T59**
 
 ## 13. Questions for the owner (answered; see "Decisions" at the top)
 
-1. **Colours.** Move the staff app from purple and black to the allhotel.ng
+1. **Colours.** Move the staff app from purple and black to the gethotel.ng
    green, lime and warm paper, as in the mocks? *Recommended: yes, so staff,
    owners and guests see one product.*
 2. **Light or dark first.** Today the staff app opens in dark. *Recommended:

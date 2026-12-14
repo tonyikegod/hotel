@@ -102,7 +102,7 @@
 <div class="owner-shell" @keydown.escape.window="more=false">
   <button class="owner-mask" x-show="more" aria-label="Close menu" @click="more=false"></button>
   <aside class="owner-nav" :class="more && 'open'">
-    <div class="owner-mark">allhotel.ng</div>
+    <div class="owner-mark">gethotel.ng</div>
     <template x-for="[k,v,icon] in sections" :key="k">
       <button x-show="!unpaid() || k==='billing'" :class="{'selected':tab===k}" @click="show(k)">
         <svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#'+icon"/></svg><span x-text="v"></span>
@@ -223,7 +223,7 @@
   <template x-if="tab==='payments'"><div>
     <section class="card merchant" x-data="{provider:st.gateway||'paystack',editing:!st.gateway}">
       <div class="spread"><h2>Receive guest payments</h2><span class="chip" x-text="st.gateway?gateways[st.gateway]:'Pay at hotel'"></span></div>
-      <p class="muted">Your provider settles directly to your hotel. Manage refunds in your merchant dashboard. Your Allhotel subscription is billed separately.</p>
+      <p class="muted">Your provider settles directly to your hotel. Manage refunds in your merchant dashboard. Your GetHotel subscription is billed separately.</p>
       <div class="row" x-show="st.gateway && !editing">
         <button class="btn" @click="editing=true">Change account</button>
         <button class="btn ghost" :disabled="busy" @click="if(confirm('Stop new online checkouts? Existing payments will still be checked.')) connectGateway({disable:true}).then(ok=>editing=ok)">Disconnect</button>
@@ -282,8 +282,25 @@
     <p class="muted" x-show="!pg">Loading…</p>
     <template x-if="pg"><div>
     <div class="card">
+      <h2>Your hotel address</h2>
+      <p><a :href="pg.preview_url" x-text="pg.preview_url"></a></p>
+      <div class="row"><button class="btn ghost" @click="navigator.clipboard.writeText(pg.preview_url).then(()=>toast('Link copied')).catch(()=>toast('Select and copy the address above'))">Copy link</button>
+      <a class="btn" x-show="st.tenant.mode==='cloud'" :href="pg.preview_url+'staff/'">Staff login ↗</a></div>
+    </div>
+    <details class="card"><summary>Hotel updates and photo posts</summary>
+      <p>Updates are public once your listing is ready. Only use photos and information you have permission to publish.</p>
+      <form class="page-form" @submit.prevent="updatePosts()">
+        <label class="full">Title<input required maxlength="100" x-model="post.title"></label>
+        <label class="full">Update<textarea rows="4" required maxlength="3000" x-model="post.body"></textarea></label>
+        <label>Booking page photo<select x-model.number="post.photo_id"><option value="0">No photo</option><template x-for="ph in postPhotos()" :key="ph.id"><option :value="ph.id" x-text="ph.name"></option></template></select></label>
+        <label x-show="post.photo_id">Describe this photo<input maxlength="160" :required="!!post.photo_id" x-model="post.alt"></label>
+        <button class="btn" :disabled="busy">Publish update</button>
+      </form>
+      <template x-for="item in posts" :key="item.id"><p class="spread"><a :href="item.url" x-text="item.title"></a><button class="btn ghost" :disabled="busy" @click="updatePosts(item.id)">Remove</button></p></template>
+    </details>
+    <div class="card">
       <h2>About your hotel</h2>
-      <p class="muted small">Guests see this on your booking page: <a :href="pg.preview_url" target="_blank" rel="noopener">open it</a>. The first lines of the description also show in Google results and when someone shares the link.</p>
+      <p class="muted small">Guests see this on your booking page: <a :href="pg.preview_url" target="_blank" rel="noopener">open it</a>. The first lines of the description may also appear in Google results and when someone shares the link.</p>
       <form class="page-form" @submit.prevent="savePage()">
         <label class="full">Description <textarea rows="5" maxlength="2000" x-model="pgForm.description" placeholder="A quiet hotel five minutes from the airport, with a pool, restaurant and 24-hour power."></textarea>
           <span class="muted small" x-text="pgForm.description.length + ' / 2,000'"></span></label>
