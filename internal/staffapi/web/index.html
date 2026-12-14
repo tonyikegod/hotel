@@ -124,7 +124,7 @@
               <div class="spread"><strong>Notifications</strong>
                 <button class="btn sm ghost" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="busy">Mark all as read</button></div>
               <p class="muted small" x-show="!bell.items.length">Nothing new.</p>
-        <div class="pager" x-pager="['notifications', bell.items]"></div>
+<div x-pager="['notifications', bell.items]"></div>
               <template x-for="n in paged('notifications', bell.items)" :key="n.id"><div class="note-item" :class="!n.read && 'unread'">
                 <button class="note-open" :aria-label="n.title" @click="bellGo(n)">
                   <span class="t" x-text="n.title"></span>
@@ -297,7 +297,7 @@
             </div>
           </div></template>
         </div>
-        <div class="pager" x-pager="['arriving', arriving()]"></div>
+<div x-pager="['arriving', arriving()]"></div>
       </div>
 
       <div class="card" id="leaving">
@@ -313,7 +313,7 @@
             </div>
           </div></template>
         </div>
-        <div class="pager" x-pager="['leaving', leaving()]"></div>
+<div x-pager="['leaving', leaving()]"></div>
       </div>
 
       <div class="card" id="in-hotel" x-show="has('rooms.view')">
@@ -326,7 +326,7 @@
             <div class="end"><a class="btn sm ghost" :href="'#/booking/'+r.current.ref" x-show="has('folio.post')" :aria-label="'Take payment from ' + r.current.guest + ', room ' + r.number">Take payment</a></div>
           </div></template>
         </div>
-        <div class="pager" x-pager="['inhotel', inHotel()]"></div>
+<div x-pager="['inhotel', inHotel()]"></div>
       </div>
       </div></template>
     </section>
@@ -343,7 +343,7 @@
         <button class="btn sm" :class="state!=='turn' && 'ghost'" @click="state='turn';pageReset('board')" style="--c:var(--warn)" x-text="'Due out / arriving ' + (boardCount('due_out') + boardCount('arriving'))"></button>
         <button class="btn sm" :class="state!=='out_of_order' && 'ghost'" @click="state='out_of_order';pageReset('board')" style="--c:var(--bad)" x-text="'Out of order ' + boardCount('out_of_order')"></button>
       </div>
-        <div class="pager" x-pager="['board', roomMatches(board)]"></div>
+<div x-pager="['board', roomMatches(board)]"></div>
 <p class="note" x-show="board.length && !roomMatches(board).length">No rooms match your search.</p>
       <p class="muted" x-show="!board.length">No rooms yet. An admin can add them under Setup.</p>
       <div class="tiles">
@@ -417,7 +417,7 @@
       <!-- Housekeepers: my rooms -->
       <template x-if="!hkSup()"><div>
         <p class="muted" x-show="!hk.tasks.length">No rooms have been given to you today. Ask your supervisor.</p>
-        <div class="pager" x-pager="['myTasks', hk.tasks]"></div>
+<div x-pager="['myTasks', hk.tasks]"></div>
         <template x-for="t in paged('myTasks', hk.tasks)" :key="t.id"><div class="card room-job" :class="t.status">
           <div class="spread"><h2 x-text="'Room ' + t.room_number"></h2><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span></div>
           <strong x-show="t.dnd">Do not disturb · skip this room</strong><div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
@@ -456,7 +456,7 @@
             <button class="btn ghost sm" @click="hkPickDirty()">Tick rooms to clean</button>
             <button class="btn" @click="hkAssign()" :disabled="busy">Give ticked rooms</button>
           </div>
-        <div class="pager" x-pager="['assign', hk.rooms]"></div>
+<div x-pager="['assign', hk.rooms]"></div>
           <div class="tablewrap"><table>
             <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
             <template x-for="r in paged('assign', hk.rooms)" :key="r.id"><tr>
@@ -474,7 +474,7 @@
         <div x-show="panel==='check'" class="card tablewrap">
           <h2>Rooms to inspect and progress</h2>
           <p class="muted" x-show="!hk.tasks.length">No rooms given out for this day yet.</p>
-        <div class="pager" x-pager="['inspect', hk.tasks]"></div>
+<div x-pager="['inspect', hk.tasks]"></div>
           <table x-show="hk.tasks.length">
             <tr><th>Room</th><th>Housekeeper</th><th>Job</th><th>Supplies used</th><th>Note</th><th></th></tr>
             <template x-for="t in paged('inspect', hk.tasks)" :key="t.id"><tr>
@@ -511,7 +511,7 @@
           <template x-if="hkRep"><div class="tablewrap" style="margin-top:10px">
             <p class="muted small" x-text="hkRep.rooms + ' room(s) cleaned · supplies worth ' + naira(hkRep.total_kobo)"></p>
             <p class="muted" x-show="!hkRep.lines.length">No supplies recorded in this period.</p>
-        <div class="pager" x-pager="['usage', hkRep.lines]"></div>
+<div x-pager="['usage', hkRep.lines]"></div>
             <table x-show="hkRep.lines.length">
               <tr><th x-text="hkRep.by === 'room' ? 'Room' : 'Housekeeper'"></th><th>Item</th><th class="right">Quantity</th><th class="right">Cost</th></tr>
               <template x-for="(l, i) in paged('usage', hkRep.lines)" :key="i"><tr>
@@ -525,7 +525,7 @@
         <div class="card" x-show="panel==='use' && has('housekeeping.standards')">
           <h2>Standard supplies per room type</h2>
           <p class="muted small">What a cleaned room of each type should get. It fills in the housekeeper's form; they change it if they used more or less.</p>
-        <div class="pager" x-pager="['supplies', hk.amen]"></div>
+<div x-pager="['supplies', hk.amen]"></div>
           <div class="tablewrap"><table>
             <template x-for="a in paged('supplies', hk.amen)" :key="a.room_type_id"><tr>
               <td><strong x-text="a.room_type"></strong></td>
@@ -585,7 +585,7 @@
         <button class="btn sm" :class="mt.show==='closed' ? '' : 'ghost'" @click="mtShow('closed')">Fixed or cancelled</button>
       </div>
       <p class="muted" x-show="!mt.list.length" x-text="mt.show==='active' ? 'Nothing to fix. Well done.' : 'Nothing fixed yet.'"></p>
-        <div class="pager" x-pager="['fix', mt.list]"></div>
+<div x-pager="['fix', mt.list]"></div>
       <template x-for="m in paged('fix', mt.list)" :key="m.id"><div class="card">
         <div class="spread">
           <h3 style="margin:0" x-text="mtPlace(m) + ': ' + m.title"></h3>
@@ -659,7 +659,7 @@
         <button class="btn ghost">Search</button>
       </form>
       <p x-show="!cars.length" class="muted">No matching cars.</p>
-        <div class="pager" x-pager="['cars', cars]"></div>
+<div x-pager="['cars', cars]"></div>
       <template x-for="v in paged('cars', cars)" :key="v.id"><div class="card">
         <h2 x-text="v.plate+' · '+v.vehicle"></h2>
         <p x-text="v.ref ? v.guest+' · Room '+v.room+' · '+v.ref : 'Visitor: '+v.visitor"></p>
@@ -698,7 +698,7 @@
             <span class="end"><span x-status="b.status"></span><b class="mono" x-text="naira(b.total_kobo)"></b></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['bookings', bookings]"></div>
+<div x-pager="['bookings', bookings]"></div>
       </div>
     </section>
     </template>
@@ -985,7 +985,7 @@
             <span class="end"><span class="chip" x-text="g.active === g.rooms ? plural(g.rooms, 'room', 'rooms') : g.active + ' of ' + g.rooms + ' rooms staying or due'"></span></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['groups', groups]"></div>
+<div x-pager="['groups', groups]"></div>
       </div>
     </section>
     </template>
@@ -1206,7 +1206,7 @@
 
       <div class="card tablewrap noprint" x-show="!shiftView && shiftList.length">
         <h2 x-text="has('shift.all') ? 'Shifts, last 7 days' : 'Your shifts, last 7 days'"></h2>
-        <div class="pager" x-pager="['shifts', shiftList]"></div>
+<div x-pager="['shifts', shiftList]"></div>
         <table><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Cash</th><th></th></tr>
           <template x-for="s in paged('shifts', shiftList)" :key="s.id"><tr class="click" @click="viewShift(s.id)">
             <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
@@ -1242,7 +1242,7 @@
       <template x-if="!has('expense.view_all')"><div class="card tablewrap">
         <h2>What you recorded today and yesterday</h2>
         <p class="muted" x-show="!exList.length">Nothing yet.</p>
-        <div class="pager" x-pager="['ownExpenses', exList]"></div>
+<div x-pager="['ownExpenses', exList]"></div>
         <table x-show="exList.length">
           <tr><th>Date</th><th>Category</th><th>What for</th><th class="right">Amount</th></tr>
           <template x-for="e in paged('ownExpenses', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
@@ -1265,7 +1265,7 @@
         </div></template>
         <div class="card tablewrap">
           <p class="muted" x-show="!exList.length">No expenses recorded for this month.</p>
-        <div class="pager" x-pager="['allExpenses', exList]"></div>
+<div x-pager="['allExpenses', exList]"></div>
           <table x-show="exList.length">
             <tr><th>Date</th><th>Category</th><th>What for</th><th>Paid</th><th>Receipt</th><th>Recorded by</th><th class="right">Amount</th><th></th></tr>
             <template x-for="e in paged('allExpenses', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
@@ -1337,7 +1337,7 @@
           </div>
           <div class="card tablewrap"><h2>Expenses</h2>
             <p class="muted" x-show="!rdata.profit.expenses.length">No expenses recorded for this period. <a href="#/expenses">Record them under Expenses.</a></p>
-        <div class="pager" x-pager="['byCategory', rdata.profit.expenses]"></div>
+<div x-pager="['byCategory', rdata.profit.expenses]"></div>
             <table x-show="rdata.profit.expenses.length">
               <template x-for="c in paged('byCategory', rdata.profit.expenses)" :key="c.category"><tr><td x-text="c.category"></td><td class="right mono" x-text="naira(c.amount_kobo)"></td></tr></template>
               <tr class="total"><td>Total expenses</td><td class="right mono" x-text="naira(rdata.profit.expenses_kobo)"></td></tr>
@@ -1346,7 +1346,7 @@
         </div>
         <div class="card tablewrap">
           <h2>Month by month</h2>
-        <div class="pager" x-pager="['months', rdata.profit.months]"></div>
+<div x-pager="['months', rdata.profit.months]"></div>
           <table class="nowrap">
             <tr><th>Month</th><th class="right">Earned</th><th class="right">Expenses</th><th class="right">Profit</th><th style="width:30%"></th></tr>
             <template x-for="m in paged('months', rdata.profit.months)" :key="m.month"><tr>
@@ -1402,7 +1402,7 @@
           <div class="spread"><h2>Night by night</h2><button class="btn sm ghost" @click="download('rooms')">Download CSV</button></div>
           <p class="muted small">Room revenue is the room charge, spread evenly over each stay's nights. ADR is revenue per room sold; RevPAR is revenue per room the hotel has.</p>
           <details><summary>Show the table</summary>
-        <div class="pager" x-pager="['nights', rdata.rooms.daily]"></div>
+<div x-pager="['nights', rdata.rooms.daily]"></div>
           <table class="nowrap">
             <tr><th>Night</th><th class="right">Rooms sold</th><th class="right">Occupancy</th><th class="right">Room revenue</th></tr>
             <template x-for="d in paged('nights', rdata.rooms.daily)" :key="d.date"><tr><td x-text="fmtDate(d.date)"></td><td class="right" x-text="d.sold"></td>
@@ -1417,7 +1417,7 @@
           <div class="spread"><h2>Money received</h2><button class="btn sm ghost" @click="download('payments')">Download CSV</button></div>
           <p class="muted small">Payments on guests' bills, less refunds, plus bar and restaurant sales paid on the spot. Days with nothing are left out here and kept in the CSV.</p>
           <p class="muted" x-show="!rdata.money.methods.length">No money received in this period.</p>
-        <div class="pager" x-pager="['money', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)]"></div>
+<div x-pager="['money', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)]"></div>
           <table class="nowrap" x-show="rdata.money.methods.length">
             <tr><th>Day</th><template x-for="m in rdata.money.methods" :key="m"><th class="right" x-text="method(m)"></th></template><th class="right">Total</th></tr>
             <template x-for="d in paged('money', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length))" :key="d.date"><tr>
@@ -1451,7 +1451,7 @@
         <div class="card tablewrap">
           <div class="spread"><h2>By item</h2><button class="btn sm ghost" @click="download('sales-items')">Download CSV</button></div>
           <p class="muted" x-show="!rdata.sales.by_item.length">No sales in this period.</p>
-        <div class="pager" x-pager="['products', rdata.sales.by_item]"></div>
+<div x-pager="['products', rdata.sales.by_item]"></div>
           <table x-show="rdata.sales.by_item.length">
             <tr><th>Item</th><th>Outlet</th><th class="right">Quantity</th><th class="right">Sales</th></tr>
             <template x-for="l in paged('products', rdata.sales.by_item)" :key="l.outlet + l.name + l.category"><tr>
@@ -1487,7 +1487,7 @@
         </div>
         <div class="card tablewrap" x-show="rdata.tax.bills.length">
           <div class="spread"><h2>Bills</h2><button class="btn sm ghost" @click="download('tax-bills')">Download CSV</button></div>
-        <div class="pager" x-pager="['bills', rdata.tax.bills]"></div>
+<div x-pager="['bills', rdata.tax.bills]"></div>
           <table class="nowrap">
             <tr><th>Closed</th><th>Booking</th><th>Guest</th><th>Room</th><th class="right">Room charge</th><th class="right">Other charges</th><th class="right">Discounts</th><th class="right">Tax</th><th class="right">Bill total</th></tr>
             <template x-for="b in paged('bills', rdata.tax.bills)" :key="b.ref"><tr>
@@ -1509,7 +1509,7 @@
         <div class="card tablewrap">
           <div class="spread"><h2>Stock value</h2><button class="btn sm ghost" @click="download('stock')">Download CSV</button></div>
           <p class="muted small">What the store holds right now, at each item's cost price. This doesn't depend on the period above. Items with no cost price add nothing; set it under Stock.</p>
-        <div class="pager" x-pager="['values', rdata.stock.items]"></div>
+<div x-pager="['values', rdata.stock.items]"></div>
           <table>
             <tr><th>Item</th><th class="right">On hand</th><th class="right">Cost price</th><th class="right">Value</th></tr>
             <template x-for="l in paged('values', rdata.stock.items)" :key="l.name"><tr><td><span x-text="l.name"></span> <span class="chip warn" x-show="l.low">low</span></td>
@@ -1614,7 +1614,7 @@
             <span class="end"><span class="muted small" x-text="plural(g.stays, 'stay', 'stays') + (g.last_stay ? ' · last ' + fmtDate(g.last_stay) : '')"></span><b class="mono" x-text="naira(g.paid_kobo)"></b></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['guests', guestList]"></div>
+<div x-pager="['guests', guestList]"></div>
       </div>
     </section>
     </template>
@@ -1650,7 +1650,7 @@
             <span class="end"><span x-status="b.status"></span><b class="mono" x-text="naira(b.total_kobo)"></b></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['gstays', guest.bookings]"></div>
+<div x-pager="['gstays', guest.bookings]"></div>
       </div>
       <div class="card" x-show="guest.duplicates.length">
         <h2>Same phone number, separate record</h2>
@@ -1726,7 +1726,7 @@
         <p class="muted" x-show="!dc.not_arrived.length">Every guest due by this day has checked in.</p>
         <div x-show="dc.not_arrived.length">
           <p class="muted small">Tick the guests who are not coming: they become no-shows and their rooms are freed. Leave guests who are still expected unticked; they will be listed again tomorrow.</p>
-        <div class="pager" x-pager="['missed', dc.not_arrived]"></div>
+<div x-pager="['missed', dc.not_arrived]"></div>
           <table>
             <tr><th></th><th>Guest</th><th>Room</th><th>Stay</th><th>Booked</th><th class="right">Paid</th></tr>
             <template x-for="b in paged('missed', dc.not_arrived)" :key="b.ref"><tr>
@@ -1743,7 +1743,7 @@
       <div class="card tablewrap" x-show="dc.ready && dc.overstays.length">
         <h2>Still in after their departure date</h2>
         <p class="muted small">Check them out, or change the stay so the extra nights are charged.</p>
-        <div class="pager" x-pager="['late', dc.overstays]"></div>
+<div x-pager="['late', dc.overstays]"></div>
         <table>
           <tr><th>Guest</th><th>Room</th><th>Stay</th><th class="right">Paid</th></tr>
           <template x-for="b in paged('late', dc.overstays)" :key="b.ref"><tr>
@@ -1756,7 +1756,7 @@
       <div class="card tablewrap">
         <h2>Closed days</h2>
         <p class="muted" x-show="!dc.recent.length">None yet.</p>
-        <div class="pager" x-pager="['days', dc.recent]"></div>
+<div x-pager="['days', dc.recent]"></div>
         <table class="nowrap" x-show="dc.recent.length">
           <tr><th>Day</th><th>Closed by</th><th class="right">Occupancy</th><th class="right">Room revenue</th><th class="right">Bar &amp; rest.</th><th class="right">Received</th><th class="right">No-shows</th><th></th></tr>
           <template x-for="c in paged('days', dc.recent)" :key="c.id"><tr>
@@ -1807,7 +1807,7 @@
       </div>
       <div class="card tablewrap">
         <p class="muted" x-show="!invoices.length">No invoices for these dates.</p>
-        <div class="pager" x-pager="['invoices', invoices]"></div>
+<div x-pager="['invoices', invoices]"></div>
         <table x-show="invoices.length">
           <tr><th>Number</th><th>Made</th><th>Guest / bill to</th><th>Booking</th><th class="right">Total</th><th>Status</th><th></th></tr>
           <template x-for="i in paged('invoices', invoices)" :key="i.number"><tr :class="i.status==='void' && 'void'">
@@ -1868,7 +1868,7 @@
             <td class="small" x-text="party(e)"></td>
           </tr></template>
         </table>
-        <div class="pager" x-pager="['register', registerList]"></div>
+<div x-pager="['register', registerList]"></div>
         <p class="muted small" x-show="registerList.length" x-text="plural(registerList.length, 'check-in', 'check-ins') + ', ' + plural(registerGuests(), 'guest', 'guests')"></p>
       </div>
     </section>
@@ -1896,7 +1896,7 @@
 
       <div x-show="tab==='types'">
         <div class="card tablewrap">
-        <div class="pager" x-pager="['types', types]"></div>
+<div x-pager="['types', types]"></div>
           <table><tr><th>Type</th><th>Sleeps</th><th>Online</th><th class="right">Rate / night</th><th class="right">Fri &amp; Sat</th></tr>
             <template x-for="t in paged('types', types)" :key="t.id"><tr class="click" @click="editType(t)">
               <td><span x-text="t.name"></span><div class="muted small" x-text="t.description"></div></td>
@@ -1920,7 +1920,7 @@
 
       <div x-show="tab==='rooms'">
         <div class="card tablewrap">
-        <div class="pager" x-pager="['setupRooms', rooms]"></div>
+<div x-pager="['setupRooms', rooms]"></div>
           <table><tr><th>Room</th><th>Type</th><th>Status</th><th>In use</th></tr>
             <template x-for="r in paged('setupRooms', rooms)" :key="r.id"><tr class="click" @click="editRoom(r)">
               <td x-text="r.number"></td><td x-text="r.type_name"></td><td><span class="chip" :class="r.hk_status" x-text="label(r.hk_status)"></span></td><td x-text="r.active ? 'Yes' : 'No'"></td></tr></template>
@@ -1942,7 +1942,7 @@
         <div class="card tablewrap">
           <h2>Seasons</h2>
           <p class="muted small">Change prices for holidays, events or quiet months. A season for one room type beats a season for all types.</p>
-        <div class="pager" x-pager="['seasons', seasons]"></div>
+<div x-pager="['seasons', seasons]"></div>
           <table x-show="seasons.length"><tr><th>Season</th><th>Nights</th><th>Room type</th><th class="right">Price</th></tr>
             <template x-for="x in paged('seasons', seasons)" :key="x.id"><tr class="click" @click="editSeason(x)" :class="!x.active && 'void'">
               <td x-text="x.name"></td><td x-text="fmtDate(x.start_date) + ' – ' + fmtDate(x.end_date)"></td><td x-text="typeName(x.room_type_id)"></td>
@@ -1965,7 +1965,7 @@
         </form>
         <div class="card tablewrap">
           <h2>Taxes &amp; charges on bills</h2>
-        <div class="pager" x-pager="['taxes', taxes]"></div>
+<div x-pager="['taxes', taxes]"></div>
           <table x-show="taxes.length"><tr><th>Name</th><th>Rate</th><th>Charged on</th><th>For stays from</th></tr>
             <template x-for="x in paged('taxes', taxes)" :key="x.id"><tr class="click" @click="editTax(x)" :class="(!x.active || (x.effective_to && x.effective_to <= today)) && 'void'">
               <td x-text="x.name"></td><td x-text="(x.rate_bp/100) + '%'"></td>
@@ -2005,7 +2005,7 @@
           <div class="row"><template x-for="o in outlets" :key="o.id"><button type="button" class="btn sm ghost" @click="ol={...o}" x-text="o.name + (o.active ? '' : ' (closed)')"></button></template></div>
         </form>
         <div class="card tablewrap">
-        <div class="pager" x-pager="['allMenu', allMenu]"></div>
+<div x-pager="['allMenu', allMenu]"></div>
           <table><tr><th>Item</th><th>Outlet</th><th>Category</th><th>Kitchen</th><th>Uses stock</th><th class="right">Price</th></tr>
             <template x-for="m in paged('allMenu', allMenu)" :key="m.id"><tr class="click" @click="editMenu(m)" :class="!m.active && 'void'">
               <td x-text="m.name"></td><td x-text="outletName(m.outlet_id)"></td><td x-text="m.category"></td>
@@ -2043,7 +2043,7 @@
         <div class="card" x-show="cg && outlets.length">
           <h2>Menu categories</h2>
           <p class="muted small">The tabs on the bar and restaurant screen, in this order. Renaming one renames it on its items.</p>
-        <div class="pager" x-pager="['categories', pxCats]"></div>
+<div x-pager="['categories', pxCats]"></div>
           <div class="tablewrap"><table x-show="pxCats.length"><tr><th>Outlet</th><th>Category</th><th class="right">Order</th><th></th></tr>
             <template x-for="c in paged('categories', pxCats)" :key="c.id"><tr :class="!c.active && 'void'">
               <td x-text="outletName(c.outlet_id)"></td><td x-text="c.name"></td><td class="right" x-text="c.sort"></td>
@@ -2060,7 +2060,7 @@
         <div class="card" x-show="tb && outlets.length">
           <h2>Tables</h2>
           <p class="muted small">With tables, the bar and restaurant screen shows a table map: free, or how long a table's bill has been open.</p>
-        <div class="pager" x-pager="['tables', pxTables]"></div>
+<div x-pager="['tables', pxTables]"></div>
           <div class="tablewrap"><table x-show="pxTables.length"><tr><th>Outlet</th><th>Table</th><th class="right">Seats</th><th></th></tr>
             <template x-for="t in paged('tables', pxTables)" :key="t.id"><tr :class="!t.active && 'void'">
               <td x-text="outletName(t.outlet_id)"></td><td x-text="t.name"></td><td class="right" x-text="t.seats"></td>
@@ -2084,7 +2084,7 @@
 
       <div x-show="tab==='staff'">
         <div class="card tablewrap">
-        <div class="pager" x-pager="['people', staff]"></div>
+<div x-pager="['people', staff]"></div>
           <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Can log in</th><th></th></tr>
             <template x-for="s in paged('people', staff)" :key="s.id"><tr class="click" @click="editStaff(s)">
               <td x-text="s.username"></td><td x-text="s.full_name"></td><td><span x-text="s.role_name || s.role"></span> <span class="chip" x-show="(s.added||[]).length || (s.removed||[]).length">own permissions</span></td><td x-text="s.active ? 'Yes' : 'No'"></td>
@@ -2144,7 +2144,7 @@
         <div class="card tablewrap">
           <h2>Roles</h2>
           <p class="muted small">A role is a set of things staff can do. The built-in roles start with what they could always do; change them, or make your own role based on one. Admins can always do everything.</p>
-        <div class="pager" x-pager="['roles', roleList]"></div>
+<div x-pager="['roles', roleList]"></div>
           <table><tr><th>Role</th><th>Based on</th><th class="right">Permissions</th><th class="right">Staff</th><th></th></tr>
             <template x-for="r in paged('roles', roleList)" :key="r.id"><tr class="click" @click="editRole(r)">
               <td><strong x-text="r.name"></strong> <span class="chip" x-show="!r.builtin">your own</span>
@@ -2323,10 +2323,10 @@
         <div x-ref="food" class="food-list">
 <input type="search" aria-label="Find menu item" placeholder="Find food or drink" x-model="foodQuery" @input="pageReset('menu')">
           <div class="row" style="margin-bottom:12px">
-            <button class="btn sm" :class="cat && 'ghost'" @click="pageReset('menu');cat=''">All</button>
+            <button class="btn sm" :class="cat && 'ghost'" @click="pageReset('menu');cat=''">All items</button>
             <template x-for="c in cats()" :key="c"><button class="btn sm" :class="cat!==c && 'ghost'" @click="pageReset('menu');cat=c" x-text="c"></button></template>
           </div>
-        <div class="pager" x-pager="['menu', shownMenu()]"></div>
+<div x-pager="['menu', shownMenu()]"></div>
           <div class="menu-grid">
             <template x-for="m in paged('menu', shownMenu())" :key="m.id">
               <button class="menu-btn" @click="addItem(m)" :disabled="busy"><span x-text="m.name"></span><small class="mono" x-text="naira(m.price_kobo)"></small></button>
@@ -2358,7 +2358,7 @@
                 <button class="btn" :disabled="busy">New order</button>
               </form>
               <p class="muted small" x-show="!activeOrders().length">No open orders. Tap a menu item to start one.</p>
-        <div class="pager" x-pager="['orders', activeOrders()]"></div>
+<div x-pager="['orders', activeOrders()]"></div>
               <template x-for="o in paged('orders', activeOrders())" :key="o.ref"><div class="order-row" @click="order=o">
                 <div><strong x-text="o.label || o.ref"></strong><div class="muted small" x-text="(o.table_name ? o.table_name + ' · ' : '') + o.lines.filter(l=>!l.voided).length + ' item(s) · ' + o.staff_name"></div></div>
                 <span class="mono" x-text="naira(o.total_kobo)"></span>
@@ -2366,7 +2366,7 @@
             </div></template>
             <template x-if="posTab==='held'"><div>
               <p class="muted small" x-show="!heldOrders().length">No held orders. Hold a bill to set it aside and pick it up later, from any till here.</p>
-        <div class="pager" x-pager="['held', heldOrders()]"></div>
+<div x-pager="['held', heldOrders()]"></div>
               <template x-for="o in paged('held', heldOrders())" :key="o.ref"><div class="order-row">
                 <div><strong x-text="o.held_label"></strong><div class="muted small" x-text="o.ref + ' · ' + o.lines.filter(l=>!l.voided).length + ' item(s) · ' + naira(o.total_kobo)"></div></div>
                 <button class="btn sm" @click.stop="resume(o)" :disabled="busy">Resume</button>
@@ -2378,7 +2378,7 @@
             </div>
             <details style="margin-top:14px">
               <summary class="muted small" x-text="'Closed today: ' + closed.filter(o=>o.status!=='void').length + ' orders · ' + naira(closedTotal())"></summary>
-        <div class="pager" x-pager="['past', closed]"></div>
+<div x-pager="['past', closed]"></div>
               <template x-for="o in paged('past', closed)" :key="o.ref"><div class="order-row">
                 <div><span x-text="o.label || o.ref"></span><div class="muted small" x-text="(payWords(o) || receiptTitle(o)) + ' · ' + fmtTime(o.closed_at)"></div></div>
                 <div class="row"><span class="mono" x-text="naira(o.total_kobo)"></span><button class="btn sm ghost" @click.stop="printReceipt(o)" x-show="o.status!=='void'">Print</button></div>
@@ -2482,7 +2482,7 @@
       </div>
       <div class="card tablewrap" x-show="kTab==='report'">
         <div class="row"><input type="date" x-model="kDate" @change="loadKitchen()"><button class="btn sm ghost" @click="download('kitchen')">Download CSV</button></div>
-        <div class="pager" x-pager="['timings', kStats]"></div>
+<div x-pager="['timings', kStats]"></div>
         <table><tr><th>Sent</th><th>Item</th><th>Qty</th><th>Avg. to ready</th></tr>
           <template x-for="s in paged('timings', kStats)"><tr><td x-text="s.hour"></td><td x-text="s.item"></td><td x-text="s.count"></td><td x-text="s.seconds+' s'"></td></tr></template>
         </table>
@@ -2528,7 +2528,7 @@
         <template x-if="depart.Balances"><div>
           <details class="card" open><summary>Stock requests</summary>
             <p class="muted" x-show="!depart.Requests.length">No requests yet</p>
-        <div class="pager" x-pager="['requests', depart.Requests]"></div>
+<div x-pager="['requests', depart.Requests]"></div>
             <template x-for="r in paged('requests', depart.Requests)" :key="r.ID"><div class="row">
               <strong x-text="(depart.Departments.find(d=>d.id===r.Department)?.name||'')+' · '+r.Qty+' × '+stockName(r.Item)"></strong>
               <span x-text="r.By+' · '+r.Status+' '+r.Handler"></span>
@@ -2555,7 +2555,7 @@
       <div class="spread"><input aria-label="Search stock" type="search" placeholder="Find a stock item" x-model="itemSearch" @input="pageReset('inventory')"><span class="chip cancelled" x-show="lowCount()" x-text="lowCount() + ' running low'"></span></div>
       <div class="card tablewrap">
         <p class="muted" x-show="!stock.length">No stock items yet. Add drinks, ingredients and supplies below.</p>
-        <div class="pager" x-pager="['inventory', inventory(itemSearch)]"></div>
+<div x-pager="['inventory', inventory(itemSearch)]"></div>
         <table x-show="stock.length"><tr><th>Item</th><th class="right">On hand</th><th class="right">Reorder at</th><th class="right">Unit cost</th><th></th></tr>
           <template x-for="it in paged('inventory', inventory(itemSearch))" :key="it.id"><tr class="click" @click="openItem(it)" :class="!it.active && 'void'">
             <td x-text="it.name"></td>
@@ -2594,7 +2594,7 @@
           <button type="button" class="btn ghost sm" @click="editStockItem(item)">Edit item details</button>
         </form>
         <h2>History</h2>
-        <div class="pager" x-pager="['movements', moves]"></div>
+<div x-pager="['movements', moves]"></div>
         <table><template x-for="m in paged('movements', moves)" :key="m.id"><tr>
           <td class="small" x-text="fmtTime(m.created_at)"></td>
           <td><span x-text="label(m.kind)"></span><div class="muted small" x-text="[m.note, m.ref, m.staff_name].filter(Boolean).join(' · ')"></div></td>
@@ -2651,7 +2651,7 @@
           <button class="btn sm ok" @click="bulkSwitch(true)" :disabled="busy">Switch selected on</button>
           <button class="btn sm ghost" @click="bulkSwitch(false)" :disabled="busy">Switch selected off</button>
         </div>
-        <div class="pager" x-pager="['devices', devices]"></div>
+<div x-pager="['devices', devices]"></div>
         <table x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
           <template x-for="d in paged('devices', devices)" :key="d.id"><tr>
             <td><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
@@ -2679,7 +2679,7 @@
       <div class="card tablewrap" x-show="can('admin','frontdesk')">
         <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 6:00 pm to 6:00 am. Each switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
         <p class="muted small" x-show="!psched.length">No schedules yet.</p>
-        <div class="pager" x-pager="['schedule', psched]"></div>
+<div x-pager="['schedule', psched]"></div>
         <table x-show="psched.length"><tr><th>Device</th><th>On</th><th>Off</th><th></th></tr>
           <template x-for="s in paged('schedule', psched)" :key="s.id"><tr :class="!s.enabled && 'muted'">
             <td x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></td>
@@ -2699,7 +2699,7 @@
 </details>
       <div class="card tablewrap" x-show="pastIncidents().length && can('admin','frontdesk')">
         <h2>Past incidents</h2>
-        <div class="pager" x-pager="['pastIncidents', pastIncidents()]"></div>
+<div x-pager="['pastIncidents', pastIncidents()]"></div>
         <table><tr><th>What</th><th>From</th><th>Resolved</th><th>How</th></tr>
           <template x-for="i in paged('pastIncidents', pastIncidents())" :key="i.id"><tr>
             <td x-text="incidentText(i)"></td><td class="small" x-text="fmtTime(i.opened_at)"></td>
@@ -2765,7 +2765,7 @@
       <h1>Activity log</h1>
 <div class="work-modes"><input type="search" aria-label="Search activity" placeholder="Find staff, action or booking" x-model="logFind" @input="pageReset('log')"><span class="chip" x-text="logEntries(logFind).length+' entries'"></span></div>
       <div class="card tablewrap">
-        <div class="pager" x-pager="['log', logEntries(logFind)]"></div>
+<div x-pager="['log', logEntries(logFind)]"></div>
         <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
           <template x-for="e in paged('log', logEntries(logFind))" :key="e.id"><tr>
             <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>

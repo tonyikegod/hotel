@@ -27,6 +27,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
+	m.Handle("GET /theme.css", staffapi.Assets())
 	m.Handle("GET /fonts/", staffapi.Assets())
 	static := http.FileServerFS(platform)
 	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {

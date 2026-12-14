@@ -353,6 +353,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !websec.LimitBody(w, r, limit) {
 		return
 	}
+	// Theme assets also belong to hotel pages on a dedicated subdomain.
+	if r.URL.Path == "/theme.css" || strings.HasPrefix(r.URL.Path, "/fonts/") {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
 	if slug, ok := s.subdomain(r.Host); ok {
 		t, err := s.control.TenantBySlug(r.Context(), slug)
 		if err != nil {
