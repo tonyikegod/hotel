@@ -103,6 +103,7 @@ apply to every task here.
 | T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
+| T63 | Room details and house rules on the booking page; hotel admin can manage photos and rules | P1 | M | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -781,6 +782,21 @@ code:
 - **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
   passing for every role at 360–1920 px in light and dark, fewer taps for the
   six counted jobs, and CI green.
+
+### T63: Room details and house rules on the booking page
+- **Asked by the owner** (Mon 14 Dec 2026): hotels add room photos and
+  short descriptions, and say what is allowed and not, on their booking
+  page; the hotel's admin (not only the owner) can do it.
+- **Part A.** Room types get a bed size and features, and a description of
+  up to 300 characters (staff app Setup → Room types; owner dashboard for
+  hotels with no hotel PC). The owner sets house rules (Allowed / Not
+  allowed) with a note. The booking page shows both.
+- **Part B.** The hotel's admin uploads photos and sets house rules from the
+  staff app. For a hotel with its own PC this goes through the hotel PC to
+  the VPS and needs the internet at that moment; new permission
+  `page.manage`, new routes in the access matrix.
+- **Watch.** Guest-facing: the owner sees screenshots before merging. Rule 4
+  (new room_types columns replicated), rule 13 (page under 50 KB).
 
 ### T57: Balance owed per in-house guest for the front desk
 - **Build.** Add each in-house guest's bill balance (kobo) to `/today` or

@@ -312,7 +312,12 @@ because the page and its photos are kept on the VPS.
 - **Description:** up to 2,000 characters. Its first lines also become the
   snippet in Google results and in link previews.
 - **Amenities:** one per line, up to 30. They show as tags.
-- **Policies:** up to 3,000 characters, shown at the bottom of the page.
+- **House rules:** the owner answers Allowed or Not allowed for smoking in
+  rooms, pets, parties and loud music, visitors in rooms, outside food and
+  drinks, and children. Guests see each answered rule with ✓ or ✗ in words;
+  a rule left as "Not said" isn't shown.
+- **Other rules and notes:** up to 3,000 characters, shown under the house
+  rules (this was "Policies").
 - **Map link:** a `https://` link, for example from Google Maps' Share
   button. Without one, **View on map** searches Google Maps for the address.
 - **WhatsApp number:** written the usual way (0803 123 4567). It adds a
@@ -322,6 +327,14 @@ because the page and its photos are kept on the VPS.
   A new cover replaces the old one.
 - **Room photos:** up to 6 for each room type, shown as a strip on that room
   type's card. Tapping one opens it full size.
+- **Room details:** each room type's bed (single, double, queen, king or two
+  single beds), what is in the room (air conditioning, Wi-Fi, TV, fridge,
+  own bathroom, hot water, work desk, balcony) and a short text of up to 300
+  characters. Guests see them on the room's card. The hotel's admin sets
+  them in the staff app under Setup → Room types; they belong to the hotel's
+  own database, so for a hotel with its own PC they reach the page through
+  the usual copy to the VPS. For a hotel without one, the owner can also
+  change them in the owner dashboard.
 
 **Photos.** Owners can upload straight from their phone: JPEG, PNG or GIF,
 up to 10 MB each.
