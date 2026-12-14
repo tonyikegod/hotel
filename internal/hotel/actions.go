@@ -133,6 +133,7 @@ var actionNames = map[string]string{
 
 	// the hotel and its PC
 	"profile_changed": "Hotel details changed",
+	"cancel_rules":    "Cancellation rule changed",
 	"backup_made":     "Backup made",
 	"update":          "Hotel PC updated",
 	"imported":        "Brought in from the old system",
@@ -195,7 +196,7 @@ var hideSubject = map[string]bool{
 	"kitchen_status": true, "room_service": true, "kitchen_printer": true, "room_note": true, "room_dnd": true,
 	"parking_out": true, "staff_updated": true, "login_unlocked": true, "pin_cleared": true, "guest_updated": true,
 	"guests_merged": true, "power_room_off": true, "pos_settings": true, "approval_limits": true,
-	"day_close_settings": true, "invoice_settings": true, "profile_changed": true, "registration_settings": true,
+	"day_close_settings": true, "invoice_settings": true, "profile_changed": true, "registration_settings": true, "cancel_rules": true,
 	"tuya_login_removed": true, "tuya_keys_imported": true, "update": true, "data_export": true, "online_booking": true,
 	"department_request": true, "department_approve": true, "department_cancel": true, "department_dispatch": true,
 	"department_transfer": true, "department_count": true, "department_waste": true, "department_receive": true,
