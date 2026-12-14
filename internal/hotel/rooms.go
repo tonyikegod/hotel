@@ -17,6 +17,10 @@ type RoomType struct {
 	// WeekendRateKobo applies to Friday and Saturday nights (0 = same as RateKobo).
 	WeekendRateKobo int64 `json:"weekend_rate_kobo"`
 	SellOnline      bool  `json:"sell_online"`
+	// Bed and Features are shown to guests on the booking page (T63):
+	// codes from BedTypes and RoomFeatures.
+	Bed      string   `json:"bed"`
+	Features []string `json:"features"`
 }
 
 // Room is a physical room.
@@ -45,19 +49,24 @@ func (h *Hotel) SaveRoomType(ctx context.Context, rt RoomType) (RoomType, error)
 	if rt.Capacity <= 0 {
 		rt.Capacity = 2
 	}
+	if err := cleanRoomDetails(&rt); err != nil {
+		return rt, err
+	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
 		if rt.ID == 0 {
-			res, err := tx.Exec(`INSERT INTO room_types (name, description, capacity, rate_kobo, weekend_rate_kobo, sell_online, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`, rt.Name, rt.Description, rt.Capacity, rt.RateKobo, rt.WeekendRateKobo, rt.SellOnline, ts(now))
+			res, err := tx.Exec(`INSERT INTO room_types (name, description, capacity, rate_kobo, weekend_rate_kobo, sell_online, bed, features, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, rt.Name, rt.Description, rt.Capacity, rt.RateKobo, rt.WeekendRateKobo, rt.SellOnline,
+				rt.Bed, joinFeatures(rt.Features), ts(now))
 			if err != nil {
 				return err
 			}
 			rt.ID, _ = res.LastInsertId()
 		} else {
 			res, err := tx.Exec(`UPDATE room_types SET name = ?, description = ?, capacity = ?, rate_kobo = ?,
-				weekend_rate_kobo = ?, sell_online = ?, updated_at = ? WHERE id = ?`,
-				rt.Name, rt.Description, rt.Capacity, rt.RateKobo, rt.WeekendRateKobo, rt.SellOnline, ts(now), rt.ID)
+				weekend_rate_kobo = ?, sell_online = ?, bed = ?, features = ?, updated_at = ? WHERE id = ?`,
+				rt.Name, rt.Description, rt.Capacity, rt.RateKobo, rt.WeekendRateKobo, rt.SellOnline,
+				rt.Bed, joinFeatures(rt.Features), ts(now), rt.ID)
 			if err != nil {
 				return err
 			}
@@ -72,7 +81,7 @@ func (h *Hotel) SaveRoomType(ctx context.Context, rt RoomType) (RoomType, error)
 
 // ListRoomTypes lists room types, optionally only those sold online.
 func (h *Hotel) ListRoomTypes(ctx context.Context, onlineOnly bool) ([]RoomType, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT id, name, description, capacity, rate_kobo, weekend_rate_kobo, sell_online
+	rows, err := h.db.QueryContext(ctx, `SELECT id, name, description, capacity, rate_kobo, weekend_rate_kobo, sell_online, bed, features
 		FROM room_types WHERE (? = 0 OR sell_online = 1) ORDER BY rate_kobo, id`, onlineOnly)
 	if err != nil {
 		return nil, err
@@ -81,9 +90,11 @@ func (h *Hotel) ListRoomTypes(ctx context.Context, onlineOnly bool) ([]RoomType,
 	var out []RoomType
 	for rows.Next() {
 		var rt RoomType
-		if err := rows.Scan(&rt.ID, &rt.Name, &rt.Description, &rt.Capacity, &rt.RateKobo, &rt.WeekendRateKobo, &rt.SellOnline); err != nil {
+		var features string
+		if err := rows.Scan(&rt.ID, &rt.Name, &rt.Description, &rt.Capacity, &rt.RateKobo, &rt.WeekendRateKobo, &rt.SellOnline, &rt.Bed, &features); err != nil {
 			return nil, err
 		}
+		rt.Features = splitFeatures(features)
 		out = append(out, rt)
 	}
 	return out, rows.Err()
