@@ -98,11 +98,12 @@ apply to every task here.
 | T50 | Paid and complimentary featured placement | P1 | M | T49, T04 | [x] |
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
-| T53 | UI redesign: staff app, owner dashboard, public polish | P1 | L | T21–T46 merged | [ ] |
+| T53 | UI redesign: staff app, owner dashboard, public polish (phases 0–2 done; phases 3–9 taken over by T62) | P1 | L | T21–T46 merged | [ ] |
 | T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
-| T58 | Plain names for Activity log actions | P2 | S | – | [ ] |
+| T58 | Plain names for Activity log actions (done in T62 part 1) | P2 | S | – | [x] |
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
+| T62 | UI quality pass: fix failures, world-standard screens (includes T58 and T53 phases 3–9) | P1 | L | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
@@ -778,9 +779,35 @@ code:
   416 KB. No guest-facing wording, price or booking-step change without the
   owner's OK. Code starts only after the "Merge lanes 1–4 (T21–T46) with
   fixes" PR is on main.
+- **Taken over.** Phases 0–2 are merged (#67). Phases 3–9 continue as part
+  of **T62** (Mon 14 Dec 2026), because the T53 branches had no commits for
+  over 6 hours.
 - **Done when.** Every phase's PR is merged with `tools/uicheck/uicheck.py`
   passing for every role at 360–1920 px in light and dark, fewer taps for the
   six counted jobs, and CI green.
+
+### T62: UI quality pass: fix failures, world-standard screens
+- **Build.** Fix every screen failure that `tools/uicheck` or people found,
+  then raise every screen to the standard in the brief: WCAG 2.2 AA
+  contrast in light and dark, 44 px tap targets, nothing hidden behind
+  sticky bars, plain words (no codes, raw dates, kobo or "(s)"), designed
+  empty states, no layout shift, and the "Can't reach the hotel computer"
+  screen. Includes **T58** (plain Activity log names) and, because the T53
+  branches had no commits for over 6 hours on Mon 14 Dec, **T53 phases
+  3–9** (rooms; bar, kitchen and stock; money and reports; setup and
+  system screens; owner dashboard and admin console; public pages, with the
+  owner's OK first; handbook screenshots).
+- **Parts, one PR each.** 1 known failures and the checks that keep them
+  fixed; then one PR per T53 phase, 3 to 9.
+- **Watch.** Screens only, apart from the plain Activity log words (T58). No
+  change to business rules, money, permissions or the database. Staff app
+  HTML+JS+CSS at most 10% over main at the start (463,368 bytes). Keep the
+  supervisor PIN, cash shifts, close the day, "Not connected to cloud", Add
+  to Home Screen, light and dark, and every print view. Don't redo or undo
+  #70 (speed part 1).
+- **Done when.** `uicheck` shows zero findings for all six roles at 360–1920
+  px in light and dark, plus the owner dashboard, admin console and public
+  page; tap counts for the six daily jobs are no higher; CI is green.
 
 ### T57: Balance owed per in-house guest for the front desk
 - **Build.** Add each in-house guest's bill balance (kobo) to `/today` or
