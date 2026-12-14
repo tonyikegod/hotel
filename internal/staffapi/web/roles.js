@@ -33,7 +33,7 @@ function rolesPage() {
       if (saved) { this.roleEdit = null; this.loadRoles(); this.loadMe(); }
     },
     async deleteRole(r) {
-      if (!confirm('Delete the role ' + r.name + '?')) return;
+      if (!await this.confirmAsk('Delete the role ' + r.name + '?', { yes: 'Delete', danger: true })) return;
       if (await this.run(() => this.api('DELETE', '/roles/' + r.id), 'Role deleted')) { this.roleEdit = null; this.loadRoles(); }
     },
     async saveStaffPerms(s) {
@@ -45,7 +45,7 @@ function rolesPage() {
       if (r) { this.editing = { ...r, password: '' }; this.loadSetup(); }
     },
     async clearPIN(s) {
-      if (!confirm('Remove ' + (s.full_name || s.username) + "'s supervisor PIN? They can set a new one under Password.")) return;
+      if (!await this.confirmAsk('Remove ' + (s.full_name || s.username) + "'s supervisor PIN?", { body: 'They can set a new one under Password.', yes: 'Remove the PIN', danger: true })) return;
       if (await this.run(() => this.api('POST', `/staff/${s.id}/clear-pin`), 'PIN removed')) { this.editing = null; this.loadSetup(); }
     },
     async saveApprovals() {

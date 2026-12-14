@@ -5,14 +5,35 @@ const KEY = 'hms_token:' + BASE;
 
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { minimumFractionDigits: (k % 100) ? 2 : 0, maximumFractionDigits: 2 });
 const toKobo = v => Math.round(parseFloat(String(v ?? '').replace(/[, ₦]/g, '')) * 100) || 0;
-const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+// One set of date and time helpers for every screen (T53): dates read
+// "Sun 13 Dec", times "2:57 pm", always in the hotel's time (Lagos).
+const TZ = 'Africa/Lagos';
+const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ });
+const dayYearFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ });
+const clockFmt = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ });
+const isoDayFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ });
+// A stay date (YYYY-MM-DD) is a calendar day: read it at noon UTC, which is the same day in Lagos.
+const asDate = s => !s ? null : new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T12:00:00Z' : s);
+const lagosDay = d => isoDayFmt.format(d);
+const fmtDate = s => {
+  const d = asDate(s); if (!d || isNaN(d)) return s || '';
+  return (lagosDay(d).slice(0, 4) === lagosDay(new Date()).slice(0, 4) ? dayFmt : dayYearFmt).format(d).replace(',', '');
+};
+const fmtClock = s => { const d = asDate(s); return d && !isNaN(d) ? clockFmt.format(d).replace(/\s/g, ' ').toLowerCase() : ''; };
+// fmtTime: a moment. Today shows only the time; other days add the date.
+const fmtTime = s => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return fmtDate(s);
+  const hm = /^(\d{1,2}):(\d{2})$/.exec(s || ''); // a time of day such as 14:00
+  if (hm) return ((+hm[1] % 12) || 12) + ':' + hm[2] + (+hm[1] < 12 ? ' am' : ' pm');
+  const d = asDate(s); if (!d || isNaN(d)) return s || '';
+  return lagosDay(d) === lagosDay(new Date()) ? fmtClock(s) : fmtDate(s) + ', ' + fmtClock(s);
+};
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const label = s => (s || '').replace(/_/g, ' ');
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
-const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk' };
+const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk', desk: 'Booked at the desk' };
 
 // ---- charts: plain SVG built as text, no chart library ----
 // Every value drawn here is a number or a date we made, and still escaped.
@@ -96,7 +117,7 @@ function app() {
     token: localStorage.getItem(KEY) || '',
     me: null, hotel: '', today: '', status: {},
     drawer: false, view: '', param: '', busy: false, error: '', toasts: [],
-    theme: localStorage.getItem('hms_theme') || 'dark',
+    theme: localStorage.getItem('hms_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
     login: { username: '', password: '' },
     pw: null,
     chg: null, cor: null, corForm: null, profile: null, pf: null,
@@ -140,8 +161,9 @@ function app() {
     ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
     ...shiftsPage(), // shifts.js: cash shifts and the cashier close-out (T16)
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
+    ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
-    naira, fmtDate, fmtTime, label, nights, method, addDaysJS: addDays,
+    naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
     async init() {
@@ -155,6 +177,7 @@ function app() {
       });
       if (this.token) await this.loadMe();
       this.route();
+      this.shellInit();
       setInterval(() => { if (this.me) this.refreshStatus(); }, 15000);
     },
 
@@ -179,11 +202,13 @@ function app() {
       if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; throw e; }
       return data;
     },
-    toast(msg, bad) {
-      const t = { id: Math.random(), msg, bad };
+    // toast: a short message. undo, if given, adds an Undo button.
+    toast(msg, bad, undo) {
+      const t = { id: Math.random(), msg, bad, undo };
       this.toasts.push(t);
-      setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== t.id); }, bad ? 6000 : 3500);
+      setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== t.id); }, undo ? 8000 : bad ? 6000 : 3500);
     },
+    toastUndo(t) { this.toasts = this.toasts.filter(x => x.id !== t.id); t.undo(); },
     async run(fn, ok) {
       this.busy = true;
       try { const r = await fn(); if (ok) this.toast(ok); return r; }
@@ -235,7 +260,7 @@ function app() {
       } catch (e) { }
     },
     async installUpdate() {
-      if (!confirm('Restart the hotel server now if an update is available? This interrupts all staff, even during a shift.')) return;
+      if (!await this.confirmAsk('Restart the hotel server now?', { body: 'If an update is ready it is installed now. Everyone is logged out for a minute, even during a shift.', yes: 'Restart and update', danger: true })) return;
       const result = await this.run(() => this.api('POST','/computer/update',{}));
       if (result) this.toast(result.message);
     },
@@ -244,9 +269,17 @@ function app() {
     // is based on). has: one permission, for buttons that do something.
     can(...roles) { return !!this.me && roles.includes(this.me.base || this.me.role); },
     has(p) { return !!this.me && (this.me.perms || []).includes(p); },
+    // The first screen, decided by permissions, never by role name. People
+    // with one main job (cook, waiter, housekeeper, storekeeper) start on
+    // it, so no job takes an extra tap; the rest get "What do you want to
+    // do?" (shell.js). Home stays one tap away for everyone.
     home() {
-      const r = this.me && (this.me.base || this.me.role);
-      return { housekeeping: 'hk', pos: 'pos', kitchen: 'kitchen', store: 'stock' }[r] || 'today';
+      if (this.has('desk.today') || this.has('report.view')) return 'home';
+      if (this.has('kitchen.work') && !this.has('pos.sell')) return 'kitchen';
+      if (this.has('pos.sell')) return 'pos';
+      if (this.has('housekeeping.work')) return 'hk';
+      if (this.has('stock.manage')) return 'stock';
+      return 'home';
     },
     link() {
       const s = this.status;
@@ -269,6 +302,7 @@ function app() {
     async load() {
       clearInterval(this.kitchenTimer);
       switch (this.view) {
+        case 'home': return this.loadHome();
         case 'pos': return this.loadPos();
         case 'kitchen':
           if (!this.has('kitchen.work')) this.kTab=this.has('roomservice.dispatch')?'service':'report';
@@ -281,11 +315,12 @@ function app() {
           this.pc = null;
           this.pc = await this.run(() => this.api('GET', '/computer'));
           return;
-        case 'today':
-          this.dash = await this.run(() => this.api('GET', '/today'));
-          this.dcToday = await this.api('GET', '/day-close').catch(() => null);
-          if (this.has('report.view')) this.loadTrend();
+        case 'today': {
+          const [d, dc, board] = await Promise.all([this.run(() => this.api('GET', '/today')), this.api('GET', '/day-close').catch(() => null),
+            this.has('rooms.view') ? this.api('GET', '/board').catch(() => []) : []]);
+          this.dash = d; this.dcToday = dc; this.board = board;
           break;
+        }
         case 'close': return this.loadDayClose();
         case 'parking': return this.loadCars();
         case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
@@ -333,7 +368,7 @@ function app() {
     async checkOut(f) {
       if (f.balance_kobo > 0) {
         if (!this.has('booking.checkout_owing')) { this.toast('Guest still owes ' + naira(f.balance_kobo) + '. Take payment first.', true); return; }
-        if (!confirm('Guest still owes ' + naira(f.balance_kobo) + '. Check out anyway?')) return;
+        if (!await this.confirmAsk('Check out room ' + f.booking.room_number + ' while ' + naira(f.balance_kobo) + ' is still owed?', { body: f.booking.guest.name + ' has not paid the whole bill. The amount stays on the bill.', yes: 'Check out anyway', danger: true })) return;
         return this.act(f.booking.ref, 'check-out', { force: true });
       }
       return this.act(f.booking.ref, 'check-out');
@@ -399,22 +434,41 @@ function app() {
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
+    // The bill's button says exactly what will happen.
+    lineButton() {
+      const l = this.line, amt = naira(toKobo(l.amount)), how = { cash: ' cash', pos: ' by POS', transfer: ' by transfer', other: '' }[l.method] || '';
+      return { payment: 'Take ' + amt + how, charge: 'Add ' + amt + ' to the bill', discount: 'Give ' + amt + ' discount', refund: 'Refund ' + amt + how }[l.kind];
+    },
+    // On the last day, a payment that clears the bill can check the guest out in the same tap.
+    canPayOut() {
+      const f = this.folio, l = this.line;
+      return !!f && f.booking.status === 'checked_in' && f.booking.check_out <= this.today && l.kind === 'payment' &&
+        f.balance_kobo > 0 && toKobo(l.amount) >= f.balance_kobo && this.has('booking.manage');
+    },
+    async payAndCheckOut() {
+      if (!await this.addLine()) return;
+      if (this.folio.balance_kobo <= 0) await this.checkOut(this.folio);
+    },
     async addLine() {
       const l = this.line;
+      if ((l.kind === 'refund' || l.kind === 'discount') && !await this.confirmAsk(
+        (l.kind === 'refund' ? 'Refund ' : 'Give a discount of ') + naira(toKobo(l.amount)) + ' to room ' + this.folio.booking.room_number + '?',
+        { body: this.folio.booking.guest.name + (l.description ? ' · ' + l.description : ''), yes: l.kind === 'refund' ? 'Refund ' + naira(toKobo(l.amount)) : 'Give discount' })) return false;
       const body = { kind: l.kind, amount_kobo: toKobo(l.amount), description: l.description, reference: l.reference };
       if (l.kind === 'payment' || l.kind === 'refund') body.method = l.method;
-      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body), label(l.kind) + ' posted');
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body), { payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
       if (f) { this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' }; }
+      return !!f;
     },
-    async voidLine(id) {
-      const reason = prompt('Why is this line being voided?');
+    async voidLine(l) {
+      const reason = await this.confirmAsk('Remove ' + l.description + ' (' + naira(l.amount_kobo) + ') from the bill?', { input: 'Why? (kept with the bill)', required: true, yes: 'Remove it', danger: true });
       if (!reason) return;
-      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio/${id}/void`, { reason }), 'Line voided');
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio/${l.id}/void`, { reason }), 'Removed from the bill');
       if (f) this.folio = f;
     },
     async cancelBooking(ref) {
-      const reason = prompt('Reason for cancelling?');
-      if (reason === null) return;
+      const reason = await this.confirmAsk('Cancel booking ' + ref + '?', { body: 'The room becomes free for these dates.', input: 'Why is it cancelled?', yes: 'Cancel the booking', no: 'Keep it', danger: true });
+      if (reason === false) return;
       return this.act(ref, 'cancel', { reason });
     },
 
@@ -478,7 +532,7 @@ function app() {
       return r.late_fee_kobo > 0 ? naira(r.late_fee_kobo) : r.late_fee_pct > 0 ? r.late_fee_pct + '% of a night' : '';
     },
     async lateCheckout() {
-      if (!confirm('Add the late check-out fee (' + this.lateFeeText() + ') to the bill?')) return;
+      if (!await this.confirmAsk('Add the late check-out fee of ' + this.lateFeeText() + ' to the bill?', { yes: 'Add the fee' })) return;
       if (await this.run(() => this.api('POST', `/bookings/${this.param}/late-checkout`), 'Late check-out added to the bill')) this.load();
     },
     async loadCorForm() {
@@ -520,7 +574,7 @@ function app() {
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     async removeLogo() {
-      if (!confirm('Remove the logo?')) return;
+      if (!await this.confirmAsk('Remove the logo?', { body: 'Bills and receipts will print without it.', yes: 'Remove', danger: true })) return;
       const p = await this.run(() => this.api('DELETE', '/profile/logo'), 'Logo removed');
       if (p) this.profile = p;
     },
@@ -542,7 +596,7 @@ function app() {
     },
     async invoiceStatus(inv, status) {
       let reason = '';
-      if (status === 'void') { reason = prompt('Why is invoice ' + inv.number + ' being voided?'); if (!reason) return; }
+      if (status === 'void') { reason = await this.confirmAsk('Void invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Void the invoice', danger: true }); if (!reason) return; }
       const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + status);
       if (r) this.load();
     },
@@ -581,7 +635,7 @@ function app() {
       const d = this.dc.date, picked = this.dcPicked();
       let msg = 'Close ' + fmtDate(d) + '?\n\nIts figures will be frozen, and nothing more can be added to that day.';
       if (picked.length) msg += '\n\n' + picked.length + ' booking(s) will become no-shows and their rooms will be freed.';
-      if (!confirm(msg)) return;
+      if (!await this.confirmAsk('Close ' + fmtDate(d) + '?', { body: msg.split('\n\n').slice(1).join(' '), yes: 'Close the day', danger: true })) return;
       const c = await this.run(() => this.api('POST', '/day-close', { date: d, no_shows: picked }), fmtDate(d) + ' is closed');
       if (c) await this.loadDayClose();
     },
@@ -626,7 +680,7 @@ function app() {
       this.mergeHits = list.filter(g => g.id !== this.guest.id);
     },
     async mergeInto(other) {
-      if (!confirm('Move every booking of ' + other.name + ' (' + other.stays + ' stay(s)) onto ' + this.guest.name + ', and merge the two records?')) return;
+      if (!await this.confirmAsk('Merge ' + other.name + ' into ' + this.guest.name + '?', { body: 'Every booking of ' + other.name + ' (' + other.stays + (other.stays === 1 ? ' stay' : ' stays') + ') moves onto ' + this.guest.name + '. This cannot be undone.', yes: 'Merge', danger: true })) return;
       const p = await this.run(() => this.api('POST', `/guests/${this.guest.id}/merge`, { from_id: other.id }), 'Guests merged');
       if (p) { this.guest = p; this.mergeQ = ''; this.mergeHits = []; }
     },
@@ -671,7 +725,14 @@ function app() {
     calMove(n) { this.calFrom = addDays(this.calFrom, n); this.loadCalendar(); },
     calToday() { this.calFrom = addDays(this.today, -1); this.loadCalendar(); },
     calSize(days) { this.calDays = days; this.loadCalendar(); },
-    calCol() { return this.calDays > 20 ? 38 : 62; },
+    calCol() { return this.calDays > 20 ? 48 : 76; },
+    // Phones: the first 7 days as a list of who arrives and leaves.
+    calWeek() {
+      const c = this.cal, num = {}; if (!c) return [];
+      for (const r of c.rooms) num[r.id] = r.number;
+      const live = c.stays.filter(st => st.status !== 'blocked' && st.status !== 'cancelled' && st.status !== 'no_show').map(st => ({ ...st, room_number: num[st.room_id] }));
+      return this.calDates.slice(0, 7).map((d, i) => ({ d, free: this.calFree[i], arrive: live.filter(st => st.check_in === d), leave: live.filter(st => st.check_out === d) }));
+    },
     // Bars run from the middle of the arrival day to the middle of the
     // departure day, so changeover days show both guests.
     barStyle(st) {
@@ -695,7 +756,7 @@ function app() {
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
-        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0 };
+        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0, allRooms: false };
       this.nbMatches = []; this.nbGuest = null;
       this.loadRegSetup();
       const [roomId, date] = (this.param || '').split('|');
@@ -712,6 +773,7 @@ function app() {
       if (!this.freeRooms.find(r => r.id == this.nb.room_id)) this.nb.room_id = '';
       this.pickRoom();
     },
+    roomNo(id) { const r = this.freeRooms.find(r => String(r.id) === String(id)); return r ? r.number : ''; },
     rateOf(typeId) { const t = this.types.find(t => t.id == typeId); return t ? t.rate_kobo : 0; },
     async pickRoom() {
       this.quote = null;
@@ -942,7 +1004,7 @@ function app() {
     },
     liveLines() { return this.order ? this.order.lines.filter(l => !l.voided) : []; },
     async voidItem(l) {
-      if (!confirm('Remove ' + l.qty + '× ' + l.name + '?')) return;
+      if (!await this.confirmAsk('Remove ' + l.qty + '× ' + l.name + '?', { body: naira(l.price_kobo * l.qty) + ' comes off the order.', yes: 'Remove', danger: true })) return;
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/lines/${l.id}/void`, {}), 'Removed');
       if (o) this.order = o;
     },
@@ -960,7 +1022,7 @@ function app() {
       if (o) { this.lastReceipt = o; this.order = null; this.inHouse = []; this.loadPos(); }
     },
     async voidOrder() {
-      if (!confirm('Void the whole order? Stock is put back.')) return;
+      if (!await this.confirmAsk('Cancel the whole order' + (this.order.label ? ' for ' + this.order.label : '') + '?', { body: 'Every item comes off and stock is put back.', yes: 'Cancel the order', no: 'Keep it', danger: true })) return;
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order voided');
       if (o) { this.order = null; this.loadPos(); }
     },
@@ -1056,7 +1118,7 @@ function app() {
     },
     editStockItem(it) { this.item = null; this.si = { ...it, cost: String(it.cost_kobo / 100) }; },
     lowCount() { return this.stock.filter(s => s.low).length; },
-    qty(n) { return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''); },
+    qty(n) { n = Number(n) || 0; return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''); },
     editType(t) { this.rt = { ...t, rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
     async saveType() {
       const r = this.rt;
@@ -1100,7 +1162,7 @@ function app() {
       if (await this.run(() => this.api('POST', `/staff/${s.id}/unlock`), s.username + ' can log in again')) { this.editing = null; this.loadSetup(); }
     },
     async signOutStaff(s) {
-      if (!confirm('Sign ' + s.username + ' out on every phone and computer?')) return;
+      if (!await this.confirmAsk('Sign ' + (s.full_name || s.username) + ' out on every phone and computer?', { yes: 'Sign them out', danger: true })) return;
       if (await this.run(() => this.api('POST', `/staff/${s.id}/sign-out`), s.username + ' is signed out everywhere')) this.editing = null;
     },
 
@@ -1122,7 +1184,7 @@ function app() {
       finally { this.busy = false; }
     },
     async signOutEverywhere() {
-      if (!confirm('Sign out on every phone and computer, including this one?')) return;
+      if (!await this.confirmAsk('Sign out on every phone and computer?', { body: 'This one too. You will need your password to log in again.', yes: 'Sign out everywhere', danger: true })) return;
       if (await this.run(() => this.api('POST', '/auth/sign-out-everywhere'))) { this.pw = null; this.logout(); }
     },
     async saveStaff() {
