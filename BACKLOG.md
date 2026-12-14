@@ -756,6 +756,10 @@ code:
 - **Needs owner.** Which channel manager to use and its contract.
 
 ### T53: UI redesign (staff app, owner dashboard, public polish)
+- **Status.** Phases 0–2 merged in #67. Phases 3–9 prepared together for
+  review. See the results in `docs/design.md`. The measured tap counts for
+  cleaning and a first restaurant order are unchanged. Keep this open for
+  review, remaining tap targets and merge.
 - **Build.** Redesign the screens so staff with no computer training can do
   their daily jobs in a few taps, on any screen from a cheap Android phone to
   an office monitor: one design system (tokens in CSS variables, light and
