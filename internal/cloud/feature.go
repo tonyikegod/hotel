@@ -258,7 +258,9 @@ func (s *Server) ownerFeature(w http.ResponseWriter, r *http.Request, t Tenant) 
 func (s *Server) checkoutEmail(ctx context.Context, id int64) (string, error) {
 	email, e := s.control.OwnerEmail(ctx, id)
 	if email == "" {
-		email = fmt.Sprintf("billing+%d@allhotel.ng", id)
+		// Paystack needs an email; receipts for owners without one go to the
+		// platform. Saved cards keep the email they were saved with.
+		email = fmt.Sprintf("billing+%d@%s", id, Brand())
 	}
 	return email, e
 }

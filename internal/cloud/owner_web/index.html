@@ -18,6 +18,10 @@
 .photo.add:hover,.photo.add:focus-within{border-color:var(--accent);color:var(--text)}
 .photo.add.busy{opacity:.6;cursor:progress}
 .photo-type h3{margin:18px 0 0;font-size:1rem}
+/* T65: the hotel's logo on the login and in the header */
+.hotel-logo{display:block;box-sizing:content-box;max-width:160px;max-height:72px;object-fit:contain;margin:0 0 12px;padding:6px;background:#fff;border-radius:10px}
+.hotel-logo.sm{max-width:120px;max-height:44px;margin:0;padding:4px}
+.hotel-name{display:flex;gap:12px;align-items:center}
 .page-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;align-items:start}
 .page-form label{display:flex;flex-direction:column;gap:6px}
 .page-form .full{grid-column:1/-1}
@@ -43,8 +47,9 @@
 
 <template x-if="!st">
 <div class="login"><div class="card">
-  <h1>Owner dashboard</h1>
-  <p class="muted small">Your hotel's figures from anywhere</p>
+  <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
+  <h1 x-text="brand.hotel || 'Owner dashboard'">Owner dashboard</h1>
+  <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere · ' + (brand.platform || '')"></p>
   <form @submit.prevent="login()">
     <label>Phone or email <input type="text" x-model="email" required autocomplete="username"></label>
     <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
@@ -59,9 +64,10 @@
 <div class="main" style="max-width:1200px;margin:0 auto">
   <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
   <div class="top">
-    <div>
-      <h1 x-text="st.tenant.name"></h1>
-      <a class="small" :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a>
+    <div class="hotel-name">
+      <img class="hotel-logo sm" x-show="st.logo_url" :src="st.logo_url" alt="">
+      <div><h1 x-text="st.tenant.name"></h1>
+      <a class="small" :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></div>
     </div>
     <div class="row">
       <span class="pill" :class="pill().cls"><i></i><span x-text="pill().text"></span></span>

@@ -54,7 +54,7 @@ type deliveryInput struct {
 
 func providerCipher(secret string) (cipher.AEAD, error) {
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("allhotel.ng/delivery-settings/v1"))
+	mac.Write([]byte("allhotel.ng/delivery-settings/v1")) // a fixed label: changing it would make saved settings unreadable
 	block, e := aes.NewCipher(mac.Sum(nil))
 	if e != nil {
 		return nil, e
@@ -280,9 +280,9 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	defer cancel()
 	var e error
 	if in.Channel == "sms" {
-		e = sms.Send(ctx, phone, "allhotel.ng: This is your platform administrator SMS test.")
+		e = sms.Send(ctx, phone, Brand()+": This is your platform administrator SMS test.")
 	} else {
-		e = m.Send(ctx, a.Email, "allhotel.ng", "Email delivery test", "Your allhotel.ng platform email test reached this inbox.")
+		e = m.Send(ctx, a.Email, Brand(), "Email delivery test", "Your "+Brand()+" platform email test reached this inbox.")
 	}
 	if s.track(0, in.Channel, "admin_test", e) != nil {
 		s.writeErr(w, bad("test failed, check the provider settings"))

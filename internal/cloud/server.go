@@ -31,10 +31,11 @@ type Config struct {
 	ReleaseSource  string       // public signed release directory on the VPS only
 	CalendarClient *http.Client // injectable calendar transport
 	DataDir        string
-	// BaseDomain is the platform domain without port, e.g. "hms.example.com".
+	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
+	// also the platform's name in pages, SMS and emails (Brand).
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
 	BaseDomain string
-	// PublicURL is how users reach the platform, e.g. "https://hms.example.com".
+	// PublicURL is how users reach the platform, e.g. "https://ghms.ng".
 	PublicURL string
 	// Secret signs owner sessions. At least 32 characters.
 	Secret string
@@ -166,6 +167,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.SummaryAt = 8 * time.Hour
 	}
 	cfg.BaseDomain = strings.ToLower(cfg.BaseDomain)
+	setBrand(cfg.BaseDomain) // T65: the platform's name is its domain, e.g. ghms.ng
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	signer, err := auth.NewSigner(cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
@@ -309,6 +311,7 @@ func (s *Server) routes() {
 	s.ownerBillingRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })
 	m.HandleFunc("POST /owner/api/login", s.ownerLogin)
+	m.HandleFunc("GET /owner/api/brand", s.ownerBrand)
 	m.HandleFunc("GET /owner/api/today", s.ownerAuth(s.ownerToday))
 	m.HandleFunc("GET /owner/api/board", s.ownerAuth(s.ownerBoard))
 	m.HandleFunc("GET /owner/api/audit", s.ownerAuth(s.ownerAudit))
@@ -359,10 +362,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Hotel not found", "Text": "Check the web address and try again."})
 			return
 		}
+		// The hotel's own address (firsthotel.ghms.ng) also has its owner
+		// login and dashboard, with the hotel's name and logo (T65).
+		switch p := r.URL.Path; {
+		case p == "/owner":
+			http.Redirect(w, r, "/owner/", http.StatusFound)
+			return
+		case strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
+			s.mux.ServeHTTP(w, r)
+			return
+		}
 		s.serveHotel(w, r, t, "", r.URL.Path)
 		return
 	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// hostTenant is the hotel whose own address the request came to, if any.
+func (s *Server) hostTenant(r *http.Request) (Tenant, bool) {
+	slug, ok := s.subdomain(r.Host)
+	if !ok {
+		return Tenant{}, false
+	}
+	t, err := s.control.TenantBySlug(r.Context(), slug)
+	return t, err == nil
 }
 
 func (s *Server) subdomain(hostport string) (string, bool) {

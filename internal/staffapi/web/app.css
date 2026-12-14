@@ -4,7 +4,7 @@
 
 /* ==== Design tokens (T53, see docs/design.md). Every colour lives here. ==== */
 :root{
-  /* brand: allhotel.ng green and lime */
+  /* brand: ghms.ng green and lime */
   --brand:#0f5c4d;--lime:#daf79e;
   --bg:#f6f5f0;--surface:#fff;--surface-2:#efeee7;--line:#dedcd2;--line-2:#c9c7bc;
   --text:#11241f;--text-2:#4a5b55;
@@ -59,6 +59,7 @@ h2{font-size:var(--t-h2);font-weight:600;margin:0 0 var(--s3);line-height:1.25}
 h3{font-size:var(--t-h3);font-weight:600;margin:0 0 var(--s2);color:var(--text)}
 .muted{color:var(--text-2)}
 .small,small{font-size:var(--t-small)}
+.login-logo{display:block;max-width:180px;max-height:80px;object-fit:contain;margin:0 0 12px}
 .mono{font-variant-numeric:tabular-nums}
 .right{text-align:right}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

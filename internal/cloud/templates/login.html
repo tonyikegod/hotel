@@ -1,0 +1,9 @@
+{{template "head" .Title}}
+{{if .Logo}}<img class="logo" src="{{.Logo}}" alt="">{{end}}
+<h1>{{.Hotel}}</h1>
+<p class="muted">Sign in to run the hotel.</p>
+<p><a class="btn" href="/owner/">Owner or manager login</a></p>
+{{if .StaffURL}}<p><a class="btn" href="{{.StaffURL}}">Staff login</a></p>
+{{else}}<p class="muted">Staff sign in on the hotel computer, on the hotel's own Wi-Fi or network.</p>{{end}}
+<p class="muted"><a href="{{.Page}}">Back to the booking page</a></p>
+{{template "foot"}}

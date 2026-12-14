@@ -145,7 +145,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 		return "", e
 	}
 	if total+1 == cap {
-		s.notifyPlatform(ctx, "allhotel.ng SMS code limit reached")
+		s.notifyPlatform(ctx, Brand()+" SMS code limit reached")
 	}
 	if sender == nil {
 		s.log.Info("development SMS", "code", code)
@@ -159,7 +159,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (strin
 		if purpose == "reset" {
 			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
 		}
-		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], "allhotel.ng code: "+code+". It expires in 10 min. Never share it.")) != nil {
+		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+code+". It expires in 10 min. Never share it.")) != nil {
 			return "", bad("SMS delivery failed. Try again later.")
 		}
 	}
@@ -201,6 +201,59 @@ func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error
 	}
 	return tx.Commit()
 }
+
+// SlugFromName makes a hotel's web address from its name (T65): "First
+// Hotel" becomes "firsthotel" (firsthotel.ghms.ng). Letters and digits
+// only, accents dropped, at most 40; a very short name gets "hotel" added.
+func SlugFromName(name string) string {
+	plain := map[rune]rune{'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
+		'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ù': 'u', 'ú': 'u',
+		'û': 'u', 'ü': 'u', 'ñ': 'n', 'ç': 'c', 'ọ': 'o', 'ẹ': 'e', 'ṣ': 's'}
+	var b strings.Builder
+	for _, c := range strings.ToLower(name) {
+		if p, ok := plain[c]; ok {
+			c = p
+		}
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			b.WriteRune(c)
+		}
+	}
+	slug := b.String()
+	if len(slug) > 40 {
+		slug = slug[:40]
+	}
+	if len(slug) < 3 {
+		slug += "hotel"
+	}
+	return slug
+}
+
+// suggestSlug is the first free address from the name: the name itself,
+// then with the city, then with a number ("firsthotel2").
+func (s *Server) suggestSlug(ctx context.Context, name, city string) string {
+	base := SlugFromName(name)
+	tries := []string{base}
+	if c := SlugFromName(city); city != "" && !strings.HasSuffix(base, c) {
+		tries = append(tries, trimSlug(base+c))
+	}
+	for i := 2; i <= 99; i++ {
+		tries = append(tries, trimSlug(base+strconv.Itoa(i)))
+	}
+	for _, t := range tries {
+		if s.available(ctx, t) {
+			return t
+		}
+	}
+	return ""
+}
+
+func trimSlug(s string) string {
+	if len(s) > 40 {
+		return s[len(s)-40:]
+	}
+	return s
+}
+
 func (s *Server) available(ctx context.Context, slug string) bool {
 	return slugRe.MatchString(slug) && !reservedSlugs[slug] && !strings.Contains(slug, "--") && s.control.db.QueryRowContext(ctx, `SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM tenants WHERE slug=?)`, slug).Scan(new(int)) == nil
 }
@@ -251,6 +304,11 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 	}
 	m.HandleFunc("GET /signup/available", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.available(r.Context(), r.URL.Query().Get("slug")))
+	})
+	// T65: the web address made from the hotel's name, free to use.
+	m.HandleFunc("GET /signup/suggest", func(w http.ResponseWriter, r *http.Request) {
+		slug := s.suggestSlug(r.Context(), r.URL.Query().Get("name"), r.URL.Query().Get("city"))
+		writeJSON(w, 200, map[string]string{"slug": slug, "address": slug + "." + Brand()})
 	})
 	m.HandleFunc("GET /admin/api/drafts", s.adminAuth(s.draftList))
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
@@ -425,6 +483,9 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		return
 	case "hotel":
 		d.Name, d.Slug, d.Owner, d.Email, d.Mode, d.Ref = strings.TrimSpace(v("name")), strings.ToLower(strings.TrimSpace(v("slug"))), strings.TrimSpace(v("owner")), strings.ToLower(strings.TrimSpace(v("email"))), v("mode"), v("ref")
+		if d.Slug == "" && d.Name != "" { // left empty: made from the name (T65)
+			d.Slug = s.suggestSlug(ctx, d.Name, d.City)
+		}
 		if d.Name == "" || len(d.Name) > 100 || d.Owner == "" || len(d.Owner) > 100 || !s.available(ctx, d.Slug) || (d.Mode != "edge" && d.Mode != "cloud") {
 			show("Check your names, plan and web address")
 			return

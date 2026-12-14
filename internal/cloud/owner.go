@@ -61,8 +61,30 @@ func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.accountFails.Clear(account)
+	// At a hotel's own address, only that hotel's owner signs in (T65).
+	if t, ok := s.hostTenant(r); ok && t.ID != tenantID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "This is the login for " + t.Name +
+			". Sign in at your own hotel's address, or at " + Brand() + "/owner/."})
+		return
+	}
 	token := s.signer.Sign(auth.Claims{Kind: "owner", TenantID: tenantID, UserID: ownerID, Version: version}, 12*time.Hour)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token})
+}
+
+// ownerBrand tells the owner login page whose it is: the hotel's name and
+// logo at the hotel's own address, the platform's name elsewhere (T65). It
+// needs no sign-in: a hotel's name and logo are on its public page anyway.
+func (s *Server) ownerBrand(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"platform": Brand(), "hotel": "", "logo": ""}
+	if t, ok := s.hostTenant(r); ok {
+		out["hotel"] = t.Name
+		if h, err := s.hotelDB(t); err == nil {
+			if _, data, err := h.LogoImage(r.Context()); err == nil && len(data) > 0 {
+				out["logo"] = "/logo"
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
@@ -82,9 +104,14 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	if ls := s.hub.LastSeen(t.ID); !ls.IsZero() {
 		lastSeen = ls.UTC().Format(time.RFC3339)
 	}
+	logo := "" // T65: the hotel's logo in the dashboard's header
+	if _, data, err := h.LogoImage(r.Context()); err == nil && len(data) > 0 {
+		logo = "/h/" + t.Slug + "/logo"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tenant":        t,
 		"hotel_url":     s.HotelURL(t.Slug),
+		"logo_url":      logo,
 		"online":        t.Mode == "cloud" || s.hub.Online(t.ID),
 		"last_seen":     lastSeen,
 		"booking_open":  open,

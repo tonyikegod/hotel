@@ -13,12 +13,23 @@ el('near')?.addEventListener('click',()=>{
  el('hint').textContent='Finding your location…';
  navigator.geolocation.getCurrentPosition(({coords:c})=>location.assign('/find?lat='+c.latitude.toFixed(2)+'&lng='+c.longitude.toFixed(2)),fail,{timeout:10000});
 });
-let slugTimer;
+let slugTimer,nameTimer,slugTyped=!!el('slug')?.value;
+const brand=()=>el('available')?.dataset.brand||'';
 el('slug')?.addEventListener('input',e=>{
- clearTimeout(slugTimer);const value=e.target.value;
+ slugTyped=true;clearTimeout(slugTimer);const value=e.target.value;
  slugTimer=setTimeout(async()=>{
  try{const r=await fetch('/signup/available?slug='+encodeURIComponent(value));
- if(e.target.value===value)el('available').textContent=await r.json()?'Available':'Unavailable or invalid'}catch{}
+ if(e.target.value===value)el('available').textContent=await r.json()?'Available: '+value+'.'+brand():'Taken or not allowed: use letters and numbers'}catch{}
+ },350);
+});
+// T65: the web address follows the hotel's name ("First Hotel" → firsthotel)
+// until the owner types their own.
+el('hotelname')?.addEventListener('input',e=>{
+ if(slugTyped)return;
+ clearTimeout(nameTimer);const value=e.target.value;
+ nameTimer=setTimeout(async()=>{
+ try{const r=await(await fetch('/signup/suggest?name='+encodeURIComponent(value))).json();
+ if(!slugTyped&&e.target.value===value&&r.slug){el('slug').value=r.slug;el('available').textContent='Your address: '+r.address}}catch{}
  },350);
 });
 function readList(k){try{return JSON.parse(localStorage.getItem(k)||'[]')}catch{return []}}

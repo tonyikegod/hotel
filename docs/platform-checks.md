@@ -1,4 +1,4 @@
-# allhotel.ng checks · 13 December 2026
+# ghms.ng checks · 13 December 2026
 
 The development SQLite driver ran under Go 1.24.12. Run formatting, vet and the full race-enabled test suite as described in AGENTS.md. Run the directory benchmark with `go test -tags devsqlite ./internal/cloud -bench Nearby400 -run '^$'`. The initial 400-hotel search measured approximately 0.23 ms per call, excluding HTTP and JSON.
 

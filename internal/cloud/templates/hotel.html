@@ -86,4 +86,5 @@
   {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
 {{if .Reviews}}<h2>Guest reviews</h2>{{range .Reviews}}<article class="card"><strong>{{.Rating}} / 5</strong><p>{{.Comment}}</p>{{if .Reply}}<p>Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}{{end}}
+<p class="muted"><a href="{{.Base}}login">Hotel staff and owner login</a></p>
 {{template "foot"}}

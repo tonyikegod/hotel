@@ -14,7 +14,7 @@ operators. BACKLOG.md lists the work still to do.
   internet and power. Prices are in naira. The time zone is Africa/Lagos.
 - **What it does.**
   - Hotels sign up on the platform and get their own booking page, for
-    example `grandview.hms.example.com` or `hms.example.com/h/grandview/`.
+    example `grandview.ghms.ng` or `ghms.ng/h/grandview/`.
   - Guests book and pay online through Paystack.
   - Staff run the hotel day to day: front desk, bills, housekeeping, bar and
     restaurant, kitchen, stock, reports and room power.
