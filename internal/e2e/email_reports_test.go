@@ -218,7 +218,7 @@ func TestDailyEmailAndWeeklyDigest(t *testing.T) {
 	// after the signup day. One digest that Monday however often the loop
 	// runs, none on Tuesday, and the next one the Monday after.
 	monday := 1
-	for day0.AddDate(0, 0, monday).Weekday() != time.Monday || monday < 8 {
+	for day0.AddDate(0, 0, monday).Weekday() != time.Monday || monday < 7 {
 		monday++
 	}
 	before := len(smtp.subjects(t))
