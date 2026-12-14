@@ -162,7 +162,7 @@ func TestPublicPagesShowOnlyTheirHotel(t *testing.T) {
 	ts, _ := startCloudWith(t, t.TempDir(), func(c *cloud.Config) {
 		c.BaseDomain = "hms.test"
 		c.PublicURL = "https://hms.test"
-		c.Paystack = &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL}
+		c.GuestPaystackURL = fake.srv.URL
 	})
 	for _, slug := range []string{"alpha", "bravo"} {
 		signup(t, ts.URL, slug, "cloud")
@@ -170,7 +170,7 @@ func TestPublicPagesShowOnlyTheirHotel(t *testing.T) {
 	setup := func(slug, roomType string, rate int) (*client, map[string]any) {
 		owner := &client{t: t, base: ts.URL}
 		owner.token = owner.must("POST", "/owner/api/login", map[string]string{"email": slug + "@example.com", "password": "owner-password"})["token"].(string)
-		owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_" + slug})
+		owner.must("POST", "/owner/api/gateway", map[string]any{"provider": "paystack", "secret": "sk_live_fake_hotel"})
 		staff := staffLogin(t, ts.URL+"/h/"+slug+"/staff", "admin", "owner-password")
 		rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": roomType, "rate_kobo": rate, "sell_online": true})
 		staff.must("POST", "/api/v1/rooms", map[string]any{"number": "101", "room_type_id": rt["id"], "active": true})

@@ -48,14 +48,18 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 	f := &fakePaystack{txns: map[string]*fakeTxn{}, cards: map[string]*fakeCard{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /transaction/initialize", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer sk_test_platform" {
-			w.WriteHeader(401)
-			return
-		}
 		var in struct {
 			Email, Amount, Reference, Subaccount string
 		}
 		json.NewDecoder(r.Body).Decode(&in)
+		want := "Bearer sk_test_platform"
+		if strings.HasPrefix(in.Reference, "HMS-") {
+			want = "Bearer sk_live_fake_hotel"
+		}
+		if r.Header.Get("Authorization") != want {
+			w.WriteHeader(401)
+			return
+		}
 		amt, _ := strconv.ParseInt(in.Amount, 10, 64)
 		f.mu.Lock()
 		f.txns[in.Reference] = &fakeTxn{Amount: amt, Subaccount: in.Subaccount, Status: "abandoned", Email: in.Email}
@@ -114,7 +118,7 @@ func (f *fakePaystack) pay(ref string) {
 // chargeData is a transaction as Paystack describes it (call with f.mu held
 // or from a handler that holds it).
 func (f *fakePaystack) chargeData(ref string, tx *fakeTxn) map[string]any {
-	d := map[string]any{"status": tx.Status, "amount": tx.Amount, "reference": ref,
+	d := map[string]any{"currency": "NGN", "status": tx.Status, "amount": tx.Amount, "reference": ref,
 		"customer": map[string]any{"email": tx.Email}}
 	if tx.Status == "failed" {
 		d["gateway_response"] = "Insufficient Funds"
@@ -146,7 +150,7 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 	s, err := cloud.New(cloud.Config{OTP: fakeCodes(t),
 		DataDir: t.TempDir(), PublicURL: ts.URL, Secret: strings.Repeat("s", 40),
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, DeliveryEvery: 150 * time.Millisecond,
-		Paystack: &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL},
+		GuestPaystackURL: fake.srv.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -167,9 +171,9 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 	owner := &client{t: t, base: ts.URL}
 	owner.token = owner.must("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": "owner-password"})["token"].(string)
 	if status, _ := owner.call("POST", "/owner/api/settings", map[string]any{"pay_online": true}); status != http.StatusBadRequest {
-		t.Fatal("pay online without a subaccount should be refused")
+		t.Fatal("old account settings should be refused")
 	}
-	owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_lagoon"})
+	owner.must("POST", "/owner/api/gateway", map[string]any{"provider": "paystack", "secret": "sk_live_fake_hotel"})
 
 	public := ts.URL + "/h/lagoonview"
 	eventually(t, "hotel online with rooms", func() bool {
@@ -196,7 +200,7 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 			t.Fatalf("want redirect to Paystack, got %d %q", resp.StatusCode, loc)
 		}
 		ref := strings.TrimPrefix(loc, fake.srv.URL+"/checkout/")
-		if tx := fake.txns[ref]; tx.Amount != 6000000 || tx.Subaccount != "ACCT_lagoon" {
+		if tx := fake.txns[ref]; tx.Amount != 6000000 || tx.Subaccount != "" {
 			t.Fatalf("paystack got %+v", tx)
 		}
 		return ref
@@ -246,7 +250,7 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 	if r, _ := http.DefaultClient.Do(bad); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("forged webhook accepted: %d", r.StatusCode)
 	}
-	mac := hmac.New(sha512.New, []byte("sk_test_platform"))
+	mac := hmac.New(sha512.New, []byte("sk_live_fake_hotel"))
 	mac.Write([]byte(body))
 	req, _ := http.NewRequest("POST", ts.URL+"/paystack/webhook", strings.NewReader(body))
 	req.Header.Set("X-Paystack-Signature", hex.EncodeToString(mac.Sum(nil)))

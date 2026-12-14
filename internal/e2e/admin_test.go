@@ -24,6 +24,7 @@ func startCloudAt(t *testing.T, data string, paystackURL string) (*httptest.Serv
 		Lease: lease, PollWait: pollWait, RPCTimeout: 3 * time.Second, DeliveryEvery: 150 * time.Millisecond}
 	if paystackURL != "" {
 		cfg.Paystack = &cloud.Paystack{Secret: "sk_test_platform", BaseURL: paystackURL}
+		cfg.GuestPaystackURL = paystackURL
 	}
 	cfg.OTP = fakeCodes(t)
 	s, err := cloud.New(cfg)
@@ -137,7 +138,7 @@ func TestAdminConsoleManagesHotels(t *testing.T) {
 	desk.must("POST", "/api/v1/rooms", map[string]any{"number": "8", "room_type_id": rt["id"], "active": true})
 	owner := &client{t: t, base: ts.URL}
 	owner.token = owner.must("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": "owner-password"})["token"].(string)
-	owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_lagoon"})
+	owner.must("POST", "/owner/api/gateway", map[string]any{"provider": "paystack", "secret": "sk_live_fake_hotel"})
 	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
 	desk.must("POST", "/api/v1/bookings", map[string]any{"room_id": 1, "check_in": day(10), "check_out": day(11),
 		"guest": map[string]any{"name": "Desk Guest", "phone": "+2348000000001"}})
@@ -157,11 +158,11 @@ func TestAdminConsoleManagesHotels(t *testing.T) {
 	if res["total"] != float64(3) || len(hs) != 3 {
 		t.Fatalf("hotel list: %v", res)
 	}
-	if h := hs["lagoonview"]; h["paystack"] != "ready" || h["mode"] != "edge" || h["owner_email"] != "lagoonview@example.com" ||
+	if h := hs["lagoonview"]; h["paystack"] != nil || h["mode"] != "edge" || h["owner_email"] != "lagoonview@example.com" ||
 		h["booking_open"] != true || h["last_seen"] == nil || h["offline_long"] != false {
 		t.Fatalf("lagoonview row: %v", h)
 	}
-	if h := hs["quietinn"]; h["online"] != false || h["offline_long"] != true || h["last_seen"] != nil || h["paystack"] != "off" {
+	if h := hs["quietinn"]; h["online"] != false || h["offline_long"] != true || h["last_seen"] != nil || h["paystack"] != nil {
 		t.Fatalf("quietinn row: %v", h)
 	}
 	if h := hs["citylodge"]; h["online"] != true || h["mode"] != "cloud" || h["offline_long"] != false {
