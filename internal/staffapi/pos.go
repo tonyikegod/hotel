@@ -68,8 +68,9 @@ func (a *API) closedOrders(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 	if date == "" {
 		date = a.o.Hotel.Today()
 	}
-	list, err := a.o.Hotel.ClosedOrders(r.Context(), date, queryID(r, "outlet_id"))
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.ClosedOrders(r.Context(), date, queryID(r, "outlet_id"), ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
 
 func (a *API) openOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
@@ -191,7 +192,7 @@ func (a *API) voidOrder(w http.ResponseWriter, r *http.Request, st hotel.Staff) 
 
 func (a *API) kitchen(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.KitchenTickets(r.Context())
-	a.ok(w, list, err)
+	writeCheck(w, err, list, a.fail)
 }
 
 func (a *API) kitchenStatus(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
@@ -245,6 +246,7 @@ func (a *API) moveStock(w http.ResponseWriter, r *http.Request, st hotel.Staff) 
 }
 
 func (a *API) stockMoves(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
-	list, err := a.o.Hotel.StockMoves(r.Context(), pathID(r, "id"))
-	a.ok(w, list, err)
+	p, ask := pageQuery(r)
+	list, err := a.o.Hotel.StockMoves(r.Context(), pathID(r, "id"), ask...)
+	a.ok(w, pageDone(w, p, list), err)
 }
