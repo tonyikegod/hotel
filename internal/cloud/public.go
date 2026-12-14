@@ -33,6 +33,9 @@ func parseTemplates() *template.Template {
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
 		"inc":     func(i int) int { return i + 1 },
+		// T63: a room type's bed and features in words
+		"bed":     func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
+		"feature": func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 

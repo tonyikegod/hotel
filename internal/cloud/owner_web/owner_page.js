@@ -1,5 +1,6 @@
 // The owner dashboard's "Booking page" tab (T26): the hotel's description,
-// amenities, policies, map link, WhatsApp number and photos. Kept apart from
+// amenities, house rules and notes (T63), map link, WhatsApp number, photos,
+// and each room type's details. Kept apart from
 // owner.js so changes to other tabs don't collide with this one.
 const mb = b => ((b || 0) / 1048576).toFixed(1) + ' MB';
 // The server keeps WhatsApp numbers as 2348031234567; owners know them as 0803 123 4567.
@@ -7,21 +8,38 @@ const localPhone = n => /^234\d{10}$/.test(n || '') ? '0' + n.slice(3, 6) + ' ' 
 
 function ownerPage() {
   return {
-    pg: null, pgForm: { description: '', amenities: '', policies: '', map_url: '', whatsapp: '' }, uploading: '',
+    pg: null, pgForm: { description: '', amenities: '', policies: '', rules: {}, map_url: '', whatsapp: '' }, uploading: '',
     mb,
 
     async loadPage() {
       try { this.setPage(await this.api('GET', '/page')); } catch (e) { this.toast(e.message, true); }
     },
     setPage(v) {
+      for (const rt of v.room_types) rt.features = rt.features || [];
       this.pg = v;
       const p = v.page;
-      this.pgForm = { description: p.description, amenities: p.amenities, policies: p.policies, map_url: p.map_url, whatsapp: localPhone(p.whatsapp) };
+      this.pgForm = { description: p.description, amenities: p.amenities, policies: p.policies, rules: { ...(p.rules || {}) },
+        map_url: p.map_url, whatsapp: localPhone(p.whatsapp) };
     },
     async savePage() {
       this.busy = true;
       try { this.setPage(await this.api('POST', '/page', this.pgForm)); this.toast('Booking page saved'); }
       catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    // T63: a room type's bed and features in words, and saving them (hotels
+    // with no hotel PC; the others change them in the staff app).
+    roomDetails(rt) {
+      const label = (list, code) => (list.find(x => x.code === code) || {}).label;
+      return [label(this.pg.bed_types, rt.bed), ...(rt.features || []).map(f => label(this.pg.room_features, f))].filter(Boolean).join(' · ');
+    },
+    async saveRoomDetails(rt) {
+      this.busy = true;
+      try {
+        const { photos, ...type } = rt;
+        await this.api('POST', '/room-types', type);
+        this.toast(rt.name + ' saved');
+        await this.loadPage();
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     photoURL(p, size) { return this.pg.media_base + p.file + '-' + size + '.jpg'; },
     // upload sends the photo itself as the request body. The server shrinks

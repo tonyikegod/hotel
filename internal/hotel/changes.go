@@ -17,7 +17,7 @@ var replicated = map[string][]string{
 	"room_notes":    {"id", "room_id", "note", "author", "created_at"},
 	"parking":       {"id", "plate", "vehicle", "booking_id", "visitor", "logged_by", "created_at"},
 	"parking_exits": {"id", "parking_id", "logged_by", "created_at"},
-	"room_types":    {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "updated_at"},
+	"room_types":    {"id", "name", "description", "capacity", "rate_kobo", "weekend_rate_kobo", "sell_online", "bed", "features", "updated_at"},
 	"seasons":       {"id", "name", "start_date", "end_date", "room_type_id", "rate_kobo", "adjust_pct", "active", "updated_at"},
 	"taxes":         {"id", "name", "rate_bp", "applies_to", "in_bar_prices", "active", "effective_from", "effective_to", "updated_at"},
 	"rooms":         {"id", "number", "room_type_id", "active", "hk_status", "hk_note", "dnd", "updated_at"},

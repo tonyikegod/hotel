@@ -105,7 +105,7 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 	}
 	now := ts(h.now())
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online,
+		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online, rt.bed, rt.features,
 		  (SELECT COUNT(*) FROM rooms r
 		    WHERE r.room_type_id = rt.id AND r.active = 1 AND r.hk_status != 'out_of_order'
 		      AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
@@ -120,9 +120,11 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 	var out []TypeAvailability
 	for rows.Next() {
 		var a TypeAvailability
-		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.Capacity, &a.RateKobo, &a.WeekendRateKobo, &a.SellOnline, &a.Free); err != nil {
+		var features string
+		if err := rows.Scan(&a.ID, &a.Name, &a.Description, &a.Capacity, &a.RateKobo, &a.WeekendRateKobo, &a.SellOnline, &a.Bed, &features, &a.Free); err != nil {
 			return nil, err
 		}
+		a.Features = splitFeatures(features)
 		a.Nights = nights
 		out = append(out, a)
 	}

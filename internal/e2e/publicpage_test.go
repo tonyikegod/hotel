@@ -270,3 +270,85 @@ func TestBookingPageForHotelWithItsOwnPC(t *testing.T) {
 		t.Fatalf("booking confirmation: %d, noindex missing", resp.StatusCode)
 	}
 }
+
+// T63: the hotel's admin describes each room type on the hotel PC (bed,
+// features, a short paragraph); the owner sets the house rules in the
+// owner dashboard; guests see both on the booking page.
+func TestRoomDetailsAndHouseRules(t *testing.T) {
+	ts, _ := startCloud(t)
+	code := signup(t, ts.URL, "gardenview", "edge")
+	pc := startEdge(t, t.TempDir(), ts.URL, code)
+	desk := staffLogin(t, pc.http.URL, "admin", "admin-password")
+	rt := desk.must("POST", "/api/v1/room-types", map[string]any{"name": "Garden suite", "rate_kobo": 5500000, "sell_online": true,
+		"description": "Ground floor, opens onto the garden.", "bed": "king", "features": []string{"wifi", "ac", "fridge"}})
+	desk.must("POST", "/api/v1/rooms", map[string]any{"number": "12", "room_type_id": rt["id"], "active": true})
+	if f := rt["features"].([]any); len(f) != 3 || f[0] != "ac" {
+		t.Fatalf("features not in the usual order: %v", f)
+	}
+	if res, _ := send(t, "POST", pc.http.URL+"/api/v1/room-types", "", desk.token, "application/json",
+		[]byte(`{"name":"X","bed":"waterbed"}`)); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown bed: %d", res.StatusCode)
+	}
+
+	owner := ownerLogin(t, ts.URL, "gardenview")
+	var v map[string]any
+	eventually(t, "room details on the VPS", func() bool {
+		v = owner.must("GET", "/owner/api/page", nil)
+		types := v["room_types"].([]any)
+		return len(types) == 1 && types[0].(map[string]any)["bed"] == "king"
+	})
+	if v["rooms_editable"] != false || len(v["house_rules"].([]any)) != 6 || len(v["room_features"].([]any)) != 8 {
+		t.Fatalf("owner page answer: rooms_editable %v, %d rules, %d features", v["rooms_editable"], len(v["house_rules"].([]any)), len(v["room_features"].([]any)))
+	}
+	// The hotel PC owns its room types: the owner can't change them here.
+	if res, _ := send(t, "POST", ts.URL+"/owner/api/room-types", "", owner.token, "application/json",
+		[]byte(`{"id":`+jsonID(rt)+`,"name":"Garden suite","bed":"twin"}`)); res.StatusCode < 400 {
+		t.Fatalf("owner changed a hotel PC's room type: %d", res.StatusCode)
+	}
+
+	owner.must("POST", "/owner/api/page", map[string]any{"rules": map[string]string{"smoking": "not_allowed", "pets": "allowed"},
+		"policies": "Please bring a valid ID."})
+	if res, _ := send(t, "POST", ts.URL+"/owner/api/page", "", owner.token, "application/json",
+		[]byte(`{"rules":{"pets":"sometimes"}}`)); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a rule that is neither allowed nor not allowed: %d", res.StatusCode)
+	}
+	// An older dashboard that doesn't send rules keeps them.
+	owner.must("POST", "/owner/api/page", map[string]any{"description": "A garden hotel in Ikeja.", "policies": "Please bring a valid ID."})
+	if r := owner.must("GET", "/owner/api/page", nil)["page"].(map[string]any)["rules"].(map[string]any); r["smoking"] != "not_allowed" || r["pets"] != "allowed" {
+		t.Fatalf("rules lost: %v", r)
+	}
+
+	in, out := addDate(t, lagosToday(), 2), addDate(t, lagosToday(), 3)
+	_, page := send(t, "GET", ts.URL+"/h/gardenview/?check_in="+in+"&check_out="+out, "", "", "", nil)
+	for _, want := range []string{"Ground floor, opens onto the garden.", "<li>King bed</li>", "<li>Air conditioning</li>",
+		"<li>Wi-Fi</li>", "<li>Fridge</li>", "<h3>House rules</h3>", "Smoking in rooms: <strong>not allowed</strong>",
+		"Pets: <strong>allowed</strong>", "Please bring a valid ID."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("booking page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Children:") {
+		t.Error("a rule the hotel didn't answer is shown")
+	}
+	if len(page) > 50<<10 {
+		t.Errorf("booking page is %d bytes (rule 13: under about 50 KB)", len(page))
+	}
+}
+
+// For a hotel with no hotel PC the owner describes the room types too (T63).
+func TestOwnerDescribesRoomsWithoutAHotelPC(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "cloudinn", "cloud")
+	owner := ownerLogin(t, ts.URL, "cloudinn")
+	rt := owner.must("POST", "/owner/api/room-types", map[string]any{"name": "Classic", "rate_kobo": 2000000, "sell_online": true})
+	v := owner.must("GET", "/owner/api/page", nil)
+	if v["rooms_editable"] != true {
+		t.Fatal("a cloud hotel's owner can't edit room details")
+	}
+	rt["bed"], rt["features"], rt["description"] = "double", []string{"tv"}, "Cosy room on the first floor."
+	owner.must("POST", "/owner/api/room-types", rt)
+	got := owner.must("GET", "/owner/api/page", nil)["room_types"].([]any)[0].(map[string]any)
+	if got["bed"] != "double" || got["description"] != "Cosy room on the first floor." || got["rate_kobo"].(float64) != 2000000 {
+		t.Fatalf("saved room type: %v", got)
+	}
+}

@@ -1905,7 +1905,7 @@
         <div class="card tablewrap">
           <table><tr><th>Type</th><th>Sleeps</th><th>Online</th><th class="right">Rate / night</th><th class="right">Fri &amp; Sat</th></tr>
             <template x-for="t in types" :key="t.id"><tr class="click" @click="editType(t)">
-              <td><span x-text="t.name"></span><div class="muted small" x-text="t.description"></div></td>
+              <td><span x-text="t.name"></span><div class="muted small" x-text="[roomDetails(t), t.description].filter(Boolean).join(' · ')"></div></td>
               <td x-text="t.capacity"></td><td x-text="t.sell_online ? 'Yes' : 'No'"></td><td class="right mono" x-text="naira(t.rate_kobo)"></td>
               <td class="right mono" x-text="t.weekend_rate_kobo ? naira(t.weekend_rate_kobo) : 'same'"></td></tr></template>
           </table>
@@ -1917,7 +1917,15 @@
             <label>Rate per night (₦) <input x-model="rt.rate" inputmode="decimal" required></label>
             <label>Fri &amp; Sat nights (₦, optional) <input x-model="rt.weekend" inputmode="decimal" placeholder="Same as rate"></label>
             <label>Sleeps <input type="number" min="1" x-model="rt.capacity"></label>
-            <label>Description <input x-model="rt.description" placeholder="Queen bed, AC, Wi-Fi"></label>
+            <label>Bed <select x-model="rt.bed"><option value="">Not said</option>
+              <template x-for="b in BED_TYPES" :key="b[0]"><option :value="b[0]" :selected="rt.bed===b[0]" x-text="b[1]"></option></template></select></label>
+            <label class="whole">What guests read about this room <span class="muted small" x-text="'(' + (rt.description || '').length + ' of 300 letters)'"></span>
+              <textarea x-model="rt.description" maxlength="300" rows="3" placeholder="Quiet room at the back, with a view of the garden."></textarea></label>
+            <fieldset class="whole feats"><legend>In the room</legend>
+              <template x-for="f in ROOM_FEATURES" :key="f[0]"><label class="check"><input type="checkbox" :checked="(rt.features || []).includes(f[0])"
+                @change="rt.features = $event.target.checked ? [...(rt.features || []), f[0]] : (rt.features || []).filter(x => x !== f[0])"> <span x-text="f[1]"></span></label></template>
+            </fieldset>
+            <p class="muted small whole">Guests see the bed, what is in the room and this text on your booking page, with the room's photos.</p>
             <label class="check"><input type="checkbox" x-model="rt.sell_online"> Sell online</label>
             <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="rt.id" @click="loadSetup()">New</button></div>
           </div>
