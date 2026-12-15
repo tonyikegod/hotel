@@ -35,7 +35,7 @@ func (s *Server) ownerAlerts(w http.ResponseWriter, r *http.Request, t Tenant) {
 	email, _ := s.control.OwnerEmail(r.Context(), t.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kinds": kinds, "quiet_from": prefs.QuietFrom, "quiet_to": prefs.QuietTo,
-		"telegram": s.cfg.Telegram.enabled(), "telegram_chat": t.TelegramChatID != "",
+		"telegram": s.bot().enabled(), "telegram_chat": t.TelegramChatID != "",
 		"email": s.emailProvider().enabled(), "owner_email": email,
 		"sms": s.smsProvider().enabled(), "phone": t.Phone, "sms_ok": NigerianNumber(t.Phone) != "",
 	})

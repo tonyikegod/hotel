@@ -24,18 +24,26 @@ import (
 // does not interrupt messages already in flight.
 type providers struct {
 	mu    sync.Mutex
+	bot   atomic.Pointer[botSettings]
+	wa    atomic.Pointer[deliveryInput]
 	sms   atomic.Pointer[Termii]
 	email atomic.Pointer[Mailer]
 }
 
 func (s *Server) smsProvider() *Termii {
-	if v := s.delivery.sms.Load(); v != nil {
-		return v
+	t := s.delivery.sms.Load()
+	if t == nil {
+		t = s.cfg.SMS
 	}
-	if s.cfg.SMS != nil {
-		return s.cfg.SMS
+	if t == nil {
+		t = &Termii{}
 	}
-	return &Termii{}
+	if w := s.delivery.wa.Load(); w != nil {
+		v := *t
+		v.WhatsAppDevice, v.WhatsAppTemplates = w.Device, w.Templates
+		return &v
+	}
+	return t
 }
 func (s *Server) emailProvider() *Mailer {
 	if v := s.delivery.email.Load(); v != nil {
@@ -48,6 +56,7 @@ func (s *Server) emailProvider() *Mailer {
 }
 
 type deliveryInput struct {
+	Device, Templates, Bot, Chat                                  string
 	Channel, Sender, Route, Key, Host, Port, User, Password, From string
 	Reset                                                         bool
 }
@@ -63,6 +72,22 @@ func providerCipher(secret string) (cipher.AEAD, error) {
 }
 
 func (s *Server) applyDelivery(d deliveryInput) {
+	if d.Channel == "telegram" {
+		if d.Reset {
+			s.delivery.bot.Store(nil)
+		} else {
+			s.delivery.bot.Store(&botSettings{s.telegramWithToken(d.Key), d.Bot, d.Chat})
+		}
+		return
+	}
+	if d.Channel == "whatsapp" {
+		if d.Reset {
+			s.delivery.wa.Store(nil)
+		} else {
+			s.delivery.wa.Store(&d)
+		}
+		return
+	}
 	if d.Channel == "sms" {
 		if d.Reset {
 			s.delivery.sms.Store(nil)
@@ -166,11 +191,18 @@ func (s *Server) mailHosts() []string {
 }
 
 func (s *Server) saveDelivery(ctx context.Context, a Admin, d deliveryInput) error {
-	if d.Channel != "sms" && d.Channel != "email" {
-		return bad("choose SMS or email")
+	chat := d.Channel == "whatsapp" || d.Channel == "telegram"
+	if !chat && d.Channel != "sms" && d.Channel != "email" {
+		return bad("choose a supported provider")
 	}
 	if !d.Reset {
-		if d.Channel == "email" {
+		if chat {
+			var err error
+			d, err = s.chatInput(ctx, d)
+			if err != nil {
+				return err
+			}
+		} else if d.Channel == "email" {
 			ok := false
 			for _, v := range s.mailHosts() {
 				if d.Host == v {
@@ -234,6 +266,7 @@ func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) 
 		}
 	}
 	t, m := s.smsProvider(), s.emailProvider()
+	bot := s.bot()
 	route := t.Channel
 	if route == "" {
 		route = "generic"
@@ -252,19 +285,21 @@ func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) 
 	writeJSON(w, 200, map[string]any{
 		"sms": t.enabled(), "sender": t.Sender, "route": route, "otp": otp, "sms_custom": s.delivery.sms.Load() != nil,
 		"email": m.enabled(), "host": m.Host, "port": port, "from": m.From, "hosts": s.mailHosts(), "email_custom": s.delivery.email.Load() != nil,
-		"whatsapp": t.enabled() && t.WhatsAppDevice != "" && t.WhatsAppTemplates != "", "paystack": s.cfg.Paystack.enabled(), "telegram": s.cfg.Telegram.enabled(),
+		"whatsapp": len(t.templateNames()) > 0, "whatsapp_custom": s.delivery.wa.Load() != nil, "device": t.WhatsAppDevice, "templates": t.WhatsAppTemplates, "names": t.templateNames(),
+		"paystack": s.cfg.Paystack.enabled(), "telegram": bot.enabled(), "bot": bot.username, "chat": bot.chat, "telegram_custom": s.delivery.bot.Load() != nil,
 	})
 }
 
 func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Admin) {
-	var in struct{ Channel, To string }
+	var in struct{ Channel, To, Template string }
 	if e := readJSON(w, r, &in, 1024); e != nil {
 		s.writeErr(w, bad("invalid test request"))
 		return
 	}
 	sms, m := s.smsProvider(), s.emailProvider()
 	phone := NigerianNumber(in.To)
-	if !(in.Channel == "sms" && phone != "" && sms.enabled() || in.Channel == "email" && m.enabled()) {
+	bot := s.bot()
+	if !(in.Channel == "telegram" && bot.enabled() && bot.chat != "" || in.Channel == "whatsapp" && phone != "" && sms.enabled() && sms.WhatsAppDevice != "" && sms.templateID(in.Template) != "" || in.Channel == "sms" && phone != "" && sms.enabled() || in.Channel == "email" && m.enabled()) {
 		s.writeErr(w, bad("check the provider and test destination"))
 		return
 	}
@@ -279,7 +314,11 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	var e error
-	if in.Channel == "sms" {
+	if in.Channel == "telegram" {
+		e = bot.Send(ctx, bot.chat, "ghms.ng · Telegram administrator alerts are connected.")
+	} else if in.Channel == "whatsapp" {
+		e = sms.whatsapp(ctx, phone, guestJob{template: in.Template, hotel: "ghms.ng", code: "TEST", sms: "WhatsApp delivery test"})
+	} else if in.Channel == "sms" {
 		e = sms.Send(ctx, phone, Brand()+": This is your platform administrator SMS test.")
 	} else {
 		e = m.Send(ctx, a.Email, Brand(), "Email delivery test", "Your "+Brand()+" platform email test reached this inbox.")

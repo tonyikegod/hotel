@@ -1363,6 +1363,13 @@ and a **More** menu. The desktop layout has a sidebar and hotel search.
 All controls use the existing admin session. Hotel owners and staff cannot
 open the platform APIs with their own tokens.
 
+Paged lists default to 20 rows. Choose 10, 20, 50 or 100, jump to a page,
+or use the first, previous, next and last buttons. Filters apply before
+pagination. Exports retain the full selection. Page counts cover the loaded
+records. Use **Load older activity** to fetch another 300 audit entries
+(`GET /admin/api/audit?before=<oldest-id>`) or **Load more** on follow-ups.
+The existing recent-record limits still apply to payments and signup drafts.
+
 - **Overview** compares daily registrations, SMS, email, WhatsApp and failed
   attempts over 7, 30 or 90 Lagos calendar days. Use the cards or chart
   legend to open the related list. Counts for rooms, booking availability
@@ -1388,15 +1395,27 @@ open the platform APIs with their own tokens.
 
 **Integrations and messages**
 
-In **Integrations**, choose Termii SMS or SMTP email. Saved settings take
+In **Integrations**, choose Termii SMS, SMTP email, WhatsApp or Telegram. Saved settings take
 effect across hotels and override the server defaults. Restore defaults
 to remove an override. Use the test controls after saving. Email goes to
 the signed-in admin. Test SMS goes to the entered Nigerian mobile number
 and can cost money. Check the destination to confirm receipt.
 
 - Termii needs an approved sender, API key and generic or DND channel.
-  `HMS_OTP_SMS_CHANNEL` still takes precedence for codes. WhatsApp templates,
-  device and endpoint settings stay on the server.
+  `HMS_OTP_SMS_CHANNEL` still takes precedence for codes.
+- WhatsApp uses the Termii SMS account. Configure SMS first, then add a device
+  ID and approved templates, one `name=ID` per line. Select a template and
+  send a paid test to a consenting number. A test only tries WhatsApp.
+  Owners choose an approved name in Settings. Keep names in use when editing.
+- Telegram verifies a BotFather token before replacing the active bot. Press
+  Start in the bot's chat. Supply a numeric admin chat ID for platform notices
+  and tests, including the leading minus sign for a group. Without an admin
+  chat, only hotel alerts are available. Hotel owners choose their own chats.
+  When changing bots, remind owners to start the new bot. Completed signups
+  trigger a platform notice. Drafts do not. Restore defaults falls back to
+  `HMS_TELEGRAM_TOKEN`, `HMS_TELEGRAM_BOT` and `HMS_ADMIN_CHAT_ID`.
+- Back up the control database and its secret before applying migration 0022.
+  It keeps existing SMS and email overrides and adds both chat channels.
 - SMTP needs a sender address, login and password. Choose port 587 with
   STARTTLS or 465 with TLS. For another host, add its exact hostname to
   `HMS_ADMIN_SMTP_HOSTS` (comma separated) and restart. The configured
@@ -1928,7 +1947,7 @@ Choose Setup → Hotel data (staff permission `data.export`, admin by default) o
 
 ## WhatsApp confirmations
 
-Set up a paid WhatsApp sender on the existing Termii account. In the VPS environment set `HMS_TERMII_WHATSAPP_DEVICE` to its device ID and `HMS_TERMII_WHATSAPP_TEMPLATES` to comma-separated approved name=ID pairs. Each template uses `hotel`, `reference` and `message` from the [Termii template API](https://developer.termii.com/messaging). Keep SMS configured. In owner Settings turn on guest messages, enter the approved template name and enable WhatsApp (off by default). `POST /owner/api/settings` accepts `whatsapp` and `whatsapp_template`.
+Set up a paid WhatsApp sender on the existing Termii account. Use **Integrations → WhatsApp** or set server defaults. In the VPS environment set `HMS_TERMII_WHATSAPP_DEVICE` to its device ID and `HMS_TERMII_WHATSAPP_TEMPLATES` to comma-separated approved name=ID pairs. Each template uses `hotel`, `reference` and `message` from the [Termii template API](https://developer.termii.com/messaging). Keep SMS configured. In owner Settings turn on guest messages, select the approved template name and enable WhatsApp (off by default). `POST /owner/api/settings` accepts `whatsapp` and `whatsapp_template`.
 
 The queue attempts WhatsApp for online confirmations. Rejection or timeout falls back to one SMS part and retries failed SMS sends. Acceptance is not a delivery receipt. A timeout can result in both arriving. Sign-up codes always use SMS.
 

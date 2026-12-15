@@ -1,0 +1,15 @@
+<div class="pager" x-show="total>0">
+  <div class="spread">
+    <small role="status" x-text="rangeText(section,total)"></small>
+    <label>Rows <select aria-label="Rows per page" :value="pageSize(section)" @change="sizes[section]=Number($event.target.value);pages[section]=1">
+      <option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option>
+    </select></label>
+  </div>
+  <div class="steps" x-show="total>pageSize(section)">
+    <button type="button" aria-label="First page" :disabled="current(section,total)===1" @click="turn(section,1,$el)">«</button>
+    <button type="button" aria-label="Previous page" :disabled="current(section,total)===1" @click="turn(section,current(section,total)-1,$el)">‹</button>
+    <label>Page <input type="number" inputmode="numeric" aria-label="Go to page" min="1" :max="lastPage(section,total)" :value="current(section,total)" @keydown.enter.prevent="$el.blur()" @change="turn(section,Math.max(1,Math.min(lastPage(section,total),Math.trunc(+$el.value))),$el);$el.value=current(section,total)"> <span x-text="'of '+lastPage(section,total)"></span></label>
+    <button type="button" aria-label="Next page" :disabled="current(section,total)===lastPage(section,total)" @click="turn(section,current(section,total)+1,$el)">›</button>
+    <button type="button" aria-label="Last page" :disabled="current(section,total)===lastPage(section,total)" @click="turn(section,lastPage(section,total),$el)">»</button>
+  </div>
+</div>

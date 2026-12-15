@@ -94,8 +94,8 @@ func (s *Server) digest(id, code string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 func (s *Server) notifyPlatform(ctx context.Context, msg string) {
-	if chat := os.Getenv("HMS_ADMIN_CHAT_ID"); chat != "" && s.cfg.Telegram.enabled() {
-		s.cfg.Telegram.Send(ctx, chat, msg)
+	if b := s.bot(); b.chat != "" && b.enabled() {
+		b.Send(ctx, b.chat, msg)
 	}
 }
 

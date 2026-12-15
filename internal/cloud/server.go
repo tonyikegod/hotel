@@ -194,7 +194,7 @@ func New(cfg Config) (*Server, error) {
 		hotels:       map[int64]*hotel.Hotel{},
 		staff:        map[int64]*staffapi.API{},
 	}
-	s.alerts = newAlerter(cfg.Telegram, s.log.Warn)
+	s.alerts = newAlerter(s.bot, s.log.Warn)
 	if e := s.loadDelivery(); e != nil {
 		control.close()
 		return nil, e
@@ -206,6 +206,7 @@ func New(cfg Config) (*Server, error) {
 
 // Close closes every open database.
 func (s *Server) Close() {
+	s.alerts.stop()
 	s.guests.stop()
 	<-s.guests.done
 	s.mu.Lock()
