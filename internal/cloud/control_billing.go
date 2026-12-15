@@ -47,17 +47,18 @@ type Subscription struct {
 	DueDate    string // first day not paid for (YYYY-MM-DD, Lagos)
 	AnchorDay  int
 	Trial      bool
+	Free       bool // T70: free with no end date; billing skips the hotel
 	AutoCharge bool
 	CardAuth   string // secret: never returned or logged
 	CardLabel  string
 	CardEmail  string
 }
 
-const subCols = `tenant_id, due_date, anchor_day, trial, auto_charge, card_auth, card_label, card_email`
+const subCols = `tenant_id, due_date, anchor_day, trial, auto_charge, card_auth, card_label, card_email, free`
 
 func scanSub(sc interface{ Scan(...any) error }) (Subscription, error) {
 	var s Subscription
-	err := sc.Scan(&s.TenantID, &s.DueDate, &s.AnchorDay, &s.Trial, &s.AutoCharge, &s.CardAuth, &s.CardLabel, &s.CardEmail)
+	err := sc.Scan(&s.TenantID, &s.DueDate, &s.AnchorDay, &s.Trial, &s.AutoCharge, &s.CardAuth, &s.CardLabel, &s.CardEmail, &s.Free)
 	return s, err
 }
 
@@ -258,6 +259,25 @@ func (c *Control) SettleInvoice(ctx context.Context, inv Invoice, by, reference,
 
 // ExtendSubscription moves a hotel's due date (free days given by the
 // admin) and voids the open bill for the old date, which no longer applies.
+// SetFree makes a hotel free with no end date, or ends that. Ending it starts
+// a fresh trial of trialDays from today (Lagos date, from the server's clock),
+// so the hotel gets the usual notice before its first bill instead of owing at
+// once. A hotel without a subscription record yet gets one.
+func (c *Control) SetFree(ctx context.Context, tenantID int64, free bool, today string, trialDays int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	due := addDays(today, trialDays)
+	if free {
+		_, err := c.db.ExecContext(ctx, `INSERT INTO subscriptions (tenant_id, due_date, anchor_day, trial, free, updated_at)
+			VALUES (?, ?, ?, 1, 1, ?) ON CONFLICT(tenant_id) DO UPDATE SET free = 1, updated_at = excluded.updated_at`,
+			tenantID, today, dayOf(today), c.ts())
+		return err
+	}
+	_, err := c.db.ExecContext(ctx, `UPDATE subscriptions SET free = 0, trial = 1, due_date = ?, anchor_day = ?, updated_at = ?
+		WHERE tenant_id = ? AND free = 1`, due, dayOf(due), c.ts(), tenantID)
+	return err
+}
+
 func (c *Control) ExtendSubscription(ctx context.Context, tenantID int64, oldDue, newDue string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

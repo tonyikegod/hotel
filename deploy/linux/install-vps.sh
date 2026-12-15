@@ -156,6 +156,15 @@ HMS_SECRET=$(openssl rand -hex 32)
 #HMS_SMTP_USER=
 #HMS_SMTP_PASS=
 #HMS_SMTP_FROM=bookings@$DOMAIN
+# Until SMS is approved: show sign-up codes on screen; hotels that join are free.
+#HMS_SIGNUP_TEST=1
+# The Contact page:
+#HMS_CONTACT_COMPANY=
+#HMS_CONTACT_PHONE=
+#HMS_CONTACT_WHATSAPP=
+#HMS_CONTACT_EMAIL=
+#HMS_CONTACT_ADDRESS=
+#HMS_CONTACT_HOURS=
 EOF
 	chmod 600 "$ENVF"
 	echo "Created $ENVF with a new HMS_SECRET. Fill in the others later."

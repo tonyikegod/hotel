@@ -3,6 +3,7 @@ package cloud
 import (
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Subscriptions in the admin console (T04): the platform's prices, each
@@ -13,6 +14,7 @@ func (s *Server) adminBillingRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/api/billing/settings", s.adminAuth(s.adminSetBillingSettings))
 	m.HandleFunc("GET /admin/api/hotels/{id}/billing", s.adminAuth(s.adminHotelBilling))
 	m.HandleFunc("POST /admin/api/hotels/{id}/billing/extend", s.adminAuth(s.adminExtendBilling))
+	m.HandleFunc("POST /admin/api/hotels/{id}/billing/free", s.adminAuth(s.adminFreeBilling))
 }
 
 func (s *Server) adminBillingSettings(w http.ResponseWriter, r *http.Request, a Admin) {
@@ -72,9 +74,56 @@ func (s *Server) adminHotelBilling(w http.ResponseWriter, r *http.Request, a Adm
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"state": billingState(sub, lagosDate(s.now()), set.GraceDays), "trial": sub.Trial, "due_date": sub.DueDate,
+		"state": billingState(sub, lagosDate(s.now()), set.GraceDays), "trial": sub.Trial, "free": sub.Free, "due_date": sub.DueDate,
 		"card_label": sub.CardLabel, "auto_charge": sub.AutoCharge, "invoices": invoices, "attempts": attempts,
 	})
+}
+
+// adminFreeBilling makes a hotel free with no end date (T70), or ends that,
+// which starts a normal free trial from today.
+func (s *Server) adminFreeBilling(w http.ResponseWriter, r *http.Request, a Admin) {
+	t, ok := s.adminTenant(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Free   bool   `json:"free"`
+		Reason string `json:"reason"`
+	}
+	if err := readJSON(w, r, &req, 4<<10); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if strings.TrimSpace(req.Reason) == "" {
+		s.writeErr(w, bad("write why, so you remember later"))
+		return
+	}
+	ctx := r.Context()
+	set, err := s.control.BillingSettings(ctx)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.control.SetFree(ctx, t.ID, req.Free, lagosDate(s.now()), set.TrialDays); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	sub, err := s.control.Subscription(ctx, t.ID)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	state := billingState(sub, lagosDate(s.now()), set.GraceDays)
+	if err := s.control.SetBillingState(ctx, t.ID, state); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	action, detail := "billing_free", "free with no end date"
+	if !req.Free {
+		action, detail = "billing_free_end", "free use ended, trial until "+sub.DueDate
+	}
+	s.control.RecordAdmin(ctx, a, action, t.ID, detail+": "+req.Reason)
+	writeJSON(w, http.StatusOK, map[string]any{"state": state, "due_date": sub.DueDate})
 }
 
 // adminExtendBilling gives a hotel free days: its due date moves on and the

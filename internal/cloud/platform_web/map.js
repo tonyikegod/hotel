@@ -2,7 +2,7 @@ const mapNode=el('map'),map=L.map(mapNode,{attributionControl:false}).setView([9
 L.control.attribution({prefix:false}).addTo(map);
 const credit=document.createElement('span');
 credit.textContent=mapNode.dataset.credit;
-L.tileLayer(mapNode.dataset.url,{maxZoom:19,attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> '+credit.innerHTML}).addTo(map);
+L.tileLayer(mapNode.dataset.tiles,{maxZoom:19,attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> '+credit.innerHTML}).addTo(map);
 if(el('gps')){
  let pin;
  function move(point){

@@ -1217,6 +1217,35 @@ change.
 - **DNS.** Point `ghms.ng` and `*.ghms.ng` (wildcard) at the VPS, and give
   Caddy the wildcard certificate (below).
 
+## Sign-up test mode, free hotels and the Contact page (T70)
+
+**Sign-up, one small step at a time.** Hotel sign-up asks one thing per
+screen, with "Step 3 of 8" and a progress bar: phone, code, hotel name and
+web address, the owner (name, email, password), the plan (two plain choices),
+the map pin, the address, then a review. Every step after the code has
+**← Back**, which keeps what was saved. Drafts saved under the older, bigger
+steps carry on at the matching new one.
+
+**Test mode, before SMS is approved.** Put `HMS_SIGNUP_TEST=1` in
+`/etc/hms/env` and restart. While no SMS is set up, sign-up then shows the
+six-digit code on screen (filled in for the owner) instead of sending it,
+with a notice saying so. Anyone can sign up with any number while it's on, so
+every hotel that registers then is **free with no end date**: billing skips
+it completely (no bills, charges or reminders). It never shows password-reset
+or phone-change codes. Once Termii is set up, codes go by SMS whatever this
+setting says; remove it then. In the admin console, a hotel's billing panel
+has **Make free (no end date)** and **End free use**, each needing a reason;
+ending free use starts a normal free trial from that day.
+
+**Contact page** at `/contact`, linked from every ghms.ng page. It shows what
+you set in `/etc/hms/env` (any left out are hidden): `HMS_CONTACT_COMPANY`,
+`HMS_CONTACT_PHONE`, `HMS_CONTACT_WHATSAPP`, `HMS_CONTACT_EMAIL`,
+`HMS_CONTACT_ADDRESS` and `HMS_CONTACT_HOURS`. It also says how SMS is used
+(codes, booking confirmations, messages about a guest's own stay; no
+advertising), which SMS providers check when approving a sender name.
+Messages from its form arrive with demo requests in **Admin → Directory**
+and on Telegram.
+
 ## Each hotel's page and the ghms.ng main page
 
 **The look (T68): dark luxury.** Every guest page (each hotel's booking

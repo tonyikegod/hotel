@@ -9,6 +9,17 @@
 <details><summary>Talk to us · Request a demo</summary><form method="post" action="/demo" class="panel"><label>Name<input name="name" required></label><label>Mobile<input type="tel" name="phone" required></label><label>City<input name="city" required></label><label>Number of rooms<input name="rooms" type="number" min="1" required></label><button>Request a demo</button></form></details>
 <h2>Common questions</h2><details><summary>What if the internet goes down?</summary>The hotel PC keeps working locally. Online bookings pause until it reconnects to prevent double bookings. Cloud-only hotels need internet.</details><details><summary>Do I need an email address?</summary>No. Use your Nigerian mobile number to register and sign in.</details>
 {{else if eq .Path "/saved"}}<h1>Saved hotels</h1><div id="saved"></div><h2>Recent searches</h2><div id="recent"></div>
+{{else if eq .Path "/contact"}}
+<h1>Contact us</h1><p class="lead">Questions about putting your hotel on {{brand}}, your account or a booking? We'll help.</p>
+{{with .Contact}}<div class="grid contact">
+{{with .phone}}<article><small>CALL</small><h3><a href="tel:{{$.Contact.phone_dial}}">{{.}}</a></h3></article>{{end}}
+{{with .whatsapp_link}}<article><small>WHATSAPP</small><h3><a href="{{.}}" rel="noopener">Chat with us</a></h3></article>{{end}}
+{{with .email}}<article><small>EMAIL</small><h3><a href="mailto:{{.}}">{{.}}</a></h3></article>{{end}}
+{{with .address}}<article><small>OFFICE</small><h3>{{.}}</h3></article>{{end}}
+{{with .hours}}<article><small>HOURS</small><h3>{{.}}</h3></article>{{end}}
+</div>{{with .company}}<p class="muted">{{brand}} is run by {{.}}.</p>{{end}}{{end}}
+<h2>Send us a message</h2><form method="post" action="/demo" class="panel contact-form"><input type="hidden" name="kind" value="contact"><label>Your name<input name="name" required maxlength="100" autocomplete="name"></label><label>Mobile or email, for our reply<input name="reach" required maxlength="160" autocomplete="tel"></label><label>Message<textarea name="message" required maxlength="1000" rows="5"></textarea></label><button>Send message</button></form>
+<h2>How we use SMS</h2><p>{{brand}} sends text messages only to do what you asked for: a code to confirm your phone when you sign up or sign in, booking confirmations to guests who booked a hotel, and messages a hotel sends about a guest's own stay. We don't send advertising.</p>
 {{else if .Find}}
 <h1>{{or .Place "Find a hotel"}}</h1>
 <form action="/find" class="filters"><div class="row"><input aria-label="Hotel or area" name="q" type="search" value="{{.Q.Get "q"}}" placeholder="Hotel, city or area"><button>Search</button></div>
@@ -29,19 +40,20 @@
 <section class="hero"><div><small>EXPLORE NIGERIA</small><h1>Find a hotel<br>near you.</h1><form action="/find" class="row"><input type="search" name="q" aria-label="Search hotels" placeholder="Hotel, city or area"><button>Search</button></form><button id="near">◎　Hotels near me</button><p id="hint" role="status"></p></div><img src="/platform_web/coast.svg" alt=""></section>
 {{if .Results}}<h2>Explore stays</h2>{{template "cards" .}}{{end}}
 {{with .Rooms}}<h2>Rooms to book</h2>{{template "gallery" .}}{{end}}
-<h2>Choose a city</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
-<details><summary>Browse all states and cities</summary><div class="grid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}">{{.City}} · {{.State}}</a>{{end}}</div></details>
+<h2 id="cities">Choose a city</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
+<h3>All states and cities</h3><div class="pager" data-size="12"><div class="citygrid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}"><b>{{.City}}</b><span>{{.State}}</span></a>{{end}}</div>
+<div class="pages" hidden><button type="button" class="prev">← Previous</button><span class="count" aria-live="polite"></span><button type="button" class="next">Next →</button></div></div>
 <section class="banner"><h2>List your hotel on {{brand}}</h2><a class="btn" href="/for-hotels">See how it works →</a></section>
 {{end}}
 {{template "bottom" .}}
-{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#093e35"><title>{{.Title}} · {{brand}}</title><meta name="description" content="Discover hotels across Nigeria and book directly. Get a booking page and offline front desk for your hotel.">{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}<link rel="icon" href="/platform_web/192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/platform_web/app.css"><script defer src="/platform_web/app.js"></script>{{if .Image}}<meta property="og:image" content="{{.Image}}">{{end}}{{if .Schema}}<script type="application/ld+json">{{.Schema}}</script>{{end}}</head>
+{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0b"><title>{{.Title}} · {{brand}}</title><meta name="description" content="Discover hotels across Nigeria and book directly. Get a booking page and offline front desk for your hotel.">{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}<link rel="icon" href="/platform_web/192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="preload" href="/fonts/cormorant-garamond-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/platform_web/app.css"><script defer src="/platform_web/app.js"></script>{{if .Image}}<meta property="og:image" content="{{.Image}}">{{end}}{{if .Schema}}<script type="application/ld+json">{{.Schema}}</script>{{end}}</head>
 <body><header><a href="/" class="brand"><img width="34" height="34" src="/platform_web/192.png" alt="">{{brand}}</a><nav>
 <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-3 5-5 3 3-5z"/></svg>Explore</a>
 <a href="/find#map" {{if eq .Path "/find"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>Map</a>
 <a href="/saved" {{if eq .Path "/saved"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21L3 12C-2 3 8 0 12 6c4-6 14-3 9 6z"/></svg>Saved</a>
 <a href="/for-hotels" {{if eq .Path "/for-hotels"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V3h16v18H4m5-14h1m4 0h1m-6 5h1m4 0h1m-5 9v-5h4v5"/></svg>For hotels</a>
 </nav><a href="/owner/">Owner login ↗</a></header><main>{{end}}
-{{define "bottom"}}<footer><strong>{{brand}}</strong><button id="install" hidden>Install the app</button></footer></main></body></html>{{end}}
+{{define "bottom"}}<footer><div><strong>{{brand}}</strong><p class="links"><a href="/for-hotels">For hotels</a><a href="/signup">Sign up free</a><a href="/contact">Contact us</a></p></div><button id="install" hidden>Install the app</button></footer></main></body></html>{{end}}
 {{define "cards"}}<div class="grid">{{range .Results}}
 <article class="stay" data-lat="{{.Lat}}" data-lng="{{.Lng}}" data-slug="{{.Slug}}">
 <a class="book" href="{{.Link}}?from=directory&amp;{{$.Dates}}"><img width="400" height="210" src="{{.Cover}}" alt="" loading="lazy"><div>{{if .Featured}}<b>Featured</b> {{end}}{{if .Verified}}✓ Verified{{end}} {{if .Rating}}★ {{printf "%.1f" .Rating}} / 5{{end}}<h3>{{.Name}}</h3></div></a>

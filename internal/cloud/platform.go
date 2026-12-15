@@ -52,7 +52,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.featureRoutes(m)
 	s.growthRoutes(m)
 	s.reviewRoutes(m)
-	for _, p := range []string{"/for-hotels", "/find", "/saved"} {
+	for _, p := range []string{"/for-hotels", "/find", "/saved", "/contact"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", staffapi.Assets())
@@ -94,6 +94,28 @@ func platformPolicy(w http.ResponseWriter) string {
 	w.Header().Set("Cache-Control", "no-store")
 	return tile
 }
+
+// contactDetails is what the Contact page shows (T70), from the VPS settings
+// HMS_CONTACT_COMPANY, _PHONE, _WHATSAPP, _EMAIL, _ADDRESS and _HOURS. Any left
+// empty is left out.
+func contactDetails() map[string]string {
+	c := map[string]string{}
+	for _, k := range []string{"company", "phone", "whatsapp", "email", "address", "hours"} {
+		if v := strings.TrimSpace(os.Getenv("HMS_CONTACT_" + strings.ToUpper(k))); v != "" {
+			c[k] = v
+		}
+	}
+	if p := mobile(c["phone"]); p != "" { // digits to dial: 0803..., as Nigerians write it
+		c["phone_dial"] = "0" + strings.TrimPrefix(p, "+234")
+	} else if c["phone"] != "" {
+		c["phone_dial"] = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(c["phone"])
+	}
+	if wa := mobile(c["whatsapp"]); wa != "" {
+		c["whatsapp_link"] = "https://wa.me/" + strings.TrimPrefix(wa, "+")
+	}
+	return c
+}
+
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
 	if r.URL.Path == "/for-hotels" {
@@ -104,6 +126,9 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		}
 		d["Billing"] = b
 		d["Title"] = "Hotel management for Nigerian hotels"
+	}
+	if r.URL.Path == "/contact" { // T70
+		d["Title"], d["Contact"] = "Contact us", contactDetails()
 	}
 	if !s.directoryPage(w, r, d) {
 		return

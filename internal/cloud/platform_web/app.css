@@ -46,3 +46,78 @@ nav{background:var(--paper)}
 article,.panel,main>.card{background:var(--card);border-color:var(--line)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--gold-hi);outline-offset:3px}
 .panel [role=alert]{background:#2d1512;color:#ffb4ab}
+/* T70: room to breathe. Bordered things never touch; cards and frames get
+   more inner space; sections are further apart. */
+main{padding-top:4px}
+h2{margin-top:56px;margin-bottom:18px}
+h3{margin-top:28px}
+.grid{gap:20px}
+article,.panel{padding:24px 22px}
+.row{padding:6px;gap:6px}
+.row input{padding-left:12px}
+#near,#toggle{margin:12px 12px 6px 0}
+#hint:not(:empty){margin:10px 0}
+.hero>div{padding:clamp(24px,6vw,56px)}
+.hero h1{margin:14px 0 22px}
+.strip{gap:10px;padding-bottom:4px}
+.strip a{padding:10px 18px}
+.actions{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+.stay .book{margin-bottom:14px}
+.banner{gap:20px;padding:clamp(24px,5vw,44px)}
+details{padding:14px 0}
+details>summary{margin:0}
+details>.grid,details>form{margin-top:14px}
+.filters .grid{gap:14px}
+.citygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.citygrid a{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border:1px solid var(--line);background:var(--card);min-height:64px}
+.citygrid a:hover{border-color:var(--gold);text-decoration:none}
+.citygrid span{font-weight:400;font-size:14px;color:var(--muted)}
+.pages{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.pages button{background:transparent;color:var(--gold-hi)}
+.pages button:disabled{opacity:.35;cursor:default}
+.pages .count{color:var(--muted);font-size:15px}
+footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-top:64px;padding:24px 0}
+footer .links{display:flex;flex-wrap:wrap;gap:4px 20px;margin:6px 0 0}
+footer .links a{font-weight:400;color:var(--muted)}
+footer .links a:hover{color:var(--gold-hi)}
+@media(max-width:860px){h2{margin-top:44px}article,.panel{padding:20px 18px}.hero>div{padding:24px 20px 28px}}
+/* T70: sign-up, one small step at a time */
+.wizard{max-width:560px}
+.wizard .wtop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-6px 0 14px}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:15px;font-weight:400;text-transform:none;letter-spacing:0;cursor:pointer}
+.back:hover{color:var(--gold-hi);background:none;text-decoration:none}
+.progress{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.progress span{color:var(--gold-hi);font-weight:600;letter-spacing:.06em}
+.bar{height:3px;background:var(--line);margin:0 0 22px}
+.bar i{display:block;height:100%;background:var(--gold)}
+.testmode{border:1px solid var(--gold);border-left-width:3px;padding:12px 14px;margin:0 0 18px;font-size:15px}
+.testmode.code b{font:700 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;color:var(--gold-hi)}
+.wizard h1{font-size:clamp(32px,7vw,42px);margin:6px 0 8px}
+.wizard h1+p{color:var(--muted);margin:0 0 18px}
+.wizard label{margin:16px 0}
+.wizard label small{display:block;margin-top:6px;color:var(--muted);font-weight:400;letter-spacing:0;font-size:14px}
+.wizard .tick{display:flex;align-items:center;gap:10px}
+.wizard .go{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:24px}
+.wizard .go button{flex:1 1 160px}
+.wizard button.ghost,.wizard .again button{background:transparent;color:var(--gold-hi)}
+.wizard button.link{min-height:44px;padding:0;border:0;background:none;color:var(--gold-hi);text-transform:none;letter-spacing:0;font-size:15px;text-decoration:underline}
+.wizard .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.wizard .pair label{margin:0}
+.choice{display:grid!important;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;padding:16px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
+.choice:has(input:checked){border-color:var(--gold)}
+.choice input{width:22px;height:22px;margin:2px 0 0;grid-row:span 2;accent-color:var(--gold)}
+.choice b{font-size:18px}
+.choice span{color:var(--muted);font-weight:400;font-size:15px}
+.wizard #gps{margin:4px 0 8px}
+.wizard #map{margin:8px 0}
+.exact{margin-top:8px}
+.review{display:grid;grid-template-columns:max-content 1fr;gap:10px 18px;margin:8px 0 0}
+.review dt{color:var(--muted)}
+.review dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:420px){.wizard .pair{grid-template-columns:1fr}.review{grid-template-columns:1fr;gap:2px}.review dd{margin-bottom:10px}}
+/* T70: Contact page */
+.lead{font-size:19px;color:var(--muted);max-width:640px}
+.contact article h3{margin:8px 0 0;font:600 20px/1.35 Outfit,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
+.contact-form{margin:0}
+textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);min-height:120px}
+textarea:focus{outline:2px solid var(--gold);outline-offset:-1px}

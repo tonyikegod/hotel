@@ -72,6 +72,8 @@ func addMonth(d string, anchor int) string {
 // billingState works out a hotel's state on a given day.
 func billingState(sub Subscription, today string, graceDays int) string {
 	switch {
+	case sub.Free:
+		return "free"
 	case today < sub.DueDate && sub.Trial:
 		return "trial"
 	case today < sub.DueDate:
@@ -151,6 +153,12 @@ func (s *Server) billHotel(ctx context.Context, t Tenant, set BillingSettings) e
 	sub, err := s.control.Subscription(ctx, t.ID)
 	if err != nil {
 		return err
+	}
+	if sub.Free { // T70: no bills, charges or notices
+		if t.BillingState != "free" {
+			return s.control.SetBillingState(ctx, t.ID, "free")
+		}
+		return nil
 	}
 	today := lagosDate(s.now())
 	inv, open, err := s.control.OpenInvoice(ctx, t.ID, sub.DueDate)
