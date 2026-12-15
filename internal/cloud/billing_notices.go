@@ -65,8 +65,9 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 	send("sms", m.sms2 && s.smsProvider().enabled() && NigerianNumber(t.Phone) != "", func(c context.Context) error {
 		return s.smsProvider().Send(c, NigerianNumber(t.Phone), m.sms)
 	})
-	send("telegram", s.cfg.Telegram.enabled() && t.TelegramChatID != "", func(c context.Context) error {
-		return s.cfg.Telegram.Send(c, t.TelegramChatID, t.Name+"\n"+m.text)
+	bot := s.bot()
+	send("telegram", bot.enabled() && t.TelegramChatID != "", func(c context.Context) error {
+		return bot.Send(c, t.TelegramChatID, t.Name+"\n"+m.text)
 	})
 }
 

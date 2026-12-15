@@ -32,6 +32,17 @@ func (t *Telegram) Send(ctx context.Context, chatID, text string) error {
 
 // send posts a message; silent ones arrive without a sound (quiet hours).
 func (t *Telegram) send(ctx context.Context, chatID, text string, silent bool) error {
+	_, err := t.call(ctx, "sendMessage", map[string]any{"chat_id": chatID, "text": text, "disable_web_page_preview": true, "disable_notification": silent})
+	return err
+}
+func (t *Telegram) identify(ctx context.Context) (string, error) {
+	name, err := t.call(ctx, "getMe", map[string]any{})
+	if err != nil || name == "" {
+		return "", errors.New("unknown bot")
+	}
+	return "@" + name, nil
+}
+func (t *Telegram) call(ctx context.Context, method string, payload any) (string, error) {
 	base := t.BaseURL
 	if base == "" {
 		base = "https://api.telegram.org"
@@ -40,73 +51,92 @@ func (t *Telegram) send(ctx context.Context, chatID, text string, silent bool) e
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
-	body, _ := json.Marshal(map[string]any{"chat_id": chatID, "text": text, "disable_web_page_preview": true,
-		"disable_notification": silent})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/bot"+t.Token+"/sendMessage", bytes.NewReader(body))
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/bot"+t.Token+"/"+method, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return "", errors.New("invalid Telegram request")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("telegram: %w", err)
+		return "", errors.New("Telegram connection failed")
 	}
 	defer resp.Body.Close()
 	var out struct {
-		OK          bool   `json:"ok"`
-		Description string `json:"description"`
+		OK     bool `json:"ok"`
+		Result struct {
+			Username string `json:"username"`
+		} `json:"result"`
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
-	if !out.OK {
-		return fmt.Errorf("telegram: %s", out.Description)
+	if resp.StatusCode != 200 || !out.OK {
+		return "", errors.New("Telegram rejected the request")
 	}
-	return nil
+	return out.Result.Username, nil
 }
 
 // alerter queues messages so a slow Telegram never slows a booking down.
 type alerter struct {
-	tg  *Telegram
-	q   chan alertMsg
-	log func(msg string, args ...any)
+	bot  func() botSettings
+	once sync.Once
+	ctx  context.Context
+	stop context.CancelFunc
+	q    chan alertMsg
+	log  func(msg string, args ...any)
 }
 
 type alertMsg struct {
+	tg         *Telegram
 	chat, text string
 	silent     bool
 }
 
-func newAlerter(tg *Telegram, log func(string, ...any)) *alerter {
-	a := &alerter{tg: tg, q: make(chan alertMsg, 500), log: log}
-	if tg.enabled() {
-		go a.run()
-	}
+func newAlerter(bot func() botSettings, log func(string, ...any)) *alerter {
+	ctx, stop := context.WithCancel(context.Background())
+	a := &alerter{bot: bot, ctx: ctx, stop: stop, q: make(chan alertMsg, 500), log: log}
 	return a
 }
 
 func (a *alerter) send(chatID, text string) { a.sendOpt(chatID, text, false) }
 
 func (a *alerter) sendOpt(chatID, text string, silent bool) {
-	if !a.tg.enabled() || chatID == "" {
+	a.enqueue(a.bot().Telegram, chatID, text, silent)
+}
+func (a *alerter) enqueue(tg *Telegram, chatID, text string, silent bool) {
+	if !tg.enabled() || chatID == "" {
 		return
 	}
+	a.once.Do(func() { go a.run() })
 	select {
-	case a.q <- alertMsg{chatID, text, silent}:
+	case a.q <- alertMsg{tg, chatID, text, silent}:
 	default:
 		a.log("alert queue full; dropping message")
 	}
 }
 
 func (a *alerter) run() {
-	for m := range a.q {
+	for {
+		var m alertMsg
+		select {
+		case <-a.ctx.Done():
+			return
+		case m = <-a.q:
+		}
 		for attempt := 0; attempt < 3; attempt++ {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			err := a.tg.send(ctx, m.chat, m.text, m.silent)
+			ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+			err := m.tg.send(ctx, m.chat, m.text, m.silent)
 			cancel()
 			if err == nil {
 				break
 			}
 			a.log("telegram send failed", "err", err, "attempt", attempt+1)
-			time.Sleep(time.Duration(attempt+1) * 3 * time.Second)
+			if attempt < 2 {
+				select {
+				case <-a.ctx.Done():
+					return
+				case <-time.After(time.Duration(attempt+1) * 3 * time.Second):
+				}
+			}
 		}
 	}
 }
@@ -138,9 +168,6 @@ func bookingAlert(b hotel.Booking, paid bool) string {
 // watchAlerts tells owners when their hotel's system has been offline for a
 // while and when it comes back, and sends the morning summary.
 func (s *Server) watchAlerts(ctx context.Context) {
-	if !s.cfg.Telegram.enabled() {
-		return
-	}
 	var mu sync.Mutex
 	offline := map[int64]bool{}
 	tick := time.NewTicker(s.cfg.AlertEvery)
@@ -150,6 +177,9 @@ func (s *Server) watchAlerts(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+		if !s.bot().enabled() {
+			continue
 		}
 		tenants, err := s.control.TenantsWithAlerts(ctx)
 		if err != nil {

@@ -499,7 +499,8 @@ progress::-moz-progress-bar{background:var(--accent)}
         <h3>Send confirmations by WhatsApp</h3>
         <p x-text="st.tenant.whatsapp?'On · '+st.tenant.whatsapp_template:'Off'"></p>
         <p>Each message costs money. SMS is used if Termii rejects the WhatsApp request. Guest messages must be on.</p>
-        <label>Approved template name<input x-ref="waName" :value="st.tenant.whatsapp_template" required></label>
+        <label>Approved template<select x-ref="waName" required><option value="">Select a template</option><template x-for="name in st.whatsapp_names" :key="name"><option :selected="st.tenant.whatsapp_template===name" :value="name" x-text="name"></option></template></select></label>
+        <p x-show="!st.whatsapp_names?.length">Ask the platform administrator to set up WhatsApp templates.</p>
         <button class="btn" :disabled="busy">Enable WhatsApp</button>
         <button class="btn ghost" type="button" x-show="st.tenant.whatsapp" @click="save({whatsapp:false}, 'WhatsApp disabled')">Disable WhatsApp</button>
       </form>

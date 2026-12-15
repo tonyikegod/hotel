@@ -21,7 +21,12 @@ import (
 const adminPageSize = 50
 
 //go:embed admin_web/index.html
-var adminHTML []byte
+var adminSource string
+
+//go:embed admin_web/pager.html
+var adminPager string
+
+var adminHTML = []byte(strings.ReplaceAll(adminSource, "<!-- pager -->", adminPager))
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/{$}", s.adminPage)
@@ -449,7 +454,8 @@ func (s *Server) adminHotelAudit(w http.ResponseWriter, r *http.Request, a Admin
 }
 
 func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request, a Admin) {
-	list, err := s.control.ListAdminAudit(r.Context(), 0, 300)
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	list, err := s.control.adminAuditBefore(r.Context(), 0, 300, before)
 	if err != nil {
 		s.writeErr(w, err)
 		return

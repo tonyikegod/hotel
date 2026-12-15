@@ -70,6 +70,7 @@ function admin() {
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     async open(h) {
+      for(const k of ["invoices","attempts","changes","activity"])this.pages[k]=1;
       this.audit = null; this.secret = null; this.billing = null; this.sel = h; this.suspendFor = null; this.extendReason = "";
       this.loadBilling(h);
       try { const a = await this.api('GET', '/hotels/' + h.id + '/audit'); if(this.sel?.id===h.id)this.audit=a; } catch (e) { this.toast(e.message, true); }
@@ -95,7 +96,16 @@ function admin() {
     },
     // Changes made to the hotel; looking at its log is in Admin activity.
     actions() { return this.audit ? this.audit.admin.filter(e => e.action !== 'view_audit') : []; },
-    async loadAdminAudit() { try { this.adminAudit = await this.api('GET', '/audit'); } catch (e) { this.toast(e.message, true); } },
+    moreAudit:false, readingAudit:false,
+    async loadAdminAudit(more=false) {
+      if(this.readingAudit)return;
+      this.readingAudit=true;
+      try{
+        const list=await this.api('GET','/audit'+(more?'?before='+this.adminAudit.at(-1).id:''));
+        this.adminAudit=more?this.adminAudit.concat(list):list;
+        this.moreAudit=list.length===300;
+      }catch(e){this.toast(e.message,true)}finally{this.readingAudit=false}
+    },
   };
 }
 // A plain-JS check outside Alpine: resetting a password locks the owner out
@@ -121,20 +131,44 @@ const FILTERS={all:'All hotels',open:'Booking open',paused:'Booking paused',offl
 const sumBy=(items,key)=>items.reduce((n,h)=>n+(Number(h[key])||0),0);
 const dayLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Africa/Lagos'});
 const localDay=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos'});
-const blankProvider=()=>({channel:'',key:'',sender:'',route:'generic',from:'',host:'',port:'587',user:'',password:''});
+const blankProvider=()=>({channel:'',key:'',chat:'',device:'',templates:'',sender:'',route:'generic',from:'',host:'',port:'587',user:'',password:''});
 function opsConsole(){
  return {
   nav:NAV,filters:FILTERS,drawer:false,tab:'home',op:null,days:30,loading:false,loadError:'',generation:0,
   rows:[],delivery:null,region:'',city:'',sortKey:'joined',towns:false,areaQuery:'',payFilter:'',payQuery:'',auditQuery:'',
-  channel:'SMS',hover:-1,taskRows:[],tasksClosed:false,taskHotel:'',taskTitle:'',taskDue:'',urgent:false,provider:blankProvider(),testPhone:'',
+  channel:'SMS',hover:-1,taskRows:[],tasksClosed:false,taskHotel:'',taskTitle:'',taskDue:'',urgent:false,provider:blankProvider(),testPhone:'',waPhone:'',waTemplate:'',providerNames:{sms:'Termii SMS',email:'SMTP email',whatsapp:'WhatsApp',telegram:'Telegram'},
   dayLabel,localDay,sumBy,
+  pages:{},sizes:{},
+  pageSize(k){return this.sizes[k]||20},
+  lastPage(k,n){return Math.max(1,Math.ceil(n/this.pageSize(k)))},
+  current(k,n){return Math.min(this.pages[k]||1,this.lastPage(k,n))},
+  chunk(k,items=[]){
+    if(!items)return [];
+    const size=this.pageSize(k), start=(this.current(k,items.length)-1)*size;
+    return items.slice(start,start+size)
+  },
+  rangeText(k,n){
+    const size=this.pageSize(k),start=(this.current(k,n)-1)*size;
+    return (start+1)+'–'+Math.min(start+size,n)+' of '+this.number(n)
+  },
+  turn(k,p,el){
+    this.pages[k]=p;
+    const panel=el.closest('.pager').parentElement;
+    const start=panel.previousElementSibling;
+    if(start?.classList.contains('tablewrap'))start.scrollIntoView({block:'start'});
+    else panel.parentElement.scrollIntoView({block:'start'});
+  },
+  areaList(){return this.areas(this.towns).filter(v=>v.label.toLowerCase().includes(this.areaQuery.toLowerCase()))},
+  paymentList(){return this.op.payments.filter(p=>(!this.payFilter||p.Status===this.payFilter)&&[this.name(p.Hotel),p.Reference,p.Booking].join(' ').toLowerCase().includes(this.payQuery.toLowerCase()))},
+  auditList(){return this.adminAudit.filter(e=>JSON.stringify(e).toLowerCase().includes(this.auditQuery.toLowerCase()))},
   icon(k){return NAV.find(n=>n[0]===k)?.[2]||''},
   title(){return NAV.find(n=>n[0]===this.tab)?.[1]||'Overview'},
   initials(s){return String(s||'').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()},
   name(id){return this.rows.find(h=>h.id===id)?.name||'Hotel '+id},
   number(v){return Number(v||0).toLocaleString('en-NG')},
   async navigate(tab){
-   this.tab=tab; this.drawer=false;this.sel=null;this.secret=null;this.suspendFor=null;this.provider=blankProvider();this.testPhone='';
+   if(this.tab!==tab)this.pages={};
+   this.tab=tab; this.drawer=false;this.sel=null;this.secret=null;this.suspendFor=null;this.provider=blankProvider();this.testPhone=this.waPhone=this.waTemplate='';
    window.scrollTo(0,0);
    if(tab==='prices')this.loadPrices();
    if(tab==='audit')this.loadAdminAudit();
@@ -215,6 +249,7 @@ function opsConsole(){
   plans(){return ['paid','trial','unpaid'].map((f,i)=>({f,n:this.count(f),label:['Paid','In trial','Payment due'][i],color:this.colors[i===2?2:i]}))},
   ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',#ecf0ee 0)'},
   async fetchTasks(more=false){
+   if(!more)this.pages.tasks=1;
    try{const last=more?this.taskRows.at(-1)?.ID:0;const rows=await this.api('GET','/tasks?closed='+(this.tasksClosed?1:0)+'&before='+last);this.taskRows=more?this.taskRows.concat(rows):rows;this.moreTasks=rows.length===100}
    catch(e){this.toast(e.message,true)}
   },
@@ -227,20 +262,23 @@ function opsConsole(){
    }catch(e){this.toast(e.message,true)}finally{this.busy=false}
   },
   editDelivery(channel){
-   const d=this.delivery;this.provider={...blankProvider(),channel,sender:d.sender,route:d.route,host:d.host||d.hosts[0],port:['465','587'].includes(d.port)?d.port:'587',from:d.from}
+   this.toasts=[];
+   const d=this.delivery;this.provider={...blankProvider(),channel,chat:d.chat,device:d.device,templates:d.templates.split(',').join('\n'),sender:d.sender,route:d.route,host:d.host||d.hosts[0],port:['465','587'].includes(d.port)?d.port:'587',from:d.from}
   },
   async changeProvider(channel,reset=false){
    if(!confirm((reset?'Restore server defaults for ':'Change the platform provider for ')+channel+'? This affects every hotel.'))return;
    this.busy=true;
    try{
     this.delivery=await this.api('POST','/delivery',reset?{channel,reset:true}:this.provider);
-    this.provider=blankProvider();this.toast('Settings saved. Send a test to verify the connection.')
+    this.provider=blankProvider();this.waTemplate='';this.toast(reset?'Server defaults restored.':'Settings saved. Send a test to verify the connection.')
    }catch(e){this.toast(e.message,true)}finally{this.provider.password='';this.provider.key='';this.busy=false}
   },
   async testDelivery(channel){
-   if(!confirm(channel==='sms'?'Send one paid SMS to '+this.testPhone+'?':'Send a test email to '+this.me.email+'?'))return;
+   const to=channel==='whatsapp'?this.waPhone:channel==='sms'?this.testPhone:'';
+   const target=channel==='telegram'?'Telegram chat '+this.delivery.chat:channel==='email'?this.me.email:to;
+   if(!confirm('Send one '+(to?'paid ':'')+this.providerNames[channel]+' test to '+target+'?'))return;
    this.busy=true;
-   try{await this.api('POST','/delivery/test',{channel,to:this.testPhone});this.toast('Provider accepted the test. Check the destination.')}
+   try{await this.api('POST','/delivery/test',{channel,to,template:channel==='whatsapp'?this.waTemplate:''});this.toast('Provider accepted the test. Check the destination.')}
    catch(e){this.toast(e.message,true)}finally{this.busy=false;this.refresh()}
   },
   async exportTable(kind){

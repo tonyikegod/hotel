@@ -109,19 +109,20 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 		logo = "/h/" + t.Slug + "/logo"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant":        t,
-		"hotel_url":     s.HotelURL(t.Slug),
-		"logo_url":      logo,
-		"online":        t.Mode == "cloud" || s.hub.Online(t.ID),
-		"last_seen":     lastSeen,
-		"booking_open":  open,
-		"closed_reason": why,
-		"replica_seq":   seq,
-		"paystack":      s.cfg.Paystack.enabled(),
-		"telegram":      s.cfg.Telegram.enabled(),
-		"telegram_bot":  s.cfg.TelegramBot,
-		"guest_sms":     s.smsProvider().enabled(),
-		"guest_email":   s.emailProvider().enabled(),
+		"tenant":         t,
+		"hotel_url":      s.HotelURL(t.Slug),
+		"logo_url":       logo,
+		"online":         t.Mode == "cloud" || s.hub.Online(t.ID),
+		"last_seen":      lastSeen,
+		"booking_open":   open,
+		"closed_reason":  why,
+		"replica_seq":    seq,
+		"paystack":       s.cfg.Paystack.enabled(),
+		"telegram":       s.bot().enabled(),
+		"telegram_bot":   s.bot().username,
+		"whatsapp_names": s.smsProvider().templateNames(),
+		"guest_sms":      s.smsProvider().enabled(),
+		"guest_email":    s.emailProvider().enabled(),
 	})
 }
 
@@ -266,11 +267,12 @@ func (s *Server) ownerSettings(w http.ResponseWriter, r *http.Request, t Tenant)
 // ownerTelegramTest sends a test message straight away, so the owner knows
 // the chat ID is right.
 func (s *Server) ownerTelegramTest(w http.ResponseWriter, r *http.Request, t Tenant) {
-	if !s.cfg.Telegram.enabled() || t.TelegramChatID == "" {
+	bot := s.bot()
+	if !bot.enabled() || t.TelegramChatID == "" {
 		s.writeErr(w, &hotel.Error{Code: "invalid", Msg: "save your Telegram chat ID first"})
 		return
 	}
-	if err := s.cfg.Telegram.Send(r.Context(), t.TelegramChatID, t.Name+"\nAlerts are working. You will get online bookings, payments, offline warnings and a morning summary here."); err != nil {
+	if err := bot.Send(r.Context(), t.TelegramChatID, t.Name+"\nAlerts are working. You will get online bookings, payments, offline warnings and a morning summary here."); err != nil {
 		s.writeErr(w, &hotel.Error{Code: "invalid", Msg: "Telegram did not accept the message. Press Start on the bot first, then check the chat ID. (" + err.Error() + ")"})
 		return
 	}

@@ -100,12 +100,24 @@ func (c *Control) RecordAdmin(ctx context.Context, a Admin, action string, tenan
 // ListAdminAudit returns the newest admin actions, for one hotel if
 // tenantID is not 0.
 func (c *Control) ListAdminAudit(ctx context.Context, tenantID int64, limit int) ([]AdminAuditEntry, error) {
+	return c.adminAuditBefore(ctx, tenantID, limit, 0)
+}
+func (c *Control) adminAuditBefore(ctx context.Context, tenantID int64, limit int, before int64) ([]AdminAuditEntry, error) {
 	q := `SELECT a.id, a.admin_email, a.action, a.tenant_id, COALESCE(t.name, ''), a.details, a.created_at
 		FROM admin_audit a LEFT JOIN tenants t ON t.id = a.tenant_id`
 	args := []any{}
 	if tenantID != 0 {
 		q += ` WHERE a.tenant_id = ?`
 		args = append(args, tenantID)
+	}
+	if before > 0 {
+		if tenantID != 0 {
+			q += " AND "
+		} else {
+			q += " WHERE "
+		}
+		q += "a.id < ?"
+		args = append(args, before)
 	}
 	q += ` ORDER BY a.id DESC LIMIT ?`
 	args = append(args, limit)

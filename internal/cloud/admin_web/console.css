@@ -141,3 +141,18 @@ body:has(.modal){overflow:hidden}
  .modal .tablewrap td{min-width:110px}
  .modal .tablewrap td:nth-child(2){min-width:160px}
 }
+.pager{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.pager label,.pager .steps{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;white-space:nowrap}
+.pager .steps{justify-content:center;flex-wrap:wrap;margin-top:10px}
+.pager button{color:var(--green);background:var(--tint);border-radius:12px;min-width:42px;min-height:44px;font-size:22px;padding:4px}
+.pager button:disabled{opacity:.4}
+.pager label select,.pager label input:not([type=checkbox]){margin:0;min-width:0;min-height:44px}
+.pager label select{width:76px;padding:5px 28px 5px 10px}
+.pager label input:not([type=checkbox]){padding:5px;width:52px;text-align:center;appearance:textfield}
+.pager input::-webkit-inner-spin-button{appearance:none}
+.pager label,.pager small{color:var(--sub)}
+.pager .spread{flex-wrap:wrap}
+@media(max-width:400px){.pager .steps,.pager label{gap:3px}.pager button{min-width:37px}.pager label input:not([type=checkbox]){width:42px}}
+.modal textarea{display:block;width:100%;margin:6px 0;padding:12px;border:1px solid var(--line);border-radius:12px;resize:vertical;font:inherit;color:var(--ink)}
+.modal a{color:var(--green);font-weight:600}
+.modal p,.modal small{overflow-wrap:anywhere}
