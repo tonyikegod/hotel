@@ -49,6 +49,8 @@ type receipt struct {
 	Link    string
 	Token   string
 	Printed string
+	Account *transferAccount // where to pay what is left, if the hotel takes transfers
+	Proof   string           // WhatsApp to the hotel, once they have
 }
 
 var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transfer": "Bank transfer", "paystack": "Online (Paystack)", "other": "Other"}
@@ -94,11 +96,13 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	return rc, nil
 }
 
-func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request) {
+// receiptPage shows a receipt, at /r/<token> and at the hotel's own address
+// after the front desk QR card.
+func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token string, asPDF bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	rc, err := s.receipt(r.Context(), r.PathValue("token"))
+	rc, err := s.receipt(r.Context(), token)
 	if err != nil {
 		if hotel.CodeOf(err) != "not_found" {
 			s.log.Error("receipt", "err", err)
@@ -106,7 +110,12 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Receipt not found", "Text": "Check the link in your message. If you have just paid, wait a minute and try again, or ask the hotel."})
 		return
 	}
-	if !strings.HasSuffix(r.URL.Path, ".pdf") {
+	if !asPDF {
+		rc.Account = s.balanceAccount(r, rc)
+		if rc.Account != nil {
+			rc.Proof = s.whatsappLink(r.Context(), rc.Tenant, fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
+				rc.Tenant.Name, Naira(rc.Balance), rc.Booking.Ref, rc.Booking.Guest.Name))
+		}
 		s.page(w, http.StatusOK, "receipt", rc)
 		return
 	}

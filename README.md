@@ -2010,16 +2010,20 @@ Saved names and recent text searches stay on the device. The owner dashboard sho
 
 ### Bank transfers to the hotel's own account (T73)
 
-For hotels that don't use Paystack. The owner adds an account under **Bank transfers** in the dashboard (changing it needs the password again, and the owner is told by SMS and Telegram). Guests then see **Bank transfer** when they book.
+For hotels that don't use Paystack. The owner adds an account under **Payments** in the dashboard (changing it needs the password again, and the owner is told by SMS and Telegram). Guests then see **Bank transfer** when they book.
 
 1. The room is held for the time the owner chose (1 to 24 hours, 2 at first). The guest gets a private page, also by SMS, with the account, the amount and the booking code.
 2. **I have paid: send proof on WhatsApp** opens WhatsApp to the hotel with the message written, and tells the owner. The room is then kept until the hotel answers, for up to 24 hours past the deadline.
 3. The owner taps **Money received** in the dashboard, or the front desk does on the booking (`folio.post`, `POST /api/v1/bookings/{ref}/transfer-received {amount_kobo}`). That puts the payment on the bill, confirms the booking and texts the guest. Part payments leave the rest owed.
 4. With no word from the guest by the deadline, the room is released and the guest is told. Late money can still be confirmed: the room is kept if free, and otherwise the owner is told to refund.
 
+**Front desk QR card.** Payments → **Print card** opens a page to print and stand on the desk (`/desk-card`). Guests scan it (`/d`), type their booking code and phone, and see where to pay, what is left to pay, or their receipt. A walk-in with a balance sees the hotel's account there; staff record that payment on the bill as usual. The guest's receipt page has a QR of the booking code for staff to scan.
+
+**Owners can also** give a guest two more hours, send the SMS again (three times at most), message the guest on WhatsApp at no cost, and download a month as a spreadsheet. **Guests can** cancel before paying, which frees the room at once.
+
 The platform never sees or checks the money: only the hotel can say it arrived. A hotel PC that is offline gets the confirmation when it is back. **Update hotel PCs before switching this on there:** an older version holds the room for only 15 minutes and lacks the front desk button.
 
-Owner API: `GET /owner/api/transfers`, `POST /owner/api/transfers/account`, `POST /owner/api/transfers/{id}/received {amount_kobo}`, `POST /owner/api/transfers/{id}/not-received`, `POST /owner/api/receipt-sms {on}`.
+Owner API: `GET /owner/api/transfers`, `POST /owner/api/transfers/account`, `POST /owner/api/transfers/{id}/received {amount_kobo}`, `POST /owner/api/transfers/{id}/not-received`, `POST /owner/api/transfers/{id}/more-time`, `POST /owner/api/transfers/{id}/resend`, `GET /owner/api/transfers.csv?month=YYYY-MM`, `POST /owner/api/receipt-sms {on}`.
 
 ### Receipts (T73)
 

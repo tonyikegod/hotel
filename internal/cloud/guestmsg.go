@@ -291,6 +291,11 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) error {
 // tellGuestPaid is tellGuest with the amount that arrived, when it can be
 // less than the total (a bank transfer, T73).
 func (s *Server) tellGuestPaid(t Tenant, b hotel.Booking, kind string, received int64) error {
+	return s.tellGuestAgain(t, b, kind, received, "")
+}
+
+// tellGuestAgain names a repeat the owner asked for ("" the first time).
+func (s *Server) tellGuestAgain(t Tenant, b hotel.Booking, kind string, received int64, again string) error {
 	if !s.canTell(t) {
 		return nil
 	}
@@ -311,7 +316,7 @@ func (s *Server) tellGuestPaid(t Tenant, b hotel.Booking, kind string, received 
 		times = "Check-in from " + c.CheckInTime + ", check-out by " + c.CheckoutTime + ".\n"
 	}
 	j := guestJob{tenant: t.ID, purpose: kind, booking: b.Ref, Phone: b.Guest.Phone, Email: b.Guest.Email, Hotel: t.Name,
-		dedupe: fmt.Sprintf("booking|%d|%s|%s", t.ID, b.Ref, kind)}
+		dedupe: fmt.Sprintf("booking|%d|%s|%s", t.ID, b.Ref, kind) + again}
 	switch kind {
 	case "confirmed", "paid":
 		j.Code = b.Ref

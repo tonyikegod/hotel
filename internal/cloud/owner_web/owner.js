@@ -4,8 +4,13 @@ const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', m
 const label = s => (s || '').replace(/_/g, ' ');
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
 
+// The four tabs used every day, and the rest under More (T73).
+const MAIN_TABS = [['overview', 'Overview'], ['bookings', 'Bookings'], ['transfers', 'Payments'], ['rooms', 'Rooms']];
+const MORE_TABS = [['page', 'Booking page'], ['payments', 'Paystack payments'], ['shifts', 'Cash shifts'], ['activity', 'Staff activity'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['billing', 'Subscription']];
+
 function owner() {
   return {
+    MAIN_TABS, MORE_TABS, inMore() { return MORE_TABS.some(t => t[0] === this.tab); },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;

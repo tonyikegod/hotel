@@ -7,17 +7,30 @@ function ownerTransfers() {
     async loadTransfers() {
       const d = await this.api('GET', '/transfers');
       for (const x of d.items) x.amount = String(x.due_kobo / 100);
-      this.trSaved = { ...d.account }; this.trPassword = ''; this.tr = d;
+      this.trSaved = { ...d.account }; this.trPassword = '';
+      if (!d.account.account_number) d.account.enabled = true; // adding an account means using it
+      this.tr = d;
     },
+    trOpen() { return this.tr.items.filter(x => ['waiting', 'check', 'received'].includes(x.state)); },
+    trDone() { return this.tr.items.filter(x => !['waiting', 'check', 'received'].includes(x.state)); },
     trState(x) {
-      return { waiting: 'Guest has not paid yet', check: 'Guest says paid: check your bank', received: 'Confirming with the hotel', confirmed: 'Received, booking confirmed',
-        refund_needed: 'Refund the guest', expired: 'Time ran out, room released', not_received: 'Not received, room released' }[x.state] || x.state;
+      return { waiting: 'Not paid yet', check: 'Check your bank', received: 'Confirming', confirmed: 'Received', refund_needed: 'Refund this guest',
+        expired: 'Not paid in time', not_received: 'Not received', cancelled: 'Cancelled by guest' }[x.state] || x.state;
     },
     trNote(x) {
-      const t = fmtTime;
-      return { waiting: 'Has until ' + t(x.pay_by) + ' to pay. The room is released after that.', check: 'Reported ' + t(x.claimed_at) + '. Look in your bank account: a picture can be faked. The room is kept until you answer, for up to a day after ' + t(x.pay_by) + '.',
-        received: 'The hotel computer is offline. This finishes by itself when it is back.', refund_needed: 'The room was taken before the money was confirmed. Send the money back, or offer another room.',
-        expired: 'If the money came late, you can still confirm it.', not_received: 'If the money came late, you can still confirm it.' }[x.state] || 'Booked ' + t(x.created_at);
+      return { waiting: 'Has until ' + fmtTime(x.pay_by) + '.', check: 'Guest says paid, ' + fmtTime(x.claimed_at) + '. Trust your bank account, not a picture.',
+        received: 'Finishes by itself when the hotel computer is back online.' }[x.state] || '';
+    },
+    trTime(x) { return this.trDo(() => this.api('POST', '/transfers/' + x.id + '/more-time', {}), r => 'The guest now has until ' + fmtTime(r.pay_by)); },
+    trAgain(x) { return this.trDo(() => this.api('POST', '/transfers/' + x.id + '/resend', {}), 'SMS on its way'); },
+    async trCSV() {
+      this.busy = true;
+      try {
+        const res = await fetch('/owner/api/transfers.csv?month=' + this.month, { headers: { Authorization: 'Bearer ' + this.token } });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Download failed');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'bank-transfers-' + this.month + '.csv'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     trMoved() { return ['bank', 'account_number', 'account_name'].some(k => (this.tr.account[k] || '').trim() !== (this.trSaved[k] || '')); },
     async trDo(call, msg) {

@@ -104,11 +104,17 @@ a.btn.wa{background:#16a34a;border-color:#16a34a;color:#fff}
 .hero h1{color:#fff;font-size:clamp(2.4rem,8vw,4rem);text-shadow:0 2px 20px rgba(0,0,0,.25)}
 .hero .rule{display:none}
 .where{margin:20px 0 0;color:var(--muted)}
-/* T73: bank transfer and receipt pages */
-.pay{margin:8px 0 0;display:grid;gap:2px}.pay dt{color:var(--muted);font-size:.95rem;margin-top:10px}.pay dd{margin:0;font-weight:600;font-size:1.1rem;overflow-wrap:anywhere}
-.pay .acct{font-size:1.9rem;user-select:all;-webkit-user-select:all}
+/* T73: bank transfer, receipt and front desk pages */
+.acct{font-size:2.1rem;margin:0 0 6px;user-select:all;-webkit-user-select:all}
 .pays{justify-content:flex-start}.pays button{flex:1 1 200px}
-@media print{.noprint{display:none}.hero{min-height:0;margin:0;width:auto;background:none}.hero-img,.hero::after{display:none}.hero-in{padding:0;color:#000}.hero h1{color:#000;text-shadow:none}}
+a.btn.full{display:flex;margin:14px 0}
+.quiet summary{font-weight:400;color:var(--muted)}
+.find{display:grid;gap:14px}
+.scan{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.scan p{margin:0 0 6px}.scan .qr svg{width:132px;height:132px}.scan .qr{padding:0;margin:0}
+.scan~.row,.card>.row:has(strong){flex-wrap:nowrap}.sum{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.deskcard{max-width:460px;margin:20px auto;padding:32px 24px;text-align:center;border:2px solid var(--line);border-radius:20px}
+.deskcard img{max-height:70px;max-width:220px}.deskcard .big{font-size:1.4rem;font-weight:600;margin:8px 0 18px}.deskcard .code{background:none;border:0;padding:0}.deskcard .code svg{width:min(300px,80%);height:auto}
+@media print{.noprint,footer{display:none}.deskcard{border:0;margin-top:40px}.hero{min-height:0;margin:0;width:auto;background:none}.hero-img,.hero::after{display:none}.hero-in{padding:0;color:#000}.hero h1{color:#000;text-shadow:none}}
 </style>
 </head>
 <body><main>{{end}}

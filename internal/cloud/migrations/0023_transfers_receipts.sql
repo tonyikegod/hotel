@@ -30,7 +30,7 @@ CREATE TABLE transfers (
   claimed_at     TEXT,                    -- the guest said "I have paid"
   reminded_at    TEXT,                    -- the owner was reminded to check
   closed_at      TEXT,
-  closed_as      TEXT    NOT NULL DEFAULT '', -- expired | not_received
+  closed_as      TEXT    NOT NULL DEFAULT '', -- expired | not_received | cancelled
   released       INTEGER NOT NULL DEFAULT 0   -- the hotel has freed the room
 );
 CREATE INDEX transfers_open ON transfers (closed_at, pay_by);

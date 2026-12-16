@@ -1,24 +1,20 @@
 {{template "pagehead" (private .Tenant.Name)}}
-<h1>Payment receipt</h1>
-<p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}{{with .Contact.Phone}} · <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}</p>
-{{if not .Lines}}<p class="notice">No payment shows here yet. If you have just paid, wait a minute and open this page again.</p>{{end}}
+<h1>{{if .Lines}}Receipt{{else}}Your booking{{end}}</h1>
+<p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}</p>
 <section class="card">
-  <dl class="pay">
-    <dt>Booking code</dt><dd class="ref">{{.Booking.Ref}}</dd>
-    <dt>Guest</dt><dd>{{.Booking.Guest.Name}}</dd>
-    <dt>Room</dt><dd>{{.Booking.RoomType}}</dd>
-    <dt>Check-in</dt><dd>{{date .Booking.CheckIn}}</dd>
-    <dt>Check-out</dt><dd>{{date .Booking.CheckOut}}</dd>
-  </dl>
+  <div class="scan"><div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
+  <div><p class="ref">{{.Booking.Ref}}</p><p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p><p class="muted small">Show this at the front desk.</p></div></div>
 </section>
 <section class="card">
   {{range .Lines}}<div class="row"><span>{{.What}}<br><span class="muted small">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{end}}
-  <dl class="pay total">
-    <dt>Total bill{{if .Tax}}, taxes included{{end}}</dt><dd>{{naira .Total}}</dd>
-    <dt>Paid</dt><dd class="price">{{naira .Paid}}</dd>
-    {{if gt .Balance 0}}<dt>Left to pay</dt><dd>{{naira .Balance}}</dd>{{end}}
-  </dl>
+  <div class="row sum"><span>Total{{if .Tax}} with taxes{{end}}</span><strong>{{naira .Total}}</strong></div>
+  {{if gt .Balance 0}}<div class="row"><span>Left to pay</span><strong class="price">{{naira .Balance}}</strong></div>{{else if .Lines}}<div class="row"><span>Paid in full</span><strong>✓</strong></div>{{end}}
 </section>
-<p class="noprint"><a class="btn wa" href="/r/{{.Token}}/receipt.pdf">Download PDF</a></p>
-<p class="muted small">This page comes straight from the hotel's records. To check a receipt is real, open its address: {{.Link}}</p>
+{{with .Account}}<section class="card">
+  <p class="muted">Pay {{naira $.Balance}} by transfer</p>
+  <p class="ref acct">{{.AccountNumber}}</p>
+  <p><strong>{{.Bank}}</strong><br>{{.AccountName}}</p>
+  {{with $.Proof}}<a class="btn wa full" href="{{.}}" rel="noopener">Send proof on WhatsApp</a>{{end}}
+</section>{{end}}
+{{if .Lines}}<a class="btn full noprint" href="{{.Link}}/receipt.pdf">Download PDF</a>{{else}}<p class="muted small">Just paid? Open this page again in a minute.</p>{{end}}
 {{template "foot"}}

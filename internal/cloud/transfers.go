@@ -76,11 +76,13 @@ type transfer struct {
 	ClosedAs      string `json:"closed_as"`
 	// State is the one word the screens use: waiting (for the guest), check
 	// (the guest says it's paid), received (on its way to the bill),
-	// confirmed, refund_needed, expired or not_received.
+	// confirmed, refund_needed, expired, not_received or cancelled (by the
+	// guest, before paying).
 	State string `json:"state"`
 	// SMS is how the message to the guest is doing.
-	SMS     string `json:"sms"`
-	Receipt string `json:"receipt,omitempty"`
+	SMS      string `json:"sms"`
+	WhatsApp string `json:"whatsapp,omitempty"` // to the guest, with their link
+	Receipt  string `json:"receipt,omitempty"`
 }
 
 const transferCols = `p.id,p.tenant_id,p.booking_ref,p.reference,p.amount_kobo,p.email,p.guest_name,p.status,p.attempts,p.last_error,p.created_at,p.updated_at,
@@ -210,15 +212,22 @@ func (s *Server) startTransfer(ctx context.Context, t Tenant, req hotel.HoldRequ
 	}
 	s.alertKind(t, "booking", fmt.Sprintf("New online booking %s, waiting for a bank transfer of %s by %s. %s, %s, %s to %s.",
 		b.Ref, Naira(due), lagosTime(x.PayBy), b.Guest.Name, b.RoomType, shortDate(b.CheckIn), shortDate(b.CheckOut)))
-	if s.canTell(t) {
-		page := s.cfg.PublicURL + "/t/" + x.Token
-		s.guests.add(guestJob{tenant: t.ID, purpose: "transfer", booking: b.Ref, dedupe: "booking|" + ref + "|transfer",
-			Phone: b.Guest.Phone, Email: b.Guest.Email, Hotel: t.Name, Subject: "Pay for your booking at " + t.Name + " (" + b.Ref + ")",
-			SMS: fitBest(t.Name, "{hotel}: to keep booking "+b.Ref+", pay "+smsMoney(due)+" by "+lagosTime(x.PayBy)+". Account details: "+page),
-			Mail: fmt.Sprintf("Dear %s,\n\nWe are holding %s for you from %s to %s.\n\nTo keep booking %s, pay %s by bank transfer by %s. The account details are on your private page:\n%s\n\nAfter paying, send your proof from that page.\n\n%s\n",
-				b.Guest.Name, b.RoomType, prettyDate(b.CheckIn), prettyDate(b.CheckOut), b.Ref, Naira(due), lagosTime(x.PayBy), page, t.Name)})
-	}
+	s.tellHowToPay(t, b, x, "")
 	return x, nil
+}
+
+// tellHowToPay sends the guest the link to their payment page. again names a
+// repeat the owner asked for.
+func (s *Server) tellHowToPay(t Tenant, b hotel.Booking, x transfer, again string) error {
+	if !s.canTell(t) {
+		return nil
+	}
+	page := s.cfg.PublicURL + "/t/" + x.Token
+	return s.guests.add(guestJob{tenant: t.ID, purpose: "transfer", booking: b.Ref, dedupe: "booking|" + x.Reference + "|transfer" + again,
+		Phone: b.Guest.Phone, Email: b.Guest.Email, Hotel: t.Name, Subject: "Pay for your booking at " + t.Name + " (" + b.Ref + ")",
+		SMS: fitBest(t.Name, "{hotel}: to keep booking "+b.Ref+", pay "+smsMoney(x.DueKobo)+" by "+lagosTime(x.PayBy)+". Account details: "+page),
+		Mail: fmt.Sprintf("Dear %s,\n\nWe are holding %s for you from %s to %s.\n\nTo keep booking %s, pay %s by bank transfer by %s. The account details are on your private page:\n%s\n\nAfter paying, send your proof from that page.\n\n%s\n",
+			b.Guest.Name, b.RoomType, prettyDate(b.CheckIn), prettyDate(b.CheckOut), b.Ref, Naira(x.DueKobo), lagosTime(x.PayBy), page, t.Name)})
 }
 
 func (s *Server) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -278,6 +287,12 @@ func (s *Server) transferPage(w http.ResponseWriter, r *http.Request, t Tenant, 
 
 // proofLink opens WhatsApp to the hotel with the message already written.
 func (s *Server) proofLink(ctx context.Context, t Tenant, x transfer) string {
+	return s.whatsappLink(ctx, t, fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
+		t.Name, Naira(x.DueKobo), x.BookingRef, x.GuestName))
+}
+
+// whatsappLink opens a chat with the hotel, or "" when it has no number.
+func (s *Server) whatsappLink(ctx context.Context, t Tenant, text string) string {
 	var to string
 	s.control.db.QueryRowContext(ctx, `SELECT whatsapp FROM public_pages WHERE tenant_id=?`, t.ID).Scan(&to)
 	if to = NigerianNumber(to); to == "" {
@@ -286,8 +301,7 @@ func (s *Server) proofLink(ctx context.Context, t Tenant, x transfer) string {
 	if to == "" {
 		return ""
 	}
-	return "https://wa.me/" + to + "?text=" + url.QueryEscape(fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
-		t.Name, Naira(x.DueKobo), x.BookingRef, x.GuestName))
+	return "https://wa.me/" + to + "?text=" + url.QueryEscape(text)
 }
 
 // claimTransfer notes the guest's word that they have paid. It proves
@@ -299,7 +313,7 @@ func (s *Server) claimTransfer(ctx context.Context, t Tenant, x transfer) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 1 && x.Status == "pending" {
-		s.alertKind(t, "transfer", fmt.Sprintf("%s says they have paid %s for booking %s (%s). Check your bank account, not only the proof, then tap Money received under Bank transfers: %sowner/",
+		s.alertKind(t, "transfer", fmt.Sprintf("%s says they have paid %s for booking %s (%s). Check your bank account, not only the proof, then tap Money received under Payments: %sowner/",
 			x.GuestName, Naira(x.DueKobo), x.BookingRef, x.Phone, s.HotelURL(t.Slug)))
 	}
 }
@@ -351,7 +365,7 @@ func (s *Server) RunTransfers(ctx context.Context) error {
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 1 {
-				s.alertKind(t, "transfer", fmt.Sprintf("Still waiting for you: %s reported a transfer of %s for booking %s over an hour ago. Please check your bank account and answer under Bank transfers.",
+				s.alertKind(t, "transfer", fmt.Sprintf("Still waiting for you: %s reported a transfer of %s for booking %s over an hour ago. Please check your bank account and answer under Payments.",
 					x.GuestName, Naira(x.DueKobo), x.BookingRef))
 			}
 		}
@@ -469,6 +483,9 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /owner/api/transfers/account", s.ownerAuth(s.ownerTransferAccount))
 	m.HandleFunc("POST /owner/api/transfers/{id}/received", s.ownerAuth(s.ownerTransferReceived))
 	m.HandleFunc("POST /owner/api/transfers/{id}/not-received", s.ownerAuth(s.ownerTransferNotReceived))
+	m.HandleFunc("POST /owner/api/transfers/{id}/more-time", s.ownerAuth(s.ownerTransferMoreTime))
+	m.HandleFunc("POST /owner/api/transfers/{id}/resend", s.ownerAuth(s.ownerTransferResend))
+	m.HandleFunc("GET /owner/api/transfers.csv", s.ownerAuth(s.ownerTransfersCSV))
 	m.HandleFunc("POST /owner/api/receipt-sms", s.ownerAuth(s.ownerReceiptSMS))
 	// Short links for SMS.
 	m.HandleFunc("GET /t/{token}", func(w http.ResponseWriter, r *http.Request) {
@@ -484,8 +501,8 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 		}
 		http.Redirect(w, r, s.HotelURL(t.Slug)+"pay/transfer/"+x.Token, http.StatusFound)
 	})
-	m.HandleFunc("GET /r/{token}", s.receiptPage)
-	m.HandleFunc("GET /r/{token}/receipt.pdf", s.receiptPage)
+	m.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) { s.receiptPage(w, r, r.PathValue("token"), false) })
+	m.HandleFunc("GET /r/{token}/receipt.pdf", func(w http.ResponseWriter, r *http.Request) { s.receiptPage(w, r, r.PathValue("token"), true) })
 }
 
 func (s *Server) ownerTransfers(w http.ResponseWriter, r *http.Request, t Tenant) {
@@ -509,10 +526,11 @@ func (s *Server) ownerTransfers(w http.ResponseWriter, r *http.Request, t Tenant
 		if list[i].State == "confirmed" {
 			list[i].Receipt = s.receiptLink(r.Context(), t.ID, list[i].BookingRef)
 		}
+		list[i].WhatsApp = s.guestWhatsApp(t, list[i])
 	}
 	var receipts bool
 	s.control.db.QueryRowContext(r.Context(), `SELECT receipt_sms FROM tenants WHERE id=?`, t.ID).Scan(&receipts)
-	writeJSON(w, http.StatusOK, map[string]any{"account": a, "items": list, "receipt_sms": receipts})
+	writeJSON(w, http.StatusOK, map[string]any{"account": a, "items": list, "receipt_sms": receipts, "desk_card": s.HotelURL(t.Slug) + "desk-card"})
 }
 
 var accountDigits = regexp.MustCompile(`^\d{10}$`)

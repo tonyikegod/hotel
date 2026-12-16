@@ -185,7 +185,7 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 	if st := owner.must("GET", "/owner/api/status", nil); st["transfers_to_check"] != float64(1) {
 		t.Fatal(st["transfers_to_check"])
 	}
-	if p := getPage(t, ts.URL+page); !strings.Contains(p, "The hotel is checking") || strings.Contains(p, "Booking confirmed") {
+	if p := getPage(t, ts.URL+page); !strings.Contains(p, "We are checking for your") || strings.Contains(p, "Booking confirmed") {
 		t.Fatal("the guest's word must not confirm the booking")
 	}
 
@@ -232,7 +232,7 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 	}
 	// A refund shows on the same receipt at once.
 	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "amount_kobo": 1000000, "method": "transfer", "description": "Goodwill"})
-	if p := getPage(t, receipt); !strings.Contains(p, "Refund: Bank transfer") || !strings.Contains(p, "₦80,000") {
+	if p := getPage(t, receipt); !strings.Contains(p, "Refund: Bank transfer") || !strings.Contains(p, "Left to pay") || !strings.Contains(p, "₦10,000") {
 		t.Fatal("the receipt should follow the bill")
 	}
 	if res, _ := http.Get(ts.URL + "/r/ABCDEFGHJKMN"); res.StatusCode != 404 {
@@ -439,5 +439,111 @@ func TestDeskReceiptSMS(t *testing.T) {
 	pay(3000000)
 	if m := box.one(t, "we received"); !strings.Contains(m, "N30,000") || !strings.Contains(m, "/r/") || !strings.Contains(m, ref) {
 		t.Fatal(m)
+	}
+}
+
+// The front desk QR card, and what guests and owners can do for themselves.
+func TestFrontDeskQRAndSelfService(t *testing.T) {
+	box, clock := newSMSBox(t), &testClock{t: time.Now()}
+	ts, s := transferCloud(t, t.TempDir(), box, clock)
+	owner, staff, rt := cloudHotel(t, ts, "deskqr")
+	other, _, _ := cloudHotel(t, ts, "notmine")
+	base := ts.URL + "/h/deskqr"
+	if p := getPage(t, base+"/desk-card"); !strings.Contains(p, "<svg") || !strings.Contains(p, "/h/deskqr/d") || strings.Contains(p, nuban) {
+		t.Fatal("desk card")
+	}
+	find := func(hotel, code, phone string) (int, string) {
+		res, err := noFollow.PostForm(ts.URL+"/h/"+hotel+"/d", url.Values{"code": {code}, "phone": {phone}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	act := func(c *client, x map[string]any, what string) (int, map[string]any) {
+		return c.call("POST", "/owner/api/transfers/"+fmt.Sprint(x["id"])+"/"+what, map[string]any{})
+	}
+
+	in, out := stayIn(6)
+	_, page, _ := bookByTransfer(t, ts.URL, "deskqr", rt["id"], in, out, "q1", "=HYPERLINK(1)")
+	x := transferItems(owner)[0]
+	ref := x["booking_ref"].(string)
+	// Found by code (however it's typed) and phone; not by one alone, nor at another hotel.
+	if code, to := find("deskqr", " "+strings.ToLower(strings.TrimPrefix(ref, "BK-")), "+234 803 123 4567"); code != 303 || to != page {
+		t.Fatal("find my booking", code, to)
+	}
+	for _, bad := range [][3]string{{"deskqr", ref, "08039999999"}, {"deskqr", "BK-AAAAAA", "08031234567"}, {"deskqr", ref, ""}, {"notmine", ref, "08031234567"}} {
+		if code, to := find(bad[0], bad[1], bad[2]); code != 404 || to != "" {
+			t.Fatal("should not be found", bad, code, to)
+		}
+	}
+
+	// Two more hours, and the clock then leaves the room alone.
+	if code, _ := act(other, x, "more-time"); code != 404 {
+		t.Fatal("another hotel's transfer", code)
+	}
+	if code, y := act(owner, x, "more-time"); code != 200 || y["pay_by"] == x["pay_by"] {
+		t.Fatal(code, y)
+	}
+	clock.set(clock.now().Add(3 * time.Hour))
+	s.RunTransfers(context.Background())
+	if y := transferItems(owner)[0]; y["state"] != "waiting" {
+		t.Fatal("released in spite of the extra time", y["state"])
+	}
+	for i := range 20 {
+		if code, _ := act(owner, x, "more-time"); code == 400 {
+			break
+		} else if i == 19 {
+			t.Fatal("extra time must have an end")
+		}
+	}
+
+	// Sending again is limited.
+	box.one(t, "to keep booking "+ref)
+	for i := range 4 {
+		if code, _ := act(owner, x, "resend"); (code == 200) != (i < 3) {
+			t.Fatal("resend", i, code)
+		}
+	}
+	eventually(t, "sent three times more", func() bool { return len(box.with("to keep booking "+ref)) == 4 })
+
+	// The guest gives the room up: free at once, and nothing can be cancelled twice.
+	for range 2 {
+		res, _ := noFollow.PostForm(ts.URL+page+"/cancel", nil)
+		res.Body.Close()
+	}
+	if y := transferItems(owner)[0]; y["state"] != "cancelled" {
+		t.Fatal(y["state"])
+	}
+	if p := getPage(t, ts.URL+page); !strings.Contains(p, "Booking cancelled") || strings.Contains(p, nuban) {
+		t.Fatal("cancelled page")
+	}
+	if code, _, _ := bookByTransfer(t, ts.URL, "deskqr", rt["id"], in, out, "q2", "Next Guest"); code != 303 {
+		t.Fatal("the room should be free", code)
+	}
+
+	// A month for the accounts, safe to open in a spreadsheet.
+	res, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+clock.now().Format("2006-01"), "", owner.token, "", nil)
+	if res.StatusCode != 200 || !strings.Contains(body, "'=HYPERLINK") || !strings.Contains(body, "90000.00") || !strings.Contains(body, "Cancelled by guest") {
+		t.Fatal(res.StatusCode, body)
+	}
+	if _, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+clock.now().Format("2006-01"), "", other.token, "", nil); strings.Contains(body, ref) {
+		t.Fatal("another hotel's list")
+	}
+
+	// A walk-in who owes money scans the card, and sees where to pay and a code staff can scan.
+	today := staff.must("GET", "/api/v1/me", nil)["today"].(string)
+	rooms := staff.must("POST", "/api/v1/rooms", map[string]any{"number": "102", "room_type_id": rt["id"], "active": true})
+	walkin := staff.must("POST", "/api/v1/bookings", map[string]any{"room_id": rooms["id"], "check_in": today, "check_out": addDate(t, today, 1), "guest": map[string]string{"name": "Walk In", "phone": "08055555555"}})
+	code, to := find("deskqr", walkin["ref"].(string), "0805 555 5555")
+	if code != 303 || !strings.HasPrefix(to, "/h/deskqr/receipt/") {
+		t.Fatal(code, to)
+	}
+	if p := getPage(t, ts.URL+to); !strings.Contains(p, nuban) || !strings.Contains(p, "₦45,000") || !strings.Contains(p, "Send proof on WhatsApp") || !strings.Contains(p, "<svg") {
+		t.Fatal("a guest who owes should see the account")
+	}
+	staff.must("POST", "/api/v1/bookings/"+walkin["ref"].(string)+"/folio", map[string]any{"kind": "payment", "amount_kobo": 4500000, "method": "transfer"})
+	if p := getPage(t, ts.URL+to); strings.Contains(p, nuban) || !strings.Contains(p, "Paid in full") {
+		t.Fatal("paid: no account any more")
 	}
 }

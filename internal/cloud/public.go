@@ -152,6 +152,14 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:
 		s.payReturn(w, r, t, prefix)
+	case path == "/d" && (r.Method == http.MethodGet || r.Method == http.MethodPost): // T73: the front desk QR card
+		s.deskPage(w, r, t, prefix)
+	case path == "/desk-card" && r.Method == http.MethodGet:
+		s.deskCard(w, r, t, prefix)
+	case strings.HasPrefix(path, "/receipt/") && r.Method == http.MethodGet:
+		s.receiptPage(w, r, strings.TrimPrefix(path, "/receipt/"), false)
+	case strings.HasPrefix(path, "/pay/transfer/") && strings.HasSuffix(path, "/cancel") && r.Method == http.MethodPost:
+		s.cancelTransfer(w, r, t, prefix, strings.TrimSuffix(strings.TrimPrefix(path, "/pay/transfer/"), "/cancel"))
 	case strings.HasPrefix(path, "/pay/transfer/") && r.Method == http.MethodGet: // T73
 		s.transferPage(w, r, t, prefix, strings.TrimPrefix(path, "/pay/transfer/"))
 	case path == "/api/availability" && r.Method == http.MethodGet:

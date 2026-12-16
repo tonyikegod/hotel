@@ -1,0 +1,11 @@
+{{template "pagehead" (private .Tenant.Name)}}
+<h1>Welcome to {{.Tenant.Name}}</h1>
+<p class="muted">Pay, or see your receipt.</p>
+{{with .Error}}<div class="error" role="alert">{{.}}</div>{{end}}
+<form class="card find" method="post" action="{{.Base}}d">
+  <label>Booking code <input name="code" required maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="BK-" value="{{.Code}}"></label>
+  <label>Phone you booked with <input name="phone" type="tel" required maxlength="20" autocomplete="tel" value="{{.Phone}}"></label>
+  <button>Open my booking</button>
+</form>
+<div class="links"><a class="btn" href="{{.Base}}">Book a room</a>{{with .WhatsApp}}<a class="btn" href="{{.}}" rel="noopener">WhatsApp us</a>{{end}}</div>
+{{template "foot"}}
