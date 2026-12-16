@@ -28,7 +28,7 @@ async function kept(name,key,days){
  const hit=await (await caches.open(name)).match(key);
  return hit&&Date.now()-hit.headers.get('x-kept')<days*day?hit:undefined;
 }
-const listing=u=>['/','/find','/saved','/for-hotels','/contact'].includes(u.pathname)||u.pathname.startsWith('/hotels/');
+const listing=u=>['/','/find','/saved','/for-hotels','/demo','/contact'].includes(u.pathname)||u.pathname.startsWith('/hotels/');
 const placed=u=>u.searchParams.has('lat')||u.searchParams.has('lng');
 
 async function page(event,u){

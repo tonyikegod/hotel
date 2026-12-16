@@ -54,7 +54,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.featureRoutes(m)
 	s.growthRoutes(m)
 	s.reviewRoutes(m)
-	for _, p := range []string{"/for-hotels", "/find", "/saved", "/contact", "/privacy", "/terms"} {
+	for _, p := range []string{"/for-hotels", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=2592000"))
@@ -205,9 +205,11 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d["Billing"] = b
-		d["Title"] = "Hotel management for Nigerian hotels"
+		d["Title"] = "List your hotel"
 	}
 	switch r.URL.Path {
+	case "/demo": // T74: how it works, away from the pages people use every day
+		d["Title"] = "See how it works"
 	case "/contact": // T70
 		d["Title"], d["Contact"] = "Contact us", contactDetails()
 	case "/privacy": // T71
