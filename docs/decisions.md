@@ -165,3 +165,7 @@ The owner's landing page brief asks for nearby hotels sorted by distance, with f
 ## 16. Bank transfers to the hotel (16 December 2026)
 
 The owner asked for hotels to be able to take payment into their own account without Paystack, with proof sent on WhatsApp and an SMS once the hotel has the money. Only the hotel confirms a transfer; the guest's word and picture never do. Chosen while building, and easy to change: 2 hours to pay at first, 24 hours more for the hotel to check a reported transfer, part payments allowed, and desk receipts by SMS off at first.
+
+## 17. Our own map of Nigeria (16 December 2026)
+
+The owner asked for a map without outside API calls, saw the size (1.3 GB on a disk with 55 GB free) and approved adding one browser library, protomaps-leaflet 5.1.0 (BSD). It is an embedded file served from our own address; the Go side reads the map file with the standard library. Saving squares from OpenStreetMap's own server as people look at them was turned down because its rules forbid building up a stored copy. The map tool on the VPS (go-pmtiles) is a pinned version with a fixed checksum, and the monthly download runs as the hms user, not root.

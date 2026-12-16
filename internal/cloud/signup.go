@@ -443,7 +443,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Typed": typed, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Typed": typed, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
