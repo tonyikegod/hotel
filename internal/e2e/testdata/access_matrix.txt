@@ -105,6 +105,7 @@ POST /api/v1/bookings/{ref}/folio/{id}/void  +admin -frontdesk -housekeeping -po
 POST /api/v1/bookings/{ref}/invoices  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/late-checkout  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/bookings/{ref}/transfer-received  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/{action}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/computer/update  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store

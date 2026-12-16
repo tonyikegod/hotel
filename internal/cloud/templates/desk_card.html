@@ -1,0 +1,11 @@
+{{template "pagehead" (private .Tenant.Name)}}
+<p class="noprint">Print this page and stand it on the front desk. On a phone: open the menu, then Share, then Print.</p>
+<section class="deskcard">
+  {{if .Logo}}<img src="{{.Base}}logo" alt="">{{end}}
+  <h1>{{.Tenant.Name}}</h1>
+  <p class="big">{{if .Pay}}Scan to pay or get your receipt{{else}}Scan for your booking and receipt{{end}}</p>
+  <div class="code" role="img" aria-label="QR code for {{.URL}}">{{.QR}}</div>
+  <p>Open your phone's camera and point it here.</p>
+  <p class="muted">{{.URL}}</p>
+</section>
+{{template "foot"}}

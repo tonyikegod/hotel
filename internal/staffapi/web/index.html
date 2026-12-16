@@ -742,6 +742,12 @@
           <p class="muted" style="margin:0" x-text="folio.balance_kobo>0 ? 'Still to pay' : folio.balance_kobo<0 ? 'To give back to the guest' : 'Paid in full'"></p>
           <div class="big" :style="folio.balance_kobo>0 ? 'color:var(--warn)' : folio.balance_kobo<0 ? 'color:var(--bad)' : 'color:var(--good)'" x-text="naira(Math.abs(folio.balance_kobo))"></div>
           <p class="muted small" x-text="'Charges ' + naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo) + ' · paid ' + naira(folio.payments_kobo - folio.refunds_kobo)"></p>
+          <form class="noprint" x-show="waitingTransfer() && has('folio.post')" @submit.prevent="transferReceived()">
+            <p><strong>Waiting for a bank transfer.</strong> Check the hotel's bank account first. A picture from the guest is not proof.</p>
+            <div class="form"><label>Amount that arrived (₦) <input x-model="line.amount" inputmode="decimal" required></label></div>
+            <div class="actionbar"><button class="btn" :disabled="busy">Money received, confirm booking</button></div>
+            <p class="muted small">The guest gets an SMS with their receipt once the hotel is online.</p>
+          </form>
           <form class="noprint" x-show="folio.booking.status!=='hold' && has('folio.post')" @submit.prevent="addLine()">
             <div class="seg" role="group" aria-label="What to add" x-show="has('folio.discount')">
               <template x-for="k in [['payment','Payment'],['charge','Charge'],['discount','Discount'],['refund','Refund']]" :key="k[0]">

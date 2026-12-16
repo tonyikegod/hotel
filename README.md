@@ -2008,6 +2008,31 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
 
 Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.
 
+### Bank transfers to the hotel's own account (T73)
+
+For hotels that don't use Paystack. The owner adds an account under **Payments** in the dashboard (changing it needs the password again, and the owner is told by SMS and Telegram). Guests then see **Bank transfer** when they book.
+
+1. The room is held for the time the owner chose (1 to 24 hours, 2 at first). The guest gets a private page, also by SMS, with the account, the amount and the booking code.
+2. **I have paid: send proof on WhatsApp** opens WhatsApp to the hotel with the message written, and tells the owner. The room is then kept until the hotel answers, for up to 24 hours past the deadline.
+3. The owner taps **Money received** in the dashboard, or the front desk does on the booking (`folio.post`, `POST /api/v1/bookings/{ref}/transfer-received {amount_kobo}`). That puts the payment on the bill, confirms the booking and texts the guest. Part payments leave the rest owed.
+4. With no word from the guest by the deadline, the room is released and the guest is told. Late money can still be confirmed: the room is kept if free, and otherwise the owner is told to refund.
+
+**Front desk QR card.** Payments → **Print card** opens a page to print and stand on the desk (`/desk-card`). Guests scan it (`/d`), type their booking code and phone, and see where to pay, what is left to pay, or their receipt. A walk-in with a balance sees the hotel's account there; staff record that payment on the bill as usual. The guest's receipt page has a QR of the booking code for staff to scan.
+
+**Owners can also** give a guest two more hours, send the SMS again (three times at most), message the guest on WhatsApp at no cost, and download a month as a spreadsheet. **Guests can** cancel before paying, which frees the room at once.
+
+The platform never sees or checks the money: only the hotel can say it arrived. A hotel PC that is offline gets the confirmation when it is back. **Update hotel PCs before switching this on there:** an older version holds the room for only 15 minutes and lacks the front desk button.
+
+Owner API: `GET /owner/api/transfers`, `POST /owner/api/transfers/account`, `POST /owner/api/transfers/{id}/received {amount_kobo}`, `POST /owner/api/transfers/{id}/not-received`, `POST /owner/api/transfers/{id}/more-time`, `POST /owner/api/transfers/{id}/resend`, `GET /owner/api/transfers.csv?month=YYYY-MM`, `POST /owner/api/receipt-sms {on}`.
+
+### Receipts (T73)
+
+Guests who pay online or by transfer get a receipt link in their confirmation SMS and email: `/r/<private code>`, with a PDF to download. It is read from the hotel's bill each time, so refunds and voided payments show. Anyone holding the link can open it. Owners can also send one whenever staff take a payment (off at first, as each SMS costs money).
+
+### Guest messages
+
+Messages to guests wait in `control.db` until sent, so a restart or an SMS outage loses none. Each is tried nine times over about ten hours, then the owner is asked to call the guest. SMS and email are ticked off separately, and a payment reported twice sends one message. If the VPS stops in the moment between a provider accepting a message and noting it, that message can go out twice.
+
 ### Featured placements
 
 In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@ghms.ng mailbox alias for Paystack when the owner has no email.

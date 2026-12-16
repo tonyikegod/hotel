@@ -114,6 +114,7 @@ apply to every task here.
 | T70 | Sign-up in small steps with Back; test mode and free hotels; Contact page; owner dashboard look; city pages; map tiles fixed | P0 | M | T69 | [ ] |
 | T71 | Clean white and deep blue everywhere, full width, footer on computers and ☰ menu on phones, Privacy and Terms, new logo | P0 | M | T70 | [ ] |
 | T72 | ghms.ng landing page: find or list a hotel, nearest hotel with directions, paged results, fast repeat visits and offline pages, sign-up that resumes at every step | P0 | M | T71 | [ ] |
+| T73 | Bank transfers to the hotel's own account with WhatsApp proof, receipts with PDF, and a guest message queue that survives restarts (covers part of T64 part 3) | P0 | M | T72 | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

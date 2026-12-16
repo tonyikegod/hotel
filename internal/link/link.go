@@ -90,7 +90,8 @@ type PairResponse struct {
 type ConfirmParams struct {
 	Ref        string `json:"ref"`
 	PaymentRef string `json:"payment_ref"`
-	AmountKobo int64  `json:"amount_kobo"` // paid online; 0 = pay at hotel
+	AmountKobo int64  `json:"amount_kobo"`  // paid online; 0 = pay at hotel
+	By         string `json:"by,omitempty"` // who confirmed a bank transfer (T73); "" = online
 }
 
 type RefParams struct {

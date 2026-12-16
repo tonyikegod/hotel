@@ -161,3 +161,7 @@ An administrator can use a Tuya developer login during setup on the hotel PC onl
 ## 15. Near me is in order of distance (16 December 2026)
 
 The owner's landing page brief asks for nearby hotels sorted by distance, with featured hotels clearly labelled. So around a guest's own position a featured hotel keeps its label but not a place at the top. City, state and name searches still list up to three featured hotels first.
+
+## 16. Bank transfers to the hotel (16 December 2026)
+
+The owner asked for hotels to be able to take payment into their own account without Paystack, with proof sent on WhatsApp and an SMS once the hotel has the money. Only the hotel confirms a transfer; the guest's word and picture never do. Chosen while building, and easy to change: 2 hours to pay at first, 24 hours more for the hotel to check a reported transfer, part payments allowed, and desk receipts by SMS off at first.

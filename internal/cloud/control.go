@@ -340,13 +340,13 @@ func (c *Control) PaymentsToDeliver(ctx context.Context) ([]Payment, error) {
 
 // ListPayments lists a hotel's recent payments.
 func (c *Control) ListPayments(ctx context.Context, tenantID int64) ([]Payment, error) {
-	return c.payments(ctx, `tenant_id = ? AND status != 'abandoned' ORDER BY id DESC LIMIT 200`, tenantID)
+	return c.payments(ctx, `tenant_id = ? AND method = 'paystack' AND status != 'abandoned' ORDER BY id DESC LIMIT 200`, tenantID)
 }
 
 // AbandonStale marks checkouts the guest never finished.
 func (c *Control) AbandonStale(ctx context.Context, olderThan time.Duration) error {
 	_, err := c.db.ExecContext(ctx, `UPDATE payments SET status = 'abandoned', updated_at = ?
-		WHERE status = 'pending' AND created_at < ?`, c.ts(), c.now().Add(-olderThan).UTC().Format(time.RFC3339))
+		WHERE status = 'pending' AND method = 'paystack' AND created_at < ?`, c.ts(), c.now().Add(-olderThan).UTC().Format(time.RFC3339))
 	return err
 }
 

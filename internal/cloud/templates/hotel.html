@@ -74,10 +74,11 @@
         <label>Phone <input name="phone" type="tel" required maxlength="40" value="{{$.Form.Get "phone"}}"></label>
         <label>Email{{if not $.PayOnline}} (optional){{end}} <input name="email" type="email" maxlength="160" value="{{$.Form.Get "email"}}"></label>
       </div>
-      {{if $.PayOnline}}
-      <p class="muted">Pay now by card, bank transfer or USSD, or pay at the hotel on arrival.</p>
-      <div class="row">
-        <button name="pay" value="online">Pay now · {{naira .GrandKobo}}</button>
+      {{if or $.PayOnline $.PayTransfer}}
+      <p class="muted">{{if $.PayOnline}}Pay now by card, bank transfer or USSD{{if $.PayTransfer}}, send a transfer to the hotel's own account,{{end}}{{else}}Send a bank transfer to the hotel{{end}} or pay at the hotel on arrival.</p>
+      <div class="row pays">
+        {{if $.PayOnline}}<button name="pay" value="online">Pay now · {{naira .GrandKobo}}</button>{{end}}
+        {{if $.PayTransfer}}<button name="pay" value="transfer"{{if $.PayOnline}} class="secondary"{{end}}>Bank transfer{{if not $.PayOnline}} · {{naira .GrandKobo}}{{end}}</button>{{end}}
         <button name="pay" value="hotel" class="secondary">Pay at hotel</button>
       </div>
       {{else}}

@@ -304,6 +304,7 @@ func (s *Server) routes() {
 	// Platform admin console.
 	m.Handle("GET /admin/assets/", http.StripPrefix("/admin/assets", staffapi.Assets()))
 	s.adminRoutes(m)
+	s.transferRoutes(m) // T73: bank transfers and receipts
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)

@@ -4,8 +4,13 @@ const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', m
 const label = s => (s || '').replace(/_/g, ' ');
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
 
+// The four tabs used every day, and the rest under More (T73).
+const MAIN_TABS = [['overview', 'Overview'], ['bookings', 'Bookings'], ['transfers', 'Payments'], ['rooms', 'Rooms']];
+const MORE_TABS = [['page', 'Booking page'], ['payments', 'Paystack payments'], ['shifts', 'Cash shifts'], ['activity', 'Staff activity'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['billing', 'Subscription']];
+
 function owner() {
   return {
+    MAIN_TABS, MORE_TABS, inMore() { return MORE_TABS.some(t => t[0] === this.tab); },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;
@@ -25,6 +30,7 @@ function owner() {
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
+    ...ownerTransfers(), // owner_transfers.js: the Bank transfers tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
     async init() {
@@ -107,6 +113,7 @@ function owner() {
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
+        if (tab === 'transfers') await this.loadTransfers();
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');
         if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());

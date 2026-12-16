@@ -37,7 +37,7 @@ func TestWhatsAppUpgrade(t *testing.T) {
 	if err := db.QueryRow("SELECT whatsapp FROM tenants WHERE slug='sample'").Scan(&on); err != nil || on {
 		t.Fatal(err, on)
 	}
-	if msg := onePart(strings.Repeat("₦", 180), "BK-123456", "N2500"); len(msg) > 160 || !strings.Contains(msg, "BK-123456") {
+	if msg := fitBest(strings.Repeat("₦", 180), "{hotel}: booking BK-123456 confirmed."); len(msg) > 160 || !strings.Contains(msg, "BK-123456") {
 		t.Fatal(msg)
 	}
 }

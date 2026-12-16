@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"fmt"
 	"hms/internal/auth"
 	"hms/internal/hotel"
 	"net/http"
@@ -50,20 +51,16 @@ func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref
 		return
 	}
 	link := s.cfg.PublicURL + "/review/" + token
-	job := guestJob{tenant: t.ID, purpose: "review", hotel: t.Name, subject: "How was your stay?"}
+	job := guestJob{tenant: t.ID, purpose: "review", booking: ref, dedupe: fmt.Sprintf("booking|%d|%s|review", t.ID, ref), Hotel: t.Name, Subject: "How was your stay?"}
 	if email {
-		job.email = b.Guest.Email
-		job.mail = "Thank you for staying at " + t.Name + ". Share a review of your stay using this private, single-use link:\n" + link
+		job.Email = b.Guest.Email
+		job.Mail = "Thank you for staying at " + t.Name + ". Share a review of your stay using this private, single-use link:\n" + link
 	}
 	if sms && len(link) <= 120 {
-		job.phone = b.Guest.Phone
-		job.sms = Brand() + " - Rate your stay: " + link
+		job.Phone = b.Guest.Phone
+		job.SMS = Brand() + " - Rate your stay: " + link
 	}
-	select {
-	case s.guests.q <- job:
-	default:
-		s.log.Error("review queue full", "hotel", t.ID)
-	}
+	s.guests.add(job)
 }
 func (s *Server) guestReview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

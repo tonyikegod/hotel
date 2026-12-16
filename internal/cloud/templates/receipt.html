@@ -1,0 +1,20 @@
+{{template "pagehead" (private .Tenant.Name)}}
+<h1>{{if .Lines}}Receipt{{else}}Your booking{{end}}</h1>
+<p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}</p>
+<section class="card">
+  <div class="scan"><div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
+  <div><p class="ref">{{.Booking.Ref}}</p><p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p><p class="muted small">Show this at the front desk.</p></div></div>
+</section>
+<section class="card">
+  {{range .Lines}}<div class="row"><span>{{.What}}<br><span class="muted small">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{end}}
+  <div class="row sum"><span>Total{{if .Tax}} with taxes{{end}}</span><strong>{{naira .Total}}</strong></div>
+  {{if gt .Balance 0}}<div class="row"><span>Left to pay</span><strong class="price">{{naira .Balance}}</strong></div>{{else if .Lines}}<div class="row"><span>Paid in full</span><strong>✓</strong></div>{{end}}
+</section>
+{{with .Account}}<section class="card">
+  <p class="muted">Pay {{naira $.Balance}} by transfer</p>
+  <p class="ref acct">{{.AccountNumber}}</p>
+  <p><strong>{{.Bank}}</strong><br>{{.AccountName}}</p>
+  {{with $.Proof}}<a class="btn wa full" href="{{.}}" rel="noopener">Send proof on WhatsApp</a>{{end}}
+</section>{{end}}
+{{if .Lines}}<a class="btn full noprint" href="{{.Link}}/receipt.pdf">Download PDF</a>{{else}}<p class="muted small">Just paid? Open this page again in a minute.</p>{{end}}
+{{template "foot"}}

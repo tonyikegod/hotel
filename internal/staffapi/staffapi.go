@@ -173,6 +173,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/bookings", a.with(hotel.PermBookingManage, a.createBooking))
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(hotel.PermBookingView, a.folio))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(hotel.PermFolioPost, a.addLine))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/transfer-received", a.with(hotel.PermFolioPost, a.transferReceived)) // T73
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(hotel.PermFolioVoid, a.voidLine))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/change", a.with(hotel.PermBookingManage, a.changeStay))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/invoices", a.with(hotel.PermInvoiceManage, a.createInvoice))
@@ -619,6 +620,23 @@ func (a *API) createBooking(w http.ResponseWriter, r *http.Request, st hotel.Sta
 
 func (a *API) folio(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	f, err := a.o.Hotel.Folio(r.Context(), r.PathValue("ref"))
+	a.ok(w, f, err)
+}
+
+// transferReceived: the front desk has seen a guest's bank transfer arrive.
+func (a *API) transferReceived(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	var req struct {
+		AmountKobo int64 `json:"amount_kobo"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	ref := r.PathValue("ref")
+	f, err := a.o.Hotel.ConfirmTransfer(r.Context(), ref, req.AmountKobo, actor(st))
+	if err == nil {
+		a.record(r, st, "transfer_received", ref, strconv.FormatInt(req.AmountKobo/100, 10))
+	}
 	a.ok(w, f, err)
 }
 

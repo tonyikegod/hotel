@@ -317,7 +317,7 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	if in.Channel == "telegram" {
 		e = bot.Send(ctx, bot.chat, "ghms.ng · Telegram administrator alerts are connected.")
 	} else if in.Channel == "whatsapp" {
-		e = sms.whatsapp(ctx, phone, guestJob{template: in.Template, hotel: "ghms.ng", code: "TEST", sms: "WhatsApp delivery test"})
+		e = sms.whatsapp(ctx, phone, guestJob{Template: in.Template, Hotel: "ghms.ng", Code: "TEST", SMS: "WhatsApp delivery test"})
 	} else if in.Channel == "sms" {
 		e = sms.Send(ctx, phone, Brand()+": This is your platform administrator SMS test.")
 	} else {
