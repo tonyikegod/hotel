@@ -79,38 +79,60 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 		return
 	}
 	var b hotel.Booking
+	by := ""
+	transfer := strings.HasPrefix(p.Reference, "TRF-") // T73: the owner saw it arrive
+	if transfer {
+		by = "owner"
+	}
 	if t.Mode == "cloud" {
 		h, herr := s.hotelDB(t)
 		if herr != nil {
 			return
 		}
-		b, err = h.Confirm(ctx, p.BookingRef, p.Reference, p.AmountKobo)
+		name := by
+		if name == "" {
+			name = "online"
+		}
+		b, err = h.ConfirmBy(ctx, p.BookingRef, p.billReference(), p.AmountKobo, hotel.Actor{Name: name})
 	} else {
 		err = s.hub.Call(ctx, t.ID, link.MethodConfirm,
-			link.ConfirmParams{Ref: p.BookingRef, PaymentRef: p.Reference, AmountKobo: p.AmountKobo}, &b, s.cfg.RPCTimeout)
+			link.ConfirmParams{Ref: p.BookingRef, PaymentRef: p.billReference(), AmountKobo: p.AmountKobo, By: by}, &b, s.cfg.RPCTimeout)
 	}
 	switch code := hotel.CodeOf(err); {
 	case err == nil:
+		// The message is queued before the payment is marked done: a crash in
+		// between repeats this step, and the queue takes each message once.
+		if err := s.tellGuestPaid(t, b, "paid", p.AmountKobo); err != nil {
+			return
+		}
 		s.control.SetPaymentStatus(ctx, p.Reference, "confirmed", "")
-		s.log.Info("online payment confirmed", "hotel", t.Slug, "booking", p.BookingRef, "reference", p.Reference)
-		s.alertKind(t, "booking", bookingAlert(b, true))
-		s.tellGuest(t, b, "paid")
+		s.log.Info("payment confirmed", "hotel", t.Slug, "booking", p.BookingRef, "reference", p.Reference)
+		if !transfer { // the owner has just confirmed a transfer themselves
+			s.alertKind(t, "booking", bookingAlert(b, true))
+		}
 	case code == "hold_lost" || code == "not_held" || code == "not_found":
-		s.control.SetPaymentStatus(ctx, p.Reference, "refund_needed", err.Error())
-		s.log.Warn("paid booking could not be kept; refund needed", "hotel", t.Slug, "booking", p.BookingRef, "err", err)
-		s.alertKind(t, "refund", fmt.Sprintf("REFUND NEEDED: %s paid %s online (ref %s) but booking %s could not be kept: %s",
-			p.GuestName, Naira(p.AmountKobo), p.Reference, p.BookingRef, err.Error()))
-		gb := hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName, Email: p.Email}, TotalKobo: p.AmountKobo}
+		gb := hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName, Email: p.Email}}
 		if h, herr := s.hotelDB(t); herr == nil {
 			if rb, gerr := h.GetBooking(ctx, p.BookingRef); gerr == nil {
 				gb.Guest.Phone = rb.Guest.Phone
 			}
 		}
-		s.tellGuest(t, gb, "refund")
+		s.control.SetPaymentStatus(ctx, p.Reference, "refund_needed", err.Error())
+		s.log.Warn("paid booking could not be kept; refund needed", "hotel", t.Slug, "booking", p.BookingRef, "err", err)
+		s.refundDue(t, p, gb, p.AmountKobo)
 	default:
 		// Offline or timeout: stays 'paid'; the delivery loop tries again.
 		s.control.SetPaymentStatus(ctx, p.Reference, "paid", err.Error())
 	}
+}
+
+// refundDue tells the owner and the guest that money came for a room that
+// was gone by then.
+func (s *Server) refundDue(t Tenant, p Payment, b hotel.Booking, got int64) {
+	s.alertKind(t, "refund", fmt.Sprintf("REFUND NEEDED: %s paid %s (ref %s) but booking %s could not be kept, because the room was taken.",
+		p.GuestName, Naira(got), p.Reference, p.BookingRef))
+	b.TotalKobo, b.GrandTotalKobo = got, 0
+	s.tellGuest(t, b, "refund")
 }
 
 // Start runs background work: delivering paid bookings to hotels that were
@@ -124,7 +146,8 @@ func (s *Server) Start(ctx context.Context) {
 	go s.directoryLoop(ctx)
 	go s.calendarLoop(ctx)
 	go s.billingLoop(ctx)
-	go s.reportLoop(ctx) // T30
+	go s.reportLoop(ctx)   // T30
+	go s.transferLoop(ctx) // T73
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)
 		defer tick.Stop()

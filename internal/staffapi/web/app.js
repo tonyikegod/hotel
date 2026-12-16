@@ -495,6 +495,14 @@ function app() {
       if (!await this.addLine()) return;
       if (this.folio.balance_kobo <= 0) await this.checkOut(this.folio);
     },
+    // T73: an online booking whose guest is paying into the hotel's account
+    waitingTransfer() { const b = this.folio && this.folio.booking; return !!b && b.status === 'hold' && (b.payment_ref || '').startsWith('TRF-BK-'); },
+    async transferReceived() {
+      const kobo = toKobo(this.line.amount), b = this.folio.booking;
+      if (!await this.confirmAsk('Has ' + naira(kobo) + ' reached the hotel\'s account?', { body: b.guest.name + ' · ' + b.ref + '. This confirms the booking and texts the guest.', yes: 'Yes, it has arrived' })) return;
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/transfer-received`, { amount_kobo: kobo }), 'Booking confirmed');
+      if (f) this.folio = f;
+    },
     async addLine() {
       const l = this.line;
       if ((l.kind === 'refund' || l.kind === 'discount') && !await this.confirmAsk(

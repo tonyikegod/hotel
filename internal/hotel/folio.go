@@ -130,12 +130,15 @@ func (h *Hotel) recordPayment(tx *sql.Tx, now time.Time, bookingID, amount int64
 // recordOnlinePayment records money a guest has already paid online. It is
 // recorded even if the computer's clock puts it on a closed day: refusing it
 // would lose a booking the guest has paid for.
-func recordOnlinePayment(tx *sql.Tx, now time.Time, bookingID, amount int64, reference string) error {
+func recordOnlinePayment(tx *sql.Tx, now time.Time, bookingID, amount int64, reference string, by Actor) error {
 	if done, err := paymentRecorded(tx, bookingID, reference); done || err != nil {
 		return err
 	}
-	return addLine(tx, now, bookingID, FolioLine{Kind: "payment", Description: "Online payment", AmountKobo: amount,
-		Method: "paystack", Reference: reference}, Actor{Name: "online"})
+	l := FolioLine{Kind: "payment", Description: "Online payment", AmountKobo: amount, Method: "paystack", Reference: reference}
+	if isTransferRef(reference) { // T73: paid into the hotel's own account
+		l.Description, l.Method = "Bank transfer", "transfer"
+	}
+	return addLine(tx, now, bookingID, l, by)
 }
 
 func paymentRecorded(tx *sql.Tx, bookingID int64, reference string) (bool, error) {

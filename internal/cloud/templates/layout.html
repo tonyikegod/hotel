@@ -104,7 +104,11 @@ a.btn.wa{background:#16a34a;border-color:#16a34a;color:#fff}
 .hero h1{color:#fff;font-size:clamp(2.4rem,8vw,4rem);text-shadow:0 2px 20px rgba(0,0,0,.25)}
 .hero .rule{display:none}
 .where{margin:20px 0 0;color:var(--muted)}
-@media print{.hero{min-height:0;margin:0;width:auto;background:none}.hero-img,.hero::after{display:none}.hero-in{padding:0;color:#000}.hero h1{color:#000;text-shadow:none}}
+/* T73: bank transfer and receipt pages */
+.pay{margin:8px 0 0;display:grid;gap:2px}.pay dt{color:var(--muted);font-size:.95rem;margin-top:10px}.pay dd{margin:0;font-weight:600;font-size:1.1rem;overflow-wrap:anywhere}
+.pay .acct{font-size:1.9rem;user-select:all;-webkit-user-select:all}
+.pays{justify-content:flex-start}.pays button{flex:1 1 200px}
+@media print{.noprint{display:none}.hero{min-height:0;margin:0;width:auto;background:none}.hero-img,.hero::after{display:none}.hero-in{padding:0;color:#000}.hero h1{color:#000;text-shadow:none}}
 </style>
 </head>
 <body><main>{{end}}

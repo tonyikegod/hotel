@@ -215,11 +215,11 @@ func (c *Control) NoteSeen(ctx context.Context, tenantID int64, at time.Time) er
 // their way (paid, confirmed), created in [from, to) (RFC 3339 UTC).
 func (c *Control) PaymentTotals(ctx context.Context, from, to string) (count int, kobo int64, refunds int, err error) {
 	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(amount_kobo), 0) FROM payments
-		WHERE status IN ('paid', 'confirmed') AND created_at >= ? AND created_at < ?`, from, to).Scan(&count, &kobo)
+		WHERE method = 'paystack' AND status IN ('paid', 'confirmed') AND created_at >= ? AND created_at < ?`, from, to).Scan(&count, &kobo)
 	if err != nil {
 		return
 	}
-	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status = 'refund_needed'`).Scan(&refunds)
+	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE method = 'paystack' AND status = 'refund_needed'`).Scan(&refunds)
 	return
 }
 

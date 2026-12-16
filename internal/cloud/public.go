@@ -152,6 +152,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:
 		s.payReturn(w, r, t, prefix)
+	case strings.HasPrefix(path, "/pay/transfer/") && r.Method == http.MethodGet: // T73
+		s.transferPage(w, r, t, prefix, strings.TrimPrefix(path, "/pay/transfer/"))
 	case path == "/api/availability" && r.Method == http.MethodGet:
 		s.apiAvailability(w, r, t)
 	case path == "/api/book" && r.Method == http.MethodPost:
@@ -199,6 +201,9 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		"Page": content, "Meta": meta,
 		"CheckIn": in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
 		"RequestID": auth.RandomToken(12), "Form": r.PostForm, "PayOnline": s.payOnline(t),
+	}
+	if a, err := s.transferAccount(r.Context(), t.ID); err == nil && a.ready() { // T73
+		data["PayTransfer"] = true
 	}
 	// Availability shown here comes from the VPS copy and may be a few seconds
 	// old. The hotel's own server makes the final check when the guest books.
@@ -303,6 +308,20 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 		http.Redirect(w, r, url, http.StatusSeeOther)
 		return
 	}
+	if r.FormValue("pay") == "transfer" { // T73
+		x, err := s.startTransfer(r.Context(), t, req)
+		if err != nil {
+			msg := err.Error()
+			if statusFor(err) == http.StatusInternalServerError {
+				s.log.Error("transfer booking", "tenant", t.ID, "err", err)
+				msg = "Something went wrong. Please try again or call the hotel."
+			}
+			s.hotelPage(w, r, t, prefix, msg, statusFor(err))
+			return
+		}
+		http.Redirect(w, r, prefix+"/pay/transfer/"+x.Token, http.StatusSeeOther)
+		return
+	}
 	b, err := s.placeBooking(r.Context(), t, req)
 	if err != nil {
 		msg := err.Error()
@@ -346,6 +365,7 @@ func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
 	if req.RequestID == "" {
 		req.RequestID = auth.RandomToken(12)
 	}
+	req.TransferMinutes = 0 // only the booking form may hold a room for a transfer
 	b, err := s.placeBooking(r.Context(), t, req)
 	if err != nil {
 		s.writeErr(w, err)

@@ -62,6 +62,7 @@ progress::-moz-progress-bar{background:var(--accent)}
 <script src="owner_page.js"></script>
 <script src="owner_alerts.js"></script>
 <script src="owner_reports.js"></script>
+<script src="owner_transfers.js"></script>
 <script src="owner_billing.js"></script>
 <script src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
@@ -101,13 +102,14 @@ progress::-moz-progress-bar{background:var(--accent)}
   </div>
 
   <div class="row" style="margin-bottom:16px">
-    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['payments','Online payments'],['activity','Staff activity'],['shifts','Cash shifts'],['page','Booking page'],['settings','Settings'],['alerts','Alerts'],['billing','Subscription']]" :key="k">
-      <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v" x-show="!unpaid() || k==='billing'"></button>
+    <template x-for="[k, v] in [['overview','Overview'],['bookings','Bookings'],['rooms','Rooms'],['transfers','Bank transfers'],['payments','Online payments'],['activity','Staff activity'],['shifts','Cash shifts'],['page','Booking page'],['settings','Settings'],['alerts','Alerts'],['billing','Subscription']]" :key="k">
+      <button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : '')" x-show="!unpaid() || k==='billing'"></button>
     </template>
     <span class="grow"></span>
     <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='overview'||tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
   </div>
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
+  <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Online payments.'"></div>
 
   <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
@@ -196,6 +198,42 @@ progress::-moz-progress-bar{background:var(--accent)}
       <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
       <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
     </div></template>
+  </div></template>
+
+  <template x-if="tab==='transfers'"><div>
+    <template x-if="tr"><div>
+    <p class="muted" x-show="!tr.items.length">No bank transfers yet. Add your account below, and guests can pay straight into it.</p>
+    <template x-for="x in tr.items" :key="x.id"><div class="card">
+      <div class="row"><h3 style="margin:0" x-text="naira(x.state==='confirmed' || x.state==='refund_needed' ? x.amount_kobo : x.due_kobo)"></h3>
+        <span class="chip" :class="{confirmed:'checked_in',check:'hold',received:'hold',refund_needed:'cancelled'}[x.state]" x-text="trState(x)"></span></div>
+      <p style="margin:6px 0"><strong x-text="x.guest_name"></strong> · <a :href="'tel:' + x.phone" x-text="x.phone"></a> · <span class="mono" x-text="x.booking_ref"></span></p>
+      <p class="muted small" x-text="trNote(x)"></p>
+      <template x-if="['waiting','check','expired','not_received'].includes(x.state)"><form class="form" @submit.prevent="trReceived(x)">
+        <label>Amount that arrived (₦) <input inputmode="decimal" x-model="x.amount" required></label>
+        <div class="row"><button class="btn ok" :disabled="busy">Money received</button>
+          <button type="button" class="btn ghost" x-show="x.state==='waiting'||x.state==='check'" @click="trNot(x)" :disabled="busy">Not received</button></div>
+      </form></template>
+      <p x-show="x.receipt"><a :href="x.receipt" target="_blank" rel="noopener">Guest's receipt</a></p>
+      <p class="small" x-show="x.sms" x-text="{waiting:'SMS to the guest: sending, tried again by itself if it fails',sent:'SMS to the guest: sent',failed:'SMS to the guest failed. Please call them.'}[x.sms]"></p>
+    </div></template>
+    <div class="card">
+      <h2>Your bank account</h2>
+      <p class="muted">Guests who choose Bank transfer see this account and send the money to you directly. You check your bank, then tap Money received.</p>
+      <form class="form" @submit.prevent="trSave()">
+        <label>Bank <input x-model="tr.account.bank" maxlength="60" placeholder="e.g. Zenith Bank" autocomplete="off"></label>
+        <label>Account number <input x-model="tr.account.account_number" inputmode="numeric" maxlength="12" placeholder="10 digits" autocomplete="off"></label>
+        <label>Account name, exactly as the bank shows it <input x-model="tr.account.account_name" maxlength="100" autocomplete="off"></label>
+        <label>Guests must pay within <select x-model.number="tr.account.hours"><template x-for="h in [1,2,4,6,12,24]" :key="h"><option :value="h" :selected="h===tr.account.hours" x-text="h===1 ? '1 hour' : h + ' hours'"></option></template></select></label>
+        <label class="row" style="flex-direction:row;align-items:center"><input type="checkbox" x-model="tr.account.enabled" style="width:auto"> Let guests pay by bank transfer</label>
+        <label x-show="trMoved()">Your dashboard password, to change the account <input type="password" x-model="trPassword" autocomplete="current-password"></label>
+        <button class="btn" :disabled="busy">Save</button>
+      </form>
+    </div>
+    <div class="card" x-show="st.guest_sms || st.guest_email">
+      <h2>Receipts for payments at the desk</h2>
+      <p class="muted">Guests who pay online or by transfer always get a receipt link. This also sends one when your staff take a payment. Each SMS costs money.</p>
+      <button class="btn" :class="tr.receipt_sms && 'ghost'" @click="trReceipts(!tr.receipt_sms)" :disabled="busy" x-text="tr.receipt_sms ? 'Turn off' : 'Turn on'"></button>
+    </div></div></template>
   </div></template>
 
   <template x-if="tab==='payments'"><div class="card tablewrap">

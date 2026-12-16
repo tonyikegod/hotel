@@ -134,6 +134,9 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 			if e.Kind == hotel.EventCheckOut {
 				s.inviteReview(ctx, t, h, e.Subject)
 			}
+			if e.Kind == hotel.EventPayment {
+				s.tellReceipt(ctx, t, h, e)
+			}
 			s.eventAlert(t, e, at, age > delayedAfter)
 		}
 		if dropped > 0 {

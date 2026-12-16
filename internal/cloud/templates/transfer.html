@@ -1,0 +1,55 @@
+{{template "pagehead" (private .Tenant.Name)}}
+{{$x := .X}}{{$s := .X.State}}
+{{if or (eq $s "check") (eq $s "received")}}<meta http-equiv="refresh" content="30">{{end}}
+{{if eq $s "waiting"}}
+<h1>Pay {{naira $x.DueKobo}} by transfer</h1>
+<p class="muted">{{.Tenant.Name}} is holding your room. Pay by <strong>{{.PayBy}}</strong>, or it may go to another guest.</p>
+<section class="card">
+  <p class="muted">1. Transfer to this account</p>
+  <dl class="pay">
+    <dt>Bank</dt><dd>{{$x.Bank}}</dd>
+    <dt>Account number</dt><dd class="ref acct">{{$x.AccountNumber}}</dd>
+    <dt>Account name</dt><dd>{{$x.AccountName}}</dd>
+    <dt>Amount</dt><dd class="price">{{naira $x.DueKobo}}</dd>
+    <dt>Write this as the note</dt><dd class="ref">{{$x.BookingRef}}</dd>
+  </dl>
+  <p class="muted small">Before you send, check that your bank shows the same account name. If it doesn't, stop and call the hotel.</p>
+</section>
+<section class="card">
+  <p class="muted">2. After you have paid</p>
+  <p><a class="btn wa" href="{{.Paid}}" rel="nofollow noopener">{{if .WhatsApp}}I have paid: send proof on WhatsApp{{else}}I have paid{{end}}</a></p>
+  <p class="muted small">Tap this only after the transfer has gone. The hotel checks its account, then you get an SMS with your receipt.</p>
+</section>
+{{else if eq $s "check"}}
+<h1>Thank you. The hotel is checking.</h1>
+<section class="card">
+  <p>{{.Tenant.Name}} is looking for your transfer of <strong>{{naira $x.DueKobo}}</strong>. Your room is kept while they check.</p>
+  <p>You'll get an SMS on {{$x.Phone}} when it's confirmed. This page also updates by itself.</p>
+  {{if .WhatsApp}}<p><a class="btn" href="{{.Paid}}" rel="nofollow noopener">Send proof on WhatsApp again</a></p>{{end}}
+</section>
+{{else if eq $s "received"}}
+<h1>Your money has arrived</h1>
+<section class="card"><p>We are confirming your room with {{.Tenant.Name}}. Their system is offline right now, so this can take a few minutes. This page updates by itself.</p></section>
+{{else if eq $s "confirmed"}}
+<h1>Booking confirmed</h1>
+<section class="card">
+  <p>{{.Tenant.Name}} has received <strong>{{naira $x.AmountKobo}}</strong>.{{if .Left}} You have <strong>{{naira .Left}}</strong> left to pay at the hotel.{{end}}</p>
+  {{with .Receipt}}<p><a class="btn wa" href="{{.}}">See and download your receipt</a></p>{{end}}
+</section>
+{{else if eq $s "refund_needed"}}
+<h1>Payment received, room no longer available</h1>
+<section class="card"><p>Your payment of <strong>{{naira $x.AmountKobo}}</strong> was confirmed after the room was taken. {{.Tenant.Name}} has been told and will refund you or offer another room.</p></section>
+{{else}}
+<h1>This booking was released</h1>
+<section class="card">
+  <p>{{.Tenant.Name}} has not seen a transfer for this booking, so the room is free for other guests.</p>
+  <p><strong>Don't pay now.</strong> If you have already paid, call the hotel and give them your booking code.</p>
+  <p><a class="btn" href="{{.Base}}">Book again</a></p>
+</section>
+{{end}}
+<section class="card">
+  <p class="muted">Your booking code</p><p class="ref">{{$x.BookingRef}}</p>
+  {{with .Booking}}{{if .Ref}}<p>{{.RoomType}}, {{date .CheckIn}} to {{date .CheckOut}}</p>{{end}}{{end}}
+  {{with .Contact.Phone}}<p>Questions? Call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a></p>{{end}}
+</section>
+{{template "foot"}}

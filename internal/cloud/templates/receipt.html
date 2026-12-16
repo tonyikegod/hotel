@@ -1,0 +1,24 @@
+{{template "pagehead" (private .Tenant.Name)}}
+<h1>Payment receipt</h1>
+<p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}{{with .Contact.Phone}} · <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}</p>
+{{if not .Lines}}<p class="notice">No payment shows here yet. If you have just paid, wait a minute and open this page again.</p>{{end}}
+<section class="card">
+  <dl class="pay">
+    <dt>Booking code</dt><dd class="ref">{{.Booking.Ref}}</dd>
+    <dt>Guest</dt><dd>{{.Booking.Guest.Name}}</dd>
+    <dt>Room</dt><dd>{{.Booking.RoomType}}</dd>
+    <dt>Check-in</dt><dd>{{date .Booking.CheckIn}}</dd>
+    <dt>Check-out</dt><dd>{{date .Booking.CheckOut}}</dd>
+  </dl>
+</section>
+<section class="card">
+  {{range .Lines}}<div class="row"><span>{{.What}}<br><span class="muted small">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{end}}
+  <dl class="pay total">
+    <dt>Total bill{{if .Tax}}, taxes included{{end}}</dt><dd>{{naira .Total}}</dd>
+    <dt>Paid</dt><dd class="price">{{naira .Paid}}</dd>
+    {{if gt .Balance 0}}<dt>Left to pay</dt><dd>{{naira .Balance}}</dd>{{end}}
+  </dl>
+</section>
+<p class="noprint"><a class="btn wa" href="/r/{{.Token}}/receipt.pdf">Download PDF</a></p>
+<p class="muted small">This page comes straight from the hotel's records. To check a receipt is real, open its address: {{.Link}}</p>
+{{template "foot"}}

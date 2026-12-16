@@ -81,11 +81,11 @@ func (t *Termii) templateID(name string) string {
 }
 
 func (t *Termii) whatsapp(ctx context.Context, to string, j guestJob) error {
-	id := t.templateID(j.template)
+	id := t.templateID(j.Template)
 	if id == "" || t.WhatsAppDevice == "" {
 		return fmt.Errorf("WhatsApp template unavailable")
 	}
-	body, _ := json.Marshal(map[string]any{"api_key": t.APIKey, "phone_number": to, "device_id": t.WhatsAppDevice, "template_id": id, "data": map[string]string{"hotel": j.hotel, "reference": j.code, "message": j.sms}})
+	body, _ := json.Marshal(map[string]any{"api_key": t.APIKey, "phone_number": to, "device_id": t.WhatsAppDevice, "template_id": id, "data": map[string]string{"hotel": j.Hotel, "reference": j.Code, "message": j.SMS}})
 	return t.post(ctx, "/api/send/template", body)
 }
 
@@ -247,41 +247,19 @@ func domainOf(addr string) string {
 	return "localhost"
 }
 
-// guestJob is one message to a guest.
-type guestJob struct {
-	tenant                                        int64
-	purpose                                       string
-	template                                      string
-	phone, email, hotel, subject, sms, mail, code string
-}
-
-type guestSender struct {
-	server *Server
-	q      chan guestJob
-	done   chan struct{}
-	stop   func()
-}
-
-func newGuestSender(s *Server) *guestSender {
-	ctx, cancel := context.WithCancel(context.Background())
-	g := &guestSender{server: s, q: make(chan guestJob, 500), done: make(chan struct{}), stop: cancel}
-	go g.run(ctx)
-	return g
-}
-
 // Embed the QR locally so a guest can show it without loading remote images.
 func (m *Mailer) sendGuest(ctx context.Context, j guestJob) error {
-	if j.code == "" {
-		return m.Send(ctx, j.email, j.hotel, j.subject, j.mail)
+	if j.Code == "" {
+		return m.Send(ctx, j.Email, j.Hotel, j.Subject, j.Mail)
 	}
 	var png bytes.Buffer
-	if err := qr.PNG(&png, j.code); err != nil {
-		return m.Send(ctx, j.email, j.hotel, j.subject, j.mail)
+	if err := qr.PNG(&png, j.Code); err != nil {
+		return m.Send(ctx, j.Email, j.Hotel, j.Subject, j.Mail)
 	}
 	boundary := "hms-" + auth.RandomToken(12)
 	var body strings.Builder
 	fmt.Fprintf(&body, "Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", boundary, boundary)
-	body.WriteString(quotedPrintable(strings.ReplaceAll(html.EscapeString(j.mail), "\n", "<br>\n") + `<img src="cid:booking@hms" alt="Booking QR code">`))
+	body.WriteString(quotedPrintable(strings.ReplaceAll(html.EscapeString(j.Mail), "\n", "<br>\n") + `<img src="cid:booking@hms" alt="Booking QR code">`))
 	fmt.Fprintf(&body, "\r\n--%s\r\nContent-Type: image/png\r\nContent-ID: <booking@hms>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary)
 	for s := base64.StdEncoding.EncodeToString(png.Bytes()); s != ""; {
 		n := min(len(s), 76)
@@ -289,60 +267,7 @@ func (m *Mailer) sendGuest(ctx context.Context, j guestJob) error {
 		s = s[n:]
 	}
 	body.WriteString("--" + boundary + "--\r\n")
-	return m.send(ctx, j.email, j.hotel, j.subject, body.String())
-}
-
-func (g *guestSender) run(parent context.Context) {
-	defer close(g.done)
-	for {
-		var j guestJob
-		select {
-		case <-parent.Done():
-			return
-		case j = <-g.q:
-		}
-		sms, mail := g.server.smsProvider(), g.server.emailProvider()
-		track := func(channel string, e error) error { return g.server.track(j.tenant, channel, j.purpose, e) }
-		for attempt := 1; attempt <= 3; attempt++ {
-			ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-			var errs []string
-			if to := NigerianNumber(j.phone); to != "" && sms.enabled() && j.sms != "" {
-				sent := false
-				if j.template != "" {
-					wa, cancelWA := context.WithTimeout(ctx, 8*time.Second)
-					sent = track("whatsapp", sms.whatsapp(wa, to, j)) == nil
-					cancelWA()
-					j.template = "" // subsequent attempts retry only SMS
-				}
-				if sent {
-					j.sms = ""
-				} else if err := track("sms", sms.Send(ctx, to, j.sms)); err != nil {
-					errs = append(errs, err.Error())
-				} else {
-					j.sms = "" // do not resend on retry
-				}
-			}
-			if strings.Contains(j.email, "@") && mail.enabled() && j.mail != "" {
-				if err := track("email", mail.sendGuest(ctx, j)); err != nil {
-					errs = append(errs, err.Error())
-				} else {
-					j.mail = ""
-				}
-			}
-			cancel()
-			if len(errs) == 0 {
-				break
-			}
-			g.server.log.Warn("guest message failed", "attempt", attempt)
-			if attempt < 3 {
-				select {
-				case <-parent.Done():
-					return
-				case <-time.After(time.Duration(attempt) * 5 * time.Second):
-				}
-			}
-		}
-	}
+	return m.send(ctx, j.Email, j.Hotel, j.Subject, body.String())
 }
 
 func shortDate(d string) string {
@@ -353,14 +278,28 @@ func shortDate(d string) string {
 	return t.Format("2 Jan")
 }
 
-// tellGuest queues a confirmation for an online booking.
-func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
-	if !t.NotifyGuests || billingSuspended(t) || (!s.smsProvider().enabled() && !s.emailProvider().enabled()) {
-		return
+// smsMoney writes an amount for an SMS: "N" keeps it in the plain GSM
+// alphabet, so a message fits one 160-character part.
+func smsMoney(kobo int64) string { return strings.Replace(Naira(kobo), "₦", "N", 1) }
+
+// tellGuest queues a message about an online booking. Calling it again for
+// the same booking and kind sends nothing more.
+func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) error {
+	return s.tellGuestPaid(t, b, kind, 0)
+}
+
+// tellGuestPaid is tellGuest with the amount that arrived, when it can be
+// less than the total (a bank transfer, T73).
+func (s *Server) tellGuestPaid(t Tenant, b hotel.Booking, kind string, received int64) error {
+	if !s.canTell(t) {
+		return nil
 	}
 	total := b.GrandTotalKobo
 	if total == 0 {
 		total = b.TotalKobo
+	}
+	if received == 0 {
+		received = total
 	}
 	c := s.contactFor(context.Background(), t)
 	phone := ""
@@ -371,63 +310,80 @@ func (s *Server) tellGuest(t Tenant, b hotel.Booking, kind string) {
 	if c.CheckInTime != "" {
 		times = "Check-in from " + c.CheckInTime + ", check-out by " + c.CheckoutTime + ".\n"
 	}
-	// SMS stays in the plain GSM alphabet ("N" not "₦") so it fits one
-	// 160-character part instead of several 70-character Unicode parts.
-	smsMoney := strings.Replace(Naira(total), "₦", "N", 1)
-	var sms, subject, mail, code string
+	j := guestJob{tenant: t.ID, purpose: kind, booking: b.Ref, Phone: b.Guest.Phone, Email: b.Guest.Email, Hotel: t.Name,
+		dedupe: fmt.Sprintf("booking|%d|%s|%s", t.ID, b.Ref, kind)}
 	switch kind {
 	case "confirmed", "paid":
-		code = b.Ref
-		pay := "Pay at the hotel: " + Naira(total) + "."
-		smsPay := "Pay at hotel " + smsMoney + "."
-		if kind == "paid" {
-			pay = "Paid online: " + Naira(total) + ". Thank you."
-			smsPay = "Paid " + smsMoney + ". Thank you."
+		j.Code = b.Ref
+		if t.WhatsApp {
+			j.Template = t.WhatsAppTemplate
 		}
-		sms = fmt.Sprintf("%s: booking %s confirmed. %s, %s-%s. %s%s", t.Name, b.Ref, b.RoomType,
-			shortDate(b.CheckIn), shortDate(b.CheckOut), smsPay, phone)
-		subject = "Your booking at " + t.Name + " (" + b.Ref + ")"
-		mail = fmt.Sprintf("Dear %s,\n\nYour booking is confirmed.\n\nReference: %s\nRoom: %s\nCheck-in: %s\nCheck-out: %s\n%s\n%s\n"+
+		stay := fmt.Sprintf("%s, %s-%s. ", b.RoomType, shortDate(b.CheckIn), shortDate(b.CheckOut))
+		pay, short, receipt := "Pay at the hotel: "+Naira(total)+".", "Pay at hotel "+smsMoney(total)+".", ""
+		if kind == "paid" {
+			pay, short = "Paid: "+Naira(received)+". Thank you.", "Paid "+smsMoney(received)+"."
+			if left := total - received; left > 0 {
+				pay = "Paid: " + Naira(received) + ". Left to pay at the hotel: " + Naira(left) + "."
+				short = "Paid " + smsMoney(received) + ", " + smsMoney(left) + " left to pay."
+			}
+			if link := s.receiptLink(context.Background(), t.ID, b.Ref); link != "" {
+				receipt = " Receipt: " + link
+				pay += "\nYour receipt: " + link
+			}
+		}
+		head := "{hotel}: booking " + b.Ref + " confirmed. "
+		j.SMS = fitBest(t.Name, head+stay+short+receipt+phone, head+stay+short+receipt, head+short+receipt)
+		j.Subject = "Your booking at " + t.Name + " (" + b.Ref + ")"
+		j.Mail = fmt.Sprintf("Dear %s,\n\nYour booking is confirmed.\n\nReference: %s\nRoom: %s\nCheck-in: %s\nCheck-out: %s\n%s\n%s\n"+
 			"Please show your reference at the front desk.\n\n%s\n%s\n%s\n", b.Guest.Name, b.Ref, b.RoomType,
 			prettyDate(b.CheckIn), prettyDate(b.CheckOut), pay, times, t.Name, c.Address, c.Phone)
 	case "refund":
-		sms = fmt.Sprintf("%s: your payment of %s arrived after the room was taken. The hotel will refund you or offer another room.%s",
-			t.Name, smsMoney, phone)
-		subject = "About your payment to " + t.Name
-		mail = fmt.Sprintf("Dear %s,\n\nYour payment of %s reached us after the room you chose had been taken.\n"+
+		j.SMS = fitBest(t.Name, "{hotel}: your payment of "+smsMoney(total)+" arrived after the room was taken. The hotel will refund you or offer another room."+phone,
+			"{hotel}: your payment of "+smsMoney(total)+" arrived after the room was taken. The hotel will refund you or offer another room.")
+		j.Subject = "About your payment to " + t.Name
+		j.Mail = fmt.Sprintf("Dear %s,\n\nYour payment of %s reached us after the room you chose had been taken.\n"+
 			"%s has been told and will refund you or offer another room.\n\n%s %s\n", b.Guest.Name, Naira(total), t.Name, t.Name, c.Phone)
 	default:
-		return
+		return nil
 	}
-	template := ""
-	if code != "" && t.WhatsApp {
-		template = t.WhatsAppTemplate
-	}
-	sms = onePart(sms, code, smsMoney)
-	select {
-	case s.guests.q <- guestJob{tenant: t.ID, purpose: kind, template: template, code: code, phone: b.Guest.Phone, email: b.Guest.Email, hotel: t.Name, subject: subject, sms: sms, mail: mail}:
-	default:
-		s.log.Warn("guest message queue full")
-	}
+	return s.guests.add(j)
 }
 
-// Restrict to single-septet GSM characters. Keep the reference and amount
-// even when the hotel or room type has an unusually long name.
-func onePart(s, code, amount string) string {
-	s = strings.Map(func(r rune) rune {
-		if r == '₦' {
-			return 'N'
+// canTell says whether this hotel's guests get messages at all.
+func (s *Server) canTell(t Tenant) bool {
+	return t.NotifyGuests && !billingSuspended(t) && (s.smsProvider().enabled() || s.emailProvider().enabled())
+}
+
+// fitBest picks the fullest wording that fits one SMS with the hotel's whole
+// name. When none does, the shortest wording is kept whole and the hotel's
+// name is cut, so a booking code, amount or link is never broken.
+func fitBest(hotelName string, wordings ...string) string {
+	name := strings.Join(strings.Fields(plainSMS(hotelName)), " ")
+	for _, w := range wordings {
+		if text := strings.Replace(plainSMS(w), "(hotel)", name, 1); len(text) <= 160 {
+			return text
 		}
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune(" .,:;!?@#%&'()+-/=", r) {
+	}
+	last := wordings[len(wordings)-1]
+	return fitSMS(strings.Replace(plainSMS(last), "(hotel)", "{hotel}", 1), name)
+}
+
+// plainSMS keeps to characters that take one place in an SMS. The hotel
+// placeholder's braces become brackets.
+func plainSMS(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '₦':
+			return 'N'
+		case r == '{':
+			return '('
+		case r == '}':
+			return ')'
+		case r == '’':
+			return '\''
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune(" .,:;!?@#%&'()+-/=", r):
 			return r
 		}
 		return ' '
 	}, s)
-	if len(s) > 160 && code != "" {
-		return "Booking " + code + " confirmed. Total " + amount + ". Please show your code at reception."
-	}
-	if len(s) > 160 {
-		return "Your payment of " + amount + " arrived after the room was taken. The hotel will refund you or offer another room."
-	}
-	return s
 }

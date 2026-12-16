@@ -197,7 +197,11 @@ func (s *Server) handle(ctx context.Context, req link.Request) link.Response {
 	case link.MethodConfirm:
 		var p link.ConfirmParams
 		if err = json.Unmarshal(req.Params, &p); err == nil {
-			result, err = s.Hotel.Confirm(ctx, p.Ref, p.PaymentRef, p.AmountKobo)
+			by := p.By
+			if by == "" {
+				by = "online"
+			}
+			result, err = s.Hotel.ConfirmBy(ctx, p.Ref, p.PaymentRef, p.AmountKobo, hotel.Actor{Name: by})
 		}
 	case link.MethodRelease:
 		var p link.RefParams

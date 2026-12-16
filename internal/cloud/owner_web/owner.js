@@ -25,6 +25,7 @@ function owner() {
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
+    ...ownerTransfers(), // owner_transfers.js: the Bank transfers tab
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
     async init() {
@@ -107,6 +108,7 @@ function owner() {
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
+        if (tab === 'transfers') await this.loadTransfers();
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');
         if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());

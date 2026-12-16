@@ -53,7 +53,21 @@ type HoldRequest struct {
 	CheckIn    string `json:"check_in"`
 	CheckOut   string `json:"check_out"`
 	Guest      Guest  `json:"guest"`
+	// TransferMinutes holds the room this long while the guest pays into the
+	// hotel's own bank account (T73), instead of the usual few minutes. A
+	// hotel PC on an older version ignores it and holds the usual time.
+	TransferMinutes int `json:"transfer_minutes,omitempty"`
 }
+
+// MaxTransferMinutes is the longest a room can wait for a bank transfer.
+const MaxTransferMinutes = 48 * 60
+
+// TransferRef is the payment reference of a booking's bank transfer (T73).
+// It is made from the booking, so the owner's dashboard and the front desk
+// confirming the same transfer put it on the bill once (rule 9).
+func TransferRef(bookingRef string) string { return "TRF-" + bookingRef }
+
+func isTransferRef(ref string) bool { return strings.HasPrefix(ref, "TRF-BK-") }
 
 // DeskBooking is a booking made by staff at the front desk.
 type DeskBooking struct {
@@ -274,11 +288,29 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 	if _, err := h.stay(req.CheckIn, req.CheckOut, true); err != nil {
 		return Booking{}, err
 	}
+	transfer := req.TransferMinutes > 0
+	if transfer {
+		ttl = time.Duration(min(req.TransferMinutes, MaxTransferMinutes)) * time.Minute
+	}
 	var id int64
 	err = h.write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(`SELECT id FROM bookings WHERE request_id = ?`, req.RequestID).Scan(&id)
 		if err == nil {
-			return nil // already handled: return the same hold
+			if !transfer {
+				return nil // already handled: return the same hold
+			}
+			// The guest went back and chose a bank transfer instead: the same
+			// hold, for longer. Anything no longer held is left alone.
+			now := h.now()
+			res, err := tx.Exec(`UPDATE bookings SET payment_ref = 'TRF-' || ref, hold_expires_at = ?, updated_at = ?
+				WHERE id = ? AND status = 'hold' AND hold_expires_at > ? AND payment_ref = ''`, ts(now.Add(ttl)), ts(now), id, ts(now))
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return nil
+			}
+			return logChange(tx, now, "bookings", id)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -311,11 +343,15 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 		if err != nil {
 			return err
 		}
+		payRef := ""
+		if transfer {
+			payRef = TransferRef(ref)
+		}
 		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
-			hold_expires_at, total_kobo, request_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?)`,
+			hold_expires_at, total_kobo, request_id, payment_ref, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?, ?)`,
 			ref, roomID, guestID, req.CheckIn, req.CheckOut, ts(now.Add(ttl)),
-			total, req.RequestID, ts(now), ts(now))
+			total, req.RequestID, payRef, ts(now), ts(now))
 		if err != nil {
 			return err
 		}
@@ -336,6 +372,35 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 // paidKobo > 0 records the online payment on the guest's bill in the same
 // step, so a payment can never be lost between two writes.
 func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo int64) (Booking, error) {
+	return h.ConfirmBy(ctx, ref, paymentRef, paidKobo, Actor{Name: "online"})
+}
+
+// ConfirmTransfer is the front desk saying a guest's bank transfer has
+// arrived (T73). It works on the hotel PC with the internet down; the VPS
+// learns of it from the change log and texts the guest.
+func (h *Hotel) ConfirmTransfer(ctx context.Context, ref string, receivedKobo int64, by Actor) (Folio, error) {
+	f, err := h.Folio(ctx, ref)
+	if err != nil {
+		return f, err
+	}
+	if !isTransferRef(f.Booking.PaymentRef) {
+		return f, invalid("this booking isn't waiting for a bank transfer")
+	}
+	if f.Booking.Status == "hold" {
+		if receivedKobo <= 0 || receivedKobo > f.BalanceKobo {
+			return f, &Error{"invalid", "enter the amount that arrived, up to " + nairaText(f.BalanceKobo)}
+		}
+		if _, err := h.ConfirmBy(ctx, ref, f.Booking.PaymentRef, receivedKobo, by); err != nil {
+			return f, err
+		}
+	} else if f.Booking.Status != "confirmed" {
+		return f, ErrNotHeld
+	}
+	return h.Folio(ctx, ref)
+}
+
+// ConfirmBy is Confirm, naming who took the payment on the bill.
+func (h *Hotel) ConfirmBy(ctx context.Context, ref, paymentRef string, paidKobo int64, by Actor) (Booking, error) {
 	lost := false
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var id, roomID, typeID int64
@@ -352,7 +417,7 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 		}
 		now := h.now()
 		if paidKobo > 0 {
-			if err := recordOnlinePayment(tx, now, id, paidKobo, paymentRef); err != nil {
+			if err := recordOnlinePayment(tx, now, id, paidKobo, paymentRef, by); err != nil {
 				return err
 			}
 		}
@@ -361,6 +426,8 @@ func (h *Hotel) Confirm(ctx context.Context, ref, paymentRef string, paidKobo in
 			return nil // already confirmed: confirming twice is harmless
 		case status == "hold":
 		case status == "cancelled" && reason == "hold_expired":
+		case status == "cancelled" && reason == "released" && paidKobo > 0 && isTransferRef(paymentRef):
+			// The transfer came after the time to pay ran out: keep the room if it's still free.
 		default:
 			if paidKobo > 0 {
 				// Paid, but the booking was cancelled meanwhile. The payment is

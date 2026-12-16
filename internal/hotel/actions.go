@@ -42,6 +42,7 @@ var actionNames = map[string]string{
 	"cancel":                "Booking cancelled",
 	"no_show":               "Marked as no-show",
 	"stay_changed":          "Dates or room changed",
+	"transfer_received":     "Bank transfer received",
 	"late_checkout":         "Late check-out allowed",
 	"checkout_rules":        "Check-out time and late fee changed",
 	"registration_settings": "Check-in form changed",

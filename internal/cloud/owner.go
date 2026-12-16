@@ -108,21 +108,24 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	if _, data, err := h.LogoImage(r.Context()); err == nil && len(data) > 0 {
 		logo = "/h/" + t.Slug + "/logo"
 	}
+	var toCheck int // T73: transfers guests say they have made
+	s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM payments p JOIN transfers x ON x.payment_id=p.id WHERE p.tenant_id=? AND p.status='pending' AND x.claimed_at IS NOT NULL`, t.ID).Scan(&toCheck)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant":         t,
-		"hotel_url":      s.HotelURL(t.Slug),
-		"logo_url":       logo,
-		"online":         t.Mode == "cloud" || s.hub.Online(t.ID),
-		"last_seen":      lastSeen,
-		"booking_open":   open,
-		"closed_reason":  why,
-		"replica_seq":    seq,
-		"paystack":       s.cfg.Paystack.enabled(),
-		"telegram":       s.bot().enabled(),
-		"telegram_bot":   s.bot().username,
-		"whatsapp_names": s.smsProvider().templateNames(),
-		"guest_sms":      s.smsProvider().enabled(),
-		"guest_email":    s.emailProvider().enabled(),
+		"transfers_to_check": toCheck,
+		"tenant":             t,
+		"hotel_url":          s.HotelURL(t.Slug),
+		"logo_url":           logo,
+		"online":             t.Mode == "cloud" || s.hub.Online(t.ID),
+		"last_seen":          lastSeen,
+		"booking_open":       open,
+		"closed_reason":      why,
+		"replica_seq":        seq,
+		"paystack":           s.cfg.Paystack.enabled(),
+		"telegram":           s.bot().enabled(),
+		"telegram_bot":       s.bot().username,
+		"whatsapp_names":     s.smsProvider().templateNames(),
+		"guest_sms":          s.smsProvider().enabled(),
+		"guest_email":        s.emailProvider().enabled(),
 	})
 }
 
