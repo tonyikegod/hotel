@@ -28,6 +28,8 @@
 #      if the new one doesn't validate.
 #   8. Says whether DNS for the domain points here yet.
 #   9. Installs the hms-update command and the automatic update timer.
+#  10. Keeps our own map of Nigeria in /var/lib/hms/map, refreshed monthly. A
+#      problem here never stops an update: pages show the outside map instead.
 set -euo pipefail
 
 DOMAIN=${DOMAIN:-ghms.ng}
@@ -312,6 +314,72 @@ UNITFILE
 	echo "Automatic updates: on (every 15 minutes, only code that passed its checks)."
 	echo "See what they did: journalctl -u hms-update -n 50"
 fi
+
+say "10. Our own map of Nigeria"
+PMTILES=1.31.2
+PMTILES_SHA=3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f
+setup_map() {
+	local tool=/usr/local/lib/hms/pmtiles map="$DATA/map/nigeria.pmtiles" tmp
+	[ "$(uname -m)" = x86_64 ] || { echo "This processor isn't supported for the map yet."; return 1; }
+	if [ "$(cat "$tool.version" 2>/dev/null)" != "$PMTILES" ]; then
+		tmp=$(mktemp -d) || return 1
+		curl -fsSL -m 300 -o "$tmp/t.tgz" "https://github.com/protomaps/go-pmtiles/releases/download/v$PMTILES/go-pmtiles_${PMTILES}_Linux_x86_64.tar.gz" &&
+			echo "$PMTILES_SHA  $tmp/t.tgz" | sha256sum -c - >/dev/null &&
+			tar xzf "$tmp/t.tgz" -C "$tmp" pmtiles &&
+			install -d -m 755 /usr/local/lib/hms &&
+			install -m 755 "$tmp/pmtiles" "$tool" &&
+			echo "$PMTILES" > "$tool.version" || { rm -rf "$tmp"; echo "The map tool couldn't be installed."; return 1; }
+		rm -rf "$tmp"
+	fi
+	install -m 755 "$SRC/deploy/linux/update-map.sh" /usr/local/bin/hms-map-update || return 1
+	install -d -o hms -g hms -m 750 "$DATA/map" || return 1
+	cat > /etc/systemd/system/hms-map.service <<UNITFILE || return 1
+[Unit]
+Description=Fetch a fresh map of Nigeria for HMS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=hms
+Group=hms
+Environment=DATA=$DATA
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2h
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=$DATA
+PrivateTmp=true
+ExecStart=/usr/local/bin/hms-map-update
+UNITFILE
+	cat > /etc/systemd/system/hms-map.timer <<UNITFILE || return 1
+[Unit]
+Description=Refresh the HMS map of Nigeria every month
+
+[Timer]
+OnCalendar=monthly
+RandomizedDelaySec=12h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNITFILE
+	systemctl daemon-reload && systemctl enable -q --now hms-map.timer || return 1
+	# A map downloaded by hand into /root/map is used, if it is a good one.
+	if [ ! -f "$map" ] && [ -f /root/map/nigeria.pmtiles ] && /usr/local/bin/hms-map-update --check /root/map/nigeria.pmtiles; then
+		chown hms:hms /root/map/nigeria.pmtiles && chmod 644 /root/map/nigeria.pmtiles && mv /root/map/nigeria.pmtiles "$map" || return 1
+		echo "Moved your map from /root/map into place."
+	fi
+	if [ -f "$map" ]; then
+		echo "In use: $(du -h "$map" | cut -f1), from $(date -r "$map" +%F). Refreshed every month."
+	else
+		systemctl start --no-block hms-map.service || return 1
+		echo "Downloading it now in the background (about 1.3 GB). Until then pages show the outside map."
+		echo "See how it went: journalctl -u hms-map -n 20"
+	fi
+}
+setup_map || echo "NOTE: our own map isn't set up; pages show the outside map. Everything else is fine."
 [ "$AUTO" = 1 ] && exit 0
 
 cat <<EOF

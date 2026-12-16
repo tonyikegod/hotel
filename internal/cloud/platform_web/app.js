@@ -61,8 +61,10 @@ function loadMap(){
  return mapReady||=new Promise((ok,no)=>{
   const base=el('map').dataset.base,css=document.createElement('link');
   css.rel='stylesheet';css.href=base+'leaflet.css';document.head.append(css);
-  const add=(file,next)=>{const s=document.createElement('script');s.src=base+file;s.onload=next;s.onerror=()=>{mapReady=null;no()};document.head.append(s)};
-  add('leaflet.js',()=>add('map.js',ok));
+  const add=(file,next,failed=()=>{mapReady=null;no()})=>{const s=document.createElement('script');s.src=base+file;s.onload=next;s.onerror=failed;document.head.append(s)};
+  // Without the drawing library map.js shows the outside map instead.
+  const last=()=>add('map.js',ok);
+  add('leaflet.js',()=>el('map').dataset.own?add('protomaps-leaflet.js',last,last):last());
  });
 }
 const whenIdle=f=>{const go=()=>(window.requestIdleCallback||setTimeout)(f);document.readyState==='complete'?go():addEventListener('load',go)};

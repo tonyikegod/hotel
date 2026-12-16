@@ -58,6 +58,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=2592000"))
+	m.HandleFunc("GET /map/{version}/{z}/{x}/{y}", s.mapTile) // T75
 	static := http.FileServerFS(platform)
 	// Versioned copies (T72): the address changes with every build, so
 	// browsers keep these files for a year and never ask again.
@@ -197,7 +198,7 @@ func contactDetails() map[string]string {
 }
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != ""}
+	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap()}
 	if r.URL.Path == "/for-hotels" {
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {

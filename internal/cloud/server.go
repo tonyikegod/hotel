@@ -126,6 +126,9 @@ type Server struct {
 
 	delivery  providers
 	stats     statsCache // admin console figures, filled on demand
+	mapMu     sync.Mutex
+	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
+	mapBad    time.Time // date of a map file found damaged
 	seenMu    sync.Mutex
 	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
 	events    eventQueue          // hotels with new events to send (T28)
