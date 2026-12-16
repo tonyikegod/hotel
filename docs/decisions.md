@@ -157,3 +157,7 @@ Use a desktop shortcut and a status page. This keeps the installer simple and av
 ## 14. Optional Tuya setup
 
 An administrator can use a Tuya developer login during setup on the hotel PC only. Keep it off the VPS, let the administrator delete it after setup and keep daily switching local.
+
+## 15. Near me is in order of distance (16 December 2026)
+
+The owner's landing page brief asks for nearby hotels sorted by distance, with featured hotels clearly labelled. So around a guest's own position a featured hotel keeps its label but not a place at the top. City, state and name searches still list up to three featured hotels first.

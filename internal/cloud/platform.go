@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -56,17 +57,46 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	for _, p := range []string{"/for-hotels", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
-	m.Handle("GET /fonts/", staffapi.Assets())
+	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=2592000"))
 	static := http.FileServerFS(platform)
-	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/platform_web/offline.html" {
-			platformPolicy(w)
-		} else if strings.HasSuffix(r.URL.Path, ".html") || strings.HasSuffix(r.URL.Path, "/") {
+	// Versioned copies (T72): the address changes with every build, so
+	// browsers keep these files for a year and never ask again.
+	m.HandleFunc("GET /platform_web/v/{build}/{file...}", func(w http.ResponseWriter, r *http.Request) {
+		file := r.PathValue("file")
+		if strings.HasSuffix(file, ".html") || file == "" || strings.HasSuffix(file, "/") {
 			http.NotFound(w, r)
 			return
 		}
-		static.ServeHTTP(w, r)
+		keep := "public, max-age=31536000, immutable"
+		if r.PathValue("build") != assetBuild { // a page from before an update
+			keep = "no-cache"
+		}
+		r2 := r.Clone(r.Context())
+		r2.URL.Path, r2.URL.RawPath = "/platform_web/"+file, ""
+		keepFor(static, keep).ServeHTTP(w, r2)
 	})
+	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".html") || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		keepFor(static, "public, max-age=3600").ServeHTTP(w, r)
+	})
+	for path, file := range map[string]string{"/manifest.webmanifest": "manifest.webmanifest", "/sw.js": "sw.js", "/platform_web/offline.html": "offline.html"} {
+		b, _ := platform.ReadFile("platform_web/" + file)
+		text := strings.ReplaceAll(string(b), "BUILD_ID", assetBuild)
+		kind := map[string]string{"sw.js": "text/javascript", "manifest.webmanifest": "application/manifest+json", "offline.html": "text/html; charset=utf-8"}[file]
+		m.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			platformPolicy(w)
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Content-Type", kind)
+			fmt.Fprint(w, text)
+		})
+	}
+}
+
+// assetBuild names this build's platform files: a hash of all of them.
+var assetBuild = func() string {
 	h := sha256.New()
 	fs.WalkDir(platform, ".", func(p string, d fs.DirEntry, e error) error {
 		if e == nil && !d.IsDir() {
@@ -75,15 +105,64 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 		}
 		return e
 	})
-	for _, p := range []string{"manifest.webmanifest", "sw.js"} {
-		b, _ := platform.ReadFile("platform_web/" + p)
-		m.HandleFunc("GET /"+p, func(w http.ResponseWriter, r *http.Request) {
-			platformPolicy(w)
-			w.Header().Set("Content-Type", map[string]string{"sw.js": "text/javascript", "manifest.webmanifest": "application/manifest+json"}[p])
-			fmt.Fprint(w, strings.ReplaceAll(string(b), "BUILD_ID", fmt.Sprintf("%x", h.Sum(nil)[:8])))
-		})
-	}
+	return fmt.Sprintf("%x", h.Sum(nil)[:8])
+}()
+
+// asset is the versioned address of a platform file.
+func asset(file string) string { return "/platform_web/v/" + assetBuild + "/" + file }
+
+// keepFor sets how long browsers may keep a file that is found.
+func keepFor(h http.Handler, value string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(&keepWriter{ResponseWriter: w, value: value}, r)
+	})
 }
+
+type keepWriter struct {
+	http.ResponseWriter
+	value string
+	done  bool
+}
+
+func (k *keepWriter) WriteHeader(status int) {
+	if !k.done {
+		k.done = true
+		if status < 400 {
+			k.Header().Set("Cache-Control", k.value)
+		} else {
+			k.Header().Set("Cache-Control", "no-store")
+		}
+	}
+	k.ResponseWriter.WriteHeader(status)
+}
+
+func (k *keepWriter) Write(b []byte) (int, error) {
+	if !k.done {
+		k.WriteHeader(http.StatusOK)
+	}
+	return k.ResponseWriter.Write(b)
+}
+
+// sendPage sends a public page with a fingerprint of its content. A browser
+// that has the same page is told so (304) instead of downloading it again;
+// it always asks first, so a hotel that stops taking bookings shows at once.
+func sendPage(w http.ResponseWriter, r *http.Request, body []byte) {
+	tag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(body))[:21] + `"`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", tag)
+	for _, have := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+		// Caddy adds "-gzip" or "-zstd" inside the quotes when it compresses.
+		have = strings.TrimPrefix(strings.TrimSpace(have), "W/")
+		have = strings.NewReplacer(`-gzip"`, `"`, `-zstd"`, `"`).Replace(have)
+		if have == strings.TrimPrefix(tag, "W/") {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.Write(body)
+}
+
 func platformPolicy(w http.ResponseWriter) string {
 	tile := os.Getenv("HMS_MAP_TILE_URL")
 	u, e := url.Parse(tile)
@@ -118,7 +197,7 @@ func contactDetails() map[string]string {
 }
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
+	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != ""}
 	if r.URL.Path == "/for-hotels" {
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {
@@ -139,7 +218,10 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if !s.directoryPage(w, r, d) {
 		return
 	}
-	if e := platformPages.ExecuteTemplate(w, "index.html", d); e != nil {
-		s.log.Error("platform page", "err", e)
+	var page bytes.Buffer
+	if e := platformPages.ExecuteTemplate(&page, "index.html", d); e != nil {
+		s.writeErr(w, e)
+		return
 	}
+	sendPage(w, r, page.Bytes())
 }

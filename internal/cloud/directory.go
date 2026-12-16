@@ -27,7 +27,9 @@ type listing struct {
 	Phone    string  `json:"phone"`
 	WhatsApp string  `json:"whatsapp"`
 	Cover    string  `json:"cover"`
-	URL      string  `json:"url"`
+	// CoverBig is the same photo at 800 px, for bigger and sharper screens.
+	CoverBig string `json:"cover_big"`
+	URL      string `json:"url"`
 	// Link is the hotel's own address, such as https://firsthotel.ghms.ng/
 	// (T66): what cards open and share.
 	Link string `json:"link"`
@@ -125,6 +127,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		h.Lat /= 1e6
 		h.Lng /= 1e6
 		h.URL = "/h/" + h.Slug + "/"
+		h.CoverBig = h.URL + "media/" + h.Cover + "-800.jpg"
 		h.Cover = h.URL + "media/" + h.Cover + "-400.jpg"
 		h.Link = s.HotelURL(h.Slug)
 		if h.RoomPhoto != "" {
@@ -251,39 +254,98 @@ func haversine(a, b, c, d float64) float64 {
 	x, y := math.Sin((c-a)*k/2), math.Sin((d-b)*k/2)
 	return 12742 * math.Asin(math.Sqrt(math.Min(1, x*x+math.Cos(a*k)*math.Cos(c*k)*y*y)))
 }
+
+// searchNoise are words people type around what they are looking for, as in
+// "hotels in Lekki".
+var searchNoise = map[string]bool{"hotel": true, "hotels": true, "in": true, "at": true, "near": true, "around": true, "me": true, "the": true}
+
+// searchWords splits what a guest typed into the words a hotel must match.
+func searchWords(q string) []string {
+	all := strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' })
+	words := []string{}
+	for _, w := range all {
+		if !searchNoise[w] {
+			words = append(words, w)
+		}
+	}
+	return words
+}
+
+func hasWords(h listing, words []string) bool {
+	text := strings.ToLower(h.Name + " " + h.Area + " " + h.City + " " + h.State)
+	for _, w := range words {
+		if !strings.Contains(text, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// nearKm is how far "near me" looks before widening to the closest hotels.
+const nearKm = 25.
+
+// search is the first page of matching hotels.
 func (s *Server) search(q url.Values) ([]listing, error) {
+	out, e := s.matches(q)
+	if e != nil {
+		return nil, e
+	}
+	if limit := pageSize(q); len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func pageSize(q url.Values) int {
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit < 1 || limit > 100 {
+		return 20
+	}
+	return limit
+}
+
+// current is the hotels guests may see, with who is open and featured now.
+func (s *Server) current() []listing {
+	s.directory.RLock()
+	list := s.directory.list
+	s.directory.RUnlock()
+	now := stamp(s.now())
+	out := make([]listing, len(list))
+	for i, h := range list {
+		for _, w := range h.windows {
+			if w.start <= now && now < w.end {
+				h.Featured, h.Label = true, "Featured"
+				break
+			}
+		}
+		h.Open = h.enabled && (!h.edge || s.hub.Online(h.ID))
+		out[i] = h
+	}
+	return out
+}
+
+// matches is every hotel that fits a search, in order.
+func (s *Server) matches(q url.Values) ([]listing, error) {
 	a, b, e := parsePin(q.Get("lat"), q.Get("lng"), "")
 	near := q.Has("lat") || q.Has("lng")
 	if near && e != nil {
 		return nil, e
 	}
-	km := 25.
+	words := searchWords(q.Get("q"))
+	km := nearKm
+	if len(words) > 0 || q.Get("state") != "" || q.Get("city") != "" {
+		km = 2000 // a named place or hotel can be far from here
+	}
 	if q.Get("km") != "" {
 		km, e = strconv.ParseFloat(q.Get("km"), 64)
 		if e != nil || !(km > 0 && km <= 2000) {
 			return nil, bad("Invalid radius")
 		}
 	}
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit < 1 || limit > 100 {
-		limit = 20
-	}
 	maxPrice, _ := strconv.ParseInt(q.Get("max"), 10, 48)
-	term := strings.ToLower(strings.TrimSpace(q.Get("q")))
-	s.directory.RLock()
-	list := s.directory.list
-	s.directory.RUnlock()
-	now := stamp(s.now())
-	out := make([]listing, 0, len(list))
-	for _, h := range list {
-		for _, w := range h.windows {
-			if w.start <= now && now < w.end {
-				h.Featured = true
-				break
-			}
-		}
-		h.Open = h.enabled && (!h.edge || s.hub.Online(h.ID))
-		if q.Get("open") != "" && !h.Open || q.Get("verified") != "" && !h.Verified || maxPrice > 0 && h.Price > maxPrice*100 || q.Get("state") != "" && q.Get("state") != h.State || q.Get("city") != "" && !strings.EqualFold(q.Get("city"), h.City) || term != "" && !strings.Contains(strings.ToLower(h.Name+" "+h.Area+" "+h.City+" "+h.State), term) {
+	out := []listing{}
+	for _, h := range s.current() {
+		if q.Get("open") != "" && !h.Open || q.Get("verified") != "" && !h.Verified || maxPrice > 0 && h.Price > maxPrice*100 || q.Get("state") != "" && q.Get("state") != h.State || q.Get("city") != "" && !strings.EqualFold(q.Get("city"), h.City) || !hasWords(h, words) {
 			continue
 		}
 		if near {
@@ -300,27 +362,56 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 		}
 		return out[i].Distance < out[j].Distance
 	})
-	promoted := []listing{}
-	rest := out[:0]
+	for i := range out {
+		out[i].Distance = math.Round(out[i].Distance*10) / 10
+	}
+	// Featured hotels come first, except around the guest's own position:
+	// "near me" is always closest first, with featured hotels labelled.
+	if near && !q.Has("centre") {
+		return out, nil
+	}
+	promoted, rest := []listing{}, make([]listing, 0, len(out))
 	for _, h := range out {
-		h.Distance = math.Round(h.Distance*10) / 10
-		if h.Featured {
-			h.Label = "Featured"
-			if len(promoted) < 3 {
-				promoted = append(promoted, h)
-				continue
-			}
+		if h.Featured && len(promoted) < 3 {
+			promoted = append(promoted, h)
+		} else {
+			rest = append(rest, h)
 		}
-		rest = append(rest, h)
 	}
-	if len(promoted) > 0 {
-		out = append(promoted, rest...)
-	}
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
+	return append(promoted, rest...), nil
 }
+
+// nearest is the hotel closest to a point, and how far in a straight line.
+func (s *Server) nearest(lat, lng float64) (best listing, found bool) {
+	for _, h := range s.current() {
+		h.Distance = haversine(lat, lng, h.Lat, h.Lng)
+		if !found || h.Distance < best.Distance {
+			best, found = h, true
+		}
+	}
+	return best, found
+}
+
+// nearestHotel answers "Use my location". The position comes in the body of
+// a POST, so it never appears in an address, a log or the browser's history,
+// and nothing here stores it.
+func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	a, b, e := parsePin(r.PostFormValue("lat"), r.PostFormValue("lng"), "")
+	if e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	h, found := s.nearest(float64(a)/1e6, float64(b)/1e6)
+	if !found {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	s.countTap(h.ID, "view")
+	h.Distance = math.Round(h.Distance*100) / 100
+	writeJSON(w, 200, h)
+}
+
 func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/nearby", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -336,6 +427,8 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 		}
 		writeJSON(w, 200, list)
 	})
+	m.HandleFunc("POST /api/nearest", s.nearestHotel)
+	m.HandleFunc("POST /api/route", s.drivingRoute)
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
 	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
@@ -345,12 +438,13 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/xml")
 		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
 		seen := map[string]bool{}
-		add := func(path string) {
-			if !seen[path] {
-				fmt.Fprintf(w, "<url><loc>%s</loc></url>", html.EscapeString(s.cfg.PublicURL+path))
-				seen[path] = true
+		loc := func(address string) {
+			if !seen[address] {
+				fmt.Fprintf(w, "<url><loc>%s</loc></url>", html.EscapeString(address))
+				seen[address] = true
 			}
 		}
+		add := func(path string) { loc(s.cfg.PublicURL + path) }
 		add("/")
 		add("/for-hotels")
 		add("/contact")
@@ -365,7 +459,7 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 		list := s.directory.list
 		s.directory.RUnlock()
 		for _, h := range list {
-			add(h.URL)
+			loc(h.Link) // the hotel page's own canonical address
 			add("/hotels/" + url.PathEscape(h.State) + "/" + url.PathEscape(h.City))
 		}
 		fmt.Fprint(w, "</urlset>")
@@ -406,10 +500,99 @@ func (s *Server) ownerLocation(w http.ResponseWriter, r *http.Request, t Tenant)
 	}
 	writeJSON(w, 200, map[string]any{"test": s.hasTestBooking(r.Context(), t.ID), "form": map[string]string{"address": address, "area": area, "state": state, "city": city, "lat": fmt.Sprint(a / 1e6), "lng": fmt.Sprint(b / 1e6)}, "states": states, "ready": ready, "why": why, "pin": pin, "rooms": count, "photo": cover != "", "paired": paired})
 }
+
+// listPage is where a page of results sits in the whole list.
+type listPage struct {
+	From, To, Total, Num, Pages int
+	Prev, Next                  string
+	Links                       []pageLink
+}
+
+// pageLink is a numbered page; Num 0 is a gap ("…").
+type pageLink struct {
+	Num  int
+	URL  string
+	Here bool
+}
+
+// listKeys are the search settings kept from page to page, so a link to any
+// page shows the same list to whoever opens it.
+var listKeys = []string{"q", "state", "city", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+
+// pageURL is the address of one page of a list. Page 1 has no page number,
+// so it has a single address.
+func pageURL(path string, asked url.Values, n int) string {
+	v := url.Values{}
+	for _, k := range listKeys {
+		if x := strings.TrimSpace(asked.Get(k)); x != "" {
+			v.Set(k, x)
+		}
+	}
+	if n > 1 {
+		v.Set("page", strconv.Itoa(n))
+	}
+	if len(v) == 0 {
+		return path
+	}
+	return path + "?" + v.Encode()
+}
+
+// paginate works out page n of a list of total, or false when there is no
+// such page.
+func paginate(path string, asked url.Values, n, size, total int) (listPage, bool) {
+	pages := max(1, (total+size-1)/size)
+	if n < 1 || n > pages {
+		return listPage{Pages: pages}, false
+	}
+	p := listPage{From: (n-1)*size + 1, To: min(n*size, total), Total: total, Num: n, Pages: pages}
+	if total == 0 {
+		p.From = 0
+	}
+	if n > 1 {
+		p.Prev = pageURL(path, asked, n-1)
+	}
+	if n < pages {
+		p.Next = pageURL(path, asked, n+1)
+	}
+	last := 0
+	for i := 1; i <= pages; i++ {
+		if i == 1 || i == pages || (i >= n-1 && i <= n+1) {
+			if last != 0 && i > last+1 {
+				p.Links = append(p.Links, pageLink{})
+			}
+			p.Links = append(p.Links, pageLink{i, pageURL(path, asked, i), i == n})
+			last = i
+		}
+	}
+	return p, true
+}
+
+// coarse rounds a position to two decimals (about 1 km), the most an address
+// may say about where a guest is. It reports whether it had to.
+func coarse(v string) (string, bool) {
+	dot := strings.IndexByte(v, '.')
+	f, e := strconv.ParseFloat(v, 64)
+	if e != nil || dot < 0 || len(v)-dot-1 <= 2 {
+		return v, false
+	}
+	return strconv.FormatFloat(f, 'f', 2, 64), true
+}
+
 func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[string]any) bool {
+	asked := r.URL.Query()
 	q := r.URL.Query()
+	q.Del("centre") // ours alone
 	path := r.URL.Path
 	d["Origin"] = s.cfg.PublicURL
+	// A shared link never says exactly where someone is, whoever made it.
+	la, cutLat := coarse(asked.Get("lat"))
+	ln, cutLng := coarse(asked.Get("lng"))
+	if cutLat || cutLng {
+		asked.Set("lat", la)
+		asked.Set("lng", ln)
+		http.Redirect(w, r, r.URL.EscapedPath()+"?"+asked.Encode(), http.StatusFound)
+		return false
+	}
 	if state := r.PathValue("state"); state != "" {
 		if !states[state] {
 			http.NotFound(w, r)
@@ -418,7 +601,13 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		city := r.PathValue("city")
 		q.Set("state", state)
 		q.Set("city", city)
-		d["Title"] = "Hotels in " + strings.TrimSpace(city+" "+state)
+		asked.Del("state")
+		asked.Del("city")
+		place := state
+		if city != "" && city != state {
+			place = city + ", " + state
+		}
+		d["Title"] = "Hotels in " + place
 		d["Place"] = d["Title"]
 	}
 	// When GPS is unavailable, a selected city still centres the map and orders the list.
@@ -429,6 +618,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 				q.Set("lat", fmt.Sprintf("%.5f", p.Lat))
 				q.Set("lng", fmt.Sprintf("%.5f", p.Lng))
 				q.Set("km", "2000")
+				q.Set("centre", "city")
 				break
 			}
 		}
@@ -436,22 +626,53 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
 		return true
 	}
-	if path == "/" || path == "/for-hotels" {
-		q.Set("limit", "6")
-	}
-	list, e := s.search(q)
+	list, e := s.matches(q)
 	if e != nil {
-		http.Error(w, "Check search location and radius", 400)
+		http.Redirect(w, r, "/find", http.StatusFound) // a mangled link: start a new search
 		return false
 	}
-	if path == "/for-hotels" {
+	if q.Has("lat") && q.Get("centre") == "" && q.Get("km") == "" && len(list) == 0 {
+		// Nothing close by: show the closest there are, and say so.
+		q.Set("km", "2000")
+		if list, e = s.matches(q); e != nil {
+			return false
+		}
+		d["Widened"] = len(list) > 0
+	}
+	find := path != "/" && path != "/for-hotels"
+	d["Total"] = len(list)
+	switch {
+	case find:
+		n := 1
+		if v := asked.Get("page"); v != "" {
+			n, _ = strconv.Atoi(v)
+		}
+		here := r.URL.EscapedPath()
+		p, ok := paginate(here, asked, n, pageSize(url.Values{}), len(list))
+		if !ok { // past the end, as when hotels leave the list
+			http.Redirect(w, r, pageURL(here, asked, min(max(n, 1), p.Pages)), http.StatusFound)
+			return false
+		}
+		d["Pager"] = p
+		if p.Total > 0 {
+			list = list[p.From-1 : p.To]
+		}
+		if n > 1 {
+			if pageURL(here, asked, 1) == here { // each page of a full list is its own page to a search engine
+				d["Canonical"] = s.cfg.PublicURL + pageURL(here, url.Values{}, n)
+			}
+			d["Title"] = fmt.Sprintf("%s, page %d", d["Title"], n)
+		}
+	case path == "/for-hotels":
 		featured := []listing{}
 		for _, h := range list {
-			if h.Featured {
+			if h.Featured && len(featured) < 6 {
 				featured = append(featured, h)
 			}
 		}
 		list = featured
+	case len(list) > 6:
+		list = list[:6]
 	}
 	dates := url.Values{}
 	for _, k := range []string{"check_in", "check_out"} {
@@ -462,7 +683,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	items := []any{}
 	for i, h := range list {
 		s.countTap(h.ID, "view")
-		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": s.cfg.PublicURL + h.URL})
+		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": h.Link})
 	}
 	schema, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})
 	d["Schema"] = template.JS(schema)
@@ -470,7 +691,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if len(list) > 0 {
 		d["Image"] = s.cfg.PublicURL + list[0].Cover
 	}
-	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, dates.Encode(), q.Has("lat")
+	filters := 0
+	for _, k := range []string{"state", "city", "max", "check_in", "check_out", "open", "verified"} {
+		if asked.Get(k) != "" {
+			filters++
+		}
+	}
+	d["Filters"] = filters
+	// Already encoded, so template.URL: as plain text its "=" and "&" would be
+	// encoded again and the hotel page would not see the dates.
+	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, template.URL(dates.Encode()), q.Has("lat")
 	if path == "/" { // T66: rooms with a photo, featured hotels first
 		var rooms []listing
 		for _, h := range list {
@@ -480,11 +710,17 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		}
 		sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].Featured && !rooms[j].Featured })
 		d["Rooms"] = mainGallery(rooms, dates.Encode()) // T67: sliding; nil with no rooms
+		for i := range list {                           // the big picture on computers: a hotel we have checked
+			if list[i].Verified {
+				d["Hero"] = &list[i]
+				break
+			}
+		}
 	}
 	if d["CenterLat"] != nil {
 		d["CityCenter"] = true
 	}
-	d["Find"] = path != "/" && path != "/for-hotels"
+	d["Find"] = find
 	return true
 }
 func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {
