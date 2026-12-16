@@ -8,7 +8,7 @@
 // pages, any API answer, any address holding a position, and map tiles.
 const build='BUILD_ID',shell='allhotel-'+build,pages='allhotel-pages-'+build,photos='allhotel-photos';
 const files='/platform_web/v/'+build+'/',offline='/platform_web/offline.html';
-const assets=[offline,'/fonts/outfit-latin-400-normal.woff2','/fonts/outfit-latin-600-normal.woff2','/platform_web/192.png'].concat(['app.css','app.js','coast.svg','192.png'].map(p=>files+p));
+const assets=[offline,'/fonts/outfit-latin-400-normal.woff2','/fonts/outfit-latin-600-normal.woff2'].concat(['app.css','app.js','coast.svg','logo.webp','favicon.png'].map(p=>files+p));
 const day=864e5,SLOW=6000;
 self.addEventListener('install',e=>e.waitUntil(caches.open(shell).then(c=>c.addAll(assets)).then(()=>skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('allhotel-')&&![shell,pages,photos].includes(k)).map(k=>caches.delete(k)))).then(()=>clients.claim())));

@@ -33,7 +33,7 @@ header{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:24
   background:rgba(255,255,255,.94);backdrop-filter:saturate(1.6) blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:inline-flex;align-items:center;min-height:44px;gap:10px;font-size:22px;font-weight:700;letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
 .brand:hover{text-decoration:none}
-.brand img{border-radius:8px}
+.brand img{flex:none}
 header nav{display:flex;align-items:center;gap:6px;margin-left:auto}
 header nav a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:8px;color:var(--ink);font-weight:600;font-size:15px}
 header nav a:hover{background:var(--soft);text-decoration:none}
@@ -306,6 +306,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
   .wide{width:100%}.home .row,.home #hint{max-width:none}
   .own{margin-top:24px;padding:18px}.own h2{font-size:22px}.own .btn{width:100%}
   .nearest{grid-template-columns:1fr}.nearest-map #map{height:260px}
+  #nearest.waiting .nearest{min-height:670px}
   .list{margin-top:48px;padding:36px 20px 32px}.list .ctas .btn{width:100%}
   #list,#nearest{scroll-margin-top:62px}
   .nums{display:none}.now{display:block}.pages .btn{padding:0 14px}

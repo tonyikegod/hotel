@@ -31,7 +31,7 @@ small{display:block;font-size:13px;font-weight:400}
 .row,.spread,.metrics{flex-wrap:wrap}.spread{justify-content:space-between;gap:8px}.row{margin:14px 0 4px;gap:8px}
 .row input,.row select{flex:1 1 140px}.row input[type=search]{flex-basis:200px}
 .brand{font-size:25px;font-weight:600;letter-spacing:-1px;gap:0}
-.brand svg{width:33px;height:33px;margin-right:9px}.brand span{color:var(--green)}
+.brand img{width:42px;height:42px;margin-right:9px}.brand span{color:var(--green)}
 aside{position:fixed;inset:0 auto 0 0;width:var(--rail);background:white;border-right:1px solid var(--line);z-index:10;padding:0 16px;display:flex;flex-direction:column;overflow:auto}
 aside .brand{min-height:76px;padding-left:10px}
 nav{flex:1}nav small{font-size:11px;text-transform:uppercase;letter-spacing:1.3px;font-weight:500;margin:21px 12px 8px;color:#758883}
@@ -113,7 +113,7 @@ footer button{display:flex;flex-direction:column;gap:4px;align-items:center;just
 @media(max-width:760px){
 .tiles{grid-template-columns:1fr 1fr}.split{grid-template-columns:100%}
 .account div,.wide{display:none}.account{padding:0;margin:0;border:none}.account b,.round{height:35px;width:35px;font-size:12px}
-header{gap:9px;padding:0 15px}.brand{font-size:21px}.brand svg{width:27px;height:27px;margin-right:6px}
+header{gap:9px;padding:0 15px}.brand{font-size:21px}.brand img{width:36px;height:36px;margin-right:6px}
 .workspace{padding:19px 14px calc(90px + env(safe-area-inset-bottom))}
 .heading{margin-bottom:16px}h1{font-size:25px}h2{font-size:17px}
 .heading small{font-size:12px}input,select,.quick input{font-size:16px}.spread select{font-size:13px;padding-left:10px;min-height:40px}

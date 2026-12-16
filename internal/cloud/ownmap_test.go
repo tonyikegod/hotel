@@ -23,6 +23,59 @@ func zipped(b []byte) []byte {
 	return out.Bytes()
 }
 
+// fatTile is a square as the map file holds it: a place and a shop, with more
+// names than we draw.
+func fatTile(name string) []byte {
+	layer := func(title string, features ...[]byte) []byte {
+		b := appendField(nil, 1, []byte(title))
+		for _, f := range features {
+			b = appendField(b, 2, f)
+		}
+		for _, k := range []string{"name:fr", "kind", "name"} {
+			b = appendField(b, 3, []byte(k))
+		}
+		for _, v := range []string{"Nom", "locality", name} {
+			b = appendField(b, 4, appendField(nil, 1, []byte(v)))
+		}
+		return append(b, 5<<3, 0x80, 0x20, 15<<3, 2) // grid of 4096, version 2
+	}
+	f := []byte{1 << 3, 99}                                         // a number
+	f = appendField(f, 2, []byte{0, 0, 1, 1, 2, 2})                 // name:fr, kind, name
+	f = appendField(append(f, 3<<3, 1), 4, []byte{9, 0x80, 2, 100}) // a point
+	out := appendField(nil, 3, layer("places", f))
+	return appendField(out, 3, layer("pois", f, f))
+}
+
+// slimmed is the same square as our pages should get it.
+func slimmed(name string) string {
+	f := appendField([]byte{3 << 3, 1}, 4, []byte{9, 0x80, 2, 100})
+	f = appendField(f, 2, []byte{0, 0, 1, 1})
+	b := appendField(nil, 1, []byte("places"))
+	b = appendField(b, 2, f)
+	b = appendField(appendField(b, 3, []byte("kind")), 3, []byte("name"))
+	for _, v := range []string{"locality", name} {
+		b = appendField(b, 4, appendField(nil, 1, []byte(v)))
+	}
+	return string(appendField(nil, 3, append(b, 5<<3, 0x80, 0x20, 15<<3, 2)))
+}
+
+func TestSlimTile(t *testing.T) {
+	b, err := slimTile(14, zipped(appendField(nil, 3, appendField(nil, 1, []byte("buildings")))))
+	if err != nil || b != nil {
+		t.Errorf("buildings below zoom %d must go: %v %v", buildingsFrom, b, err)
+	}
+	if b, err = slimTile(15, zipped(appendField(nil, 3, appendField(nil, 1, []byte("buildings"))))); err != nil || b == nil {
+		t.Errorf("buildings at zoom 15 must stay: %v", err)
+	}
+	whole := fatTile("Ikeja")
+	for n := range whole { // never a panic, whatever is damaged
+		slimTile(14, zipped(whole[:n]))
+		bad := append([]byte{}, whole...)
+		bad[n] ^= 0xff
+		slimTile(14, zipped(bad))
+	}
+}
+
 func packDir(list []mapEntry) []byte {
 	b := binary.AppendUvarint(nil, uint64(len(list)))
 	last := uint64(0)
@@ -70,7 +123,7 @@ func writeMap(t *testing.T, path string) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].id < entries[j].id })
 	var data []byte
 	for i := range entries {
-		b := zipped([]byte(texts[entries[i].id]))
+		b := zipped(fatTile(texts[entries[i].id]))
 		entries[i].offset, entries[i].length = uint64(len(data)), uint32(len(b))
 		data = append(data, b...)
 	}
@@ -140,7 +193,7 @@ func TestOurMapIsServedAndKept(t *testing.T) {
 					if w.Code != http.StatusNoContent {
 						t.Errorf("an empty square: %d", w.Code)
 					}
-				} else if w.Code != 200 || w.Body.String() != name {
+				} else if w.Code != 200 || w.Body.String() != slimmed(name) {
 					t.Fatalf("%s gave %d %q", name, w.Code, w.Body)
 				}
 			}
@@ -151,7 +204,7 @@ func TestOurMapIsServedAndKept(t *testing.T) {
 	if err != nil || w.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("want a kept gzip square: %v %v", err, w.Header())
 	}
-	if b, _ := io.ReadAll(z); string(b) != "3/4/3" {
+	if b, _ := io.ReadAll(z); string(b) != slimmed("3/4/3") {
 		t.Errorf("got %q", b)
 	}
 	for _, bad := range []string{"6/0/0", "3/8/0", "3/-1/0"} {
@@ -170,7 +223,7 @@ func TestOurMapIsServedAndKept(t *testing.T) {
 	if n := s.ourMap(); n == nil || n.Version == old {
 		t.Fatal("the new map isn't used")
 	}
-	if w := get(s, "/map/"+old+"/3/4/3"); w.Body.String() != "3/4/3" || w.Header().Get("Cache-Control") != "no-store" {
+	if w := get(s, "/map/"+old+"/3/4/3"); w.Body.String() != slimmed("3/4/3") || w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("old page: %q %v", w.Body, w.Header())
 	}
 	t.Setenv("HMS_MAP_FILE", "off")

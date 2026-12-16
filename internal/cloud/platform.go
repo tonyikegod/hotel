@@ -20,7 +20,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "css": func() template.CSS { return pageCSS }}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -74,6 +74,12 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 		}
 		r2 := r.Clone(r.Context())
 		r2.URL.Path, r2.URL.RawPath = "/platform_web/"+file, ""
+		if b := mapBundles[file]; b != nil {
+			w.Header().Set("Cache-Control", keep)
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Write(b)
+			return
+		}
 		keepFor(static, keep).ServeHTTP(w, r2)
 	})
 	m.HandleFunc("GET /platform_web/", func(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +113,28 @@ var assetBuild = func() string {
 		return e
 	})
 	return fmt.Sprintf("%x", h.Sum(nil)[:8])
+}()
+
+// pageCSS is the platform's stylesheet, written into the home page itself so
+// a first visit needs one trip to the server before it shows, not two.
+var pageCSS = func() template.CSS {
+	b, _ := platform.ReadFile("platform_web/app.css")
+	return template.CSS(b)
+}()
+
+// mapBundles are the map's scripts in one file each: map-own.js draws our own
+// map, map-outside.js only the outside picture map. One file, one wait.
+var mapBundles = func() map[string][]byte {
+	join := func(names ...string) []byte {
+		var out []byte
+		for _, n := range names {
+			b, _ := platform.ReadFile("platform_web/" + n)
+			b, _, _ = bytes.Cut(b, []byte("\n//# sourceMappingURL"))
+			out = append(append(out, b...), "\n;\n"...)
+		}
+		return out
+	}
+	return map[string][]byte{"map-own.js": join("leaflet.js", "protomaps-leaflet.js", "map.js"), "map-outside.js": join("leaflet.js", "map.js")}
 }()
 
 // asset is the versioned address of a platform file.
@@ -207,6 +235,11 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		}
 		d["Billing"] = b
 		d["Title"] = "List your hotel"
+	}
+	// Set by app.js on a phone that lets us see its location (a yes, never a
+	// place), so the page leaves room for the nearest hotel from the start.
+	if c, e := r.Cookie("near"); e == nil && c.Value == "1" {
+		d["Here"] = true
 	}
 	switch r.URL.Path {
 	case "/demo": // T74: how it works, away from the pages people use every day

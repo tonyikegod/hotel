@@ -256,8 +256,8 @@ func TestLandingShowsBothActions(t *testing.T) {
 	if d := get(s, "/demo").Body.String(); !strings.Contains(d, "screen-page.webp") || !strings.Contains(d, "Confirm your phone") || !strings.Contains(d, `action="/demo"`) {
 		t.Error("the demo page should show the screens, the steps and the form")
 	}
-	if strings.Contains(b, "leaflet") {
-		t.Error("the map must not be part of the first load")
+	if strings.Contains(b, "leaflet.js") || strings.Contains(b, "map-o") || strings.Contains(b, `rel="stylesheet"`) {
+		t.Error("the map and a second style file must not be part of the first load")
 	}
 	if len(b) > 50000 {
 		t.Errorf("home is %d bytes", len(b))
@@ -272,5 +272,29 @@ func TestDatesReachTheHotel(t *testing.T) {
 	b := get(landingServer(t, 1), "/find?check_in=2030-01-01&check_out=2030-01-03").Body.String()
 	if n := strings.Count(b, `href="https://inn001.ghms.ng/?from=directory&amp;check_in=2030-01-01&amp;check_out=2030-01-03"`); n != 2 {
 		t.Fatalf("%d links carry the dates, want the photo and the button", n)
+	}
+}
+
+// T76: a browser that already lets us see its location gets the nearest
+// hotel's space from the start, unless there is no hotel to show in it.
+func TestHomeLeavesRoomForTheNearestHotel(t *testing.T) {
+	const room = `aria-labelledby="nearest-title" class="waiting"`
+	s := landingServer(t, 2)
+	if strings.Contains(get(s, "/").Body.String(), room) {
+		t.Error("no cookie: the section must stay hidden")
+	}
+	if !strings.Contains(get(s, "/", "Cookie", "near=1").Body.String(), room) {
+		t.Error("the section must wait in view")
+	}
+	if strings.Contains(get(landingServer(t, 0), "/", "Cookie", "near=1").Body.String(), room) {
+		t.Error("no hotels: nothing to wait for")
+	}
+	for file, own := range map[string]bool{"map-own.js": true, "map-outside.js": false} {
+		w := get(s, asset(file))
+		b := w.Body.String()
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") ||
+			strings.Contains(b, "var protomapsL") != own || !strings.Contains(b, "window.drawTrip=") {
+			t.Errorf("%s: %d %v", file, w.Code, w.Header())
+		}
 	}
 }
