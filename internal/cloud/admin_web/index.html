@@ -11,7 +11,7 @@
 </head>
 <body x-data="admin()" x-cloak @keydown.escape.window="provider=blankProvider();drawer=false;sel=null;secret=null;suspendFor=null">
 <template x-if="!me"><main class="signin"><div class="card">
-<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div>
+<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#1d4ed8"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div>
 <h1>Platform admin</h1><p>Sign in to manage your hotel network.</p>
 <form @submit.prevent="login()">
 <label>Admin email<input type="email" x-model="email" required autocomplete="username"></label>
@@ -21,7 +21,7 @@
 <template x-if="me"><div class="desk">
 <div class="shade" x-show="drawer" @click="drawer=false"></div>
 <aside :class="{shown:drawer}">
-<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div>
+<div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#1d4ed8"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div>
 <nav><template x-for="(n,i) in nav"><div>
 <small x-show="[0,5,8,11].includes(i)" x-text="({0:'Workspace',5:'Operations',8:'Marketplace',11:'System'})[i]"></small>
 <button @click="navigate(n[0])" :class="{active:tab===n[0]}" :data-tab="n[0]"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="n[2]"/></svg><span x-text="n[1]"></span><em x-show="i===4 && sumBy(rows,'Tasks')" x-text="sumBy(rows,'Tasks')"></em></button>
@@ -30,7 +30,7 @@
 </aside>
 <header>
 <button class="mobile" @click="drawer=true" aria-label="Menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-<div class="mobile"><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#08785e"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div></div>
+<div class="mobile"><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#1d4ed8"/><path d="M7 27V15l6-3v15zm8 0V9l6-3v21zm8 0V13l6 3v11z" fill="white"/></svg>ghms<span>.ng</span></div></div>
 <form class="quick" x-data="{term:''}" @submit.prevent="browse();q=term;term=''"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0M16 16l5 5"/></svg><input aria-label="Quick search" x-model="term" placeholder="Search hotels, cities, phone numbers…" type="search"></form>
 <button class="round" @click="refresh(true)" :disabled="loading" title="Refresh data" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8 8 0 104 15a8 8 0 0015 0M20 4v6h-6"/></svg></button>
 <button class="round" @click="navigate('tasks')" aria-label="Follow-ups" title="Follow-ups"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1114 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg><i x-show="sumBy(rows,'Tasks')"></i></button>

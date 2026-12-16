@@ -156,3 +156,14 @@ body:has(.modal){overflow:hidden}
 .modal textarea{display:block;width:100%;margin:6px 0;padding:12px;border:1px solid var(--line);border-radius:12px;resize:vertical;font:inherit;color:var(--ink)}
 .modal a{color:var(--green);font-weight:600}
 .modal p,.modal small{overflow-wrap:anywhere}
+/* T71: the admin console in the ghms.ng look: clean white, deep blue. */
+:root{--ink:#0f1b2d;--sub:#566275;--line:#e3e8ef;--green:#1d4ed8;--tint:#eef3ff}
+button:hover,a:hover{color:#1e40af}
+.btn:hover{background:#1e40af}
+.card{box-shadow:0 1px 2px rgba(15,27,45,.04)}
+.stat svg{background:#eef3ff;color:#1d4ed8}
+.stat:first-of-type{background:#1d4ed8;border-color:#1d4ed8}
+.cursor{background:#3b6fe3}
+.modal,.shade{background:rgba(15,27,45,.45)}
+.signin{background:linear-gradient(180deg,#f2f6ff 0%,#fff 100%)}
+.toast{background:#0f1b2d}

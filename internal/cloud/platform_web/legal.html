@@ -1,0 +1,80 @@
+{{/* T71: privacy policy and terms of use, linked from the footer and the ☰ menu. */}}
+{{define "operator"}}{{with .Contact.company}}{{.}}{{else}}{{brand}}{{end}}{{end}}
+{{define "reach"}}{{with .Contact.email}}<a href="mailto:{{.}}">{{.}}</a>{{else}}our <a href="/contact">contact page</a>{{end}}{{end}}
+
+{{define "privacy"}}<div class="legal">
+<small>LEGAL</small><h1>Privacy policy</h1>
+<p class="muted">Last updated 16 December 2026</p>
+<p>{{brand}} is run by {{template "operator" .}} ("we"). This policy explains what we collect when you use {{brand}}, hotel booking pages on {{brand}} addresses, and the hotel management system, and what we do with it. We follow the Nigeria Data Protection Act 2023.</p>
+
+<h2>Who is responsible</h2>
+<p>For guests: the hotel you book with decides what it needs from you and is responsible for your booking details; we store and process them on the hotel's behalf. For hotel owners and their staff accounts, and for visitors browsing {{brand}}, we are responsible.</p>
+
+<h2>What we collect</h2>
+<ul>
+<li><b>Hotel owners:</b> name, mobile number, email if given, password (stored only in scrambled form we can't read back), the hotel's name, address, map location, photos, rooms and prices, and its billing records.</li>
+<li><b>Guests who book:</b> name, mobile number, email if given, stay dates, room, amounts paid, and anything you write in the booking. A hotel may also record ID details at check-in where the law or its own rules require them.</li>
+<li><b>Payments:</b> made through Paystack. Card details go to Paystack, never to us; we receive the payment's reference, amount and result.</li>
+<li><b>Visitors:</b> the pages you open and searches, as ordinary server logs. If you tap "Hotels near me", your phone's location is used once to find nearby hotels and is not stored with your name. Hotels you save stay on your own device.</li>
+</ul>
+
+<h2>How we use it</h2>
+<ul>
+<li>To take, confirm and manage bookings, and to let the hotel run its front desk, bills and reports.</li>
+<li>To send messages you'd expect: sign-up and sign-in codes, booking confirmations and receipts, and messages a hotel sends about your own stay. We don't send advertising by SMS.</li>
+<li>To bill hotels for the service, prevent fraud and misuse, and keep the system secure and working.</li>
+</ul>
+
+<h2>Who we share it with</h2>
+<ul>
+<li>The hotel you book with.</li>
+<li>Services that do a job for us: Paystack (payments), our SMS provider (text messages), our email provider, Telegram (alerts to hotel owners who switch them on), OpenStreetMap (map pictures; they see which map area is shown, not who you are), and our server host.</li>
+<li>Authorities, when the law requires it.</li>
+</ul>
+<p>We don't sell personal data.</p>
+
+<h2>Where it's kept and for how long</h2>
+<p>Each hotel's records are kept on our server and, for hotels with their own hotel PC, on that PC at the hotel too, with daily backups. We keep hotel accounts while they're in use. Booking and payment records are kept as long as the hotel needs them for its accounts and the law, usually up to six years, then deleted.</p>
+
+<h2>Your rights</h2>
+<p>You can ask to see the personal data we hold about you, correct it, have it deleted where we don't need to keep it, or object to how it's used. For a booking, you can also ask the hotel directly. Contact {{template "reach" .}}. If you're not satisfied, you can complain to the Nigeria Data Protection Commission.</p>
+
+<h2>Security</h2>
+<p>Connections are encrypted, passwords are stored scrambled, and each hotel can see only its own records. No system is perfectly secure; if a breach affects you, we'll tell you and the Commission as the law requires.</p>
+
+<h2>Changes</h2>
+<p>If we change this policy, we'll update the date above, and tell hotel owners about important changes.</p>
+</div>{{end}}
+
+{{define "terms"}}<div class="legal">
+<small>LEGAL</small><h1>Terms of use</h1>
+<p class="muted">Last updated 16 December 2026</p>
+<p>These terms apply when you use {{brand}}, a hotel's booking page on a {{brand}} address, or the {{brand}} hotel management system. {{brand}} is run by {{template "operator" .}} ("we"). By using it you agree to these terms.</p>
+
+<h2>For guests</h2>
+<ul>
+<li>When you book, your agreement for the stay is with the hotel, not with us. The hotel sets its prices, rooms, house rules and cancellation rule, which are shown before you pay.</li>
+<li>Payments go to the hotel through Paystack. Refunds follow the hotel's cancellation rule and are handled by the hotel.</li>
+<li>Give true details when you book. A booking may be refused or cancelled if the details are false or the payment fails.</li>
+</ul>
+
+<h2>For hotels</h2>
+<ul>
+<li>You must be allowed to act for the hotel you register, and keep your sign-in details private. You're responsible for what your staff do with their accounts.</li>
+<li>Keep your listing honest: rooms, photos, prices, address and rules must be true and up to date. You must honour bookings made and paid for through your page.</li>
+<li>Fees are as shown on the <a href="/for-hotels#pricing">pricing</a> section, after any free period. Hotels that joined during a free test period are free until we tell them otherwise in advance. We may suspend booking pages for unpaid fees after the notice shown in your dashboard.</li>
+<li>You're responsible for your guests' data you record, and for using it only as the law allows.</li>
+</ul>
+
+<h2>Acceptable use</h2>
+<p>Don't use {{brand}} to break the law, mislead guests, send spam, try to get into accounts or data that aren't yours, or disrupt the service. We may remove listings or close accounts that do.</p>
+
+<h2>The service</h2>
+<p>We work to keep {{brand}} available and correct, but can't promise it will never be interrupted. Hotels with a hotel PC keep working when their internet is down; online booking for that hotel pauses until it's back, so a room is never sold twice.</p>
+
+<h2>Liability</h2>
+<p>As far as the law allows, we aren't liable for losses caused by a hotel, a guest, a payment or message provider, or events outside our control, and our total liability to a hotel is limited to the fees it paid us in the previous three months. Nothing here limits rights you have under Nigerian consumer law.</p>
+
+<h2>Changes and law</h2>
+<p>We may update these terms; the date above shows the latest version, and hotels will be told about important changes. These terms are governed by the laws of the Federal Republic of Nigeria. Questions: {{template "reach" .}}.</p>
+</div>{{end}}
