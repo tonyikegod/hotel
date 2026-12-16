@@ -117,6 +117,7 @@ apply to every task here.
 | T73 | Bank transfers to the hotel's own account with WhatsApp proof, receipts with PDF, and a guest message queue that survives restarts (covers part of T64 part 3) | P0 | M | T72 | [ ] |
 | T74 | Shorter home, List your hotel and owner overview pages; how it works moves to /demo | P0 | S | T73 | [ ] |
 | T75 | Our own map of Nigeria on the VPS, refreshed monthly; the outside map stays as backup | P1 | M | T74 | [ ] |
+| T76 | Faster home page and map, measured; the new GHMS logo on the platform's pages and app icons | P1 | M | T75 | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

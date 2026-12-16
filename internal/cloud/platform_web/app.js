@@ -59,14 +59,28 @@ document.addEventListener('click',e=>{
 let mapReady;
 function loadMap(){
  return mapReady||=new Promise((ok,no)=>{
-  const base=el('map').dataset.base,css=document.createElement('link');
-  css.rel='stylesheet';css.href=base+'leaflet.css';document.head.append(css);
-  const add=(file,next,failed=()=>{mapReady=null;no()})=>{const s=document.createElement('script');s.src=base+file;s.onload=next;s.onerror=failed;document.head.append(s)};
-  // Without the drawing library map.js shows the outside map instead.
-  const last=()=>add('map.js',ok);
-  add('leaflet.js',()=>el('map').dataset.own?add('protomaps-leaflet.js',last,last):last());
+  const {base,own}=el('map').dataset,css=document.createElement('link'),s=document.createElement('script');
+  let left=2;const one=()=>--left||ok(),failed=()=>{mapReady=null;no()};
+  css.rel='stylesheet';css.href=base+'leaflet.css';css.onload=one;css.onerror=failed;
+  s.src=base+(own?'map-own.js':'map-outside.js');s.onload=one;s.onerror=failed;
+  document.head.append(css,s);
  });
 }
+// Ask for the map's squares before its code is here: the same zoom and centre
+// that Leaflet will choose in drawTrip, so each is then ready in the browser.
+function squaresAhead(box,a,b){
+ const {own,bounds,zoom}=box.dataset;if(!own)return;
+ const [w,s,e,n]=bounds.split(',').map(Number);
+ if([a,b].some(p=>p[0]<s||p[0]>n||p[1]<w||p[1]>e))return;
+ const at=([lat,lng])=>[(lng+180)/360,.5-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI/2],p=at(a),q=at(b);
+ const W=box.clientWidth,H=box.clientHeight,[px,py]=tripPad;
+ const z=Math.min(tripZoom,Math.floor(Math.log2(Math.min((W-2*px)/256/Math.abs(p[0]-q[0]),(H-2*py)/256/Math.abs(p[1]-q[1])))));
+ if(!(z>=5))return;
+ const d=Math.min(z-1,+zoom),size=256*2**z/2**d,span=(i,len)=>{const c=(p[i]+q[i])/2*256*2**z;return [Math.floor((c-len/2)/size),Math.floor((c+len/2)/size)]};
+ const [x0,x1]=span(0,W),[y0,y1]=span(1,H);
+ for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)fetch(own+d+'/'+x+'/'+y).catch(()=>{});
+}
+const tripPad=[36,44],tripZoom=15;
 const whenIdle=f=>{const go=()=>(window.requestIdleCallback||setTimeout)(f);document.readyState==='complete'?go():addEventListener('load',go)};
 const toggle=el('toggle');
 if(toggle){
@@ -80,17 +94,34 @@ if(toggle){
 const near=el('near'),hint=el('hint');
 function locate(tapped){
  if(near.getAttribute('aria-busy'))return;
+ const here='here' in near.dataset;
+ if(here&&tapped&&document.querySelector('.cards'))loadMap().catch(()=>{}); // while the phone finds itself
  const words=near.lastChild.textContent;
  const done=msg=>{near.removeAttribute('aria-busy');near.lastChild.textContent=words;if(msg!==undefined)hint.textContent=msg};
- const fail=e=>{if(el('nearest'))el('nearest').hidden=true;done(e?.code===1?'Location is off for this site. Type a city or area above instead, or allow location in your browser settings.':'We couldn’t find where you are. Try again, or type a city or area above.')};
+ const fail=e=>{if(el('nearest'))el('nearest').hidden=true;if(e?.code===1)remember(false);done(e?.code===1?'Location is off for this site. Type a city or area above instead, or allow location in your browser settings.':'We couldn’t find where you are. Try again, or type a city or area above.')};
  if(!navigator.geolocation)return fail();
  near.setAttribute('aria-busy','true');near.lastChild.textContent='Finding you…';
- navigator.geolocation.getCurrentPosition(({coords:c})=>{
+ position(tapped).then(({coords:c})=>{
+  if(here)remember(true);
   const rough='/find?lat='+c.latitude.toFixed(2)+'&lng='+c.longitude.toFixed(2);
   if(near.dataset.go)return location.assign(rough);
   closest([c.latitude,c.longitude],rough,tapped).then(done,()=>{el('nearest').hidden=true;done(navigator.onLine?'We couldn’t load hotels just now. Try again in a moment.':'You’re offline. Connect to find hotels near you.')});
- },fail,{enableHighAccuracy:!!tapped,timeout:12000,maximumAge:120000});
+ },fail);
 }
+// After a tap, take the phone's quick answer when it is good enough to say
+// which hotel is closest, and wait for GPS only when it isn't.
+function position(tapped){
+ return new Promise((ok,no)=>{
+  const ask=(yes,not,exact)=>navigator.geolocation.getCurrentPosition(yes,not,{enableHighAccuracy:exact,timeout:12000,maximumAge:120000});
+  if(!tapped)return ask(ok,no,false);
+  let rough,gone;
+  ask(p=>{if(p.coords.accuracy<=300||gone)ok(p);else rough=p},()=>{},false);
+  ask(ok,e=>{gone=true;if(rough)ok(rough);else if(e.code===1)no(e);else setTimeout(no,1500,e)},true);
+ });
+}
+// A yes or no, never the place: the server then leaves room for the nearest
+// hotel, so the page doesn't jump when it comes.
+const remember=yes=>{document.cookie='near='+(yes?1:'')+';path=/;samesite=lax;max-age='+(yes?15552e3:0)+(location.protocol==='https:'?';secure':'')};
 const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
 const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
 // The exact position is sent in the body, used for this answer and kept only
@@ -112,22 +143,23 @@ async function closest(me,rough,tapped){
  q('.n-all').href=rough;
  box.hidden=false;box.classList.remove('waiting');
  if(tapped){el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
- const draw=()=>loadMap().then(async()=>{
+ squaresAhead(el('map'),me,[h.lat,h.lng]);
+ loadMap().then(async()=>{
   const line=window.drawTrip(me,h);
   if(box.dataset.routing!=='true')return;
   const r=await post('/api/route',{...at,slug:h.slug});if(!r.ok)return;
   const road=await r.json();line(road.line);
   q('.n-far').textContent=away(road.meters)+' by road, about '+Math.max(1,Math.round(road.seconds/60))+' min by car';
  }).catch(()=>{if(!window.L)q('.nearest-map').hidden=true});
- whenIdle(()=>{const see=new IntersectionObserver(x=>{if(x.some(i=>i.isIntersecting)){see.disconnect();draw()}},{rootMargin:'300px'});see.observe(q('.nearest-map'))});
- return '';
+ return tapped?'':undefined; // keep the words when nobody tapped, so nothing moves
 }
 if(near){
  near.onclick=()=>locate(true);
- if('here' in near.dataset&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{
-  if(p.state!=='granted')return;
+ if('here' in near.dataset&&!navigator.permissions)el('nearest').hidden=true;
+ else if('here' in near.dataset)navigator.permissions.query({name:'geolocation'}).then(p=>{
+  if(p.state!=='granted'){el('nearest').hidden=true;remember(false);return}
   el('nearest').classList.add('waiting');el('nearest').hidden=false;locate(false);
- }).catch(()=>{});
+ }).catch(()=>{el('nearest').hidden=true});
 }
 
 // ---- sign-up

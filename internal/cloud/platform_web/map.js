@@ -8,12 +8,15 @@ const osm='<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap co
 // Our own map of Nigeria (T75), drawn here from small squares this site
 // serves. The outside picture map takes over when ours can't be shown: no
 // map file, no drawing library, squares that fail, or a place off its edge.
-let ours,edge;
+let ours,edge,under,shown;
 function outside(){
- if(ours)map.removeLayer(ours);
+ if(under)map.removeLayer(under);
  ours=edge=null;map.setMaxBounds(null);map.setMinZoom(0);
- L.tileLayer(mapNode.dataset.tiles,{maxZoom:19,attribution:osm+credit.innerHTML}).addTo(map);
+ under=L.tileLayer(mapNode.dataset.tiles,{maxZoom:19,attribution:osm+credit.innerHTML});
+ if(shown)under.addTo(map);
 }
+// Nothing is fetched until the first view is set, so no square is wasted.
+const show=()=>{if(!shown){shown=true;under.addTo(map)}};
 // Call before showing points: our map ends at Nigeria's borders.
 const reach=points=>{if(edge&&!points.every(p=>edge.contains(p)))outside()};
 if(mapNode.dataset.own&&window.protomapsL){
@@ -32,13 +35,15 @@ if(mapNode.dataset.own&&window.protomapsL){
   }
  }};
  edge=L.latLngBounds([south,west],[north,east]);
- ours=protomapsL.leafletLayer({url:squares,maxDataZoom:+mapNode.dataset.zoom,flavor:'light',lang:'en',maxZoom:19,
+ under=ours=protomapsL.leafletLayer({url:squares,maxDataZoom:+mapNode.dataset.zoom,flavor:'light',lang:'en',maxZoom:19,
   devicePixelRatio:Math.min(2,window.devicePixelRatio||1),
   attribution:osm+'<a href="https://protomaps.com">Protomaps</a>'});
  ours.backgroundColor='#e2dfda'; // past the edge looks like land, not a hole
- setTimeout(()=>ours?.addTo(map)); // after the first view is set, so no square is fetched for nothing
  map.setMinZoom(5).setMaxBounds(edge.pad(.3));
 }else outside();
+// Drawn here rather than downloaded, so a hotel's pin shows with the map.
+const pinIcon=L.icon({iconSize:[28,38],iconAnchor:[14,37],popupAnchor:[0,-34],tooltipAnchor:[0,-34],iconUrl:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 38"><path d="M14 1a13 13 0 0 0-13 13c0 9 13 23 13 23s13-14 13-23a13 13 0 0 0-13-13z" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#fff"/></svg>')});
+if(!el('nearest'))setTimeout(show); // the home page waits for drawTrip
 const blue=getComputedStyle(document.body).getPropertyValue('--blue').trim();
 const tag=text=>{const b=document.createElement('strong');b.textContent=text;return b};
 window.sizeMap=()=>map.invalidateSize();
@@ -46,7 +51,7 @@ if(el('gps')){
  let pin;
  function move(point){
   reach([point]);
-  if(!pin)pin=L.marker(point,{draggable:true,title:'Your hotel'}).addTo(map).on('dragend',()=>move(pin.getLatLng()));
+  if(!pin)pin=L.marker(point,{icon:pinIcon,draggable:true,title:'Your hotel'}).addTo(map).on('dragend',()=>move(pin.getLatLng()));
   pin.setLatLng(point);
   el('lat').value=point.lat.toFixed(6);el('lng').value=point.lng.toFixed(6);
   document.querySelector('[name=link]').value='';
@@ -70,10 +75,10 @@ if(el('gps')){
 // is a function that swaps in the road when a routing server knows it.
 window.drawTrip=(me,h)=>{
  map.invalidateSize();
- const to=[h.lat,h.lng],fit=points=>map.fitBounds(points,{padding:[36,44],maxZoom:16,animate:false});
- reach([me,to]);fit([me,to]);
+ const to=[h.lat,h.lng],fit=points=>map.fitBounds(points,{padding:tripPad,maxZoom:tripZoom,animate:false}); // squaresAhead in app.js knows these
+ reach([me,to]);fit([me,to]);show();
  L.circleMarker(me,{radius:9,color:'#fff',weight:3,fillColor:blue,fillOpacity:1}).bindTooltip('You',{permanent:true,direction:'bottom',offset:[0,8]}).addTo(map);
- L.marker(to,{title:h.name,alt:h.name}).bindTooltip(tag(h.name),{permanent:true,direction:'top',offset:[-15,-12]}).addTo(map);
+ L.marker(to,{icon:pinIcon,title:h.name,alt:h.name}).bindTooltip(tag(h.name),{permanent:true,direction:'top'}).addTo(map);
  const line=L.polyline([me,to],{color:blue,weight:4,dashArray:'6 9'}).addTo(map);
  return points=>{const road=points.map(([lng,lat])=>[lat,lng]);line.setLatLngs(road).setStyle({dashArray:null});fit([me,...road,to])};
 };
@@ -86,7 +91,7 @@ if(el('area')){
  document.querySelectorAll('.cards .stay').forEach(node=>{
   const pos=[+node.dataset.lat,+node.dataset.lng],name=node.querySelector('h3').textContent;bounds.push(pos);
   const a=document.createElement('a');a.href=node.querySelector('.book').href;a.textContent=name;
-  L.marker(pos,{title:name,alt:name}).addTo(map).bindPopup(a);
+  L.marker(pos,{icon:pinIcon,title:name,alt:name}).addTo(map).bindPopup(a);
  });
  map.invalidateSize();
  if(bounds.length)map.fitBounds(center?[...bounds,center]:bounds,{maxZoom:14,padding:[25,25],animate:false});

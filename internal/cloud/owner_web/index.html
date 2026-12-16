@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Owner dashboard</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" href="/platform_web/favicon.png">
 <link rel="stylesheet" href="assets/app.css">
 <style>
 /* T71: the owner dashboard in the ghms.ng look: clean white, deep blue.
@@ -81,6 +81,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <template x-if="!st">
 <div class="login"><div class="card">
   <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
+  <img class="hotel-logo" style="padding:0" x-show="brand.platform && !brand.hotel" src="/platform_web/logo.webp" width="72" height="72" alt="">
   <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
   <h1 x-text="brand.hotel || 'Owner dashboard'">Owner dashboard</h1>
   <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere · ' + (brand.platform || '')"></p>

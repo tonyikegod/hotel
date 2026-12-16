@@ -30,7 +30,8 @@ const (
 	mapHeader     = 127
 	mapMaxDir     = 32 << 20 // an unpacked directory; a real one is about 1 MB
 	mapMaxTile    = 8 << 20
-	mapLeavesKept = 8 // directories kept unpacked in memory, about 1 MB each
+	mapLeavesKept = 8        // directories kept unpacked in memory, about 1 MB each
+	mapTilesKept  = 24 << 20 // bytes of ready squares kept in memory: the busy areas
 )
 
 type mapEntry struct {
@@ -52,6 +53,8 @@ type ownMap struct {
 
 	mu     sync.Mutex
 	leaves map[uint64][]mapEntry
+	ready  map[uint64][]byte // squares as sent (slimtile.go)
+	held   int
 }
 
 // mapFile is where the map is: <data>/map/nigeria.pmtiles, or HMS_MAP_FILE.
@@ -134,9 +137,9 @@ func readMap(f *os.File) (*ownMap, error) {
 			return nil, errors.New("the map file is cut short")
 		}
 	}
-	m := &ownMap{f: f, size: st.Size(), mod: st.ModTime(), Version: fmt.Sprintf("%x-%x", st.ModTime().Unix(), st.Size()),
+	m := &ownMap{f: f, size: st.Size(), mod: st.ModTime(), Version: fmt.Sprintf("%x-%x-2", st.ModTime().Unix(), st.Size()),
 		leafAt: u(40), dataAt: u(56), MaxZoom: int(h[101]), West: deg(102), South: deg(106), East: deg(110), Nth: deg(114),
-		leaves: map[uint64][]mapEntry{}}
+		leaves: map[uint64][]mapEntry{}, ready: map[uint64][]byte{}}
 	if m.MaxZoom < 1 || m.MaxZoom > 20 {
 		return nil, errors.New("the map has no usable zoom levels")
 	}
@@ -213,6 +216,41 @@ func (m *ownMap) leaf(offset, length uint64) ([]mapEntry, error) {
 	return l, nil
 }
 
+// square is one gzipped square without the parts we don't draw.
+func (m *ownMap) square(z, x, y int) ([]byte, error) {
+	if z < 0 || z > m.MaxZoom || x < 0 || y < 0 || x >= 1<<z || y >= 1<<z {
+		return nil, nil
+	}
+	id := tileID(z, x, y)
+	m.mu.Lock()
+	b, ok := m.ready[id]
+	m.mu.Unlock()
+	if ok {
+		return b, nil
+	}
+	b, err := m.tile(z, x, y)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	if small, e := slimTile(z, b); e == nil { // else the whole square still draws
+		b = small
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.ready[id]; !ok {
+		for k, old := range m.ready { // any will do
+			if m.held+len(b) <= mapTilesKept {
+				break
+			}
+			m.held -= len(old)
+			delete(m.ready, k)
+		}
+		m.ready[id] = b
+		m.held += len(b)
+	}
+	return b, nil
+}
+
 // tile is one gzipped square, or nil where the map has nothing.
 func (m *ownMap) tile(z, x, y int) ([]byte, error) {
 	if z < 0 || z > m.MaxZoom || x < 0 || y < 0 || x >= 1<<z || y >= 1<<z {
@@ -285,7 +323,7 @@ func (s *Server) mapTile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := m.tile(z, x, y)
+	b, err := m.square(z, x, y)
 	if err != nil {
 		s.log.Error("map tile", "z", z, "err", err) // not x and y: they say where someone is looking
 		http.Error(w, "map", http.StatusInternalServerError)
