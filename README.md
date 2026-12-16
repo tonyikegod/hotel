@@ -1248,18 +1248,27 @@ and on Telegram.
 
 ## Each hotel's page and the ghms.ng main page
 
-**The look (T68): dark luxury.** Every guest page (each hotel's booking
-page, its confirmation, payment, review and login pages) and ghms.ng share
-one look: near-black, warm white text, gold for buttons and prices, square
-edges, and Cormorant Garamond serif headings with Outfit for text. Both fonts
-are served by the VPS itself (`/fonts/`); the serif's licence is in
-`internal/staffapi/web/fonts/CormorantGaramond-OFL.txt`. A hotel's page opens
-with a full-width banner: its cover photo edge to edge, with the city in gold
-small capitals and the hotel's name in large serif type over it. Without a
-cover photo the banner is plain black. Phones load the 800 px cover and
-computers the 1600 px one. Printed pages (a booking confirmation, say) come
-out black on white, and the booking QR code always sits on white so it
-scans.
+**The look (T71): clean white and deep blue.** Every page shares one bright
+look: ghms.ng, each hotel's booking page and its confirmation, payment, review
+and login pages, sign-up, the owner dashboard and the admin console. They use a
+white background, near-black text, deep blue (`#1d4ed8`) for buttons and links,
+and the Outfit font, served by the VPS itself (`/fonts/`). Pages fill the
+screen: the top bar, hero and blue bands run edge to edge, with content lined
+up in the middle. On computers a light footer holds Find a hotel, For hotels,
+Pricing, List your hotel, Owner login, Contact, Privacy and Terms. On phones
+there is no footer: those links are in the ☰ menu in the top bar, and the tab
+bar stays at the bottom. A hotel's page opens with its cover photo across the
+full width and the hotel's name over it; without a cover it's a blue banner.
+Printed pages come out black on white. The logo is a blue square with three
+white building bars (`platform_web/192.png`, `512.png` and the maskable
+versions).
+
+**Privacy policy and terms** are at `/privacy` and `/terms`. They name the
+company from `HMS_CONTACT_COMPANY` and the email from `HMS_CONTACT_EMAIL`.
+They are a plain-English starting point describing what the system really
+does (Paystack, SMS, email, Telegram, OpenStreetMap, nightly backups, the
+Nigeria Data Protection Act 2023); have a lawyer review them before relying
+on them.
 
 Every hotel's own page is the one to share: it shows only that hotel's
 rooms, prices, photos and announcements, with no other hotel on it.

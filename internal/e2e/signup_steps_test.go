@@ -173,3 +173,34 @@ func TestContactPageAndMapTiles(t *testing.T) {
 		}
 	}
 }
+
+// T71: Privacy and Terms pages exist, name the company set on the VPS, and
+// every ghms.ng page links to them from the footer (computers) and the ☰
+// menu (phones).
+func TestPrivacyTermsAndMenu(t *testing.T) {
+	t.Setenv("HMS_CONTACT_COMPANY", "GHMS Technologies Ltd")
+	t.Setenv("HMS_CONTACT_EMAIL", "hello@ghms.ng")
+	ts, _ := startCloud(t)
+	for path, want := range map[string]string{"/privacy": "Privacy policy", "/terms": "Terms of use"} {
+		p := getPage(t, ts.URL+path)
+		for _, w := range []string{want, "run by GHMS Technologies Ltd", `href="mailto:hello@ghms.ng"`} {
+			if !strings.Contains(p, w) {
+				t.Errorf("%s lacks %q", path, w)
+			}
+		}
+	}
+	if p := getPage(t, ts.URL+"/privacy"); !strings.Contains(p, "Nigeria Data Protection Act 2023") || !strings.Contains(p, "Paystack") {
+		t.Error("the privacy policy should name the law and the payment provider")
+	}
+	home := getPage(t, ts.URL+"/")
+	menu := home[strings.Index(home, `<details class="menu">`):strings.Index(home, "</header>")]
+	foot := home[strings.Index(home, "<footer>"):]
+	for _, link := range []string{`href="/privacy"`, `href="/terms"`, `href="/contact"`, `href="/owner/"`} {
+		if !strings.Contains(menu, link) || !strings.Contains(foot, link) {
+			t.Errorf("%s should be in both the ☰ menu and the footer", link)
+		}
+	}
+	if !strings.Contains(getPage(t, ts.URL+"/sitemap.xml"), "/privacy") {
+		t.Error("the sitemap should list the privacy policy")
+	}
+}

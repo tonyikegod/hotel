@@ -14,11 +14,12 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -52,7 +53,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.featureRoutes(m)
 	s.growthRoutes(m)
 	s.reviewRoutes(m)
-	for _, p := range []string{"/for-hotels", "/find", "/saved", "/contact"} {
+	for _, p := range []string{"/for-hotels", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", staffapi.Assets())
@@ -127,8 +128,13 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		d["Billing"] = b
 		d["Title"] = "Hotel management for Nigerian hotels"
 	}
-	if r.URL.Path == "/contact" { // T70
+	switch r.URL.Path {
+	case "/contact": // T70
 		d["Title"], d["Contact"] = "Contact us", contactDetails()
+	case "/privacy": // T71
+		d["Title"], d["Contact"] = "Privacy policy", contactDetails()
+	case "/terms":
+		d["Title"], d["Contact"] = "Terms of use", contactDetails()
 	}
 	if !s.directoryPage(w, r, d) {
 		return
