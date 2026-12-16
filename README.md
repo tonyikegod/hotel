@@ -1997,7 +1997,7 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults to https://tile.openstreetmap.org/{z}/{x}/{y}.png. HMS_MAP_ATTRIBUTION adds provider credit alongside OpenStreetMap. Respect the tile usage policy, keep browser caching and attribution, never download areas in bulk and switch providers before heavy traffic. City centres adapted from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-**The landing page (T72)** has two actions: find a hotel (a search box and **Use my location**) and **List your hotel** (`/#list`, which leads to `/signup`).
+**The landing page (T72)** has two actions: find a hotel (a search box and **Use my location**) and **List your hotel**. Product screens, steps, questions and the request form are on `/demo` only, so the everyday pages stay short (T74). In the owner dashboard, listing status, featured placements, referrals and guest reviews are under **More → Listing and reviews**.
 
 - **Nearest hotel.** Use my location shows the closest listed hotel with its distance, rooms, directions and a map. It runs by itself when the guest has already allowed location. The browser sends the position in the body of `POST /api/nearest`; it is used for that answer and never stored, logged or put in an address. Addresses such as `/find?lat=6.60&lng=3.35` hold two decimals at most (about 1 km); longer ones are cut by a redirect.
 - **Road routes (optional).** Set `HMS_ROUTE_URL` to an OSRM server to draw the road and show its length and driving time (`POST /api/route`). The guest's position, to about 10 m, is passed on to that server, so use one you run or trust. Without it the page shows the straight-line distance and says so.
@@ -2039,7 +2039,7 @@ In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and 
 
 ### Directory operations
 
-Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Overview shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
+Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Listing and reviews tab shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
 
 ### Guest reviews
 

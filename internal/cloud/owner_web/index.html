@@ -39,6 +39,7 @@ progress::-moz-progress-bar{background:var(--accent)}
 .photo.add.busy{opacity:.6;cursor:progress}
 .photo-type h3{margin:18px 0 0;font-size:1rem}
 /* T73: fewer things at once */
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px}.bars div{flex:1;min-width:2px;background:var(--chart);border-radius:3px 3px 0 0}.axis{display:flex;justify-content:space-between;font-size:14px;color:var(--text-2);margin-top:6px}
 .tabs{margin-bottom:16px;gap:8px}.tabs .more{width:auto;min-height:44px;font-weight:600}.tabs .more.on{border-color:var(--accent);color:var(--accent)}
 .trx p{margin:4px 0}.trx .amt{font-size:1.5rem}.trx .row{align-items:flex-start;gap:10px}.trx>.row:first-child{align-items:center}.trx .row+.row,.trx p+.row{margin-top:12px}
 details.inline summary{min-height:44px;display:inline-flex;align-items:center;padding:0 10px;color:var(--link);font-weight:600;cursor:pointer}details.inline[open]{flex:1 1 100%}
@@ -112,15 +113,60 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : '')"></button></template>
     <select class="more" aria-label="More" :class="inMore() && 'on'" @change="$event.target.value && show($event.target.value)" x-effect="$el.value = inMore() ? tab : ''"><option value="">More…</option><template x-for="[k, v] in MORE_TABS" :key="k"><option :value="k" :selected="tab===k" x-text="v"></option></template></select>
     <span class="grow"></span>
-    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='overview'||tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
+    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
   </div>
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>
 
-  <template x-if="tab==='overview' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
+  <template x-if="tab==='overview'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x).catch(()=>{})">
+    <div class="card row" x-show="loc && !loc.ready"><div style="flex:1 1 220px"><strong>Guests can't find your hotel yet.</strong><p class="muted small" style="margin:4px 0 0" x-text="loc && loc.why"></p></div><button class="btn" @click="show('listing')">Finish listing</button></div>
+  </div></template>
+<template x-if="tab==='overview' && today && report"><div>
+    <div class="stats">
+      <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>
+      <div class="stat"><div class="v" x-text="today.arrivals.length"></div><div class="l">Arriving today</div></div>
+      <div class="stat"><div class="v" x-text="today.departures.length"></div><div class="l">Leaving today</div></div>
+      <div class="stat"><div class="v" x-text="naira(today.payments_today_kobo)"></div><div class="l">Received today</div></div>
+    </div>
+    <p class="muted small" x-show="today.out_of_order || today.pos_sales_today_kobo" x-text="[today.out_of_order ? 'Rooms out of order: ' + today.out_of_order : '', today.pos_sales_today_kobo ? 'Bar & restaurant today: ' + naira(today.pos_sales_today_kobo) : ''].filter(Boolean).join(' · ')"></p>
+    <details class="card"><summary>Monthly report</summary>
+    <label style="max-width:240px">Month <input type="month" x-model="month" @change="show(tab)"></label>
+    <div class="stats" style="margin-top:14px">
+      <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.adr_kobo)"></div><div class="l">Average rate</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.revpar_kobo)"></div><div class="l">Earned per room a night (RevPAR)</div></div>
+      <div class="stat"><div class="v" x-text="report.online_arrivals + ' / ' + report.arrivals"></div><div class="l">Arrivals booked online</div></div>
+      <div class="stat"><div class="v" x-text="naira(report.pos_sales_kobo)"></div><div class="l" x-text="Object.entries(report.pos_by_outlet).map(([k,v]) => k + ' ' + naira(v)).join(' · ') || 'Bar &amp; restaurant'"></div></div>
+    </div>
+    <div>
+      <h3>Rooms filled each day</h3>
+      <div class="bars"><template x-for="d in report.daily" :key="d.date"><div :style="'height:' + Math.max(d.occupancy_pct, 1) + '%'" :title="fmtDate(d.date) + ': ' + d.occupancy_pct + '%'"></div></template></div>
+      <div class="axis"><span x-text="fmtDate(report.from)"></span><span x-text="fmtDate(report.daily[report.daily.length-1]?.date)"></span></div>
+    </div>
+    <div>
+      <h3>Money received</h3>
+      <table>
+        <template x-for="[m, v] in Object.entries(report.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template>
+        <tr><th>Total</th><th class="right mono" x-text="naira(Object.values(report.payments).reduce((a,b)=>a+b,0))"></th></tr>
+      </table>
+      <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
+    </div>
+    </details>
+  </div></template>
+
+  <template x-if="tab==='listing' && st.tenant.billing_state!=='suspended'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x)">
 <template x-if="loc"><section class="card">
-<details x-data="{o:null}"><summary @click="api('GET','/featured').then(x=>o=x)">Feature my hotel</summary>
+<h2>Your listing</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
+<progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
+<p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
+<details><summary>Edit hotel location</summary><form @submit.prevent="api('POST','/location',loc.form).then(x=>{loc=x;toast('Saved. Refresh shortly.')}).catch(e=>toast(e.message,true))">
+<label>State<select x-model="loc.form.state" required><template x-for="state in Object.keys(loc.states)"><option :value="state" x-text="state"></option></template></select></label>
+<template x-for="key in ['city','area','address','lat','lng']"><label><span x-text="key"></span><input x-model="loc.form[key]" required></label></template>
+<label>Or paste a full Google Maps link<input x-model="loc.form.link"></label>
+<label><input type="checkbox" @change="loc.form.outside=$event.target.checked?'yes':''">Confirm outside Nigeria</label><button class="btn">Save location</button>
+</form></details><details x-data="{o:null}"><summary @click="api('GET','/featured').then(x=>o=x)">Feature my hotel</summary>
 <template x-if="o"><div><p x-text="o.Ready?o.State+' · Featured placements':'Finish your listing first'"></p>
 <template x-for="plan in [[7,o.Week,o.Next7],[30,o.Month,o.Next30]]"><p><span x-text="plan[0]+' days · '+(plan[1]?'₦'+(plan[1]/100)+' · Next slot '+fmtTime(plan[2]):'Unavailable')"></span>
 <button class="btn" x-show="o.Ready && plan[1]>0" @click="api('POST','/featured',{days:plan[0],amount:plan[1]}).then(x=>location.assign(x.url)).catch(e=>toast(e.message,true))">Pay with Paystack</button></p></template>
@@ -130,49 +176,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <template x-if="reviews"><div>
 <label><input type="checkbox" :checked="reviews.sms" @change="api('POST','/reviews',{sms:$event.target.checked}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Ask guests for a review by SMS (charges apply)</label>
 <template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
-</div></template></details>
-<h2>List your hotel</h2><p x-text="loc.ready?'Listed in the directory · Yes':'Listed in the directory · No · '+loc.why"></p>
-<progress max="6" :value="[loc.pin,loc.rooms>0,loc.photo,st.tenant.pay_online,st.tenant.mode==='cloud'||loc.paired,loc.test].filter(Boolean).length"></progress>
-<p x-text="[loc.pin?'✓ Location':'1. Set location',loc.rooms?'✓ Rooms and prices':'2. Add rooms and prices',loc.photo?'✓ Photos':'3. Add a photo',st.tenant.pay_online?'✓ Paystack':'4. Connect Paystack',st.tenant.mode==='edge'?(loc.paired?'✓ Paired':'5. Pair PC'):'',loc.test?'✓ Test booking':'Make a test booking'].filter(Boolean).join(' · ')"></p>
-<details><summary>Edit hotel location</summary><form @submit.prevent="api('POST','/location',loc.form).then(x=>{loc=x;toast('Saved. Refresh shortly.')}).catch(e=>toast(e.message,true))">
-<label>State<select x-model="loc.form.state" required><template x-for="state in Object.keys(loc.states)"><option :value="state" x-text="state"></option></template></select></label>
-<template x-for="key in ['city','area','address','lat','lng']"><label><span x-text="key"></span><input x-model="loc.form[key]" required></label></template>
-<label>Or paste a full Google Maps link<input x-model="loc.form.link"></label>
-<label><input type="checkbox" @change="loc.form.outside=$event.target.checked?'yes':''">Confirm outside Nigeria</label><button class="btn">Save location</button>
-</form></details></section></template></div></template>
-<template x-if="tab==='overview' && today && report"><div>
-    <h3>Today</h3>
-    <div class="stats">
-      <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>
-      <div class="stat"><div class="v" x-text="today.arrivals.length"></div><div class="l">Arrivals to come</div></div>
-      <div class="stat"><div class="v" x-text="today.departures.length"></div><div class="l">Departures due</div></div>
-      <div class="stat"><div class="v" x-text="today.out_of_order"></div><div class="l">Out of order</div></div>
-      <div class="stat"><div class="v" x-text="naira(today.payments_today_kobo)"></div><div class="l">Received today</div></div>
-      <div class="stat"><div class="v" x-text="naira(today.pos_sales_today_kobo)"></div><div class="l">Bar &amp; restaurant today</div></div>
-    </div>
-    <h3>This month</h3>
-    <div class="stats">
-      <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
-      <div class="stat"><div class="v" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
-      <div class="stat"><div class="v" x-text="naira(report.adr_kobo)"></div><div class="l">Average rate</div></div>
-      <div class="stat"><div class="v" x-text="naira(report.revpar_kobo)"></div><div class="l">RevPAR</div></div>
-      <div class="stat"><div class="v" x-text="report.online_arrivals + ' / ' + report.arrivals"></div><div class="l">Arrivals booked online</div></div>
-      <div class="stat"><div class="v" x-text="naira(report.pos_sales_kobo)"></div><div class="l" x-text="Object.entries(report.pos_by_outlet).map(([k,v]) => k + ' ' + naira(v)).join(' · ') || 'Bar &amp; restaurant'"></div></div>
-    </div>
-    <div class="card">
-      <h2>Occupancy by day</h2>
-      <div class="bars"><template x-for="d in report.daily" :key="d.date"><div :style="'height:' + Math.max(d.occupancy_pct, 1) + '%'" :title="fmtDate(d.date) + ': ' + d.occupancy_pct + '%'"></div></template></div>
-      <div class="axis"><span x-text="fmtDate(report.from)"></span><span x-text="fmtDate(report.daily[report.daily.length-1]?.date)"></span></div>
-    </div>
-    <div class="card">
-      <h2>Money received this month</h2>
-      <table>
-        <template x-for="[m, v] in Object.entries(report.payments)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template>
-        <tr><th>Total</th><th class="right mono" x-text="naira(Object.values(report.payments).reduce((a,b)=>a+b,0))"></th></tr>
-      </table>
-      <p class="muted small" x-text="report.cancelled + ' cancelled · ' + report.no_shows + ' no-shows'"></p>
-    </div>
-  </div></template>
+</div></template></details></section></template></div></template>
 
   <template x-if="tab==='bookings'"><div class="card tablewrap">
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>

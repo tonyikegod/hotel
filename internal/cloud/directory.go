@@ -447,6 +447,7 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 		add := func(path string) { loc(s.cfg.PublicURL + path) }
 		add("/")
 		add("/for-hotels")
+		add("/demo")
 		add("/contact")
 		add("/privacy")
 		add("/terms")
@@ -623,7 +624,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 			}
 		}
 	}
-	if path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
+	if path == "/demo" || path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
 		return true
 	}
 	list, e := s.matches(q)

@@ -269,6 +269,11 @@ a.plain,a.more{display:inline-flex;align-items:center;min-height:44px;font-weigh
 .offbar{background:#fff8e6;border:1px solid #f5d68b;border-radius:10px;padding:12px 14px;margin:0 0 16px;color:#5c4400}
 main>.offbar+.hero{margin-top:0!important}
 
+/* T74: fewer things on each page */
+.own{margin-top:48px}.faq{max-width:760px}.go{margin-top:28px}
+@media(max-width:860px){.hero>img{display:none}}
+@media(max-width:700px){.home~.cards .stay:nth-child(n+5){display:none}.own .ctas{width:100%}}
+
 /* a tap answers at once */
 button,.btn,summary,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:active,.btn:active,.strip a:active,.citygrid a:active,.nums a:active{transform:scale(.97);filter:brightness(.92)}

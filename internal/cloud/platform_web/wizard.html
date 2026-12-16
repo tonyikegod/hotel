@@ -1,5 +1,5 @@
 {{template "top" .}}<section class="panel wizard"{{if eq .Path "/signup"}} data-signup="{{.Num}}"{{end}}>
-<div class="wtop">{{if and (eq .Path "/signup") (gt .Num 3)}}<button type="submit" form="wizard" class="back" name="back" value="yes" formnovalidate>← Back</button>{{else}}<a class="back" href="{{if eq .Path "/signup/reset"}}/owner/{{else}}/#list{{end}}">← Back</a>{{end}}
+<div class="wtop">{{if and (eq .Path "/signup") (gt .Num 3)}}<button type="submit" form="wizard" class="back" name="back" value="yes" formnovalidate>← Back</button>{{else}}<a class="back" href="{{if eq .Path "/signup/reset"}}/owner/{{else}}/for-hotels{{end}}">← Back</a>{{end}}
 <small>{{brand}} / {{if eq .Path "/signup/reset"}}PASSWORD RESET{{else}}HOTEL SETUP{{end}}</small></div>
 {{if and (eq .Path "/signup") .Num}}<p class="progress"><span>Step {{.Num}} of {{.Steps}}</span> · {{.StepName}}</p><div class="bar" aria-hidden="true"><i style="width:calc({{.Num}} / {{.Steps}} * 100%)"></i></div>{{end}}
 {{if and .Testing (or (eq .Step "phone") (eq .Step "code"))}}<p class="testmode"><b>Test mode.</b> SMS isn't switched on yet, so your code appears on this screen instead. Hotels that join now use {{brand}} free, with no end date.</p>{{end}}

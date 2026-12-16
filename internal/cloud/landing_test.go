@@ -241,11 +241,20 @@ func TestRepeatVisitsDownloadOnlyChanges(t *testing.T) {
 func TestLandingShowsBothActions(t *testing.T) {
 	s := landingServer(t, 8)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{">Find a hotel near you</h1>", `placeholder="Hotel, city or area"`, "Use my location</button>", `id="list"`, `href="/signup">Start listing your hotel`, `href="/#list"`,
+	for _, want := range []string{">Find a hotel near you</h1>", `placeholder="Hotel, city or area"`, "Use my location</button>", `id="list"`, `href="/signup">List your hotel</a>`, `href="/demo">See the demo`, `href="/for-hotels"`,
 		"Get your own hotel page, accept bookings, and run your hotel from one place.", "See all 8 hotels", `href="https://inn001.ghms.ng/?from=directory"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("home lacks %s", want)
 		}
+	}
+	// T74: how it works is on the demo page only, so the others stay short.
+	for _, p := range []string{"/", "/find"} {
+		if strings.Contains(get(s, p).Body.String(), "screen-page.webp") {
+			t.Errorf("%s shows the demo pictures", p)
+		}
+	}
+	if d := get(s, "/demo").Body.String(); !strings.Contains(d, "screen-page.webp") || !strings.Contains(d, "Confirm your phone") || !strings.Contains(d, `action="/demo"`) {
+		t.Error("the demo page should show the screens, the steps and the form")
 	}
 	if strings.Contains(b, "leaflet") {
 		t.Error("the map must not be part of the first load")
