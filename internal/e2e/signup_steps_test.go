@@ -167,10 +167,8 @@ func TestContactPageAndMapTiles(t *testing.T) {
 	if !strings.Contains(getPage(t, ts.URL+"/"), `href="/contact"`) {
 		t.Error("every page should link to Contact us")
 	}
-	for _, path := range []string{"/find", "/signup"} {
-		if p := getPage(t, ts.URL+path); path == "/find" && !strings.Contains(p, `data-tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png"`) {
-			t.Errorf("%s: map tiles address mangled", path)
-		}
+	if p := getPage(t, ts.URL+"/"); !strings.Contains(p, `data-tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png"`) {
+		t.Error("map tiles address mangled")
 	}
 }
 
@@ -202,5 +200,50 @@ func TestPrivacyTermsAndMenu(t *testing.T) {
 	}
 	if !strings.Contains(getPage(t, ts.URL+"/sitemap.xml"), "/privacy") {
 		t.Error("the sitemap should list the privacy policy")
+	}
+}
+
+// T72: an owner who stops at any step after the code carries on from there
+// on another phone, after verifying the same number again. Before, stopping
+// at the owner, plan or address step lost everything.
+func TestSignupResumesAtEveryStep(t *testing.T) {
+	clock := &testClock{t: time.Now()}
+	ts, _ := startCloudWith(t, t.TempDir(), func(cfg *cloud.Config) { cfg.Now = clock.now })
+	phone := nextPhone("resume")
+	verify := func() (*wizardClient, string) {
+		clock.set(clock.now().Add(25 * time.Hour))
+		c := &wizardClient{t: t, base: ts.URL}
+		c.post("phone", url.Values{"phone": {phone}, "consent": {"yes"}})
+		_, page := c.form("/signup/step", "code", url.Values{"code": {smsCode(t, phone)}})
+		return c, page
+	}
+	c, _ := verify()
+	c.post("hotel", url.Values{"name": {"Resume Inn"}, "slug": {"resumeinn"}})
+	for _, s := range []struct {
+		step string
+		v    url.Values
+	}{
+		{"owner", url.Values{"owner": {"Ada"}, "password": {"owner-password"}}},
+		{"plan", url.Values{"mode": {"cloud"}}},
+		{"location", testPin()},
+		{"address", testPin()},
+		{"review", url.Values{"confirm": {"yes"}}},
+	} {
+		next, page := verify()
+		if !strings.Contains(page, `name="step" value="`+s.step+`"`) {
+			t.Fatalf("stopping at %s should resume there: %.700s", s.step, page)
+		}
+		if s.step == "review" && !strings.Contains(page, "Resume Inn") {
+			t.Fatal("details lost")
+		}
+		if res, _ := send(t, "GET", ts.URL+"/h/resumeinn/", "", "", "", nil); res.StatusCode != 404 {
+			t.Fatal("not registered until the owner confirms")
+		}
+		if res := next.post(s.step, s.v); s.step == "review" && res.StatusCode != 201 {
+			t.Fatal(res.StatusCode)
+		}
+	}
+	if res, _ := send(t, "GET", ts.URL+"/h/resumeinn/", "", "", "", nil); res.StatusCode != 200 {
+		t.Fatal("registered", res.StatusCode)
 	}
 }

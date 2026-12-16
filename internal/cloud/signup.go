@@ -45,14 +45,14 @@ func parsePin(lat, lng, link string) (int64, int64, error) {
 		u, _ := url.QueryUnescape(link)
 		m := mapPair.FindStringSubmatch(u)
 		if m == nil {
-			return 0, 0, bad("Use GPS or place the pin. Short links have no coordinates.")
+			return 0, 0, bad("That link doesn’t hold a position. Use your current location, or tap your hotel on the map.")
 		}
 		lat, lng = m[1], m[2]
 	}
 	a, e := strconv.ParseFloat(lat, 64)
 	b, f := strconv.ParseFloat(lng, 64)
 	if e != nil || f != nil || !(math.Abs(a) <= 90 && math.Abs(b) <= 180) {
-		return 0, 0, bad("Choose the hotel’s location")
+		return 0, 0, bad("Put the pin on your hotel: use your current location, or tap your hotel on the map.")
 	}
 	return int64(math.Round(a * 1e6)), int64(math.Round(b * 1e6)), nil
 }
@@ -132,7 +132,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (id, s
 		return "", "", bad("SMS verification is unavailable. Try again later.")
 	}
 	if phone == "" {
-		return "", "", bad("Enter a Nigerian mobile number")
+		return "", "", bad("Enter a Nigerian mobile number with 11 digits, like 0803 123 4567")
 	}
 	now := s.now()
 	tx, e := s.control.db.BeginTx(ctx, nil)
@@ -157,10 +157,10 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (id, s
 	}
 	cap := otpLimit()
 	if total >= cap || addr >= 10 || hour >= 3 {
-		return "", "", bad("SMS limit reached. Try again later.")
+		return "", "", bad("Too many codes were asked for. Wait an hour, then try again.")
 	}
 	if recent > 0 {
-		return "", "", bad("Wait 60 seconds before requesting another code")
+		return "", "", bad("Please wait 60 seconds before asking for another code")
 	}
 	id = auth.RandomToken(32)
 	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
@@ -198,7 +198,7 @@ func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (id, s
 			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
 		}
 		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+code+". It expires in 10 min. Never share it.")) != nil {
-			return "", "", bad("SMS delivery failed. Try again later.")
+			return "", "", bad("We couldn’t send the SMS. Check the number, then try again in a minute.")
 		}
 	}
 	return id, shown, nil
@@ -213,7 +213,7 @@ func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error
 	now := stamp(s.now())
 	e = tx.QueryRow(`SELECT code_hash,phone FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &phone)
 	if e != nil || hash == "" {
-		return bad("Request a new code")
+		return bad("This code has expired or was tried too many times. Ask for a new one below.")
 	}
 	if !hmac.Equal([]byte(hash), []byte(s.digest(id, code))) {
 		if _, e = tx.Exec(`UPDATE signups SET code_tries=code_tries+1 WHERE id=?`, id); e != nil {
@@ -222,11 +222,11 @@ func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error
 		if e = tx.Commit(); e != nil {
 			return e
 		}
-		return bad("Incorrect code")
+		return bad("That code isn’t right. Check the SMS and type the 6 numbers again.")
 	}
 	step, data := "hotel", "{}"
 	if purpose == "signup" {
-		tx.QueryRow(`SELECT step,data FROM signups WHERE purpose='signup' AND phone=? AND tenant_id IS NULL AND verified_at IS NOT NULL AND updated_at>? AND step IN ('hotel','location','review') ORDER BY updated_at DESC LIMIT 1`, phone, stamp(s.now().Add(-720*time.Hour))).Scan(&step, &data)
+		tx.QueryRow(`SELECT step,data FROM signups WHERE purpose='signup' AND phone=? AND tenant_id IS NULL AND verified_at IS NOT NULL AND updated_at>? AND step IN ('hotel','owner','plan','location','address','review') ORDER BY updated_at DESC LIMIT 1`, phone, stamp(s.now().Add(-720*time.Hour))).Scan(&step, &data)
 		if _, e = tx.Exec(`UPDATE signups SET step='replaced',data='{}' WHERE purpose='signup' AND phone=? AND verified_at IS NOT NULL AND tenant_id IS NULL`, phone); e != nil {
 			return e
 		}
@@ -361,7 +361,7 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
 }
 func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
-	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step IN ('hotel','location','review') AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=signups.phone) ORDER BY updated_at DESC LIMIT 100`, stamp(s.now().AddDate(0, 0, -30)))
+	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step IN ('hotel','owner','plan','location','address','review') AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=signups.phone) ORDER BY updated_at DESC LIMIT 100`, stamp(s.now().AddDate(0, 0, -30)))
 	if e != nil {
 		s.writeErr(w, e)
 		return
@@ -435,7 +435,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	if step == "reset" && verified <= stamp(s.now().Add(-10*time.Minute)) {
 		step = "phone"
 	}
-	var shownCode string
+	var shownCode, typed string // typed: the phone as entered, kept when it needs fixing
 	show := func(msg string) {
 		lat, lng := "", ""
 		if d.Lat != 0 || d.Lng != 0 {
@@ -443,7 +443,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Typed": typed, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -459,14 +459,16 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	act := v("step")
 	act0 := act
 	if !s.limiter.allow("wizard|" + step + "|" + s.clientIP(r)) {
-		http.Error(w, "Try again later", 429)
+		w.WriteHeader(http.StatusTooManyRequests)
+		show("Too many tries. Wait one minute, then try again. Your details are saved.")
 		return
 	}
 	if act == "phone" || act == "resend" && step == "code" {
 		if act == "phone" {
-			phone = mobile(v("phone"))
+			typed = v("phone")
+			phone = mobile(typed)
 			if v("consent") != "yes" || v("website") != "" {
-				show("Agree to receive an SMS code")
+				show("Tick the box to agree to get an SMS code, then try again")
 				return
 			}
 		}
@@ -482,7 +484,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if act != step || id == "" {
-		show("Continue at the current step")
+		show("This page was out of date. Carry on from here.")
 		return
 	}
 	var next string
@@ -505,7 +507,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		return
 	case "reset":
 		if len([]rune(v("password"))) < 10 {
-			show("Use at least 10 characters")
+			show("That password is too short. Use 10 or more letters and numbers.")
 			return
 		}
 		hash, e := auth.HashPassword(v("password"))
@@ -566,12 +568,12 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.Email != "" {
 			if a, e := mail.ParseAddress(d.Email); e != nil || a.Address != d.Email || len(d.Email) > 160 {
-				show("Check the email address or leave it blank")
+				show("That email address doesn’t look right. Fix it, or leave it empty.")
 				return
 			}
 		}
 		if len([]rune(v("password"))) < 10 {
-			show("Use at least 10 characters")
+			show("That password is too short. Use 10 or more letters and numbers.")
 			return
 		}
 		hash, e := auth.HashPassword(v("password"))
@@ -610,7 +612,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		s.signupDone(w, r, t, in)
 		return
 	default:
-		show("Request a new code")
+		show("Please ask for a new code")
 		return
 	}
 	if step == "back" {
@@ -623,7 +625,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		http.Error(w, "Refresh to continue", 409)
+		// Saved from another tab, or tapped twice: carry on from what is saved.
+		http.Redirect(w, r, path, http.StatusSeeOther)
 		return
 	}
 	step = next
