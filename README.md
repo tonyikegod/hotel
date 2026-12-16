@@ -1989,7 +1989,7 @@ Every remaining task, with its priority and what counts as done, is in
 
 ## ghms.ng
 
-Point both ghms.ng and *.ghms.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain ghms.ng and -public-url https://ghms.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. The offline shell never stores bookings, prices or map tiles.
+Point both ghms.ng and *.ghms.ng to the VPS and use both names in the Caddy block above with DNS challenge. Set -domain ghms.ng and -public-url https://ghms.ng. Keep request query strings out of proxy logs. Explore at /, search at /find, favourites at /saved, and see live prices at /for-hotels. Install from the browser or Share → Add to Home Screen on iOS. Rebuild icons with go run ./cmd/icons. Saved pages shown offline say that prices may have changed; bookings and map tiles are never stored.
 
 ### SMS setup
 
@@ -1997,7 +1997,16 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults to https://tile.openstreetmap.org/{z}/{x}/{y}.png. HMS_MAP_ATTRIBUTION adds provider credit alongside OpenStreetMap. Respect the tile usage policy, keep browser caching and attribution, never download areas in bulk and switch providers before heavy traffic. City centres adapted from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Guests can search by city, area, price and booking status or choose Hotels near me. The browser rounds guest coordinates to two decimals. Search results use straight-line distance, default 25 km. Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.
+**The landing page (T72)** has two actions: find a hotel (a search box and **Use my location**) and **List your hotel** (`/#list`, which leads to `/signup`).
+
+- **Nearest hotel.** Use my location shows the closest listed hotel with its distance, rooms, directions and a map. It runs by itself when the guest has already allowed location. The browser sends the position in the body of `POST /api/nearest`; it is used for that answer and never stored, logged or put in an address. Addresses such as `/find?lat=6.60&lng=3.35` hold two decimals at most (about 1 km); longer ones are cut by a redirect.
+- **Road routes (optional).** Set `HMS_ROUTE_URL` to an OSRM server to draw the road and show its length and driving time (`POST /api/route`). The guest's position, to about 10 m, is passed on to that server, so use one you run or trust. Without it the page shows the straight-line distance and says so.
+- **Order.** Around a guest's own position, hotels are strictly closest first, with featured ones labelled. City, state and name searches still start with up to three featured hotels.
+- **Search** understands plain words such as "hotels in Lekki". Near me looks within 25 km, then shows the closest there are.
+- **Pages.** Lists have 20 hotels a page from the server ("21–40 of 86 hotels"). The address holds the search, filters, order and page, so it can be shared. Changing a filter starts at page 1.
+- **Repeat visits.** CSS, scripts and pictures have an address with the build's fingerprint (`/platform_web/v/<build>/…`) and are kept for a year. Pages are checked on every visit and answer 304 when nothing changed, so paused bookings show at once. The service worker keeps public directory pages (25, for 7 days) and public hotel photos (80, for 30 days). It shows a saved page only when offline or after 6 seconds without an answer, under a note with the time it was saved. It never keeps hotel booking pages, sign-up, owner or staff pages, API answers, map tiles or any address with a position.
+
+Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.
 
 ### Featured placements
 
