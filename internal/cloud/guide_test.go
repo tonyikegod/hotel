@@ -89,7 +89,7 @@ func TestDirectoryIsOffUntilSwitchedOn(t *testing.T) {
 			t.Errorf("%s: %d with the directory off", p, w.Code)
 		}
 	}
-	if strings.Contains(get(s, "/robots.txt").Body.String(), "sitemap-directory") || strings.Contains(get(s, "/").Body.String(), `"/directory"`) {
+	if strings.Contains(get(s, "/sitemap.xml").Body.String(), "sitemap-directory") || strings.Contains(get(s, "/").Body.String(), `"/directory"`) {
 		t.Error("the directory is linked while it is off")
 	}
 }
@@ -144,7 +144,7 @@ func TestDirectoryPages(t *testing.T) {
 		t.Errorf("near me: %s", near.Body)
 	}
 	sm := get(s, "/sitemap-directory/0.xml").Body.String()
-	if !strings.Contains(sm, "/directory/hotel/1/palm-court-hotel") || strings.Contains(sm, "draft") || !strings.Contains(get(s, "/robots.txt").Body.String(), "/sitemap-directory/0.xml") {
+	if !strings.Contains(sm, "/directory/hotel/1/palm-court-hotel") || strings.Contains(sm, "draft") || !strings.Contains(get(s, "/sitemap.xml").Body.String(), "/sitemap-directory/0.xml") {
 		t.Error("the site map must hold public hotels only")
 	}
 }

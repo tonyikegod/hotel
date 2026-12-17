@@ -15,6 +15,7 @@ Hotels in Nigeria that we know of but that haven't signed up. Guests can find th
 | Setting | What it does | Default |
 |---|---|---|
 | `HMS_DIRECTORY=1` | Shows `/directory` to the public | off |
+| `HMS_INDEXNOW=1` | Tells Bing and others when directory pages change ([seo.md](seo.md)) | off |
 | `HMS_DIRECTORY_CLAIMS=1` | Lets hotels claim their record, and checks new registrations against the guide | off |
 | `HMS_DIRECTORY_INVITES=1` | Lets a super admin send invitations, one at a time | off |
 | `HMS_DIRECTORY_INVITES_PER_DAY` | Most invitations in 24 hours (up to 200) | 20 |

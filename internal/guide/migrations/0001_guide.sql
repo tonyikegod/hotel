@@ -3,6 +3,8 @@
 -- or a payment, and a long import never holds up either.
 CREATE TABLE meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
 INSERT INTO meta VALUES ('rev', 1); -- goes up with every change the public could see
+-- How far search engines have been told of changed pages (IndexNow).
+CREATE TABLE told (one INTEGER PRIMARY KEY CHECK (one=1), at TEXT NOT NULL, hotel_id INTEGER NOT NULL);
 
 CREATE TABLE imports (
   id          INTEGER PRIMARY KEY,
@@ -72,6 +74,7 @@ CREATE INDEX hotels_state ON hotels (state, thin, name_key, id) WHERE lifecycle 
 CREATE INDEX hotels_city  ON hotels (state, city COLLATE NOCASE, thin, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
 CREATE INDEX hotels_pin   ON hotels (lat_e6, lng_e6) WHERE lifecycle = 'published' AND tenant_id IS NULL AND lat_e6 IS NOT NULL;
 CREATE INDEX hotels_work  ON hotels (lifecycle, state, id);
+CREATE INDEX hotels_changed ON hotels (updated_at, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
 CREATE INDEX hotels_key   ON hotels (name_key, state);
 -- Full-text search: finds the hotels for a few letters of each word without
 -- reading through the list.

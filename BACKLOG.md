@@ -119,6 +119,7 @@ apply to every task here.
 | T75 | Our own map of Nigeria on the VPS, refreshed monthly; the outside map stays as backup | P1 | M | T74 | [ ] |
 | T76 | Faster home page and map, measured; the new GHMS logo on the platform's pages and app icons | P1 | M | T75 | [ ] |
 | T77 | Hotel guide: imported hotels, checking, nearby, ownership claims, invitations (all switched off at first) | P1 | L | T75 | [ ] |
+| T78 | Being found on Google: titles, previews, town pages, site maps, telling Bing of changes | P1 | M | T77 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

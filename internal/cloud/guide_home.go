@@ -46,6 +46,9 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		d["GuideTotal"], d["TopStates"], d["GuideStates"] = total, rows[:min(homeStates, len(rows))], len(rows)
 		d["Claims"] = claimsOn()
 		d["GuideList"] = s.guide.Best(ctx)
+		if total > 0 && r.URL.Path == "/" {
+			d["Desc"] = "Find a hotel near you in Nigeria: " + hotelsN(total) + " in " + strconv.Itoa(len(rows)) + " states. See addresses and photos, call, get directions or book directly."
+		}
 		return
 	}
 	// Prices, "open now" and "verified" are only known for hotels that joined.
@@ -84,11 +87,11 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	if f.Q != "" {
 		v.Set("q", f.Q)
 	}
-	if f.City != "" && f.State != "" {
-		v.Set("city", f.City)
-	}
 	if p.Next != "" {
 		v.Set("after", p.Next)
+	}
+	if f.City != "" && f.State != "" {
+		more = townURL(f.State, f.City)
 	}
 	if len(v) > 0 {
 		more += "?" + v.Encode()

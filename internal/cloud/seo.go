@@ -1,0 +1,351 @@
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html"
+	"html/template"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"hms/internal/guide"
+)
+
+// What search engines and link previews are told (T78). Every sentence is
+// made from what we hold, so no page promises something it doesn't have.
+
+// place is a state as people search for it: nobody looks for hotels in "FCT".
+func place(state string) string {
+	if state == "FCT" {
+		return "Abuja (FCT)"
+	}
+	return state
+}
+
+func stateURL(state string) string      { return "/directory/" + url.PathEscape(state) }
+func townURL(state, town string) string { return stateURL(state) + "/" + url.PathEscape(town) }
+
+func hotelsN(n int) string {
+	if n == 1 {
+		return "1 hotel"
+	}
+	return thousands(n) + " hotels"
+}
+
+func listed(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// intro is the sentence under a state's or town's heading: "1,843 hotels in
+// Lagos, 1,204 with a phone number. Many are in Ikeja, Lekki and Yaba."
+func intro(f guide.Facts, where string) string {
+	if f.N == 0 {
+		return ""
+	}
+	s := hotelsN(f.N) + " in " + where
+	if f.Phones == f.N && f.N > 1 {
+		s += ", all with a phone number"
+	} else if f.Phones > 0 && f.N > 1 {
+		s += ", " + thousands(f.Phones) + " with a phone number"
+	}
+	s += "."
+	var top []string
+	for _, t := range f.Towns {
+		if len(top) < 3 && t.N >= guide.TownPage && !strings.EqualFold(t.Name, f.Name) {
+			top = append(top, t.Name)
+		}
+	}
+	if len(top) > 1 {
+		s += " Many are in " + listed(top) + "."
+	}
+	return s
+}
+
+// hotelWords is the title and description of a listed hotel's page. They name
+// only what the page has.
+func hotelWords(h guide.Detail) (title, desc string) {
+	title = h.Name
+	for _, p := range []string{h.City, place(h.State)} {
+		if p != "" && !strings.Contains(strings.ToLower(title), strings.ToLower(p)) {
+			title += ", " + p
+		}
+	}
+	var has []string
+	if h.Phone != "" {
+		has = append(has, "phone number")
+	}
+	if h.Address != "" {
+		has = append(has, "address")
+	}
+	if len(h.Photos) > 0 {
+		has = append(has, "photos")
+	}
+	if h.Lat != 0 && len(has) < 3 {
+		has = append(has, "map")
+	}
+	if len(has) > 0 {
+		title += ": " + listed(has)
+	}
+	desc = h.Name + " is at " + h.Where() + "."
+	if h.Address == "" {
+		desc = h.Name + " is a hotel in " + h.Where() + "."
+	}
+	if h.Phone != "" {
+		desc += " Call 0" + strings.TrimPrefix(h.Phone, "+234") + "."
+	}
+	var see []string
+	if len(h.Photos) > 0 {
+		see = append(see, "photos")
+	}
+	if len(h.RoomNames) > 0 {
+		see = append(see, "kinds of room")
+	}
+	if h.Lat != 0 {
+		see = append(see, "directions")
+	}
+	if len(see) > 0 {
+		desc += " See " + listed(see) + "."
+	}
+	return title, desc + " Contact the hotel directly to book."
+}
+
+// sharePicture shows in WhatsApp, Facebook and X when a page has no photo.
+const sharePicture = "/platform_web/share.jpg"
+
+type crumb struct{ Name, URL string }
+
+// trail is the path to a page, for the page and for search engines.
+func (s *Server) trail(crumbs ...crumb) map[string]any {
+	items := make([]any, len(crumbs))
+	for i, c := range crumbs {
+		items[i] = map[string]any{"@type": "ListItem", "position": i + 1, "name": c.Name, "item": s.cfg.PublicURL + c.URL}
+	}
+	return map[string]any{"@type": "BreadcrumbList", "itemListElement": items}
+}
+
+func itemList(links []string) map[string]any {
+	items := make([]any, len(links))
+	for i, l := range links {
+		items[i] = map[string]any{"@type": "ListItem", "position": i + 1, "url": l}
+	}
+	return map[string]any{"@type": "ItemList", "itemListElement": items}
+}
+
+func graph(parts ...map[string]any) template.JS {
+	b, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@graph": parts})
+	return template.JS(b)
+}
+
+// whoWeAre names the site and who runs it, for the home page.
+func (s *Server) whoWeAre() []map[string]any {
+	home := s.cfg.PublicURL + "/"
+	org := map[string]any{"@type": "Organization", "@id": home + "#us", "name": Brand(), "url": home, "logo": s.cfg.PublicURL + "/platform_web/512.png"}
+	c := contactDetails()
+	if c["company"] != "" {
+		org["legalName"] = c["company"]
+	}
+	if c["phone"] != "" {
+		org["contactPoint"] = map[string]any{"@type": "ContactPoint", "contactType": "customer service", "telephone": c["phone"], "areaServed": "NG"}
+	}
+	return []map[string]any{org, {"@type": "WebSite", "@id": home + "#site", "name": Brand(), "url": home, "inLanguage": "en-NG", "publisher": map[string]any{"@id": home + "#us"}}}
+}
+
+// joinedIn is the hotels in a state, or a town of it, that take bookings.
+func (s *Server) joinedIn(state, town string) (out []listing) {
+	for _, h := range s.current() {
+		if h.State == state && (town == "" || strings.EqualFold(town, h.City) || strings.EqualFold(town, h.Area)) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// guideTwin is the guide's page for the same place as /hotels/{state}/{city},
+// when it has one. Two pages about one place would compete with each other,
+// so search engines are sent to the fuller one, which shows both kinds of hotel.
+func (s *Server) guideTwin(ctx context.Context, state, city string) string {
+	if !guideOn() {
+		return ""
+	}
+	facts, err := s.guide.Facts(ctx)
+	if err != nil || facts[state].N == 0 {
+		return ""
+	}
+	if city == "" || city == state || state == "FCT" && city == "Abuja" {
+		return stateURL(state)
+	}
+	if t, ok := facts[state].Town(city); ok && t.Own(state) {
+		return townURL(state, t.Name)
+	}
+	return ""
+}
+
+// ---- site maps ----
+
+type siteMap struct{ bytes.Buffer }
+
+func newSiteMap() *siteMap {
+	m := &siteMap{}
+	m.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">`)
+	return m
+}
+
+// add lists a page. updated is left out when we don't truly know it: search
+// engines stop trusting dates that are wrong.
+func (m *siteMap) add(address, updated, image string) {
+	fmt.Fprintf(m, "<url><loc>%s</loc>", html.EscapeString(address))
+	if updated != "" {
+		fmt.Fprintf(m, "<lastmod>%s</lastmod>", html.EscapeString(updated))
+	}
+	if image != "" {
+		fmt.Fprintf(m, "<image:image><image:loc>%s</image:loc></image:image>", html.EscapeString(image))
+	}
+	m.WriteString("</url>")
+}
+
+func (m *siteMap) send(w http.ResponseWriter) {
+	m.WriteString("</urlset>")
+	sendXML(w, m.Bytes())
+}
+
+func sendXML(w http.ResponseWriter, b []byte) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Write(b)
+}
+
+// sitemapMain is /sitemap.xml. With the guide on it points to the other maps,
+// so one address is all a search engine ever needs.
+func (s *Server) sitemapMain(w http.ResponseWriter, r *http.Request) {
+	if !guideOn() {
+		s.sitemapPages(w, r)
+		return
+	}
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+	one := func(path string) { fmt.Fprintf(&b, "<sitemap><loc>%s</loc></sitemap>", s.cfg.PublicURL+path) }
+	one("/sitemap-pages.xml")
+	for i := 0; i < max(1, s.guide.Parts(r.Context())); i++ {
+		one(fmt.Sprintf("/sitemap-directory/%d.xml", i))
+	}
+	b.WriteString("</sitemapindex>")
+	sendXML(w, b.Bytes())
+}
+
+// sitemapPages is our own pages, the hotels that take bookings and the places
+// that have any. Places with none are left out: an empty page helps nobody.
+func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
+	m := newSiteMap()
+	for _, p := range []string{"/", "/find", "/for-hotels", "/demo", "/contact", "/privacy", "/terms"} {
+		m.add(s.cfg.PublicURL+p, "", "")
+	}
+	s.directory.RLock()
+	list := s.directory.list
+	s.directory.RUnlock()
+	seen := map[string]bool{}
+	for _, h := range list {
+		m.add(h.Link, "", s.cfg.PublicURL+h.CoverBig)
+		for _, city := range []string{"", h.City} {
+			p := "/hotels/" + url.PathEscape(h.State)
+			if city != "" {
+				p += "/" + url.PathEscape(city)
+			}
+			if !seen[p] && s.guideTwin(r.Context(), h.State, city) == "" {
+				m.add(s.cfg.PublicURL+p, "", "")
+			}
+			seen[p] = true
+		}
+	}
+	m.send(w)
+}
+
+// ---- telling search engines at once (IndexNow) ----
+
+// indexNowURL passes each address to every engine that takes part: Bing (and
+// so Copilot and others that use Bing), Yandex and more. Google doesn't; it
+// reads the site map.
+const indexNowURL = "https://api.indexnow.org/indexnow"
+
+func indexNowOn() bool { return guideOn() && os.Getenv("HMS_INDEXNOW") == "1" }
+
+// indexNowKey proves the pages are ours. It is public: anyone can read the
+// file it names. It is made from the server's secret, which it doesn't reveal.
+func (s *Server) indexNowKey() string {
+	m := hmac.New(sha256.New, []byte(s.cfg.Secret))
+	m.Write([]byte("indexnow key"))
+	return hex.EncodeToString(m.Sum(nil))[:32]
+}
+
+type indexNow struct {
+	busy atomic.Bool
+	next atomic.Int64
+	rev  atomic.Int64 // nothing more to tell as of this change
+}
+
+// tellSearch sends the guide pages that changed, 500 at a time and at most
+// every ten minutes, so 12,000 new hotels go out over about four hours and
+// not as one burst that looks like spam.
+func (s *Server) tellSearch(ctx context.Context) {
+	if !indexNowOn() || !strings.HasPrefix(s.cfg.PublicURL, "https://") || s.now().Unix() < s.indexNow.next.Load() || !s.indexNow.busy.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.indexNow.busy.Store(false)
+	s.indexNow.next.Store(s.now().Add(10 * time.Minute).Unix())
+	rev := s.guide.Rev(ctx)
+	if rev == s.indexNow.rev.Load() {
+		return
+	}
+	after, id := s.guide.Told(ctx)
+	list, err := s.guide.Changed(ctx, after, id, 500)
+	if err != nil {
+		s.log.Error("pages to tell search engines about", "err", err)
+		return
+	}
+	if len(list) == 0 {
+		s.indexNow.rev.Store(rev)
+		return
+	}
+	links := make([]string, len(list))
+	for i, l := range list {
+		links[i] = s.cfg.PublicURL + l.URL
+	}
+	home, _ := url.Parse(s.cfg.PublicURL)
+	body, _ := json.Marshal(map[string]any{"host": home.Host, "key": s.indexNowKey(), "keyLocation": s.cfg.PublicURL + "/indexnow-" + s.indexNowKey() + ".txt", "urlList": links})
+	to := s.cfg.IndexNowURL
+	if to == "" {
+		to = indexNowURL
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", to, bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		s.log.Warn("IndexNow", "err", err)
+		return
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 && res.StatusCode != 202 { // the same pages are sent again next time
+		s.log.Warn("IndexNow", "status", res.StatusCode)
+		return
+	}
+	last := list[len(list)-1]
+	if err := s.guide.SetTold(ctx, last.Updated, last.ID); err != nil {
+		s.log.Error("IndexNow", "err", err)
+	}
+}

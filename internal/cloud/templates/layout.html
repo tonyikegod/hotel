@@ -9,6 +9,8 @@
 <title>{{.Title}}</title>
 {{- if .NoIndex}}
 <meta name="robots" content="noindex">
+{{- else}}
+<meta name="robots" content="max-image-preview:large">
 {{- end}}
 {{- with .Description}}
 <meta name="description" content="{{.}}">

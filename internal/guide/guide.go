@@ -38,6 +38,10 @@ type Store struct {
 	counts   map[string]int
 	bestRev  int64
 	bestDay  int
+
+	factsMu  sync.Mutex
+	factsRev int64
+	facts    map[string]Facts
 	best     []Card
 }
 

@@ -1,0 +1,257 @@
+package cloud
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+var ldJSON = regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?)</script>`)
+
+// parts reads a page's search-engine data: each kind, and that it is valid.
+func ldParts(t *testing.T, page string) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	m := ldJSON.FindStringSubmatch(page)
+	if m == nil {
+		return out
+	}
+	var v struct {
+		Graph []map[string]any `json:"@graph"`
+	}
+	if err := json.Unmarshal([]byte(m[1]), &v); err != nil {
+		t.Fatalf("search-engine data isn't valid: %v", err)
+	}
+	for _, p := range v.Graph {
+		out[p["@type"].(string)] = p
+	}
+	return out
+}
+
+// bigGuide adds enough hotels for a town to have its own page: 4 in Lekki,
+// one of them with nothing but a name and town.
+func bigGuide(t *testing.T) *Server {
+	s, _ := guideServer(t)
+	ctx := context.Background()
+	var list []map[string]any
+	for i := 10; i < 14; i++ {
+		h := map[string]any{"hotel_id": i, "name": fmt.Sprintf("Lekki Stay %d", i), "state": "Lagos", "city": "Lekki"}
+		if i < 13 {
+			h["address"] = fmt.Sprintf("%d Example Street", i)
+		}
+		list = append(list, h)
+	}
+	b, _ := json.Marshal(list)
+	os.WriteFile(filepath.Join(s.guide.Dir, "inbox", "l.json"), b, 0o644)
+	s.guide.Queue(ctx, "hotels", "l.json", false, "test")
+	if _, err := s.guide.WorkOne(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.guide.SetLifecycle(ctx, "rev", []int64{4, 5, 6, 7}, "published"); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestTownsHaveTheirOwnPages(t *testing.T) {
+	s := bigGuide(t)
+	b := get(s, "/directory/Lagos/Lekki").Body.String()
+	for _, want := range []string{"<h1>Hotels in Lekki, Lagos</h1>", "4 hotels in Lekki, Lagos.", `rel="canonical" href="https://ghms.ng/directory/Lagos/Lekki"`, `href="/directory/Lagos/Ikeja"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the town's page lacks %q", want)
+		}
+	}
+	if strings.Contains(b, "Palm Court") || strings.Contains(b, "noindex") {
+		t.Error("a town's page must be its own hotels, and offered to search engines")
+	}
+	if l := ldParts(t, b)["BreadcrumbList"]["itemListElement"].([]any); len(l) != 4 {
+		t.Errorf("the path to a town has %d steps", len(l))
+	}
+	// Two hotels aren't enough, and one place has one address.
+	if !strings.Contains(get(s, "/directory/Lagos/Ikeja").Body.String(), "noindex") {
+		t.Error("a town with two hotels is too thin for a search engine")
+	}
+	for from, to := range map[string]string{
+		"/directory/Lagos?city=lekki":        "/directory/Lagos/Lekki",
+		"/directory/lagos/LEKKI":             "/directory/Lagos/Lekki",
+		"/directory/Lagos?city=Lekki&q=stay": "/directory/Lagos/Lekki?q=stay",
+		"/directory/abuja":                   "/directory/FCT",
+	} {
+		if w := get(s, from); w.Code != 301 || w.Header().Get("Location") != to {
+			t.Errorf("%s went to %d %q", from, w.Code, w.Header().Get("Location"))
+		}
+	}
+	if w := get(s, "/directory/Lagos/Nowhere"); w.Code != 404 {
+		t.Errorf("a town we don't know: %d", w.Code)
+	}
+	// The booking site's page for the same place points here.
+	if b := get(s, "/hotels/Lagos").Body.String(); !strings.Contains(b, `rel="canonical" href="https://ghms.ng/directory/Lagos"`) {
+		t.Error("two pages about Lagos would compete")
+	}
+}
+
+func TestHotelPagesSayOnlyWhatWeKnow(t *testing.T) {
+	s := bigGuide(t)
+	b := get(s, "/directory/hotel/1/palm-court-hotel").Body.String()
+	for _, want := range []string{
+		"<title>Palm Court Hotel, Ikeja, Lagos: phone number, address and map · ghms.ng</title>",
+		"Palm Court Hotel is at 12 Example Close, Ikeja, Lagos. Call 08031110001. See kinds of room and directions.",
+		`property="og:title"`, `property="og:image" content="https://ghms.ng/platform_web/share.jpg"`, "More hotels in"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the hotel's page lacks %q", want)
+		}
+	}
+	h := ldParts(t, b)["Hotel"]
+	if h["telephone"] != "+2348031110001" || h["geo"] == nil {
+		t.Errorf("hotel data: %v", h)
+	}
+	for _, never := range []string{"aggregateRating", "priceRange", "offers", "amenityFeature"} {
+		if h[never] != nil {
+			t.Errorf("%s was never checked, so it mustn't be claimed", never)
+		}
+	}
+	if strings.Contains(b, "photos and") {
+		t.Error("the page promises photos it doesn't have")
+	}
+	// Only a name and a town: people can open it, search engines skip it.
+	bare := get(s, "/directory/hotel/7/lekki-stay-13")
+	if bare.Code != 200 || !strings.Contains(bare.Body.String(), "noindex") {
+		t.Errorf("a bare record: %d", bare.Code)
+	}
+}
+
+func TestSiteMaps(t *testing.T) {
+	s := bigGuide(t)
+	type urls struct {
+		Loc []string `xml:"url>loc"`
+		Mod []string `xml:"url>lastmod"`
+		Map []string `xml:"sitemap>loc"`
+	}
+	read := func(path string) (u urls) {
+		t.Helper()
+		w := get(s, path)
+		if err := xml.Unmarshal(w.Body.Bytes(), &u); w.Code != 200 || err != nil {
+			t.Fatalf("%s: %d %v", path, w.Code, err)
+		}
+		return u
+	}
+	maps := read("/sitemap.xml").Map
+	if len(maps) != 2 {
+		t.Fatalf("site maps: %v", maps)
+	}
+	var all []string
+	for _, m := range maps {
+		u := read(strings.TrimPrefix(m, "https://ghms.ng"))
+		all = append(all, u.Loc...)
+		for _, d := range u.Mod {
+			if _, err := time.Parse(time.RFC3339, d); err != nil {
+				t.Errorf("bad date %q", d)
+			}
+		}
+	}
+	text := strings.Join(all, " ")
+	for _, want := range []string{"/directory/Lagos ", "/directory/Lagos/Lekki ", "/directory/hotel/1/palm-court-hotel"} {
+		if !strings.Contains(text+" ", want) {
+			t.Errorf("the site map lacks %s", want)
+		}
+	}
+	for _, never := range []string{"Ikeja", "Kano", "lekki-stay-13", "secret"} {
+		if strings.Contains(text, never) {
+			t.Errorf("the site map offers %s", never)
+		}
+	}
+	// Everything offered opens, can be indexed, and is its own address.
+	seen := map[string]bool{}
+	for _, l := range all {
+		w := get(s, strings.TrimPrefix(l, "https://ghms.ng"))
+		b := w.Body.String()
+		if w.Code != 200 || strings.Contains(b, "noindex") || !strings.Contains(b, `rel="canonical" href="`+l+`"`) {
+			t.Errorf("%s: %d, or it tells search engines something else", l, w.Code)
+		}
+		title := b[strings.Index(b, "<title>"):strings.Index(b, "</title>")]
+		_, desc, _ := strings.Cut(b, `name="description" content="`)
+		desc, _, _ = strings.Cut(desc, `"`)
+		if seen[desc] {
+			t.Errorf("%s shares its description: %s", l, desc)
+		}
+		seen[desc] = true
+		if seen[title] {
+			t.Errorf("%s shares its title: %s", l, title)
+		}
+		seen[title] = true
+	}
+}
+
+func TestEmptyPlacesAreNotOffered(t *testing.T) {
+	t.Setenv("HMS_DIRECTORY", "")
+	s := landingServer(t, 3)
+	if b := get(s, "/hotels/Yobe").Body.String(); !strings.Contains(b, "noindex") {
+		t.Error("a place with no hotels must not be offered to search engines")
+	}
+	if b := get(s, "/sitemap.xml").Body.String(); strings.Contains(b, "Yobe") || !strings.Contains(b, "/for-hotels") {
+		t.Error("the site map should leave empty places out")
+	}
+	home := ldParts(t, get(s, "/").Body.String())
+	if home["WebSite"]["name"] != Brand() || home["Organization"] == nil {
+		t.Errorf("the home page should say who we are: %v", home)
+	}
+	for _, p := range []string{"/saved", "/find?q=inn"} {
+		if !strings.Contains(get(s, p).Body.String(), `content="noindex"`) {
+			t.Errorf("%s isn't a page for search engines", p)
+		}
+	}
+}
+
+func TestSearchEnginesAreToldOfChanges(t *testing.T) {
+	var got []struct {
+		Host, Key, KeyLocation string
+		URLList                []string
+	}
+	status := 500
+	f := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, struct {
+			Host, Key, KeyLocation string
+			URLList                []string
+		}{})
+		json.Unmarshal(b, &got[len(got)-1])
+		w.WriteHeader(status)
+	}))
+	defer f.Close()
+	s := bigGuide(t)
+	s.cfg.IndexNowURL = f.URL
+	ctx := context.Background()
+	again := func() { s.indexNow.next.Store(0); s.tellSearch(ctx) }
+	if again(); len(got) != 0 {
+		t.Fatal("nothing may be sent until HMS_INDEXNOW=1")
+	}
+	t.Setenv("HMS_INDEXNOW", "1")
+	again()
+	status = 200
+	again() // the first try failed, so the same pages go again
+	if len(got) != 2 || len(got[0].URLList) != 4 || len(got[1].URLList) != 4 || got[1].Host != "ghms.ng" {
+		t.Fatalf("told: %+v", got)
+	}
+	if text := strings.Join(got[1].URLList, " "); strings.Contains(text, "secret") || strings.Contains(text, "stay-13") {
+		t.Error("a draft or a bare record was sent out")
+	}
+	u, _ := url.Parse(got[1].KeyLocation)
+	if w := get(s, u.Path); w.Body.String() != got[1].Key || strings.Contains(s.cfg.Secret, got[1].Key) {
+		t.Error("the key's file must hold the key, and not the secret")
+	}
+	again()
+	if len(got) != 2 {
+		t.Error("nothing changed, so nothing should be sent")
+	}
+}

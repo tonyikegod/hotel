@@ -2,9 +2,7 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"html"
 	"html/template"
 	"math"
 	"net/http"
@@ -71,6 +69,7 @@ func (s *Server) directoryLoop(ctx context.Context) {
 		if time.Since(last) > time.Minute {
 			s.flushMetrics(ctx)
 			s.saveVisits(ctx)
+			go s.tellSearch(ctx)
 			last = time.Now()
 		}
 		if e := s.refreshDirectory(ctx, first); e != nil {
@@ -442,44 +441,11 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
 	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "User-agent: *\nAllow: /\nDisallow: /claim/\nDisallow: /stop/\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
-		if guideOn() { // T77
-			for i := 0; i < max(1, s.guide.Parts(r.Context())); i++ {
-				fmt.Fprintf(w, "Sitemap: %s/sitemap-directory/%d.xml\n", s.cfg.PublicURL, i)
-			}
-		}
+		fmt.Fprintln(w, "User-agent: *\nAllow: /\nDisallow: /claim/\nDisallow: /stop/\nDisallow: /owner/\nDisallow: /admin/\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
 	})
-	m.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-		seen := map[string]bool{}
-		loc := func(address string) {
-			if !seen[address] {
-				fmt.Fprintf(w, "<url><loc>%s</loc></url>", html.EscapeString(address))
-				seen[address] = true
-			}
-		}
-		add := func(path string) { loc(s.cfg.PublicURL + path) }
-		add("/")
-		add("/for-hotels")
-		add("/demo")
-		add("/contact")
-		add("/privacy")
-		add("/terms")
-		for _, p := range cities {
-			path := "/hotels/" + url.PathEscape(p.State)
-			add(path)
-			add(path + "/" + url.PathEscape(p.City))
-		}
-		s.directory.RLock()
-		list := s.directory.list
-		s.directory.RUnlock()
-		for _, h := range list {
-			loc(h.Link) // the hotel page's own canonical address
-			add("/hotels/" + url.PathEscape(h.State) + "/" + url.PathEscape(h.City))
-		}
-		fmt.Fprint(w, "</urlset>")
-	})
+	m.HandleFunc("GET /sitemap.xml", s.sitemapMain)
+	m.HandleFunc("GET /sitemap-pages.xml", s.sitemapPages)
+	m.HandleFunc("GET /indexnow-"+s.indexNowKey()+".txt", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, s.indexNowKey()) })
 	m.HandleFunc("GET /owner/api/location", s.ownerAuth(s.ownerLocation))
 	m.HandleFunc("POST /owner/api/location", s.ownerAuth(s.ownerLocation))
 }
@@ -623,8 +589,12 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		if city != "" && city != state {
 			place = city + ", " + state
 		}
-		d["Title"] = "Hotels in " + place
-		d["Place"] = d["Title"]
+		if state == "FCT" {
+			place = "Abuja"
+		}
+		d["Title"] = "Hotels in " + place + ": photos, prices and booking"
+		d["Place"] = "Hotels in " + place
+		d["Crumbs"] = []crumb{{"Home", "/"}, {d["Place"].(string), r.URL.EscapedPath()}}
 	}
 	// When GPS is unavailable, a selected city still centres the map and orders the list.
 	if !q.Has("lat") {
@@ -696,16 +666,13 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 			dates.Set(k, q.Get(k))
 		}
 	}
-	items := []any{}
-	for i, h := range list {
+	var links []string
+	for _, h := range list {
 		s.countTap(h.ID, "view")
-		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "url": h.Link})
+		links = append(links, h.Link)
 	}
-	schema, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})
-	d["Schema"] = template.JS(schema)
-	d["Image"] = s.cfg.PublicURL + "/platform_web/512.png"
-	if len(list) > 0 {
-		d["Image"] = s.cfg.PublicURL + list[0].Cover
+	if find && len(list) > 0 { // a place's own hotel; every other page has our picture
+		d["Image"] = s.cfg.PublicURL + list[0].CoverBig
 	}
 	filters := 0
 	for _, k := range []string{"state", "city", "max", "check_in", "check_out", "open", "verified"} {
@@ -739,6 +706,33 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	d["Find"] = find
 	if guideOn() {
 		s.addGuide(r, asked, q, find, d)
+	}
+	if find {
+		plain := pageURL(path, asked, 1) == path // no search words or filters
+		state := r.PathValue("state")
+		switch {
+		case !plain: // every search would be another page with the same hotels
+			d["NoIndex"] = true
+		case state != "" && asked.Get("page") == "":
+			if twin := s.guideTwin(r.Context(), state, r.PathValue("city")); twin != "" {
+				d["Canonical"] = s.cfg.PublicURL + twin
+			} else if d["Total"] == 0 { // nothing to find here yet
+				d["NoIndex"] = true
+			}
+		}
+	}
+	var parts []map[string]any
+	if path == "/" {
+		parts = s.whoWeAre()
+	}
+	if c, ok := d["Crumbs"].([]crumb); ok {
+		parts = append(parts, s.trail(c...))
+	}
+	if len(links) > 0 {
+		parts = append(parts, itemList(links))
+	}
+	if len(parts) > 0 {
+		d["Schema"] = graph(parts...)
 	}
 	if find && asked.Get("page") == "" && (asked.Get("q") != "" || asked.Get("state") != "" || asked.Get("city") != "") {
 		shown, _ := d["GuideList"].([]guide.Card)

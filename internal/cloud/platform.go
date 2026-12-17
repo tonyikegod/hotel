@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,7 +21,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "css": func() template.CSS { return pageCSS }}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -226,7 +227,7 @@ func contactDetails() map[string]string {
 }
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	d := map[string]any{"Title": "Find a hotel near you", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
+	d := map[string]any{"Title": "Find hotels near you in Nigeria", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Share": s.cfg.PublicURL + sharePicture, "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
 	if r.URL.Path == "/for-hotels" {
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {
@@ -234,7 +235,8 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d["Billing"] = b
-		d["Title"] = "List your hotel"
+		d["Title"] = "List your hotel and take online bookings in Nigeria"
+		d["Desc"] = "Get a booking page for your hotel, take payments and run the front desk, even when the internet is down. " + strconv.Itoa(b.TrialDays) + " days free, no card needed."
 	}
 	// Set by app.js on a phone that lets us see its location (a yes, never a
 	// place), so the page leaves room for the nearest hotel from the start.
@@ -242,14 +244,18 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		d["Here"] = true
 	}
 	switch r.URL.Path {
+	case "/find":
+		d["Title"], d["Desc"] = "Search hotels in Nigeria by town, price and distance", "Search by hotel, town or state. See photos, prices and how far each hotel is, and book directly."
+	case "/saved": // kept on the phone: nothing for a search engine
+		d["Title"], d["NoIndex"] = "Saved hotels", true
 	case "/demo": // T74: how it works, away from the pages people use every day
-		d["Title"] = "See how it works"
+		d["Title"], d["Desc"] = "Hotel management and booking demo", "See the hotel page, front desk and owner's dashboard, with sample data. Made for hotels in Nigeria, and it works offline."
 	case "/contact": // T70
-		d["Title"], d["Contact"] = "Contact us", contactDetails()
+		d["Title"], d["Contact"], d["Desc"] = "Contact us", contactDetails(), "Questions about a booking, your account or putting your hotel on "+Brand()+"? Call or send us a message."
 	case "/privacy": // T71
-		d["Title"], d["Contact"] = "Privacy policy", contactDetails()
+		d["Title"], d["Contact"], d["Desc"] = "Privacy policy", contactDetails(), "What "+Brand()+" keeps about guests and hotels, why, and how to ask us to delete it."
 	case "/terms":
-		d["Title"], d["Contact"] = "Terms of use", contactDetails()
+		d["Title"], d["Contact"], d["Desc"] = "Terms of use", contactDetails(), "The terms for guests and hotels that use "+Brand()+"."
 	}
 	if !s.directoryPage(w, r, d) {
 		return

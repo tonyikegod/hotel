@@ -121,13 +121,26 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 		meta.Description = summary("Book a room at "+t.Name+where+". See prices and free rooms for your dates, and book online.", 155)
 	}
 	if t.City != "" && !strings.Contains(strings.ToLower(t.Name), strings.ToLower(t.City)) {
-		meta.Title = t.Name + " · " + t.City
+		meta.Title = t.Name + ", " + t.City
 	}
+
+	meta.Title += ": rooms, prices and booking"
 
 	ld := map[string]any{"@context": "https://schema.org", "@type": "Hotel", "name": t.Name, "url": base,
 		"description": meta.Description}
 	if c.Address != "" {
 		ld["address"] = c.Address
+	}
+	for _, l := range s.current() { // only while it shows in search: its place and price are known then
+		if l.ID != t.ID {
+			continue
+		}
+		at := map[string]any{"@type": "PostalAddress", "addressCountry": "NG", "addressRegion": l.State, "addressLocality": l.City}
+		if c.Address != "" {
+			at["streetAddress"] = c.Address
+		}
+		ld["address"], ld["priceRange"] = at, "From "+Naira(l.Price)+" a night"
+		ld["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": l.Lat, "longitude": l.Lng}
 	}
 	if c.Phone != "" {
 		ld["telephone"] = c.Phone

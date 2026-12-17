@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -63,6 +62,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 	}
 	m.HandleFunc("GET /directory", on(guideOn, s.guideStates))
 	m.HandleFunc("GET /directory/{state}", on(guideOn, s.guideList))
+	m.HandleFunc("GET /directory/{state}/{town}", on(guideOn, s.guideList))
 	m.HandleFunc("GET /directory/hotel/{id}/{name}", on(guideOn, s.guideHotel))
 	m.HandleFunc("GET /directory/photo/{file}", s.guidePhoto) // asks guideOn itself; a page has many
 	m.HandleFunc("GET /api/directory/hotels", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
@@ -183,11 +183,9 @@ func (s *Server) guideAPI(find func(*http.Request) (any, error)) http.HandlerFun
 
 func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, title string, d map[string]any) {
 	d["Tile"], d["Credit"], d["Own"] = platformPolicy(w), os.Getenv("HMS_MAP_ATTRIBUTION"), s.ourMap()
-	d["Title"], d["Path"] = title, r.URL.Path
+	d["Title"], d["Path"], d["Share"] = title, r.URL.Path, s.cfg.PublicURL+sharePicture
 	d["Claims"] = claimsOn()
-	if h, ok := d["H"].(guide.Detail); ok {
-		d["Desc"] = h.Name + " in " + h.State + ", Nigeria: address and contact. Listed as a guide only; it can't be booked online here."
-	} else {
+	if d["Desc"] == nil {
 		d["Desc"] = "Find hotels in every state of Nigeria: addresses, phone numbers and the closest ones to you."
 	}
 	if name := map[any]string{"states": "Directory: states", "list": "Directory: hotel list", "hotel": "Directory: hotel page", "claim": "Claim a hotel"}[d["View"]]; status == http.StatusOK && name != "" {
@@ -260,7 +258,15 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 	d["States"], d["Pager"] = rows[p.From-1:p.To], p
 	d["Canonical"] = s.cfg.PublicURL + pageURL("/directory", url.Values{}, p.Num)
 	d["Place"] = "Hotel directory of Nigeria"
-	s.guidePage(w, r, http.StatusOK, "Hotels in Nigeria by state", d)
+	d["Schema"] = graph(s.trail(crumb{"Home", "/"}, crumb{"Hotels by state", "/directory"}))
+	if total > 0 {
+		d["Desc"] = hotelsN(total) + " across Nigeria. Choose a state to see hotels, with addresses, phone numbers and photos where we have them."
+	}
+	title := "Hotels in Nigeria by state"
+	if p.Num > 1 {
+		title += fmt.Sprintf(", page %d", p.Num)
+	}
+	s.guidePage(w, r, http.StatusOK, title, d)
 }
 
 // pageOf is 24 hotels on a computer and 20 on a phone, as the browser says.
@@ -278,7 +284,7 @@ func markURL(path string, r *http.Request, p guide.Page) (next, prev string) {
 			return ""
 		}
 		u := url.Values{k: {v}}
-		for _, x := range []string{"q", "city"} {
+		for _, x := range []string{"q"} {
 			if y := r.URL.Query().Get(x); y != "" {
 				u.Set(x, clip(y, 100))
 			}
@@ -294,17 +300,41 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 		s.guidePage(w, r, http.StatusNotFound, "State not found", map[string]any{"View": "message", "Text": "There is no state with that name.", "NoIndex": true})
 		return
 	}
-	path := "/directory/" + url.PathEscape(state)
-	if r.PathValue("state") != state { // one address for each state
+	facts, err := s.guide.Facts(r.Context())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	q, here := r.URL.Query(), facts[state]
+	path, where, town := stateURL(state), place(state), r.PathValue("town")
+	asked := town
+	if town == "" {
+		town = clip(q.Get("city"), 80) // an address from before towns had their own
+	}
+	at := here
+	if town != "" {
+		t, ok := here.Town(town)
+		if !ok {
+			s.guidePage(w, r, http.StatusNotFound, "Town not found", map[string]any{"View": "message", "Text": "We have no hotels under that town yet.", "NoIndex": true})
+			return
+		}
+		at, town = t, t.Name
+		path, where = townURL(state, town), town+", "+where
+	}
+	if r.PathValue("state") != state || asked != town { // one address for each place
+		q.Del("city")
+		if len(q) > 0 {
+			path += "?" + q.Encode()
+		}
 		http.Redirect(w, r, path, http.StatusMovedPermanently)
 		return
 	}
-	q := r.URL.Query()
-	p, err := s.guide.List(r.Context(), guide.Find{State: state, City: clip(q.Get("city"), 80), Q: clip(q.Get("q"), 100), After: q.Get("after"), Before: q.Get("before"), Limit: pageOf(w, r)})
+	p, err := s.guide.List(r.Context(), guide.Find{State: state, City: town, Q: clip(q.Get("q"), 100), After: q.Get("after"), Before: q.Get("before"), Limit: pageOf(w, r)})
 	if err != nil {
 		s.guidePage(w, r, http.StatusBadRequest, "Hotel directory", map[string]any{"View": "message", "Text": err.Error(), "NoIndex": true})
 		return
 	}
+	first := q.Get("after")+q.Get("before")+q.Get("q") == ""
 	switch {
 	case q.Get("after")+q.Get("before") != "":
 	case q.Get("q") != "":
@@ -312,31 +342,65 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.lookedAtState(r, state)
 	}
-	towns, err := s.guide.Cities(r.Context(), state)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	count, _ := s.guide.Count(r.Context())
-	d := map[string]any{"View": "list", "State": state, "City": q.Get("city"), "Q": q.Get("q"), "List": p, "Towns": towns, "StateTotal": count[state], "Place": "Hotels in " + state, "Canonical": s.cfg.PublicURL + path}
+	d := map[string]any{"View": "list", "State": state, "City": town, "Here": path, "Q": q.Get("q"), "List": p, "Towns": here.Towns[:min(40, len(here.Towns))], "Place": "Hotels in " + where, "Canonical": s.cfg.PublicURL + path}
 	d["NextURL"], d["PrevURL"] = markURL(path, r, p)
 	for _, c := range cities {
 		if c.State == state {
-			d["CenterLat"], d["CenterLng"] = c.Lat, c.Lng
-			break
+			if d["CenterLat"] == nil || strings.EqualFold(c.City, town) {
+				d["CenterLat"], d["CenterLng"] = c.Lat, c.Lng
+			}
 		}
 	}
-	// Search engines index the plain list and its pages, not every search.
+	// Search engines get the plain list and its pages, not every search, and
+	// not a town with one or two hotels, which its state's page shows.
+	title := "Hotels in " + where
 	switch {
-	case q.Get("q") != "" || q.Get("city") != "" || q.Get("before") != "":
+	case q.Get("q") != "" || q.Get("before") != "":
 		d["NoIndex"] = true
 	case q.Get("after") != "":
 		d["Canonical"] = s.cfg.PublicURL + path + "?" + url.Values{"after": {q.Get("after")}}.Encode()
+		if len(p.Hotels) > 0 { // a title of its own for each page
+			title += ", from " + p.Hotels[0].Name
+		}
+	case at.Phones > 0:
+		title += ": addresses and phone numbers"
 	}
-	if len(p.Hotels) == 0 {
+	if town != "" && !at.Own(state) {
 		d["NoIndex"] = true
 	}
-	s.guidePage(w, r, http.StatusOK, "Hotels in "+state+", Nigeria", d)
+	if first { // hotels that take bookings come first, whoever else is listed
+		joined := s.joinedIn(state, town)
+		if len(joined) > 6 {
+			joined, d["MoreJoined"] = joined[:6], "/hotels/"+url.PathEscape(state)
+		}
+		for _, h := range joined {
+			s.countTap(h.ID, "view")
+		}
+		d["Results"], d["Intro"] = joined, intro(at, where)
+	}
+	book, _ := d["Results"].([]listing)
+	if len(p.Hotels)+len(book) == 0 {
+		d["NoIndex"] = true
+	}
+	trail := []crumb{{"Home", "/"}, {"Hotels by state", "/directory"}, {place(state), stateURL(state)}}
+	if town != "" {
+		trail = append(trail, crumb{town, path})
+	}
+	var links []string
+	for _, h := range book {
+		links = append(links, h.Link)
+	}
+	for _, c := range p.Hotels {
+		links = append(links, s.cfg.PublicURL+c.URL)
+		if d["Image"] == nil && c.Photo != "" {
+			d["Image"] = s.cfg.PublicURL + strings.Replace(c.Photo, "-400.jpg", "-800.jpg", 1)
+		}
+	}
+	d["Schema"] = graph(s.trail(trail...), itemList(links))
+	if at.N > 0 {
+		d["Desc"] = intro(at, where) + " See addresses and photos, get directions and call the hotel directly."
+	}
+	s.guidePage(w, r, http.StatusOK, title, d)
 }
 
 func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
@@ -368,25 +432,38 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 		address["streetAddress"] = h.Address
 	}
 	// Only what was checked: no price, rating, rooms or booking.
-	ld := map[string]any{"@context": "https://schema.org", "@type": "Hotel", "name": h.Name, "address": address, "url": s.cfg.PublicURL + h.URL}
+	ld := map[string]any{"@type": "Hotel", "name": h.Name, "address": address, "url": s.cfg.PublicURL + h.URL}
 	if h.Phone != "" {
 		ld["telephone"] = h.Phone
 	}
 	if h.Lat != 0 {
 		ld["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": h.Lat, "longitude": h.Lng}
+		ld["hasMap"] = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%v,%v", h.Lat, h.Lng)
 	}
-	schema, _ := json.Marshal(ld)
-	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Schema": template.JS(schema), "Place": h.Name}
-	if h.Photo != "" {
-		d["Image"] = s.cfg.PublicURL + h.Photo
+	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Place": h.Name, "NoIndex": h.Bare()}
+	if len(h.Photos) > 0 {
+		var all []string
+		for _, p := range h.Photos {
+			all = append(all, s.cfg.PublicURL+"/directory/photo/"+p.File+"-800.jpg")
+		}
+		ld["image"], d["Image"] = all, all[0]
+	}
+	trail := []crumb{{"Home", "/"}, {"Hotels by state", "/directory"}, {place(h.State), stateURL(h.State)}}
+	if facts, err := s.guide.Facts(r.Context()); err == nil {
+		if t, ok := facts[h.State].Town(h.City); ok && t.Own(h.State) {
+			d["Town"] = t
+			trail = append(trail, crumb{t.Name, townURL(h.State, t.Name)})
+		}
+	}
+	d["Schema"] = graph(ld, s.trail(append(trail, crumb{h.Name, h.URL})...))
+	if more, near, err := s.guide.Others(r.Context(), h.Card); err == nil {
+		d["Others"], d["OthersNear"] = more, near
 	}
 	if h.Lat != 0 {
 		d["CenterLat"], d["CenterLng"] = h.Lat, h.Lng
 	}
-	title := h.Name + ", " + h.State
-	if h.City != "" && h.City != h.State {
-		title = h.Name + ", " + h.City + ", " + h.State
-	}
+	title, desc := hotelWords(h)
+	d["Desc"] = desc
 	s.guidePage(w, r, http.StatusOK, title, d)
 }
 
@@ -413,22 +490,33 @@ func (s *Server) guideSitemap(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	m := newSiteMap()
 	if n == 0 {
-		links = append(links, "/directory")
-		count, _ := s.guide.Count(r.Context())
+		facts, err := s.guide.Facts(r.Context())
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		m.add(s.cfg.PublicURL+"/directory", "", "")
 		for _, st := range guide.States {
-			if count[st] > 0 {
-				links = append(links, "/directory/"+url.PathEscape(st))
+			if f := facts[st]; f.N > 0 {
+				m.add(s.cfg.PublicURL+stateURL(st), f.Updated, "")
+				for _, t := range f.Towns {
+					if t.Own(st) {
+						m.add(s.cfg.PublicURL+townURL(st, t.Name), t.Updated, "")
+					}
+				}
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/xml")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	fmt.Fprint(w, `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
 	for _, l := range links {
-		fmt.Fprintf(w, "<url><loc>%s</loc></url>", template.HTMLEscapeString(s.cfg.PublicURL+l))
+		photo := ""
+		if l.Photo != "" {
+			photo = s.cfg.PublicURL + strings.Replace(l.Photo, "-400.jpg", "-800.jpg", 1)
+		}
+		m.add(s.cfg.PublicURL+l.URL, l.Updated, photo)
 	}
-	fmt.Fprint(w, "</urlset>")
+	m.send(w)
 }
 
 // ---- claiming a hotel ----

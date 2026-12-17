@@ -31,6 +31,7 @@ import (
 type Config struct {
 	ReleaseSource  string       // public signed release directory on the VPS only
 	CalendarClient *http.Client // injectable calendar transport
+	IndexNowURL    string       // for tests; empty is the real IndexNow
 	DataDir        string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
 	// also the platform's name in pages, SMS and emails (Brand).
@@ -129,6 +130,7 @@ type Server struct {
 	stats      statsCache   // admin console figures, filled on demand
 	guide      *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit *rateLimiter
+	indexNow   indexNow
 	guideKept  answers
 	visits     visitCounts
 

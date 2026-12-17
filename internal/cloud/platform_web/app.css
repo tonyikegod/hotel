@@ -348,3 +348,4 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 @media(max-width:520px){.g-card:has(img){flex-wrap:wrap}.g-card:has(img)>div{flex:1 1 120px}.g-card:has(img) .call{flex:1 0 100%}.g-card img{width:104px;height:78px}}
 #nearest .g-card h2{margin:0 0 2px}
 @media(min-width:700px){.states.top{grid-template-columns:repeat(4,1fr)}}
+.panel.g-facts{margin-inline:0;max-width:none}

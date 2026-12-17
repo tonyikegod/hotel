@@ -97,8 +97,8 @@ func TestResultsArePaged(t *testing.T) {
 	if b := get(s, "/hotels/Lagos?page=2").Body.String(); !strings.Contains(b, `rel="canonical" href="https://ghms.ng/hotels/Lagos?page=2"`) {
 		t.Error("page 2 of a place should be its own canonical page")
 	}
-	if b := get(s, "/find?q=inn&page=2").Body.String(); !strings.Contains(b, `rel="canonical" href="https://ghms.ng/find"`) {
-		t.Error("a search should point to /find")
+	if b := get(s, "/find?q=inn&page=2").Body.String(); !strings.Contains(b, `content="noindex"`) {
+		t.Error("search results aren't pages for a search engine")
 	}
 }
 

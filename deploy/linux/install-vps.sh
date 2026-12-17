@@ -163,6 +163,8 @@ HMS_SECRET=$(openssl rand -hex 32)
 # The public hotel guide, and claiming a hotel in it (docs/hotel-guide.md):
 #HMS_DIRECTORY=1
 #HMS_DIRECTORY_CLAIMS=1
+# Tells Bing and others at once when directory pages change (docs/seo.md):
+#HMS_INDEXNOW=1
 # The Contact page:
 #HMS_CONTACT_COMPANY=
 #HMS_CONTACT_PHONE=

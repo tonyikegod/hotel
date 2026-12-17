@@ -225,24 +225,6 @@ func (g *Store) Count(ctx context.Context) (map[string]int, error) {
 	return out, nil
 }
 
-// Cities lists a state's towns with published hotels, busiest first.
-func (g *Store) Cities(ctx context.Context, state string) ([]string, error) {
-	rows, err := g.DB.QueryContext(ctx, `SELECT city FROM hotels WHERE `+live+` AND state=? AND city!='' GROUP BY city COLLATE NOCASE ORDER BY count(*) DESC,city LIMIT 40`, state)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
 // Detail is a hotel's own guide page.
 type Detail struct {
 	Card
@@ -402,30 +384,6 @@ func (g *Store) Pins(ctx context.Context, west, south, east, north float64, zoom
 		out[i].Name, out[i].Address, out[i].Phone, out[i].URL = c.Name, c.Address, c.Phone, c.URL
 	}
 	return out, nil
-}
-
-// Links are published hotels' addresses for the site map, 5,000 at a time.
-func (g *Store) Links(ctx context.Context, part int) ([]string, error) {
-	rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE `+live+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		c, err := scanCard(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c.URL)
-	}
-	return out, rows.Err()
-}
-
-// Parts is how many pieces Links has.
-func (g *Store) Parts(ctx context.Context) (n int) {
-	g.DB.QueryRowContext(ctx, `SELECT coalesce((max(id)-1)/5000+1,0) FROM hotels WHERE `+live).Scan(&n)
-	return n
 }
 
 // Best is a few hotels we can show well, with a photo or rooms, for the home

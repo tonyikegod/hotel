@@ -51,6 +51,8 @@ func (g *Store) rows(ctx context.Context, q string, a ...any) ([]Row, error) {
 func (g *Store) Overview(ctx context.Context) (Row, error) {
 	list, err := g.rows(ctx, `SELECT (SELECT count(*) FROM hotels) imported,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL) published,
+	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin<15) searchable,
+	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin=15) too_bare,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='draft') drafts,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='archived') archived,
 	 (SELECT count(*) FROM hotels WHERE phone!='') verified_contacts,

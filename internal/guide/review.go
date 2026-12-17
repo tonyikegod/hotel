@@ -278,7 +278,7 @@ func (g *Store) DecideImage(ctx context.Context, who string, id int64, approve b
 		if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE hotels SET locked=1,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, hotel); err != nil {
+		if _, err := tx.Exec(`UPDATE hotels SET locked=1,updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
 			return err
 		}
 		return g.log(tx, who, "photo_"+status, hotel, licence)

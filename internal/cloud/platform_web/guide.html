@@ -8,20 +8,22 @@
 {{template "pager" .Pager}}
 <p class="muted">A guide to hotels we know of. It isn’t a full list of every hotel in Nigeria.</p>
 {{else if eq .View "list"}}
-<p class="crumbs"><a href="/directory">All states</a></p><h1>{{.Place}}</h1>
+<p class="crumbs"><a href="/directory">All states</a>{{if .City}} › <a href="{{stateurl .State}}">{{place .State}}</a>{{end}}</p><h1>{{.Place}}</h1>
+{{with .Intro}}<p class="lead">{{.}}</p>{{end}}
 {{template "guide-search" .}}
-{{with .Towns}}<div class="strip towns"><a href="/directory/{{$.State}}"{{if not $.City}} aria-current="true"{{end}}>All</a>{{range .}}<a href="/directory/{{$.State}}?city={{.}}"{{if eq . $.City}} aria-current="true"{{end}}>{{.}}</a>{{end}}</div>{{end}}
+{{with .Towns}}<div class="strip towns"><a href="{{stateurl $.State}}"{{if not $.City}} aria-current="true"{{end}}>All</a>{{range .}}<a href="{{townurl $.State .Name}}"{{if eq .Name $.City}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>{{end}}
 <div class="ctas tools"><button type="button" id="g-near" class="light">{{template "pin-icon"}}Hotels near me</button>{{if .State}}<button type="button" id="g-map" class="light" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p><div id="g-near-list"></div>
 {{if .State}}<div id="g-maps" class="g-maps" hidden>{{template "mapbox" .}}</div>{{end}}
+{{if .Results}}<h2>Book online</h2>{{template "cards" .}}{{with .MoreJoined}}<p class="after"><a class="btn light" href="{{.}}">See all hotels you can book</a></p>{{end}}{{if .List.Hotels}}<h2>Hotels to call</h2>{{end}}{{end}}
 <div id="results">{{if .List.Hotels}}<ul class="guide">{{range .List.Hotels}}{{template "guide-card" .}}{{end}}</ul>
 <nav class="pages" aria-label="Pages of hotels">{{if .PrevURL}}<a class="btn light" rel="prev" href="{{.PrevURL}}">← Previous</a>{{else}}<span class="btn light off">← Previous</span>{{end}}{{if .NextURL}}<a class="btn light" rel="next" href="{{.NextURL}}">Next →</a>{{else}}<span class="btn light off">Next →</span>{{end}}</nav>
 <p class="muted">These hotels can’t be booked online here. Call them directly.</p>
-{{else}}<article class="none"><h2>No hotels found</h2><p>{{if .Q}}Check the spelling, or try part of the name.{{else}}We haven’t checked any hotels here yet.{{end}}</p><a class="btn" href="/directory">See all states</a></article>{{end}}</div>
+{{else if not .Results}}<article class="none"><h2>No hotels found</h2><p>{{if .Q}}Check the spelling, or try part of the name.{{else}}We haven’t checked any hotels here yet.{{end}}</p><a class="btn" href="/directory">See all states</a></article>{{end}}</div>
 {{else if eq .View "hotel"}}{{with .H}}
-<p class="crumbs"><a href="/directory">All states</a> › <a href="/directory/{{.State}}">{{.State}}</a></p>
+<p class="crumbs"><a href="/directory">All states</a> › <a href="{{stateurl .State}}">{{place .State}}</a>{{with $.Town}} › <a href="{{townurl $.H.State .Name}}">{{.Name}}</a>{{end}}</p>
 <h1>{{.Name}}</h1>
 <p class="note"><strong>Directory only: online booking is not available.</strong> Please contact the hotel directly.</p>
-{{if .Photos}}<div class="g-photos">{{range $i,$p := .Photos}}<figure><img src="/directory/photo/{{.File}}-400.jpg" srcset="/directory/photo/{{.File}}-400.jpg 400w, /directory/photo/{{.File}}-800.jpg 800w" sizes="(max-width:700px) 90vw, 400px" width="400" height="300" alt="{{$.H.Name}}{{with .Room}}: {{.}}{{end}}"{{if $i}} loading="lazy"{{end}} decoding="async">{{with .Room}}<figcaption>{{.}}</figcaption>{{end}}</figure>{{end}}</div>{{end}}
+{{if .Photos}}<div class="g-photos">{{range $i,$p := .Photos}}<figure><img src="/directory/photo/{{.File}}-400.jpg" srcset="/directory/photo/{{.File}}-400.jpg 400w, /directory/photo/{{.File}}-800.jpg 800w" sizes="(max-width:700px) 90vw, 400px" width="400" height="300" alt="{{$.H.Name}}, {{$.H.City}}{{with .Room}}: {{.}}{{end}}"{{if $i}} loading="lazy"{{end}} decoding="async">{{with .Room}}<figcaption>{{.}}</figcaption>{{end}}</figure>{{end}}</div>{{end}}
 <div class="panel g-facts"><h2>Where it is</h2><p>{{.Where}}{{with .LGA}}<br>{{.}} LGA{{end}}</p>
 {{if not .Address}}<p class="muted">We don’t have the full street address yet.</p>{{end}}
 <div class="ctas">{{if .Phone}}<a class="btn" data-g="{{.ID}}" href="tel:{{.Phone}}">Call {{dial .Phone}}</a>{{end}}{{if .Lat}}<a class="btn light" data-g="{{.ID}}" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Get directions</a>{{end}}</div>
@@ -30,6 +32,7 @@
 {{with .RoomNames}}<h2>Kinds of room</h2><p class="muted">From other listings. Ask the hotel for today’s rooms and prices.</p><ul class="g-kinds">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{with .Amenities}}<h2>What the hotel is said to have</h2><p class="muted">From other listings. Please confirm with the hotel.</p><ul class="ticks">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if $.Claims}}<section class="own"><div><h2>Is this your hotel?</h2><p>{{if eq .Claim "pending"}}Someone has asked to manage this hotel, and we are checking. If it is yours, contact us.{{else}}Claim it free to add photos, rooms and prices, and take bookings.{{end}}</p></div><div class="ctas">{{if eq .Claim "pending"}}<a class="btn light" href="/contact">Contact us</a>{{else}}<a class="btn light" rel="nofollow" href="/claim/{{.ID}}">Claim this hotel</a>{{end}}</div></section>{{end}}{{end}}
+{{with .Others}}<h2>{{if $.OthersNear}}Hotels close by{{else}}More hotels in {{with $.Town}}{{.Name}}{{else}}{{place $.H.State}}{{end}}{{end}}</h2><ul class="guide">{{range .}}{{template "guide-card" .}}{{end}}</ul>{{end}}
 {{else if eq .View "claim"}}
 <p class="crumbs"><a href="{{.H.URL}}">{{.H.Name}}</a></p><h1>Claim {{.H.Name}}</h1>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
@@ -52,5 +55,5 @@
 {{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn" href="/directory">See all states</a></p>{{end}}
 <script defer src="{{asset "guide.js"}}"></script>
 {{template "bottom" .}}
-{{define "guide-search"}}<form action="{{if .State}}/directory/{{.State}}{{else}}/directory{{end}}" class="row g-search" role="search"><input type="search" name="q" enterkeyhint="search" aria-label="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" placeholder="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" value="{{.Q}}"><button>Search</button></form>{{end}}
+{{define "guide-search"}}<form action="{{or .Here "/directory"}}" class="row g-search" role="search"><input type="search" name="q" enterkeyhint="search" aria-label="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" placeholder="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" value="{{.Q}}"><button>Search</button></form>{{end}}
 {{define "guide-card"}}<li class="g-card">{{if .Photo}}<img src="{{.Photo}}" width="112" height="84" alt="" loading="lazy" decoding="async">{{end}}<div><h2><a href="{{.URL}}">{{.Name}}</a></h2><p>{{.Where}}</p>{{with .Rooms}}<p class="g-rooms">{{.}}</p>{{end}}<p class="tag">{{if .Km}}{{.Km}} km away · {{end}}Directory only</p></div>{{if .Phone}}<a class="btn light call" data-g="{{.ID}}" href="tel:{{.Phone}}" aria-label="Call {{.Name}}">Call</a>{{end}}</li>{{end}}
