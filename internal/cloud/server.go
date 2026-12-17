@@ -19,6 +19,7 @@ import (
 
 	"hms/internal/auth"
 	"hms/internal/backup"
+	"hms/internal/guide"
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
@@ -124,8 +125,12 @@ type Server struct {
 	hotels map[int64]*hotel.Hotel
 	staff  map[int64]*staffapi.API
 
-	delivery  providers
-	stats     statsCache // admin console figures, filled on demand
+	delivery   providers
+	stats      statsCache   // admin console figures, filled on demand
+	guide      *guide.Store // hotels that haven't signed up (T77), in a database of their own
+	guideLimit *rateLimiter
+	guideKept  answers
+
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
 	mapBad    time.Time // date of a map file found damaged
@@ -183,7 +188,14 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	guideStore, err := guide.Open(filepath.Join(cfg.DataDir, "guide"))
+	if err != nil {
+		control.close()
+		return nil, err
+	}
 	s := &Server{
+		guide:        guideStore,
+		guideLimit:   newRateLimiter(90, time.Minute),
 		releaseSlots: make(chan struct{}, releaseDownloads),
 		cfg:          cfg,
 		control:      control,
@@ -200,6 +212,7 @@ func New(cfg Config) (*Server, error) {
 	s.alerts = newAlerter(s.bot, s.log.Warn)
 	if e := s.loadDelivery(); e != nil {
 		control.close()
+		guideStore.Close()
 		return nil, e
 	}
 	s.guests = newGuestSender(s)
@@ -217,6 +230,7 @@ func (s *Server) Close() {
 	for _, h := range s.hotels {
 		h.Close()
 	}
+	s.guide.Close()
 	s.control.close()
 }
 
@@ -307,6 +321,8 @@ func (s *Server) routes() {
 	// Platform admin console.
 	m.Handle("GET /admin/assets/", http.StripPrefix("/admin/assets", staffapi.Assets()))
 	s.adminRoutes(m)
+	s.guideRoutes(m) // T77
+	s.guideAdminRoutes(m)
 	s.transferRoutes(m) // T73: bank transfers and receipts
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))

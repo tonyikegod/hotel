@@ -167,3 +167,9 @@ button:hover,a:hover{color:#1e40af}
 .modal,.shade{background:rgba(15,27,45,.45)}
 .signin{background:linear-gradient(180deg,#f2f6ff 0%,#fff 100%)}
 .toast{background:#0f1b2d}
+
+/* Hotel guide (T77) */
+.guide label{display:block;margin:8px 0}.guide .tick{display:flex;align-items:center;gap:8px;min-height:42px}.guide .tick input,.entry input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none}
+.guide .chips .on{background:var(--green);color:#fff}.guide button.info{text-align:left;color:var(--ink);min-height:42px}.guide .marks{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.guide article{overflow-wrap:anywhere}.guide .figures{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}.guide .figures strong{font-size:26px;display:block}.guide img{border-radius:10px;max-width:100%}
+.guide .pick{display:grid;place-items:center;width:44px;height:44px;margin:0;flex:none}

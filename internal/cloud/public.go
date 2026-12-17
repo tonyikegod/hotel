@@ -178,6 +178,8 @@ func (s *Server) bookingOpen(t Tenant) (bool, string) {
 		// Set by the platform admin. Bookings already being paid for are
 		// still confirmed (deliver does not check this); only new ones stop.
 		return false, "Online booking is not available for this hotel at the moment."
+	case t.OwnershipHold != "": // T77
+		return false, "Online booking opens once the hotel's ownership has been checked."
 	case !t.BookingEnabled:
 		return false, "The hotel has switched online booking off for now."
 	case t.Mode == "edge" && !s.hub.Online(t.ID):
@@ -248,7 +250,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 // their own server the VPS never decides: the hotel server does.
 func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
 	if open, _ := s.bookingOpen(t); !open {
-		if !t.BookingEnabled || t.Suspended || billingSuspended(t) {
+		if !t.BookingEnabled || t.Suspended || t.OwnershipHold != "" || billingSuspended(t) {
 			return hotel.Booking{}, hotel.ErrClosed
 		}
 		return hotel.Booking{}, ErrOffline

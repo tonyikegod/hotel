@@ -161,8 +161,8 @@ func TestVPSNightlyBackupIncludesClosedHotels(t *testing.T) {
 	if res.Dir != filepath.Join(backups, lagosToday()) {
 		t.Fatalf("dir %s", res.Dir)
 	}
-	if want := 1 + len(tenantFiles); res.Files != want {
-		t.Fatalf("backed up %d files, want %d (control.db + %d hotels)", res.Files, want, len(tenantFiles))
+	if want := 2 + len(tenantFiles); res.Files != want {
+		t.Fatalf("backed up %d files, want %d (control.db, guide.db and %d hotels)", res.Files, want, len(tenantFiles))
 	}
 	target := filepath.Join(t.TempDir(), "new-vps")
 	got, err := backup.Restore(ctx, res.Dir, target)
@@ -171,6 +171,9 @@ func TestVPSNightlyBackupIncludesClosedHotels(t *testing.T) {
 	}
 	if got.Kind != "cloud" || len(got.Files) != res.Files {
 		t.Fatalf("restore %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(target, "guide", "guide.db")); err != nil { // T77
+		t.Fatalf("the hotel guide was not restored: %v", err)
 	}
 	// The photos were copied beside the nightly folder and came back.
 	if res.Media == nil || res.Media.Copied != len(photos) || got.Media != len(photos) {

@@ -113,7 +113,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
  l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0)
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
- WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.billing_state!='suspended' ORDER BY t.name`)
+ WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.ownership_hold='' AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
 		return e
 	}
@@ -238,6 +238,8 @@ func (s *Server) refreshListing(ctx context.Context, id int64, n int) error {
 		why = "Hidden: " + hidden
 	case t.Suspended || billingSuspended(t):
 		why = "Suspended"
+	case t.OwnershipHold != "":
+		why = t.OwnershipHold
 	case !pin:
 		why = "Pin your location"
 	case count == 0:
@@ -432,7 +434,12 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
 	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "User-agent: *\nAllow: /\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
+		fmt.Fprintln(w, "User-agent: *\nAllow: /\nDisallow: /claim/\nDisallow: /stop/\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
+		if guideOn() { // T77
+			for i := 0; i < max(1, s.guide.Parts(r.Context())); i++ {
+				fmt.Fprintf(w, "Sitemap: %s/sitemap-directory/%d.xml\n", s.cfg.PublicURL, i)
+			}
+		}
 	})
 	m.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")

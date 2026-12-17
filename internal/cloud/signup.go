@@ -609,7 +609,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show(e.Error())
 			return
 		}
-		s.signupDone(w, r, t, in)
+		s.signupDone(w, r, s.ownershipCheck(ctx, t, t.Phone, in.State), in)
 		return
 	default:
 		show("Please ask for a new code")

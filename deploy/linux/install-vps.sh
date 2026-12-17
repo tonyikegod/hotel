@@ -160,6 +160,9 @@ HMS_SECRET=$(openssl rand -hex 32)
 #HMS_SMTP_FROM=bookings@$DOMAIN
 # Until SMS is approved: show sign-up codes on screen; hotels that join are free.
 #HMS_SIGNUP_TEST=1
+# The public hotel guide, and claiming a hotel in it (docs/hotel-guide.md):
+#HMS_DIRECTORY=1
+#HMS_DIRECTORY_CLAIMS=1
 # The Contact page:
 #HMS_CONTACT_COMPANY=
 #HMS_CONTACT_PHONE=
@@ -380,6 +383,47 @@ UNITFILE
 	fi
 }
 setup_map || echo "NOTE: our own map isn't set up; pages show the outside map. Everything else is fine."
+
+say "11. Hotel guide imports"
+# A worker of its own (T77): it looks for waiting imports every minute, runs
+# as the hms user at low priority, and never runs twice at once.
+setup_guide() {
+	install -d -o hms -g hms -m 750 "$DATA/guide" "$DATA/guide/inbox" || return 1
+	cat > /etc/systemd/system/hms-directory.service <<UNITFILE || return 1
+[Unit]
+Description=Do waiting HMS hotel guide imports
+
+[Service]
+Type=oneshot
+User=hms
+Group=hms
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=600M
+TimeoutStartSec=6h
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+ReadWritePaths=$DATA/guide
+ExecStart=/usr/local/bin/hms directory -data $DATA -work
+UNITFILE
+	cat > /etc/systemd/system/hms-directory.timer <<UNITFILE || return 1
+[Unit]
+Description=Look for waiting HMS hotel guide imports
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target
+UNITFILE
+	systemctl daemon-reload && systemctl enable -q --now hms-directory.timer || return 1
+	echo "Put finished export files in $DATA/guide/inbox, then start the import in the admin console."
+}
+setup_guide || echo "NOTE: the hotel guide's import worker isn't set up. Everything else is fine."
 [ "$AUTO" = 1 ] && exit 0
 
 cat <<EOF

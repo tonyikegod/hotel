@@ -49,6 +49,8 @@ func main() {
 		err = runEdge(os.Args[2:])
 	case "import":
 		err = runImport(os.Args[2:])
+	case "directory":
+		err = runDirectory(os.Args[2:])
 	case "restore":
 		err = runRestore(os.Args[2:])
 	default:
@@ -77,6 +79,8 @@ func usage() {
   hms edge  [-data DIR] [-listen ADDR] [-cloud https://ghms.ng -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
             (bring a hotel over from the old MySQL system; stop the hotel server first)
+  hms directory [-data DIR] [-work | -inspect FILE [-table T] | -import hotels|contacts|images -file NAME [-table T] [-dry-run]]
+            (the hotel guide: look at an export file, import one from <data>/guide/inbox, or do the waiting imports)
   hms restore -from BACKUP -data DIR
             (put a backup back into a new, empty data folder; BACKUP is a hotel.db copy
              or a backup folder such as backups/2026-12-12; refuses a folder that has data)`)
@@ -98,12 +102,13 @@ func runCloud(args []string) error {
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
+	adminRole := fs.String("role", "", "with -create-admin: super, or reviewer (checks hotel guide records only); a new admin is super, an existing one keeps their role")
 	createAdmin := fs.String("create-admin", "", "create a platform admin with this email (or reset its password) and exit; "+
 		"the password comes from HMS_ADMIN_PASSWORD or is typed in")
 	fs.Parse(args)
 
 	if *createAdmin != "" {
-		return runCreateAdmin(*data, *createAdmin)
+		return runCreateAdmin(*data, *createAdmin, *adminRole)
 	}
 
 	cfg := cloud.Config{
@@ -347,7 +352,7 @@ func runRestore(args []string) error {
 // runCreateAdmin makes a platform admin account for /admin/. The password is
 // read from HMS_ADMIN_PASSWORD, or from the terminal, never from a flag (flags
 // show up in the process list and shell history).
-func runCreateAdmin(data, email string) error {
+func runCreateAdmin(data, email, role string) error {
 	pw := os.Getenv("HMS_ADMIN_PASSWORD")
 	if pw == "" {
 		fmt.Fprint(os.Stderr, "Password for "+email+" (at least 10 characters): ")
@@ -361,10 +366,15 @@ func runCreateAdmin(data, email string) error {
 	if err != nil {
 		return err
 	}
+	if role != "" {
+		if err := cloud.SetAdminRole(context.Background(), data, a.ID, role); err != nil {
+			return err
+		}
+	}
 	if created {
 		fmt.Printf("Admin %s created. Log in at <public URL>/admin/\n", a.Email)
 	} else {
-		fmt.Printf("Password changed for admin %s.\n", a.Email)
+		fmt.Printf("Password changed for admin %s. If they used an authenticator app, they must set it up again.\n", a.Email)
 	}
 	return nil
 }
