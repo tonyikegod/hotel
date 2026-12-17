@@ -1,12 +1,12 @@
 // Admin console: the hotel guide (T77). Every list comes a page at a time from
 // the server; nothing here decides who may do what, the server does.
-const GUIDE_TABS = [['overview', 'Overview'], ['hotels', 'Hotels'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
+const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
 const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
 function guideConsole() {
   return {
     tabs: GUIDE_TABS, queues: GUIDE_QUEUES, view: 'overview', o: null, rows: [], more: false, total: 0, working: false, err: '',
     queue: 'draft', state: '', find: '', after: [0], picked: [], rec: null, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' },
-    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {},
+    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, v: null, span: 30, rank: 'opened', vstate: '', top: [], skip: 0,
     async init() { await this.go('overview'); },
     sure(q) { return window.confirm(q); },
     async call(method, path, body) { return this.api(method, '/guide' + path, body); },
@@ -24,6 +24,7 @@ function guideConsole() {
       const at = this.after.at(-1);
       try {
         if (this.view === 'overview' || this.view === 'security') this.o = await this.call('GET', '/overview');
+        if (this.view === 'visits') { this.v = await this.call('GET', '/visits?days=' + this.span); this.skip = 0; await this.ranking(); }
         if (this.view === 'hotels') {
           const r = await this.call('GET', '/hotels?' + new URLSearchParams({ queue: this.queue, state: this.state, q: this.find, after: at }));
           this.rows = r.hotels; this.total = r.total; this.more = r.hotels.length === r.size;
@@ -34,6 +35,31 @@ function guideConsole() {
         if (this.view === 'invites') { const r = await this.call('GET', '/invites?before=' + at); this.page(r.invites); this.invitesOn = r.on; this.perDay = r.per_day; }
         if (this.view === 'imports') { const r = await this.call('GET', '/imports?before=' + at); this.page(r.imports); this.inbox = r.files; }
       } catch (e) { this.err = e.message; }
+    },
+    // ---- visitors
+    async ranking(skip = 0) { try { this.top = await this.call('GET', '/visits/hotels?' + this.asked() + '&skip=' + skip); this.skip = skip; } catch (e) { this.toast(e.message, true); } },
+    asked() { return new URLSearchParams({ days: this.span, sort: this.rank, state: this.vstate }); },
+    versus(k) {
+      const a = this.v.now[k] || 0, b = this.v.before[k] || 0;
+      if (!b) return a ? 'None in the period before' : '';
+      const p = Math.round((a - b) * 100 / b);
+      return p === 0 ? 'Same as the period before' : Math.abs(p) + '% ' + (p > 0 ? 'more' : 'fewer') + ' than before';
+    },
+    share(n, list) { const all = list.reduce((x, r) => x + r.n, 0); return all ? Math.round(n * 100 / all) + '%' : ''; },
+    tall(list, key = 'n') { return Math.max(1, ...list.map(r => r[key])); },
+    // Every day of the period, with 0 where nobody came.
+    daysAll() {
+      const have = Object.fromEntries(this.v.days.map(d => [d.day, d])), out = [];
+      for (let d = new Date(this.v.from + 'T12:00:00Z'), end = new Date(this.v.to + 'T12:00:00Z'); d <= end; d.setUTCDate(d.getUTCDate() + 1)) { const k = d.toISOString().slice(0, 10); out.push(have[k] || { day: k, visitors: 0, pages: 0 }); }
+      return out;
+    },
+    hours() { const have = Object.fromEntries(this.v.hour.map(h => [+h.name, h.n])); return Array.from({ length: 24 }, (_, h) => ({ h, n: have[h] || 0 })); },
+    busiest() { const t = [...this.hours()].sort((a, b) => b.n - a.n)[0]; return t.n ? 'Busiest: ' + t.h + ':00 to ' + (t.h + 1) % 24 + ':00' : 'No visits yet'; },
+    steps() { const n = this.v.now, a = n.visitor || 0; return [['Visited the site', a], ['Searched', n['Searched'] || 0], ['Opened a hotel', n['Opened a hotel'] || 0], ['Tapped Call', n['Tapped Call'] || 0], ['Tapped Directions', n['Tapped Directions'] || 0], ['Used my location', n['Used my location'] || 0], ['Started a claim', n['Started a claim'] || 0]]; },
+    async csv() {
+      const res = await fetch('/admin/api/guide/visits.csv?' + this.asked(), { headers: { Authorization: 'Bearer ' + this.token } });
+      if (!res.ok) return this.toast('The file could not be made', true);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'hotel-visits-' + this.v.to + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     },
     page(list) { this.rows = list; this.more = list.length === 50; },
     async next() { this.after.push(this.rows.at(-1).id); this.picked = []; await this.load(); window.scrollTo(0, 0); },

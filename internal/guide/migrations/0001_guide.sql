@@ -56,6 +56,10 @@ CREATE TABLE hotels (
   lng_e6        INTEGER,
   pin_precision TEXT NOT NULL DEFAULT '',
   cover         TEXT NOT NULL DEFAULT '',    -- first approved photo
+  room_names    TEXT NOT NULL DEFAULT '',    -- kinds of room the source listed, for a glance
+  -- How little we can show: 0 has a photo, rooms, phone, street and pin. The
+  -- fullest hotels come first in every list. Kept by the triggers below.
+  thin          INTEGER NOT NULL DEFAULT 15,
   locked        INTEGER NOT NULL DEFAULT 0,  -- edited or reviewed here: an import never overwrites it
   source_hash   TEXT NOT NULL,
   import_id     INTEGER NOT NULL,
@@ -63,17 +67,27 @@ CREATE TABLE hotels (
   updated_at    TEXT NOT NULL,
   UNIQUE (source, source_id)
 );
-CREATE INDEX hotels_az    ON hotels (name_key, id, find_key) WHERE lifecycle = 'published' AND tenant_id IS NULL;
-CREATE INDEX hotels_state ON hotels (state, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
-CREATE INDEX hotels_city  ON hotels (state, city COLLATE NOCASE, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
+CREATE INDEX hotels_az    ON hotels (thin, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
+CREATE INDEX hotels_state ON hotels (state, thin, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
+CREATE INDEX hotels_city  ON hotels (state, city COLLATE NOCASE, thin, name_key, id) WHERE lifecycle = 'published' AND tenant_id IS NULL;
 CREATE INDEX hotels_pin   ON hotels (lat_e6, lng_e6) WHERE lifecycle = 'published' AND tenant_id IS NULL AND lat_e6 IS NOT NULL;
 CREATE INDEX hotels_work  ON hotels (lifecycle, state, id);
 CREATE INDEX hotels_key   ON hotels (name_key, state);
-CREATE TRIGGER hotels_find_new AFTER INSERT ON hotels BEGIN
- UPDATE hotels SET find_key=new.name_key||' '||lower(new.city||' '||new.address) WHERE id=new.id;
+-- Full-text search: finds the hotels for a few letters of each word without
+-- reading through the list.
+CREATE VIRTUAL TABLE hotels_words USING fts5(words, prefix='2 3 4', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER hotels_new AFTER INSERT ON hotels BEGIN
+ UPDATE hotels SET find_key=new.name_key||' '||lower(new.city||' '||new.address),
+  thin=15-8*(new.cover!='')-4*(new.room_names!='')-(new.phone!='')-(new.address_ok AND 1)-(new.lat_e6 IS NOT NULL) WHERE id=new.id;
+ INSERT INTO hotels_words(rowid,words) VALUES(new.id,new.name_key||' '||new.city||' '||new.address);
 END;
-CREATE TRIGGER hotels_find_edit AFTER UPDATE OF name_key,city,address ON hotels BEGIN
+CREATE TRIGGER hotels_reword AFTER UPDATE OF name_key,city,address ON hotels
+ WHEN new.name_key!=old.name_key OR new.city!=old.city OR new.address!=old.address BEGIN
  UPDATE hotels SET find_key=new.name_key||' '||lower(new.city||' '||new.address) WHERE id=new.id;
+ UPDATE hotels_words SET words=new.name_key||' '||new.city||' '||new.address WHERE rowid=new.id;
+END;
+CREATE TRIGGER hotels_fill AFTER UPDATE OF cover,room_names,phone,address_ok,lat_e6 ON hotels BEGIN
+ UPDATE hotels SET thin=15-8*(new.cover!='')-4*(new.room_names!='')-(new.phone!='')-(new.address_ok AND 1)-(new.lat_e6 IS NOT NULL) WHERE id=new.id;
 END;
 
 -- Every version a source sent, exactly as sent, for audit.
@@ -165,6 +179,19 @@ CREATE TABLE invites (
 CREATE UNIQUE INDEX invites_once ON invites (phone) WHERE status IN ('draft','sending','sent');
 CREATE INDEX invites_sent ON invites (sent_at);
 CREATE TABLE opt_outs (phone TEXT PRIMARY KEY, created_at TEXT NOT NULL);
+
+-- Visits, counted by day (Lagos). Only totals: nothing here says who came.
+-- kind: visitor, page, action, search, missed (a search that found nothing),
+-- state, hour, device, source.
+CREATE TABLE visits (
+  day TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (kind, day, name)
+) WITHOUT ROWID;
+CREATE TABLE hotel_visits (
+  hotel_id INTEGER NOT NULL, day TEXT NOT NULL,
+  found INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, called INTEGER NOT NULL DEFAULT 0, directions INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, hotel_id)
+) WITHOUT ROWID;
 
 CREATE TABLE audit (
   id INTEGER PRIMARY KEY, who TEXT NOT NULL, action TEXT NOT NULL, hotel_id INTEGER NOT NULL DEFAULT 0,

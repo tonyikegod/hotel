@@ -173,3 +173,4 @@ button:hover,a:hover{color:#1e40af}
 .guide .chips .on{background:var(--green);color:#fff}.guide button.info{text-align:left;color:var(--ink);min-height:42px}.guide .marks{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .guide article{overflow-wrap:anywhere}.guide .figures{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}.guide .figures strong{font-size:26px;display:block}.guide img{border-radius:10px;max-width:100%}
 .guide .pick{display:grid;place-items:center;width:44px;height:44px;margin:0;flex:none}
+.guide .bars{display:flex;align-items:flex-end;gap:2px;height:140px;margin:16px 0 6px;border-bottom:1px solid var(--line)}.guide .bars i{flex:1;min-width:1px;background:var(--green);border-radius:3px 3px 0 0}.guide div.stat:hover{transform:none}

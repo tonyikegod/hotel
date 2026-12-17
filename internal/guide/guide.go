@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -31,6 +32,13 @@ type Store struct {
 	Now func() time.Time
 
 	trial bool // a throwaway copy (tryOut)
+
+	countMu  sync.Mutex // public hotels by state, as of rev countRev
+	countRev int64
+	counts   map[string]int
+	bestRev  int64
+	bestDay  int
+	best     []Card
 }
 
 // Problem is a mistake the person can fix; its text is shown to them.

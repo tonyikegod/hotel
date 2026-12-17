@@ -44,6 +44,16 @@ The code goes only to the mobile number a reviewer approved for that hotel. The 
 
 If the number is wrong or old, the hotel contacts us; a reviewer checks the proof, adds the new number and approves it.
 
+## What guests see first
+
+Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels, a different six each day, and the eight states with the most hotels. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it.
+
+## Visitors (admin console, Hotel guide, Visitors)
+
+People each day, who is on the site now, what they do, the most wanted hotels (opened, found in searches, calls and directions tapped), what they search for, searches that found nothing, states, pages, time of day, where they came from, phone or computer, and a download for Excel. It covers the platform's public pages, with the directory on or off.
+
+Only daily totals are kept, for 400 days. To count a person once a day the server holds a scrambled mark in memory, with a key that changes daily and is never written down. Searches that look like a phone number or an email aren't kept. People who share a connection and the same kind of phone may count as one, and a restart can count someone twice, so read visitors as close, not exact. Robots are left out when they say what they are.
+
 ## Going back
 
 - **Hide it:** remove the `HMS_DIRECTORY…` lines and restart. Nothing else is affected.
@@ -53,22 +63,23 @@ If the number is wrong or old, the hotel contacts us; a reviewer checks the proo
 
 ## Measured (17 December 2026)
 
-15,000 invented hotels, 20 visitors at once, server and visitors on one two-core test machine:
+12,000 invented hotels (400 with photos, 4,000 with rooms), server and visitors on one two-core test machine:
 
-| | Middle | 95% are faster than |
+| | One visitor | 20 at once, 95% are faster than |
 |---|---|---|
-| states page | 17 ms | 32 ms |
-| state page (html) | 83 ms | 138 ms |
-| list, kept | 4 ms | 11 ms |
-| list, not kept | 34 ms | 59 ms |
-| search, not kept | 42 ms | 79 ms |
-| near me | 85 ms | 157 ms |
-| map view | 45 ms | 94 ms |
-| hotel page | 12 ms | 24 ms |
+| Home page | 1 ms | 26 ms |
+| Search by a common word | 3 ms | 56 ms |
+| Search for one hotel | 4 ms | 79 ms |
+| A state's page | 7 ms | 132 ms |
+| Nearest hotels | 4 ms | 98 ms |
+| A hotel's page | 1 ms | 27 ms |
+| A map view | under 1 ms | 13 ms |
 
-On a simulated 4G phone (180 ms, 3 Mbps, processor slowed 4x) the state list, a state's page and a hotel's page showed their main content in 1.0 to 1.2 seconds, used 52 KB without the map, and didn't jump.
+Searching 15,000 hotels for one name takes 0.2 ms inside the database, against 15 ms before the full-text index (`hotels_words`).
 
-Importing 15,000 records took about 2 seconds. Memory was about 108 MB. These are laboratory figures, not the live VPS.
+On a simulated 4G phone (180 ms, 3 Mbps, processor slowed 4x) the home page, a search and a state's page showed their main content in 0.8 to 1.0 seconds and used about 90 KB without the map.
+
+Importing and indexing 12,000 records took 3.5 seconds; photos take longer, about 13 a second. Memory was about 114 MB. These are laboratory figures, not the live VPS.
 
 ## Not done, or not known
 

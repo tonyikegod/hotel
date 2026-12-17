@@ -130,6 +130,7 @@ type Server struct {
 	guide      *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit *rateLimiter
 	guideKept  answers
+	visits     visitCounts
 
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
@@ -230,6 +231,7 @@ func (s *Server) Close() {
 	for _, h := range s.hotels {
 		h.Close()
 	}
+	s.saveVisits(context.Background())
 	s.guide.Close()
 	s.control.close()
 }
@@ -323,6 +325,7 @@ func (s *Server) routes() {
 	s.adminRoutes(m)
 	s.guideRoutes(m) // T77
 	s.guideAdminRoutes(m)
+	s.visitRoutes(m)
 	s.transferRoutes(m) // T73: bank transfers and receipts
 
 	m.Handle("GET /owner/assets/", http.StripPrefix("/owner/assets", staffapi.Assets()))

@@ -96,12 +96,17 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 			s.writeErr(w, err)
 			return
 		}
+		s.did(r, "Used my location", "", 0)
 		list, err := s.guide.Near(r.Context(), float64(a)/1e6, float64(b)/1e6, 20)
 		if err != nil {
 			s.guideErr(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"hotels": list})
+		rows := make([]nearMore, len(list))
+		for i, c := range list {
+			rows[i] = nearMore{Card: c, Where: c.Where()}
+		}
+		writeJSON(w, 200, map[string]any{"hotels": rows})
 	}))
 	m.HandleFunc("GET /sitemap-directory/{part}", on(guideOn, s.guideSitemap))
 
@@ -185,6 +190,9 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, t
 	} else {
 		d["Desc"] = "Find hotels in every state of Nigeria: addresses, phone numbers and the closest ones to you."
 	}
+	if name := map[any]string{"states": "Directory: states", "list": "Directory: hotel list", "hotel": "Directory: hotel page", "claim": "Claim a hotel"}[d["View"]]; status == http.StatusOK && name != "" {
+		s.visited(r, name)
+	}
 	for _, k := range []string{"CenterLat", "CenterLng"} {
 		if d[k] == nil {
 			d[k] = ""
@@ -237,6 +245,9 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 		d["View"], d["List"], d["NoIndex"] = "list", p, true
 		d["NextURL"], d["PrevURL"] = markURL("/directory", r, p)
 		d["Place"] = "Hotels matching “" + q + "”"
+		if r.URL.Query().Get("after")+r.URL.Query().Get("before") == "" {
+			s.searched(r, q, "", p.Hotels, len(p.Hotels))
+		}
 		s.guidePage(w, r, http.StatusOK, "Search the hotel directory", d)
 		return
 	}
@@ -294,6 +305,13 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 		s.guidePage(w, r, http.StatusBadRequest, "Hotel directory", map[string]any{"View": "message", "Text": err.Error(), "NoIndex": true})
 		return
 	}
+	switch {
+	case q.Get("after")+q.Get("before") != "":
+	case q.Get("q") != "":
+		s.searched(r, q.Get("q"), state, p.Hotels, len(p.Hotels))
+	default:
+		s.lookedAtState(r, state)
+	}
 	towns, err := s.guide.Cities(r.Context(), state)
 	if err != nil {
 		s.writeErr(w, err)
@@ -344,6 +362,7 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, h.URL, http.StatusMovedPermanently)
 		return
 	}
+	s.did(r, "Opened a hotel", "opened", id)
 	address := map[string]any{"@type": "PostalAddress", "addressCountry": "NG", "addressRegion": h.State, "addressLocality": h.City}
 	if h.Address != "" {
 		address["streetAddress"] = h.Address
@@ -476,6 +495,7 @@ func (s *Server) claimStart(w http.ResponseWriter, r *http.Request) {
 		s.claimShow(w, r, id, msg)
 		return
 	}
+	s.did(r, "Started a claim", "", 0)
 	if s.track(0, "sms", "claim_otp", via.Send(r.Context(), c.Phone[1:], Brand()+" code: "+c.Code+" to claim your hotel. It expires in 10 min. If you didn't ask for it, ignore this.")) != nil {
 		s.claimShow(w, r, id, "We couldn't send the SMS. Please try again in a minute.")
 		return

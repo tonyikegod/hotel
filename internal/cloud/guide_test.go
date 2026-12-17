@@ -124,7 +124,10 @@ func TestDirectoryPages(t *testing.T) {
 		t.Error("the hotel page lacks its notice, address or claim link")
 	}
 	// No made-up booking, prices or rooms, to people or to search engines.
-	for _, no := range []string{"25,000", "Deluxe", "priceRange", "Offer", "aggregateRating", "View rooms", "Book now", "/h/"} {
+	if !strings.Contains(b, "Deluxe") || !strings.Contains(b, "Ask the hotel for today") {
+		t.Error("kinds of room should show, with a warning that they are not checked")
+	}
+	for _, no := range []string{"25,000", "25000", "priceRange", "Offer", "aggregateRating", "View rooms", "Book now", "/h/"} {
 		if strings.Contains(b, no) {
 			t.Errorf("the page of an unclaimed hotel shows %q", no)
 		}
@@ -143,6 +146,115 @@ func TestDirectoryPages(t *testing.T) {
 	sm := get(s, "/sitemap-directory/0.xml").Body.String()
 	if !strings.Contains(sm, "/directory/hotel/1/palm-court-hotel") || strings.Contains(sm, "draft") || !strings.Contains(get(s, "/robots.txt").Body.String(), "/sitemap-directory/0.xml") {
 		t.Error("the site map must hold public hotels only")
+	}
+}
+
+func TestHomeLeadsWithTheGuide(t *testing.T) {
+	s, _ := guideServer(t)
+	b := get(s, "/").Body.String()
+	for _, want := range []string{"Hotels by state", "2 hotels to call or visit", `href="/directory/Lagos"`, "Hotels to explore", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the home page lacks %q", want)
+		}
+	}
+	if strings.Contains(b, "Hill View Inn</a>") {
+		t.Error("a hotel with no photo or rooms shouldn't be picked for the home page")
+	}
+	for _, q := range []string{"/find?q=palm", "/find?q=lagos", "/hotels/Lagos/Ikeja", "/find?lat=6.60&lng=3.35"} {
+		p := get(s, q).Body.String()
+		if !strings.Contains(p, "Palm Court Hotel") || !strings.Contains(p, "Hotels to call") || strings.Contains(p, "No hotels match yet") {
+			t.Errorf("%s doesn't show the listed hotel", q)
+		}
+	}
+	if p := get(s, "/find?q=palm&open=on").Body.String(); strings.Contains(p, "Palm Court Hotel") {
+		t.Error("a listed hotel isn't one that takes bookings now")
+	}
+	near := func() map[string]any {
+		var v map[string]any
+		json.Unmarshal(post(s, "/api/nearest", url.Values{"lat": {"6.6000"}, "lng": {"3.3500"}}).Body.Bytes(), &v)
+		return v
+	}
+	if v := near(); v["guide"] != true || v["name"] != "Palm Court Hotel" || v["link"] != "/directory/hotel/1/palm-court-hotel" {
+		t.Errorf("the closest hotel of all: %v", v)
+	}
+	// One that takes bookings, further away, is offered first in the list;
+	// when it is the closest, it is the answer.
+	s.directory.list = []listing{{ID: 9, Name: "Joined Inn", Area: "Yaba", City: "Lagos", Lat: 6.5, Lng: 3.38, Link: "https://joined.ghms.ng/"}}
+	v := near()
+	if more := v["more"].([]any); v["guide"] != true || more[0].(map[string]any)["name"] != "Joined Inn" || more[0].(map[string]any)["book"] != true {
+		t.Errorf("the hotel that takes bookings should lead the list: %v", v)
+	}
+	s.directory.list[0].Lat, s.directory.list[0].Lng = 6.6001, 3.3501
+	if v := near(); v["guide"] != nil || v["name"] != "Joined Inn" || len(v["more"].([]any)) != 1 {
+		t.Errorf("the closest takes bookings: %v", v)
+	}
+}
+
+func TestVisitsAreCountedWithoutNames(t *testing.T) {
+	s, _ := guideServer(t)
+	clock := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	s.cfg.Now = func() time.Time { return clock }
+	s.cfg.TrustProxy = true
+	phone := []string{"User-Agent", "Mozilla/5.0 (Linux; Android 14) Mobile Safari", "X-Forwarded-For", "102.89.1.1", "Referer", "https://www.google.com/search?q=private"}
+	desk := []string{"User-Agent", "Mozilla/5.0 (Windows NT 10.0)", "X-Forwarded-For", "102.89.1.2"}
+	for _, p := range []string{"/", "/directory/Lagos", "/directory/hotel/1/palm-court-hotel", "/directory?q=palm", "/directory?q=zebra+lodge", "/directory?q=08031234567", "/directory?q=ada@mail.example"} {
+		get(s, p, phone...)
+	}
+	get(s, "/directory/hotel/1/palm-court-hotel", desk...)
+	get(s, "/directory/hotel/1/palm-court-hotel", "User-Agent", "Googlebot/2.1", "X-Forwarded-For", "66.249.1.1")
+	for _, p := range []string{"/1/called", "/1/directions", "/3/called", "/99/called"} { // 3 is a draft
+		if w := send(s, "POST", "/api/directory/tap"+p, nil, phone...); w.Code != 204 {
+			t.Errorf("tap %s: %d", p, w.Code)
+		}
+	}
+	if w := send(s, "POST", "/api/directory/tap/1/anything", nil, phone...); w.Code != 404 {
+		t.Error("an unknown tap must be refused")
+	}
+	rev := admin(t, s, "rev@x.example", "reviewer")
+	n, v := call(s, rev, "GET", "/guide/visits?days=7", nil)
+	now, _ := v["now"].(map[string]any)
+	want := map[string]float64{"visitor": 2, "page": 8, "Opened a hotel": 2, "Searched": 4, "Tapped Call": 1, "Tapped Directions": 1}
+	for k, x := range want {
+		if now[k] != x {
+			t.Errorf("%s is %v, want %v", k, now[k], x)
+		}
+	}
+	if n != 200 || v["active"] != 2.0 {
+		t.Errorf("status %d, %v on the site now", n, v["active"])
+	}
+	all := fmt.Sprint(v)
+	for _, yes := range []string{"palm", "zebra lodge", "Google", "Phone or tablet", "Computer", "name:Lagos", "name:10"} { // 09:00 UTC is 10:00 in Lagos
+		if !strings.Contains(all, yes) {
+			t.Errorf("the report lacks %q", yes)
+		}
+	}
+	s.saveVisits(context.Background())
+	rows, _ := s.guide.DB.Query(`SELECT name FROM visits`)
+	stored := ""
+	for rows.Next() {
+		var x string
+		rows.Scan(&x)
+		stored += x + "|"
+	}
+	rows.Close()
+	for _, no := range []string{"102.89", "Mozilla", "0803", "mail", "private", "Safari"} {
+		if strings.Contains(stored, no) || strings.Contains(all, no) {
+			t.Errorf("the counts hold %q", no)
+		}
+	}
+	w := send(s, "GET", "/admin/api/guide/visits.csv?sort=called", nil, "Authorization", rev)
+	if !strings.Contains(w.Body.String(), "Palm Court Hotel,Ikeja,Lagos,1,2,1,1,unclaimed") {
+		t.Errorf("download: %s", w.Body)
+	}
+	// The same person tomorrow is a visitor again, and today becomes "before".
+	clock = clock.AddDate(0, 0, 7)
+	get(s, "/", phone...)
+	_, v = call(s, rev, "GET", "/guide/visits?days=7", nil)
+	if v["now"].(map[string]any)["visitor"] != 1.0 || v["before"].(map[string]any)["visitor"] != 2.0 {
+		t.Errorf("comparing weeks: %v %v", v["now"], v["before"])
+	}
+	if w := get(s, "/admin/api/guide/visits"); w.Code != 401 {
+		t.Error("the report needs a sign-in")
 	}
 }
 

@@ -775,6 +775,9 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 			return 0, err
 		}
 	}
+	if _, err := j.tx.Exec(`UPDATE hotels SET room_names=coalesce((SELECT group_concat(name,' · ') FROM (SELECT name FROM observed_rooms WHERE hotel_id=?1 ORDER BY id LIMIT 4)),'') WHERE id=?1`, id); err != nil {
+		return 0, err
+	}
 	if lat, ok := r.number("lat"); ok {
 		if lng, ok := r.number("lng"); ok && math.Abs(lat) <= 90 && math.Abs(lng) <= 180 {
 			from := r.str("pinsource", 80)

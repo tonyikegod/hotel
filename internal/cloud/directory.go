@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hms/internal/guide"
 )
 
 type listing struct {
@@ -68,6 +70,7 @@ func (s *Server) directoryLoop(ctx context.Context) {
 	for {
 		if time.Since(last) > time.Minute {
 			s.flushMetrics(ctx)
+			s.saveVisits(ctx)
 			last = time.Now()
 		}
 		if e := s.refreshDirectory(ctx, first); e != nil {
@@ -404,7 +407,12 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, e)
 		return
 	}
+	s.did(r, "Used my location", "", 0)
 	h, found := s.nearest(float64(a)/1e6, float64(b)/1e6)
+	if guideOn() { // T77: the closest of all hotels, whether or not they take bookings
+		s.nearestOfAll(w, r, float64(a)/1e6, float64(b)/1e6, h, found)
+		return
+	}
 	if !found {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -729,6 +737,13 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["CityCenter"] = true
 	}
 	d["Find"] = find
+	if guideOn() {
+		s.addGuide(r, asked, q, find, d)
+	}
+	if find && asked.Get("page") == "" && (asked.Get("q") != "" || asked.Get("state") != "" || asked.Get("city") != "") {
+		shown, _ := d["GuideList"].([]guide.Card)
+		s.searched(r, asked.Get("q"), guide.State(asked.Get("state")), shown, d["Total"].(int)+len(shown))
+	}
 	return true
 }
 func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {

@@ -566,7 +566,7 @@ func TestPagesReachEveryHotelOnce(t *testing.T) {
 		t.Errorf("pages showed %d of %d", len(seen), want)
 	}
 	back, err := g.List(ctx, Find{State: "Lagos", Limit: 20, Before: last.Prev})
-	if err != nil || len(back.Hotels) != 20 || back.Next == "" || mark(back.Hotels[19]) >= mark(last.Hotels[0]) && back.Hotels[19].key >= last.Hotels[0].key {
+	if err != nil || len(back.Hotels) != 20 || back.Next == "" || back.Hotels[19].thin > last.Hotels[0].thin {
 		t.Errorf("going back: %d %v", len(back.Hotels), err)
 	}
 	if _, err := g.List(ctx, Find{After: "nonsense"}); err == nil {
@@ -574,10 +574,54 @@ func TestPagesReachEveryHotelOnce(t *testing.T) {
 	}
 }
 
+func TestFullestFirstAndSearch(t *testing.T) {
+	g := open(t)
+	inbox(t, g, "h.json", []m{
+		{"hotel_id": 1, "name": "Abacus Hotel", "state": "Lagos", "city": "Yaba"},
+		{"hotel_id": 2, "name": "Palmcourt Suites", "state": "Lagos", "city": "Ikeja", "address": "4 Crescent Road, Ikeja", "rooms": []m{{"name": "Standard"}, {"name": "Deluxe"}}},
+		{"hotel_id": 3, "name": "Zenith Inn", "state": "Lagos", "city": "Lekki", "address": "9 Sample Street, Lekki"},
+	})
+	load(t, g, "hotels", "h.json", false)
+	g.SetLifecycle(ctx, "a", []int64{1, 2, 3}, "published")
+	g.DB.Exec(`INSERT INTO images(hotel_id,sha256,original,width,height,bytes,import_id,created_at) VALUES(3,'abc','x',800,600,1,1,'x')`)
+	if err := g.DecideImage(ctx, "a", 1, true, "Owner agreed by letter"); err != nil {
+		t.Fatal(err)
+	}
+	names := func(q string) string {
+		p, err := g.List(ctx, Find{Q: q})
+		if err != nil {
+			t.Fatal(q, err)
+		}
+		var out []string
+		for _, c := range p.Hotels {
+			out = append(out, c.Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	if got := names(""); got != "Zenith Inn, Palmcourt Suites, Abacus Hotel" {
+		t.Errorf("photo first, then rooms, then the rest; got %s", got)
+	}
+	for q, want := range map[string]string{"palm": "Palmcourt Suites", "hotels in lekki": "Zenith Inn", "cresc ikeja": "Palmcourt Suites", "court": "Palmcourt Suites", `"zen* OR (`: "", "ZÉNITH": "Zenith Inn", "nothing": ""} {
+		if got := names(q); got != want {
+			t.Errorf("search %q gave %q, want %q", q, got, want)
+		}
+	}
+	// The index follows an edit.
+	if err := g.Edit(ctx, "a", 1, Edit{Name: "Bluebird Lodge", State: "Lagos", City: "Yaba"}); err != nil {
+		t.Fatal(err)
+	}
+	if names("abacus") != "" || names("blueb") != "Bluebird Lodge" {
+		t.Error("search doesn't follow an edit")
+	}
+	if b := g.Best(ctx); len(b) != 2 || b[0].Rooms+b[1].Rooms != "Standard · Deluxe" {
+		t.Errorf("the home page should show the two with details: %v", b)
+	}
+}
+
 func TestLargeGuideUsesItsIndexes(t *testing.T) {
 	g := many(t, 15000)
 	for q, index := range map[string]string{
-		`SELECT id FROM hotels WHERE ` + live + ` AND state='Lagos' AND (name_key,id)>('m',1) ORDER BY name_key,id LIMIT 21`:                            "hotels_state",
+		`SELECT id FROM hotels WHERE ` + live + ` AND state='Lagos' AND (thin,name_key,id)>(12,'m',1) ORDER BY thin,name_key,id LIMIT 21`:               "hotels_state",
 		`SELECT id FROM hotels WHERE ` + live + ` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN 6000000 AND 6100000 AND lng_e6 BETWEEN 3000000 AND 4000000`: "hotels_pin",
 		`SELECT state,count(*) FROM hotels INDEXED BY hotels_state WHERE ` + live + ` GROUP BY state`:                                                   "hotels_state",
 	} {
@@ -612,11 +656,14 @@ func BenchmarkGuide(b *testing.B) {
 	g := many(b, 15000)
 	mid, _ := g.List(ctx, Find{State: "Lagos", Q: "", Limit: 20})
 	for name, fn := range map[string]func() error{
-		"state page": func() error { _, e := g.List(ctx, Find{State: "Lagos", After: mid.Next}); return e },
-		"search":     func() error { _, e := g.List(ctx, Find{Q: "crystal 1234"}); return e },
-		"near":       func() error { _, e := g.Near(ctx, 6.6, 3.35, 20); return e },
-		"map":        func() error { _, e := g.Pins(ctx, 2.6, 4.2, 14.7, 13.9, 6); return e },
-		"count":      func() error { _, e := g.Count(ctx); return e },
+		"state page":    func() error { _, e := g.List(ctx, Find{State: "Lagos", After: mid.Next}); return e },
+		"search rare":   func() error { _, e := g.List(ctx, Find{Q: "crystal 1234"}); return e },
+		"search common": func() error { _, e := g.List(ctx, Find{Q: "royal"}); return e },
+		"search town":   func() error { _, e := g.List(ctx, Find{State: "Lagos", Q: "sample road"}); return e },
+		"no match":      func() error { _, e := g.List(ctx, Find{Q: "zzzz"}); return e },
+		"near":          func() error { _, e := g.Near(ctx, 6.6, 3.35, 20); return e },
+		"map":           func() error { _, e := g.Pins(ctx, 2.6, 4.2, 14.7, 13.9, 6); return e },
+		"count":         func() error { _, e := g.Count(ctx); return e },
 	} {
 		b.Run(name, func(b *testing.B) {
 			for i := 0; i < b.N; i++ {

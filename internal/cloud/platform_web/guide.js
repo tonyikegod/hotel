@@ -13,14 +13,7 @@ if(btn)btn.onclick=async()=>{
   const res=await fetch('/api/directory/near',{method:'POST',body:new URLSearchParams({lat:c.latitude,lng:c.longitude})});
   if(!res.ok)throw 0;
   const {hotels}=await res.json(),list=make('ul',null,'guide');
-  for(const h of hotels){
-   const li=make('li',null,'g-card'),mid=make('div'),head=make('h2');
-   head.append(link(h.name,h.url));
-   mid.append(head,make('p',[h.address,h.city,h.state].filter((x,i,all)=>x&&!(i&&all.slice(0,i).join(' ').toLowerCase().includes(x.toLowerCase()))).join(', ')),make('p',h.km+' km away in a straight line · Directory only','tag'));
-   li.append(mid);
-   if(h.phone){const a=link('Call','tel:'+h.phone,'btn light call');a.setAttribute('aria-label','Call '+h.name);li.append(a)}
-   list.append(li);
-  }
+  list.append(...hotels.map(guideRow));
   box.replaceChildren(...(hotels.length?[make('h2','Closest to you'),list]:[]));
   hint.textContent=hotels.length?'':'We have no checked hotel positions yet. Choose a state instead.';
  }catch(e){hint.textContent=e?.code===1?'Your location is blocked for this site. Choose a state instead.':'We couldn’t find hotels near you. Try again, or choose a state.'}

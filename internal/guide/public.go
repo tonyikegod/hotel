@@ -25,11 +25,13 @@ type Card struct {
 	Address string  `json:"address,omitempty"`
 	Phone   string  `json:"phone,omitempty"`
 	Photo   string  `json:"photo,omitempty"`
+	Rooms   string  `json:"rooms,omitempty"` // kinds of room, from the source
 	URL     string  `json:"url"`
 	Lat     float64 `json:"lat,omitempty"`
 	Lng     float64 `json:"lng,omitempty"`
 	Km      float64 `json:"km,omitempty"`
 	key     string
+	thin    int
 }
 
 // Where is the address as people write it, without saying the town twice.
@@ -61,12 +63,12 @@ type Find struct {
 	Limit          int
 }
 
-const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key`
+const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var c Card
 	var lat, lng sql.NullInt64
-	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key)
+	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin)
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
 	}
@@ -78,14 +80,18 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 }
 
 func mark(c Card) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(c.ID, 10) + " " + c.key))
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(c.thin) + " " + strconv.FormatInt(c.ID, 10) + " " + c.key))
 }
 
-func unmark(s string) (string, int64, bool) {
+func unmark(s string) ([]any, bool) {
 	b, err := base64.RawURLEncoding.DecodeString(s)
-	id, key, ok := strings.Cut(string(b), " ")
-	n, e := strconv.ParseInt(id, 10, 64)
-	return key, n, err == nil && e == nil && ok && len(key) <= 400
+	p := strings.SplitN(string(b), " ", 3)
+	if err != nil || len(p) != 3 || len(p[2]) > 400 {
+		return nil, false
+	}
+	thin, e1 := strconv.Atoi(p[0])
+	id, e2 := strconv.ParseInt(p[1], 10, 64)
+	return []any{thin, p[2], id}, e1 == nil && e2 == nil
 }
 
 func clampLimit(n int) int {
@@ -95,7 +101,19 @@ func clampLimit(n int) int {
 	return n
 }
 
-func (f Find) where() (string, []any) {
+// words are what to look for, without those that say nothing.
+func (f Find) words() (out []string) {
+	for _, w := range strings.Fields(Key(f.Q)) {
+		if w != "hotel" && w != "hotels" && w != "in" && w != "the" && len(out) < 6 {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// where is the condition for what was asked. Words are found through the
+// full-text index; loosely also finds letters inside a word.
+func (f Find) where(loosely bool) (string, []any) {
 	w, a := live, []any{}
 	if f.State != "" {
 		w += ` AND state=?`
@@ -105,31 +123,42 @@ func (f Find) where() (string, []any) {
 		w += ` AND city=? COLLATE NOCASE`
 		a = append(a, f.City)
 	}
-	for i, word := range strings.Fields(Key(f.Q)) {
-		if i == 6 {
-			break
+	words := f.words()
+	if loosely {
+		for _, x := range words {
+			w += ` AND instr(find_key,?)>0`
+			a = append(a, x)
 		}
-		if word == "hotel" || word == "hotels" || word == "in" || word == "the" {
-			continue
-		}
-		w += ` AND instr(find_key,?)>0`
-		a = append(a, word)
+	} else if len(words) > 0 { // Key leaves only letters and digits, so the quotes are safe
+		w += ` AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?)`
+		a = append(a, `"`+strings.Join(words, `"* "`)+`"*`)
 	}
 	return w, a
 }
 
-// List is a page of published hotels, A to Z.
+// List is a page of published hotels: those we can show most of come first,
+// then A to Z.
 func (g *Store) List(ctx context.Context, f Find) (Page, error) {
-	f.Limit = clampLimit(f.Limit)
-	w, a := f.where()
-	order, back := ` ORDER BY name_key,id LIMIT ?`, false
-	if key, id, ok := unmark(f.Before); f.Before != "" && ok {
-		w += ` AND (name_key,id)<(?,?)`
-		a = append(a, key, id)
-		order, back = ` ORDER BY name_key DESC,id DESC LIMIT ?`, true
-	} else if key, id, ok := unmark(f.After); f.After != "" && ok {
-		w += ` AND (name_key,id)>(?,?)`
-		a = append(a, key, id)
+	p, err := g.list(ctx, f, false)
+	if err == nil && len(p.Hotels) == 0 && f.After == "" && f.Before == "" && len(f.words()) > 0 {
+		return g.list(ctx, f, true) // "court" in "Palmcourt": rare, so it may take longer
+	}
+	return p, err
+}
+
+func (g *Store) list(ctx context.Context, f Find, loosely bool) (Page, error) {
+	if f.Limit != 60 { // Best
+		f.Limit = clampLimit(f.Limit)
+	}
+	w, a := f.where(loosely)
+	order, back := ` ORDER BY thin,name_key,id LIMIT ?`, false
+	if at, ok := unmark(f.Before); f.Before != "" && ok {
+		w += ` AND (thin,name_key,id)<(?,?,?)`
+		a = append(a, at...)
+		order, back = ` ORDER BY thin DESC,name_key DESC,id DESC LIMIT ?`, true
+	} else if at, ok := unmark(f.After); f.After != "" && ok {
+		w += ` AND (thin,name_key,id)>(?,?,?)`
+		a = append(a, at...)
 	} else if f.After != "" || f.Before != "" {
 		return Page{}, problem("that page link is broken. Start again from the first page")
 	}
@@ -166,8 +195,15 @@ func (g *Store) List(ctx context.Context, f Find) (Page, error) {
 	return p, rows.Err()
 }
 
-// Count is how many hotels guests can see, by state.
+// Count is how many hotels guests can see, by state. The answer is kept until
+// something public changes, and shared: callers only read it.
 func (g *Store) Count(ctx context.Context) (map[string]int, error) {
+	rev := g.Rev(ctx)
+	g.countMu.Lock()
+	defer g.countMu.Unlock()
+	if g.counts != nil && g.countRev == rev {
+		return g.counts, nil
+	}
 	rows, err := g.DB.QueryContext(ctx, `SELECT state,count(*) FROM hotels INDEXED BY hotels_state WHERE `+live+` GROUP BY state`)
 	if err != nil {
 		return nil, err
@@ -182,7 +218,11 @@ func (g *Store) Count(ctx context.Context) (map[string]int, error) {
 		}
 		out[s] = n
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	g.countRev, g.counts = rev, out
+	return out, nil
 }
 
 // Cities lists a state's towns with published hotels, busiest first.
@@ -209,8 +249,9 @@ type Detail struct {
 	LGA, Type, Email string
 	Amenities        []string
 	Photos           []Shot
-	Claim            string // unclaimed or pending
-	CanClaim         bool   // an approved mobile number is on file
+	RoomNames        []string // as the source listed them: not checked, no prices
+	Claim            string   // unclaimed or pending
+	CanClaim         bool     // an approved mobile number is on file
 }
 
 // Shot is an approved photo. Room is empty when the source didn't say.
@@ -231,6 +272,15 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 		return d, err
 	}
 	json.Unmarshal([]byte(amen), &d.Amenities)
+	if rows, err := g.DB.QueryContext(ctx, `SELECT name FROM observed_rooms WHERE hotel_id=? ORDER BY id LIMIT 12`, id); err == nil {
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) == nil {
+				d.RoomNames = append(d.RoomNames, n)
+			}
+		}
+		rows.Close()
+	}
 	d.CanClaim = d.Claim == "unclaimed" && Mobile(d.Phone)
 	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room FROM images WHERE hotel_id=? AND status='approved' ORDER BY id LIMIT 12`, id)
 	if err != nil {
@@ -376,4 +426,30 @@ func (g *Store) Links(ctx context.Context, part int) ([]string, error) {
 func (g *Store) Parts(ctx context.Context) (n int) {
 	g.DB.QueryRowContext(ctx, `SELECT coalesce((max(id)-1)/5000+1,0) FROM hotels WHERE `+live).Scan(&n)
 	return n
+}
+
+// Best is a few hotels we can show well, with a photo or rooms, for the home
+// page. The choice moves on each day among the fullest 60, so it isn't always
+// the same hotels. Like Count, it is kept until something public changes.
+func (g *Store) Best(ctx context.Context) []Card {
+	rev, day := g.Rev(ctx), int(g.Now().Unix()/86400)
+	g.countMu.Lock()
+	defer g.countMu.Unlock()
+	if g.bestRev != rev || g.bestDay != day {
+		p, err := g.list(ctx, Find{Limit: 60}, false)
+		if err != nil {
+			return nil
+		}
+		g.best, g.bestRev, g.bestDay = nil, rev, day
+		var full []Card // with a photo if any has one, else with rooms
+		for _, c := range p.Hotels {
+			if c.Photo != "" || c.Rooms != "" && (len(full) < 6 || full[0].Photo == "") {
+				full = append(full, c)
+			}
+		}
+		for i := 0; i < min(6, len(full)); i++ {
+			g.best = append(g.best, full[(day*6+i)%len(full)])
+		}
+	}
+	return g.best
 }
