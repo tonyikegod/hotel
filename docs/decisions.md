@@ -169,3 +169,7 @@ The owner asked for hotels to be able to take payment into their own account wit
 ## 17. Our own map of Nigeria (16 December 2026)
 
 The owner asked for a map without outside API calls, saw the size (1.3 GB on a disk with 55 GB free) and approved adding one browser library, protomaps-leaflet 5.1.0 (BSD). It is an embedded file served from our own address; the Go side reads the map file with the standard library. Saving squares from OpenStreetMap's own server as people look at them was turned down because its rules forbid building up a stored copy. The map tool on the VPS (go-pmtiles) is a pinned version with a fixed checksum, and the monthly download runs as the hms user, not root.
+
+## 18. The hotel guide is kept apart from bookings (17 December 2026)
+
+The owner asked for a nationwide directory of hotels that haven't joined, which must never be bookable. They live in a database of their own (`guide.db`) instead of as half-made hotels in `control.db`, so no page or address can take a booking or a payment for one. Everything imported is private until a person approves it, and each part has its own switch, off at first.

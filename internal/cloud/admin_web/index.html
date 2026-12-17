@@ -6,6 +6,7 @@
 <title>Platform admin</title>
 <link rel="icon" type="image/png" href="/platform_web/favicon.png">
 <script src="admin.js"></script>
+<script src="guide.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 <link rel="stylesheet" href="console.css">
 </head>
@@ -16,6 +17,7 @@
 <form @submit.prevent="login()">
 <label>Admin email<input type="email" x-model="email" required autocomplete="username"></label>
 <label>Password<input type="password" x-model="password" required autocomplete="current-password"></label>
+<label x-show="needCode">Code from your authenticator app<input inputmode="numeric" maxlength="7" autocomplete="one-time-code" x-model="mfaCode"></label>
 <p class="err" x-text="error"></p><button class="btn" :disabled="loading" x-text="loading?'Loading…':'Sign in →'"></button>
 </form></div></main></template>
 <template x-if="me"><div class="desk">
@@ -23,7 +25,7 @@
 <aside :class="{shown:drawer}">
 <div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt="">ghms<span>.ng</span></div>
 <nav><template x-for="(n,i) in nav"><div>
-<small x-show="[0,5,8,11].includes(i)" x-text="({0:'Workspace',5:'Operations',8:'Marketplace',11:'System'})[i]"></small>
+<small x-show="me.role==='super'&&[0,5,8,12].includes(i)" x-text="({0:'Workspace',5:'Operations',8:'Marketplace',12:'System'})[i]"></small>
 <button @click="navigate(n[0])" :class="{active:tab===n[0]}" :data-tab="n[0]"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="n[2]"/></svg><span x-text="n[1]"></span><em x-show="i===4 && sumBy(rows,'Tasks')" x-text="sumBy(rows,'Tasks')"></em></button>
 </div></template></nav>
 <button class="leave" @click="logout()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Sign out</button>
@@ -34,10 +36,10 @@
 <form class="quick" x-data="{term:''}" @submit.prevent="browse();q=term;term=''"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0M16 16l5 5"/></svg><input aria-label="Quick search" x-model="term" placeholder="Search hotels, cities, phone numbers…" type="search"></form>
 <button class="round" @click="refresh(true)" :disabled="loading" title="Refresh data" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8 8 0 104 15a8 8 0 0015 0M20 4v6h-6"/></svg></button>
 <button class="round" @click="navigate('tasks')" aria-label="Follow-ups" title="Follow-ups"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1114 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg><i x-show="sumBy(rows,'Tasks')"></i></button>
-<div class="account"><b x-text="me.email.slice(0,2).toUpperCase()"></b><div>Super admin<small x-text="me.email"></small></div></div>
+<div class="account"><b x-text="me.email.slice(0,2).toUpperCase()"></b><div><span x-text="me.role==='super'?'Super admin':'Reviewer'"></span><small x-text="me.email"></small></div></div>
 </header>
 <main class="workspace">
-<div class="spread heading"><div><h1 x-text="title()"></h1><small x-text="'Updated '+fmtTime(op.at)+' WAT'"></small></div>
+<div class="spread heading"><div><h1 x-text="title()"></h1><small x-text="op?'Updated '+fmtTime(op.at)+' WAT':''"></small></div>
 <select x-show="['home','hotels','messages','locations','payments','drafts'].includes(tab)" aria-label="Reporting period" x-model.number="days" @change="pages.directory=1;refresh()" :disabled="loading"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
 <p class="err" x-show="loadError" x-text="loadError"></p>
 <template x-if="tab==='home'||tab==='drafts'"><div class="tiles">
@@ -181,6 +183,7 @@
 <template x-if="tab==='reviews'">  <section class="card" x-data="{reviews:[]}" x-init="api('GET','/reviews').then(x=>reviews=x).catch(e=>toast(e.message,true))">
 <p x-show="!reviews.length">No reviews to moderate.</p><template x-for="review in chunk('reviews',reviews)" :key="review.ID"><article x-data="{reason:''}"><strong x-text="review.Slug+' · '+review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><p x-text="review.Reply"></p><label>Reason<input x-model="reason"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reason}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Remove abuse</button></article></template><div x-data="{section:'reviews',total:0}" x-effect="total=(reviews)?.length||0"><!-- pager --></div></section>
 </template>
+<!-- guide -->
 <template x-if="tab==='directory'"><section class="card" x-data="{box:null,slug:'',reason:''}" x-init="api('GET','/directory').then(x=>box=x).catch(e=>toast(e.message,true))">
 <template x-if="box"><div>
 <label>Referral days<input type="number" min="0" max="365" x-model.number="box.days"></label>
@@ -223,7 +226,7 @@
 <div x-data="{section:'log',total:0}" x-effect="total=(auditList())?.length||0"><!-- pager --></div><button x-show="moreAudit" :disabled="readingAudit" @click="loadAdminAudit(true)">Load older activity</button>
   </div></template>
 </main>
-<footer><template x-for="key in ['home','hotels','messages','tasks']"><button :class="{active:tab===key}" @click="navigate(key)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="icon(key)"/></svg><span x-text="nav.find(n=>n[0]===key)[1]"></span></button></template><button @click="drawer=true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4m3 0h4m3 0h4"/></svg>More</button></footer>
+<footer x-show="me.role==='super'"><template x-for="key in ['home','hotels','messages','tasks']"><button :class="{active:tab===key}" @click="navigate(key)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="icon(key)"/></svg><span x-text="(nav.find(n=>n[0]===key)||[])[1]"></span></button></template><button @click="drawer=true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4m3 0h4m3 0h4"/></svg>More</button></footer>
   <!-- One hotel -->
   <template x-if="sel"><div class="modal" role="dialog" aria-modal="true" :aria-label="sel.name" @click.self="sel=null; secret=null">
     <div class="card" style="max-width:860px;max-height:90vh;overflow:auto">

@@ -15,6 +15,9 @@ var tenantFile = regexp.MustCompile(`^[0-9]+\.db$`)
 // that have not been used since the VPS started are backed up too.
 func CloudSources(dataDir string) ([]Source, error) {
 	srcs := []Source{{Path: filepath.Join(dataDir, "control.db"), Name: "control.db"}}
+	if g := filepath.Join(dataDir, "guide", "guide.db"); exists(g) { // the hotel guide (T77)
+		srcs = append(srcs, Source{Path: g, Name: "guide.db"})
+	}
 	entries, err := os.ReadDir(filepath.Join(dataDir, "tenants"))
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err

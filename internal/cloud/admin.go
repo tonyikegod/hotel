@@ -26,14 +26,25 @@ var adminSource string
 //go:embed admin_web/pager.html
 var adminPager string
 
-var adminHTML = []byte(strings.ReplaceAll(adminSource, "<!-- pager -->", adminPager))
+//go:embed admin_web/guide.html
+var adminGuide string
+
+//go:embed admin_web/guide.js
+var adminGuideScript []byte
+
+var adminHTML = []byte(strings.ReplaceAll(strings.Replace(adminSource, "<!-- guide -->", adminGuide, 1), "<!-- pager -->", adminPager))
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/{$}", s.adminPage)
 	m.HandleFunc("GET /admin/admin.js", s.adminJS)
+	m.HandleFunc("GET /admin/guide.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(adminGuideScript)
+	})
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
 	m.HandleFunc("POST /admin/api/login", s.adminLogin)
-	m.HandleFunc("GET /admin/api/me", s.adminAuth(s.adminMe))
+	m.HandleFunc("GET /admin/api/me", s.reviewerAuth(s.adminMe))
 	m.HandleFunc("GET /admin/api/totals", s.adminAuth(s.adminTotals))
 	m.HandleFunc("GET /admin/api/hotels", s.adminAuth(s.adminHotels))
 	m.HandleFunc("GET /admin/api/hotels/{id}/audit", s.adminAuth(s.adminHotelAudit))
@@ -78,6 +89,15 @@ func (s *Server) adminJS(w http.ResponseWriter, r *http.Request) {
 // adminAuth checks the admin token and that the admin still exists, on
 // every request (rule 11).
 func (s *Server) adminAuth(next func(http.ResponseWriter, *http.Request, Admin)) http.HandlerFunc {
+	return s.adminAs(false, next)
+}
+
+// reviewerAuth also lets in admins who only check hotel guide records (T77).
+func (s *Server) reviewerAuth(next func(http.ResponseWriter, *http.Request, Admin)) http.HandlerFunc {
+	return s.adminAs(true, next)
+}
+
+func (s *Server) adminAs(anyRole bool, next func(http.ResponseWriter, *http.Request, Admin)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.signer.Verify(auth.BearerToken(r.Header.Get("Authorization")))
 		if err != nil || c.Kind != "admin" {
@@ -87,6 +107,10 @@ func (s *Server) adminAuth(next func(http.ResponseWriter, *http.Request, Admin))
 		a, err := s.control.AdminByID(r.Context(), c.UserID)
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please log in"})
+			return
+		}
+		if a.Role != "super" && !anyRole {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "your account can't do this"})
 			return
 		}
 		next(w, r, a)
@@ -101,6 +125,7 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if err := readJSON(w, r, &req, 4<<10); err != nil {
 		s.writeErr(w, err)
@@ -116,6 +141,17 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("admin login failed", "email", req.Email, "ip", s.clientIP(r))
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
+	}
+	if a.MFA {
+		if req.Code == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "type the code from your authenticator app", "need_code": true})
+			return
+		}
+		if err := s.useTOTP(r.Context(), a, req.Code); err != nil {
+			s.loginFailed(r, account)
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "need_code": true})
+			return
+		}
 	}
 	s.accountFails.Clear(account)
 	s.control.RecordAdmin(r.Context(), a, "login", 0, s.clientIP(r))

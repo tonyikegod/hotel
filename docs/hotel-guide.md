@@ -1,0 +1,93 @@
+# The hotel guide (T77)
+
+Hotels in Nigeria that we know of but that haven't signed up. Guests can find them by state, name, map or distance. Nobody can book them.
+
+## What keeps it safe
+
+- **Its own database**, `/var/lib/hms/guide/guide.db`. It has no rooms, prices, payments or hotel accounts, so there is nothing to book, whatever address is tried.
+- **Everything starts private.** An imported record is a draft. A person makes it public. Phones, emails, map pins and photos are each private until a person approves that one item and writes how they checked it.
+- **An import never overwrites our work.** Once a record has been edited or decided on, later imports only note that the source changed. Every version a source sent is kept as it came.
+- **History can't be changed or deleted** (`audit`, and now `admin_audit`): the database itself refuses.
+- A registered hotel with the name of a hotel in the guide can't take online bookings until a super admin clears it, unless its owner's claim was approved. This works only while claims are on.
+
+## Switches (`/etc/hms/env`, then `sudo systemctl restart hms`)
+
+| Setting | What it does | Default |
+|---|---|---|
+| `HMS_DIRECTORY=1` | Shows `/directory` to the public | off |
+| `HMS_INDEXNOW=1` | Tells Bing and others when directory pages change ([seo.md](seo.md)) | off |
+| `HMS_DIRECTORY_CLAIMS=1` | Lets hotels claim their record, and checks new registrations against the guide | off |
+| `HMS_DIRECTORY_INVITES=1` | Lets a super admin send invitations, one at a time | off |
+| `HMS_DIRECTORY_INVITES_PER_DAY` | Most invitations in 24 hours (up to 200) | 20 |
+
+The admin screens (Hotel guide) work with all of them off. Each needs the one above it.
+
+## Import
+
+1. On the VPS, make a finished copy of a database that a program may still be using: `sqlite3 v7.db ".backup v7-export.sqlite"`. JSON and JSONL files work too.
+2. Look at its fields. This prints no hotel data:
+   `sudo -u hms hms directory -data /var/lib/hms -inspect /path/to/v7-export.sqlite` (add `-table NAME` for one table)
+3. Put it in the inbox: `sudo install -o hms -g hms -m 640 v7-export.sqlite /var/lib/hms/guide/inbox/`
+4. In the admin console, Hotel guide, Imports: run it as a trial, read the problems, then run it for real. Or:
+   `sudo -u hms hms directory -data /var/lib/hms -import hotels -file v7-export.sqlite -dry-run`
+5. Import `hotels` first, then `contacts`, then `images`. They join on the hotel's source ID (`hotels.ng` + `hotel_id`) and never on its name. Photos go in a folder inside the inbox; the manifest gives each one's path from the inbox.
+
+Records are saved 250 at a time (photos 25). An import that is cut off goes on from its last saved batch. The same file twice changes nothing. Field names understood are listed at the top of `internal/guide/import.go`; others are kept in the raw copy.
+
+## Who may do what
+
+- **Reviewer** (`hms cloud -data /var/lib/hms -create-admin EMAIL -role reviewer`): checks records only.
+- **Super admin**: everything. Deciding who owns a hotel also needs a fresh code from an authenticator app (Hotel guide, Security). Once set up, signing in needs it too. A lost phone: run `-create-admin` again for that email on the VPS.
+
+## Claiming a hotel
+
+The code goes only to the mobile number a reviewer approved for that hotel. The claimant can't give another one. A right code makes the claim *pending*. A super admin then needs a document, a call back to the hotel, and an app code to approve it. One hotel has one owner; the database refuses a second. The owner then signs up in the normal way with the same phone, and their record is joined by itself. Suspending an owner stops online booking at once.
+
+If the number is wrong or old, the hotel contacts us; a reviewer checks the proof, adds the new number and approves it.
+
+## What guests see first
+
+Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels, a different six each day, and the eight states with the most hotels. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it.
+
+## Visitors (admin console, Hotel guide, Visitors)
+
+People each day, who is on the site now, what they do, the most wanted hotels (opened, found in searches, calls and directions tapped), what they search for, searches that found nothing, states, pages, time of day, where they came from, phone or computer, and a download for Excel. It covers the platform's public pages, with the directory on or off.
+
+Only daily totals are kept, for 400 days. To count a person once a day the server holds a scrambled mark in memory, with a key that changes daily and is never written down. Searches that look like a phone number or an email aren't kept. People who share a connection and the same kind of phone may count as one, and a restart can count someone twice, so read visitors as close, not exact. Robots are left out when they say what they are.
+
+## Going back
+
+- **Hide it:** remove the `HMS_DIRECTORY…` lines and restart. Nothing else is affected.
+- **Older version:** `hms.previous` runs with the new `control.db`; it ignores the added columns.
+- **Remove the guide:** stop `hms-directory.timer`, move `/var/lib/hms/guide` away and restart. A new empty one is made.
+- `guide.db` is in the nightly backup and comes back with `hms restore`.
+
+## Measured (17 December 2026)
+
+12,000 invented hotels (400 with photos, 4,000 with rooms), server and visitors on one two-core test machine:
+
+| | One visitor | 20 at once, 95% are faster than |
+|---|---|---|
+| Home page | 1 ms | 26 ms |
+| Search by a common word | 3 ms | 56 ms |
+| Search for one hotel | 4 ms | 79 ms |
+| A state's page | 7 ms | 132 ms |
+| Nearest hotels | 4 ms | 98 ms |
+| A hotel's page | 1 ms | 27 ms |
+| A map view | under 1 ms | 13 ms |
+
+Searching 15,000 hotels for one name takes 0.2 ms inside the database, against 15 ms before the full-text index (`hotels_words`).
+
+On a simulated 4G phone (180 ms, 3 Mbps, processor slowed 4x) the home page, a search and a state's page showed their main content in 0.8 to 1.0 seconds and used about 90 KB without the map.
+
+Importing and indexing 12,000 records took 3.5 seconds; photos take longer, about 13 a second. Memory was about 114 MB. These are laboratory figures, not the live VPS.
+
+## Not done, or not known
+
+- **V7 and V8 files have not been seen.** The importer was tested with invented files. Field names may need adding after `-inspect`.
+- **Rights.** Photos and wording copied from another site need that site's or the hotel's permission. The system asks for it for every photo; it can't check it.
+- **Pins** are checked against Nigeria's outer box, known town centres and swapped numbers, not against real state borders.
+- **No address search (geocoding)** and no road distances: distances are in a straight line.
+- **Photos are JPEG**, in two sizes, not WebP or AVIF: that needs another library.
+- **Photo files and claim documents are not in the nightly backup**; only the database is. Keep the original exports.
+- **The collecting programs** (V7, V8) stay separate. The console starts imports, not collecting.

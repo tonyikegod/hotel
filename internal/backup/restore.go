@@ -51,6 +51,9 @@ func Restore(ctx context.Context, from, dataDir string) (Restored, error) {
 	case exists(filepath.Join(from, "control.db")):
 		out.Kind = "cloud"
 		plan = append(plan, pair{filepath.Join(from, "control.db"), "control.db"})
+		if g := filepath.Join(from, "guide.db"); exists(g) {
+			plan = append(plan, pair{g, filepath.Join("guide", "guide.db")})
+		}
 		tenants, _ := filepath.Glob(filepath.Join(from, "tenants", "*.db"))
 		for _, t := range tenants {
 			plan = append(plan, pair{t, filepath.Join("tenants", filepath.Base(t))})

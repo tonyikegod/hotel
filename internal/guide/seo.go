@@ -1,0 +1,187 @@
+package guide
+
+import (
+	"context"
+	"sort"
+	"strings"
+)
+
+// What search engines are told about the guide (T77). Only pages that help
+// somebody are offered: a bare name and town isn't a page worth finding, and
+// thousands of them would make the whole site look poor.
+
+// Bare says we know nothing but a name and a town: no phone, street, map
+// position, photo or kinds of room.
+func (c Card) Bare() bool { return c.thin == 15 }
+
+// Facts is a state or town in numbers.
+type Facts struct {
+	Name              string
+	N, Phones, Photos int
+	Updated           string // the last change to any of its hotels
+	Towns             []Facts
+}
+
+// TownPage is how many hotels a town needs before its page is offered to
+// search engines.
+const TownPage = 3
+
+// Own says a town deserves its own page: enough hotels, and not only the
+// state again ("Kano, Kano").
+func (f Facts) Own(state string) bool {
+	return f.N >= TownPage && !strings.EqualFold(f.Name, state) && !(state == "FCT" && strings.EqualFold(f.Name, "Abuja"))
+}
+
+// Town finds a town however it is typed.
+func (f Facts) Town(name string) (Facts, bool) {
+	for _, t := range f.Towns {
+		if strings.EqualFold(t.Name, name) {
+			return t, true
+		}
+	}
+	return Facts{}, false
+}
+
+// Facts is every state in numbers, with its towns, busiest first. Kept until
+// something public changes, and shared: callers only read it.
+func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
+	rev := g.Rev(ctx)
+	g.factsMu.Lock()
+	defer g.factsMu.Unlock()
+	if g.facts != nil && g.factsRev == rev {
+		return g.facts, nil
+	}
+	rows, err := g.DB.QueryContext(ctx, `SELECT state,max(city),count(*),sum(phone!=''),sum(cover!=''),max(updated_at) FROM hotels WHERE `+live+` GROUP BY state,city COLLATE NOCASE`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Facts{}
+	for rows.Next() {
+		var state string
+		var t Facts
+		if err := rows.Scan(&state, &t.Name, &t.N, &t.Phones, &t.Photos, &t.Updated); err != nil {
+			return nil, err
+		}
+		s := out[state]
+		s.Name, s.N, s.Phones, s.Photos, s.Updated = state, s.N+t.N, s.Phones+t.Phones, s.Photos+t.Photos, max(s.Updated, t.Updated)
+		if t.Name != "" {
+			s.Towns = append(s.Towns, t)
+		}
+		out[state] = s
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, s := range out {
+		sort.Slice(s.Towns, func(i, j int) bool {
+			return s.Towns[i].N > s.Towns[j].N || s.Towns[i].N == s.Towns[j].N && s.Towns[i].Name < s.Towns[j].Name
+		})
+	}
+	g.facts, g.factsRev = out, rev
+	return out, nil
+}
+
+// Link is a hotel's page for a site map.
+type Link struct {
+	ID                  int64
+	URL, Photo, Updated string
+}
+
+const linkCols = `SELECT ` + cardCols + `,updated_at FROM hotels WHERE ` + live + ` AND thin<15`
+
+func (g *Store) links(ctx context.Context, query string, args ...any) ([]Link, error) {
+	rows, err := g.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Link
+	for rows.Next() {
+		var l Link
+		c, err := scanCard(also{rows, &l.Updated})
+		if err != nil {
+			return nil, err
+		}
+		l.ID, l.URL, l.Photo = c.ID, c.URL, c.Photo
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// also reads one more column than scanCard asks for.
+type also struct {
+	r    interface{ Scan(...any) error }
+	last any
+}
+
+func (a also) Scan(v ...any) error { return a.r.Scan(append(v, a.last)...) }
+
+// Links are hotels' pages for the site map, 5,000 records at a time.
+func (g *Store) Links(ctx context.Context, part int) ([]Link, error) {
+	return g.links(ctx, linkCols+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
+}
+
+// Parts is how many pieces Links has.
+func (g *Store) Parts(ctx context.Context) (n int) {
+	g.DB.QueryRowContext(ctx, `SELECT coalesce((max(id)-1)/5000+1,0) FROM hotels WHERE `+live).Scan(&n)
+	return n
+}
+
+// Changed is the hotels' pages that changed after a point, oldest first, so
+// search engines can be told. after is the last time and id already told.
+func (g *Store) Changed(ctx context.Context, after string, id int64, limit int) ([]Link, error) {
+	return g.links(ctx, linkCols+` AND (updated_at,id)>(?,?) ORDER BY updated_at,id LIMIT ?`, after, id, limit)
+}
+
+// Others is a few more hotels for the foot of a hotel's page: the closest
+// ones when its position is checked, else the ones that follow it in its
+// town or state, so every hotel is linked from its neighbours.
+func (g *Store) Others(ctx context.Context, c Card) (list []Card, close bool, err error) {
+	const n = 6
+	if c.Lat != 0 {
+		if list, err = g.Near(ctx, c.Lat, c.Lng, n+1); err != nil {
+			return nil, false, err
+		}
+		out := []Card{}
+		for _, o := range list {
+			if o.ID != c.ID && o.Km <= 25 && len(out) < n {
+				out = append(out, o)
+			}
+		}
+		if len(out) > 0 {
+			return out, true, nil
+		}
+	}
+	seen := map[int64]bool{c.ID: true}
+	out := []Card{}
+	for _, f := range []Find{{State: c.State, City: c.City, After: mark(c)}, {State: c.State, City: c.City}, {State: c.State, After: mark(c)}} {
+		f.Limit = n + 1
+		p, err := g.List(ctx, f)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, o := range p.Hotels {
+			if !seen[o.ID] && len(out) < n {
+				seen[o.ID] = true
+				out = append(out, o)
+			}
+		}
+		if len(out) >= n {
+			break
+		}
+	}
+	return out, false, nil
+}
+
+// Told is how far search engines have been told of changes; SetTold moves it
+// on.
+func (g *Store) Told(ctx context.Context) (after string, id int64) {
+	g.DB.QueryRowContext(ctx, `SELECT at,hotel_id FROM told WHERE one=1`).Scan(&after, &id)
+	return after, id
+}
+
+func (g *Store) SetTold(ctx context.Context, after string, id int64) error {
+	_, err := g.DB.ExecContext(ctx, `INSERT INTO told(one,at,hotel_id) VALUES(1,?,?) ON CONFLICT(one) DO UPDATE SET at=excluded.at,hotel_id=excluded.hotel_id`, after, id)
+	return err
+}

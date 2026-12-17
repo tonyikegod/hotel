@@ -19,6 +19,9 @@ import (
 type Admin struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
+	// Role is super (everything) or reviewer (hotel guide records only).
+	Role string `json:"role"`
+	MFA  bool   `json:"mfa"` // signs in with a phone app's code too
 }
 
 // CreateAdmin adds a platform admin, or changes the password of an existing
@@ -36,7 +39,7 @@ func (c *Control) CreateAdmin(ctx context.Context, email, password string) (Admi
 	if err != nil {
 		return Admin{}, false, err
 	}
-	res, err := c.db.ExecContext(ctx, `UPDATE admins SET pass_hash = ? WHERE email = ?`, hash, email)
+	res, err := c.db.ExecContext(ctx, `UPDATE admins SET pass_hash = ?, totp = NULL, totp_on = 0 WHERE email = ?`, hash, email)
 	if err != nil {
 		return Admin{}, false, err
 	}
@@ -49,15 +52,15 @@ func (c *Control) CreateAdmin(ctx context.Context, email, password string) (Admi
 		return Admin{}, false, err
 	}
 	id, _ := res.LastInsertId()
-	return Admin{ID: id, Email: email}, true, nil
+	return Admin{ID: id, Email: email, Role: "super"}, true, nil
 }
 
 // CheckAdmin verifies an admin login.
 func (c *Control) CheckAdmin(ctx context.Context, email, password string) (Admin, error) {
 	var a Admin
 	var hash string
-	err := c.db.QueryRowContext(ctx, `SELECT id, email, pass_hash FROM admins WHERE email = ?`,
-		strings.ToLower(strings.TrimSpace(email))).Scan(&a.ID, &a.Email, &hash)
+	err := c.db.QueryRowContext(ctx, `SELECT id, email, pass_hash, role, totp_on FROM admins WHERE email = ?`,
+		strings.ToLower(strings.TrimSpace(email))).Scan(&a.ID, &a.Email, &hash, &a.Role, &a.MFA)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !auth.CheckPassword(hash, password)) {
 		return Admin{}, bad("wrong email or password")
 	}
@@ -72,7 +75,7 @@ func (c *Control) AdminByID(ctx context.Context, id int64) (Admin, error) {
 
 func (c *Control) adminWhere(ctx context.Context, where string, arg any) (Admin, error) {
 	var a Admin
-	err := c.db.QueryRowContext(ctx, `SELECT id, email FROM admins WHERE `+where, arg).Scan(&a.ID, &a.Email)
+	err := c.db.QueryRowContext(ctx, `SELECT id, email, role, totp_on FROM admins WHERE `+where, arg).Scan(&a.ID, &a.Email, &a.Role, &a.MFA)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, hotel.ErrNotFound
 	}

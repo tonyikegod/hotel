@@ -8,7 +8,7 @@ const toKobo = n => Math.round(Number(n || 0) * 100);
 function admin() {
   return {
     // The token lives in sessionStorage: it is gone when the tab closes.
-    token: sessionStorage.getItem('hms_admin') || '', me: null, email: '', password: '', error: '',
+    token: sessionStorage.getItem('hms_admin') || '', me: null, email: '', password: '', error: '', needCode: false, mfaCode: '',
     drafts: [],
     totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
     q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
@@ -21,13 +21,14 @@ function admin() {
       const res = await fetch('/admin/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
+      if (data.need_code) this.needCode = true;
       if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
       return data;
     },
     toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 5000); },
     async login() {
       this.error = '';
-      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; sessionStorage.setItem('hms_admin', r.token); this.password = ''; await this.refresh(); }
+      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password, code: this.mfaCode }); this.needCode = false; this.mfaCode = ''; this.token = r.token; sessionStorage.setItem('hms_admin', r.token); this.password = ''; await this.refresh(); }
       catch (e) { this.error = e.message; }
     },
     ...opsConsole(),
@@ -122,6 +123,7 @@ const NAV = [
  ['payments','Payments','M3 5h18v14H3zM3 10h18M7 15h2M12 15h2'],
  ['prices','Subscriptions','M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6M9 16h3'],
  ['featured','Featured hotels','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
+ ['guide','Hotel guide','M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM9 10h6M12 7v6'],
  ['directory','Directory & leads','M3 5h7l2 2h9v13H3zM8 12h8M8 16h5'],
  ['reviews','Guest reviews','M12 21C-5 10 6-2 12 6c6-8 17 4 0 15z'],
  ['delivery','Integrations','M8 3v6M16 3v6M5 9h14v2a7 7 0 01-14 0zM12 18v4'],
@@ -134,7 +136,7 @@ const localDay=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos
 const blankProvider=()=>({channel:'',key:'',chat:'',device:'',templates:'',sender:'',route:'generic',from:'',host:'',port:'587',user:'',password:''});
 function opsConsole(){
  return {
-  nav:NAV,filters:FILTERS,drawer:false,tab:'home',op:null,days:30,loading:false,loadError:'',generation:0,
+  nav:NAV,GSTATES:['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'],filters:FILTERS,drawer:false,tab:'home',op:null,days:30,loading:false,loadError:'',generation:0,
   rows:[],delivery:null,region:'',city:'',sortKey:'joined',towns:false,areaQuery:'',payFilter:'',payQuery:'',auditQuery:'',
   channel:'SMS',hover:-1,taskRows:[],tasksClosed:false,taskHotel:'',taskTitle:'',taskDue:'',urgent:false,provider:blankProvider(),testPhone:'',waPhone:'',waTemplate:'',providerNames:{sms:'Termii SMS',email:'SMTP email',whatsapp:'WhatsApp',telegram:'Telegram'},
   dayLabel,localDay,sumBy,
@@ -179,6 +181,9 @@ function opsConsole(){
    const g=++this.generation; this.loading=true; this.loadError='';this.hover=-1;
    try{
     const user=await this.api('GET','/me');
+    if(user.role!=='super'){ // a reviewer sees only the hotel guide
+     this.nav=NAV.filter(n=>n[0]==='guide');this.tab='guide';this.me=user;return;
+    }
     const totals=await this.api('GET','/totals'+(fresh?'?fresh=1':''));
     const path='/operations?days='+this.days;
     const [op,delivery]=await Promise.all([this.api('GET',path),this.api('GET','/delivery')]);

@@ -49,6 +49,9 @@ type Tenant struct {
 	// BillingState is the subscription state: trial, active, past_due or
 	// suspended (unpaid past the grace period; see billing.go).
 	BillingState string `json:"billing_state"`
+	// OwnershipHold is why online booking waits while we check who runs the
+	// hotel (T77); "" when there is no question.
+	OwnershipHold string `json:"ownership_hold,omitempty"`
 }
 
 // Control is the platform database (tenants, owners, hotel servers).
@@ -152,14 +155,14 @@ func (c *Control) CreateTenant(ctx context.Context, in SignupInput) (Tenant, err
 }
 
 const tenantCols = `id, slug, name, phone, city, mode, booking_enabled, created_at, pay_online, paystack_subaccount,
-	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state,whatsapp,whatsapp_template`
+	telegram_chat_id, last_summary, notify_guests, suspended, suspended_reason, suspended_at, last_seen_at, billing_state,whatsapp,whatsapp_template,ownership_hold`
 
 // scanTenant reads one row of tenantCols. Every query that lists tenants
 // uses it, so a new column cannot be read in one place and missed in another.
 func scanTenant(sc interface{ Scan(...any) error }) (Tenant, error) {
 	var t Tenant
 	err := sc.Scan(&t.ID, &t.Slug, &t.Name, &t.Phone, &t.City, &t.Mode, &t.BookingEnabled, &t.CreatedAt, &t.PayOnline, &t.PaystackSubaccount,
-		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState, &t.WhatsApp, &t.WhatsAppTemplate)
+		&t.TelegramChatID, &t.LastSummary, &t.NotifyGuests, &t.Suspended, &t.SuspendedReason, &t.SuspendedAt, &t.LastSeenAt, &t.BillingState, &t.WhatsApp, &t.WhatsAppTemplate, &t.OwnershipHold)
 	return t, err
 }
 
@@ -188,6 +191,13 @@ func (c *Control) CheckOwner(ctx context.Context, email, password string) (owner
 		return 0, 0, 0, bad("wrong phone, email or password")
 	}
 	return ownerID, tenantID, version, err
+}
+
+// SetOwnershipHold stops online booking while ownership is checked (T77), or
+// with "" lets it start again.
+func (c *Control) SetOwnershipHold(ctx context.Context, tenantID int64, why string) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE tenants SET ownership_hold=? WHERE id=?`, why, tenantID)
+	return err
 }
 
 // SetBookingEnabled lets an owner switch online booking off and on.
