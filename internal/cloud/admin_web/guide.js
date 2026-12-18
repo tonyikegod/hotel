@@ -1,7 +1,7 @@
 // Admin console: the hotel guide (T77). Every list comes a page at a time from
 // the server; nothing here decides who may do what, the server does.
 const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['photos', 'Photos'], ['reports', 'Reports'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
-const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
+const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', twins: 'Held back: same name, same town', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
 function guideConsole() {
   return {
     tabs: GUIDE_TABS, queues: GUIDE_QUEUES, view: 'overview', o: null, rows: [], more: false, total: 0, working: false, err: '',
@@ -96,6 +96,13 @@ function guideConsole() {
       if (await this.act('/photos', { ids: this.picked, approve, licence: this.right }, approve ? 'Approved' : 'Rejected')) { this.picked = []; await this.load(); }
     },
     whyText: k => ({ closed: 'It has closed down', contact: 'The phone number is wrong', place: 'The address or map is wrong', photo: 'A photo is not of this hotel', fake: 'It is not a real hotel', mine: 'They work there and want it corrected or removed', other: 'Something else' })[k] || k,
+    // Counts first, then asks: nobody should publish thousands by one tap.
+    async publishReady() {
+      const d = await this.act('/publish-ready', { dry: true }, 'Counted'); if (!d) return;
+      if (!d.published) return this.toast('No hotel is ready. See why under “New records, waiting because”');
+      if (!this.sure('Show ' + this.number(d.published) + ' hotels to the public?\n\nEach has a known state, a street address and no double. They are listed as directory only: nobody can book them here.')) return;
+      const r = await this.act('/publish-ready', {}); if (r) { this.toast(this.number(r.published) + ' hotels are public'); await this.load(); }
+    },
     async settle(r, how) {
       if (how === 'hide' && !this.sure('Take ' + r.hotel + ' off the public site?')) return;
       if (await this.act('/reports/' + r.id, { fixed: how === 'fixed', hide: how === 'hide', answer: r.say })) await this.load();

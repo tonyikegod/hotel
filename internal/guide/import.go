@@ -55,6 +55,7 @@ var names = map[string][]string{
 	"phone":     {"phone", "phones", "phone_number", "phone_numbers", "telephone", "direct_phone", "candidate_phones"},
 	"email":     {"email", "emails", "email_address", "direct_email", "candidate_emails"},
 	"whatsapp":  {"whatsapp", "candidate_whatsapp"},
+	"roomcount": {"reported_room_count", "room_count", "number_of_rooms", "total_rooms"},
 	"rate":      {"rate", "price", "price_naira", "rate_naira", "amount"},
 	"file":      {"file", "path", "local_path", "filename", "file_path", "image_path"},
 	"sha256":    {"sha256", "checksum", "hash"},
@@ -774,6 +775,10 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 	if reuse == "" {
 		reuse = "unknown"
 	}
+	rooms := 0
+	if f, ok := r.number("roomcount"); ok && f >= 1 && f <= 2000 {
+		rooms = int(f)
+	}
 	g, now := j.g, j.g.ts()
 	var id int64
 	var old string
@@ -783,8 +788,8 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		result = added
-		res, err := j.tx.Exec(`INSERT INTO hotels(source,source_id,source_url,source_state,reuse,name,name_key,state,city,lga,address,address_ok,property_type,amenities,source_hash,import_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, now)
+		res, err := j.tx.Exec(`INSERT INTO hotels(source,source_id,source_url,source_state,reuse,name,name_key,state,city,lga,address,address_ok,property_type,amenities,reported_rooms,source_hash,import_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), rooms, hash, j.id, now, now)
 		if err != nil {
 			return 0, err
 		}
@@ -799,8 +804,36 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 			return 0, err
 		}
 	default:
-		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,source_hash=?,import_id=?,updated_at=?,lifecycle=CASE WHEN source_hash='' THEN 'draft' ELSE lifecycle END WHERE id=?`,
-			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, id); err != nil {
+		// A source that has lost something hasn't shown it was wrong: a page
+		// read only half way must not empty a listing guests can see.
+		var had struct {
+			state, city, lga, address, amenities string
+			rooms                                int
+		}
+		if err := j.tx.QueryRow(`SELECT state,city,lga,address,amenities,reported_rooms FROM hotels WHERE id=?`, id).Scan(&had.state, &had.city, &had.lga, &had.address, &had.amenities, &had.rooms); err != nil {
+			return 0, err
+		}
+		if state == "" {
+			state = had.state
+		}
+		if city == "" {
+			city = had.city
+		}
+		if address == "" || StreetAddress(had.address, city, state) && !StreetAddress(address, city, state) {
+			address = had.address
+		}
+		if len(amen) == 0 {
+			amenities = []byte(had.amenities)
+		}
+		if rooms == 0 {
+			rooms = had.rooms
+		}
+		lga := r.str("lga", 80)
+		if lga == "" {
+			lga = had.lga
+		}
+		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,reported_rooms=?,source_hash=?,import_id=?,updated_at=?,lifecycle=CASE WHEN source_hash='' THEN 'draft' ELSE lifecycle END WHERE id=?`,
+			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, lga, address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), rooms, hash, j.id, now, id); err != nil {
 			return 0, err
 		}
 	}

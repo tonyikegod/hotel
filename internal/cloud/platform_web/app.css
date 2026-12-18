@@ -372,3 +372,8 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .sug a:hover,.sug [aria-selected=true]{background:var(--blue-soft);text-decoration:none}.hero:has(.sug){z-index:901}
 .wrong{border:0;margin-top:28px;max-width:640px}.wrong fieldset{border:0;margin:0;padding:0}.wrong legend{font-weight:600;padding:0}.wrong .tick{margin:0;font-size:16px}
 .g-photos a{display:block}
+
+/* T85: a quiet stand-in where there is no photo we may show */
+.g-card:not(.pic){padding-left:78px}.g-card:not(.pic)::before,.g-none::before{content:"";background:var(--blue-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 21V4h11v17M15 9h5v12M2 21h20M7.500 8h4M7.500 12h4M8 21v-5h3v5'/%3E%3C/svg%3E") center/26px no-repeat;border-radius:12px}
+.g-card:not(.pic)::before{position:absolute;left:14px;top:16px;width:50px;height:50px}
+.g-none{display:flex;align-items:center;gap:14px;margin:12px 0 0;color:var(--muted);font-size:15px}.g-none::before{width:50px;height:50px}

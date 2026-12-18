@@ -161,6 +161,18 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	do(false, "/reports/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.AnswerReport(r.Context(), a.Email, id(r), in["fixed"] == true, in["hide"] == true, str(in, "answer"))
 	})
+	do(true, "/publish-ready", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		tenants, err := s.control.ListTenants(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		var joined []guide.Joined
+		for _, t := range tenants {
+			joined = append(joined, guide.Joined{Name: t.Name, State: s.stateOf(r.Context(), t.ID)})
+		}
+		b, err := s.guide.PublishReady(r.Context(), a.Email, joined, in["dry"] == true)
+		return map[string]any{"published": b.Published, "waits": b.Waits}, err
+	})
 	do(true, "/imports/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		n, err := s.guide.Undo(r.Context(), a.Email, id(r))
 		return map[string]int64{"changed": n}, err
@@ -567,4 +579,9 @@ func (s *Server) ownerSteps(ctx context.Context, registered, active int) (list [
 	err = s.control.db.QueryRowContext(ctx, `SELECT (SELECT count(DISTINCT phone) FROM signups WHERE purpose='signup' AND verified_at IS NOT NULL),
 	 (SELECT count(*) FROM listings WHERE ready=1),(SELECT count(DISTINCT tenant_id) FROM payments WHERE status='confirmed')`).Scan(&tried, &ready, &booked)
 	return [][2]any{{"Confirmed a phone", max(tried, registered)}, {"Registered", registered}, {"Page ready for guests", ready}, {"Paid online or by transfer at least once", booked}, {"Took a booking this month", active}}, err
+}
+
+func (s *Server) stateOf(ctx context.Context, tenant int64) (state string) {
+	s.control.db.QueryRowContext(ctx, `SELECT state FROM tenants WHERE id=?`, tenant).Scan(&state)
+	return state
 }

@@ -22,6 +22,23 @@ Hotels in Nigeria that we know of but that haven't signed up. Guests can find th
 
 The admin screens (Hotel guide) work with all of them off. Each needs the one above it.
 
+## Putting the collected hotels on the site (T85)
+
+On the VPS, as root: `hms-hotels`. It reads `/root/ghms-import-staging/hotels.sqlite3`, backs everything up, tries the whole thing on a private copy with a test server, shows the real numbers, and asks for YES before guests see anything. Then it imports, publishes, switches the directory and claims on, and checks the live pages. Run it again when the file has grown: it updates and never doubles.
+
+| | |
+|---|---|
+| `hms-hotels status` | Where every record stands, and public hotels by state |
+| `hms-hotels photos` | Brings in `images/<hotel ID>/…`. Private until a person approves each one |
+| `hms-hotels off`, `on` | Hides or shows the directory. Nothing is deleted |
+| `hms-hotels undo` | Back to the directory as it was before the last run |
+
+**What goes public by itself:** a hotel with a known state, a street address, a sensible name, and no double. Of hotels with like names in one town, the one we can show most of. The rest wait, with the reason on them (Hotel guide, Overview; the same button is there: Publish all that are ready). These hotels stay open to later imports; one that a person has edited or decided on is never overwritten. A later file that has lost something, such as an address, doesn't empty ours.
+
+**Never shown from a source:** photos, prices, ratings, phone numbers. Rooms are "reported".
+
+It reads `control.db` and the hotels' own databases only to back them up and to count them before and after. If the live pages aren't right, or anything is missing, it hides the directory again by itself.
+
 ## Import
 
 1. On the VPS, make a finished copy of a database that a program may still be using: `sqlite3 v7.db ".backup v7-export.sqlite"`. JSON and JSONL files work too.
