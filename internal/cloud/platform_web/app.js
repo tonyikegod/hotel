@@ -83,6 +83,8 @@ function squaresAhead(box,a,b){
 }
 const tripPad=[36,44],tripZoom=15;
 const whenIdle=f=>{const go=()=>(window.requestIdleCallback||setTimeout)(f);document.readyState==='complete'?go():addEventListener('load',go)};
+// Trackers the admin has set, if any: last of all, and never before a yes.
+if(document.body.dataset.ads)whenIdle(()=>{const s=document.createElement('script');s.src=document.body.dataset.adsFile;document.head.append(s)});
 const toggle=el('toggle');
 if(toggle){
  const show=on=>{el('maps').classList.toggle('open',on);toggle.setAttribute('aria-expanded',on);toggle.textContent=on?'Hide map':'Show map';
@@ -120,9 +122,11 @@ function position(tapped){
   ask(ok,e=>{gone=true;if(rough)ok(rough);else if(e.code===1)no(e);else setTimeout(no,1500,e)},true);
  });
 }
+// The saved home page (sw.js) was made for the other answer.
+const forgetHome=()=>window.caches?.keys().then(all=>all.filter(k=>k.startsWith('allhotel-pages-')).forEach(k=>caches.open(k).then(c=>c.delete(location.origin+'/')))).catch(()=>{});
 // A yes or no, never the place: the server then leaves room for the nearest
 // hotel, so the page doesn't jump when it comes.
-const remember=yes=>{document.cookie='near='+(yes?1:'')+';path=/;samesite=lax;max-age='+(yes?15552e3:0)+(location.protocol==='https:'?';secure':'')};
+const remember=yes=>{if(yes!==document.cookie.includes('near=1'))forgetHome();document.cookie='near='+(yes?1:'')+';path=/;samesite=lax;max-age='+(yes?15552e3:0)+(location.protocol==='https:'?';secure':'')};
 const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
 const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
 // A hotel as a row: the directory's lists and "near me" use the same one.

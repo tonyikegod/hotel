@@ -159,6 +159,15 @@ func (s *Server) whoWeAre() []map[string]any {
 	if c["company"] != "" {
 		org["legalName"] = c["company"]
 	}
+	var pages []string // our own pages elsewhere, so they are known to be us
+	for _, k := range []string{"facebook", "instagram", "tiktok", "x", "youtube", "linkedin"} {
+		if v := s.site().Social[k]; v != "" {
+			pages = append(pages, v)
+		}
+	}
+	if len(pages) > 0 {
+		org["sameAs"] = pages
+	}
 	if c["phone"] != "" {
 		org["contactPoint"] = map[string]any{"@type": "ContactPoint", "contactType": "customer service", "telephone": c["phone"], "areaServed": "NG"}
 	}
@@ -281,7 +290,9 @@ func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 // reads the site map.
 const indexNowURL = "https://api.indexnow.org/indexnow"
 
-func indexNowOn() bool { return guideOn() && os.Getenv("HMS_INDEXNOW") == "1" }
+func (s *Server) indexNowOn() bool {
+	return guideOn() && (s.site().IndexNow || os.Getenv("HMS_INDEXNOW") == "1")
+}
 
 // indexNowKey proves the pages are ours. It is public: anyone can read the
 // file it names. It is made from the server's secret, which it doesn't reveal.
@@ -301,7 +312,7 @@ type indexNow struct {
 // every ten minutes, so 12,000 new hotels go out over about four hours and
 // not as one burst that looks like spam.
 func (s *Server) tellSearch(ctx context.Context) {
-	if !indexNowOn() || !strings.HasPrefix(s.cfg.PublicURL, "https://") || s.now().Unix() < s.indexNow.next.Load() || !s.indexNow.busy.CompareAndSwap(false, true) {
+	if !s.indexNowOn() || !strings.HasPrefix(s.cfg.PublicURL, "https://") || s.now().Unix() < s.indexNow.next.Load() || !s.indexNow.busy.CompareAndSwap(false, true) {
 		return
 	}
 	defer s.indexNow.busy.Store(false)

@@ -32,16 +32,24 @@ var adminGuide string
 //go:embed admin_web/guide.js
 var adminGuideScript []byte
 
-var adminHTML = []byte(strings.ReplaceAll(strings.Replace(adminSource, "<!-- guide -->", adminGuide, 1), "<!-- pager -->", adminPager))
+//go:embed admin_web/site.html
+var adminSiteHTML string
+
+//go:embed admin_web/site.js
+var adminSiteScript []byte
+
+var adminHTML = []byte(strings.ReplaceAll(strings.Replace(adminSource, "<!-- guide -->", adminGuide+adminSiteHTML, 1), "<!-- pager -->", adminPager))
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/{$}", s.adminPage)
 	m.HandleFunc("GET /admin/admin.js", s.adminJS)
-	m.HandleFunc("GET /admin/guide.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(adminGuideScript)
-	})
+	for name, script := range map[string][]byte{"guide.js": adminGuideScript, "site.js": adminSiteScript} {
+		m.HandleFunc("GET /admin/"+name, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(script)
+		})
+	}
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
 	m.HandleFunc("POST /admin/api/login", s.adminLogin)
 	m.HandleFunc("GET /admin/api/me", s.reviewerAuth(s.adminMe))
@@ -64,6 +72,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		w.Write(consoleCSS)
 	})
 	s.adminBillingRoutes(m)
+	s.siteRoutes(m)
 }
 
 //go:embed admin_web/console.css

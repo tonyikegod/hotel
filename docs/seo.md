@@ -6,9 +6,28 @@
 2. Google shows a TXT record. Add it where the domain's DNS is managed, then press **Verify**.
 3. Open **Sitemaps** and add `https://ghms.ng/sitemap.xml`. That one address covers everything, now and later.
 4. Do the same at [Bing Webmaster Tools](https://www.bing.com/webmasters), which can copy the settings from Google.
-5. With the directory on, add `HMS_INDEXNOW=1` to `/etc/hms/env` and restart. Bing and others are then told of changed pages at once. Google doesn't take part; it reads the site map.
+5. With the directory on, tick **Tell Bing and others at once** in the admin console (Google & adverts). They are then told of changed pages at once. Google doesn't take part; it reads the site map.
 
 Expect days for the first pages and weeks to months for thousands. Nobody can promise a position on Google.
+
+## Set in the admin console (Google & adverts)
+
+| What | Notes |
+|---|---|
+| Titles and descriptions of the six main pages | With a preview. Empty means our words |
+| Picture for shared links | Cut to 1200 by 630 and kept in the database |
+| Codes that prove the site is yours | Google, Bing, Facebook, Yandex, Pinterest |
+| Trackers | Google Analytics, Google Ads, Facebook and Instagram, TikTok, Microsoft (Bing) Ads |
+| Your social pages, and telling Bing of changes | |
+
+Only a super admin can change them, and each change is in Admin activity. Paste an ID or the company's whole code: only the ID is kept, never the code. Google Tag Manager isn't offered, because it can run any script on the site.
+
+### Trackers
+
+- **Asked first.** Nigeria's data protection directive (GAID 2025, article 19) covers consent for tracking tools. Nothing outside loads until the visitor taps Allow. The answer lasts six months and can be changed on the Privacy page. A browser set to refuse tracking isn't asked.
+- **Where.** Home, search, List your hotel and the directory. Never on sign-up, contact, demo, claims, a hotel's own booking pages or payment, so **paid bookings are not reported**. Never when the address holds a position, a phone number or an email.
+- **What is told.** Page views, searches, opening a hotel, and taps on Call or WhatsApp, Directions and List your hotel. Facebook's automatic reading of buttons and forms is off. Keep "advanced matching" off in Facebook's and TikTok's own settings.
+- **Speed.** They load after the page is ready.
 
 ## What search engines get
 
@@ -42,4 +61,4 @@ Changed hotel pages go out 500 at a time, at most every ten minutes, so 12,000 t
 
 ## Not tested
 
-Real Google and Bing. The checks ran on 12,000 invented hotels: every page in the site map opened, was its own address, had one heading and a title nobody else had, and every hotel could be reached by links from the home page.
+Real Google, Bing, Facebook and TikTok accounts: trackers were tested in a real browser against stand-ins. After adding an ID, check it with Meta Pixel Helper, TikTok Pixel Helper, Google Tag Assistant or UET Tag Helper. The checks ran on 12,000 invented hotels: every page in the site map opened, was its own address, had one heading and a title nobody else had, and every hotel could be reached by links from the home page.
