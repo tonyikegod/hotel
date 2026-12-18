@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -227,7 +226,7 @@ func contactDetails() map[string]string {
 }
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	d := map[string]any{"Title": "Find hotels near you in Nigeria", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Share": s.cfg.PublicURL + sharePicture, "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
+	d := map[string]any{"Title": "", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
 	if r.URL.Path == "/for-hotels" {
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {
@@ -235,8 +234,13 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d["Billing"] = b
-		d["Title"] = "List your hotel and take online bookings in Nigeria"
-		d["Desc"] = "Get a booking page for your hotel, take payments and run the front desk, even when the internet is down. " + strconv.Itoa(b.TrialDays) + " days free, no card needed."
+	}
+	own := s.ownWords(r.Context(), r.URL.Path)
+	if d["Title"] = own.Title; own.Title == "" {
+		d["Title"] = Brand()
+	}
+	if own.Desc != "" && r.URL.Path != "/" {
+		d["Desc"] = own.Desc
 	}
 	// Set by app.js on a phone that lets us see its location (a yes, never a
 	// place), so the page leaves room for the nearest hotel from the start.
@@ -244,14 +248,10 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		d["Here"] = true
 	}
 	switch r.URL.Path {
-	case "/find":
-		d["Title"], d["Desc"] = "Search hotels in Nigeria by town, price and distance", "Search by hotel, town or state. See photos, prices and how far each hotel is, and book directly."
 	case "/saved": // kept on the phone: nothing for a search engine
 		d["Title"], d["NoIndex"] = "Saved hotels", true
-	case "/demo": // T74: how it works, away from the pages people use every day
-		d["Title"], d["Desc"] = "Hotel management and booking demo", "See the hotel page, front desk and owner's dashboard, with sample data. Made for hotels in Nigeria, and it works offline."
 	case "/contact": // T70
-		d["Title"], d["Contact"], d["Desc"] = "Contact us", contactDetails(), "Questions about a booking, your account or putting your hotel on "+Brand()+"? Call or send us a message."
+		d["Contact"] = contactDetails()
 	case "/privacy": // T71
 		d["Title"], d["Contact"], d["Desc"] = "Privacy policy", contactDetails(), "What "+Brand()+" keeps about guests and hotels, why, and how to ask us to delete it."
 	case "/terms":
@@ -260,6 +260,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if !s.directoryPage(w, r, d) {
 		return
 	}
+	s.dress(w, r, d)
 	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
 	var page bytes.Buffer
 	if e := platformPages.ExecuteTemplate(&page, "index.html", d); e != nil {

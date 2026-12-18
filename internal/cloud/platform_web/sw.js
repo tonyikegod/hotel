@@ -9,9 +9,13 @@
 const build='BUILD_ID',shell='allhotel-'+build,pages='allhotel-pages-'+build,photos='allhotel-photos';
 const files='/platform_web/v/'+build+'/',offline='/platform_web/offline.html';
 const assets=[offline,'/fonts/outfit-latin-400-normal.woff2','/fonts/outfit-latin-600-normal.woff2'].concat(['app.css','app.js','coast.svg','logo.webp','favicon.png'].map(p=>files+p));
-const day=864e5,SLOW=6000;
+const day=864e5,SLOW=2500,NEW=6e5;
 self.addEventListener('install',e=>e.waitUntil(caches.open(shell).then(c=>c.addAll(assets)).then(()=>skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('allhotel-')&&![shell,pages,photos].includes(k)).map(k=>caches.delete(k)))).then(()=>clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('allhotel-')&&![shell,pages,photos].includes(k)).map(k=>caches.delete(k)))).then(()=>self.registration.navigationPreload?.enable()).catch(()=>{}).then(()=>clients.claim()).then(home)));
+
+// Keep the home page from the start, so going back to it never waits. The
+// browser already has it, so this is mostly a "still the same?" to the server.
+const home=()=>fetch('/',{headers:{Purpose:'prefetch'}}).then(res=>{if(res.ok&&!res.redirected)return keep(pages,location.origin+'/',res,25,7)}).catch(()=>{});
 
 // Put a copy in a cache with the time, then drop what is too old or too many.
 async function keep(name,key,res,most,days){
@@ -28,19 +32,25 @@ async function kept(name,key,days){
  const hit=await (await caches.open(name)).match(key);
  return hit&&Date.now()-hit.headers.get('x-kept')<days*day?hit:undefined;
 }
+// The browser asks for a page while this helper is still starting; use that
+// answer, so the helper never makes a page wait.
+const ask=event=>Promise.resolve(event.preloadResponse).then(res=>res||fetch(event.request));
 const listing=u=>['/','/find','/saved','/for-hotels','/demo','/contact'].includes(u.pathname)||u.pathname.startsWith('/hotels/')||u.pathname==='/directory'||/^\/directory\/(?!photo\/)/.test(u.pathname);
 const placed=u=>u.searchParams.has('lat')||u.searchParams.has('lng');
 
 async function page(event,u){
  u.searchParams.delete('source');u.hash='';
  const key=u.href,saveable=!placed(u);
- const net=fetch(event.request).then(res=>{
+ const net=ask(event).then(res=>{
   if(res.ok&&!res.redirected&&saveable)event.waitUntil(keep(pages,key,res.clone(),25,7).catch(()=>{}));
   return res;
  });
  event.waitUntil(net.catch(()=>{}));
  const copy=saveable&&await kept(pages,key,7);
  if(!copy)return net.catch(()=>caches.match(offline));
+ // The home page seen in the last ten minutes shows at once; the new one is
+ // kept for next time. Reload always gets the new one.
+ if(u.pathname==='/'&&!u.search&&event.request.cache!=='no-cache'&&event.request.cache!=='reload'&&Date.now()-copy.headers.get('x-kept')<NEW)return copy;
  const slow=new Promise(ok=>setTimeout(ok,SLOW,'slow'));
  const first=await Promise.race([net.catch(()=>'off'),slow]);
  if(first!=='off'&&first!=='slow')return first;
@@ -66,5 +76,5 @@ self.addEventListener('fetch',event=>{
    const res=await fetch(r);if(res.ok)event.waitUntil(c.put(u.pathname,res.clone()));return res;
   }));
  else if(/^\/h\/[a-z0-9-]+\/media\/[^/]+\.jpg$/.test(u.pathname))event.respondWith(photo(event));
- else if(r.mode==='navigate'&&listing(u))event.respondWith(page(event,u));
+ else if(r.mode==='navigate')event.respondWith(listing(u)?page(event,u):ask(event)); // never kept: the rest
 });

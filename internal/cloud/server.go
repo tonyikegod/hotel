@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hms/internal/auth"
@@ -131,6 +132,8 @@ type Server struct {
 	guide      *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit *rateLimiter
 	indexNow   indexNow
+	siteNow    atomic.Pointer[SiteSettings]
+	siteSave   sync.Mutex
 	guideKept  answers
 	visits     visitCounts
 
@@ -211,6 +214,9 @@ func New(cfg Config) (*Server, error) {
 		log:          slog.Default(),
 		hotels:       map[int64]*hotel.Hotel{},
 		staff:        map[int64]*staffapi.API{},
+	}
+	if err := s.loadSite(context.Background()); err != nil {
+		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
 	}
 	s.alerts = newAlerter(s.bot, s.log.Warn)
 	if e := s.loadDelivery(); e != nil {
@@ -382,6 +388,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = MaxEdgeBody // change-log pushes from hotel PCs
 	case r.URL.Path == "/owner/api/photos":
 		limit = MaxPhotoUpload + 4096 // a photo for the booking page
+	case r.URL.Path == "/admin/api/site/picture":
+		limit = 8 << 20
 	}
 	if !websec.LimitBody(w, r, limit) {
 		return

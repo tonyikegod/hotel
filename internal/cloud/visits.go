@@ -101,7 +101,7 @@ func (v *visitCounts) hotel(day, what string, id int64) {
 
 // visited counts one public page shown to a person.
 func (s *Server) visited(r *http.Request, page string) {
-	if r.Method != http.MethodGet || isBot(r) {
+	if r.Method != http.MethodGet || isBot(r) || r.Header.Get("Purpose") == "prefetch" { // sw.js keeping a copy
 		return
 	}
 	v, now := &s.visits, s.now()

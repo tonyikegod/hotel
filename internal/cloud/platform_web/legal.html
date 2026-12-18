@@ -4,7 +4,7 @@
 
 {{define "privacy"}}<div class="legal">
 <small>LEGAL</small><h1>Privacy policy</h1>
-<p class="muted">Last updated 16 December 2026</p>
+<p class="muted">Last updated 18 December 2026</p>
 <p>{{brand}} is run by {{template "operator" .}} ("we"). This policy explains what we collect when you use {{brand}}, hotel booking pages on {{brand}} addresses, and the hotel management system, and what we do with it. We follow the Nigeria Data Protection Act 2023.</p>
 
 <h2>Who is responsible</h2>
@@ -30,6 +30,7 @@
 <ul>
 <li>The hotel you book with.</li>
 <li>Services that do a job for us: Paystack (payments), our SMS provider (text messages), our email provider, Telegram (alerts to hotel owners who switch them on), OpenStreetMap (map pictures, only when our own map can’t be shown, such as outside Nigeria; they see which map area is shown, not who you are), and our server host.</li>
+{{with .Trackers}}<li id="adverts"><b>Advert and visitor measurement:</b> only if you say yes, {{.}} may set cookies on our hotel search pages and see which page you opened, your internet address and phone or computer type, and that you searched or tapped Call, Directions or List your hotel. They may link this to an account you have with them and use it for adverts. We never send them your name, phone number, what you type or where you are, and they are never on sign-up, contact, booking or payment pages. Your answer is kept for six months. <button type="button" class="light" data-ads-choice hidden>Change my answer</button></li>{{end}}
 <li>Authorities, when the law requires it.</li>
 </ul>
 <p>We don't sell personal data.</p>
