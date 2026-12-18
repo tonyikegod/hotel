@@ -33,7 +33,20 @@ On the VPS, as root: `hms-hotels`. It reads `/root/ghms-import-staging/hotels.sq
 | `hms-hotels off`, `on` | Hides or shows the directory. Nothing is deleted |
 | `hms-hotels undo` | Back to the directory as it was before the last run |
 
-**What goes public by itself:** a hotel with a known state, a street address, a sensible name, and no double. Of hotels with like names in one town, the one we can show most of. The rest wait, with the reason on them (Hotel guide, Overview; the same button is there: Publish all that are ready). These hotels stay open to later imports; one that a person has edited or decided on is never overwritten. A later file that has lost something, such as an address, doesn't empty ours.
+**What a hotel needs to be public.** The rules are in one place (`rules` in `internal/guide/ready.go`) and hold for the admin, the command and the code alike (`SetLifecycle`):
+
+- a known state, a street address, and a name that is a hotel's name;
+- no open question of whether it is the same hotel as another record. Both wait until a person decides;
+- no hotel with that name in that state already on the platform, and no word from the source that its use is not allowed;
+- a written reason why it may be published. The reason, who gave it and when stay on the record and in History.
+
+At most 500 at a time, each batch all or nothing. Hotels that don't meet the rules are left as they were, with the reason. A public hotel that loses its street address or name in an edit leaves the site.
+
+**Publishing approves the listing and nothing else.** It is directory only: not verified, not registered, not bookable. Phones, map positions and photos each need a person's approval of their own.
+
+**Hotel guide, Publishing** shows eligible, pending, not eligible and public hotels, with what stands in the way, by state. Tick some, or publish the next 500 (super admins). Pairs of like names in different towns *and* streets can be settled together there, 500 at a time, with how you decided.
+
+**Later imports** go on updating public hotels: address, facilities, rooms. They never change a fact a person set (the record lists which), an approved phone, position or photo, or a hotel with an approved owner. Tick "I have checked all of these" to keep every fact on a record. A file that has lost something, such as an address, doesn't empty ours.
 
 **Never shown from a source:** photos, prices, ratings, phone numbers. Rooms are "reported".
 

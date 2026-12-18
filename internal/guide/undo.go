@@ -29,7 +29,7 @@ func (g *Store) Undo(ctx context.Context, who string, id int64) (n int64, err er
 		var res sql.Result
 		switch kind {
 		case "hotels":
-			res, err = tx.Exec(`UPDATE hotels SET lifecycle='archived',locked=0,source_hash='',updated_at=? WHERE lifecycle!='archived' AND tenant_id IS NULL AND claim_state='unclaimed'
+			res, err = tx.Exec(`UPDATE hotels SET lifecycle='archived',source_hash='',updated_at=? WHERE lifecycle!='archived' AND tenant_id IS NULL AND claim_state='unclaimed'
 				AND (SELECT min(import_id) FROM raw_records WHERE hotel_id=hotels.id)=?`, g.ts(), id)
 		case "images":
 			if res, err = tx.Exec(`UPDATE images SET status='rejected',note=?,decided_by=?,decided_at=? WHERE import_id=? AND status!='rejected'`, undone, who, g.ts(), id); err == nil {

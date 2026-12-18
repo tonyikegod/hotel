@@ -258,7 +258,7 @@ install -d -o hms -g hms -m 750 "$STAGE" "$STAGE/guide" "$STAGE/guide/inbox"
 install -o hms -g hms -m 640 "$B/guide/guide.db" "$STAGE/guide/guide.db"
 install -o hms -g hms -m 640 "$TOOLS/hotels.sqlite" "$STAGE/guide/inbox/hotels-$STAMP.sqlite"
 guide "$STAGE" -import hotels -file "hotels-$STAMP.sqlite" || die "the file couldn't be imported. Nothing on the site was changed"
-guide "$STAGE" -publish-ready -control "$B/control.db" || die "nothing on the site was changed"
+guide "$STAGE" -publish-ready -basis "Trial on a private copy" -control "$B/control.db" || die "nothing on the site was changed"
 echo
 # A server of its own: no keys, no guests, nothing it could send.
 (cd / && exec runuser -u hms -- env -i PATH="$PATH" HOME="$STAGE" HMS_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" HMS_DIRECTORY=1 HMS_DIRECTORY_CLAIMS=1 \
@@ -269,12 +269,16 @@ t site "http://127.0.0.1:$TEST_PORT" "$DOMAIN" "$STAGE/guide/guide.db" || { tail
 kill "$TESTPID" 2>/dev/null || true; wait "$TESTPID" 2>/dev/null || true; TESTPID=""
 guide "$STAGE" -counts
 
+BASIS="Facts only (name, address, facilities, kinds of room). Started with hms-hotels --yes on $(date +%F)"
 if [ "${1:-run}" != --yes ]; then
 	echo
-	echo "Those are the numbers $DOMAIN will show. Only facts are shown: names, addresses, facilities and kinds of room."
+	echo "PUBLIC is what $DOMAIN will show. The others stay private until someone puts the fact right or decides,"
+	echo "in the admin: Hotel guide, Publishing. Each is listed as directory only, not as verified or registered."
+	echo "Only facts are shown: names, addresses, facilities and kinds of room."
 	echo "No photo, price, review or phone number is. By going on you confirm you may publish them."
 	read -r -p "Type YES to put these hotels on $DOMAIN now: " a < /dev/tty || a=""
 	[ "$a" = YES ] || die "nothing on the site was changed. The backup is in $B"
+	BASIS="Facts only (name, address, facilities, kinds of room). The owner confirmed on the server on $(date +%F) that they may be published"
 fi
 
 say "4. The real thing"
@@ -282,7 +286,7 @@ install -d -o hms -g hms -m 750 "$DATA/guide/inbox"
 install -o hms -g hms -m 640 "$TOOLS/hotels.sqlite" "$DATA/guide/inbox/hotels-$STAMP.sqlite"
 echo "$B" > "$LAST"
 guide "$DATA" -import hotels -file "hotels-$STAMP.sqlite" || die "the import stopped. Guests see no change. Undo it with: hms-hotels undo"
-guide "$DATA" -publish-ready -control "$DATA/control.db" || die "publishing stopped. Undo it with: hms-hotels undo"
+guide "$DATA" -publish-ready -basis "$BASIS" -control "$DATA/control.db" || die "publishing stopped. Undo it with: hms-hotels undo"
 rm -f "$DATA/guide/inbox/hotels-$STAMP.sqlite"
 show 1
 

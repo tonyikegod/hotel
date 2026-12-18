@@ -125,7 +125,7 @@ apply to every task here.
 | T82 | A clearer "List your hotel" page, and 35 short questions and answers | P1 | S | T74 | [x] |
 | T83 | Finding a hotel: search first, popular places, numbered pages, facility filters, better cards; first year free; photos approved together, undo an import | P1 | M | T82 | [x] |
 | T84 | Search that forgives spelling and suggests, reports on listings, asking to cancel, system health, early word before a free year ends, one picture for one hotel | P1 | M | T83 | [x] |
-| T85 | Put the collected hotels on the site with one safe command: backup, rehearsal, real counts, undo | P0 | M | T84 | [x] |
+| T85 | Put the collected hotels on the site with one safe command: backup, rehearsal, real counts, undo. Publication rules, reasons and a bulk Publishing screen | P0 | M | T84 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

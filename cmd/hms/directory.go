@@ -6,11 +6,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"syscall"
 
 	_ "hms/internal/cloud" // the list of towns that pins are checked against
@@ -28,7 +26,8 @@ func runDirectory(args []string) error {
 	file := fs.String("file", "", "file name in <data>/guide/inbox")
 	table := fs.String("table", "", "which table to read in an SQLite file")
 	dry := fs.Bool("dry-run", false, "check everything, save nothing")
-	publish := fs.Bool("publish-ready", false, "make every hotel public that has a known state, a street address and no double; with -dry-run, only count")
+	publish := fs.Bool("publish-ready", false, "publish every eligible hotel, 500 at a time, with the reason in -basis; with -dry-run, only count")
+	basis := fs.String("basis", "", "with -publish-ready: why they may be published, for the history")
 	control := fs.String("control", "", "with -publish-ready: the platform's control.db, so a hotel that has joined isn't listed twice")
 	counts := fs.Bool("counts", false, "show where every hotel record stands")
 	photos := fs.String("photo-list", "", "write photos.jsonl for a folder in the inbox that has one folder of photos for each hotel ID")
@@ -77,19 +76,24 @@ func runDirectory(args []string) error {
 		if err != nil {
 			return err
 		}
-		b, err := g.PublishReady(ctx, "command line", joined, *dry)
-		if err != nil {
+		if err := g.MarkJoined(ctx, joined); err != nil {
 			return err
 		}
-		what := "now public"
-		if *dry {
-			what = "ready to be public"
+		if !*dry {
+			done := 0
+			for left := 1; left > 0; {
+				m, more, err := g.PublishNext(ctx, "command line", *basis, "")
+				if err != nil {
+					return err
+				}
+				if done += m.Changed; m.Changed == 0 && more > 0 {
+					return fmt.Errorf("%d hotels could not be published", more)
+				}
+				left = more
+			}
+			fmt.Printf("%d hotels now public\n", done)
 		}
-		fmt.Printf("%d hotels %s\n", b.Published, what)
-		for _, why := range slices.Sorted(maps.Keys(b.Waits)) {
-			fmt.Printf("%d wait: %s\n", b.Waits[why], why)
-		}
-		return nil
+		return g.Counts(ctx, os.Stdout)
 	case *counts:
 		return g.Counts(ctx, os.Stdout)
 	case *work:

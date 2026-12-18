@@ -28,17 +28,32 @@ func one(res sql.Result, err error) error {
 	return nil
 }
 
-// Edit changes a hotel's facts. From then on imports leave it alone.
-type Edit struct{ Name, State, City, LGA, Address, Type string }
+// Edit changes a hotel's facts. What a person changes here, an import never
+// changes back; the other facts go on being updated. Keep says the person has
+// checked them all, so every one stays.
+type Edit struct {
+	Name, State, City, LGA, Address, Type string
+	Keep                                  bool
+}
 
 func (g *Store) Edit(ctx context.Context, who string, id int64, e Edit) error {
-	e = Edit{clean(e.Name, 160), State(e.State), clean(e.City, 80), clean(e.LGA, 80), clean(e.Address, 300), clean(e.Type, 60)}
+	e = Edit{clean(e.Name, 160), State(e.State), clean(e.City, 80), clean(e.LGA, 80), clean(e.Address, 300), clean(e.Type, 60), e.Keep}
 	if Key(e.Name) == "" || e.State == "" {
 		return problem("give the hotel's name and state")
 	}
 	return g.tx(ctx, true, func(tx *sql.Tx) error {
+		var was Edit
+		var fixed string
+		if err := tx.QueryRow(`SELECT name,state,city,lga,address,property_type,fixed FROM hotels WHERE id=?`, id).Scan(&was.Name, &was.State, &was.City, &was.LGA, &was.Address, &was.Type, &fixed); err != nil {
+			return missing(err)
+		}
+		for _, f := range []struct{ name, now, was string }{{"name", e.Name, was.Name}, {"state", e.State, was.State}, {"city", e.City, was.City}, {"lga", e.LGA, was.LGA}, {"address", e.Address, was.Address}, {"type", e.Type, was.Type}} {
+			if (e.Keep || f.now != f.was) && !strings.Contains(fixed, ","+f.name+",") {
+				fixed = strings.TrimSuffix(fixed, ",") + "," + f.name + ","
+			}
+		}
 		ok := StreetAddress(e.Address, e.City, e.State)
-		if err := one(tx.Exec(`UPDATE hotels SET name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,locked=1,updated_at=? WHERE id=?`, e.Name, Key(e.Name), e.State, e.City, e.LGA, e.Address, ok, e.Type, g.ts(), id)); err != nil {
+		if _, err := tx.Exec(`UPDATE hotels SET name=?,name_key=?,name_ok=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,fixed=?,updated_at=? WHERE id=?`, e.Name, Key(e.Name), !oddName(e.Name), e.State, e.City, e.LGA, e.Address, ok, e.Type, fixed, g.ts(), id); err != nil {
 			return err
 		}
 		if !ok { // without a street address a pin can't be trusted
@@ -46,38 +61,19 @@ func (g *Store) Edit(ctx context.Context, who string, id int64, e Edit) error {
 				return err
 			}
 		}
-		return g.log(tx, who, "edit", id, e.Name+", "+e.Address+", "+e.City+", "+e.State)
-	})
-}
-
-// SetLifecycle moves a hotel between draft, reviewed, published and archived.
-func (g *Store) SetLifecycle(ctx context.Context, who string, ids []int64, to string) (int, error) {
-	if to != "draft" && to != "reviewed" && to != "published" && to != "archived" {
-		return 0, problem("unknown step")
-	}
-	if len(ids) == 0 || len(ids) > 500 {
-		return 0, problem("choose between 1 and 500 hotels")
-	}
-	n := 0
-	err := g.tx(ctx, true, func(tx *sql.Tx) error {
-		for _, id := range ids {
-			// Published needs a known state and no open question about
-			// whether it is the same hotel as another one.
-			res, err := tx.Exec(`UPDATE hotels SET lifecycle=?,locked=1,updated_at=? WHERE id=? AND lifecycle!=? AND (?!='published' OR
-				state!='' AND NOT EXISTS(SELECT 1 FROM duplicates d WHERE d.status='open' AND (d.a=hotels.id OR d.b=hotels.id)))`, to, g.ts(), id, to, to)
-			if err != nil {
-				return err
-			}
-			if k, _ := res.RowsAffected(); k == 1 {
-				n++
-				if err := g.log(tx, who, "set_"+to, id, ""); err != nil {
-					return err
-				}
-			}
+		if err := g.log(tx, who, "edit", id, e.Name+", "+e.Address+", "+e.City+", "+e.State); err != nil {
+			return err
+		}
+		// A public hotel that no longer has what it needs leaves the site.
+		res, err := tx.Exec(`UPDATE hotels SET lifecycle='reviewed' WHERE id=? AND lifecycle='published' AND (state='' OR address_ok=0 OR name_ok=0)`, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			return g.log(tx, who, "set_reviewed", id, "taken off the site: it lost its street address or name")
 		}
 		return nil
 	})
-	return n, err
 }
 
 // sharedBy is how many other hotels list the same contact.
@@ -122,7 +118,7 @@ func (g *Store) DecideContact(ctx context.Context, who string, id int64, approve
 			if _, err := tx.Exec(`UPDATE contacts SET status='candidate' WHERE hotel_id=? AND kind=? AND status='approved'`, hotel, kind); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`UPDATE hotels SET `+kind+`=?,locked=1,updated_at=? WHERE id=?`, value, g.ts(), hotel); err != nil {
+			if _, err := tx.Exec(`UPDATE hotels SET `+kind+`=?,updated_at=? WHERE id=?`, value, g.ts(), hotel); err != nil {
 				return err
 			}
 		} else if _, err := tx.Exec(`UPDATE hotels SET `+kind+`='',updated_at=? WHERE id=? AND `+kind+`=?`, g.ts(), hotel, value); err != nil {
@@ -245,7 +241,7 @@ func (g *Store) DecidePin(ctx context.Context, who string, id int64, approve boo
 			if _, err := tx.Exec(`UPDATE pins SET status='candidate' WHERE hotel_id=? AND status='approved'`, hotel); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,locked=1,updated_at=? WHERE id=?`, lat, lng, precision, g.ts(), hotel); err != nil {
+			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,updated_at=? WHERE id=?`, lat, lng, precision, g.ts(), hotel); err != nil {
 				return err
 			}
 		} else {
@@ -305,7 +301,7 @@ func (g *Store) decideImage(tx *sql.Tx, who string, id int64, approve bool, lice
 	if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE hotels SET locked=1,updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
+	if _, err := tx.Exec(`UPDATE hotels SET updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
 		return err
 	}
 	return g.log(tx, who, "photo_"+status, hotel, licence)
@@ -328,7 +324,7 @@ func (g *Store) DecideDuplicate(ctx context.Context, who string, id int64, sameH
 			} else if keep != a {
 				return problem("choose which record to keep")
 			}
-			if err := one(tx.Exec(`UPDATE hotels SET lifecycle='archived',locked=1,updated_at=? WHERE id=? AND claim_state='unclaimed' AND tenant_id IS NULL`, g.ts(), drop)); err != nil {
+			if err := one(tx.Exec(`UPDATE hotels SET lifecycle='archived',updated_at=? WHERE id=? AND claim_state='unclaimed' AND tenant_id IS NULL`, g.ts(), drop)); err != nil {
 				return problem("that record has an ownership claim. Deal with the claim first")
 			}
 			if err := g.log(tx, who, "archived_duplicate", drop, ""); err != nil {

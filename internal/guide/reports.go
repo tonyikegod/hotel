@@ -67,7 +67,7 @@ func (g *Store) AnswerReport(ctx context.Context, who string, id int64, fixed, h
 			return err
 		}
 		if hide {
-			if _, err := tx.Exec(`UPDATE hotels SET lifecycle='archived',locked=1,updated_at=? WHERE id=? AND tenant_id IS NULL`, g.ts(), hotel); err != nil {
+			if _, err := tx.Exec(`UPDATE hotels SET lifecycle='archived',updated_at=? WHERE id=? AND tenant_id IS NULL`, g.ts(), hotel); err != nil {
 				return err
 			}
 		}

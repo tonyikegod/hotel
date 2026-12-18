@@ -12,7 +12,7 @@ func TestUndoAnImport(t *testing.T) {
 	load(t, g, "hotels", "old.json", false)
 	inbox(t, g, "new.json", []map[string]any{{"hotel_id": 1, "name": "First Inn", "state": "Lagos", "city": "Ikeja"}, {"hotel_id": 2, "name": "Second Inn", "state": "Kano"}, {"hotel_id": 3, "name": "Third Inn", "state": "Kano"}, {"hotel_id": 4, "name": "Claimed Inn", "state": "Edo"}})
 	load(t, g, "hotels", "new.json", false)
-	if _, err := g.SetLifecycle(ctx, "rev", []int64{2}, "published"); err != nil {
+	if _, err := g.SetLifecycle(ctx, "rev", []int64{2}, "published", "Owner confirmed, 17 Dec 2026"); err != nil {
 		t.Fatal(err)
 	}
 	g.DB.Exec(`UPDATE hotels SET claim_state='pending' WHERE id=4`)

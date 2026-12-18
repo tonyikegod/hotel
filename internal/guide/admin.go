@@ -81,9 +81,6 @@ func (g *Store) Overview(ctx context.Context) (Row, error) {
 		return nil, err
 	}
 	r := list[0]
-	if r["waits"], err = g.rows(ctx, `SELECT waits why,count(*) n FROM hotels WHERE lifecycle='draft' AND waits!='' GROUP BY 1 ORDER BY 2 DESC`); err != nil {
-		return nil, err
-	}
 	if r["states"], err = g.rows(ctx, `SELECT CASE state WHEN '' THEN 'Not known' ELSE state END state,count(*) imported,sum(lifecycle='published') published,sum(phone!='') contacts,sum(lat_e6 IS NOT NULL) pins,sum(cover!='') photos,sum(claim_state='approved') claims FROM hotels WHERE lifecycle!='archived' GROUP BY 1 ORDER BY 1`); err != nil {
 		return nil, err
 	}
@@ -106,7 +103,6 @@ var queues = map[string]string{
 	"no_state":   "state='' AND lifecycle!='archived'",
 	"contacts":   "EXISTS(SELECT 1 FROM contacts WHERE hotel_id=h.id AND status='candidate')",
 	"pins":       "EXISTS(SELECT 1 FROM pins WHERE hotel_id=h.id AND status='candidate')",
-	"twins":      "lifecycle='draft' AND waits='" + waitTwin + "'",
 	"images":     "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
 }
 
@@ -137,7 +133,7 @@ func (g *Store) Hotels(ctx context.Context, w Work) (map[string]any, error) {
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM hotels h WHERE `+c, a...).Scan(&total); err != nil {
 		return nil, err
 	}
-	list, err := g.rows(ctx, `SELECT id,name,state,city,address,address_ok,lifecycle,claim_state,waits,phone,lat_e6 IS NOT NULL pin,cover!='' photo,source,source_id FROM hotels h WHERE `+c+` AND id>? ORDER BY id LIMIT ?`, append(a, w.After, adminPage)...)
+	list, err := g.rows(ctx, `SELECT id,name,state,city,address,address_ok,lifecycle,claim_state,phone,lat_e6 IS NOT NULL pin,cover!='' photo,source,source_id FROM hotels h WHERE `+c+` AND id>? ORDER BY id LIMIT ?`, append(a, w.After, adminPage)...)
 	return map[string]any{"hotels": list, "total": total, "size": adminPage}, err
 }
 
@@ -165,7 +161,7 @@ func (g *Store) IDs(ctx context.Context, w Work) ([]int64, error) {
 
 // Record is everything we hold on one hotel.
 func (g *Store) Record(ctx context.Context, id int64) (Row, error) {
-	list, err := g.rows(ctx, `SELECT id,source,source_id,source_url,source_state,reuse,name,state,city,lga,address,address_ok,property_type,reported_rooms,waits,amenities,lifecycle,claim_state,coalesce(tenant_id,0) tenant_id,phone,email,lat_e6,lng_e6,pin_precision,locked,created_at,updated_at FROM hotels WHERE id=?`, id)
+	list, err := g.rows(ctx, `SELECT id,source,source_id,source_url,source_state,reuse,name,state,city,lga,address,address_ok,property_type,reported_rooms,fixed,publish_basis,publish_by,publish_at,`+whyNot+` why_not,amenities,lifecycle,claim_state,coalesce(tenant_id,0) tenant_id,phone,email,lat_e6,lng_e6,pin_precision,created_at,updated_at FROM hotels WHERE id=?`, id)
 	if err != nil {
 		return nil, err
 	}

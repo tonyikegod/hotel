@@ -58,9 +58,11 @@ func bigGuide(t *testing.T) *Server {
 	if _, err := s.guide.WorkOne(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.guide.SetLifecycle(ctx, "rev", []int64{4, 5, 6, 7}, "published"); err != nil {
+	if _, err := s.guide.SetLifecycle(ctx, "rev", []int64{4, 5, 6, 7}, "published", "Owner confirmed, 17 Dec 2026"); err != nil {
 		t.Fatal(err)
 	}
+	// The last one went public before a street address was needed.
+	s.guide.DB.Exec(`UPDATE hotels SET lifecycle='published' WHERE id=7`)
 	return s
 }
 

@@ -75,6 +75,10 @@ func (g *Store) PhotoFolder(folder, list string) (f Folder, err error) {
 			if !x.Type().IsRegular() {
 				continue
 			}
+			if strings.HasPrefix(name, ".") { // how rsync names a file it is still writing
+				f.Unfinished++
+				continue
+			}
 			switch strings.ToLower(filepath.Ext(name)) {
 			case ".json", ".txt", ".csv":
 				continue
@@ -84,10 +88,6 @@ func (g *Store) PhotoFolder(folder, list string) (f Folder, err error) {
 				continue
 			default:
 				f.Unusable++
-				continue
-			}
-			if strings.HasPrefix(name, ".") { // how rsync names a file it is still writing
-				f.Unfinished++
 				continue
 			}
 			row := map[string]any{"hotel_id": id.Name(), "file": at + "/" + name}

@@ -114,7 +114,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	get("/audit", func(r *http.Request) (any, error) { return s.guide.AuditLog(r.Context(), num(r, "before")) })
 
 	do(false, "/hotels/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		return nil, s.guide.Edit(r.Context(), a.Email, id(r), guide.Edit{Name: str(in, "name"), State: str(in, "state"), City: str(in, "city"), LGA: str(in, "lga"), Address: str(in, "address"), Type: str(in, "property_type")})
+		return nil, s.guide.Edit(r.Context(), a.Email, id(r), guide.Edit{Name: str(in, "name"), State: str(in, "state"), City: str(in, "city"), LGA: str(in, "lga"), Address: str(in, "address"), Type: str(in, "property_type"), Keep: in["keep"] == true})
 	})
 	do(false, "/lifecycle", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		ids := idList(in)
@@ -124,8 +124,12 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 				return nil, err
 			}
 		}
-		n, err := s.guide.SetLifecycle(r.Context(), a.Email, ids, str(in, "to"))
-		return map[string]int{"changed": n, "asked": len(ids)}, err
+		if str(in, "to") == "published" {
+			if err := s.markJoined(r.Context()); err != nil {
+				return nil, err
+			}
+		}
+		return s.guide.SetLifecycle(r.Context(), a.Email, ids, str(in, "to"), str(in, "basis"))
 	})
 	do(false, "/contacts/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecideContact(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "note"), str(in, "shared"))
@@ -161,17 +165,23 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	do(false, "/reports/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.AnswerReport(r.Context(), a.Email, id(r), in["fixed"] == true, in["hide"] == true, str(in, "answer"))
 	})
-	do(true, "/publish-ready", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		tenants, err := s.control.ListTenants(r.Context())
-		if err != nil {
+	// Publishing: what is eligible, what isn't and why, 500 at a time.
+	get("/publishing", func(r *http.Request) (any, error) {
+		if err := s.markJoined(r.Context()); err != nil {
 			return nil, err
 		}
-		var joined []guide.Joined
-		for _, t := range tenants {
-			joined = append(joined, guide.Joined{Name: t.Name, State: s.stateOf(r.Context(), t.ID)})
+		return s.guide.Publishing(r.Context(), r.URL.Query().Get("group"), r.URL.Query().Get("state"), num(r, "after"))
+	})
+	do(true, "/publish-next", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		if err := s.markJoined(r.Context()); err != nil {
+			return nil, err
 		}
-		b, err := s.guide.PublishReady(r.Context(), a.Email, joined, in["dry"] == true)
-		return map[string]any{"published": b.Published, "waits": b.Waits}, err
+		m, left, err := s.guide.PublishNext(r.Context(), a.Email, str(in, "basis"), str(in, "state"))
+		return map[string]any{"changed": m.Changed, "asked": m.Asked, "refused": m.Refused, "left": left}, err
+	})
+	do(true, "/duplicates/far", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		n, left, err := s.guide.SettleFar(r.Context(), a.Email, str(in, "basis"))
+		return map[string]int{"changed": n, "left": left}, err
 	})
 	do(true, "/imports/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		n, err := s.guide.Undo(r.Context(), a.Email, id(r))
@@ -581,7 +591,23 @@ func (s *Server) ownerSteps(ctx context.Context, registered, active int) (list [
 	return [][2]any{{"Confirmed a phone", max(tried, registered)}, {"Registered", registered}, {"Page ready for guests", ready}, {"Paid online or by transfer at least once", booked}, {"Took a booking this month", active}}, err
 }
 
-func (s *Server) stateOf(ctx context.Context, tenant int64) (state string) {
-	s.control.db.QueryRowContext(ctx, `SELECT state FROM tenants WHERE id=?`, tenant).Scan(&state)
-	return state
+// markJoined tells the directory which hotels have joined, by name and state.
+func (s *Server) markJoined(ctx context.Context) error {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT name,state FROM tenants`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var joined []guide.Joined
+	for rows.Next() {
+		var j guide.Joined
+		if err := rows.Scan(&j.Name, &j.State); err != nil {
+			return err
+		}
+		joined = append(joined, j)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return s.guide.MarkJoined(ctx, joined)
 }

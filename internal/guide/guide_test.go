@@ -158,7 +158,7 @@ func TestImportIsSafeToRepeat(t *testing.T) {
 	s[0]["name"], s[2]["name"] = "Changed By Source", "Hill View Suites"
 	inbox(t, g, "h2.json", s)
 	n, bad := load(t, g, "hotels", "h2.json", false)
-	if n != [4]int{0, 2, 2, 2} || !has(bad, "Our version was kept") {
+	if n != [4]int{0, 2, 2, 2} || !has(bad, "Ours was kept: name") {
 		t.Errorf("second source version: %v %v", n, bad)
 	}
 	if count(t, g, `SELECT count(*) FROM hotels WHERE name='Palm Court Ikeja' OR name='Hill View Suites'`) != 2 || count(t, g, `SELECT count(*) FROM raw_records WHERE hotel_id=1`) != 2 {
@@ -394,7 +394,7 @@ func TestContactsAndPhotosFollowTheID(t *testing.T) {
 	if count(t, g, `SELECT count(*) FROM images WHERE hotel_id=1 AND room='Deluxe' AND status='staged'`) != 1 || g.PhotoShown(ctx, hash) {
 		t.Error("the photo must wait for approval with its room")
 	}
-	g.SetLifecycle(ctx, "a", []int64{1}, "published")
+	g.SetLifecycle(ctx, "a", []int64{1}, "published", "Owner confirmed, 17 Dec 2026")
 	if err := g.DecideImage(ctx, "a", 1, true, ""); err == nil {
 		t.Error("a photo needs a permission note")
 	}
@@ -405,7 +405,7 @@ func TestContactsAndPhotosFollowTheID(t *testing.T) {
 		t.Error("the photo of a hotel that isn't public must stay private")
 	}
 	g.DecideDuplicate(ctx, "a", 1, false, 0)
-	if n, _ := g.SetLifecycle(ctx, "a", []int64{1}, "published"); n != 1 || !g.PhotoShown(ctx, hash) {
+	if n, _ := g.SetLifecycle(ctx, "a", []int64{1}, "published", "Owner confirmed, 17 Dec 2026"); n.Changed != 1 || !g.PhotoShown(ctx, hash) {
 		t.Error("the approved photo should show now")
 	}
 }
@@ -414,8 +414,8 @@ func TestReviewRules(t *testing.T) {
 	g := open(t)
 	inbox(t, g, "h.json", sample())
 	load(t, g, "hotels", "h.json", false)
-	if n, _ := g.SetLifecycle(ctx, "a", []int64{1, 2, 3, 4}, "published"); n != 1 {
-		t.Errorf("%d published; only hotel 3 has a state and no open double", n)
+	if n, _ := g.SetLifecycle(ctx, "a", []int64{1, 2, 3, 4}, "published", "Owner confirmed, 17 Dec 2026"); n.Changed != 1 || len(n.Refused) != 3 {
+		t.Errorf("%+v; only hotel 3 has a state and no open double", n)
 	}
 	if err := g.DecideDuplicate(ctx, "a", 1, true, 1); err != nil {
 		t.Fatal(err)
@@ -466,7 +466,7 @@ func claimable(t testing.TB) *Store {
 	g := open(t)
 	inbox(t, g, "h.json", sample()[:1])
 	load(t, g, "hotels", "h.json", false)
-	g.SetLifecycle(ctx, "a", []int64{1}, "published")
+	g.SetLifecycle(ctx, "a", []int64{1}, "published", "Owner confirmed, 17 Dec 2026")
 	if err := g.DecideContact(ctx, "a", 1, true, "Called, manager answered", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -684,12 +684,12 @@ func TestPagesReachEveryHotelOnce(t *testing.T) {
 func TestFullestFirstAndSearch(t *testing.T) {
 	g := open(t)
 	inbox(t, g, "h.json", []m{
-		{"hotel_id": 1, "name": "Abacus Hotel", "state": "Lagos", "city": "Yaba"},
+		{"hotel_id": 1, "name": "Abacus Hotel", "state": "Lagos", "city": "Yaba", "address": "2 Herbert Macaulay Way, Yaba"},
 		{"hotel_id": 2, "name": "Palmcourt Suites", "state": "Lagos", "city": "Ikeja", "address": "4 Crescent Road, Ikeja", "rooms": []m{{"name": "Standard"}, {"name": "Deluxe"}}},
 		{"hotel_id": 3, "name": "Zenith Inn", "state": "Lagos", "city": "Lekki", "address": "9 Sample Street, Lekki"},
 	})
 	load(t, g, "hotels", "h.json", false)
-	g.SetLifecycle(ctx, "a", []int64{1, 2, 3}, "published")
+	g.SetLifecycle(ctx, "a", []int64{1, 2, 3}, "published", "Owner confirmed, 17 Dec 2026")
 	g.DB.Exec(`INSERT INTO images(hotel_id,sha256,original,width,height,bytes,import_id,created_at) VALUES(3,'abc','x',800,600,1,1,'x')`)
 	if err := g.DecideImage(ctx, "a", 1, true, "Owner agreed by letter"); err != nil {
 		t.Fatal(err)
@@ -714,7 +714,7 @@ func TestFullestFirstAndSearch(t *testing.T) {
 		}
 	}
 	// The index follows an edit.
-	if err := g.Edit(ctx, "a", 1, Edit{Name: "Bluebird Lodge", State: "Lagos", City: "Yaba"}); err != nil {
+	if err := g.Edit(ctx, "a", 1, Edit{Name: "Bluebird Lodge", State: "Lagos", City: "Yaba", Address: "2 Herbert Macaulay Way, Yaba"}); err != nil {
 		t.Fatal(err)
 	}
 	if names("abacus") != "" || names("blueb") != "Bluebird Lodge" {
