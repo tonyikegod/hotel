@@ -296,6 +296,27 @@ func TestCollectorFiles(t *testing.T) {
 	}
 }
 
+func TestContactFileWithPositions(t *testing.T) {
+	g := open(t)
+	inbox(t, g, "h.json", []any{map[string]any{"hotel_id": 1, "name": "Pin Inn", "state": "Lagos", "city": "Ikeja", "property_type": "Free wi-fi"}, map[string]any{"hotel_id": 2, "name": "Far Inn", "state": "Kano", "property_type": "Guest house"}})
+	load(t, g, "hotels", "h.json", false)
+	inbox(t, g, "osm.json", []any{
+		map[string]any{"hotel_id": 1, "source": "OpenStreetMap", "source_url": "https://www.openstreetmap.org/node/1", "latitude": 6.6, "longitude": 3.35, "phones": []string{"+234 803 111 0001"}},
+		map[string]any{"hotel_id": 2, "source": "OpenStreetMap", "latitude": 6.6, "longitude": 3.35}})
+	if n, notes := load(t, g, "contacts", "osm.json", false); n != [4]int{2, 0, 0, 0} || len(notes) != 0 {
+		t.Fatalf("%v %v", n, notes)
+	}
+	if n, _ := load(t, g, "contacts", "osm.json", false); n != [4]int{0, 0, 2, 0} {
+		t.Errorf("the same file again: %v", n)
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE status='candidate' AND source='OpenStreetMap'`) != 2 || count(t, g, `SELECT count(*) FROM pins WHERE warning!=''`) != 1 {
+		t.Error("positions wait for a person, and one far from its state is marked")
+	}
+	if count(t, g, `SELECT count(*) FROM hotels WHERE property_type=''`) != 1 {
+		t.Error("\"Free wi-fi\" isn't a kind of hotel")
+	}
+}
+
 func photo(t testing.TB, w, h int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := range img.Pix {

@@ -84,7 +84,9 @@ Importing and indexing 12,000 records took 3.5 seconds; photos take longer, abou
 
 ## Not done, or not known
 
-- **V7 and V8.** Their layout was seen on 18 December 2026 (10,935 hotels each) and both are read as they are, with their details in a `data` column. V8 hotels without a contact count as skipped. V7's photos are links to another site: they aren't imported, and need permission and files of our own.
+- **V7 and V8** were seen on 18 December 2026. V7 has 10,935 hotels with a street address, 5,834 with kinds of room, and no phones or map positions. V8 found no contacts at all, so there is nothing in it to import. Lagos and Abuja hold exactly 1,000 each, so the source probably stops there and has more.
+- **V7's photos are links to another site.** They aren't imported: they need permission, and files of our own.
+- **Phones and positions from OpenStreetMap** can be imported as contacts (`hotel_id`, `latitude`, `longitude`, `phones`, `source`, `source_url`). They wait for a reviewer like any other. Its licence (ODbL) asks for the credit "© OpenStreetMap contributors".
 - **Rights.** Photos and wording copied from another site need that site's or the hotel's permission. The system asks for it for every photo; it can't check it.
 - **Pins** are checked against Nigeria's outer box, known town centres and swapped numbers, not against real state borders.
 - **No address search (geocoding)** and no road distances: distances are in a straight line.

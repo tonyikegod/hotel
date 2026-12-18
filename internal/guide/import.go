@@ -65,6 +65,19 @@ var names = map[string][]string{
 	"value":     {"value", "contact", "contact_value", "normalized", "e164", "number"},
 }
 
+// propertyTypes are the kinds we show. Sources sometimes put something else
+// there, such as "Free wi-fi".
+var propertyTypes = []string{"hotel", "apartment", "house", "resort", "motel", "lodge", "villa", "hostel", "inn", "cottage", "aparthotel", "suites"}
+
+func propertyType(s string) string {
+	for _, t := range propertyTypes {
+		if w := strings.ToLower(s); w == t || strings.HasSuffix(w, " "+t) {
+			return s
+		}
+	}
+	return ""
+}
+
 type record map[string]any
 
 func (r record) any(field string) any {
@@ -765,7 +778,7 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 	case errors.Is(err, sql.ErrNoRows):
 		result = added
 		res, err := j.tx.Exec(`INSERT INTO hotels(source,source_id,source_url,source_state,reuse,name,name_key,state,city,lga,address,address_ok,property_type,amenities,source_hash,import_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), r.str("type", 60), string(amenities), hash, j.id, now, now)
+			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, now)
 		if err != nil {
 			return 0, err
 		}
@@ -781,7 +794,7 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 		}
 	default:
 		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,source_hash=?,import_id=?,updated_at=? WHERE id=?`,
-			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), r.str("type", 60), string(amenities), hash, j.id, now, id); err != nil {
+			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, id); err != nil {
 			return 0, err
 		}
 	}
@@ -860,6 +873,26 @@ func (j *job) contact(hotel int64, sid string, r record) (int, error) {
 		}
 		err := try(kind, v)
 		return best, err
+	}
+	// A contact file may know where the hotel is too, as OpenStreetMap does.
+	if lat, ok := r.number("lat"); ok {
+		if lng, ok := r.number("lng"); ok && math.Abs(lat) <= 90 && math.Abs(lng) <= 180 {
+			var state string
+			if err := j.tx.QueryRow(`SELECT state FROM hotels WHERE id=?`, hotel).Scan(&state); err != nil {
+				return 0, err
+			}
+			if err := j.g.addPin(j.tx, hotel, state, lat, lng, from, safeURL(link), "unknown"); err != nil {
+				return 0, err
+			}
+			var n int
+			if err := j.tx.QueryRow(`SELECT changes()`).Scan(&n); err != nil {
+				return 0, err
+			}
+			best = same
+			if n > 0 {
+				best = added
+			}
+		}
 	}
 	// WhatsApp numbers are phone numbers; the source says where one came from.
 	for _, list := range []string{"phone", "email", "whatsapp"} {
