@@ -54,7 +54,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.featureRoutes(m)
 	s.growthRoutes(m)
 	s.reviewRoutes(m)
-	for _, p := range []string{"/for-hotels", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
+	for _, p := range []string{"/for-hotels", "/questions", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
 	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=2592000"))
@@ -227,13 +227,11 @@ func contactDetails() map[string]string {
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	d := map[string]any{"Title": "", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
-	if r.URL.Path == "/for-hotels" {
-		b, e := s.control.BillingSettings(r.Context())
-		if e != nil {
+	if r.URL.Path == "/for-hotels" || r.URL.Path == "/questions" {
+		if e := s.addQuestions(r, d); e != nil {
 			s.writeErr(w, e)
 			return
 		}
-		d["Billing"] = b
 	}
 	own := s.ownWords(r.Context(), r.URL.Path)
 	if d["Title"] = own.Title; own.Title == "" {
@@ -261,7 +259,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.dress(w, r, d)
-	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
+	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/questions": "Questions", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
 	var page bytes.Buffer
 	if e := platformPages.ExecuteTemplate(&page, "index.html", d); e != nil {
 		s.writeErr(w, e)

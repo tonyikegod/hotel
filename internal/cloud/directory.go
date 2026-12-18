@@ -609,7 +609,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 			}
 		}
 	}
-	if path == "/demo" || path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
+	if path == "/demo" || path == "/questions" || path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
 		return true
 	}
 	list, e := s.matches(q)
