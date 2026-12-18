@@ -329,6 +329,12 @@ func steady(r record) record {
 func quoteName(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
 func openExport(path string) (*sql.DB, error) {
+	// SQLite makes an empty file when there is none, and calls it healthy.
+	if st, err := os.Stat(path); err != nil {
+		return nil, problem("there is no file at %s", path)
+	} else if st.Size() == 0 {
+		return nil, problem("the file %s is empty. Copy it here again", filepath.Base(path))
+	}
 	// A copy that a program still has open comes with a -wal file beside it.
 	if st, err := os.Stat(path + "-wal"); err == nil && st.Size() > 0 {
 		return nil, problem("this database is still in use. Export a finished copy first (sqlite3 file.db \".backup copy.db\")")

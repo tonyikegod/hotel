@@ -317,6 +317,22 @@ func TestContactFileWithPositions(t *testing.T) {
 	}
 }
 
+func TestMissingAndEmptyFilesSaySo(t *testing.T) {
+	g := open(t)
+	p := filepath.Join(g.Dir, "inbox", "gone.sqlite")
+	if err := g.Inspect(ctx, &bytes.Buffer{}, p, ""); err == nil || !strings.Contains(err.Error(), "there is no file") {
+		t.Errorf("a missing file: %v", err)
+	}
+	if _, err := os.Stat(p); err == nil {
+		t.Error("looking at a missing file must not make one")
+	}
+	os.WriteFile(p, nil, 0o644)
+	g.Queue(ctx, "hotels", "gone.sqlite", true, "t")
+	if _, err := g.WorkOne(ctx, ""); err == nil || !strings.Contains(err.Error(), "is empty") {
+		t.Errorf("an empty file: %v", err)
+	}
+}
+
 func photo(t testing.TB, w, h int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := range img.Pix {
