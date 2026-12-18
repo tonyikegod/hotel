@@ -35,7 +35,7 @@ async function kept(name,key,days){
 // The browser asks for a page while this helper is still starting; use that
 // answer, so the helper never makes a page wait.
 const ask=event=>Promise.resolve(event.preloadResponse).then(res=>res||fetch(event.request));
-const listing=u=>['/','/find','/saved','/for-hotels','/demo','/contact'].includes(u.pathname)||u.pathname.startsWith('/hotels/')||u.pathname==='/directory'||/^\/directory\/(?!photo\/)/.test(u.pathname);
+const listing=u=>['/','/find','/saved','/for-hotels','/questions','/demo','/contact'].includes(u.pathname)||u.pathname.startsWith('/hotels/')||u.pathname==='/directory'||/^\/directory\/(?!photo\/)/.test(u.pathname);
 const placed=u=>u.searchParams.has('lat')||u.searchParams.has('lng');
 
 async function page(event,u){

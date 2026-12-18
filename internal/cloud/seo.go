@@ -260,7 +260,7 @@ func (s *Server) sitemapMain(w http.ResponseWriter, r *http.Request) {
 // that have any. Places with none are left out: an empty page helps nobody.
 func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	m := newSiteMap()
-	for _, p := range []string{"/", "/find", "/for-hotels", "/demo", "/contact", "/privacy", "/terms"} {
+	for _, p := range []string{"/", "/find", "/for-hotels", "/questions", "/demo", "/contact", "/privacy", "/terms"} {
 		m.add(s.cfg.PublicURL+p, "", "")
 	}
 	s.directory.RLock()

@@ -1,0 +1,59 @@
+package cloud
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestQuestionsStayShort(t *testing.T) {
+	seen, n, top := map[string]bool{}, 0, 0
+	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}) {
+		if len(g.List) != 5 {
+			t.Errorf("%s has %d questions, not 5", g.Name, len(g.List))
+		}
+		for _, q := range g.List {
+			if n++; q.Top {
+				top++
+			}
+			if seen[q.Q] || !strings.HasSuffix(q.Q, "?") || q.A == "" || utf8.RuneCountInString(q.Q) > 50 || utf8.RuneCountInString(q.A) > 200 {
+				t.Errorf("repeated, empty or too long: %s (%d)", q.Q, utf8.RuneCountInString(q.A))
+			}
+			seen[q.Q] = true
+		}
+	}
+	if n != 35 || top != 5 {
+		t.Errorf("%d questions, %d on the main page", n, top)
+	}
+}
+
+func TestPriceInWords(t *testing.T) {
+	s := landingServer(t, 1)
+	set := func(room, min int64) {
+		t.Helper()
+		if _, err := s.control.db.Exec(`UPDATE billing_settings SET price_per_room_kobo=?, minimum_kobo=?, trial_days=30, grace_days=3`, room, min); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(0, 0)
+	b, all := get(s, "/for-hotels").Body.String(), get(s, "/questions").Body.String()
+	for _, p := range []string{b, all} {
+		if strings.Contains(p, "₦0") || !strings.Contains(p, "The first 30 days are free. There is no charge right now") {
+			t.Error("no price set must not read as \u20a60")
+		}
+	}
+	if !strings.Contains(b, "Free to start") || strings.Count(b, "<summary>") > 7 || !strings.Contains(b, "See all 35 questions") {
+		t.Error("the main page should stay short")
+	}
+	if strings.Count(all, "</details>") < 35 || !strings.Contains(all, `href="#offline"`) || !strings.Contains(all, `id="offline"`) {
+		t.Error("the questions page lacks questions or topics")
+	}
+	set(50000, 1500000) // ₦500 a room, at least ₦15,000
+	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "₦500 a room, each month") || !strings.Contains(b, "at least ₦15,000 a month") || !strings.Contains(b, "20 rooms pays ₦15,000 a month") {
+		t.Error("the price, the minimum or the example is wrong")
+	}
+	set(100000, 0)
+	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "20 rooms pays ₦20,000 a month") || strings.Contains(b, "at least") {
+		t.Error("the example for 20 rooms is wrong")
+	}
+}

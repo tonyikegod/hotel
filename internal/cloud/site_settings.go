@@ -51,7 +51,7 @@ type SiteSettings struct {
 }
 
 // wordPages are the pages whose words can be set, in the order shown.
-var wordPages = [][2]string{{"/", "Home"}, {"/find", "Search"}, {"/directory", "Hotels by state"}, {"/for-hotels", "List your hotel"}, {"/demo", "Demo"}, {"/contact", "Contact"}}
+var wordPages = [][2]string{{"/", "Home"}, {"/find", "Search"}, {"/directory", "Hotels by state"}, {"/for-hotels", "List your hotel"}, {"/questions", "Questions"}, {"/demo", "Demo"}, {"/contact", "Contact"}}
 
 // verifyTags are the tags that prove to each company that the site is ours.
 var verifyTags = [][2]string{{"google", "google-site-verification"}, {"bing", "msvalidate.01"}, {"facebook", "facebook-domain-verification"}, {"yandex", "yandex-verification"}, {"pinterest", "p:domain_verify"}}
@@ -223,6 +223,8 @@ func (s *Server) ownWords(ctx context.Context, path string) PageWords {
 			w.Desc += fmt.Sprintf(" %d days free, no card needed.", b.TrialDays)
 		}
 		return w
+	case "/questions":
+		return PageWords{"Questions from hotel owners in Nigeria", "Short answers on price, bookings, getting paid, working without internet, and staying in control of your hotel."}
 	case "/demo":
 		return PageWords{"Hotel management and booking demo", "See the hotel page, front desk and owner's dashboard, with sample data. Made for hotels in Nigeria, and it works offline."}
 	case "/contact":
@@ -314,7 +316,7 @@ func (v SiteSettings) hosts() websec.Outside {
 // address holds nobody's place, phone number or email.
 func trackable(r *http.Request) bool {
 	p := r.URL.Path
-	if !(p == "/" || p == "/find" || p == "/for-hotels" || p == "/directory" || strings.HasPrefix(p, "/directory/") || strings.HasPrefix(p, "/hotels/")) {
+	if !(p == "/" || p == "/find" || p == "/for-hotels" || p == "/questions" || p == "/directory" || strings.HasPrefix(p, "/directory/") || strings.HasPrefix(p, "/hotels/")) {
 		return false
 	}
 	q := r.URL.Query()
