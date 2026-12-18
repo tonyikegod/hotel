@@ -37,7 +37,7 @@ type Card struct {
 
 // Where is the address as people write it, without saying the town twice.
 func (c Card) Where() string {
-	out := c.Address
+	out := strings.TrimSuffix(c.Address, ", Nigeria") // every hotel here is
 	state := c.State
 	if state == "FCT" { // nobody writes "Garki, FCT"
 		state = "Abuja"

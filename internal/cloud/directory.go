@@ -303,7 +303,7 @@ func (s *Server) search(q url.Values) ([]listing, error) {
 func pageSize(q url.Values) int {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit < 1 || limit > 100 {
-		return 20
+		return pageHotels
 	}
 	return limit
 }

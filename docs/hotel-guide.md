@@ -89,7 +89,7 @@ If the number is wrong or old, the hotel contacts us; a reviewer checks the proo
 
 ## What guests see first
 
-Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels (from six states where it can, three on a phone), a different six each day, the towns with the most hotels (at most two from a state), and the eight states with the most hotels. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it. Where no position near them has been checked, it says so and offers their state's list.
+Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels (from six states where it can, three on a phone), a different six each day, four towns with many hotels from different parts of the country, and the first 12 states from A to Z with their real totals. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it. Where no position near them has been checked, it says so and offers their state's list.
 
 Lists have numbered pages (`?page=2`), each with its own address and title; filtered lists (`?has=wifi,pool`) are kept from search engines. The JSON API still goes from mark to mark.
 

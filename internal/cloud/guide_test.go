@@ -112,7 +112,7 @@ func TestDirectoryPages(t *testing.T) {
 		t.Error("each state has one address")
 	}
 	list := get(s, "/directory/Lagos").Body.String()
-	for _, want := range []string{"Palm Court Hotel", "Hill View Inn", "Directory only", `href="tel:&#43;2348031110001"`, `rel="canonical" href="https://ghms.ng/directory/Lagos"`} {
+	for _, want := range []string{"Palm Court Hotel", "Hill View Inn", "Directory listing", `href="tel:&#43;2348031110001"`, `rel="canonical" href="https://ghms.ng/directory/Lagos"`} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %s", want)
 		}
@@ -154,7 +154,7 @@ func TestDirectoryPages(t *testing.T) {
 func TestHomeLeadsWithTheGuide(t *testing.T) {
 	s, _ := guideServer(t)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{"Hotels by state", "2 hotels.", `href="/directory/Lagos"`, "Hotels to explore", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
+	for _, want := range []string{"Find hotels by state", "2 hotels.", `href="/directory/Abia"`, `href="/directory?page=2#results"`, "Discover hotels", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the home page lacks %q", want)
 		}
@@ -610,18 +610,18 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 	if n, err := s.guide.SetLifecycle(context.Background(), "rev", ids, "published", "Owner confirmed, 17 Dec 2026"); n.Changed != 45 {
 		t.Fatal(n, err)
 	}
-	p3 := get(s, "/directory/Lagos?page=3").Body.String()
-	for _, want := range []string{"41–45 of 45 hotels", "Page 3 of 3", `rel="canonical" href="https://ghms.ng/directory/Lagos?page=3"`, "Hotels in Lagos, page 3", `rel="prev" href="/directory/Lagos?page=2`, "Find on map"} {
-		if !strings.Contains(p3, want) {
-			t.Errorf("page 3 lacks %s", want)
+	p2 := get(s, "/directory/Lagos?page=2").Body.String()
+	for _, want := range []string{"25–45 of 45 hotels", "Page 2 of 2", `rel="canonical" href="https://ghms.ng/directory/Lagos?page=2"`, "Hotels in Lagos, page 2", `rel="prev" href="/directory/Lagos`, "on Google Maps"} {
+		if !strings.Contains(p2, want) {
+			t.Errorf("page 2 lacks %s", want)
 		}
 	}
 	for _, no := range []string{"all them directly", "Show map", "tel:"} {
-		if strings.Contains(p3, no) {
+		if strings.Contains(p2, no) {
 			t.Errorf("no hotel here has a number or a position, but the page says %q", no)
 		}
 	}
-	if w := get(s, "/directory/Lagos?page=9"); w.Code != 302 || w.Header().Get("Location") != "/directory/Lagos?page=3" {
+	if w := get(s, "/directory/Lagos?page=9"); w.Code != 302 || w.Header().Get("Location") != "/directory/Lagos?page=2" {
 		t.Error("past the end should open the last page")
 	}
 	if w := get(s, "/directory/Lagos?has=parking&has=wifi&has=nonsense"); w.Code != 302 || w.Header().Get("Location") != "/directory/Lagos?has=wifi%2Cparking" {
@@ -643,8 +643,14 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 			t.Errorf("%s: %s", p, v)
 		}
 	}
+	// Every destination has a drawing that is really there.
+	for state := range states {
+		if w := get(s, scene(state, "")); w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s has no picture: %d %s", state, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
 	home := get(s, "/").Body.String()
-	if !strings.Contains(home, "Popular places") || !strings.Contains(home, "Lagos · 45 hotels") || strings.Contains(home, "Is your hotel here?") {
+	if !strings.Contains(home, "Popular destinations") || !strings.Contains(home, "45 hotels") || strings.Contains(home, "Is your hotel here?") {
 		t.Error("the home page lacks popular places, or offers a claim nobody can make")
 	}
 }

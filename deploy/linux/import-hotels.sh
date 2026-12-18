@@ -127,7 +127,7 @@ def site(base, host, db):
         one, two = get(u), get(u + '?page=2')
         names = lambda p: re.findall(r'<h2><a href="(/directory/hotel/\d+/[^"]*)">([^<]+)</a>', p)
         a, b = names(one), names(two)
-        check(f'{st} opens, 20 hotels to a page', len(a) == min(20, want[st]) and (want[st] <= 20 or b and a[0] != b[0]), f'{len(a)} hotels on the page')
+        check(f'{st} opens, 24 hotels to a page', len(a) == min(24, want[st]) and (want[st] <= 24 or b and a[0] != b[0]), f'{len(a)} hotels on the page')
         if a:
             h = get(a[0][0])
             check('a hotel has its own page, as directory only', 'online booking is not available' in h and '"@type":"Hotel"' in h.replace(' ', '') and 'canonical' in h, h[:80])

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,7 +21,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "statename": stateName}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -115,11 +116,14 @@ var assetBuild = func() string {
 	return fmt.Sprintf("%x", h.Sum(nil)[:8])
 }()
 
-// pageCSS is the platform's stylesheet, written into the home page itself so
-// a first visit needs one trip to the server before it shows, not two.
+// pageCSS is the home page's part of the stylesheet, without its comments,
+// written into the page itself so a first visit needs one trip to the server
+// before it shows, not two.
 var pageCSS = func() template.CSS {
 	b, _ := platform.ReadFile("platform_web/app.css")
-	return template.CSS(b)
+	b, _, _ = bytes.Cut(b, []byte("/*-- the home page stops here"))
+	b = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAll(b, nil)
+	return template.CSS(regexp.MustCompile(`\n\s*`).ReplaceAll(b, nil))
 }()
 
 // mapBundles are the map's scripts in one file each: map-own.js draws our own
@@ -239,7 +243,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			s.writeErr(w, e)
 			return
 		}
-		d["Free"], d["Places"] = freeWords(b.TrialDays), bigPlaces
+		d["Free"], d["Tiles"] = freeWords(b.TrialDays), firstPlaces
 	}
 	own := s.ownWords(r.Context(), r.URL.Path)
 	if d["Title"] = own.Title; own.Title == "" {
