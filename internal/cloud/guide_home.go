@@ -23,8 +23,6 @@ func thousands(n int) string {
 	return s
 }
 
-const homeStates = 8
-
 // addGuide gives a page the guide's part of what was asked for. If the guide
 // can't answer, the page still shows the hotels that take bookings.
 func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map[string]any) {
@@ -36,23 +34,29 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 			return
 		}
 		total := 0
+		filled := 0
 		rows := []stateRow{}
 		for _, n := range guide.States {
 			if count[n] > 0 {
-				total += count[n]
-				rows = append(rows, stateRow{place(n), "/directory/" + url.PathEscape(n), count[n]})
+				filled++
 			}
+			total += count[n]
+			rows = append(rows, stateRow{place(n), "/directory/" + url.PathEscape(n), count[n]})
 		}
-		sort.SliceStable(rows, func(i, j int) bool { return rows[i].N > rows[j].N })
-		d["GuideTotal"], d["TopStates"], d["GuideStates"] = total, rows[:min(homeStates, len(rows))], len(rows)
+		d["GuideTotal"], d["GuideStates"] = total, filled
+		p, _ := paginate("/directory", url.Values{}, 1, statesPerPage, len(rows))
+		d["StateRows"], d["StatePages"] = rows[:p.To], p // the rest are on /directory
 		facts, err := s.guide.Facts(ctx)
 		if err != nil {
 			s.log.Error("guide on the home page", "err", err)
 		}
-		d["Claims"], d["Popular"] = claimsOn() && canClaim(facts), popular(facts, 8)
+		d["Claims"] = claimsOn() && canClaim(facts)
+		if top := tiles(popular(facts, 24), 4); len(top) == 4 {
+			d["Tiles"] = top
+		}
 		d["GuideList"] = s.guide.Best(ctx)
 		if total > 0 && r.URL.Path == "/" {
-			d["Desc"] = "Find a hotel near you in Nigeria: " + hotelsN(total) + " in " + strconv.Itoa(len(rows)) + " states. See addresses and facilities, get directions, or book directly."
+			d["Desc"] = "Find a hotel near you in Nigeria: " + hotelsN(total) + " in " + strconv.Itoa(filled) + " states. See addresses and facilities, get directions, or book directly."
 		}
 		return
 	}
@@ -197,7 +201,7 @@ func popular(facts map[string]guide.Facts, n int) []town {
 	for state, f := range facts {
 		for _, t := range f.Towns[:min(n, len(f.Towns))] {
 			if t.Own(state) {
-				out = append(out, town{t.Name, place(state), townURL(state, t.Name), t.N})
+				out = append(out, town{t.Name, state, townURL(state, t.Name), t.N})
 			}
 		}
 	}
@@ -239,14 +243,66 @@ func (s *Server) areaOf(ctx context.Context, lat, lng float64) *area {
 	return &area{place(state), stateURL(state), count[state]}
 }
 
-// bigPlaces are offered on the home page until the directory has its own.
-var bigPlaces = func() (out []cityPoint) {
-	for _, n := range []string{"Lekki", "Ikeja", "Abuja", "Port Harcourt", "Ibadan", "Enugu", "Benin City", "Kano"} {
-		for _, c := range cities {
-			if c.City == n {
-				out = append(out, c)
-			}
+// firstPlaces are the destinations on the home page until the directory has
+// its own, by number of hotels.
+var firstPlaces = []town{
+	{Name: "Lagos", State: "Lagos", URL: "/hotels/Lagos"},
+	{Name: "Abuja", State: "FCT", URL: "/hotels/FCT/Abuja"},
+	{Name: "Warri", State: "Delta", URL: "/hotels/Delta/Warri"},
+	{Name: "Lekki", State: "Lagos", URL: "/hotels/Lagos/Lekki"},
+}
+
+// scenes are our own drawings of the kinds of place Nigeria has (T86). They
+// stand for a part of the country and never for a hotel.
+var scenes = func() map[string]string {
+	m := map[string]string{"Lagos": "lagos", "FCT": "abuja"}
+	for scene, list := range map[string][]string{
+		"river": {"Delta", "Rivers", "Bayelsa", "Cross River", "Akwa Ibom", "Anambra", "Kogi"},
+		"hills": {"Oyo", "Ogun", "Osun", "Ondo", "Ekiti", "Edo", "Enugu", "Ebonyi", "Abia", "Imo", "Plateau", "Benue", "Nasarawa", "Kwara"},
+		"gate":  {"Kano", "Kaduna", "Katsina", "Sokoto", "Kebbi", "Zamfara", "Jigawa", "Bauchi", "Gombe", "Borno", "Yobe", "Adamawa", "Taraba", "Niger"},
+	} {
+		for _, s := range list {
+			m[s] = scene
 		}
 	}
-	return out
+	return m
 }()
+
+func sceneOf(state, town string) string {
+	switch town {
+	case "Lekki", "Ajah", "Victoria Island", "Eket", "Badagry":
+		return "beach"
+	}
+	if s := scenes[state]; s != "" {
+		return s
+	}
+	return "hills"
+}
+
+// stateName is a state in full: "Lagos State".
+func stateName(s string) string {
+	if s == "FCT" {
+		return "Federal Capital Territory"
+	}
+	return s + " State"
+}
+
+func scene(state, town string) string { return asset("images/place-" + sceneOf(state, town) + ".svg") }
+
+// tiles picks n destinations from the biggest, each from another part of the
+// country where it can.
+func tiles(all []town, n int) []town {
+	var out, rest []town
+	used := map[string]bool{}
+	for _, t := range all {
+		if s := sceneOf(t.State, t.Name); !used[s] && len(out) < n {
+			used[s] = true
+			out = append(out, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	out = append(out, rest[:min(len(rest), n-len(out))]...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].N > out[j].N })
+	return out
+}

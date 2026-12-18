@@ -1,5 +1,4 @@
 const el=id=>document.getElementById(id);
-const wide=matchMedia('(min-width:861px)');
 // The offline helper waits until the page is usable.
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 document.addEventListener('touchstart',()=>{},{passive:true}); // iPhones show pressed buttons only with this
@@ -12,8 +11,10 @@ if(install){
  install.onclick=async()=>{if(!promptInstall)return alert('Tap Share → Add to Home Screen');await promptInstall.prompt();install.hidden=true;promptInstall=null};
 }
 const menu=document.querySelector('.menu');
-document.addEventListener('click',e=>{if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.menu-panel a')))menu.open=false});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary').focus()}});
+document.addEventListener('click',e=>{if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.menu-panel a')))menu.open=false;else if(location.hash==='#filters'&&!e.target.closest('.side,a'))location.hash='results'});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menu?.open){menu.open=false;menu.querySelector('summary').focus()}if(location.hash==='#filters')location.hash='results'});
+// "More" opens the same menu; without this script it goes to the links at the foot.
+el('more-tab')?.addEventListener('click',e=>{if(!menu)return;e.preventDefault();e.stopPropagation();menu.open=!menu.open;if(menu.open)menu.querySelector('.menu-panel a').focus()});
 
 // ---- show work in progress, and send each form once
 const sent=new Map();
@@ -90,7 +91,6 @@ if(toggle){
  const show=on=>{el('maps').classList.toggle('open',on);toggle.setAttribute('aria-expanded',on);toggle.textContent=on?'Hide map':'Show map';
   if(on)loadMap().then(()=>window.sizeMap?.()).catch(()=>el('hint').textContent='The map didn’t load. The list still works.')};
  toggle.onclick=()=>show(toggle.getAttribute('aria-expanded')!=='true');
- if(wide.matches)whenIdle(()=>show(true));
 }
 
 // ---- Use my location
@@ -133,18 +133,19 @@ const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
 // the directory's lists and "near me" use the same one.
 function guideRow(h){
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
- const li=make('li',null,'g-card'+(h.photo?' pic':'')),head=make('h2'),a=make('a',h.name),foot=make('p',null,'g-do');
+ const li=make('li',null,'g-card'+(h.photo?' pic':'')),pic=make('span',null,'g-pic'),body=make('div',null,'g-in'),tags=make('p',null,'chips'),head=make('h2'),a=make('a',h.name),foot=make('p',null,'g-do');
  a.href=h.url;head.append(a);
- if(h.photo){const i=make('img');i.src=h.photo;i.width=400;i.height=300;i.alt='';i.loading='lazy';li.append(i)}
- li.append(head,make('p',h.where));
- const has=h.has?h.has.slice(0,4):h.rooms?[h.rooms]:[];
- if(has.length){const p=make('p',null,'g-has');p.append(...has.map(x=>make('span',x)));li.append(p)}
- const act=(text,href,label)=>{const x=make('a',text);x.href=href;x.setAttribute('aria-label',label+' '+h.name);if(h.id&&!h.book)x.dataset.g=h.id;foot.append(x)};
- foot.append(make('span',(h.km?h.km+' km · ':'')+(h.book?'Book online':'Directory only'),'tag'+(h.book?' book-tag':'')));
- if(h.phone)act('Call','tel:'+h.phone,'Call');
- if(h.lat)act('Directions','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
- li.append(foot);
- if(!h.book){Object.assign(li.dataset,{path:h.url,title:h.name,where:h.where});const b=make('button',null,'save');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21L3 12C-2 3 8 0 12 6c4-6 14-3 9 6z"/></svg>';b.setAttribute('aria-label','Save '+h.name);li.append(b);hearts(li)}
+ if(h.photo){const i=make('img');i.src=h.photo;i.width=400;i.height=300;i.alt='';i.loading='lazy';pic.append(i)}
+ tags.append(make('span',h.book?'✓ Takes bookings':'Directory listing','chip'+(h.book?' ok':'')));if(h.km)tags.append(make('span',h.km+' km','chip blue'));
+ body.append(tags,head,make('p',h.where,'at'));
+ const has=h.has?h.has.slice(0,3):h.rooms?[h.rooms]:[];
+ if(has.length){const p=make('p',null,'g-has');p.append(...has.map(x=>make('span',x)));body.append(p)}
+ const act=(kind,href,label)=>{const x=make('a',null,'sq '+kind);x.href=href;x.setAttribute('aria-label',label+' '+h.name);if(h.id&&!h.book)x.dataset.g=h.id;foot.append(x)};
+ const go=make('span',h.book?'Check availability':'View hotel','btn'+(h.book?'':' light'));go.setAttribute('aria-hidden','true');foot.append(go);
+ if(h.phone)act('call','tel:'+h.phone,'Call');
+ if(h.lat)act('map','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
+ body.append(foot);li.append(pic,body);
+ if(!h.book){Object.assign(li.dataset,{path:h.url,title:h.name,where:h.where});const b=make('button',null,'save');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C6 16 3 12.5 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 3.5-3 7-9 11z"/></svg>';b.setAttribute('aria-label','Save '+h.name);li.append(b);hearts(li)}
  return li;
 }
 // "See all 1,006 hotels in Lagos", for the state someone is in.

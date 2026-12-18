@@ -63,11 +63,11 @@ func TestResultsArePaged(t *testing.T) {
 		path, want string
 		cards      int
 	}{
-		{"/find", "1–20 of 86 hotels", 20},
-		{"/find?page=2", "21–40 of 86 hotels", 20},
-		{"/find?page=5", "81–86 of 86 hotels", 6},
-		{"/hotels/Lagos?page=2", "21–40 of 86 hotels", 20},
-		{"/hotels/Lagos/Lagos?page=5", "81–86 of 86 hotels", 6},
+		{"/find", "1–24 of 86 hotels", 24},
+		{"/find?page=2", "25–48 of 86 hotels", 24},
+		{"/find?page=4", "73–86 of 86 hotels", 14},
+		{"/hotels/Lagos?page=2", "25–48 of 86 hotels", 24},
+		{"/hotels/Lagos/Lagos?page=4", "73–86 of 86 hotels", 14},
 		{"/find?q=inn+086", "1 hotel", 1},
 	} {
 		w := get(s, c.path)
@@ -87,7 +87,7 @@ func TestResultsArePaged(t *testing.T) {
 		t.Error("the filter form must not keep the page number")
 	}
 	// Past the end goes to the last page, never to an empty one.
-	if w := get(s, "/find?page=99&sort=price"); w.Code != 302 || w.Header().Get("Location") != "/find?page=5&sort=price" {
+	if w := get(s, "/find?page=99&sort=price"); w.Code != 302 || w.Header().Get("Location") != "/find?page=4&sort=price" {
 		t.Errorf("past the end: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if w := get(s, "/find?page=x"); w.Code != 302 || w.Header().Get("Location") != "/find" {
@@ -241,7 +241,7 @@ func TestRepeatVisitsDownloadOnlyChanges(t *testing.T) {
 func TestLandingShowsBothActions(t *testing.T) {
 	s := landingServer(t, 8)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{">Find a hotel near you</h1>", `placeholder="Hotel, city or area"`, "Use my location</button>", `id="list"`, `href="/signup">List your hotel</a>`, `href="/demo">See the demo`, `href="/for-hotels"`,
+	for _, want := range []string{">Find your perfect stay in Nigeria</h1>", `placeholder="Hotel, city or area"`, "Use my location</button>", `id="list"`, `href="/signup">List your hotel</a>`, `href="/demo">See the demo`, `href="/for-hotels"`,
 		"Get your own hotel page, accept bookings, and run your hotel from one place.", "See all 8 hotels", `href="https://inn001.ghms.ng/?from=directory"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("home lacks %s", want)

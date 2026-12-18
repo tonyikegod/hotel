@@ -1450,7 +1450,7 @@ and can cost money. Check the destination to confirm receipt.
 - **Hotels:** name, address, owner, online or offline (and since when), rooms,
   bookings made this month, Paystack status and whether online booking is
   open. You can search and filter (offline 24 hours or more, suspended,
-  with or without a hotel PC). The list shows 20 hotels a page.
+  with or without a hotel PC). The list shows 24 hotels a page.
 - **Totals:** hotels, bookings and online payments this month, hotel PCs
   offline for 24 hours or more, suspended hotels, and payments needing a
   refund. Room and booking counts are read from each hotel's file and
@@ -2001,7 +2001,9 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 
-**Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 20 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
+**Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 24 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
+
+**The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 
 **Search, reports and health (T84).** The search box offers places and hotels while typing (`/api/suggest`, 300 requests a minute for each address) and forgives spelling (`internal/guide/search.go`); the page says when it shows something other than what was typed. Guests can report a listing, and ask to cancel from their receipt: the hotel is told and decides, nothing is cancelled by itself. Admin has System health (backups, disk, messages, payments, errors, features) and answers for reports and messages. Owners of a paid plan hear a month before their free time ends. What was checked for safety, and what wasn't: `docs/security.md`.
 
@@ -2025,7 +2027,7 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
 - **Road routes (optional).** Set `HMS_ROUTE_URL` to an OSRM server to draw the road and show its length and driving time (`POST /api/route`). The guest's position, to about 10 m, is passed on to that server, so use one you run or trust. Without it the page shows the straight-line distance and says so.
 - **Order.** Around a guest's own position, hotels are strictly closest first, with featured ones labelled. City, state and name searches still start with up to three featured hotels.
 - **Search** understands plain words such as "hotels in Lekki". Near me looks within 25 km, then shows the closest there are.
-- **Pages.** Lists have 20 hotels a page from the server ("21–40 of 86 hotels"). The address holds the search, filters, order and page, so it can be shared. Changing a filter starts at page 1.
+- **Pages.** Lists have 24 hotels a page from the server ("25–48 of 86 hotels"). The address holds the search, filters, order and page, so it can be shared. Changing a filter starts at page 1.
 - **Repeat visits.** CSS, scripts and pictures have an address with the build's fingerprint (`/platform_web/v/<build>/…`) and are kept for a year. Pages are checked on every visit and answer 304 when nothing changed, so paused bookings show at once. The service worker keeps public directory pages (25, for 7 days) and public hotel photos (80, for 30 days). It shows a saved page only when offline or after 6 seconds without an answer, under a note with the time it was saved. It never keeps hotel booking pages, sign-up, owner or staff pages, API answers, map tiles or any address with a position.
 
 Saved names and recent text searches stay on the device. The owner dashboard shows setup progress and lets owners update their location. A listing needs a pin, an active room with a positive online rate, a photo and no suspension.

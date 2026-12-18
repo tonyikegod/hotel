@@ -192,7 +192,7 @@ func TestPrivacyTermsAndMenu(t *testing.T) {
 	}
 	home := getPage(t, ts.URL+"/")
 	menu := home[strings.Index(home, `<details class="menu">`):strings.Index(home, "</header>")]
-	foot := home[strings.Index(home, "<footer>"):]
+	foot := home[strings.Index(home, "<footer"):]
 	for _, link := range []string{`href="/privacy"`, `href="/terms"`, `href="/contact"`, `href="/owner/"`} {
 		if !strings.Contains(menu, link) || !strings.Contains(foot, link) {
 			t.Errorf("%s should be in both the ☰ menu and the footer", link)

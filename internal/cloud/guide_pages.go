@@ -273,8 +273,8 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 }
 
 // pageHotels is how many listed hotels a page holds: enough to choose from,
-// and few enough for a small phone.
-const pageHotels = 20
+// few enough for a small phone, and even in rows of two, three or four.
+const pageHotels = 24
 
 // guideLines puts one numbered page of hotels on d, with the facilities asked
 // for. It answers by itself, and says false, when there is no such page.
