@@ -220,7 +220,7 @@ func (s *Server) ownWords(ctx context.Context, path string) PageWords {
 	case "/for-hotels":
 		w := PageWords{Title: "List your hotel and take online bookings in Nigeria", Desc: "Get a booking page for your hotel, take payments and run the front desk, even when the internet is down."}
 		if b, err := s.control.BillingSettings(ctx); err == nil && b.TrialDays > 0 {
-			w.Desc += fmt.Sprintf(" %d days free, no card needed.", b.TrialDays)
+			w.Desc += " " + freeWords(b.TrialDays) + ", no card needed."
 		}
 		return w
 	case "/questions":

@@ -263,26 +263,43 @@ func (g *Store) DecidePin(ctx context.Context, who string, id int64, approve boo
 
 // DecideImage approves a photo for guests, which needs the right to use it.
 func (g *Store) DecideImage(ctx context.Context, who string, id int64, approve bool, licence string) error {
-	licence = clean(licence, 300)
+	return g.DecideImages(ctx, who, []int64{id}, approve, licence)
+}
+
+// DecideImages gives one answer for photos seen together, such as all those a
+// hotel sent with one letter of permission. All are done, or none.
+func (g *Store) DecideImages(ctx context.Context, who string, ids []int64, approve bool, licence string) error {
+	if len(ids) == 0 || len(ids) > 100 {
+		return problem("choose between 1 and 100 photos")
+	}
 	return g.tx(ctx, true, func(tx *sql.Tx) error {
-		var hotel int64
-		if err := tx.QueryRow(`SELECT hotel_id FROM images WHERE id=?`, id).Scan(&hotel); err != nil {
-			return missing(err)
-		}
-		status := "rejected"
-		if approve {
-			if status = "approved"; len(licence) < 10 {
-				return problem("write who gave permission to use this photo, and when")
+		for _, id := range ids {
+			if err := g.decideImage(tx, who, id, approve, clean(licence, 300)); err != nil {
+				return err
 			}
 		}
-		if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE hotels SET locked=1,updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
-			return err
-		}
-		return g.log(tx, who, "photo_"+status, hotel, licence)
+		return nil
 	})
+}
+
+func (g *Store) decideImage(tx *sql.Tx, who string, id int64, approve bool, licence string) error {
+	var hotel int64
+	if err := tx.QueryRow(`SELECT hotel_id FROM images WHERE id=?`, id).Scan(&hotel); err != nil {
+		return missing(err)
+	}
+	status := "rejected"
+	if approve {
+		if status = "approved"; len(licence) < 10 {
+			return problem("write who gave permission to use this photo, and when")
+		}
+	}
+	if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE hotels SET locked=1,updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
+		return err
+	}
+	return g.log(tx, who, "photo_"+status, hotel, licence)
 }
 
 // DecideDuplicate says whether two records are one hotel. For the same hotel

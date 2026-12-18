@@ -79,6 +79,25 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		}
 		s.control.db.QueryRowContext(r.Context(), `SELECT count(DISTINCT phone) FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step NOT IN ('replaced','done')`).Scan(&draft)
 		o["registered"], o["booking_on"], o["subscribed"], o["held"], o["unfinished_signups"] = reg, open, paid, held, draft
+		if rows, _, err := s.allRows(r); err == nil { // a hotel that only signed up isn't one that uses the system
+			active := 0
+			for _, h := range rows {
+				if !h.Suspended && h.BookingsMonth > 0 {
+					active++
+				}
+			}
+			o["active"], o["goal"] = active, goalHotels
+		}
+		if list, ok := o["states"].([]guide.Row); ok {
+			joined, err := s.joinedByState(r.Context())
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range list {
+				name, _ := row["state"].(string)
+				row["registered"] = joined[name]
+			}
+		}
 		o["public"], o["claims_on"], o["invites_on"], o["sms"] = guideOn(), claimsOn(), invitesOn(), s.otpVia() != nil
 		return o, nil
 	})
@@ -95,13 +114,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		return nil, s.guide.Edit(r.Context(), a.Email, id(r), guide.Edit{Name: str(in, "name"), State: str(in, "state"), City: str(in, "city"), LGA: str(in, "lga"), Address: str(in, "address"), Type: str(in, "property_type")})
 	})
 	do(false, "/lifecycle", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		var ids []int64
-		list, _ := in["ids"].([]any)
-		for _, x := range list {
-			if f, ok := x.(float64); ok {
-				ids = append(ids, int64(f))
-			}
-		}
+		ids := idList(in)
 		if in["all"] == true { // everything in the list being looked at, 500 at a time
 			var err error
 			if ids, err = s.guide.IDs(r.Context(), guide.Work{Queue: str(in, "queue"), State: str(in, "state"), Q: str(in, "q")}); err != nil {
@@ -132,6 +145,16 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	})
 	do(false, "/images/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecideImage(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "licence"))
+	})
+	get("/photos", func(r *http.Request) (any, error) {
+		return s.guide.Photos(r.Context(), r.URL.Query().Get("state"), num(r, "after"))
+	})
+	do(false, "/photos", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.DecideImages(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "licence"))
+	})
+	do(true, "/imports/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		n, err := s.guide.Undo(r.Context(), a.Email, id(r))
+		return map[string]int64{"changed": n}, err
 	})
 	do(false, "/duplicates/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		keep, _ := in["keep"].(float64)
@@ -495,4 +518,36 @@ func SetAdminRole(ctx context.Context, dataDir string, id int64, role string) er
 	defer c.close()
 	_, err = c.db.ExecContext(ctx, `UPDATE admins SET role=? WHERE id=?`, role, id)
 	return err
+}
+
+// goalHotels is the owner's aim for the first year: hotels really using the
+// system, not names in a list.
+const goalHotels = 500
+
+func idList(in map[string]any) (ids []int64) {
+	list, _ := in["ids"].([]any)
+	for _, x := range list {
+		if f, ok := x.(float64); ok {
+			ids = append(ids, int64(f))
+		}
+	}
+	return ids
+}
+
+func (s *Server) joinedByState(ctx context.Context) (map[string]int, error) {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT state,count(*) FROM tenants GROUP BY state`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var state string
+		var n int
+		if err := rows.Scan(&state, &n); err != nil {
+			return nil, err
+		}
+		out[state] = n
+	}
+	return out, rows.Err()
 }

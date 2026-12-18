@@ -173,3 +173,9 @@ The owner asked for a map without outside API calls, saw the size (1.3 GB on a d
 ## 18. The hotel guide is kept apart from bookings (17 December 2026)
 
 The owner asked for a nationwide directory of hotels that haven't joined, which must never be bookable. They live in a database of their own (`guide.db`) instead of as half-made hotels in `control.db`, so no page or address can take a booking or a payment for one. Everything imported is private until a person approves it, and each part has its own switch, off at first.
+
+## 19. The first year is free (18 December 2026)
+
+Owner's decision. New hotels get 365 days instead of 30. Hotels already on a
+free trial keep the date they were given until the owner decides otherwise:
+giving more time can be done later, taking it back can't.

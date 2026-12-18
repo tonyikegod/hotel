@@ -20,7 +20,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "placenames": placeNames, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -232,6 +232,14 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			s.writeErr(w, e)
 			return
 		}
+	}
+	if r.URL.Path == "/" {
+		b, e := s.control.BillingSettings(r.Context())
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		d["Free"], d["Places"] = freeWords(b.TrialDays), bigPlaces
 	}
 	own := s.ownWords(r.Context(), r.URL.Path)
 	if d["Title"] = own.Title; own.Title == "" {

@@ -34,6 +34,12 @@ The admin screens (Hotel guide) work with all of them off. Each needs the one ab
 
 Records are saved 250 at a time (photos 25). An import that is cut off goes on from its last saved batch. The same file twice changes nothing. Field names understood are listed at the top of `internal/guide/import.go`; others are kept in the raw copy.
 
+**Undo.** Imports has an Undo for each finished import (super admins). Hotels it brought in are archived, public or not; its photos and unapproved contacts are rejected. Hotels that joined or are being claimed stay, and so do details it only changed. Nothing is deleted: importing the file again brings everything back as new, to be checked again.
+
+**Photos.** Hotel guide, Photos shows 24 waiting photos at a time. Tick the ones you have looked at and write who gave permission, once for all of them. Without that note none can be approved.
+
+**Facilities.** "Free Wi-Fi", "Internet" and so on become one filter each, worked out inside the database (`0002_facilities.sql`, `facilities.go`). Guests are told to confirm with the hotel.
+
 ## Who may do what
 
 - **Reviewer** (`hms cloud -data /var/lib/hms -create-admin EMAIL -role reviewer`): checks records only.
@@ -47,7 +53,9 @@ If the number is wrong or old, the hotel contacts us; a reviewer checks the proo
 
 ## What guests see first
 
-Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels, a different six each day, and the eight states with the most hotels. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it.
+Hotels with the most to show come first in every list: a photo, then kinds of room, then phone, street address and map position, then A to Z. Kinds of room are shown as the source listed them, with a note to ask the hotel; the source's prices are never shown. The home page shows up to six of the fullest hotels (from six states where it can, three on a phone), a different six each day, the towns with the most hotels (at most two from a state), and the eight states with the most hotels. "Use my location" gives the closest hotel of all and names the closest one that takes bookings first in the list under it. Where no position near them has been checked, it says so and offers their state's list.
+
+Lists have numbered pages (`?page=2`), each with its own address and title; filtered lists (`?has=wifi,pool`) are kept from search engines. The JSON API still goes from mark to mark.
 
 ## Visitors (admin console, Hotel guide, Visitors)
 

@@ -18,6 +18,7 @@ func (c Card) Bare() bool { return c.thin == 15 }
 type Facts struct {
 	Name              string
 	N, Phones, Photos int
+	Pins              int    // with a checked map position
 	Updated           string // the last change to any of its hotels
 	Towns             []Facts
 }
@@ -51,7 +52,7 @@ func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
 	if g.facts != nil && g.factsRev == rev {
 		return g.facts, nil
 	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT state,max(city),count(*),sum(phone!=''),sum(cover!=''),max(updated_at) FROM hotels WHERE `+live+` GROUP BY state,city COLLATE NOCASE`)
+	rows, err := g.DB.QueryContext(ctx, `SELECT state,max(city),count(*),sum(phone!=''),sum(cover!=''),count(lat_e6),max(updated_at) FROM hotels WHERE `+live+` GROUP BY state,city COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,11 +61,11 @@ func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
 	for rows.Next() {
 		var state string
 		var t Facts
-		if err := rows.Scan(&state, &t.Name, &t.N, &t.Phones, &t.Photos, &t.Updated); err != nil {
+		if err := rows.Scan(&state, &t.Name, &t.N, &t.Phones, &t.Photos, &t.Pins, &t.Updated); err != nil {
 			return nil, err
 		}
 		s := out[state]
-		s.Name, s.N, s.Phones, s.Photos, s.Updated = state, s.N+t.N, s.Phones+t.Phones, s.Photos+t.Photos, max(s.Updated, t.Updated)
+		s.Name, s.N, s.Phones, s.Photos, s.Pins, s.Updated = state, s.N+t.N, s.Phones+t.Phones, s.Photos+t.Photos, s.Pins+t.Pins, max(s.Updated, t.Updated)
 		if t.Name != "" {
 			s.Towns = append(s.Towns, t)
 		}

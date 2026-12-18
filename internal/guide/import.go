@@ -793,7 +793,7 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 			return 0, err
 		}
 	default:
-		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,source_hash=?,import_id=?,updated_at=? WHERE id=?`,
+		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,source_hash=?,import_id=?,updated_at=?,lifecycle=CASE WHEN source_hash='' THEN 'draft' ELSE lifecycle END WHERE id=?`,
 			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, id); err != nil {
 			return 0, err
 		}
@@ -947,6 +947,9 @@ func (j *job) addContact(hotel int64, sid, kind, raw, source, link string) (int,
 		return 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if back, err := j.again("contacts", "candidate", "hotel_id=? AND kind=? AND value=?", hotel, kind, v); back || err != nil {
+			return added, err
+		}
 		return same, nil
 	}
 	return added, nil

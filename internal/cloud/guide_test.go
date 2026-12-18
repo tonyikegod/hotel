@@ -152,7 +152,7 @@ func TestDirectoryPages(t *testing.T) {
 func TestHomeLeadsWithTheGuide(t *testing.T) {
 	s, _ := guideServer(t)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{"Hotels by state", "2 hotels to call or visit", `href="/directory/Lagos"`, "Hotels to explore", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
+	for _, want := range []string{"Hotels by state", "2 hotels.", `href="/directory/Lagos"`, "Hotels to explore", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the home page lacks %q", want)
 		}
@@ -162,7 +162,7 @@ func TestHomeLeadsWithTheGuide(t *testing.T) {
 	}
 	for _, q := range []string{"/find?q=palm", "/find?q=lagos", "/hotels/Lagos/Ikeja", "/find?lat=6.60&lng=3.35"} {
 		p := get(s, q).Body.String()
-		if !strings.Contains(p, "Palm Court Hotel") || !strings.Contains(p, "Hotels to call") || strings.Contains(p, "No hotels match yet") {
+		if !strings.Contains(p, "Palm Court Hotel") || !strings.Contains(p, "can’t be booked online here. Call them directly.") || strings.Contains(p, "No hotels match yet") {
 			t.Errorf("%s doesn't show the listed hotel", q)
 		}
 	}
@@ -578,4 +578,71 @@ func TestDirectorySearchIsLimited(t *testing.T) {
 		t.Errorf("the hundredth search in a minute: %d", last)
 	}
 	_ = guide.States
+}
+
+// T83: numbered pages, facility filters, and a state to fall back on.
+func TestDirectoryPagesAndFacilities(t *testing.T) {
+	t.Setenv("HMS_DIRECTORY", "1")
+	t.Setenv("HMS_DIRECTORY_CLAIMS", "1")
+	s, err := New(Config{DataDir: t.TempDir(), PublicURL: "https://ghms.ng", BaseDomain: "ghms.ng", Secret: strings.Repeat("x", 40)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	var list []map[string]any
+	var ids []int64
+	for i := 1; i <= 45; i++ {
+		h := map[string]any{"hotel_id": i, "name": fmt.Sprintf("Inn %02d", i), "state": "Lagos", "city": "Ikeja", "address": fmt.Sprintf("%d Example Close, Ikeja", i), "amenities": []string{"Parking"}}
+		if i <= 3 {
+			h["amenities"] = []string{"Free Wi-Fi", "Secure parking"}
+		}
+		list, ids = append(list, h), append(ids, int64(i))
+	}
+	b, _ := json.Marshal(list)
+	os.WriteFile(filepath.Join(s.guide.Dir, "inbox", "h.json"), b, 0o644)
+	s.guide.Queue(context.Background(), "hotels", "h.json", false, "test")
+	if _, err := s.guide.WorkOne(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	s.guide.DB.Exec(`UPDATE duplicates SET status='different'`)
+	if n, err := s.guide.SetLifecycle(context.Background(), "rev", ids, "published"); n != 45 {
+		t.Fatal(n, err)
+	}
+	p3 := get(s, "/directory/Lagos?page=3").Body.String()
+	for _, want := range []string{"41–45 of 45 hotels", "Page 3 of 3", `rel="canonical" href="https://ghms.ng/directory/Lagos?page=3"`, "Hotels in Lagos, page 3", `rel="prev" href="/directory/Lagos?page=2`, "Find on map"} {
+		if !strings.Contains(p3, want) {
+			t.Errorf("page 3 lacks %s", want)
+		}
+	}
+	for _, no := range []string{"all them directly", "Show map", "tel:"} {
+		if strings.Contains(p3, no) {
+			t.Errorf("no hotel here has a number or a position, but the page says %q", no)
+		}
+	}
+	if w := get(s, "/directory/Lagos?page=9"); w.Code != 302 || w.Header().Get("Location") != "/directory/Lagos?page=3" {
+		t.Error("past the end should open the last page")
+	}
+	if w := get(s, "/directory/Lagos?has=parking&has=wifi&has=nonsense"); w.Code != 302 || w.Header().Get("Location") != "/directory/Lagos?has=wifi%2Cparking" {
+		t.Errorf("each choice has one address: %s", w.Header().Get("Location"))
+	}
+	f := get(s, "/directory/Lagos?has=wifi%2Cparking").Body.String()
+	if !strings.Contains(f, "<strong>3 hotels</strong>") || !strings.Contains(f, "noindex") || strings.Contains(f, "Inn 04") || strings.Count(f, " checked>") != 2 {
+		t.Error("the facility filter is wrong")
+	}
+	if n := get(s, "/directory/Lagos?has=gym").Body.String(); !strings.Contains(n, "Try fewer facilities") {
+		t.Error("nothing found should say what to do")
+	}
+	if h := get(s, "/directory/hotel/1/inn-01").Body.String(); strings.Contains(h, "/claim/1") || !strings.Contains(h, "Contact us") {
+		t.Error("a hotel without a checked number can't be claimed online")
+	}
+	// Nobody can say which is closest, so they get their state instead.
+	for _, p := range []string{"/api/nearest", "/api/directory/near"} {
+		if v := post(s, p, url.Values{"lat": {"6.6000"}, "lng": {"3.3500"}}).Body.String(); !strings.Contains(v, `"in":{"name":"Lagos","url":"/directory/Lagos","n":45}`) {
+			t.Errorf("%s: %s", p, v)
+		}
+	}
+	home := get(s, "/").Body.String()
+	if !strings.Contains(home, "Popular places") || !strings.Contains(home, "Lagos · 45 hotels") || strings.Contains(home, "Is your hotel here?") {
+		t.Error("the home page lacks popular places, or offers a claim nobody can make")
+	}
 }

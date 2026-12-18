@@ -1479,7 +1479,9 @@ Each hotel pays the platform every month.
   room, and an optional monthly minimum per hotel. While both are ₦0 nobody
   is charged. A change applies from each hotel's **next** bill; a bill
   already sent keeps its amount.
-- **Trial and grace.** New hotels get a free trial (30 days by default). When
+- **Trial and grace.** New hotels get a free trial: one year (T83; 30 days before). The public
+  pages say whatever is set here, and a change never moves the end date of a
+  hotel that already has one. When
   a bill falls due and is not paid, the hotel has a grace period (3 days by
   default) before anything stops. Both are set under **Prices**. Hotels that
   existed before subscriptions were switched on got a full trial from that day.
@@ -1998,6 +2000,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Questions from owners (T82).** `/for-hotels` shows five, `/questions` all 35. They live in `internal/cloud/questions.go` and say only what the system does today: change them when it changes. While no price is set the pages say there is no charge right now, not ₦0.
 
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
+
+**Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 20 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
 
 **Hotel guide (T77).** Hotels that haven't signed up, by state, name, map and distance, with no booking. Off until `HMS_DIRECTORY=1`. The admin console counts visitors to the public pages, what they do and the most wanted hotels, as daily totals that don't say who anyone is. Imports, checking, ownership claims, invitations, going back and what isn't done: [docs/hotel-guide.md](docs/hotel-guide.md).
 
