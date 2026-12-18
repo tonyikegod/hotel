@@ -230,3 +230,28 @@ document.querySelectorAll('.cards .stay').forEach(node=>{
  btn.onclick=()=>{saveList('saved',on()?readList('saved').filter(x=>x.path!==path):[{title,path},...readList('saved')]);label()};
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
+
+// T79: "Find your state or city". A few states show; typing narrows the list
+// at once (up to 12 matches), and "Show all states" opens the rest. Without
+// scripts the page shows the few states and a link to the full list.
+document.querySelectorAll('[data-picker]').forEach(p=>{
+ const box=p.querySelector('[data-filter]'),items=[...p.querySelectorAll('[data-items]>li')],none=p.querySelector('.none'),all=p.querySelector('[data-all]'),plain=p.querySelector('[data-noscript]');
+ const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+ let open=false;
+ const show=()=>{
+  const q=norm(box.value);let n=0;
+  items.forEach(li=>{
+   let on;
+   if(q){const k=norm([...li.querySelectorAll('b,span')].map(e=>e.textContent).concat(li.dataset.k||'').join(' '));on=n<12&&(k.startsWith(q)||k.split(' ').some(w=>w.startsWith(q))||k.includes(' '+q))}
+   else on=!('city' in li.dataset)&&(open||!('more' in li.dataset));
+   li.hidden=!on;if(on&&q)n++;
+  });
+  none.hidden=!(q&&n===0);
+  if(all){all.hidden=!!q;all.textContent=open?'Show fewer':all.dataset.label}
+ };
+ box.closest('label').hidden=false;if(plain)plain.hidden=true;if(all)all.hidden=false;
+ box.addEventListener('input',show);
+ box.addEventListener('keydown',e=>{if(e.key==='Enter'){const a=items.find(li=>!li.hidden)?.querySelector('a');if(a&&box.value.trim()){e.preventDefault();location.href=a.href}}});
+ if(all)all.addEventListener('click',()=>{open=!open;show();if(!open)p.scrollIntoView({block:'nearest'})});
+ show();
+});

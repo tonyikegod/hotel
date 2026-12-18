@@ -120,6 +120,7 @@ apply to every task here.
 | T76 | Faster home page and map, measured; the new GHMS logo on the platform's pages and app icons | P1 | M | T75 | [ ] |
 | T77 | Hotel guide: imported hotels, checking, nearby, ownership claims, invitations (all switched off at first) | P1 | L | T75 | [ ] |
 | T78 | Being found on Google: titles, previews, town pages, site maps, telling Bing of changes | P1 | M | T77 | [x] |
+| T79 | Home page states: six to start, a box that finds any state or city as you type, Show all | P1 | S | – | [ ] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

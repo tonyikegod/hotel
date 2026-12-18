@@ -44,6 +44,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		}
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].N > rows[j].N })
 		d["GuideTotal"], d["TopStates"], d["GuideStates"] = total, rows[:min(homeStates, len(rows))], len(rows)
+		d["StateRows"] = rows // T79: the "find your state" box
 		d["Claims"] = claimsOn()
 		d["GuideList"] = s.guide.Best(ctx)
 		if total > 0 && r.URL.Path == "/" {
