@@ -114,6 +114,13 @@ func TestOwnerLoginNeverCrossesHotels(t *testing.T) {
 		all = append(all, jsonText(bravoStaff.must("GET", "/api/v1/bookings/"+transferItems(bravo)[0]["booking_ref"].(string), nil)))
 		return strings.Join(all, "\n")
 	}
+	// The server counts a hotel's rooms for the directory in its own time:
+	// wait for that, so it isn't taken for something alpha did.
+	for end := time.Now().Add(2 * time.Minute); bravo.must("GET", "/owner/api/location", nil)["rooms"] != float64(1); time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the rooms were never counted")
+		}
+	}
 	before := see()
 	if !strings.Contains(before, "Yemi Okonkwo") || !strings.Contains(before, "Bravo private words") {
 		t.Fatal("this test would prove nothing")
