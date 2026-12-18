@@ -55,6 +55,7 @@ var names = map[string][]string{
 	"phone":     {"phone", "phones", "phone_number", "phone_numbers", "telephone", "direct_phone", "candidate_phones"},
 	"email":     {"email", "emails", "email_address", "direct_email", "candidate_emails"},
 	"whatsapp":  {"whatsapp", "candidate_whatsapp"},
+	"roomcount": {"reported_room_count", "room_count", "number_of_rooms", "total_rooms"},
 	"rate":      {"rate", "price", "price_naira", "rate_naira", "amount"},
 	"file":      {"file", "path", "local_path", "filename", "file_path", "image_path"},
 	"sha256":    {"sha256", "checksum", "hash"},
@@ -774,17 +775,21 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 	if reuse == "" {
 		reuse = "unknown"
 	}
+	rooms := 0
+	if f, ok := r.number("roomcount"); ok && f >= 1 && f <= 2000 {
+		rooms = int(f)
+	}
 	g, now := j.g, j.g.ts()
 	var id int64
 	var old string
-	var locked bool
-	err := j.tx.QueryRow(`SELECT id,source_hash,locked FROM hotels WHERE source=? AND source_id=?`, source, sid).Scan(&id, &old, &locked)
+	var joined bool
+	err := j.tx.QueryRow(`SELECT id,source_hash,tenant_id IS NOT NULL OR claim_state IN ('approved','suspended') FROM hotels WHERE source=? AND source_id=?`, source, sid).Scan(&id, &old, &joined)
 	result := changed
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		result = added
-		res, err := j.tx.Exec(`INSERT INTO hotels(source,source_id,source_url,source_state,reuse,name,name_key,state,city,lga,address,address_ok,property_type,amenities,source_hash,import_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, now)
+		res, err := j.tx.Exec(`INSERT INTO hotels(source,source_id,source_url,source_state,reuse,name,name_key,name_ok,state,city,lga,address,address_ok,property_type,amenities,reported_rooms,source_hash,import_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			source, sid, safeURL(r.str("url", 500)), was, reuse, name, key, !oddName(name), state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), rooms, hash, j.id, now, now)
 		if err != nil {
 			return 0, err
 		}
@@ -793,14 +798,65 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 		return 0, err
 	case old == hash:
 		return same, nil
-	case locked: // someone here has checked this hotel: keep it, and say the source moved on
-		j.note(sid, "the source changed, but this hotel was already checked here. Our version was kept")
+	case joined: // the owner's record now
+		j.note(sid, "the source changed, but this hotel has an approved owner. Their version was kept")
 		if _, err := j.tx.Exec(`UPDATE hotels SET source_hash=? WHERE id=?`, hash, id); err != nil {
 			return 0, err
 		}
 	default:
-		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,source_hash=?,import_id=?,updated_at=?,lifecycle=CASE WHEN source_hash='' THEN 'draft' ELSE lifecycle END WHERE id=?`,
-			safeURL(r.str("url", 500)), was, reuse, name, key, state, city, r.str("lga", 80), address, StreetAddress(address, city, state), propertyType(r.str("type", 60)), string(amenities), hash, j.id, now, id); err != nil {
+		// A source that has lost something hasn't shown it was wrong: a page
+		// read only half way must not empty a listing guests can see.
+		var had struct {
+			name, state, city, lga, address, kind, amenities, fixed string
+			rooms                                                   int
+		}
+		if err := j.tx.QueryRow(`SELECT name,state,city,lga,address,property_type,amenities,reported_rooms,fixed FROM hotels WHERE id=?`, id).Scan(&had.name, &had.state, &had.city, &had.lga, &had.address, &had.kind, &had.amenities, &had.rooms, &had.fixed); err != nil {
+			return 0, err
+		}
+		if oddName(name) {
+			name = had.name
+		}
+		if state == "" {
+			state = had.state
+		}
+		if city == "" {
+			city = had.city
+		}
+		if address == "" || StreetAddress(had.address, city, state) && !StreetAddress(address, city, state) {
+			address = had.address
+		}
+		if len(amen) == 0 {
+			amenities = []byte(had.amenities)
+		}
+		if rooms == 0 {
+			rooms = had.rooms
+		}
+		lga := r.str("lga", 80)
+		if lga == "" {
+			lga = had.lga
+		}
+		kind := propertyType(r.str("type", 60))
+		if kind == "" {
+			kind = had.kind
+		}
+		// What a person set here stays, fact by fact.
+		var kept []string
+		for _, f := range []struct {
+			name string
+			now  *string
+			was  string
+		}{{"name", &name, had.name}, {"state", &state, had.state}, {"city", &city, had.city}, {"lga", &lga, had.lga}, {"address", &address, had.address}, {"type", &kind, had.kind}} {
+			if strings.Contains(had.fixed, ","+f.name+",") && *f.now != f.was {
+				*f.now = f.was
+				kept = append(kept, f.name)
+			}
+		}
+		if len(kept) > 0 {
+			j.note(sid, "the source changed a fact that was checked here. Ours was kept: "+strings.Join(kept, ", "))
+		}
+		key = Key(name)
+		if _, err := j.tx.Exec(`UPDATE hotels SET source_url=?,source_state=?,reuse=?,name=?,name_key=?,name_ok=?,state=?,city=?,lga=?,address=?,address_ok=?,property_type=?,amenities=?,reported_rooms=?,source_hash=?,import_id=?,updated_at=?,lifecycle=CASE WHEN source_hash='' THEN 'draft' ELSE lifecycle END WHERE id=?`,
+			safeURL(r.str("url", 500)), was, reuse, name, key, !oddName(name), state, city, lga, address, StreetAddress(address, city, state), kind, string(amenities), rooms, hash, j.id, now, id); err != nil {
 			return 0, err
 		}
 	}
@@ -985,18 +1041,36 @@ func (g *Store) findDuplicates(tx *sql.Tx) error {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	pair := func(a, b h, why string) error {
+		_, err := tx.Exec(`INSERT OR IGNORE INTO duplicates(a,b,reason,created_at) VALUES(?,?,?,?)`, a.id, b.id, why, g.ts())
+		return err
+	}
+	// Each is paired with the first of its name in the state, and with every
+	// other in its own town: two towns being settled says nothing about two
+	// records in one of them.
 	for _, list := range seen {
-		for i := 1; i < len(list) && i < 6; i++ {
+		for i := 1; i < len(list); i++ {
+			town := strings.EqualFold(list[0].city, list[i].city)
 			why := "like names in the same state"
-			if strings.EqualFold(list[0].city, list[i].city) {
+			if town {
 				why = "like names in the same city"
 			}
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO duplicates(a,b,reason,created_at) VALUES(?,?,?,?)`, list[0].id, list[i].id, why, g.ts()); err != nil {
+			if err := pair(list[0], list[i], why); err != nil {
 				return err
+			}
+			for k := max(1, i-30); k < i; k++ {
+				if strings.EqualFold(list[k].city, list[i].city) {
+					if err := pair(list[k], list[i], "like names in the same city"); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
-	return rows.Err()
+	return nil
 }
 
 // Report prints how an import went.

@@ -224,7 +224,7 @@ func (g *Store) ApproveClaim(ctx context.Context, who string, id int64, d Decisi
 		if _, err := tx.Exec(`UPDATE claims SET status='approved',evidence_note=?,callback_note=?,decided_by=?,decided_at=? WHERE id=? AND status='pending'`, d.Evidence, d.Callback, who, g.ts(), id); err != nil {
 			return problem("this hotel already has an owner")
 		}
-		if err := one(tx.Exec(`UPDATE hotels SET claim_state='approved',locked=1 WHERE id=? AND claim_state='pending' AND tenant_id IS NULL`, hotel)); err != nil {
+		if err := one(tx.Exec(`UPDATE hotels SET claim_state='approved' WHERE id=? AND claim_state='pending' AND tenant_id IS NULL`, hotel)); err != nil {
 			return problem("this hotel already has an owner")
 		}
 		return g.log(tx, who, "claim_approved", hotel, fmt.Sprintf("claim %d. %s | %s", id, d.Evidence, d.Callback))

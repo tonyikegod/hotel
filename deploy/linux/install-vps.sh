@@ -391,6 +391,7 @@ say "11. Hotel guide imports"
 # as the hms user at low priority, and never runs twice at once.
 setup_guide() {
 	install -d -o hms -g hms -m 750 "$DATA/guide" "$DATA/guide/inbox" || return 1
+	install -m 755 "$SRC/deploy/linux/import-hotels.sh" /usr/local/bin/hms-hotels || return 1
 	cat > /etc/systemd/system/hms-directory.service <<UNITFILE || return 1
 [Unit]
 Description=Do waiting HMS hotel guide imports

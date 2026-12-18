@@ -238,6 +238,7 @@ func (g *Store) Count(ctx context.Context) (map[string]int, error) {
 type Detail struct {
 	Card
 	LGA, Type, Email string
+	Reported         int // rooms, as a source says: not checked
 	Amenities        []string
 	Photos           []Shot
 	RoomNames        []string // as the source listed them: not checked, no prices
@@ -259,7 +260,7 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 	}
 	d := Detail{Card: c}
 	var amen, reuse string
-	if err := g.DB.QueryRowContext(ctx, `SELECT lga,property_type,email,amenities,claim_state,reuse FROM hotels WHERE id=?`, id).Scan(&d.LGA, &d.Type, &d.Email, &amen, &d.Claim, &reuse); err != nil {
+	if err := g.DB.QueryRowContext(ctx, `SELECT lga,property_type,reported_rooms,email,amenities,claim_state,reuse FROM hotels WHERE id=?`, id).Scan(&d.LGA, &d.Type, &d.Reported, &d.Email, &amen, &d.Claim, &reuse); err != nil {
 		return d, err
 	}
 	json.Unmarshal([]byte(amen), &d.Amenities)

@@ -1,12 +1,12 @@
 // Admin console: the hotel guide (T77). Every list comes a page at a time from
 // the server; nothing here decides who may do what, the server does.
-const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['photos', 'Photos'], ['reports', 'Reports'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
+const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['publish', 'Publishing'], ['photos', 'Photos'], ['reports', 'Reports'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
 const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
 function guideConsole() {
   return {
     tabs: GUIDE_TABS, queues: GUIDE_QUEUES, view: 'overview', o: null, rows: [], more: false, total: 0, working: false, err: '',
     queue: 'draft', state: '', find: '', after: [0], picked: [], rec: null, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' },
-    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, right: '', answered: false, v: null, span: 30, rank: 'opened', vstate: '', top: [], skip: 0,
+    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, right: '', answered: false, v: null, span: 30, rank: 'opened', p: null, group: 'eligible', basis: '', farWhy: '', refused: [], vstate: '', top: [], skip: 0,
     async init() { await this.go('overview'); },
     sure(q) { return window.confirm(q); },
     async call(method, path, body) { return this.api(method, '/guide' + path, body); },
@@ -18,7 +18,7 @@ function guideConsole() {
       catch (e) { this.toast(e.message, true); return false; }
       finally { this.working = false; }
     },
-    async go(v) { this.view = v; this.rows = []; this.rec = null; this.problems = null; this.after = [0]; this.picked = []; this.code = ''; await this.load(); },
+    async go(v) { this.view = v; this.rows = []; this.rec = null; this.problems = null; this.after = [0]; this.picked = []; this.code = ''; this.refused = []; await this.load(); },
     async load() {
       this.err = '';
       const at = this.after.at(-1);
@@ -29,6 +29,7 @@ function guideConsole() {
           const r = await this.call('GET', '/hotels?' + new URLSearchParams({ queue: this.queue, state: this.state, q: this.find, after: at }));
           this.rows = r.hotels; this.total = r.total; this.more = r.hotels.length === r.size;
         }
+        if (this.view === 'publish') { const r = await this.call('GET', '/publishing?' + new URLSearchParams({ group: this.group, state: this.state, after: at })); this.p = r; this.rows = r.hotels; this.more = r.hotels.length === r.size; }
         if (this.view === 'photos') { const r = await this.call('GET', '/photos?' + new URLSearchParams({ state: this.state, after: at })); this.rows = r.photos; this.total = r.total; this.more = r.photos.length === 24; r.photos.forEach(p => this.photo(p.id)); }
         if (this.view === 'reports') this.page((await this.call('GET', '/reports?after=' + at + (this.answered ? '&done=1' : ''))).map(r => ({ ...r, say: '' })));
         if (this.view === 'duplicates') this.page(await this.call('GET', '/duplicates?after=' + at));
@@ -67,15 +68,15 @@ function guideConsole() {
     async next() { this.after.push(this.rows.at(-1).id); this.picked = []; await this.load(); window.scrollTo(0, 0); },
     async prev() { this.after.pop(); this.picked = []; await this.load(); window.scrollTo(0, 0); },
     async search() { this.after = [0]; this.picked = []; this.rec = null; await this.load(); },
-    async move(to, all) {
-      const n = all ? Math.min(500, this.total) : this.picked.length;
-      if (!n || !this.sure((to === 'published' ? 'Show ' : 'Move ') + n + (n === 1 ? ' hotel' : ' hotels') + (to === 'published' ? ' to the public?' : ' to “' + to + '”?'))) return;
-      const r = await this.act('/lifecycle', all ? { all: true, queue: this.queue, state: this.state, q: this.find, to } : { ids: this.picked, to });
-      if (r) { this.toast(r.changed + ' of ' + r.asked + ' changed' + (r.changed < r.asked ? '. The rest need a state, or a “possible doubles” decision first' : '')); await this.search(); }
+    async move(to) {
+      const n = this.picked.length;
+      if (!n || !this.sure('Move ' + n + (n === 1 ? ' hotel' : ' hotels') + ' to “' + to + '”?')) return;
+      const r = await this.act('/lifecycle', { ids: this.picked, to });
+      if (r) { this.toast(r.changed + ' of ' + r.asked + ' changed'); await this.search(); }
     },
     async open(id) {
       try { this.rec = await this.call('GET', '/hotels/' + id); } catch (e) { this.toast(e.message, true); return; }
-      const r = this.rec; this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type };
+      const r = this.rec; this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type, keep: false };
       r.contacts.forEach(c => { c.how = c.note; c.sharedNote = ''; }); r.pins.forEach(p => { p.exact = p.precision === 'unknown' ? 'building' : p.precision; p.how = p.evidence; }); r.images.forEach(i => { i.right = i.note || i.licence; this.photo(i.id); });
       window.scrollTo(0, 0);
     },
@@ -96,6 +97,16 @@ function guideConsole() {
       if (await this.act('/photos', { ids: this.picked, approve, licence: this.right }, approve ? 'Approved' : 'Rejected')) { this.picked = []; await this.load(); }
     },
     whyText: k => ({ closed: 'It has closed down', contact: 'The phone number is wrong', place: 'The address or map is wrong', photo: 'A photo is not of this hotel', fake: 'It is not a real hotel', mine: 'They work there and want it corrected or removed', other: 'Something else' })[k] || k,
+    // ---- publishing: the server decides who is eligible; a person says why
+    async published(r) {
+      this.refused = r.refused || []; this.picked = [];
+      this.toast(this.number(r.changed) + (r.changed === 1 ? ' hotel is' : ' hotels are') + ' public now' + (this.refused.length ? '. ' + this.number(this.refused.length) + ' were not: see why' : '') + (r.left ? '. ' + this.number(r.left) + ' left' : ''));
+      this.after = [0]; await this.load();
+    },
+    async publish() { const n = this.picked.length; if (!this.sure('Show ' + n + (n === 1 ? ' hotel' : ' hotels') + ' to the public, as directory only?\n\nReason: ' + this.basis)) return; const r = await this.act('/lifecycle', { ids: this.picked, to: 'published', basis: this.basis }); if (r) await this.published(r); },
+    async publishNext() { if (!this.sure('Show ' + this.number(Math.min(this.p.most, this.p.eligible)) + ' hotels' + (this.state ? ' in ' + this.state : '') + ' to the public, as directory only?\n\nReason: ' + this.basis)) return; const r = await this.act('/publish-next', { state: this.state, basis: this.basis }); if (r) await this.published(r); },
+    async far() { if (!this.sure('Say that ' + this.number(Math.min(this.p.most, this.p.far)) + ' pairs of like names, in different towns and streets, are different hotels?')) return; const r = await this.act('/duplicates/far', { basis: this.farWhy }); if (r) { this.toast(this.number(r.changed) + ' pairs settled' + (r.left ? ', ' + this.number(r.left) + ' left' : '')); await this.load(); } },
+    kept() { const f = (this.rec.fixed || '').split(',').filter(Boolean); return f.length ? 'Set here, so imports leave these alone: ' + f.map(x => ({ lga: 'LGA', city: 'town', type: 'kind' })[x] || x).join(', ') + '.' : 'What you change here, imports will leave alone. The rest follows the source.'; },
     async settle(r, how) {
       if (how === 'hide' && !this.sure('Take ' + r.hotel + ' off the public site?')) return;
       if (await this.act('/reports/' + r.id, { fixed: how === 'fixed', hide: how === 'hide', answer: r.say })) await this.load();

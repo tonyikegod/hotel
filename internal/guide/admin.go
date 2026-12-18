@@ -54,6 +54,12 @@ func (g *Store) Overview(ctx context.Context) (Row, error) {
 	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin<15) searchable,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin=15) too_bare,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='draft') drafts,
+	 (SELECT count(*) FROM hotels WHERE lifecycle='reviewed') reviewed,
+	 (SELECT count(*) FROM hotels WHERE address_ok=1 AND lifecycle!='archived') with_address,
+	 (SELECT count(*) FROM hotels WHERE facilities!=0 AND lifecycle!='archived') with_facilities,
+	 (SELECT count(*) FROM hotels WHERE room_names!='' AND lifecycle!='archived') with_rooms,
+	 (SELECT count(*) FROM hotels WHERE reported_rooms>0 AND lifecycle!='archived') with_room_count,
+	 (SELECT count(DISTINCT hotel_id) FROM images WHERE status='staged') hotels_photo_waiting,
 	 (SELECT count(*) FROM hotels WHERE lifecycle='archived') archived,
 	 (SELECT count(*) FROM hotels WHERE phone!='') verified_contacts,
 	 (SELECT count(*) FROM hotels WHERE lat_e6 IS NOT NULL) verified_pins,
@@ -155,7 +161,7 @@ func (g *Store) IDs(ctx context.Context, w Work) ([]int64, error) {
 
 // Record is everything we hold on one hotel.
 func (g *Store) Record(ctx context.Context, id int64) (Row, error) {
-	list, err := g.rows(ctx, `SELECT id,source,source_id,source_url,source_state,reuse,name,state,city,lga,address,address_ok,property_type,amenities,lifecycle,claim_state,coalesce(tenant_id,0) tenant_id,phone,email,lat_e6,lng_e6,pin_precision,locked,created_at,updated_at FROM hotels WHERE id=?`, id)
+	list, err := g.rows(ctx, `SELECT id,source,source_id,source_url,source_state,reuse,name,state,city,lga,address,address_ok,property_type,reported_rooms,fixed,publish_basis,publish_by,publish_at,`+whyNot+` why_not,amenities,lifecycle,claim_state,coalesce(tenant_id,0) tenant_id,phone,email,lat_e6,lng_e6,pin_precision,created_at,updated_at FROM hotels WHERE id=?`, id)
 	if err != nil {
 		return nil, err
 	}

@@ -64,7 +64,9 @@ func guideServer(t *testing.T) (*Server, *sentSMS) {
 	if _, err := s.guide.WorkOne(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
-	s.guide.SetLifecycle(ctx, "rev", []int64{1, 2}, "published")
+	// Hotel 2 went public before a street address was needed.
+	s.guide.DB.Exec(`UPDATE hotels SET lifecycle='published' WHERE id=2`)
+	s.guide.SetLifecycle(ctx, "rev", []int64{1}, "published", "Owner confirmed, 17 Dec 2026")
 	if err := errors.Join(s.guide.DecideContact(ctx, "rev", 1, true, "Called, manager answered", ""), s.guide.DecidePin(ctx, "rev", 1, true, "building", "Satellite picture checked")); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +289,7 @@ func TestListsAreKeptUntilSomethingChanges(t *testing.T) {
 	if w := get(s, "/api/directory/hotels?state=Lagos", "If-None-Match", tag); w.Code != 304 || !strings.Contains(a.Header().Get("Cache-Control"), "public") {
 		t.Error("an unchanged list should answer 304")
 	}
-	s.guide.SetLifecycle(context.Background(), "a", []int64{1}, "reviewed")
+	s.guide.SetLifecycle(context.Background(), "a", []int64{1}, "reviewed", "")
 	if w := get(s, "/api/directory/hotels?state=Lagos", "If-None-Match", tag); w.Code != 200 || strings.Contains(w.Body.String(), "Palm Court") {
 		t.Error("a hidden hotel must leave the list at once")
 	}
@@ -513,7 +515,7 @@ func TestReviewerSeesOnlyTheGuide(t *testing.T) {
 	if n, out := call(s, rev, "GET", "/guide/hotels?queue=contacts", nil); n != 200 || out["total"] != 1.0 {
 		t.Errorf("the reviewer's own list: %d %v", n, out)
 	}
-	if n, _ := call(s, rev, "POST", "/guide/lifecycle", map[string]any{"ids": []int{3}, "to": "published"}); n != 200 {
+	if n, _ := call(s, rev, "POST", "/guide/lifecycle", map[string]any{"ids": []int{3}, "to": "published", "basis": "The owner confirmed it, 17 Dec"}); n != 200 {
 		t.Error("a reviewer should be able to publish a checked record")
 	}
 }
@@ -605,7 +607,7 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.guide.DB.Exec(`UPDATE duplicates SET status='different'`)
-	if n, err := s.guide.SetLifecycle(context.Background(), "rev", ids, "published"); n != 45 {
+	if n, err := s.guide.SetLifecycle(context.Background(), "rev", ids, "published", "Owner confirmed, 17 Dec 2026"); n.Changed != 45 {
 		t.Fatal(n, err)
 	}
 	p3 := get(s, "/directory/Lagos?page=3").Body.String()
@@ -644,5 +646,72 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 	home := get(s, "/").Body.String()
 	if !strings.Contains(home, "Popular places") || !strings.Contains(home, "Lagos · 45 hotels") || strings.Contains(home, "Is your hotel here?") {
 		t.Error("the home page lacks popular places, or offers a claim nobody can make")
+	}
+}
+
+// The owner's own check: an eligible hotel is on the home page, in its state
+// and in search as soon as it is approved, and is nothing more than a listing.
+func TestApprovedHotelsShowAtOnce(t *testing.T) {
+	s, _ := guideServer(t)
+	ctx := context.Background()
+	rev, boss := admin(t, s, "rev@x.example", "reviewer"), admin(t, s, "boss@x.example", "super")
+	b, _ := json.Marshal([]map[string]any{
+		{"hotel_id": 20, "name": "Sapphire Gate Hotel", "state": "Enugu", "city": "Enugu", "address": "7 Ogui Road, Enugu", "phone": "08031110020", "latitude": 6.4402, "longitude": 7.4943, "rooms": []any{map[string]any{"name": "Deluxe", "rate": 41000}}},
+		{"hotel_id": 21, "name": "Streetless Hotel", "state": "Enugu", "city": "Enugu", "address": "Enugu"},
+		{"hotel_id": 22, "name": "Joined Already Hotel", "state": "Enugu", "city": "Enugu", "address": "8 Ogui Road, Enugu"},
+		{"hotel_id": 23, "name": "Marble Arch Hotel", "state": "Enugu", "city": "Nsukka", "address": "9 University Road, Nsukka"},
+	})
+	os.WriteFile(filepath.Join(s.guide.Dir, "inbox", "n.json"), b, 0o644)
+	s.guide.Queue(ctx, "hotels", "n.json", false, "test")
+	if _, err := s.guide.WorkOne(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	tn, err := s.control.CreateTenant(ctx, SignupInput{Name: "Joined Already", Slug: "joined", Email: "j@inn.ng", Password: "long-password", Mode: "cloud"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.control.db.Exec(`UPDATE tenants SET state='Enugu' WHERE id=?`, tn.ID)
+	pages := []string{"/", "/directory/Enugu", "/find?q=sapphire"}
+	for _, p := range pages {
+		if strings.Contains(get(s, p).Body.String(), "Sapphire Gate") {
+			t.Errorf("%s shows it before it was approved", p)
+		}
+	}
+	if n, out := call(s, rev, "GET", "/guide/publishing?group=ineligible&state=Enugu", nil); n != 200 || out["eligible"] != 2.0 || out["ineligible"] != 2.0 || !strings.Contains(fmt.Sprint(out["hotels"]), "already joined") {
+		t.Fatalf("%d %v", n, out)
+	}
+	if n, _ := call(s, rev, "POST", "/guide/lifecycle", map[string]any{"ids": []int{4}, "to": "published"}); n != 400 {
+		t.Errorf("published without a reason: %d", n)
+	}
+	n, out := call(s, rev, "POST", "/guide/lifecycle", map[string]any{"ids": []int{4, 5, 6}, "to": "published", "basis": "Facts confirmed by the owner, 18 Dec"})
+	if n != 200 || out["changed"] != 1.0 || len(out["refused"].([]any)) != 2 {
+		t.Fatalf("%d %v", n, out)
+	}
+	for _, p := range pages {
+		b := get(s, p).Body.String()
+		if !strings.Contains(b, "Sapphire Gate") || strings.Contains(b, "Streetless") || strings.Contains(b, "Joined Already Hotel") {
+			t.Errorf("%s isn't right just after approval", p)
+		}
+	}
+	h := get(s, "/directory/hotel/4/sapphire-gate-hotel").Body.String()
+	if !strings.Contains(h, "online booking is not available") {
+		t.Error("an unclaimed hotel is directory only")
+	}
+	for _, no := range []string{"08031110020", "8031110020", "tel:", "6.4402", "41,000", "Book now", "View rooms", "Verified"} {
+		if strings.Contains(h, no) {
+			t.Errorf("publishing the listing let out %q", no)
+		}
+	}
+	if n, _ := call(s, rev, "POST", "/guide/publish-next", map[string]any{"basis": "Facts confirmed by the owner, 18 Dec"}); n != 403 {
+		t.Error("publishing hundreds at a time is for a super admin")
+	}
+	if n, out := call(s, boss, "POST", "/guide/publish-next", map[string]any{"state": "Enugu", "basis": "Facts confirmed by the owner, 18 Dec"}); n != 200 || out["changed"] != 1.0 || out["left"] != 0.0 {
+		t.Errorf("%d %v", n, out)
+	}
+	if !strings.Contains(get(s, "/directory/Enugu").Body.String(), "Marble Arch") {
+		t.Error("the rest should show at once too")
+	}
+	if n, _ := call(s, rev, "POST", "/guide/lifecycle", map[string]any{"ids": []int{4}, "to": "reviewed"}); n != 200 || strings.Contains(get(s, "/").Body.String()+get(s, "/directory/Enugu").Body.String(), "Sapphire Gate") {
+		t.Error("hiding it should work at once, with no reason needed")
 	}
 }

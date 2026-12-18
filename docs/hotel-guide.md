@@ -22,6 +22,36 @@ Hotels in Nigeria that we know of but that haven't signed up. Guests can find th
 
 The admin screens (Hotel guide) work with all of them off. Each needs the one above it.
 
+## Putting the collected hotels on the site (T85)
+
+On the VPS, as root: `hms-hotels`. It reads `/root/ghms-import-staging/hotels.sqlite3`, backs everything up, tries the whole thing on a private copy with a test server, shows the real numbers, and asks for YES before guests see anything. Then it imports, publishes, switches the directory and claims on, and checks the live pages. Run it again when the file has grown: it updates and never doubles.
+
+| | |
+|---|---|
+| `hms-hotels status` | Where every record stands, and public hotels by state |
+| `hms-hotels photos` | Brings in `images/<hotel ID>/…`. Private until a person approves each one |
+| `hms-hotels off`, `on` | Hides or shows the directory. Nothing is deleted |
+| `hms-hotels undo` | Back to the directory as it was before the last run |
+
+**What a hotel needs to be public.** The rules are in one place (`rules` in `internal/guide/ready.go`) and hold for the admin, the command and the code alike (`SetLifecycle`):
+
+- a known state, a street address, and a name that is a hotel's name;
+- no open question of whether it is the same hotel as another record. Both wait until a person decides;
+- no hotel with that name in that state already on the platform, and no word from the source that its use is not allowed;
+- a written reason why it may be published. The reason, who gave it and when stay on the record and in History.
+
+At most 500 at a time, each batch all or nothing. Hotels that don't meet the rules are left as they were, with the reason. A public hotel that loses its street address or name in an edit leaves the site.
+
+**Publishing approves the listing and nothing else.** It is directory only: not verified, not registered, not bookable. Phones, map positions and photos each need a person's approval of their own.
+
+**Hotel guide, Publishing** shows eligible, pending, not eligible and public hotels, with what stands in the way, by state. Tick some, or publish the next 500 (super admins). Pairs of like names in different towns *and* streets can be settled together there, 500 at a time, with how you decided.
+
+**Later imports** go on updating public hotels: address, facilities, rooms. They never change a fact a person set (the record lists which), an approved phone, position or photo, or a hotel with an approved owner. Tick "I have checked all of these" to keep every fact on a record. A file that has lost something, such as an address, doesn't empty ours.
+
+**Never shown from a source:** photos, prices, ratings, phone numbers. Rooms are "reported".
+
+It reads `control.db` and the hotels' own databases only to back them up and to count them before and after. If the live pages aren't right, or anything is missing, it hides the directory again by itself.
+
 ## Import
 
 1. On the VPS, make a finished copy of a database that a program may still be using: `sqlite3 v7.db ".backup v7-export.sqlite"`. JSON and JSONL files work too.
