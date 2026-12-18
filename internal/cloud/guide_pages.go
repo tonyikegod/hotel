@@ -106,7 +106,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		for i, c := range list {
 			rows[i] = nearMore{Card: c, Where: c.Where()}
 		}
-		writeJSON(w, 200, map[string]any{"hotels": rows})
+		writeJSON(w, 200, map[string]any{"hotels": rows, "in": s.areaOf(r.Context(), float64(a)/1e6, float64(b)/1e6)})
 	}))
 	m.HandleFunc("GET /sitemap-directory/{part}", on(guideOn, s.guideSitemap))
 
@@ -235,20 +235,18 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 	total := 0
 	for _, n := range guide.States {
 		total += count[n]
-		rows = append(rows, stateRow{n, "/directory/" + url.PathEscape(n), count[n]})
+		rows = append(rows, stateRow{place(n), "/directory/" + url.PathEscape(n), count[n]})
 	}
 	d := map[string]any{"View": "states", "Total": total, "Q": q}
 	if q != "" { // a hotel's or town's name: look in every state
-		p, err := s.guide.List(r.Context(), guide.Find{Q: q, After: r.URL.Query().Get("after"), Before: r.URL.Query().Get("before"), Limit: pageOf(w, r)})
-		if err != nil {
-			s.guidePage(w, r, http.StatusBadRequest, "Hotel directory", map[string]any{"View": "message", "Text": err.Error(), "NoIndex": true})
+		list, ok := s.guideLines(w, r, d, "/directory", guide.Find{Q: q})
+		if !ok {
 			return
 		}
-		d["View"], d["List"], d["NoIndex"] = "list", p, true
-		d["NextURL"], d["PrevURL"] = markURL("/directory", r, p)
+		d["View"], d["NoIndex"] = "list", true
 		d["Place"] = "Hotels matching “" + q + "”"
-		if r.URL.Query().Get("after")+r.URL.Query().Get("before") == "" {
-			s.searched(r, q, "", p.Hotels, len(p.Hotels))
+		if r.URL.Query().Get("page") == "" {
+			s.searched(r, q, "", list, len(list))
 		}
 		s.guidePage(w, r, http.StatusOK, "Search the hotel directory", d)
 		return
@@ -264,7 +262,7 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 	d["Place"] = "Hotel directory of Nigeria"
 	d["Schema"] = graph(s.trail(crumb{"Home", "/"}, crumb{"Hotels by state", "/directory"}))
 	if total > 0 {
-		d["Desc"] = hotelsN(total) + " across Nigeria. Choose a state to see hotels, with addresses, phone numbers and photos where we have them."
+		d["Desc"] = hotelsN(total) + " across Nigeria. Choose a state to see hotels, with addresses, facilities, phone numbers and photos where we have them."
 	}
 	title := "Hotels in Nigeria by state"
 	if p.Num > 1 {
@@ -273,29 +271,48 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 	s.guidePage(w, r, http.StatusOK, title, d)
 }
 
-// pageOf is 24 hotels on a computer and 20 on a phone, as the browser says.
-func pageOf(w http.ResponseWriter, r *http.Request) int {
-	w.Header().Add("Vary", "Sec-CH-UA-Mobile")
-	if r.Header.Get("Sec-CH-UA-Mobile") == "?0" {
-		return 24
-	}
-	return 20
-}
+// pageHotels is how many listed hotels a page holds: enough to choose from,
+// and few enough for a small phone.
+const pageHotels = 20
 
-func markURL(path string, r *http.Request, p guide.Page) (next, prev string) {
-	make := func(k, v string) string {
-		if v == "" {
-			return ""
-		}
-		u := url.Values{k: {v}}
-		for _, x := range []string{"q"} {
-			if y := r.URL.Query().Get(x); y != "" {
-				u.Set(x, clip(y, 100))
-			}
-		}
-		return path + "?" + u.Encode()
+// guideLines puts one numbered page of hotels on d, with the facilities asked
+// for. It answers by itself, and says false, when there is no such page.
+func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string]any, path string, f guide.Find) ([]guide.Card, bool) {
+	q := r.URL.Query()
+	bits, keys := guide.Wanted(q["has"])
+	f.Has = bits
+	asked := url.Values{"q": {f.Q}, "has": {keys}}
+	n := 1
+	if q.Get("page") != "" {
+		n, _ = strconv.Atoi(q.Get("page"))
 	}
-	return make("after", p.Next), make("before", p.Prev)
+	l, err := s.guide.Numbered(r.Context(), f, n, pageHotels)
+	if err != nil {
+		s.writeErr(w, err)
+		return nil, false
+	}
+	p, ok := paginate(path, asked, n, pageHotels, l.Total)
+	if tidy := pageURL(path, asked, n); !ok || len(q["has"]) > 0 && (len(q["has"]) > 1 || q.Get("has") != keys) {
+		if !ok { // past the end, as when hotels leave the list
+			tidy = pageURL(path, asked, min(max(n, 1), p.Pages))
+		}
+		http.Redirect(w, r, tidy, http.StatusFound)
+		return nil, false
+	}
+	type choice struct {
+		guide.Facility
+		On bool
+	}
+	var all []choice
+	on := 0
+	for i, x := range guide.Facilities {
+		all = append(all, choice{x, bits&(1<<i) != 0})
+		if bits&(1<<i) != 0 {
+			on++
+		}
+	}
+	d["Hotels"], d["Pager"], d["Has"], d["Facilities"], d["HasOn"], d["Calls"] = l.Hotels, p, keys, all, on, anyPhone(l.Hotels)
+	return l.Hotels, true
 }
 
 func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
@@ -333,21 +350,21 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, path, http.StatusMovedPermanently)
 		return
 	}
-	p, err := s.guide.List(r.Context(), guide.Find{State: state, City: town, Q: clip(q.Get("q"), 100), After: q.Get("after"), Before: q.Get("before"), Limit: pageOf(w, r)})
-	if err != nil {
-		s.guidePage(w, r, http.StatusBadRequest, "Hotel directory", map[string]any{"View": "message", "Text": err.Error(), "NoIndex": true})
+	d := map[string]any{"View": "list", "State": state, "City": town, "Here": path, "Q": q.Get("q"), "Towns": here.Towns[:min(40, len(here.Towns))], "Place": "Hotels in " + where, "Canonical": s.cfg.PublicURL + path, "Pins": at.Pins > 0}
+	list, ok := s.guideLines(w, r, d, path, guide.Find{State: state, City: town, Q: clip(q.Get("q"), 100), Known: at.N})
+	if !ok {
 		return
 	}
-	first := q.Get("after")+q.Get("before")+q.Get("q") == ""
+	page := d["Pager"].(listPage)
+	plain := q.Get("q") == "" && d["Has"] == ""
+	first := plain && page.Num == 1
 	switch {
-	case q.Get("after")+q.Get("before") != "":
+	case page.Num > 1:
 	case q.Get("q") != "":
-		s.searched(r, q.Get("q"), state, p.Hotels, len(p.Hotels))
+		s.searched(r, q.Get("q"), state, list, len(list))
 	default:
 		s.lookedAtState(r, state)
 	}
-	d := map[string]any{"View": "list", "State": state, "City": town, "Here": path, "Q": q.Get("q"), "List": p, "Towns": here.Towns[:min(40, len(here.Towns))], "Place": "Hotels in " + where, "Canonical": s.cfg.PublicURL + path}
-	d["NextURL"], d["PrevURL"] = markURL(path, r, p)
 	for _, c := range cities {
 		if c.State == state {
 			if d["CenterLat"] == nil || strings.EqualFold(c.City, town) {
@@ -359,13 +376,11 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	// not a town with one or two hotels, which its state's page shows.
 	title := "Hotels in " + where
 	switch {
-	case q.Get("q") != "" || q.Get("before") != "":
+	case !plain:
 		d["NoIndex"] = true
-	case q.Get("after") != "":
-		d["Canonical"] = s.cfg.PublicURL + path + "?" + url.Values{"after": {q.Get("after")}}.Encode()
-		if len(p.Hotels) > 0 { // a title of its own for each page
-			title += ", from " + p.Hotels[0].Name
-		}
+	case page.Num > 1: // an address and a title of its own for each page
+		d["Canonical"] = s.cfg.PublicURL + pageURL(path, url.Values{}, page.Num)
+		title += fmt.Sprintf(", page %d", page.Num)
 	case at.Phones > 0:
 		title += ": addresses and phone numbers"
 	}
@@ -383,7 +398,7 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 		d["Results"], d["Intro"] = joined, intro(at, where)
 	}
 	book, _ := d["Results"].([]listing)
-	if len(p.Hotels)+len(book) == 0 {
+	if len(list)+len(book) == 0 {
 		d["NoIndex"] = true
 	}
 	trail := []crumb{{"Home", "/"}, {"Hotels by state", "/directory"}, {place(state), stateURL(state)}}
@@ -394,7 +409,7 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	for _, h := range book {
 		links = append(links, h.Link)
 	}
-	for _, c := range p.Hotels {
+	for _, c := range list {
 		links = append(links, s.cfg.PublicURL+c.URL)
 		if d["Image"] == nil && c.Photo != "" {
 			d["Image"] = s.cfg.PublicURL + strings.Replace(c.Photo, "-400.jpg", "-800.jpg", 1)
@@ -402,7 +417,7 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	}
 	d["Schema"] = graph(s.trail(trail...), itemList(links))
 	if at.N > 0 {
-		d["Desc"] = intro(at, where) + " See addresses and photos, get directions and call the hotel directly."
+		d["Desc"] = intro(at, where) + " See addresses and facilities, get directions and contact the hotel directly."
 	}
 	s.guidePage(w, r, http.StatusOK, title, d)
 }

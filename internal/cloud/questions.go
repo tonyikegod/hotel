@@ -21,24 +21,45 @@ type QuestionGroup struct {
 	List     []Question
 }
 
+// freeWords is the free start as people say it: "Your first year is free".
+func freeWords(days int) string {
+	switch {
+	case days <= 0:
+		return ""
+	case days == 365:
+		return "Your first year is free"
+	case days == 1:
+		return "Your first day is free"
+	}
+	return fmt.Sprintf("Your first %d days are free", days)
+}
+
 // priceWords is what we charge, in one honest sentence. With no price set
 // nobody is charged, and the page must not call that "₦0 per room".
 func priceWords(b BillingSettings) string {
-	s := ""
+	if f := freeWords(b.TrialDays); f != "" {
+		return f + ". " + priceAfter(b)
+	}
+	return priceAfter(b)
+}
+
+// priceAfter is priceWords without the free start.
+func priceAfter(b BillingSettings) string {
+	after := "It is "
 	if b.TrialDays > 0 {
-		s = fmt.Sprintf("The first %d days are free. ", b.TrialDays)
+		after = "After that it is "
 	}
 	switch {
 	case b.PricePerRoomKobo <= 0 && b.MinimumKobo <= 0:
-		return s + "There is no charge right now, and we will tell you the price before you pay anything."
+		return "There is no charge right now, and we will tell you the price before you pay anything."
 	case b.PricePerRoomKobo <= 0:
-		return s + "After that it is " + Naira(b.MinimumKobo) + " a month."
+		return after + Naira(b.MinimumKobo) + " a month."
 	}
-	s += "After that it is " + Naira(b.PricePerRoomKobo) + " for each active room a month"
+	after += Naira(b.PricePerRoomKobo) + " for each active room a month"
 	if b.MinimumKobo > 0 {
-		s += ", and at least " + Naira(b.MinimumKobo) + " a month"
+		after += ", and at least " + Naira(b.MinimumKobo) + " a month"
 	}
-	return s + "."
+	return after + "."
 }
 
 // examplePrice is a month for a hotel with 20 rooms, or "" with no price set.
@@ -117,7 +138,7 @@ func (s *Server) addQuestions(r *http.Request, d map[string]any) error {
 		return err
 	}
 	groups := questions(b)
-	d["Billing"], d["PriceWords"], d["Example"], d["Contact"] = b, priceWords(b), examplePrice(b), contactDetails()
+	d["Free"], d["Billing"], d["PriceWords"], d["PriceAfter"], d["Example"], d["Contact"] = freeWords(b.TrialDays), b, priceWords(b), priceAfter(b), examplePrice(b), contactDetails()
 	if r.URL.Path == "/questions" {
 		d["Questions"] = groups
 		return nil

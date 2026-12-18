@@ -326,20 +326,25 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .g-search{display:flex;gap:8px;max-width:640px;margin:0 0 12px}.g-search input{flex:1;min-width:0}
 .towns{margin:12px 0}.towns [aria-current]{background:var(--blue);color:#fff;border-color:var(--blue)}
 .guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
-.g-card{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
-.g-card>div{flex:1;min-width:0;overflow-wrap:anywhere}.g-card img{border-radius:10px;object-fit:cover}
-.g-card h2{font-size:17px;margin:0 0 2px;line-height:1.3}.g-card h2 a{color:inherit;display:block;position:relative}.g-card h2 a::after{content:"";position:absolute;inset:-11px 0}.g-card p{margin:0;font-size:15px}.g-card .tag{color:var(--muted);font-size:14px}
+/* a listed hotel: the whole card opens it; the heart and the links at its foot sit above that */
+.g-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:14px 16px 4px;min-width:0;overflow-wrap:anywhere;background:#fff}
+.g-card:hover{border-color:var(--blue)}
+.g-card img{display:block;width:calc(100% + 32px);max-width:none;height:auto;aspect-ratio:400/210;object-fit:cover;margin:-14px -16px 12px;border-radius:13px 13px 0 0;background:var(--panel-2)}
+.g-card h2,#nearest .g-card h2{font-size:18px;margin:0 44px 2px 0;line-height:1.3}.g-card h2 a{color:inherit}.g-card h2 a::after{content:"";position:absolute;inset:0;border-radius:14px}
+.g-card p{margin:0;font-size:15px;color:var(--muted)}.g-card .tag{font-size:14px;margin-right:auto}
+.g-card .save{top:3px;right:3px;width:46px;min-height:46px;border-color:transparent;background:none;z-index:1}.g-card.pic .save{top:10px;right:10px;background:#fff;border-color:var(--line-2)}
+.g-has{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:4px!important;color:var(--ink)!important}
+.g-do{min-height:46px;display:flex;align-items:center;gap:4px 18px;margin-top:auto!important}.g-do a{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:46px;font-weight:600}
+.g-title{position:relative;display:flex;align-items:flex-start;gap:12px}.g-title h1{flex:1;min-width:0;overflow-wrap:anywhere}.g-title .save{position:static;flex:none}
+.has .plain{min-width:44px}.has{border:0;padding:4px 0 0}.has form{max-width:760px;margin-top:4px}.ticksrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,46%),1fr));gap:0 12px;margin-bottom:10px}.ticksrow label{margin:0;font-size:16px}
 .g-maps{margin:12px 0}.g-maps #map{height:min(60vh,440px);border-radius:14px}.g-maps.one #map{height:280px}
 .g-group b{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--blue);color:#fff;border:3px solid #fff;box-shadow:0 1px 5px #0005;font-size:14px}
 .g-photos{display:grid;grid-auto-flow:column;grid-auto-columns:min(85%,400px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:12px 0}.g-photos figure{margin:0;scroll-snap-align:start}.g-photos img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:14px}
-.g-facts h2{margin-top:0}.masked{font-size:24px;font-weight:600;letter-spacing:1px}.ticks{columns:2 180px;padding-left:20px}
+.g-facts h2{margin-top:0}.masked{font-size:24px;font-weight:600;letter-spacing:1px}
 .tools #g-near,.tools #g-map{flex:1 1 auto;padding-inline:12px;max-width:260px}.g-maps+#results,#g-near-list:not(:empty){margin-top:16px}
-.n-more:not(:empty){margin-top:16px}.nearest .only{align-self:start}.g-card .book-tag{color:var(--blue);font-weight:600}
+.n-more:not(:empty){margin-top:16px}.nearest .only{align-self:start}.g-card .book-tag{color:var(--blue-hi);font-weight:600}
 @media(max-width:800px){#nearest.waiting .nearest:has(+.n-more){min-height:560px}}
-.g-card .g-rooms{font-size:14px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.g-card{align-items:flex-start}.g-card .call{align-self:center}
 .g-kinds{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.g-kinds li{padding:8px 14px;border:1px solid var(--line);border-radius:999px;font-size:15px}
-@media(max-width:520px){.g-card:has(img){flex-wrap:wrap}.g-card:has(img)>div{flex:1 1 120px}.g-card:has(img) .call{flex:1 0 100%}.g-card img{width:104px;height:78px}}
-#nearest .g-card h2{margin:0 0 2px}
 @media(min-width:700px){.states.top{grid-template-columns:repeat(4,1fr)}}
 .panel.g-facts{margin-inline:0;max-width:none}
 .pitch{padding-top:64px;padding-bottom:0;align-items:end;overflow:hidden}.pitch>div{padding-bottom:72px;align-self:center}.pitch h1{margin-top:0}
@@ -351,3 +356,12 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 @media(max-width:860px){.pitch{padding:32px 20px 0;gap:28px}.pitch>div{padding-bottom:0}.pitch figure{height:300px;width:240px}.pitch+.gets{margin-top:36px}.pricebox{margin-top:44px;padding:22px 20px}.pricebox .btn{width:100%}}
 .pitch h1{text-wrap:balance}.pitch .ctas{margin-top:26px}
 .faq details{padding:6px 0}.faq summary{min-height:48px}details>summary:before{flex:none}
+
+/* T83: search first. With no photo of a real hotel to show, the search has the page to itself */
+.solo{grid-template-columns:minmax(0,720px);justify-content:center;text-align:center;padding-top:64px;padding-bottom:56px}
+.solo h1{font-size:clamp(34px,5.4vw,60px);text-wrap:balance}.solo .row{max-width:none}.solo #hint{margin-inline:auto}
+.perks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px 28px;font-size:18px}
+.perks li{position:relative;padding:4px 0 4px 34px}.perks li:before{content:"";position:absolute;left:4px;top:11px;width:14px;height:7px;border:solid var(--blue);border-width:0 0 3px 3px;transform:rotate(-45deg)}
+.free{margin:16px 0 0;font-size:17px!important;color:var(--ink)!important;font-weight:600}
+.kept small{display:block;color:var(--muted);font-weight:400;font-size:15px;letter-spacing:0;text-transform:none}.kept a{flex-wrap:wrap;align-content:center;color:var(--ink)}.kept a>*{flex:1 0 100%}
+@media(max-width:860px){.solo{grid-template-columns:minmax(0,1fr);padding:24px 20px 26px}.perks{font-size:17px;gap:4px}.home~.pick li:nth-child(n+4){display:none}}

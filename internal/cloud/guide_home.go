@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"net/url"
@@ -39,15 +40,19 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		for _, n := range guide.States {
 			if count[n] > 0 {
 				total += count[n]
-				rows = append(rows, stateRow{n, "/directory/" + url.PathEscape(n), count[n]})
+				rows = append(rows, stateRow{place(n), "/directory/" + url.PathEscape(n), count[n]})
 			}
 		}
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].N > rows[j].N })
 		d["GuideTotal"], d["TopStates"], d["GuideStates"] = total, rows[:min(homeStates, len(rows))], len(rows)
-		d["Claims"] = claimsOn()
+		facts, err := s.guide.Facts(ctx)
+		if err != nil {
+			s.log.Error("guide on the home page", "err", err)
+		}
+		d["Claims"], d["Popular"] = claimsOn() && canClaim(facts), popular(facts, 8)
 		d["GuideList"] = s.guide.Best(ctx)
 		if total > 0 && r.URL.Path == "/" {
-			d["Desc"] = "Find a hotel near you in Nigeria: " + hotelsN(total) + " in " + strconv.Itoa(len(rows)) + " states. See addresses and photos, call, get directions or book directly."
+			d["Desc"] = "Find a hotel near you in Nigeria: " + hotelsN(total) + " in " + strconv.Itoa(len(rows)) + " states. See addresses and facilities, get directions, or book directly."
 		}
 		return
 	}
@@ -63,17 +68,17 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 			s.log.Error("guide near", "err", err)
 			return
 		}
-		d["GuideList"], d["GuideMore"] = list, "/directory"
+		d["GuideList"], d["GuideMore"], d["GuideCalls"] = list, "/directory", anyPhone(list)
 		return
 	}
-	f := guide.Find{State: guide.State(q.Get("state")), City: clip(q.Get("city"), 80), Q: clip(q.Get("q"), 100), Limit: 20}
+	f := guide.Find{State: guide.State(q.Get("state")), City: clip(q.Get("city"), 80), Q: clip(q.Get("q"), 100), Limit: pageHotels}
 	if st := guide.State(f.Q); st != "" && f.State == "" { // "Lagos", "Abuja"
 		f.State, f.Q = st, ""
 	}
-	p, err := s.guide.List(ctx, f)
+	p, err := s.guide.Numbered(ctx, f, 1, pageHotels)
 	if err == nil && len(p.Hotels) == 0 && f.City != "" && f.Q == "" && f.State != "" {
 		f.City = "" // the sources often name an area, not the city: show the state
-		p, err = s.guide.List(ctx, f)
+		p, err = s.guide.Numbered(ctx, f, 1, pageHotels)
 	}
 	if err != nil {
 		s.log.Error("guide search", "err", err)
@@ -87,8 +92,8 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	if f.Q != "" {
 		v.Set("q", f.Q)
 	}
-	if p.Next != "" {
-		v.Set("after", p.Next)
+	if p.Total > pageHotels {
+		v.Set("page", "2")
 	}
 	if f.City != "" && f.State != "" {
 		more = townURL(f.State, f.City)
@@ -96,7 +101,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	if len(v) > 0 {
 		more += "?" + v.Encode()
 	}
-	d["GuideList"], d["GuideMore"], d["GuideNext"] = p.Hotels, more, p.Next != ""
+	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
 }
 
 // nearAnswer is the closest hotel and a few more. Guide says the closest one
@@ -107,6 +112,7 @@ type nearAnswer struct {
 	ID    int64      `json:"id,omitempty"` // the guide record
 	Where string     `json:"where,omitempty"`
 	More  []nearMore `json:"more"`
+	Area  *area      `json:"in,omitempty"` // the state they are in, for its whole list
 }
 
 type nearMore struct {
@@ -126,11 +132,17 @@ func (s *Server) nearestOfAll(w http.ResponseWriter, r *http.Request, lat, lng f
 		s.log.Error("guide near", "err", err)
 		list = nil
 	}
+	out := nearAnswer{More: []nearMore{}, Area: s.areaOf(r.Context(), lat, lng)}
 	if !found && len(list) == 0 {
-		w.WriteHeader(http.StatusNoContent)
+		if out.Area == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// No position is checked yet, so nobody can say which is closest:
+		// offer the hotels of the state they are in.
+		writeJSON(w, http.StatusOK, map[string]any{"in": out.Area})
 		return
 	}
-	out := nearAnswer{More: []nearMore{}}
 	if len(list) > 0 && (!found || guide.Km(lat, lng, list[0].Lat, list[0].Lng) < joined.Distance) {
 		c := list[0]
 		list = list[1:]
@@ -154,3 +166,94 @@ func (s *Server) nearestOfAll(w http.ResponseWriter, r *http.Request, lat, lng f
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func anyPhone(list []guide.Card) bool {
+	for _, c := range list {
+		if c.Phone != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// canClaim: a claim starts with a code to a number we have checked.
+func canClaim(facts map[string]guide.Facts) bool {
+	for _, f := range facts {
+		if f.Phones > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// popular is the towns with the most hotels, at most two from a state, so the
+// list shows the country and not only Lagos.
+func popular(facts map[string]guide.Facts, n int) []town {
+	var out []town
+	for state, f := range facts {
+		for _, t := range f.Towns[:min(n, len(f.Towns))] {
+			if t.Own(state) {
+				out = append(out, town{t.Name, place(state), townURL(state, t.Name), t.N})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].N > out[j].N || out[i].N == out[j].N && out[i].URL < out[j].URL })
+	states, names, some := map[string]int{}, map[string]bool{}, out[:0]
+	for _, t := range out {
+		if states[t.State] < 2 && !names[t.Name] && len(some) < n {
+			states[t.State]++
+			names[t.Name] = true
+			some = append(some, t)
+		}
+	}
+	return some
+}
+
+type town struct {
+	Name, State, URL string
+	N                int
+}
+
+// area is the state around a point, judged by the closest big town.
+type area struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	N    int    `json:"n"`
+}
+
+func (s *Server) areaOf(ctx context.Context, lat, lng float64) *area {
+	best, state := 150.0, ""
+	for _, c := range cities {
+		if km := guide.Km(lat, lng, c.Lat, c.Lng); km < best {
+			best, state = km, c.State
+		}
+	}
+	count, err := s.guide.Count(ctx)
+	if err != nil || count[state] == 0 {
+		return nil
+	}
+	return &area{place(state), stateURL(state), count[state]}
+}
+
+// placeNames are the states as people type them, for the search box to offer.
+func placeNames() []string {
+	out := make([]string, len(guide.States))
+	for i, s := range guide.States {
+		if out[i] = s; s == "FCT" {
+			out[i] = "Abuja"
+		}
+	}
+	return out
+}
+
+// bigPlaces are offered on the home page until the directory has its own.
+var bigPlaces = func() (out []cityPoint) {
+	for _, n := range []string{"Lekki", "Ikeja", "Abuja", "Port Harcourt", "Ibadan", "Enugu", "Benin City", "Kano"} {
+		for _, c := range cities {
+			if c.City == n {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}()

@@ -499,7 +499,7 @@ type pageLink struct {
 
 // listKeys are the search settings kept from page to page, so a link to any
 // page shows the same list to whoever opens it.
-var listKeys = []string{"q", "state", "city", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+var listKeys = []string{"q", "has", "state", "city", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
 
 // pageURL is the address of one page of a list. Page 1 has no page number,
 // so it has a single address.

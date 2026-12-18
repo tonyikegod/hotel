@@ -12,10 +12,10 @@ if(btn)btn.onclick=async()=>{
   const {coords:c}=await position(true);
   const res=await fetch('/api/directory/near',{method:'POST',body:new URLSearchParams({lat:c.latitude,lng:c.longitude})});
   if(!res.ok)throw 0;
-  const {hotels}=await res.json(),list=make('ul',null,'guide');
+  const {hotels,in:here}=await res.json(),list=make('ul',null,'guide');
   list.append(...hotels.map(guideRow));
   box.replaceChildren(...(hotels.length?[make('h2','Closest to you'),list]:[]));
-  hint.textContent=hotels.length?'':'We have no checked hotel positions yet. Choose a state instead.';
+  if(hotels.length)hint.textContent='';else if(here)hint.replaceChildren('We haven’t checked exact map positions near you yet. ',seeAll(here));else hint.textContent='We have no checked hotel positions yet. Choose a state instead.';
  }catch(e){hint.textContent=e?.code===1?'Your location is blocked for this site. Choose a state instead.':'We couldn’t find hotels near you. Try again, or choose a state.'}
  btn.removeAttribute('aria-busy');
 };

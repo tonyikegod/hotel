@@ -182,3 +182,6 @@ button:hover,a:hover{color:#1e40af}
 .site .note{background:#f4f8f6;border-radius:12px;padding:14px 16px;margin-top:16px;font-size:14px}.site .note ul{margin:6px 0 0;padding-left:20px}.site .note li{margin:4px 0}
 .site .savebar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;background:linear-gradient(transparent,var(--bg,#f6f9f8) 30%);z-index:3}
 @media(max-width:760px){.site .savebar{bottom:64px}}
+.photogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,46%),1fr));gap:12px;margin:14px 0}
+.photogrid .photo{display:block;margin:0;padding:0 0 10px;border:2px solid transparent;border-radius:12px;cursor:pointer;overflow-wrap:anywhere;min-width:0}.photogrid .photo.on{border-color:currentColor}
+.photogrid img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#8883}.photogrid span{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px}.photogrid small{display:block;padding:0 8px}.photogrid input{flex:none;margin:0}

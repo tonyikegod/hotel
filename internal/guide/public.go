@@ -18,18 +18,19 @@ const live = `lifecycle='published' AND tenant_id IS NULL`
 
 // Card is a hotel in a list: only what a list shows.
 type Card struct {
-	ID      int64   `json:"id"`
-	Name    string  `json:"name"`
-	City    string  `json:"city"`
-	State   string  `json:"state"`
-	Address string  `json:"address,omitempty"`
-	Phone   string  `json:"phone,omitempty"`
-	Photo   string  `json:"photo,omitempty"`
-	Rooms   string  `json:"rooms,omitempty"` // kinds of room, from the source
-	URL     string  `json:"url"`
-	Lat     float64 `json:"lat,omitempty"`
-	Lng     float64 `json:"lng,omitempty"`
-	Km      float64 `json:"km,omitempty"`
+	ID      int64    `json:"id"`
+	Name    string   `json:"name"`
+	City    string   `json:"city"`
+	State   string   `json:"state"`
+	Address string   `json:"address,omitempty"`
+	Phone   string   `json:"phone,omitempty"`
+	Photo   string   `json:"photo,omitempty"`
+	Rooms   string   `json:"rooms,omitempty"` // kinds of room, from the source
+	URL     string   `json:"url"`
+	Has     []string `json:"has,omitempty"` // facilities, from the source
+	Lat     float64  `json:"lat,omitempty"`
+	Lng     float64  `json:"lng,omitempty"`
+	Km      float64  `json:"km,omitempty"`
 	key     string
 	thin    int
 }
@@ -37,7 +38,11 @@ type Card struct {
 // Where is the address as people write it, without saying the town twice.
 func (c Card) Where() string {
 	out := c.Address
-	for _, part := range []string{c.City, c.State} {
+	state := c.State
+	if state == "FCT" { // nobody writes "Garki, FCT"
+		state = "Abuja"
+	}
+	for _, part := range []string{c.City, state} {
 		if part != "" && !strings.Contains(" "+Key(out)+" ", " "+Key(part)+" ") {
 			if out != "" {
 				out += ", "
@@ -59,16 +64,20 @@ type Page struct {
 // Find is what a guest asked for.
 type Find struct {
 	State, City, Q string
+	Has            int // bits of Facilities, all of them wanted
+	Known          int // how many the whole state or town has, if already counted
 	After, Before  string
 	Limit          int
 }
 
-const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin`
+const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var c Card
 	var lat, lng sql.NullInt64
-	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin)
+	var bits int
+	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits)
+	c.Has = facilityNames(bits)
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
 	}
@@ -123,6 +132,10 @@ func (f Find) where(loosely bool) (string, []any) {
 		w += ` AND city=? COLLATE NOCASE`
 		a = append(a, f.City)
 	}
+	if f.Has != 0 {
+		w += ` AND facilities&?=?`
+		a = append(a, f.Has, f.Has)
+	}
 	words := f.words()
 	if loosely {
 		for _, x := range words {
@@ -147,9 +160,7 @@ func (g *Store) List(ctx context.Context, f Find) (Page, error) {
 }
 
 func (g *Store) list(ctx context.Context, f Find, loosely bool) (Page, error) {
-	if f.Limit != 60 { // Best
-		f.Limit = clampLimit(f.Limit)
-	}
+	f.Limit = clampLimit(f.Limit)
 	w, a := f.where(loosely)
 	order, back := ` ORDER BY thin,name_key,id LIMIT ?`, false
 	if at, ok := unmark(f.Before); f.Before != "" && ok {
@@ -387,16 +398,20 @@ func (g *Store) Pins(ctx context.Context, west, south, east, north float64, zoom
 }
 
 // Best is a few hotels we can show well, with a photo or rooms, for the home
-// page. The choice moves on each day among the fullest 60, so it isn't always
-// the same hotels. Like Count, it is kept until something public changes.
+// page. The choice moves on each day among the fullest few of every state, so
+// it isn't always the same hotels. Like Count, it is kept until something public changes.
 func (g *Store) Best(ctx context.Context) []Card {
 	rev, day := g.Rev(ctx), int(g.Now().Unix()/86400)
 	g.countMu.Lock()
 	defer g.countMu.Unlock()
 	if g.bestRev != rev || g.bestDay != day {
-		p, err := g.list(ctx, Find{Limit: 60}, false)
-		if err != nil {
-			return nil
+		var p Page
+		for _, s := range States { // an A to Z list alone would be 60 hotels called "A…"
+			q, err := g.list(ctx, Find{State: s, Limit: 12}, false)
+			if err != nil {
+				return nil
+			}
+			p.Hotels = append(p.Hotels, q.Hotels...)
 		}
 		g.best, g.bestRev, g.bestDay = nil, rev, day
 		var full []Card // with a photo if any has one, else with rooms
@@ -405,8 +420,19 @@ func (g *Store) Best(ctx context.Context) []Card {
 				full = append(full, c)
 			}
 		}
-		for i := 0; i < min(6, len(full)); i++ {
-			g.best = append(g.best, full[(day*6+i)%len(full)])
+		// Six from six places with six different names where there are enough:
+		// first to last as strict, then looser.
+		picked, names, states := map[int64]bool{}, map[string]bool{}, map[string]bool{}
+		for strict := 2; strict >= 0; strict-- {
+			for i := range full {
+				c := full[(day*6+i)%len(full)]
+				first, _, _ := strings.Cut(c.key, " ")
+				if len(g.best) == 6 || picked[c.ID] || strict > 0 && names[first] || strict > 1 && states[c.State] {
+					continue
+				}
+				picked[c.ID], names[first], states[c.State] = true, true, true
+				g.best = append(g.best, c)
+			}
 		}
 	}
 	return g.best

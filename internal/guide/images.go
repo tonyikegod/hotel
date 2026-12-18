@@ -49,8 +49,13 @@ func (j *job) image(hotel int64, sid string, r record) (int, error) {
 		return skipped, nil
 	}
 	var n int
-	if err := j.tx.QueryRow(`SELECT count(*) FROM images WHERE hotel_id=? AND sha256=?`, hotel, hash).Scan(&n); err != nil || n > 0 {
-		return same, err
+	if err := j.tx.QueryRow(`SELECT count(*) FROM images WHERE hotel_id=? AND sha256=?`, hotel, hash).Scan(&n); err != nil {
+		return 0, err
+	} else if n > 0 {
+		if back, err := j.again("images", "staged", "hotel_id=? AND sha256=?", hotel, hash); back || err != nil {
+			return added, err
+		}
+		return same, nil
 	}
 	mime := http.DetectContentType(data)
 	if mime != "image/jpeg" && mime != "image/png" {

@@ -129,15 +129,26 @@ const forgetHome=()=>window.caches?.keys().then(all=>all.filter(k=>k.startsWith(
 const remember=yes=>{if(yes!==document.cookie.includes('near=1'))forgetHome();document.cookie='near='+(yes?1:'')+';path=/;samesite=lax;max-age='+(yes?15552e3:0)+(location.protocol==='https:'?';secure':'')};
 const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
 const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
-// A hotel as a row: the directory's lists and "near me" use the same one.
+// A listed hotel's card, the same as the server's (guide-card in guide.html):
+// the directory's lists and "near me" use the same one.
 function guideRow(h){
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
- const li=make('li',null,'g-card'),mid=make('div'),head=make('h2'),a=make('a',h.name);a.href=h.url;head.append(a);
- mid.append(head,make('p',h.where),...(h.rooms?[make('p',h.rooms,'g-rooms')]:[]),make('p',(h.km?h.km+' km away · ':'')+(h.book?'Book online':'Directory only'),'tag'+(h.book?' book-tag':'')));li.append(mid);
- if(h.photo){const i=make('img');i.src=h.photo;i.width=112;i.height=84;i.alt='';i.loading='lazy';li.prepend(i)}
- if(h.phone){const c=make('a','Call','btn light call');c.href='tel:'+h.phone;if(h.id&&!h.book)c.dataset.g=h.id;c.setAttribute('aria-label','Call '+h.name);li.append(c)}
+ const li=make('li',null,'g-card'+(h.photo?' pic':'')),head=make('h2'),a=make('a',h.name),foot=make('p',null,'g-do');
+ a.href=h.url;head.append(a);
+ if(h.photo){const i=make('img');i.src=h.photo;i.width=400;i.height=300;i.alt='';i.loading='lazy';li.append(i)}
+ li.append(head,make('p',h.where));
+ const has=h.has?h.has.slice(0,4):h.rooms?[h.rooms]:[];
+ if(has.length){const p=make('p',null,'g-has');p.append(...has.map(x=>make('span',x)));li.append(p)}
+ const act=(text,href,label)=>{const x=make('a',text);x.href=href;x.setAttribute('aria-label',label+' '+h.name);if(h.id&&!h.book)x.dataset.g=h.id;foot.append(x)};
+ foot.append(make('span',(h.km?h.km+' km · ':'')+(h.book?'Book online':'Directory only'),'tag'+(h.book?' book-tag':'')));
+ if(h.phone)act('Call','tel:'+h.phone,'Call');
+ if(h.lat)act('Directions','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
+ li.append(foot);
+ if(!h.book){Object.assign(li.dataset,{path:h.url,title:h.name,where:h.where});const b=make('button',null,'save');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21L3 12C-2 3 8 0 12 6c4-6 14-3 9 6z"/></svg>';b.setAttribute('aria-label','Save '+h.name);li.append(b);hearts(li)}
  return li;
 }
+// "See all 1,006 hotels in Lagos", for the state someone is in.
+const seeAll=p=>Object.assign(document.createElement('a'),{href:p.url,textContent:'See '+(p.n===1?'the hotel':'all '+p.n.toLocaleString('en-NG')+' hotels')+' in '+p.name});
 // The exact position is sent in the body, used for this answer and kept only
 // in this page's memory.
 async function closest(me,rough,tapped){
@@ -146,6 +157,7 @@ async function closest(me,rough,tapped){
  const box=el('nearest');
  if(res.status===204){box.hidden=true;return 'many' in near.dataset?'We have no checked hotel position near you yet. Search above, or choose a state below.':'No hotels are listed yet. Please check back soon.'}
  const h=await res.json(),q=s=>box.querySelector(s),card=q('.stay');
+ if(!h.name){box.hidden=true;hint.replaceChildren('We haven’t checked exact map positions near you yet. ',seeAll(h.in));return}
  card.dataset.slug=h.slug;card.classList.toggle('only',!!h.guide);
  const photo=q('.n-photo');photo.hidden=!h.cover;if(h.cover_big){photo.srcset=h.cover+' 400w, '+h.cover_big+' 800w';photo.sizes='(max-width:700px) 200px, 480px'}if(h.cover)photo.src=h.cover;photo.alt=h.name;
  q('.n-name').textContent=h.name;q('.n-place').textContent=h.guide?h.where:h.area+', '+h.city;
@@ -158,7 +170,7 @@ async function closest(me,rough,tapped){
  for(const a of [q('.n-call'),q('.n-go')])if(h.guide)a.dataset.g=h.id;else delete a.dataset.g;
  q('.n-more')?.replaceChildren(...(h.more||[]).map(guideRow));
  q('.n-go').href='https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng;
- q('.n-all').href=rough;
+ q('.n-all').href=h.in?h.in.url:rough;if(h.in)q('.n-all').textContent=seeAll(h.in).textContent+' →';
  box.hidden=false;box.classList.remove('waiting');
  if(tapped){el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
  squaresAhead(el('map'),me,[h.lat,h.lng]);
@@ -212,13 +224,14 @@ try{
 // ---- saved hotels and recent searches, on this device only
 function readList(k){try{return JSON.parse(localStorage.getItem(k)||'[]')}catch{return []}}
 function saveList(k,v){try{localStorage.setItem(k,JSON.stringify(v.slice(0,50)))}catch{}}
+const keepable=path=>/^\/(h\/[a-z0-9-]+\/|find\?q=|directory\/hotel\/\d+\/[a-z0-9-]*$)/.test(path);
 function paint(k){
  const box=el(k);if(!box)return;
  box.replaceChildren();
  for(const item of readList(k)){
-  if(!/^\/(h\/[a-z0-9-]+\/|find\?q=)/.test(item.path))continue;
+  if(!keepable(item.path))continue;
   const row=document.createElement('article'),a=document.createElement('a');
-  row.className='kept';a.href=item.path;a.textContent=item.title;row.append(a);box.append(row);
+  row.className='kept';a.href=item.path;a.append(Object.assign(document.createElement('span'),{textContent:item.title}));if(item.where)a.append(Object.assign(document.createElement('small'),{textContent:item.where}));row.append(a);box.append(row);
   const del=document.createElement('button');del.className='light';del.textContent='Remove';del.setAttribute('aria-label','Remove '+item.title);
   del.onclick=()=>{saveList(k,readList(k).filter(x=>x.path!==item.path));paint(k)};row.append(del);
  }
@@ -227,10 +240,25 @@ function paint(k){
 const term=new URLSearchParams(location.search).get('q')?.trim();
 if(term&&location.pathname==='/find')saveList('recent',[{title:term,path:'/find?q='+encodeURIComponent(term)},...readList('recent').filter(x=>x.title!==term)].slice(0,8));
 paint('saved');paint('recent');
-document.querySelectorAll('.cards .stay').forEach(node=>{
- const btn=node.querySelector('.save'),share=node.querySelector('.share'),path=node.dataset.url,url=node.dataset.link,title=node.querySelector('h3').textContent;
+// Hotels opened lately: from a card, or from a listed hotel's own page.
+const look=h=>saveList('seen',[h,...readList('seen').filter(x=>x.path!==h.path)].slice(0,8));
+if(el('seen-here')){const {path,title,where}=el('seen-here').dataset;look({path,title,where})}
+paint('seen');
+const again=el('again'),lately=again?readList('seen').filter(x=>keepable(x.path)).slice(0,4):[];
+if(lately.length){
+ again.querySelector('ul').append(...lately.map(h=>{const li=document.createElement('li'),a=document.createElement('a');a.href=h.path;a.append(Object.assign(document.createElement('b'),{textContent:h.title}),Object.assign(document.createElement('span'),{textContent:h.where||''}));li.append(a);return li}));
+ again.hidden=false;
+}
+function hearts(node){
+ const btn=node.querySelector('.save');if(!btn)return;
+ const path=node.dataset.path||node.dataset.url,title=node.dataset.title||node.querySelector('h3').textContent,where=node.dataset.where||node.querySelector('.where')?.firstChild.textContent.split(' · ')[0]||'';
  const on=()=>readList('saved').some(x=>x.path===path);
  const label=()=>btn.setAttribute('aria-pressed',on());label();btn.hidden=false;
- btn.onclick=()=>{saveList('saved',on()?readList('saved').filter(x=>x.path!==path):[{title,path},...readList('saved')]);label()};
+ btn.onclick=()=>{saveList('saved',on()?readList('saved').filter(x=>x.path!==path):[{title,path,where},...readList('saved')]);label()};
+ node.querySelectorAll('a[data-tap=card]').forEach(a=>a.addEventListener('click',()=>look({title,path,where})));
+}
+document.querySelectorAll('.cards .stay,.g-card,#seen-here').forEach(hearts);
+document.querySelectorAll('.cards .stay').forEach(node=>{
+ const share=node.querySelector('.share'),url=node.dataset.link,title=node.querySelector('h3').textContent;
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
