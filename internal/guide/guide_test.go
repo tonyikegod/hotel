@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -223,6 +224,96 @@ func TestSQLiteExport(t *testing.T) {
 	os.WriteFile(p+"-wal", []byte("x"), 0o644)
 	if err := g.Inspect(ctx, &out, p, ""); err == nil {
 		t.Error("a database still in use must be refused")
+	}
+}
+
+// The layout our two collecting programs really write (seen 18 December 2026):
+// V7 is hotels(id, state_slug, data) beside tables of its own, V8 is
+// candidates(hotel_id, fingerprint, source_version, data). All data here is
+// invented.
+func TestCollectorFiles(t *testing.T) {
+	g := open(t)
+	save := func(name, sqlText string, data ...string) {
+		t.Helper()
+		db, err := sql.Open("sqlite", filepath.Join(g.Dir, "inbox", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		for i, d := range data {
+			if i == 0 {
+				if _, err := db.Exec(sqlText); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q := `INSERT INTO hotels VALUES(?,'lagos',?)`
+			if strings.Contains(sqlText, "candidates") {
+				q = `INSERT INTO candidates VALUES(?,'f','7',?)`
+			}
+			if _, err := db.Exec(q, fmt.Sprint("HN", i, "S"), d); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const v7 = `CREATE TABLE crawl_gaps(url TEXT, state_slug TEXT); CREATE TABLE hotels(id TEXT PRIMARY KEY, state_slug TEXT, data TEXT); CREATE TABLE pages(url TEXT, next_url TEXT)`
+	hotel := func(id, seen, road string) string {
+		return `{"hotel_id":"` + id + `","name":"Sample Inn ` + id + `","state":"Lagos","city":"Ikeja","street_address":"` + road + `","latitude":6.6,"longitude":3.35,"amenities":["Wifi"],"property_type":"Hotel","direct_phone":"","direct_email":null,"listing_page":3,"observed_utc":"` + seen + `","source_url":"https://example.com/h/1","nightly_price_ngn":20000,"hotel_image_urls":["https://example.com/a.jpg"],"room_categories":[{"name":"Deluxe","offers":[]},{"name":"Standard","offers":[]}]}`
+	}
+	save("v7.sqlite", v7, hotel("HN0S", "2026-12-16T10:00:00Z", "4 Sample Road"), hotel("HN1S", "2026-12-16T10:00:00Z", "5 Sample Road"))
+	if n, notes := load(t, g, "hotels", "v7.sqlite", false); n != [4]int{2, 0, 0, 0} || len(notes) != 0 {
+		t.Fatalf("V7: %v %v", n, notes)
+	}
+	if count(t, g, `SELECT count(*) FROM hotels WHERE source_id='HN0S' AND state='Lagos' AND city='Ikeja' AND address_ok=1 AND room_names='Deluxe · Standard' AND amenities='["Wifi"]' AND lifecycle='draft'`) != 1 || count(t, g, `SELECT count(*) FROM pins WHERE status='candidate'`) != 2 {
+		t.Error("V7's details were not read")
+	}
+	if count(t, g, `SELECT count(*) FROM images`) != 0 {
+		t.Error("links to another site's photos are not photos we may show")
+	}
+	// Collected again later: only the hotel that really changed counts.
+	save("v7b.sqlite", v7, hotel("HN0S", "2026-12-18T10:00:00Z", "4 Sample Road"), hotel("HN1S", "2026-12-18T10:00:00Z", "9 Sample Road"))
+	if n, _ := load(t, g, "hotels", "v7b.sqlite", false); n != [4]int{0, 1, 1, 0} {
+		t.Errorf("V7 again: %v", n)
+	}
+
+	const v8 = `CREATE TABLE candidates(hotel_id TEXT PRIMARY KEY, fingerprint TEXT, source_version TEXT, data TEXT)`
+	save("v8.sqlite", v8,
+		`{"hotel_id":"HN0S","name":"Sample Inn","full_address":"4 Sample Road","ownership_verified":false,"status":"candidate","sources":["https://example.com"],"candidate_phones":[{"value":"0803 111 0001","source":"hotel website","source_url":"https://example.com/contact","confidence":"high"},"08031110002"],"candidate_emails":[{"email":"desk@example.com"}],"candidate_whatsapp":["08031110003"]}`,
+		`{"hotel_id":"HN1S","name":"Sample Inn 1","status":"none","sources":[],"candidate_phones":[],"candidate_emails":[],"candidate_whatsapp":[]}`)
+	if n, notes := load(t, g, "contacts", "v8.sqlite", false); n != [4]int{1, 0, 0, 1} || len(notes) != 0 {
+		t.Fatalf("V8: %v %v", n, notes)
+	}
+	for q, want := range map[string]int{
+		`SELECT count(*) FROM contacts WHERE status='candidate'`:                                                                             4,
+		`SELECT count(*) FROM contacts WHERE value='+2348031110001' AND source='hotel website' AND source_url='https://example.com/contact'`: 1,
+		`SELECT count(*) FROM contacts WHERE value='+2348031110002' AND source='contact file'`:                                               1,
+		`SELECT count(*) FROM contacts WHERE value='desk@example.com' AND kind='email'`:                                                      1,
+		`SELECT count(*) FROM contacts WHERE value='+2348031110003' AND source LIKE '%WhatsApp'`:                                             1,
+		`SELECT count(*) FROM hotels WHERE phone!=''`:                                                                                        0, // nothing is public until a person approves it
+	} {
+		if n := count(t, g, q); n != want {
+			t.Errorf("%d, want %d: %s", n, want, q)
+		}
+	}
+}
+
+func TestContactFileWithPositions(t *testing.T) {
+	g := open(t)
+	inbox(t, g, "h.json", []any{map[string]any{"hotel_id": 1, "name": "Pin Inn", "state": "Lagos", "city": "Ikeja", "property_type": "Free wi-fi"}, map[string]any{"hotel_id": 2, "name": "Far Inn", "state": "Kano", "property_type": "Guest house"}})
+	load(t, g, "hotels", "h.json", false)
+	inbox(t, g, "osm.json", []any{
+		map[string]any{"hotel_id": 1, "source": "OpenStreetMap", "source_url": "https://www.openstreetmap.org/node/1", "latitude": 6.6, "longitude": 3.35, "phones": []string{"+234 803 111 0001"}},
+		map[string]any{"hotel_id": 2, "source": "OpenStreetMap", "latitude": 6.6, "longitude": 3.35}})
+	if n, notes := load(t, g, "contacts", "osm.json", false); n != [4]int{2, 0, 0, 0} || len(notes) != 0 {
+		t.Fatalf("%v %v", n, notes)
+	}
+	if n, _ := load(t, g, "contacts", "osm.json", false); n != [4]int{0, 0, 2, 0} {
+		t.Errorf("the same file again: %v", n)
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE status='candidate' AND source='OpenStreetMap'`) != 2 || count(t, g, `SELECT count(*) FROM pins WHERE warning!=''`) != 1 {
+		t.Error("positions wait for a person, and one far from its state is marked")
+	}
+	if count(t, g, `SELECT count(*) FROM hotels WHERE property_type=''`) != 1 {
+		t.Error("\"Free wi-fi\" isn't a kind of hotel")
 	}
 }
 

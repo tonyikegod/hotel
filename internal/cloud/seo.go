@@ -118,7 +118,10 @@ func hotelWords(h guide.Detail) (title, desc string) {
 	if len(see) > 0 {
 		desc += " See " + listed(see) + "."
 	}
-	return title, desc + " Contact the hotel directly to book."
+	if h.Phone != "" {
+		desc += " Contact the hotel directly to book."
+	}
+	return title, desc
 }
 
 // sharePicture shows in WhatsApp, Facebook and X when a page has no photo.

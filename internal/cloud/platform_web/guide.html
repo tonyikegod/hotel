@@ -22,11 +22,11 @@
 {{else if eq .View "hotel"}}{{with .H}}
 <p class="crumbs"><a href="/directory">All states</a> › <a href="{{stateurl .State}}">{{place .State}}</a>{{with $.Town}} › <a href="{{townurl $.H.State .Name}}">{{.Name}}</a>{{end}}</p>
 <h1>{{.Name}}</h1>
-<p class="note"><strong>Directory only: online booking is not available.</strong> Please contact the hotel directly.</p>
+<p class="note"><strong>Directory only: online booking is not available.</strong> {{if .Phone}}Please contact the hotel directly.{{else}}We don’t have its phone number yet.{{end}}</p>
 {{if .Photos}}<div class="g-photos">{{range $i,$p := .Photos}}<figure><img src="/directory/photo/{{.File}}-400.jpg" srcset="/directory/photo/{{.File}}-400.jpg 400w, /directory/photo/{{.File}}-800.jpg 800w" sizes="(max-width:700px) 90vw, 400px" width="400" height="300" alt="{{$.H.Name}}, {{$.H.City}}{{with .Room}}: {{.}}{{end}}"{{if $i}} loading="lazy"{{end}} decoding="async">{{with .Room}}<figcaption>{{.}}</figcaption>{{end}}</figure>{{end}}</div>{{end}}
 <div class="panel g-facts"><h2>Where it is</h2><p>{{.Where}}{{with .LGA}}<br>{{.}} LGA{{end}}</p>
 {{if not .Address}}<p class="muted">We don’t have the full street address yet.</p>{{end}}
-<div class="ctas">{{if .Phone}}<a class="btn" data-g="{{.ID}}" href="tel:{{.Phone}}">Call {{dial .Phone}}</a>{{end}}{{if .Lat}}<a class="btn light" data-g="{{.ID}}" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Get directions</a>{{end}}</div>
+<div class="ctas">{{if .Phone}}<a class="btn" data-g="{{.ID}}" href="tel:{{.Phone}}">Call {{dial .Phone}}</a>{{end}}{{if .Lat}}<a class="btn light" data-g="{{.ID}}" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination={{.Lat}},{{.Lng}}">Get directions</a>{{else if .Address}}<a class="btn light" data-g="{{.ID}}" rel="noopener" href="https://www.google.com/maps/search/?api=1&amp;query={{.Name}}, {{.Where}}, Nigeria">Find on Google Maps</a>{{end}}</div>
 {{if not .Phone}}<p class="muted">We haven’t confirmed a phone number for this hotel yet.</p>{{end}}{{with .Email}}<p><a href="mailto:{{.}}">{{.}}</a></p>{{end}}</div>
 {{if .Lat}}<div class="g-maps one" id="g-one" data-name="{{.Name}}">{{template "mapbox" $}}</div>{{end}}
 {{with .RoomNames}}<h2>Kinds of room</h2><p class="muted">From other listings. Ask the hotel for today’s rooms and prices.</p><ul class="g-kinds">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
