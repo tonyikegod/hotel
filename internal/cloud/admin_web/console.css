@@ -185,3 +185,4 @@ button:hover,a:hover{color:#1e40af}
 .photogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,46%),1fr));gap:12px;margin:14px 0}
 .photogrid .photo{display:block;margin:0;padding:0 0 10px;border:2px solid transparent;border-radius:12px;cursor:pointer;overflow-wrap:anywhere;min-width:0}.photogrid .photo.on{border-color:currentColor}
 .photogrid img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#8883}.photogrid span{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px}.photogrid small{display:block;padding:0 8px}.photogrid input{flex:none;margin:0}
+.line.health{justify-content:flex-start;align-items:flex-start}.line.health .chip{flex:none;min-width:70px;text-align:center}.line.health small{display:block}

@@ -262,3 +262,35 @@ document.querySelectorAll('.cards .stay').forEach(node=>{
  const share=node.querySelector('.share'),url=node.dataset.link,title=node.querySelector('h3').textContent;
  if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
 });
+
+// ---- suggestions while typing: places, then hotels. Enter still searches.
+document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
+ const form=box.form,list=document.createElement('ul');let timer,asked=0,at=-1;
+ list.className='sug';list.id='sug-'+n;list.setAttribute('role','listbox');list.setAttribute('aria-label','Suggestions');
+ for(const [k,v] of [['role','combobox'],['aria-autocomplete','list'],['aria-expanded','false'],['aria-controls',list.id]])box.setAttribute(k,v);
+ const shut=()=>{asked++;clearTimeout(timer);list.remove();at=-1;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant')};
+ const mark=i=>{const all=[...list.querySelectorAll('a')];at=(i+all.length+1)%(all.length+1);if(at===all.length)at=-1;all.forEach((a,j)=>a.setAttribute('aria-selected',j===at));
+  if(at<0)box.removeAttribute('aria-activedescendant');else{box.setAttribute('aria-activedescendant',all[at].id);all[at].scrollIntoView({block:'nearest'})}};
+ box.addEventListener('input',()=>{
+  clearTimeout(timer);const q=box.value.trim();if(q.length<2)return shut();
+  timer=setTimeout(async()=>{
+   const me=++asked;
+   try{
+    const res=await fetch('/api/suggest?q='+encodeURIComponent(q.toLowerCase()));if(!res.ok||me!==asked)return;
+    const found=await res.json();if(me!==asked)return;if(!found.length)return shut();
+    list.replaceChildren(...found.map((s,i)=>{
+     const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),w=document.createElement('span');
+     li.setAttribute('role','none');a.setAttribute('role','option');a.setAttribute('aria-selected','false');a.id=list.id+'-'+i;a.tabIndex=-1;a.href=s.url;b.textContent=s.name;w.textContent=(s.where||'')+(s.kind==='book'?' · Book online':'');a.append(b,w);li.append(a);return li}));
+    at=-1;form.append(list);box.setAttribute('aria-expanded','true');
+   }catch{}
+  },160);
+ });
+ box.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&list.isConnected){e.preventDefault();shut()}
+  else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&list.isConnected){e.preventDefault();mark(e.key==='ArrowDown'?at+1:at<0?list.childElementCount-1:at-1)}
+  else if(e.key==='Enter'&&at>=0){e.preventDefault();list.querySelectorAll('a')[at].click()}
+ });
+ form.addEventListener('submit',shut);
+ document.addEventListener('click',e=>{if(!form.contains(e.target))shut()});
+ box.addEventListener('blur',()=>setTimeout(()=>{if(!form.contains(document.activeElement))shut()},200));
+});

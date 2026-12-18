@@ -36,6 +36,11 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 	if day != "" {
 		key += ":" + day
 	}
+	s.remindOwner(ctx, t, key, m)
+}
+
+// remindOwner sends one reminder by every channel the owner has, each once.
+func (s *Server) remindOwner(ctx context.Context, t Tenant, key string, m billMsg) {
 	email, _ := s.control.OwnerEmail(ctx, t.ID)
 	if cur, err := s.control.TenantByID(ctx, t.ID); err == nil {
 		t = cur // the latest phone number and Telegram chat
@@ -56,7 +61,7 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 		}
 		if err != nil {
 			s.control.ReleaseNotice(ctx, key, channel) // try again on the next run
-			s.log.Error("billing reminder", "hotel", t.Slug, "kind", kind, "channel", channel, "err", err)
+			s.log.Error("billing reminder", "hotel", t.Slug, "notice", key, "channel", channel, "err", err)
 		}
 	}
 	send("email", s.emailProvider().enabled() && strings.Contains(email, "@"), func(c context.Context) error {
@@ -68,6 +73,28 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 	bot := s.bot()
 	send("telegram", bot.enabled() && t.TelegramChatID != "", func(c context.Context) error {
 		return bot.Send(c, t.TelegramChatID, t.Name+"\n"+m.text)
+	})
+}
+
+// trialEnding is an early word to the owner, a month before a long free time
+// ends, with what it will cost. A hotel is never charged without paying a
+// bill or switching on automatic payment itself.
+func (s *Server) trialEnding(ctx context.Context, t Tenant, sub Subscription, set BillingSettings, today string) {
+	if !sub.Trial || today < addDays(sub.DueDate, -30) || today >= addDays(sub.DueDate, -billDaysAhead) {
+		return
+	}
+	if at, err := time.Parse(time.RFC3339, t.CreatedAt); err != nil || today < addDays(lagosDate(at), 14) {
+		return // just joined: the sign-up page said it all
+	}
+	cost := billAmount(s.readHotelStats(ctx, t.ID, "", "").Rooms, set)
+	if cost == 0 {
+		return
+	}
+	day := shortDate(sub.DueDate)
+	s.remindOwner(ctx, t, fmt.Sprintf("trial30:%d:%s", t.ID, sub.DueDate), billMsg{
+		subject: "Your free time ends on " + day,
+		text: fmt.Sprintf("Your free time on %s ends on %s. After that it is about %s a month for the rooms you have now. You don't need to do anything yet: your first bill comes a week before. Nothing is taken from you unless you pay a bill, or switch on automatic payment. See it here: %s",
+			Brand(), day, Naira(cost), s.payURL()),
 	})
 }
 

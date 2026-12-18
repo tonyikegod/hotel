@@ -1,12 +1,12 @@
 // Admin console: the hotel guide (T77). Every list comes a page at a time from
 // the server; nothing here decides who may do what, the server does.
-const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['photos', 'Photos'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
+const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['photos', 'Photos'], ['reports', 'Reports'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
 const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
 function guideConsole() {
   return {
     tabs: GUIDE_TABS, queues: GUIDE_QUEUES, view: 'overview', o: null, rows: [], more: false, total: 0, working: false, err: '',
     queue: 'draft', state: '', find: '', after: [0], picked: [], rec: null, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' },
-    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, right: '', v: null, span: 30, rank: 'opened', vstate: '', top: [], skip: 0,
+    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, right: '', answered: false, v: null, span: 30, rank: 'opened', vstate: '', top: [], skip: 0,
     async init() { await this.go('overview'); },
     sure(q) { return window.confirm(q); },
     async call(method, path, body) { return this.api(method, '/guide' + path, body); },
@@ -30,6 +30,7 @@ function guideConsole() {
           this.rows = r.hotels; this.total = r.total; this.more = r.hotels.length === r.size;
         }
         if (this.view === 'photos') { const r = await this.call('GET', '/photos?' + new URLSearchParams({ state: this.state, after: at })); this.rows = r.photos; this.total = r.total; this.more = r.photos.length === 24; r.photos.forEach(p => this.photo(p.id)); }
+        if (this.view === 'reports') this.page((await this.call('GET', '/reports?after=' + at + (this.answered ? '&done=1' : ''))).map(r => ({ ...r, say: '' })));
         if (this.view === 'duplicates') this.page(await this.call('GET', '/duplicates?after=' + at));
         if (this.view === 'audit') this.page(await this.call('GET', '/audit?before=' + at));
         if (this.view === 'claims') { this.page((await this.call('GET', '/claims?status=' + this.claimStatus + '&before=' + at)).map(c => ({ ...c, evidence: '', callback: '', why: '', code: '', tenant: '' }))); this.held = (await this.call('GET', '/held')).map(h => ({ ...h, note: '', code: '' })); }
@@ -93,6 +94,11 @@ function guideConsole() {
       const n = this.picked.length;
       if (!n || !this.sure((approve ? 'Show ' : 'Reject ') + n + (n === 1 ? ' photo' : ' photos') + (approve ? ' to the public?' : '?'))) return;
       if (await this.act('/photos', { ids: this.picked, approve, licence: this.right }, approve ? 'Approved' : 'Rejected')) { this.picked = []; await this.load(); }
+    },
+    whyText: k => ({ closed: 'It has closed down', contact: 'The phone number is wrong', place: 'The address or map is wrong', photo: 'A photo is not of this hotel', fake: 'It is not a real hotel', mine: 'They work there and want it corrected or removed', other: 'Something else' })[k] || k,
+    async settle(r, how) {
+      if (how === 'hide' && !this.sure('Take ' + r.hotel + ' off the public site?')) return;
+      if (await this.act('/reports/' + r.id, { fixed: how === 'fixed', hide: how === 'hide', answer: r.say })) await this.load();
     },
     async undo(i) {
       if (!this.sure('Undo this import of ' + i.file + '?\n\n' + { hotels: 'Every hotel it brought in is archived and leaves the public site. Hotels that have joined or are being claimed stay. Details it changed on older hotels are kept.', images: 'Every photo it brought in is taken off the public site.', contacts: 'Contacts nobody has approved yet are rejected. Approved ones stay.' }[i.kind] + '\n\nNothing is deleted. Importing the file again brings it back.')) return;

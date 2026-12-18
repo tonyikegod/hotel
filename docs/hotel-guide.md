@@ -38,6 +38,12 @@ Records are saved 250 at a time (photos 25). An import that is cut off goes on f
 
 **Photos.** Hotel guide, Photos shows 24 waiting photos at a time. Tick the ones you have looked at and write who gave permission, once for all of them. Without that note none can be approved.
 
+**Reports from guests.** Each public hotel page has "Something wrong here?". Reports wait under Hotel guide, Reports. Check first: a report can be wrong, or come from a rival. One answer settles every waiting report on that hotel for the same reason. Only "Take the hotel off the site" changes anything for guests.
+
+**One picture, one hotel.** The same picture can't be approved while another hotel also has it: it is a stand-in, or one of them has the wrong photo. Pictures of one plain colour are left out at import, and small or blurred ones are marked.
+
+**A hotel with no number, a wrong number, or two people claiming it.** Nobody can give their own number to claim a hotel. They write from the Contact page; a reviewer finds the hotel's number from a source other than them, adds it under Contacts with how it was checked, and approves it. The claim then goes the normal way, with a document and a call back. For a change of owner or a stolen login, a super admin suspends the claim (online booking stops), checks, then restores it or approves the new one. Each step is in History.
+
 **Facilities.** "Free Wi-Fi", "Internet" and so on become one filter each, worked out inside the database (`0002_facilities.sql`, `facilities.go`). Guests are told to confirm with the hotel.
 
 ## Who may do what

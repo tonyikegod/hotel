@@ -51,6 +51,7 @@ type receipt struct {
 	Printed string
 	Account *transferAccount // where to pay what is left, if the hotel takes transfers
 	Proof   string           // WhatsApp to the hotel, once they have
+	Cancel  cancelAsk
 }
 
 var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transfer": "Bank transfer", "paystack": "Online (Paystack)", "other": "Other"}
@@ -115,6 +116,9 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 		if rc.Account != nil {
 			rc.Proof = s.whatsappLink(r.Context(), rc.Tenant, fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
 				rc.Tenant.Name, Naira(rc.Balance), rc.Booking.Ref, rc.Booking.Guest.Name))
+		}
+		if r.PathValue("token") != "" { // only at our own address, where the form is answered
+			rc.Cancel = s.cancelAsk(r.Context(), rc)
 		}
 		s.page(w, http.StatusOK, "receipt", rc)
 		return

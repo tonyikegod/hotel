@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hms/internal/auth"
+	"hms/internal/guide"
 	"math"
 	"math/big"
 	"net/http"
@@ -609,6 +610,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show(e.Error())
 			return
 		}
+		s.seenBefore(ctx, t)
 		s.signupDone(w, r, s.ownershipCheck(ctx, t, t.Phone, in.State), in)
 		return
 	default:
@@ -667,4 +669,37 @@ func prevStep(step string) string {
 func httpSize(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 16384)
 	return r.ParseForm() == nil
+}
+
+// seenBefore asks a person to look when a new hotel may be one that already
+// joined: the same name in the same state, or the same spot on the map. It
+// could be a second free year for one hotel. It never stops anybody, because
+// two hotels can share a name or a building.
+func (s *Server) seenBefore(ctx context.Context, t Tenant) {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT o.name,o.slug,o.state,n.state,coalesce(o.lat_e6,0),coalesce(o.lng_e6,0),coalesce(n.lat_e6,0),coalesce(n.lng_e6,0) FROM tenants o JOIN tenants n ON n.id=? WHERE o.id!=n.id`, t.ID)
+	if err != nil {
+		s.log.Error("repeat sign-up check", "err", err)
+		return
+	}
+	var like []string
+	for rows.Next() {
+		var name, slug, state, mine string
+		var a, b, c, d float64
+		if rows.Scan(&name, &slug, &state, &mine, &a, &b, &c, &d) != nil {
+			break
+		}
+		near := a != 0 && c != 0 && guide.Km(a/1e6, b/1e6, c/1e6, d/1e6) < .08
+		if (near || state == mine && guide.Key(name) == guide.Key(t.Name)) && len(like) < 3 {
+			like = append(like, slug)
+		}
+	}
+	rows.Close()
+	if len(like) == 0 {
+		return
+	}
+	now := s.now()
+	if _, err := s.control.db.ExecContext(ctx, `INSERT INTO support_tasks(tenant_id,subject,priority,due,author,created_at) VALUES(?,?,'normal',?,'sign-up',?)`,
+		t.ID, clip("Is this the same hotel as "+strings.Join(like, ", ")+"? One free year for each hotel.", 200), lagosDate(now), stamp(now)); err != nil {
+		s.log.Error("repeat sign-up check", "err", err)
+	}
 }

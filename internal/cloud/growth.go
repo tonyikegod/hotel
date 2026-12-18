@@ -166,17 +166,18 @@ func (s *Server) moderation(w http.ResponseWriter, r *http.Request, a Admin) {
 			s.writeErr(w, e)
 			return
 		}
-		rows, e := db.QueryContext(ctx, "SELECT created_at,kind,slug,details FROM enquiries ORDER BY id DESC LIMIT 100")
+		rows, e := db.QueryContext(ctx, `SELECT id,created_at,kind,slug,details,done_at,done_by,note FROM enquiries ORDER BY done_at!='',id DESC LIMIT 200`)
 		if e != nil {
 			s.writeErr(w, e)
 			return
 		}
 		defer rows.Close()
-		items := []string{}
+		items := []map[string]any{}
 		for rows.Next() {
-			var at, k, slug, msg string
-			if rows.Scan(&at, &k, &slug, &msg) == nil {
-				items = append(items, strings.Join([]string{at, k, slug, msg}, " · "))
+			var id int64
+			var at, k, slug, msg, done, by, note string
+			if rows.Scan(&id, &at, &k, &slug, &msg, &done, &by, &note) == nil {
+				items = append(items, map[string]any{"id": id, "at": at, "kind": k, "slug": slug, "text": msg, "done": done, "by": by, "note": note})
 			}
 		}
 		writeJSON(w, 200, map[string]any{"items": items, "days": days})
@@ -185,6 +186,7 @@ func (s *Server) moderation(w http.ResponseWriter, r *http.Request, a Admin) {
 	var in struct {
 		Action, Slug, Reason string
 		Days                 int
+		ID                   int64
 	}
 	if e := readJSON(w, r, &in, 4096); e != nil {
 		s.writeErr(w, e)
@@ -197,7 +199,7 @@ func (s *Server) moderation(w http.ResponseWriter, r *http.Request, a Admin) {
 	}
 	defer tx.Rollback()
 	var id int64
-	if in.Action != "reward" && tx.QueryRow("SELECT id FROM tenants WHERE slug=?", in.Slug).Scan(&id) != nil {
+	if in.Action != "reward" && in.Action != "done" && tx.QueryRow("SELECT id FROM tenants WHERE slug=?", in.Slug).Scan(&id) != nil {
 		s.writeErr(w, bad("Unknown hotel"))
 		return
 	}
@@ -208,6 +210,18 @@ func (s *Server) moderation(w http.ResponseWriter, r *http.Request, a Admin) {
 			break
 		}
 		_, e = tx.Exec("UPDATE billing_settings SET referral_days=?", in.Days)
+	case "done":
+		note := strings.TrimSpace(in.Reason)
+		if len(note) < 5 || len(note) > 300 {
+			e = bad("Write what you did, so the next person knows")
+			break
+		}
+		var res sql.Result
+		if res, e = tx.Exec("UPDATE enquiries SET done_at=?,done_by=?,note=? WHERE id=? AND done_at=''", stamp(s.now()), a.Email, note, in.ID); e == nil {
+			if n, _ := res.RowsAffected(); n == 0 {
+				e = bad("Somebody has already dealt with this one")
+			}
+		}
 	case "verify", "unverify":
 		_, e = tx.Exec("UPDATE listings SET verified=?,dirty=dirty+1 WHERE tenant_id=?", in.Action == "verify", id)
 	case "hide", "show":

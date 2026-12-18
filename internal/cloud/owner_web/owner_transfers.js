@@ -3,6 +3,9 @@
 // owner_page.js.
 function ownerTransfers() {
   return {
+    asks: [],
+    async loadAsks() { this.asks = await this.api('GET', '/cancel-requests'); },
+    async askDone(ref) { try { this.asks = await this.api('POST', '/cancel-requests', { ref }); this.toast('Taken off the list'); await this.loadStatus(); } catch (e) { this.toast(e.message, true); } },
     tr: null, trSaved: {}, trPassword: '',
     async loadTransfers() {
       const d = await this.api('GET', '/transfers');

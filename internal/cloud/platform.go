@@ -20,7 +20,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "placenames": placeNames, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).

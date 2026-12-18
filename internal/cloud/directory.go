@@ -625,6 +625,18 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		}
 		d["Widened"] = len(list) > 0
 	}
+	if len(list) == 0 && path != "/" && strings.TrimSpace(q.Get("q")) != "" { // a slip of the finger
+		if right, ok := s.rightFor(q.Get("q")); ok {
+			again := url.Values{}
+			for k, v := range q {
+				again[k] = v
+			}
+			again.Set("q", right)
+			if found, e := s.matches(again); e == nil && len(found) > 0 {
+				list, d["Meant"] = found, right
+			}
+		}
+	}
 	find := path != "/" && path != "/for-hotels"
 	d["Total"] = len(list)
 	switch {
@@ -736,6 +748,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	if find && asked.Get("page") == "" && (asked.Get("q") != "" || asked.Get("state") != "" || asked.Get("city") != "") {
 		shown, _ := d["GuideList"].([]guide.Card)
+		shown = hits(d, shown)
 		s.searched(r, asked.Get("q"), guide.State(asked.Get("state")), shown, d["Total"].(int)+len(shown))
 	}
 	return true

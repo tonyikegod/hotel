@@ -67,6 +67,6 @@ func (g *Store) Photos(ctx context.Context, state string, after int64) (map[stri
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+from, state).Scan(&total); err != nil {
 		return nil, err
 	}
-	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.room,i.licence,i.width,i.height,h.name hotel,h.city,h.state`+from+` AND i.id>?2 ORDER BY i.id LIMIT 24`, state, after)
+	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,(SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected') shared,i.room,i.licence,i.width,i.height,h.name hotel,h.city,h.state`+from+` AND i.id>?2 ORDER BY i.id LIMIT 24`, state, after)
 	return map[string]any{"photos": list, "total": total}, err
 }

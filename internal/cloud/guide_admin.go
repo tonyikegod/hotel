@@ -87,6 +87,9 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 				}
 			}
 			o["active"], o["goal"] = active, goalHotels
+			if o["steps"], err = s.ownerSteps(r.Context(), len(rows), active); err != nil {
+				return nil, err
+			}
 		}
 		if list, ok := o["states"].([]guide.Row); ok {
 			joined, err := s.joinedByState(r.Context())
@@ -151,6 +154,12 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	})
 	do(false, "/photos", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecideImages(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "licence"))
+	})
+	get("/reports", func(r *http.Request) (any, error) {
+		return s.guide.Reports(r.Context(), r.URL.Query().Get("done") == "", num(r, "after"))
+	})
+	do(false, "/reports/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.AnswerReport(r.Context(), a.Email, id(r), in["fixed"] == true, in["hide"] == true, str(in, "answer"))
 	})
 	do(true, "/imports/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		n, err := s.guide.Undo(r.Context(), a.Email, id(r))
@@ -550,4 +559,12 @@ func (s *Server) joinedByState(ctx context.Context) (map[string]int, error) {
 		out[state] = n
 	}
 	return out, rows.Err()
+}
+
+// ownerSteps is how far hotels get, from confirming a phone to real use.
+func (s *Server) ownerSteps(ctx context.Context, registered, active int) (list [][2]any, err error) {
+	var tried, ready, booked int
+	err = s.control.db.QueryRowContext(ctx, `SELECT (SELECT count(DISTINCT phone) FROM signups WHERE purpose='signup' AND verified_at IS NOT NULL),
+	 (SELECT count(*) FROM listings WHERE ready=1),(SELECT count(DISTINCT tenant_id) FROM payments WHERE status='confirmed')`).Scan(&tried, &ready, &booked)
+	return [][2]any{{"Confirmed a phone", max(tried, registered)}, {"Registered", registered}, {"Page ready for guests", ready}, {"Paid online or by transfer at least once", booked}, {"Took a booking this month", active}}, err
 }

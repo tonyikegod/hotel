@@ -502,6 +502,9 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 		http.Redirect(w, r, s.HotelURL(t.Slug)+"pay/transfer/"+x.Token, http.StatusFound)
 	})
 	m.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) { s.receiptPage(w, r, r.PathValue("token"), false) })
+	m.HandleFunc("POST /r/{token}/cancel", s.askCancel)
+	m.HandleFunc("GET /owner/api/cancel-requests", s.ownerAuth(s.ownerCancelRequests))
+	m.HandleFunc("POST /owner/api/cancel-requests", s.ownerAuth(s.ownerCancelRequests))
 	m.HandleFunc("GET /r/{token}/receipt.pdf", func(w http.ResponseWriter, r *http.Request) { s.receiptPage(w, r, r.PathValue("token"), true) })
 }
 

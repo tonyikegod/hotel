@@ -15,7 +15,7 @@ import (
 // The owner's decisions:
 //   - each hotel pays a price per active room each month, with an optional
 //     monthly minimum, both set by the platform admin (billing_settings);
-//   - a 30-day free trial and 3 days of grace after a bill falls due (both
+//   - a free first year (T83; 30 days before) and 3 days of grace after a bill falls due (both
 //     editable by the admin);
 //   - owners pay with a Paystack link, or a saved card is charged
 //     automatically on the due date;
@@ -111,7 +111,10 @@ func (s *Server) billingLoop(ctx context.Context) {
 		s.purgeDrafts(ctx)
 		if err := s.RunBilling(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("billing run", "err", err)
+		} else {
+			s.billedAt.Store(s.now().Unix())
 		}
+		s.watchHealth(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -191,6 +194,7 @@ func (s *Server) billHotel(ctx context.Context, t Tenant, set BillingSettings) e
 		t.BillingState = state
 	}
 	if !open {
+		s.trialEnding(ctx, t, sub, set, today)
 		return nil
 	}
 	switch state {

@@ -113,6 +113,7 @@ function owner() {
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
         if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
+        if (tab === 'bookings') await this.loadAsks();
         if (tab === 'transfers') await this.loadTransfers();
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');

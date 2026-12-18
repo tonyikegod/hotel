@@ -27,6 +27,7 @@ type alertKind struct {
 var alertKinds = []alertKind{
 	{"refund", "Refunds needed (a guest paid but the room was gone)", true, true},
 	{"transfer", "Bank transfers from guests to check", true, true},
+	{"cancel_request", "A guest asks to cancel a booking", true, true},
 	{"message_failed", "A guest couldn't be reached by SMS or email", false, true},
 	{"offline", "Hotel system offline, and back online", true, true},
 	{"power_tamper", "Power on in an empty room", true, true},
