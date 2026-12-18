@@ -110,19 +110,10 @@ func clampLimit(n int) int {
 	return n
 }
 
-// words are what to look for, without those that say nothing.
-func (f Find) words() (out []string) {
-	for _, w := range strings.Fields(Key(f.Q)) {
-		if w != "hotel" && w != "hotels" && w != "in" && w != "the" && len(out) < 6 {
-			out = append(out, w)
-		}
-	}
-	return out
-}
+func (f Find) words() []string { return Words(f.Q) }
 
-// where is the condition for what was asked. Words are found through the
-// full-text index; loosely also finds letters inside a word.
-func (f Find) where(loosely bool) (string, []any) {
+// place is the condition for where and with what facilities.
+func (f Find) place() (string, []any) {
 	w, a := live, []any{}
 	if f.State != "" {
 		w += ` AND state=?`
@@ -136,6 +127,13 @@ func (f Find) where(loosely bool) (string, []any) {
 		w += ` AND facilities&?=?`
 		a = append(a, f.Has, f.Has)
 	}
+	return w, a
+}
+
+// where is the condition for what was asked. Words are found through the
+// full-text index; loosely also finds letters inside a word.
+func (f Find) where(loosely bool) (string, []any) {
+	w, a := f.place()
 	words := f.words()
 	if loosely {
 		for _, x := range words {

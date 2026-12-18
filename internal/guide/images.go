@@ -71,6 +71,16 @@ func (j *job) image(hotel int64, sid string, r record) (int, error) {
 		j.note(sid, "a photo that is too small")
 		return skipped, nil
 	}
+	small, err := imageutil.Decode(sizes[len(sizes)-1].JPEG)
+	if err != nil {
+		return 0, err
+	}
+	blank, clear := imageutil.Look(small)
+	if blank {
+		j.note(sid, "a picture of one plain colour, not a photo")
+		return skipped, nil
+	}
+	clear = clear && sizes[0].Width >= 600
 	if !j.dry {
 		if err := writeOnce(filepath.Join(j.g.Dir, "originals", hash), data); err != nil {
 			return 0, err
@@ -81,8 +91,8 @@ func (j *job) image(hotel int64, sid string, r record) (int, error) {
 			}
 		}
 	}
-	_, err = j.tx.Exec(`INSERT INTO images(hotel_id,sha256,original,source_url,licence,room,width,height,bytes,import_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		hotel, hash, name, safeURL(r.str("url", 500)), r.str("reuse", 200), r.str("room", 120), sizes[0].Width, sizes[0].Height, len(data), j.id, j.g.ts())
+	_, err = j.tx.Exec(`INSERT INTO images(hotel_id,sha256,original,source_url,licence,room,width,height,bytes,clear,import_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		hotel, hash, name, safeURL(r.str("url", 500)), r.str("reuse", 200), r.str("room", 120), sizes[0].Width, sizes[0].Height, len(data), clear, j.id, j.g.ts())
 	return added, err
 }
 

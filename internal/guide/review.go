@@ -292,6 +292,15 @@ func (g *Store) decideImage(tx *sql.Tx, who string, id int64, approve bool, lice
 		if status = "approved"; len(licence) < 10 {
 			return problem("write who gave permission to use this photo, and when")
 		}
+		// One picture can't be of two hotels: it is a stand-in, or one of them
+		// has the wrong photo.
+		var others int
+		if err := tx.QueryRow(`SELECT count(DISTINCT x.hotel_id) FROM images i JOIN images x ON x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected' WHERE i.id=?`, id).Scan(&others); err != nil {
+			return err
+		}
+		if others > 0 {
+			return problem("the same picture is listed for another hotel (%d in all). Reject it for every hotel it doesn't show first", others+1)
+		}
 	}
 	if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
 		return err

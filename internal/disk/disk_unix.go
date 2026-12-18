@@ -1,10 +1,11 @@
 //go:build linux || darwin
 
-package edge
+package disk
 
 import "syscall"
 
-func diskSpace(dir string) (uint64, bool) {
+// Free is the space left for new files where dir is, if the system says.
+func Free(dir string) (uint64, bool) {
 	var s syscall.Statfs_t
 	if syscall.Statfs(dir, &s) != nil {
 		return 0, false

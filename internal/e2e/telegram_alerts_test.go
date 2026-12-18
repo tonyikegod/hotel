@@ -66,7 +66,7 @@ func TestEveryHotelAlert(t *testing.T) {
 		m := k.(map[string]any)
 		kinds[m["key"].(string)] = m["on"].(bool)
 	}
-	if len(kinds) != 16 || !kinds["check_in"] || kinds["staff_login"] || al["telegram_chat"] != true {
+	if len(kinds) != 17 || !kinds["check_in"] || kinds["staff_login"] || al["telegram_chat"] != true {
 		t.Fatalf("alert kinds: %v", al)
 	}
 

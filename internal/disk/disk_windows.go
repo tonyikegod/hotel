@@ -1,4 +1,4 @@
-package edge
+package disk
 
 import (
 	"path/filepath"
@@ -6,7 +6,8 @@ import (
 	"unsafe"
 )
 
-func diskSpace(dir string) (uint64, bool) {
+// Free is the space left for new files where dir is, if the system says.
+func Free(dir string) (uint64, bool) {
 	path, err := filepath.Abs(dir)
 	if err != nil {
 		return 0, false

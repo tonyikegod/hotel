@@ -39,6 +39,10 @@ type Store struct {
 	bestRev  int64
 	bestDay  int
 
+	knownMu    sync.Mutex // words of the public hotels, for putting spelling right
+	knownRev   int64
+	knownWords map[string]int
+
 	factsMu  sync.Mutex
 	factsRev int64
 	facts    map[string]Facts

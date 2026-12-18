@@ -111,7 +111,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div>
 
   <div class="row tabs" x-show="!unpaid()">
-    <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : '')"></button></template>
+    <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : k==='bookings' && st.cancels_to_check ? ' (' + st.cancels_to_check + ')' : '')"></button></template>
     <select class="more" aria-label="More" :class="inMore() && 'on'" @change="$event.target.value && show($event.target.value)" x-effect="$el.value = inMore() ? tab : ''"><option value="">More…</option><template x-for="[k, v] in MORE_TABS" :key="k"><option :value="k" :selected="tab===k" x-text="v"></option></template></select>
     <span class="grow"></span>
     <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
@@ -179,6 +179,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
 </div></template></details></section></template></div></template>
 
+  <template x-if="tab==='bookings'&&asks.length"><div class="card"><h2>Guests asking to cancel</h2><p class="muted">The room is still theirs. If you agree, cancel the booking at the front desk, then tell the guest.</p>
+    <template x-for="c in asks" :key="c.ref"><div class="spread" style="border-top:1px solid var(--line);padding:12px 0;gap:12px;flex-wrap:wrap"><div><strong x-text="c.guest+' · '+c.ref"></strong><br><span x-text="c.room+', '+fmtDate(c.check_in)+' to '+fmtDate(c.check_out)"></span><br><span class="muted" x-text="(c.why?'“'+c.why+'” ':'')+(!c.paid_kobo?'Nothing paid yet.':c.back_kobo?'Your rule gives back '+naira(c.back_kobo)+'.':'Your rule gives nothing back.')"></span></div><div class="row"><a class="btn sm" x-show="c.phone" :href="'tel:'+c.phone">Call</a><button class="btn sm ghost" @click="askDone(c.ref)">I have dealt with it</button></div></div></template></div></template>
   <template x-if="tab==='bookings'"><div class="card tablewrap">
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>
     <table x-show="bookings.length">
@@ -466,7 +468,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <span x-text="naira(bill.plan.price_per_room_kobo)"></span> per room each month<span x-show="bill.plan.minimum_kobo > 0"> (at least <span x-text="naira(bill.plan.minimum_kobo)"></span>)</span>.
           With <span x-text="bill.plan.rooms"></span> rooms that is <strong x-text="naira(bill.plan.estimate_kobo)"></strong> a month.</p>
         <p x-show="bill.plan.price_per_room_kobo === 0 && bill.plan.minimum_kobo === 0" class="muted">There is nothing to pay at the moment.</p>
-        <p x-show="bill.trial && bill.state==='trial'">Your free trial ends on <strong x-text="fmtDate(bill.due_date)"></strong>.</p>
+        <p x-show="bill.trial && bill.state==='trial'">Your free time ends on <strong x-text="fmtDate(bill.due_date)"></strong><span x-text="', '+(bill.days_left===1?'1 day':bill.days_left+' days')+' from today'"></span>. Nothing is taken after that unless you pay a bill, or switch on automatic payment.</p>
         <p x-show="!bill.trial && bill.state==='active'">Paid until <strong x-text="fmtDate(bill.due_date)"></strong>.</p>
         <p x-show="bill.state==='past_due'">Your payment was due on <strong x-text="fmtDate(bill.due_date)"></strong>. Online booking stops on <strong x-text="fmtDate(bill.suspends_on)"></strong> unless it is paid.</p>
         <p class="muted small" x-show="!bill.open_invoice && bill.state!=='past_due' && bill.state!=='suspended' && bill.state!=='free'">Your next bill is ready from <span x-text="fmtDate(bill.bill_from)"></span>.</p>

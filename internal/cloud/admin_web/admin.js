@@ -128,6 +128,7 @@ const NAV = [
  ['reviews','Guest reviews','M12 21C-5 10 6-2 12 6c6-8 17 4 0 15z'],
  ['delivery','Integrations','M8 3v6M16 3v6M5 9h14v2a7 7 0 01-14 0zM12 18v4'],
  ['site','Google & adverts','M4 10v4h4l7 5V5l-7 5zM18 9q3 3 0 6'],
+ ['health','System health','M3 12h3l2-5 4 11 3-8 2 2h4M12 21C4 15 2 11 2 8a5 5 0 0110-2 5 5 0 0110 2c0 3-2 7-10 13z'],
  ['audit','Admin activity','M3 12h4l3-8 4 16 3-8h4']
 ];
 const FILTERS={all:'All hotels',open:'Booking open',paused:'Booking paused',offline:'Offline 24h+',suspended:'Suspended',edge:'Hotel PC',cloud:'Cloud only',paid:'Paid plan',trial:'Free trial',unpaid:'Payment due',pin:'Missing pin',missing:'Needs setup',photos:'No photos',rooms:'No rooms',ready:'Paystack ready',listed:'Public listing',verified:'Listing verified',featured:'Featured',owner:'Phone verified',wa:'WhatsApp on',sent:'SMS used',smsFailed:'SMS errors',failed:'Failed sends',recent:'New this period',notify:'Guest alerts off',tasks:'Open follow-ups'};

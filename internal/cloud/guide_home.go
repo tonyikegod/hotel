@@ -102,6 +102,10 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		more += "?" + v.Encode()
 	}
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
+	if d["Meant"] == nil { // the hotels that take bookings may have been found by another spelling
+		d["Meant"] = p.Meant
+	}
+	d["Close"] = p.Close
 }
 
 // nearAnswer is the closest hotel and a few more. Guide says the closest one
@@ -233,17 +237,6 @@ func (s *Server) areaOf(ctx context.Context, lat, lng float64) *area {
 		return nil
 	}
 	return &area{place(state), stateURL(state), count[state]}
-}
-
-// placeNames are the states as people type them, for the search box to offer.
-func placeNames() []string {
-	out := make([]string, len(guide.States))
-	for i, s := range guide.States {
-		if out[i] = s; s == "FCT" {
-			out[i] = "Abuja"
-		}
-	}
-	return out
 }
 
 // bigPlaces are offered on the home page until the directory has its own.

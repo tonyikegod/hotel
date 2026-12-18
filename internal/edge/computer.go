@@ -3,6 +3,7 @@ package edge
 import (
 	"context"
 	"fmt"
+	"hms/internal/disk"
 	"hms/internal/qr"
 	"net"
 	"sort"
@@ -25,7 +26,7 @@ func (s *Server) computer(ctx context.Context) map[string]any {
 	if _, port, err := net.SplitHostPort(s.cfg.Listen); err == nil {
 		out["local"] = "http://hms.local:" + port + "/"
 	}
-	if bytes, ok := diskSpace(s.cfg.DataDir); ok {
+	if bytes, ok := disk.Free(s.cfg.DataDir); ok {
 		out["free_bytes"] = bytes
 	}
 	backup := s.backup.job.Status()

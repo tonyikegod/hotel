@@ -110,7 +110,13 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	var toCheck int // T73: transfers guests say they have made
 	s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM payments p JOIN transfers x ON x.payment_id=p.id WHERE p.tenant_id=? AND p.status='pending' AND x.claimed_at IS NOT NULL`, t.ID).Scan(&toCheck)
+	asks, err := s.cancelRequests(r.Context(), t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"cancels_to_check":   len(asks),
 		"transfers_to_check": toCheck,
 		"tenant":             t,
 		"hotel_url":          s.HotelURL(t.Slug),

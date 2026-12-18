@@ -108,6 +108,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"hotels": rows, "in": s.areaOf(r.Context(), float64(a)/1e6, float64(b)/1e6)})
 	}))
+	m.HandleFunc("POST /directory/report/{id}", on(guideOn, s.reportHotel))
 	m.HandleFunc("GET /sitemap-directory/{part}", on(guideOn, s.guideSitemap))
 
 	m.HandleFunc("GET /claim/{id}", on(claimsOn, s.claimPage))
@@ -222,7 +223,7 @@ type stateRow struct {
 // guideStates is the list of states, 12 to a page, with a search box.
 func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 	q := clip(strings.TrimSpace(r.URL.Query().Get("q")), 100)
-	if st := guide.State(q); st != "" {
+	if st := guide.State(q); st != "" && q != "" {
 		http.Redirect(w, r, "/directory/"+url.PathEscape(st), http.StatusFound)
 		return
 	}
@@ -246,7 +247,7 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 		d["View"], d["NoIndex"] = "list", true
 		d["Place"] = "Hotels matching “" + q + "”"
 		if r.URL.Query().Get("page") == "" {
-			s.searched(r, q, "", list, len(list))
+			s.searched(r, q, "", hits(d, list), len(hits(d, list)))
 		}
 		s.guidePage(w, r, http.StatusOK, "Search the hotel directory", d)
 		return
@@ -312,6 +313,7 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 		}
 	}
 	d["Hotels"], d["Pager"], d["Has"], d["Facilities"], d["HasOn"], d["Calls"] = l.Hotels, p, keys, all, on, anyPhone(l.Hotels)
+	d["Meant"], d["Close"] = l.Meant, l.Close
 	return l.Hotels, true
 }
 
@@ -361,7 +363,7 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case page.Num > 1:
 	case q.Get("q") != "":
-		s.searched(r, q.Get("q"), state, list, len(list))
+		s.searched(r, q.Get("q"), state, hits(d, list), len(hits(d, list)))
 	default:
 		s.lookedAtState(r, state)
 	}
@@ -459,7 +461,7 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 		ld["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": h.Lat, "longitude": h.Lng}
 		ld["hasMap"] = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%v,%v", h.Lat, h.Lng)
 	}
-	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Place": h.Name, "NoIndex": h.Bare()}
+	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Place": h.Name, "NoIndex": h.Bare(), "Reasons": guide.Reasons}
 	if len(h.Photos) > 0 {
 		var all []string
 		for _, p := range h.Photos {
@@ -722,4 +724,41 @@ func (s *Server) ownershipCheck(ctx context.Context, t Tenant, phone, state stri
 		s.notifyPlatform(ctx, fmt.Sprintf("%s: %s registered with a name that is in the directory (record %d). Online booking waits for your ownership check.", Brand(), t.Name, same))
 	}
 	return t
+}
+
+// reportHotel takes a guest's word that a listing is wrong. A person decides.
+func (s *Server) reportHotel(w http.ResponseWriter, r *http.Request) {
+	if !s.sameSite(w, r) {
+		return
+	}
+	if !s.limiter.allow("lead|" + s.clientIP(r)) {
+		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	d := map[string]any{"View": "message", "NoIndex": true, "Private": true, "Text": "We will check it. Nothing changes on the page until we have."}
+	err := s.guide.ReportHotel(r.Context(), id, r.PostFormValue("why"), r.PostFormValue("note"))
+	var p guide.Problem
+	switch {
+	case errors.As(err, &p):
+		d["Text"] = "Please go back and " + string(p) + "."
+		s.guidePage(w, r, http.StatusBadRequest, "Not sent yet", d)
+	case errors.Is(err, guide.ErrNotFound):
+		d["Text"] = "This hotel isn't in the directory."
+		s.guidePage(w, r, http.StatusNotFound, "Hotel not found", d)
+	case err != nil:
+		s.writeErr(w, err)
+	default:
+		s.guidePage(w, r, http.StatusOK, "Thank you", d)
+	}
+}
+
+// hits is what a search really found: hotels with only some of the words are
+// shown, but the search still counts as one that found nothing.
+func hits(d map[string]any, list []guide.Card) []guide.Card {
+	if d["Close"] == true {
+		return nil
+	}
+	return list
 }

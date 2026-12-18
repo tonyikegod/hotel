@@ -1,0 +1,112 @@
+package cloud
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"hms/internal/guide"
+)
+
+// Suggestions while someone types in the search box (T84): places first, then
+// hotels that can be booked, then the rest. Everything in it is already
+// public, and what people type here is not counted or kept.
+
+const mostSuggestions = 8
+
+func (s *Server) suggest(w http.ResponseWriter, r *http.Request) {
+	if !s.suggestLimit.allow(s.clientIP(r)) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too many requests", http.StatusTooManyRequests)
+		return
+	}
+	q := strings.TrimSpace(clip(r.URL.Query().Get("q"), 60))
+	out := []guide.Suggestion{}
+	if utf8.RuneCountInString(q) >= 2 {
+		out = append(out, s.placesLike(r, q)...)
+		for _, h := range s.joinedLike(guide.Words(q), 3) {
+			out = append(out, guide.Suggestion{Name: h.Name, Where: h.Area + ", " + h.City, URL: h.Link + "?from=directory", Kind: "book"})
+		}
+		if n := mostSuggestions - len(out); n > 0 && guideOn() {
+			more, err := s.guide.Suggest(r.Context(), q, n)
+			if err != nil {
+				s.log.Error("suggestions", "err", err)
+			}
+			out = append(out, more...)
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, out[:min(len(out), mostSuggestions)])
+}
+
+// placesLike is the states and towns whose names begin as typed.
+func (s *Server) placesLike(r *http.Request, q string) (out []guide.Suggestion) {
+	k := strings.Join(guide.Words(q), " ")
+	if k == "" {
+		return nil
+	}
+	if !guideOn() {
+		for _, c := range cities {
+			if strings.HasPrefix(guide.Key(c.City), k) && len(out) < 4 {
+				out = append(out, guide.Suggestion{Name: c.City, Where: place(c.State), URL: "/hotels/" + strings.ReplaceAll(c.State, " ", "%20") + "/" + strings.ReplaceAll(c.City, " ", "%20"), Kind: "town"})
+			}
+		}
+		return out
+	}
+	count, err := s.guide.Count(r.Context())
+	if err != nil {
+		return nil
+	}
+	for _, st := range guide.States {
+		if count[st] > 0 && len(out) < 3 && (strings.HasPrefix(guide.Key(st), k) || st == "FCT" && strings.HasPrefix("abuja", k)) {
+			out = append(out, guide.Suggestion{Name: place(st), Where: hotelsN(count[st]), URL: stateURL(st), Kind: "state"})
+		}
+	}
+	towns, states := s.guide.TownsLike(r.Context(), k, 3)
+	for i, t := range towns {
+		out = append(out, guide.Suggestion{Name: t.Name, Where: place(states[i]) + " · " + hotelsN(t.N), URL: townURL(states[i], t.Name), Kind: "town"})
+	}
+	return out
+}
+
+func joinedText(h listing) string { return h.Name + " " + h.Area + " " + h.City + " " + h.State }
+
+func (s *Server) joinedLike(words []string, n int) (out []listing) {
+	if len(words) == 0 {
+		return nil
+	}
+	for _, h := range s.current() {
+		text, all := " "+guide.Key(joinedText(h)), true
+		for _, w := range words {
+			all = all && strings.Contains(text, " "+w)
+		}
+		if all {
+			out = append(out, h)
+		}
+	}
+	first := " " + words[0]
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.Contains(" "+guide.Key(out[i].Name), first) && !strings.Contains(" "+guide.Key(out[j].Name), first)
+	})
+	return out[:min(n, len(out))]
+}
+
+// rightFor puts the spelling of a search right against the hotels that take
+// bookings.
+func (s *Server) rightFor(q string) (string, bool) {
+	known := map[string]int{}
+	for _, h := range s.current() {
+		for _, w := range strings.Fields(guide.Key(joinedText(h))) {
+			if len(w) > 2 {
+				known[w]++
+			}
+		}
+	}
+	words := guide.Words(q)
+	right, ok := guide.Correct(words, known)
+	if fixed := strings.Join(right, " "); ok || fixed != guide.Key(q) && fixed != "" {
+		return fixed, true
+	}
+	return "", false
+}

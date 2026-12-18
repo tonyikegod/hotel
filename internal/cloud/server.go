@@ -127,15 +127,20 @@ type Server struct {
 	hotels map[int64]*hotel.Hotel
 	staff  map[int64]*staffapi.API
 
-	delivery   providers
-	stats      statsCache   // admin console figures, filled on demand
-	guide      *guide.Store // hotels that haven't signed up (T77), in a database of their own
-	guideLimit *rateLimiter
-	indexNow   indexNow
-	siteNow    atomic.Pointer[SiteSettings]
-	siteSave   sync.Mutex
-	guideKept  answers
-	visits     visitCounts
+	delivery     providers
+	stats        statsCache   // admin console figures, filled on demand
+	guide        *guide.Store // hotels that haven't signed up (T77), in a database of their own
+	guideLimit   *rateLimiter
+	suggestLimit *rateLimiter
+	errs         *keptErrors  // for the admin console (health.go)
+	billedAt     atomic.Int64 // when subscriptions were last checked
+	startedAt    time.Time
+	told         map[string]time.Time // health warnings already sent
+	indexNow     indexNow
+	siteNow      atomic.Pointer[SiteSettings]
+	siteSave     sync.Mutex
+	guideKept    answers
+	visits       visitCounts
 
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
@@ -202,6 +207,9 @@ func New(cfg Config) (*Server, error) {
 	s := &Server{
 		guide:        guideStore,
 		guideLimit:   newRateLimiter(90, time.Minute),
+		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
+		startedAt:    time.Now(),
+		told:         map[string]time.Time{},
 		releaseSlots: make(chan struct{}, releaseDownloads),
 		cfg:          cfg,
 		control:      control,
@@ -211,10 +219,11 @@ func New(cfg Config) (*Server, error) {
 		limiter:      newRateLimiter(8, time.Minute),
 		ipFails:      auth.NewThrottle(LoginFailsPerIP, LoginWindow),
 		accountFails: auth.NewThrottle(LoginFailsPerAccount, LoginWindow),
-		log:          slog.Default(),
+		errs:         &keptErrors{},
 		hotels:       map[int64]*hotel.Hotel{},
 		staff:        map[int64]*staffapi.API{},
 	}
+	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
 	if err := s.loadSite(context.Background()); err != nil {
 		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
 	}
@@ -297,6 +306,8 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 
 func (s *Server) routes() {
 	m := http.NewServeMux()
+	m.HandleFunc("GET /api/suggest", s.suggest)
+	m.HandleFunc("GET /admin/api/health", s.adminAuth(s.adminHealth))
 	m.HandleFunc("GET /{$}", s.landing)
 	s.platformRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -376,6 +387,7 @@ func (s *Server) routes() {
 // ServeHTTP sends <slug>.<base domain> to that hotel's pages and everything
 // else to the platform routes.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer s.caught(w, r)
 	// Public pages by default; the staff app, owner dashboard and admin
 	// console replace the policy with websec.App.
 	websec.Set(w, websec.Page)

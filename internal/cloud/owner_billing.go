@@ -42,6 +42,7 @@ func (s *Server) ownerBilling(w http.ResponseWriter, r *http.Request, t Tenant) 
 	out := map[string]any{
 		"state":       billingState(sub, today, set.GraceDays),
 		"trial":       sub.Trial,
+		"days_left":   max(0, int(parseDay(sub.DueDate).Sub(parseDay(today)).Hours()/24)),
 		"due_date":    sub.DueDate,
 		"suspends_on": addDays(sub.DueDate, set.GraceDays),
 		"bill_from":   addDays(sub.DueDate, -billDaysAhead),

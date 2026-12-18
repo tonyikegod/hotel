@@ -17,4 +17,8 @@
   {{with $.Proof}}<a class="btn wa full" href="{{.}}" rel="noopener">Send proof on WhatsApp</a>{{end}}
 </section>{{end}}
 {{if .Lines}}<a class="btn full noprint" href="{{.Link}}/receipt.pdf">Download PDF</a>{{else}}<p class="muted small">Just paid? Open this page again in a minute.</p>{{end}}
+{{with .Cancel}}{{if .Asked}}<section class="card noprint"><p><strong>You asked to cancel, {{.Asked}}.</strong></p><p class="muted">{{$.Tenant.Name}} has been told. The booking stands until they confirm.{{with $.Contact.Phone}} To be sure, call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>.{{end}}</p></section>
+{{else if .Can}}<details class="quiet noprint"><summary>I need to cancel</summary><form method="post" action="/r/{{$.Token}}/cancel">
+<p>{{if not .Paid}}You have not paid anything, so there is nothing to refund.{{else if .Back}}By the hotel’s rule, cancelling now gives you back <strong>{{naira .Back}}</strong> of {{naira .Paid}}. The hotel sends it to you.{{else}}By the hotel’s rule, there is no refund if you cancel now.{{end}}</p>
+<label>Reason, if you like <input name="why" maxlength="300"></label><button class="btn full">Ask {{$.Tenant.Name}} to cancel</button></form></details>{{end}}{{end}}
 {{template "foot"}}
