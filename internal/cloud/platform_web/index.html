@@ -57,9 +57,8 @@
 {{if .Results}}<h2>{{if .GuideTotal}}Book online{{else}}Hotels{{end}}</h2>{{template "cards" .}}{{if gt .Total (len .Results)}}<p class="after"><a class="btn light" href="/find">See all {{.Total}} hotels</a></p>{{end}}{{end}}
 {{if .GuideTotal}}{{with .GuideList}}<h2>Hotels to explore</h2><ul class="guide">{{range .}}{{template "guide-card" .}}{{end}}</ul>{{end}}
 <h2 id="cities">Hotels by state</h2><p class="muted">{{num .GuideTotal}} hotel{{if ne .GuideTotal 1}}s{{end}} to call or visit{{if gt .GuideStates 1}} in {{.GuideStates}} states{{end}}.</p>
-<ul class="states top">{{range .TopStates}}<li><a href="{{.URL}}"><b>{{.Name}}</b><span>{{num .N}} hotel{{if ne .N 1}}s{{end}}</span></a></li>{{end}}</ul><p class="after"><a class="btn light" href="/directory">See all states</a></p>
-{{else}}<h2 id="cities">Cities</h2><div class="strip"><a href="/hotels/Lagos/Lagos">Lagos</a><a href="/hotels/FCT/Abuja">Abuja</a><a href="/hotels/Rivers/Port%20Harcourt">Port Harcourt</a><a href="/hotels/Enugu/Enugu">Enugu</a><a href="/hotels/Kano/Kano">Kano</a></div>
-<details class="allcities"><summary>All states and cities</summary><div class="citygrid">{{range .Cities}}<a href="/hotels/{{.State}}/{{.City}}"><b>{{.City}}</b><span>{{.State}}</span></a>{{end}}</div></details>{{end}}
+{{template "statepicker" .Picker}}
+{{else}}<h2 id="cities">Hotels by state</h2>{{template "statepicker" .Picker}}{{end}}
 {{with .Rooms}}<details class="allcities"><summary>Rooms to book</summary>{{template "gallery" .}}</details>{{end}}
 <section class="own" id="list">{{if and .GuideTotal .Claims}}<div><h2>Is your hotel here?</h2><p>Find it and claim it free. Then add your rooms and prices, and take bookings.</p></div><div class="ctas"><a class="btn" href="/directory">Find my hotel</a><a class="btn light" id="start" href="/signup">Add a new hotel</a></div>{{else}}<div><h2>Own a hotel?</h2><p>Get your own hotel page, accept bookings, and run your hotel from one place.</p></div><div class="ctas"><a class="btn" id="start" href="/signup">List your hotel</a><a class="btn light" href="/demo">See the demo</a></div>{{end}}</section>
 {{end}}
@@ -94,3 +93,10 @@
 <figure><img src="{{asset "images/screen-page.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="A hotel’s own page on a phone, with dates to pick and rooms with prices"><figcaption>Your hotel page, where guests book</figcaption></figure>
 <figure><img src="{{asset "images/screen-desk.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="The front desk home screen on a phone, with buttons for check in, new booking and payments"><figcaption>The front desk, for your staff</figcaption></figure>
 <figure><img src="{{asset "images/screen-owner.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="The owner’s dashboard on a phone, with today’s figures"><figcaption>Your dashboard, from anywhere</figcaption></figure></div>{{end}}
+
+{{define "statepicker"}}{{if .}}<div class="picker" data-picker>
+<label class="find" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-filter placeholder="Find your state or city" aria-label="Find your state or city" autocomplete="off" enterkeyhint="go"></label>
+<ul class="states top" data-items>{{range .Items}}<li{{with .Key}} data-k="{{.}}"{{end}}{{if .City}} data-city hidden{{else if not .Top}} data-more hidden{{end}}><a href="{{.URL}}"><b>{{.Name}}</b>{{with .Sub}}<span>{{.}}</span>{{end}}</a></li>{{end}}</ul>
+<p class="none muted" role="status" hidden>No state or city by that name. <a href="{{.More}}">See every state</a></p>
+<p class="after"><button type="button" class="btn light" data-all data-label="Show all {{.States}} states" hidden>Show all {{.States}} states</button><a class="btn light" data-noscript href="{{.More}}">See all states</a></p>
+</div>{{end}}{{end}}

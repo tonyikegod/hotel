@@ -707,6 +707,10 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if guideOn() {
 		s.addGuide(r, asked, q, find, d)
 	}
+	if path == "/" { // T79: a few states and a box to find the rest
+		rows, _ := d["StateRows"].([]stateRow)
+		d["Picker"] = homePicker(rows)
+	}
 	if find {
 		plain := pageURL(path, asked, 1) == path // no search words or filters
 		state := r.PathValue("state")

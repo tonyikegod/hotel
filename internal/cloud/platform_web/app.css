@@ -349,3 +349,9 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 #nearest .g-card h2{margin:0 0 2px}
 @media(min-width:700px){.states.top{grid-template-columns:repeat(4,1fr)}}
 .panel.g-facts{margin-inline:0;max-width:none}
+/* T79: find your state or city */
+.picker .find{position:relative;display:block;max-width:520px;margin:0 0 16px}
+.picker .find svg{position:absolute;left:14px;top:50%;width:20px;height:20px;margin-top:-10px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;pointer-events:none}
+.picker .find input{margin:0;padding-left:44px}
+.picker .none{margin:4px 0 0}
+.picker .states{grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr))}
