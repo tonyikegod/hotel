@@ -41,7 +41,7 @@ var names = map[string][]string{
 	"url":       {"source_url", "url", "hotel_url", "link"},
 	"reuse":     {"reuse_status", "reuse", "license", "licence", "source_license"},
 	"name":      {"name", "hotel_name", "title"},
-	"state":     {"state", "state_name", "region"},
+	"state":     {"state", "state_name", "region", "state_slug"},
 	"city":      {"city", "city_name", "town"},
 	"lga":       {"lga", "local_government", "local_government_area"},
 	"address":   {"address", "physical_address", "full_address", "street_address", "location"},
@@ -50,10 +50,11 @@ var names = map[string][]string{
 	"lat":       {"latitude", "lat"},
 	"lng":       {"longitude", "lng", "lon", "long"},
 	"pinsource": {"coordinate_source", "coordinates_source", "geo_source"},
-	"rooms":     {"rooms", "room_types"},
-	"seen":      {"scraped_at", "observed_at", "collected_at", "updated_at"},
-	"phone":     {"phone", "phones", "phone_number", "phone_numbers", "telephone"},
-	"email":     {"email", "emails", "email_address"},
+	"rooms":     {"rooms", "room_types", "room_categories"},
+	"seen":      {"scraped_at", "observed_at", "collected_at", "updated_at", "observed_utc"},
+	"phone":     {"phone", "phones", "phone_number", "phone_numbers", "telephone", "direct_phone", "candidate_phones"},
+	"email":     {"email", "emails", "email_address", "direct_email", "candidate_emails"},
+	"whatsapp":  {"whatsapp", "candidate_whatsapp"},
 	"rate":      {"rate", "price", "price_naira", "rate_naira", "amount"},
 	"file":      {"file", "path", "local_path", "filename", "file_path", "image_path"},
 	"sha256":    {"sha256", "checksum", "hash"},
@@ -61,7 +62,7 @@ var names = map[string][]string{
 	"images":    {"images", "photos"},
 	"contacts":  {"contacts", "contact_candidates", "candidates"},
 	"kind":      {"kind", "contact_type"},
-	"value":     {"value", "contact", "contact_value"},
+	"value":     {"value", "contact", "contact_value", "normalized", "e164", "number"},
 }
 
 type record map[string]any
@@ -270,6 +271,7 @@ func each(ctx context.Context, path, table string, fn func(record) error) error 
 				}
 				r[c] = vals[i]
 			}
+			unpack(r)
 			if err := fn(r); err != nil {
 				return err
 			}
@@ -277,6 +279,38 @@ func each(ctx context.Context, path, table string, fn func(record) error) error 
 		return rows.Err()
 	}
 	return problem("use a .json, .jsonl or .sqlite file")
+}
+
+// unpack lifts the fields out of a "data" column that holds a whole record as
+// JSON, as our collecting programs store it. The record's own fields win.
+func unpack(r record) {
+	s, ok := r["data"].(string)
+	if !ok || !strings.HasPrefix(strings.TrimSpace(s), "{") {
+		return
+	}
+	d := json.NewDecoder(strings.NewReader(s))
+	d.UseNumber()
+	var in record
+	if d.Decode(&in) != nil {
+		return
+	}
+	delete(r, "data")
+	for k, v := range in {
+		r[k] = v
+	}
+}
+
+// steady is a record without the fields that change on every visit to the
+// source, so a hotel looked at twice isn't taken for a hotel that changed.
+func steady(r record) record {
+	out := record{}
+	for k, v := range r {
+		out[k] = v
+	}
+	for _, k := range append([]string{"listing_page"}, names["seen"]...) {
+		delete(out, k)
+	}
+	return out
 }
 
 func quoteName(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
@@ -325,7 +359,7 @@ func pickTable(ctx context.Context, db *sql.DB) (string, error) {
 	var fit []string
 	for t, cols := range all {
 		for _, c := range cols {
-			if c == "hotel_id" || c == "source_hotel_id" || c == "source_id" {
+			if c == "hotel_id" || c == "source_hotel_id" || c == "source_id" || c == "data" { // data: see unpack
 				fit = append(fit, t)
 				break
 			}
@@ -699,7 +733,8 @@ func (j *job) hotel(r record, source, sid string) (int, error) {
 		j.note(sid, "the record is too large")
 		return skipped, nil
 	}
-	sum := sha256.Sum256(raw)
+	plain, _ := json.Marshal(steady(r))
+	sum := sha256.Sum256(plain)
 	hash := hex.EncodeToString(sum[:])
 	was := r.str("state", 80)
 	state, city, address := State(was), r.str("city", 80), r.str("address", 300)
@@ -826,12 +861,32 @@ func (j *job) contact(hotel int64, sid string, r record) (int, error) {
 		err := try(kind, v)
 		return best, err
 	}
-	for _, kind := range []string{"phone", "email"} {
-		for _, v := range r.list(kind) {
-			if m, ok := v.(map[string]any); ok {
-				v = record(m).any("value")
+	// WhatsApp numbers are phone numbers; the source says where one came from.
+	for _, list := range []string{"phone", "email", "whatsapp"} {
+		kind := list
+		if list == "whatsapp" {
+			kind, from = "phone", from+", WhatsApp"
+		}
+		for _, v := range r.list(list) {
+			was, at := from, link
+			if m, ok := v.(map[string]any); ok { // {"value": ..., "source": ..., "source_url": ...}
+				c := record(m)
+				if v = c.any("value"); v == nil {
+					v = c.any(list)
+				}
+				if s := c.str("source", 80); s != "" {
+					from = s
+				}
+				if s := c.str("url", 500); s != "" {
+					link = s
+				}
+				if text(v) == "" {
+					j.note(sid, "a "+kind+" whose fields we don't know")
+				}
 			}
-			if err := try(kind, text(v)); err != nil {
+			err := try(kind, text(v))
+			from, link = was, at
+			if err != nil {
 				return 0, err
 			}
 		}
