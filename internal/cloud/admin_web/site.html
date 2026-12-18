@@ -1,0 +1,33 @@
+<template x-if="tab==='site'"><div x-data="siteConsole()" class="guide site">
+<p class="err" x-show="err" x-text="err"></p>
+<template x-if="f"><form @submit.prevent="save()" @input="dirty=true">
+<section class="card"><h2>Google and other search engines</h2><p>What people see in search results. Leave a box empty to use our words, shown in grey.</p>
+<div class="row chips"><template x-for="p in pages" :key="p.path"><button type="button" class="btn ghost" :class="{on:at===p.path}" @click="at=p.path" x-text="p.name"></button></template></div>
+<template x-for="p in pages.filter(p=>p.path===at)" :key="p.path"><div>
+<label>Title<input type="text" maxlength="70" x-model="f.pages[p.path].title" :placeholder="p.own.title"></label>
+<small class="count" :class="{warn:title(p).length>60}" x-text="title(p).length+' characters'+(title(p).length>60?'. Google often cuts titles after about 60':'')"></small>
+<label>Description<textarea rows="3" maxlength="200" x-model="f.pages[p.path].desc" :placeholder="p.own.desc"></textarea></label>
+<small class="count" :class="{warn:desc(p).length>160}" x-text="desc(p).length+' characters'+(desc(p).length>160?'. Google often cuts descriptions after about 160':'')"></small>
+<div class="result" aria-label="How it may look in Google"><small x-text="home.replace('https://','')+(p.path==='/'?'':p.path)"></small><b x-text="title(p)+' · '+brand"></b><span x-text="desc(p)"></span></div>
+<p><small>Google may still choose its own words. Pages for states, towns and hotels write their own, from what each hotel really has.</small></p></div></template></section>
+
+<section class="card"><h2>Picture for shared links</h2><p>Shown when someone shares your site on WhatsApp, Facebook or X. Best at 1200 by 630. Pages with a hotel photo show that instead.</p>
+<img class="sharepic" :src="picture" width="480" height="252" alt="The picture in use">
+<div class="row"><label class="btn ghost filepick">Choose a picture<input type="file" accept="image/jpeg,image/png" @change="upload($event)" :disabled="working"></label><button type="button" class="btn ghost" x-show="own" :disabled="working" @click="unpic()">Use our picture</button></div></section>
+
+<section class="card"><h2>Prove the site is yours</h2><p>Each company gives you a code. Paste the code, or the whole line.</p>
+<div class="pairs"><template x-for="x in VERIFY" :key="x[0]"><label><span x-text="x[1]"></span><input type="text" autocomplete="off" spellcheck="false" x-model="f.verify[x[0]]"><small x-text="x[2]"></small></label></template></div></section>
+
+<section class="card"><h2>Adverts and tracking</h2><p>Paste the ID, or the whole code they give you, and we pick out the ID. Leave it empty to switch it off.</p>
+<div class="pairs"><template x-for="x in TRACK" :key="x[0]"><label><span x-text="x[1]"></span><input type="text" autocomplete="off" spellcheck="false" x-model="f.track[x[0]]" :placeholder="x[2]"><small x-text="x[3]"></small></label></template></div>
+<div class="note"><b>How this works</b><ul><li>Visitors are asked first. Nothing loads until they tap Allow, as Nigeria’s data protection rules expect.</li><li>They are told about page views, searches, opening a hotel, and taps on Call, Directions and List your hotel.</li><li>They run only on pages for finding a hotel. They never run on sign-up, contact, hotel booking or payment pages, so paid bookings are not reported.</li><li>They load after the page is ready, so they don’t slow it down.</li></ul></div></section>
+
+<section class="card"><h2>Your social pages</h2><p>Full links. They help Google know these pages are yours.</p>
+<div class="pairs"><template x-for="x in SOCIAL" :key="x[0]"><label><span x-text="x[1]"></span><input type="url" autocomplete="off" x-model="f.social[x[0]]" :placeholder="x[2]"></label></template></div></section>
+
+<section class="card"><h2>Tell Bing and others at once</h2>
+<label class="tick"><input type="checkbox" x-model="f.indexnow" @change="dirty=true">Tell them when a hotel’s page changes</label>
+<p><small x-text="server?'This is also switched on in the server’s settings, so it stays on.':!guide?'It starts working when the hotel directory is public.':'Google doesn’t take part. It reads your site map.'"></small></p>
+<p>Your site map, for Google Search Console and Bing Webmaster Tools: <a :href="home+'/sitemap.xml'" target="_blank" rel="noopener" x-text="home+'/sitemap.xml'"></a></p></section>
+<div class="savebar"><button class="btn" :disabled="working||!dirty" x-text="working?'Saving…':dirty?'Save changes':'Saved'"></button><small x-show="updated" x-text="'Last changed '+fmtTime(updated)"></small></div>
+</form></template></div></template>

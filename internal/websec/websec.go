@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -81,4 +82,20 @@ func Platform(w http.ResponseWriter, tileOrigin string) {
 	Set(w, "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; connect-src 'self'; img-src 'self' data: "+tileOrigin+"; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=()")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+}
+
+// Outside is the addresses that trackers chosen by the admin need (T80).
+type Outside struct{ Script, Data, Frame string }
+
+// Widen lets a page that already has the Platform policy load those trackers.
+// Our own inline-script ban stays.
+func Widen(w http.ResponseWriter, o Outside) {
+	p := w.Header().Get("Content-Security-Policy")
+	p = strings.Replace(p, "script-src 'self'", "script-src 'self'"+o.Script, 1)
+	p = strings.Replace(p, "connect-src 'self'", "connect-src 'self'"+o.Data, 1)
+	p = strings.Replace(p, "img-src 'self'", "img-src 'self'"+o.Data, 1)
+	if strings.TrimSpace(o.Frame) != "" {
+		p += "; frame-src" + strings.TrimRight(o.Frame, " ")
+	}
+	w.Header().Set("Content-Security-Policy", p)
 }

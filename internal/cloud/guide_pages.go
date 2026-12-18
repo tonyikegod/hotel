@@ -183,7 +183,7 @@ func (s *Server) guideAPI(find func(*http.Request) (any, error)) http.HandlerFun
 
 func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, title string, d map[string]any) {
 	d["Tile"], d["Credit"], d["Own"] = platformPolicy(w), os.Getenv("HMS_MAP_ATTRIBUTION"), s.ourMap()
-	d["Title"], d["Path"], d["Share"] = title, r.URL.Path, s.cfg.PublicURL+sharePicture
+	d["Title"], d["Path"] = title, r.URL.Path
 	d["Claims"] = claimsOn()
 	if d["Desc"] == nil {
 		d["Desc"] = "Find hotels in every state of Nigeria: addresses, phone numbers and the closest ones to you."
@@ -196,6 +196,10 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, t
 			d[k] = ""
 		}
 	}
+	if status != http.StatusOK {
+		d["Private"] = true
+	}
+	s.dress(w, r, d)
 	var page bytes.Buffer
 	if err := platformPages.ExecuteTemplate(&page, "guide.html", d); err != nil {
 		s.writeErr(w, err)
