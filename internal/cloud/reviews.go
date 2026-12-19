@@ -22,7 +22,7 @@ func (s *Server) reviewRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /review/{token}", s.guestReview)
 	for _, method := range []string{"GET", "POST"} {
 		m.HandleFunc(method+" /owner/api/reviews", s.ownerAuth(s.ownerReviews))
-		m.HandleFunc(method+" /admin/api/reviews", s.adminAuth(s.adminReviews))
+		m.HandleFunc(method+" /admin/api/reviews", s.adminMay("support", s.adminReviews))
 	}
 }
 func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref string) {

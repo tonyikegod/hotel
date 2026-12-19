@@ -1,303 +1,406 @@
+// The platform console (T88). One page that asks the server for one thing at a
+// time: numbers already counted, and lists a page at a time. Where you are
+// (screen, filters, page) is in the address, so back, forward and a copied
+// link all work. The server decides who may do what; the menu only follows it.
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
-const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { timeZone:'Africa/Lagos', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-const label = s => (s || '').replace(/_/g, ' ');
-const PAYSTACK = { ready: 'Ready', no_subaccount: 'No subaccount', off: 'Off' };
-const BILL = { free: ['Free, no end date', 'checked_in'], trial: ['Trial', 'online'], active: ['Paid', 'checked_in'], past_due: ['Payment due', 'hold'], suspended: ['Unpaid, suspended', 'cancelled'] };
+const ZONE = { timeZone: 'Africa/Lagos' };
+const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { ...ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtHour = s => s ? new Date(s).toLocaleTimeString('en-GB', { ...ZONE, hour: '2-digit', minute: '2-digit' }) : '';
+const dayLabel = d => d ? new Date(d.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric', ...ZONE }) : '';
+const label = s => { s = String(s || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+const number = v => Number(v || 0).toLocaleString('en-NG');
+const part = (n, all) => all ? Math.round(n * 1000 / all) / 10 + '%' : '';
+const bytes = n => n >= 1e9 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.round((n || 0) / 1024) + ' KB';
+const plural = (n, one, many) => number(n) + ' ' + (n === 1 ? one : many || one + 's');
+const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null)).toString();
 const toKobo = n => Math.round(Number(n || 0) * 100);
+const STATES = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
+
+// Every screen: address, name, what it is for, picture, and the area of the
+// account that may open it ("" is anyone).
+const MENU = [
+  ['Workspace', [
+    ['home', 'Platform overview', 'Directory readiness, registered hotels and what needs a person', 'home', 'hotels guide', 'Overview'],
+    ['directory', 'Hotel directory', 'Search and check the hotel records we imported', 'list', 'guide'],
+    ['imports', 'Import centre', 'Start, watch and check imports', 'down', 'guide'],
+    ['review', 'Review queue', 'Check who hotels are, where they are and what we may show', 'check', 'guide'],
+    ['health', 'System health', 'The server, its jobs and its backups', 'pulse', 'health']]],
+  ['Registered hotels', [
+    ['hotels', 'Registered hotels', 'Hotels that signed up to run on ghms.ng', 'hotel', 'hotels'],
+    ['signups', 'Registrations', 'Sign-ups that were started and not finished', 'user', 'support'],
+    ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'pin', 'hotels guide'],
+    ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
+    ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
+    ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support'],
+    ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels']]],
+  ['Money', [
+    ['money', 'Subscriptions', 'What hotels owe and pay ghms.ng', 'bill', 'money'],
+    ['payments', 'Guest payments', 'What guests paid hotels online. This money belongs to the hotels', 'card', 'money'],
+    ['featured', 'Featured hotels', 'Hotels shown first in their state', 'up', 'marketing']]],
+  ['Directory and growth', [
+    ['photos', 'Photo centre', 'Every imported photo: check, sort and approve with permission', 'photo', 'guide'],
+    ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
+    ['leads', 'Hotel follow-up', 'Listed hotels on their way to registering', 'phone', 'guide'],
+    ['visits', 'Visitors', 'Who visits ghms.ng and what they look for', 'chart', 'guide'],
+    ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'search', 'marketing']]],
+  ['System', [
+    ['delivery', 'Integrations', 'SMS, email, WhatsApp, Telegram and Paystack', 'plug', 'all'],
+    ['admins', 'Admin accounts', 'Who may sign in here, and what they may do', 'users', 'all'],
+    ['audit', 'Admin activity', 'Everything admins changed', 'clock', 'all'],
+    ['account', 'My sign-in', 'Your authenticator app and where you are signed in', 'lock', '']]],
+];
+const SCREENS = Object.fromEntries(MENU.flatMap(g => g[1]).map(s => [s[0], s]));
+const ROLES = { super: 'Super administrator', reviewer: 'Reviewer', support: 'Support', finance: 'Finance', marketing: 'Marketing' };
+const ROLE_TEXT = { super: 'Everything, also money, owners and admin accounts', reviewer: 'Directory records, photos and reports', support: 'Helps registered hotels: follow-ups, enquiries, password links', finance: 'Subscriptions, bills and payments', marketing: 'Directory, hotel follow-up, featured hotels and adverts' };
+const FILTERS = { all: 'All registered hotels', open: 'Booking on', paused: 'Booking off', active: 'Had a booking this month', offline: 'Hotel PC silent for a day', suspended: 'Suspended', held: 'Waiting for an ownership check', edge: 'Has a hotel PC', cloud: 'Online only', paid: 'Paying', trial: 'On free trial', ending: 'Trial ends within 30 days', free: 'Free, no end date', unpaid: 'Payment due', missing: 'Setup not finished', listed: 'On the public list', verified: 'Listing verified', featured: 'Featured', owner: 'Owner’s phone proved', addressed: 'With an address', pinned: 'With a map pin', pin: 'No map pin', pictured: 'With photos', photos: 'No photos', rooms: 'No rooms', ready: 'Paystack ready', recent: 'Joined in this period', tasks: 'Open follow-ups', sent: 'Sent SMS', smsFailed: 'SMS failed', failed: 'Any message failed', wa: 'WhatsApp on', notify: 'Guest messages off', unread: 'Figures could not be read' };
+const BILL = { free: ['Free', 'blue'], trial: ['Free trial', 'blue'], active: ['Paid', 'good'], past_due: ['Payment due', 'warn'], suspended: ['Unpaid, stopped', 'bad'] };
+const PAYSTACK = { ready: 'Ready', no_subaccount: 'No bank account yet', off: 'Off' };
+
+// backTo puts the keyboard back where it was, once a closed window is gone.
+const backTo = el => setTimeout(() => { if (el && el.isConnected) el.focus({ preventScroll: true }); }, 30);
+
+// Answers kept while this tab is open, so going back shows a screen at once
+// while it is asked for again. Only in memory: never in a cache or on disk.
+const kept = new Map();
+const keep = (path, data) => { kept.delete(path); kept.set(path, { data, at: new Date().toISOString() }); if (kept.size > 40) kept.delete(kept.keys().next().value); };
+const scrolls = {}; // address -> how far down it was
+
+// feed is one answer from the server, asked for again when the address
+// changes. path is made from the address; null means ask nothing.
+function feed(path, opt = {}) {
+  let ctl = null, beat = null, look = null, mine = '';
+  return {
+    d: null, err: '', loading: false, at: '',
+    init() {
+      const tab = this.tab;
+      this.load();
+      this.$watch('route', () => { if (this.tab === tab) this.load(); });
+      if (opt.every) beat = setInterval(() => { if (!document.hidden && this.tab === tab && opt.when(this)) this.load(true); }, opt.every);
+      look = () => this.load(true); window.addEventListener('look', look);
+      if (this.start) this.start();
+    },
+    destroy() { window.removeEventListener('look', look); clearInterval(beat); if (ctl) ctl.abort(); },
+    // load asks; an older question still on its way is dropped, so an old
+    // answer can never replace a newer one.
+    async load(again) {
+      const ask = path(this.p, this); if (!ask) return;
+      if (ask === mine && this.d && !again) return;
+      if (ctl) ctl.abort();
+      const my = ctl = new AbortController(), old = kept.get(ask);
+      if (old && ask !== mine) { this.d = old.data; this.at = old.at; } else if (ask !== mine && opt.clear) this.d = null;
+      mine = ask; this.loading = true;
+      try {
+        const data = await this.api('GET', ask, undefined, { signal: my.signal });
+        if (ctl !== my) return;
+        keep(ask, data); this.d = data; this.at = new Date().toISOString(); this.err = ''; if (opt.main !== false) this.fresh = this.at;
+        if (this.got) this.got(data);
+        this.$nextTick(() => this.landed());
+      } catch (e) { if (e.name !== 'AbortError' && ctl === my) this.err = e.message; } finally { if (ctl === my) this.loading = false; }
+    },
+    reload() { return this.load(true); },
+    // what a pager needs
+    nums() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 25, go: n => this.set({ page: n }) }; },
+  };
+}
 
 function admin() {
   return {
+    ...pagerPage(),
     // The token lives in sessionStorage: it is gone when the tab closes.
-    token: sessionStorage.getItem('hms_admin') || '', me: null, email: '', password: '', error: '', needCode: false, mfaCode: '',
-    drafts: [],
-    totals: null, list: { hotels: [], total: 0, page: 1, pages: 1 },
-    q: '', filter: 'all', page: 1, sel: null, audit: null, adminAudit: [], secret: null,
-    suspendFor: null, reason: '', busy: false, toasts: [],
-    prices: null, billing: null, extendDays: 7, extendReason: '',
-    naira, fmtTime, label, paystack: p => PAYSTACK[p] || p,
+    token: sessionStorage.getItem('hms_admin') || '', me: null, checking: true, email: '', password: '', code: '', needCode: false, error: '', loading: false,
+    route: '', tab: '', p: {}, open: false, slim: false, hunt: '', term: '', typing: null, fresh: '', offline: !navigator.onLine,
+    toasts: [], dialog: null, proof: null, badges: {}, busy: false, byHand: false, askedFrom: null,
+    MENU, FILTERS, STATES, ROLES, ROLE_TEXT,
+    naira, fmtTime, fmtHour, dayLabel, label, number, part, bytes, plural,
 
-    async init() { if (this.token) await this.refresh(); },
-    async api(method, path, body) {
-      const res = await fetch('/admin/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
+    async init() {
+      try { this.slim = localStorage.getItem('hms_admin_slim') === '1'; } catch (e) { /* private window */ }
+      history.scrollRestoration = 'manual';
+      document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/"]'); if (a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey) this.byHand = true; }, true);
+      window.addEventListener('scroll', () => { if (this.route) scrolls[this.route] = window.scrollY; }, { passive: true });
+      window.addEventListener('hashchange', () => this.arrive());
+      window.addEventListener('online', () => { this.offline = false; this.again(); }); window.addEventListener('offline', () => { this.offline = true; });
+      if (this.token) await this.enter();
+      this.checking = false;
+    },
+    // ---- talking to the server ----
+    async api(method, path, body, opt = {}) {
+      let res;
+      try {
+        res = await fetch('/admin/api' + path, { method, signal: opt.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body === undefined ? undefined : JSON.stringify(body) });
+      } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(navigator.onLine ? 'The server did not answer. Try again in a moment.' : 'You are offline. Nothing was changed.'); }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
+      if (res.status === 401 && path !== '/login') { this.leave(); throw new Error('Please sign in again'); }
       if (data.need_code) this.needCode = true;
-      if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+      if (res.status === 403 && data.confirm) { // a change that could do harm: prove it is you, then go on
+        if (!await this.prove()) throw new Error('Nothing was changed');
+        return this.api(method, path, body, opt);
+      }
+      if (!res.ok) { const e = new Error(data.error || 'Something went wrong (' + res.status + ')'); e.status = res.status; throw e; }
       return data;
     },
-    toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 5000); },
+    // act does one change, says how it went, and asks for the screen again.
+    async act(path, body, done, method = 'POST') {
+      if (this.busy) return false;
+      this.busy = true;
+      try { const r = await this.api(method, path, body || {}); kept.clear(); this.toast(r && r.next || done || 'Saved'); return r || true; }
+      catch (e) { this.toast(e.message, true); return false; } finally { this.busy = false; }
+    },
+    async save(path, name) {
+      try {
+        const res = await fetch('/admin/api' + path, { headers: { Authorization: 'Bearer ' + this.token } });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The file could not be made');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) { this.toast(e.message, true); }
+    },
+    toast(msg, bad) {
+      const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== t.id); }, bad ? 9000 : 5000);
+      this.$nextTick(() => { const el = document.querySelector('.toasts'); if (el && el.showPopover) { try { el.hidePopover(); el.showPopover(); } catch (e) { /* not shown yet */ } } }); // above an open window
+    },
+    // ---- signing in and out ----
     async login() {
-      this.error = '';
-      try { const r = await this.api('POST', '/login', { email: this.email, password: this.password, code: this.mfaCode }); this.needCode = false; this.mfaCode = ''; this.token = r.token; sessionStorage.setItem('hms_admin', r.token); this.password = ''; await this.refresh(); }
+      this.error = ''; this.loading = true;
+      try {
+        const r = await this.api('POST', '/login', { email: this.email, password: this.password, code: this.code });
+        this.token = r.token; sessionStorage.setItem('hms_admin', r.token); this.password = this.code = ''; this.needCode = false; await this.enter();
+      } catch (e) { this.error = e.message; } finally { this.loading = false; }
+    },
+    async enter() {
+      try { const me = await this.api('GET', '/me'); this.me = me; await this.arrive(); if (this.tab !== 'home') this.count(); }
       catch (e) { this.error = e.message; }
     },
-    ...opsConsole(),
-    logout() { sessionStorage.removeItem('hms_admin'); window.location.reload(); },
-    seen(h) {
-      if (h.mode === 'cloud') return { cls: 'ok', text: 'Cloud-only' };
-      if (h.online) return { cls: 'ok', text: 'Online' };
-      if (!h.last_seen) return { cls: 'bad', text: 'Never connected' };
-      return { cls: h.offline_long ? 'bad' : 'warn', text: 'Offline since ' + fmtTime(h.last_seen) };
-    },
-    bill(s) { return BILL[s] || [s, '']; },
-    async loadPrices() {
-      try { const p = await this.api('GET', '/billing/settings'); this.prices = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at }; }
-      catch (e) { this.toast(e.message, true); }
-    },
-    async savePrices() {
-      this.busy = true;
+    leave() { sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
+    async logout() { try { await this.api('POST', '/logout', {}); } catch (e) { /* the sign-in had ended */ } sessionStorage.removeItem('hms_admin'); window.location.replace('/admin/'); },
+    can(areas) { return !!this.me && (!areas || areas.split(' ').some(a => this.me.can[a])); },
+    menu() { const q = this.hunt.trim().toLowerCase(); return MENU.map(g => [g[0], g[1].filter(s => this.can(s[4]) && (!q || (s[1] + ' ' + s[2] + ' ' + (s[5] || '')).toLowerCase().includes(q)))]).filter(g => g[1].length); },
+    tabs() { return [['home', 'Home'], ['directory', 'Hotels'], ['hotels', 'Hotels'], ['imports', 'Imports'], ['review', 'Review'], ['health', 'Health'], ['money', 'Money'], ['tasks', 'Follow-ups']].filter(t => this.can(SCREENS[t[0]][4])).filter((t, i, l) => l.findIndex(x => x[1] === t[1]) === i).slice(0, 5); },
+    screen() { return SCREENS[this.tab] || SCREENS.home; },
+    // The few numbers in the menu, asked for once and after changes.
+    async count(g, s) { // the overview hands over what it has just asked for
+      if (!this.me || !this.can('hotels guide')) return;
       try {
-        await this.api('POST', '/billing/settings', { price_per_room_kobo: toKobo(this.prices.price), minimum_kobo: toKobo(this.prices.minimum), trial_days: Number(this.prices.trial), grace_days: Number(this.prices.grace) });
-        this.toast('Prices saved. They apply from each hotel\'s next bill.'); await this.loadPrices();
-      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+        if (!g && !s) {
+          [g, s] = await Promise.all([this.can('guide') ? this.api('GET', '/guide/overview') : 0, this.can('hotels') ? this.api('GET', '/summary?days=30') : 0]);
+          if (g) keep('/guide/overview', g);
+        }
+        g = g || {}; s = s || {};
+        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
+      } catch (e) { /* only badges */ }
     },
-    async loadBilling(h) { try { const b = await this.api('GET', '/hotels/' + h.id + '/billing'); if(this.sel?.id===h.id)this.billing=b; } catch (e) { this.toast(e.message, true); } },
-    async extend(h) {
-      this.busy = true;
-      try {
-        const r = await this.api('POST', '/hotels/' + h.id + '/billing/extend', { days: Number(this.extendDays), reason: this.extendReason });
-        this.toast(h.name + ': now due ' + r.due_date); this.extendReason = '';
-        await this.refresh(); await this.loadBilling(h);
-        this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
-      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    // ---- where we are ----
+    to(tab, p = {}) { const q = query(p); return '#/' + tab + (q ? '?' + q : ''); },
+    go(tab, p) { this.byHand = true; window.location.hash = this.to(tab, p); },
+    // set changes filters: the page goes back to 1, and typing doesn't fill the history.
+    set(change, quiet) {
+      const p = { ...this.p, ...change }; if (Object.keys(change).some(k => k !== 'page' && k !== 'id')) delete p.page; if (p.page === 1) delete p.page;
+      const to = this.to(this.tab, p); if (to === window.location.hash) return;
+      if (quiet) { history.replaceState(null, '', to); this.arrive(true); } else { this.byHand = true; this.stay = true; window.location.hash = to; }
     },
-    async setFree(h, free) {
-      this.busy = true;
-      try {
-        const r = await this.api('POST', '/hotels/' + h.id + '/billing/free', { free, reason: this.extendReason });
-        this.toast(h.name + (free ? ': free with no end date' : ': free use ended, trial until ' + r.due_date)); this.extendReason = '';
-        await this.refresh(); await this.loadBilling(h);
-        this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
-      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    // type waits until the person stops typing.
+    type(k, v) { clearTimeout(this.typing); this.typing = setTimeout(() => this.set({ [k]: v.trim() }, true), 300); },
+    stay: false,
+    async arrive(quiet) {
+      if (!this.me) return;
+      let [tab, q] = window.location.hash.replace(/^#\/?/, '').split('?');
+      const first = MENU.flatMap(g => g[1]).find(s => this.can(s[4]));
+      if (!SCREENS[tab] || !this.can(SCREENS[tab][4])) { tab = first[0]; q = ''; }
+      const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (tab === 'review' ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
+      this.byHand = this.stay = false; this.back = hand ? 0 : scrolls[route] || 0; clearTimeout(this.typing);
+      if (params.page) params.page = Number(params.page);
+      this.here = here;
+      // Another screen: take the old one down first, so nothing of it is worked out with the new filters.
+      if (!same) { this.tab = ''; this.fresh = ''; await this.$nextTick(); if (this.here !== here) return; }
+      this.p = params;
+      this.tab = tab; this.route = route; this.open = false; this.hunt = '';
+      document.title = this.screen()[1] + ' · ghms.ng console';
+      if (!quiet && !stay) this.$nextTick(() => { window.scrollTo(0, this.back); if (hand && !same) { const m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); } const on = document.querySelector('aside nav [aria-current]'); if (on) on.scrollIntoView({ block: 'nearest' }); });
     },
-    async open(h) {
-      for(const k of ["invoices","attempts","changes","activity"])this.pages[k]=1;
-      this.audit = null; this.secret = null; this.billing = null; this.sel = h; this.suspendFor = null; this.extendReason = "";
-      this.loadBilling(h);
-      try { const a = await this.api('GET', '/hotels/' + h.id + '/audit'); if(this.sel?.id===h.id)this.audit=a; } catch (e) { this.toast(e.message, true); }
+    back: 0, here: '',
+    landed() { if (this.back) { window.scrollTo(0, this.back); this.back = 0; } }, // the list has arrived: go to where it was
+    again() { kept.clear(); window.dispatchEvent(new CustomEvent('look')); if (this.me && this.tab !== 'home') this.count(); },
+    squeeze() { this.slim = !this.slim; try { localStorage.setItem('hms_admin_slim', this.slim ? '1' : '0'); } catch (e) { /* private window */ } },
+    seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go(this.can('hotels') ? 'hotels' : 'directory', { q }); },
+    // ---- windows ----
+    ask(title, text, yes = 'Yes', danger = false) { return new Promise(done => { this.askedFrom = document.activeElement; this.dialog = { title, text, yes, danger, done }; }); },
+    answer(v) { const d = this.dialog; this.dialog = null; backTo(this.askedFrom); if (d) d.done(v); },
+    prove() { return new Promise(done => { this.proof = { value: '', error: '', done }; }); },
+    async proving() {
+      const x = this.proof;
+      try { await this.api('POST', '/confirm', this.me.mfa ? { code: x.value } : { password: x.value }); this.proof = null; x.done(true); }
+      catch (e) { if (this.proof) { this.proof.error = e.message; this.proof.value = ''; } }
     },
-    startSuspend(h) { this.suspendFor = h; this.reason = ''; },
-    async suspend(h, on) {
-      this.busy = true;
-      try {
-        await this.api('POST', '/hotels/' + h.id + '/suspend', { suspended: on, reason: on ? this.reason : '' });
-        this.toast(on ? h.name + ': online booking suspended' : h.name + ': online booking restored');
-        this.suspendFor = null; await this.refresh();
-        if (this.sel && this.sel.id === h.id) this.sel = this.list.hotels.find(x => x.id === h.id) || this.sel;
-      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
-    },
-    async resetOwner(h) {
-      if (!confirmReset(h)) return;
-      try { const r = await this.api('POST', '/hotels/' + h.id + '/reset-owner'); this.secret = { title: 'New owner password for ' + h.name, lines: ['Email: ' + r.email, 'Password: ' + r.password], note: 'Shown once. Read it to the owner by phone; it is not stored anywhere you can see again.' }; }
-      catch (e) { this.toast(e.message, true); }
-    },
-    async pairingCode(h) {
-      try { const r = await this.api('POST', '/hotels/' + h.id + '/pairing-code'); this.secret = { title: 'Pairing code for ' + h.name, lines: [r.code], note: 'Valid for ' + r.expires_in_hours + ' hours. The current hotel PC keeps working until the code is used on the new one.' }; }
-      catch (e) { this.toast(e.message, true); }
-    },
-    // Changes made to the hotel; looking at its log is in Admin activity.
-    actions() { return this.audit ? this.audit.admin.filter(e => e.action !== 'view_audit') : []; },
-    moreAudit:false, readingAudit:false,
-    async loadAdminAudit(more=false) {
-      if(this.readingAudit)return;
-      this.readingAudit=true;
-      try{
-        const list=await this.api('GET','/audit'+(more?'?before='+this.adminAudit.at(-1).id:''));
-        this.adminAudit=more?this.adminAudit.concat(list):list;
-        this.moreAudit=list.length===300;
-      }catch(e){this.toast(e.message,true)}finally{this.readingAudit=false}
-    },
+    unproved() { const x = this.proof; this.proof = null; if (x) x.done(false); },
+    bill: s => BILL[s] || [label(s), ''], paystack: s => PAYSTACK[s] || s,
+    life(h) { return h.lifecycle === 'archived' ? ['Archived', ''] : h.lifecycle === 'published' ? ['Public', 'good'] : h.doubt ? ['Possible double', 'warn'] : !h.address_ok ? ['Needs address', 'warn'] : h.lifecycle === 'reviewed' ? ['Checked', 'blue'] : ['Not checked', '']; },
+    async copy(text) { try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch (e) { this.toast('Select the text and copy it', true); } },
   };
 }
-// A plain-JS check outside Alpine: resetting a password locks the owner out
-// until they get the new one, so ask first.
-function confirmReset(h) { return window.confirm('Give ' + h.name + "'s owner a new password? Their old password stops working at once."); }
 
-const NAV = [
- ['home','Overview','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
- ['hotels','Hotels','M4 21V4a1 1 0 011-1h10v18M15 9h5v12M2 21h20M8 7h3M8 11h3M8 21v-6h3v6'],
- ['locations','Locations','M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0M15 10a3 3 0 11-6 0 3 3 0 016 0'],
- ['drafts','Registrations','M15 21v-2a5 5 0 00-5-5H7a5 5 0 00-5 5v2M13 7a4 4 0 11-8 0 4 4 0 018 0M19 8v6M16 11h6'],
- ['tasks','Follow-ups','M8 4H5v17h14V4h-3M9 2h6v4H9z M8 13l3 3 5-6'],
- ['messages','Messages','M4 4h16a1 1 0 011 1v11a1 1 0 01-1 1H9l-6 4V5a1 1 0 011-1M7 9h10M7 13h6'],
- ['payments','Payments','M3 5h18v14H3zM3 10h18M7 15h2M12 15h2'],
- ['prices','Subscriptions','M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6M9 16h3'],
- ['featured','Featured hotels','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
- ['guide','Hotel guide','M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM9 10h6M12 7v6'],
- ['directory','Directory & leads','M3 5h7l2 2h9v13H3zM8 12h8M8 16h5'],
- ['reviews','Guest reviews','M12 21C-5 10 6-2 12 6c6-8 17 4 0 15z'],
- ['delivery','Integrations','M8 3v6M16 3v6M5 9h14v2a7 7 0 01-14 0zM12 18v4'],
- ['site','Google & adverts','M4 10v4h4l7 5V5l-7 5zM18 9q3 3 0 6'],
- ['health','System health','M3 12h3l2-5 4 11 3-8 2 2h4M12 21C4 15 2 11 2 8a5 5 0 0110-2 5 5 0 0110 2c0 3-2 7-10 13z'],
- ['audit','Admin activity','M3 12h4l3-8 4 16 3-8h4']
-];
-const FILTERS={all:'All hotels',open:'Booking open',paused:'Booking paused',offline:'Offline 24h+',suspended:'Suspended',edge:'Hotel PC',cloud:'Cloud only',paid:'Paid plan',trial:'Free trial',unpaid:'Payment due',pin:'Missing pin',missing:'Needs setup',photos:'No photos',rooms:'No rooms',ready:'Paystack ready',listed:'Public listing',verified:'Listing verified',featured:'Featured',owner:'Phone verified',wa:'WhatsApp on',sent:'SMS used',smsFailed:'SMS errors',failed:'Failed sends',recent:'New this period',notify:'Guest alerts off',tasks:'Open follow-ups'};
-const sumBy=(items,key)=>items.reduce((n,h)=>n+(Number(h[key])||0),0);
-const dayLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Africa/Lagos'});
-const localDay=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos'});
-const blankProvider=()=>({channel:'',key:'',chat:'',device:'',templates:'',sender:'',route:'generic',from:'',host:'',port:'587',user:'',password:''});
-function opsConsole(){
- return {
-  nav:NAV,GSTATES:['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'],filters:FILTERS,drawer:false,tab:'home',op:null,days:30,loading:false,loadError:'',generation:0,
-  rows:[],delivery:null,region:'',city:'',sortKey:'joined',towns:false,areaQuery:'',payFilter:'',payQuery:'',auditQuery:'',
-  channel:'SMS',hover:-1,taskRows:[],tasksClosed:false,taskHotel:'',taskTitle:'',taskDue:'',urgent:false,provider:blankProvider(),testPhone:'',waPhone:'',waTemplate:'',providerNames:{sms:'Termii SMS',email:'SMTP email',whatsapp:'WhatsApp',telegram:'Telegram'},
-  dayLabel,localDay,sumBy,
-  pages:{},sizes:{},
-  pageSize(k){return this.sizes[k]||20},
-  lastPage(k,n){return Math.max(1,Math.ceil(n/this.pageSize(k)))},
-  current(k,n){return Math.min(this.pages[k]||1,this.lastPage(k,n))},
-  chunk(k,items=[]){
-    if(!items)return [];
-    const size=this.pageSize(k), start=(this.current(k,items.length)-1)*size;
-    return items.slice(start,start+size)
-  },
-  rangeText(k,n){
-    const size=this.pageSize(k),start=(this.current(k,n)-1)*size;
-    return (start+1)+'–'+Math.min(start+size,n)+' of '+this.number(n)
-  },
-  turn(k,p,el){
-    this.pages[k]=p;
-    const panel=el.closest('.pager').parentElement;
-    const start=panel.previousElementSibling;
-    if(start?.classList.contains('tablewrap'))start.scrollIntoView({block:'start'});
-    else panel.parentElement.scrollIntoView({block:'start'});
-  },
-  areaList(){return this.areas(this.towns).filter(v=>v.label.toLowerCase().includes(this.areaQuery.toLowerCase()))},
-  paymentList(){return this.op.payments.filter(p=>(!this.payFilter||p.Status===this.payFilter)&&[this.name(p.Hotel),p.Reference,p.Booking].join(' ').toLowerCase().includes(this.payQuery.toLowerCase()))},
-  auditList(){return this.adminAudit.filter(e=>JSON.stringify(e).toLowerCase().includes(this.auditQuery.toLowerCase()))},
-  icon(k){return NAV.find(n=>n[0]===k)?.[2]||''},
-  title(){return NAV.find(n=>n[0]===this.tab)?.[1]||'Overview'},
-  initials(s){return String(s||'').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()},
-  name(id){return this.rows.find(h=>h.id===id)?.name||'Hotel '+id},
-  number(v){return Number(v||0).toLocaleString('en-NG')},
-  async navigate(tab){
-   if(this.tab!==tab)this.pages={};
-   this.tab=tab; this.drawer=false;this.sel=null;this.secret=null;this.suspendFor=null;this.provider=blankProvider();this.testPhone=this.waPhone=this.waTemplate='';
-   window.scrollTo(0,0);
-   if(tab==='prices')this.loadPrices();
-   if(tab==='audit')this.loadAdminAudit();
-   if(tab==='tasks')this.fetchTasks();
-   if(tab==='drafts'){try{this.drafts=await this.api('GET','/drafts')}catch(e){this.toast(e.message,true)}}
-  },
-  async refresh(fresh=false){
-   const g=++this.generation; this.loading=true; this.loadError='';this.hover=-1;
-   try{
-    const user=await this.api('GET','/me');
-    if(user.role!=='super'){ // a reviewer sees only the hotel guide
-     this.nav=NAV.filter(n=>n[0]==='guide');this.tab='guide';this.me=user;return;
-    }
-    const totals=await this.api('GET','/totals'+(fresh?'?fresh=1':''));
-    const path='/operations?days='+this.days;
-    const [op,delivery]=await Promise.all([this.api('GET',path),this.api('GET','/delivery')]);
-    let rows=op.hotels;
-    for(let p=2;p<=op.pages;p++)rows=rows.concat((await this.api('GET',path+'&page='+p)).hotels);
-    if(this.generation!==g)return;
-    this.rows=rows;this.op=op;this.delivery=delivery;this.totals=totals;this.me=user;this.taskDue ||= op.today;
-    this.list.hotels=rows;
-    if(this.sel)this.sel=rows.find(x=>x.id===this.sel.id)||null;
-    if(fresh)await this.navigate(this.tab);
-   }catch(e){this.loadError=e.message;this.error=e.message;this.toast(e.message,true)}
-   finally{if(this.generation===g)this.loading=false}
-  },
-  matches(h,f){
-   switch(f){
-    case 'edge':case 'cloud':return h.mode===f;
-    case 'open':return h.booking_open;case 'paused':return !h.booking_open;
-    case 'unpaid':return ['past_due','suspended'].includes(h.billing_state);
-    case 'trial':return h.billing_state==='trial';case 'paid':return h.billing_state==='active';
-    case 'offline':return h.offline_long;case 'suspended':return h.suspended;
-    case 'ready':return h.paystack==='ready';case 'photos':return !h.photos;case 'rooms':return !h.rooms&&!h.stats_error;
-    case 'pin':return !h.Pin;case 'listed':return h.Listed;case 'verified':return h.Verified;
-    case 'owner':return h.PhoneVerified;case 'wa':return h.WhatsApp;case 'featured':return h.Featured;
-    case 'missing':return !h.Listed;case 'sent':return h.SMS>0;case 'smsFailed':return h.SMSFailed>0;case 'failed':return h.Failed>0;
-    case 'recent':return localDay(h.created_at)>=this.op.daily[0].Day;
-    case 'notify':return !h.Notify;case 'tasks':return h.Tasks>0;default:return true;
-   }
-  },
-  cities(){return [...new Set(this.rows.filter(h=>!this.region||(h.State||'Unspecified')===this.region).map(h=>h.city||'Unspecified'))].sort()},
-  states(){return [...new Set(this.rows.map(h=>h.State||'Unspecified'))].sort()},
-  filtered(){
-   const q=this.q.trim().toLowerCase(),key=this.sortKey;
-   return this.rows.filter(h=>(!this.region||this.region===(h.State||'Unspecified'))&&(!this.city||this.city===(h.city||'Unspecified'))&&this.matches(h,this.filter)&&[h.name,h.slug,h.phone,h.owner_email,h.city,h.State,h.Area,h.Address].join(' ').toLowerCase().includes(q))
-    .sort((a,b)=>key==='joined'?b.id-a.id:key==='name'?a.name.localeCompare(b.name):b[key]-a[key]||b.id-a.id);
-  },
-  browse(filter='all',region='',city=''){
-   this.filter=filter;this.region=region;this.city=city;this.q='';this.page=1;this.sortKey=filter==='sent'?'SMS':'joined';this.navigate('hotels')
-  },
-  areas(towns=false){
-   const rec=new Map();
-   for(const h of this.rows){
-    const state=h.State||'Unspecified',city=towns?(h.city||'Unspecified'):'',key=JSON.stringify([state,city]);
-    if(!rec.has(key))rec.set(key,{key,state,city,label:towns?city+', '+state:state,total:0,open:0,sms:0,rooms:0});
-    const v=rec.get(key);v.total++;v.open+=Number(h.booking_open);v.sms+=h.SMS;v.rooms+=h.rooms;
-   }
-   return [...rec.values()].sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label))
-  },
-  count(k){return this.rows.filter(h=>this.matches(h,k)).length},
-  draftCount(){return Object.values(this.op.stages).reduce((a,b)=>a+b,0)},
-  cards(){
-   const d=this.op.daily,n=this.rows.length;
-   return [
-    ['hotels','Registered hotels',n,'+'+sumBy(d,'Joined')+' this period',()=>this.browse()],
-    ['locations','Booking open',this.count('open'),this.count('paused')+' paused',()=>this.browse('open')],
-    ['messages','SMS accepted',sumBy(d,'SMS'),this.count('sent')+' hotels using SMS',()=>{this.channel='SMS';this.navigate('messages')}],
-    ['drafts','Unfinished sign-ups',this.draftCount(),this.op.stages.review+' at final review',()=>this.navigate('drafts')]
-   ]
-  },
-  series(){return this.op.daily.map(d=>d[this.channel])},
-  scale(){return Math.max(4,Math.ceil(Math.max(...this.series())/4)*4)},
-  chart(area=false){
-   const vals=this.series(),scale=this.scale();
-   const line=vals.map((n,i)=>(i?'L':'M')+(600*i/(vals.length-1))+' '+(162-160*n/scale)).join(' ');
-   return line+(area?' L600 162 L0 162 Z':'')
-  },
-  point(e){const b=e.currentTarget.getBoundingClientRect();this.hover=Math.max(0,Math.min(this.op.daily.length-1,Math.round((e.clientX-b.left)/b.width*(this.op.daily.length-1))))},
-  colors:['#127b65','#78ba99','#e7aa53','#d55d56'],
-  plans(){return ['paid','trial','unpaid'].map((f,i)=>({f,n:this.count(f),label:['Paid','In trial','Payment due'][i],color:this.colors[i===2?2:i]}))},
-  ring(){let start=0;const segments=this.plans().map(p=>{const prev=start; start+=p.n*100/Math.max(1,this.rows.length);return p.color+' '+prev+'% '+start+'%'});return 'conic-gradient('+segments.join(',')+',#ecf0ee 0)'},
-  async fetchTasks(more=false){
-   if(!more)this.pages.tasks=1;
-   try{const last=more?this.taskRows.at(-1)?.ID:0;const rows=await this.api('GET','/tasks?closed='+(this.tasksClosed?1:0)+'&before='+last);this.taskRows=more?this.taskRows.concat(rows):rows;this.moreTasks=rows.length===100}
-   catch(e){this.toast(e.message,true)}
-  },
-  moreTasks:false,
-  async saveTask(t){
-   this.busy=true;
-   try{
-    await this.api('POST','/tasks',t?{action:t.Closed?'reopen':'close',id:t.ID,hotel:t.Hotel}:{action:'create',hotel:Number(this.taskHotel),due:this.taskDue,priority:this.urgent?'urgent':'normal',subject:this.taskTitle});
-    this.taskTitle='';this.urgent=false;this.tasksClosed=false;await this.fetchTasks();await this.refresh();this.toast('Follow-up updated')
-   }catch(e){this.toast(e.message,true)}finally{this.busy=false}
-  },
-  editDelivery(channel){
-   this.toasts=[];
-   const d=this.delivery;this.provider={...blankProvider(),channel,chat:d.chat,device:d.device,templates:d.templates.split(',').join('\n'),sender:d.sender,route:d.route,host:d.host||d.hosts[0],port:['465','587'].includes(d.port)?d.port:'587',from:d.from}
-  },
-  async changeProvider(channel,reset=false){
-   if(!confirm((reset?'Restore server defaults for ':'Change the platform provider for ')+channel+'? This affects every hotel.'))return;
-   this.busy=true;
-   try{
-    this.delivery=await this.api('POST','/delivery',reset?{channel,reset:true}:this.provider);
-    this.provider=blankProvider();this.waTemplate='';this.toast(reset?'Server defaults restored.':'Settings saved. Send a test to verify the connection.')
-   }catch(e){this.toast(e.message,true)}finally{this.provider.password='';this.provider.key='';this.busy=false}
-  },
-  async testDelivery(channel){
-   const to=channel==='whatsapp'?this.waPhone:channel==='sms'?this.testPhone:'';
-   const target=channel==='telegram'?'Telegram chat '+this.delivery.chat:channel==='email'?this.me.email:to;
-   if(!confirm('Send one '+(to?'paid ':'')+this.providerNames[channel]+' test to '+target+'?'))return;
-   this.busy=true;
-   try{await this.api('POST','/delivery/test',{channel,to,template:channel==='whatsapp'?this.waTemplate:''});this.toast('Provider accepted the test. Check the destination.')}
-   catch(e){this.toast(e.message,true)}finally{this.busy=false;this.refresh()}
-  },
-  async exportTable(kind){
-   const data={
-    hotels:()=>[['Hotel','State','City','Area','Mode','Rooms','Subscription','Booking open','Registered'],...this.filtered().map(h=>[h.name,h.State,h.city,h.Area,h.mode,h.rooms,h.billing_state,h.booking_open,h.created_at])],
-    messages:()=>[['Hotel','SMS','Failed SMS','Email','WhatsApp','Failed attempts','Last attempt','From','To'],...[...this.rows,{...this.op.platform,name:'Platform'}].map(h=>[h.name,h.SMS,h.SMSFailed,h.Email,h.WA,h.Failed,h.LastSend,this.op.daily[0].Day,this.op.today])],
-    locations:()=>[['Location','Hotels','Booking open','Rooms','SMS'],...this.areas(this.towns).filter(v=>v.label.toLowerCase().includes(this.areaQuery.toLowerCase())).map(v=>[v.label,v.total,v.open,v.rooms,v.sms])],
-    daily:()=>[['Day','New hotels','SMS','Email','WhatsApp','Failures'],...this.op.daily.map(d=>[d.Day,d.Joined,d.SMS,d.Email,d.WA,d.Failed])]
-   }[kind]();
-   const quote=v=>'"'+String(v??'').replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"';
-   const url=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-   const a=document.createElement('a');a.href=url;a.download='ghms-'+kind+'-'+this.op.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-  }
- }
+// ---- overview ----
+function overview() {
+  let again = null;
+  return {
+    destroy() { window.removeEventListener('look', again); },
+    s: null, g: null, v: null, h: null, err: '', channel: 'SMS',
+    init() { this.look(); again = () => this.look(); window.addEventListener('look', again); this.$watch('route', () => { if (this.tab === 'home') this.look(); }); },
+    days() { return Number(this.p.days) || 30; },
+    async look() {
+      const paths = { s: this.can('hotels') && '/summary?days=' + this.days(), g: this.can('guide') && '/guide/overview' }, more = { v: this.can('guide') && '/guide/visits?days=30', h: this.can('health') && '/health' };
+      const one = async ([k, path]) => {
+        if (!path) return;
+        const old = kept.get(path); if (old) this[k] = old.data;
+        try { const d = await this.api('GET', path); keep(path, d); this[k] = d; this.fresh = new Date().toISOString(); this.err = ''; } catch (e) { this.err = e.message; }
+      };
+      await Promise.all(Object.entries(paths).map(one)); this.count(this.g, this.s); this.$nextTick(() => this.landed());
+      Object.entries(more).forEach(one); // the first screen doesn't wait for these
+    },
+    need() { const g = this.g; return (g.no_address || 0) + (g.in_doubt || 0); },
+    cards() {
+      const g = this.g, c = this.s && this.s.counts, out = [];
+      if (g) out.push(['Imported records', g.imported, 'Not registered hotels', this.to('directory')], ['Public listings', g.published, part(g.published, g.imported) + ' of imported records', this.to('directory', { queue: 'published' })]);
+      if (c) out.push(['Registered hotels', c.all, number(c.active) + ' had a booking this month', this.to('hotels')]);
+      if (g) out.push(['Records needing action', this.need(), 'No street address, or a possible double', this.to('review')]);
+      if (!g && c) out.push(['Booking on', c.open, number(c.paused) + ' off', this.to('hotels', { filter: 'open' })], ['On free trial', c.trial, number(c.ending) + ' end within 30 days', this.to('hotels', { filter: 'trial' })], ['Paying', c.paid, number(c.unpaid) + ' owe us', this.to('hotels', { filter: 'paid' })]);
+      return out;
+    },
+    // Public, waiting and archived records, as parts of one bar.
+    parts() {
+      const g = this.g, other = Math.max(0, g.imported - g.published - g.no_address - g.in_doubt - g.archived);
+      return [['Public', g.published, '#1d4ed8', 'published'], ['No street address', g.no_address, '#e0a33a', 'no_address'], ['Possible double', g.in_doubt, '#9b6bd3', 'doubles'], ['Other, not public', other, '#7b8ca3', ''], ['Archived', g.archived, '#c5d1e0', 'archived']].filter(x => x[1]);
+    },
+    top() { return [...this.g.states].sort((a, b) => b.published - a.published).slice(0, 6); },
+    work() {
+      const g = this.g, s = this.s, out = [];
+      if (g) out.push(['pin', 'No street address', 'Can’t go public yet', g.no_address, this.to('directory', { queue: 'no_address' })], ['list', 'Possible doubles', 'Two records that may be one hotel', g.duplicates_waiting, this.to('review', { view: 'doubles' })], ['photo', 'Photos without permission', 'Private until someone documents the permission', g.images_waiting, this.to('photos')], ['phone', 'Phone numbers to check', 'Never used until approved', g.contacts_waiting, this.to('directory', { queue: 'contacts' })]);
+      if (g && this.can('all')) out.push(['check', 'Ownership claims', 'Decide with a document and a phone call', g.claims_waiting, this.to('review', { view: 'claims' })]);
+      if (g && g.reports_waiting) out.push(['mail', 'Reports from guests', 'Something is wrong on a page', g.reports_waiting, this.to('review', { view: 'reports' })]);
+      if (s && this.can('support')) out.push(['task', 'Follow-ups', s.tasks_late ? number(s.tasks_late) + ' late' : 'None late', s.tasks, this.to('tasks')]);
+      if (s && s.money && s.money.refunds_needed + s.money.subscription_refunds) out.push(['bill', 'Refunds to look at', 'Guest payments and subscriptions', s.money.refunds_needed + s.money.subscription_refunds, this.to('payments', { status: 'refund_needed' })]);
+      return out;
+    },
+    all() {
+      const g = this.g, s = this.s, c = s && s.counts, out = [], d = q => this.to('directory', { queue: q }), h = f => this.to('hotels', { filter: f });
+      if (g) out.push(['Directory records', [['Imported', g.imported, this.to('directory')], ['Public', g.published, d('published')], ['Shown to Google', g.searchable, d('published')], ['New, not checked', g.drafts, d('draft')], ['With a street address', g.with_address, d('addressed')], ['With an approved phone', g.verified_contacts, d('phoned')], ['With an approved map pin', g.verified_pins, d('pinned')], ['With an approved photo', g.licensed_photos, d('pictured')], ['Approved photos', g.images_approved, this.to('photos', { status: 'approved' })], ['With an approved owner', g.approved_claims, d('claimed')]]]);
+      if (c) out.push(['Registered hotels', [['Completed registrations', c.all, h('all')], ['Booking on', c.open, h('open')], ['Booking off', c.paused, h('paused')], ['Had a booking this month', c.active, h('active')], ['On the public list', c.listed, h('listed')], ['Setup not finished', c.missing, h('missing')], ['Owner’s phone proved', c.owner, h('owner')], ['With an address', c.addressed, h('addressed')], ['With a map pin', c.pinned, h('pinned')], ['With photos', c.pictured, h('pictured')], ['Ownership to check', c.held, h('held')], ['Hotel PC silent for a day', c.offline, h('offline')], ['Suspended by us', c.suspended, h('suspended')]].concat(this.can('support') ? [['Unfinished registrations', Object.values(s.stages).reduce((a, b) => a + b, 0), this.to('signups')]] : [])]);
+      if (c) {
+        const m = [['Paying', c.paid, h('paid')], ['On free trial', c.trial, h('trial')], ['Trial ends within 30 days', c.ending, h('ending')], ['Payment due', c.unpaid, h('unpaid')], ['Free, no end date', c.free, h('free')]];
+        if (s.money) m.push(['Subscriptions this month', naira(s.money.subscriptions_month_kobo), this.to('money', { kind: 'paid' })], ['Guest payments this month', naira(s.money.payments_month_kobo), this.to('payments')]);
+        out.push(['Subscriptions and money', m]);
+        const sum = k => s.daily.reduce((n, x) => n + x[k], 0), t = [['SMS sent', sum('SMS'), this.to('messages', { days: this.p.days })], ['Emails sent', sum('Email'), this.to('messages', { days: this.p.days })], ['WhatsApp sent', sum('WA'), this.to('messages', { days: this.p.days })], ['Failed messages', sum('Failed'), this.to('messages', { filter: 'failed', days: this.p.days })]];
+        if (this.can('support')) t.push(['Open follow-ups', s.tasks, this.to('tasks')], ['Enquiries waiting', s.enquiries, this.to('enquiries')]);
+        if (this.v) t.push(['Visitors, 30 days', this.v.now.visitor, this.to('visits')], ['Searches, 30 days', this.v.now.Searched, this.to('visits')]);
+        out.push(['Messages, support and visits', t]);
+      }
+      return out;
+    },
+    values() { return this.s.daily.map(d => d[this.channel]); },
+    tall() { return Math.max(1, ...this.values()); },
+    worst() { const l = this.h ? this.h.checks : []; return [...l].sort((a, b) => ['bad', 'warn', 'ok', 'off'].indexOf(a.state) - ['bad', 'warn', 'ok', 'off'].indexOf(b.state)).slice(0, 5); },
+  };
 }
+
+// ---- registered hotels ----
+// hotelPick finds a hotel by typing; the page never holds them all.
+function hotelPick() {
+  let wait = null, ctl = null;
+  return {
+    word: '', found: [],
+    hunting(v) { clearTimeout(wait); wait = setTimeout(async () => {
+      if (ctl) ctl.abort(); ctl = new AbortController(); if (v.trim().length < 2) { this.found = []; return; }
+      try { this.found = (await this.api('GET', '/hotels?' + query({ q: v.trim(), size: 8, sort: 'name' }), undefined, { signal: ctl.signal })).hotels; } catch (e) { if (e.name !== 'AbortError') this.toast(e.message, true); }
+    }, 300); },
+    choose(h) { this.chosen = h; this.word = h.name; this.found = []; },
+    chosen: null,
+  };
+}
+
+function oneHotel() {
+  return {
+    h: null, bills: null, log: null, secret: null, view: 'about', err: '', days: 7, why: '', note: '', stop: false, hide: '', opener: null,
+    async init() { this.opener = document.activeElement; await this.look(); },
+    shut() { this.set({ id: '' }, true); backTo(this.opener); },
+    async look() {
+      const id = this.p.id;
+      try {
+        const h = await this.api('GET', '/hotels/' + id); if (this.p.id !== id) return; this.h = h;
+        if (this.can('money')) { const b = await this.api('GET', '/hotels/' + id + '/billing'); if (this.p.id === id) this.bills = b; }
+      } catch (e) { this.err = e.message; }
+    },
+    seen(h) { return h.mode === 'cloud' ? ['Online only', 'blue'] : h.online ? ['PC online', 'good'] : !h.last_seen ? ['PC never connected', 'bad'] : ['PC silent since ' + fmtTime(h.last_seen), h.offline_long ? 'bad' : 'warn']; },
+    async change(path, body, done) { const r = await this.act('/hotels/' + this.h.id + path, body, done); if (r) { this.why = this.note = ''; this.stop = false; await this.look(); this.again(); } return r; },
+    async history() { this.view = 'history'; if (!this.log) try { this.log = await this.api('GET', '/hotels/' + this.h.id + '/audit'); } catch (e) { this.toast(e.message, true); } },
+    async suspend(on) { if (!on && !await this.ask('Switch booking back on?', this.h.name + ' can take online bookings again.', 'Switch on')) return; await this.change('/suspend', { suspended: on, reason: on ? this.why : '' }, on ? 'Online booking stopped' : 'Online booking is back on'); },
+    async password() {
+      if (!await this.ask('Send a password link?', 'The owner of ' + this.h.name + ' gets a link to choose a new password, on the phone they proved is theirs. It works once, for an hour. Their old password works until they use it.', 'Send the link')) return;
+      const r = await this.change('/reset-owner', {}, 'Done'); if (!r) return;
+      this.secret = r.sent ? { title: 'Link sent by ' + r.sent, lines: [], note: 'It works once, for 60 minutes.' } : { title: 'Give the owner this link', lines: [r.link], note: 'No message could be sent. Call the owner’s own number first. The link works once, for 60 minutes, and is not shown again.' };
+    },
+    async pairing() {
+      if (!await this.ask('Make a pairing code?', 'Use it to connect a hotel PC for ' + this.h.name + '. The PC in use keeps working until the code is used on another one.', 'Make the code')) return;
+      const r = await this.change('/pairing-code', {}, 'Code made'); if (r) this.secret = { title: 'Pairing code', lines: [r.code], note: 'Works for ' + r.expires_in_hours + ' hours. Not shown again.' };
+    },
+    async listing(action) { if (action === 'hide' && this.note.trim().length < 3) return this.toast('Write why it is hidden', true); if (await this.act('/directory', { action, slug: this.h.slug, reason: this.note }, 'Saved')) { this.note = ''; await this.look(); this.again(); } },
+  };
+}
+
+function followUps() { return { ...feed(p => '/list/' + (p.done ? 'tasks_closed' : 'tasks') + '?' + query({ q: p.q, page: p.page, hotel: p.hotel })), ...hotelPick(), what: '', due: '', urgent: false,
+  start() { if (this.p.hotel) this.api('GET', '/hotels/' + this.p.hotel).then(h => this.choose(h)).catch(() => {}); },
+  late(t) { return !t.closed && (t.due < new Date().toLocaleDateString('sv-SE', ZONE)); },
+  async add() { if (!this.chosen) return this.toast('Choose a hotel from the list', true); if (await this.act('/tasks', { action: 'create', hotel: this.chosen.id, due: this.due, priority: this.urgent ? 'urgent' : 'normal', subject: this.what }, 'Follow-up added')) { this.what = ''; this.urgent = false; this.reload(); this.count(); } },
+  async flip(t) { if (await this.act('/tasks', { action: t.closed ? 'reopen' : 'close', id: t.id, hotel: t.hotel }, t.closed ? 'Open again' : 'Done')) { this.reload(); this.count(); } } }; }
+
+// ---- money ----
+function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?' + query({ kind: p.kind || 'open', q: p.q, page: p.page, months: 1 })), set_: null, refer: null,
+  start() { this.prices(); this.$watch('route', () => this.prices()); },
+  async prices() {
+    if (this.p.kind !== 'prices' || this.set_) return;
+    try { const p = await this.api('GET', '/billing/settings'); this.set_ = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at }; if (this.can('all')) this.refer = (await this.api('GET', '/directory')).days; } catch (e) { this.toast(e.message, true); }
+  },
+  async savePrices() {
+    const s = this.set_; if (!await this.ask('Change the prices?', 'Each hotel pays the new price from its next bill. Bills already sent keep their amount.', 'Change')) return;
+    if (await this.act('/billing/settings', { price_per_room_kobo: toKobo(s.price), minimum_kobo: toKobo(s.minimum), trial_days: Number(s.trial), grace_days: Number(s.grace) }, 'Prices saved')) { this.set_ = null; this.prices(); }
+  } }; }
+
+function featured() { return { ...feed(p => '/list/feature?' + query({ q: p.q, page: p.page })), ...hotelPick(), o: null, from: '', until: '',
+  async start() { try { const o = await this.api('GET', '/featured'); this.o = { week: o.Week / 100, month: o.Month / 100, slots: o.Slots }; } catch (e) { this.toast(e.message, true); } },
+  settings() { return this.act('/featured', { action: 'settings', week: toKobo(this.o.week), month: toKobo(this.o.month), slots: Number(this.o.slots) }, 'Prices saved'); },
+  async grant() { if (!this.chosen) return this.toast('Choose a hotel from the list', true); if (await this.act('/featured', { action: 'grant', slug: this.chosen.slug, start: this.from, end: this.until }, this.chosen.name + ' is featured')) this.reload(); },
+  async stop(f) { if (await this.ask('Stop featuring ' + f.name + '?', 'It goes back to its normal place today.', 'Stop', true) && await this.act('/featured', { action: 'stop', id: f.id }, 'Stopped')) this.reload(); } }; }
+
+// ---- integrations ----
+const PROVIDERS = { sms: ['Termii SMS', 'sms'], email: ['Email (SMTP)', 'email'], whatsapp: ['WhatsApp', 'whatsapp'], telegram: ['Telegram alerts', ''] };
+function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: null, edit: null, test: {}, opener: null,
+  async start() { try { this.use = (await this.api('GET', '/summary?days=30')).channels; } catch (e) { /* numbers only */ } },
+  open_(ch) { const d = this.d; this.opener = document.activeElement; this.edit = { channel: ch, key: '', password: '', user: '', chat: d.chat, device: d.device, templates: (d.templates || '').split(',').join('\n'), sender: d.sender, route: d.route, host: d.host || (d.hosts || [])[0], port: ['465', '587'].includes(d.port) ? d.port : '587', from: d.from }; },
+  shut() { this.edit = null; backTo(this.opener); },
+  async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; const r = await this.act('/delivery', body, done); if (r) { this.d = r; this.edit = null; } },
+  async send(ch) {
+    const to = this.test[ch] || '', where = ch === 'telegram' ? 'Telegram chat ' + this.d.chat : ch === 'email' ? this.me.email : to;
+    if (!await this.ask('Send one real test message?', 'To ' + where + (ch === 'sms' || ch === 'whatsapp' ? '. You pay for it like any other message.' : '.'), 'Send')) return;
+    await this.act('/delivery/test', { channel: ch, to: ch === 'sms' || ch === 'whatsapp' ? to : '', template: ch === 'whatsapp' ? this.test.template || '' : '' }, 'Sent. Check that it arrived');
+  } }; }
+
+// ---- admin accounts and my sign-in ----
+function admins() { return { ...feed(() => '/admins'), email_: '', role: 'support', link: null, where: null,
+  async add() { const r = await this.act('/admins', { email: this.email_, role: this.role }, 'Account made'); if (r) { this.link = { who: this.email_, ...r }; this.email_ = ''; this.reload(); } },
+  async turn(a, action, extra) {
+    const t = { off: ['Switch this account off?', a.email + ' is signed out now and can’t sign in again until you switch it on.', 'Switch off', true], on: ['Switch this account on?', a.email + ' can sign in again with the same password.', 'Switch on'], signout: ['Sign out everywhere?', a.email + ' must sign in again on every device.', 'Sign out'], reset: ['Make a password link?', 'You get a link to give to ' + a.email + '. It works once, for an hour.', 'Make the link'], role: ['Change what this person may do?', a.email + ' becomes ' + ROLES[(extra || {}).role] + ' and must sign in again.', 'Change'] }[action];
+    if (await this.ask(...t)) { const r = await this.act('/admins/' + a.id, { action, ...extra }, 'Saved'); if (r && r.link) this.link = { who: a.email, ...r }; }
+    this.reload();
+  },
+  async devices(a) { try { this.where = { who: a.email, list: await this.api('GET', '/sessions?admin=' + a.id) }; } catch (e) { this.toast(e.message, true); } } }; }
+function account() { return { ...feed(() => '/sessions'), mfa: null, code_: '',
+  async end(body) { if (await this.act('/sessions/end', body, 'Signed out')) this.reload(); },
+  async startMFA() { const r = await this.act('/mfa/start', {}, 'Type the key into your app'); if (r) this.mfa = r; },
+  async confirmMFA() { if (await this.act('/mfa/confirm', { code: this.code_ }, 'Done. You need the app each time you sign in')) { this.mfa = null; this.code_ = ''; this.me.mfa = true; } } }; }
+
+// ---- small parts used in the page ----
+document.addEventListener('alpine:init', () => {
+  // x-window: a window over the page, with the keyboard kept inside it.
+  Alpine.directive('window', (el, { expression }, { evaluate, cleanup }) => {
+    Alpine.nextTick(() => { if (el.isConnected && !el.open) el.showModal(); });
+    const no = e => { e.preventDefault(); evaluate(expression); }, out = e => { if (e.target === el) evaluate(expression); };
+    el.addEventListener('cancel', no); el.addEventListener('mousedown', out);
+    cleanup(() => { if (el.open) el.close(); });
+  });
+});

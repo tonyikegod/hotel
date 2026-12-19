@@ -58,21 +58,21 @@ It reads `control.db` and the hotels' own databases only to back them up and to 
 2. Look at its fields. This prints no hotel data:
    `sudo -u hms hms directory -data /var/lib/hms -inspect /path/to/v7-export.sqlite` (add `-table NAME` for one table)
 3. Put it in the inbox: `sudo install -o hms -g hms -m 640 v7-export.sqlite /var/lib/hms/guide/inbox/`
-4. In the admin console, Hotel guide, Imports: run it as a trial, read the problems, then run it for real. Or:
+4. In the admin console, Import centre: run it as a trial, read the problems, then run it for real. Or:
    `sudo -u hms hms directory -data /var/lib/hms -import hotels -file v7-export.sqlite -dry-run`
 5. Import `hotels` first, then `contacts`, then `images`. They join on the hotel's source ID (`hotels.ng` + `hotel_id`) and never on its name. Photos go in a folder inside the inbox; the manifest gives each one's path from the inbox.
 
 Records are saved 250 at a time (photos 25). An import that is cut off goes on from its last saved batch. The same file twice changes nothing. Field names understood are listed at the top of `internal/guide/import.go`; others are kept in the raw copy.
 
-**Undo.** Imports has an Undo for each finished import (super admins). Hotels it brought in are archived, public or not; its photos and unapproved contacts are rejected. Hotels that joined or are being claimed stay, and so do details it only changed. Nothing is deleted: importing the file again brings everything back as new, to be checked again.
+**Undo.** The import centre has an Undo for each finished import (super admins). Hotels it brought in are archived, public or not; its photos and unapproved contacts are rejected. Hotels that joined or are being claimed stay, and so do details it only changed. Nothing is deleted: importing the file again brings everything back as new, to be checked again.
 
-**Photos.** Hotel guide, Photos shows 24 waiting photos at a time. Tick the ones you have looked at and write who gave permission, once for all of them. Without that note none can be approved.
+**Photos.** The photo centre shows 24 waiting photos at a time. Tick the ones you have looked at and write who gave permission, once for all of them. Without that note none can be approved.
 
-**Reports from guests.** Each public hotel page has "Something wrong here?". Reports wait under Hotel guide, Reports. Check first: a report can be wrong, or come from a rival. One answer settles every waiting report on that hotel for the same reason. Only "Take the hotel off the site" changes anything for guests.
+**Reports from guests.** Each public hotel page has "Something wrong here?". Reports wait under Review queue, Reports. Check first: a report can be wrong, or come from a rival. One answer settles every waiting report on that hotel for the same reason. Only "Take the hotel off the site" changes anything for guests.
 
 **One picture, one hotel.** The same picture can't be approved while another hotel also has it: it is a stand-in, or one of them has the wrong photo. Pictures of one plain colour are left out at import, and small or blurred ones are marked.
 
-**A hotel with no number, a wrong number, or two people claiming it.** Nobody can give their own number to claim a hotel. They write from the Contact page; a reviewer finds the hotel's number from a source other than them, adds it under Contacts with how it was checked, and approves it. The claim then goes the normal way, with a document and a call back. For a change of owner or a stolen login, a super admin suspends the claim (online booking stops), checks, then restores it or approves the new one. Each step is in History.
+**A hotel with no number, a wrong number, or two people claiming it.** Nobody can give their own number to claim a hotel. They write from the Contact page; a reviewer finds the hotel's number from a source other than them, adds it on the hotel's record with how it was checked, and approves it. The claim then goes the normal way, with a document and a call back. For a change of owner or a stolen login, a super admin suspends the claim (online booking stops), checks, then restores it or approves the new one. Each step is in Review queue, History.
 
 **Facilities.** "Free Wi-Fi", "Internet" and so on become one filter each, worked out inside the database (`0002_facilities.sql`, `facilities.go`). Guests are told to confirm with the hotel.
 
@@ -93,7 +93,7 @@ Hotels with the most to show come first in every list: a photo, then kinds of ro
 
 Lists have numbered pages (`?page=2`), each with its own address and title; filtered lists (`?has=wifi,pool`) are kept from search engines. The JSON API still goes from mark to mark.
 
-## Visitors (admin console, Hotel guide, Visitors)
+## Visitors (admin console, Visitors)
 
 People each day, who is on the site now, what they do, the most wanted hotels (opened, found in searches, calls and directions tapped), what they search for, searches that found nothing, states, pages, time of day, where they came from, phone or computer, and a download for Excel. It covers the platform's public pages, with the directory on or off.
 

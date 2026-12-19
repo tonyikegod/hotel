@@ -88,7 +88,7 @@ func (s *Server) growthRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /demo", s.enquiry)
 	m.HandleFunc("POST /report/{slug}", s.enquiry)
 	m.HandleFunc("GET /owner/api/traffic", s.ownerAuth(s.traffic))
-	m.HandleFunc("GET /admin/api/directory", s.adminAuth(s.moderation))
+	m.HandleFunc("GET /admin/api/directory", s.adminMay("support", s.moderation))
 	m.HandleFunc("POST /admin/api/directory", s.adminAuth(s.moderation))
 }
 func (s *Server) traffic(w http.ResponseWriter, r *http.Request, t Tenant) {

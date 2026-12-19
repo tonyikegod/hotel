@@ -27,7 +27,7 @@ func TestWhatAHotelNeedsToBePublic(t *testing.T) {
 	if err := g.MarkJoined(ctx, []Joined{{"Joined Place", "FCT"}}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := g.Publishing(ctx, "ineligible", "", 0)
+	p, err := g.Publishing(ctx, "ineligible", "", 0, 1)
 	if err != nil || p["eligible"] != 1 || p["pending"] != 2 || p["ineligible"] != 5 || p["published"] != 0 {
 		t.Fatalf("%v %v", p, err)
 	}
@@ -131,7 +131,7 @@ func TestFarApartDoublesNeedAPersonsWord(t *testing.T) {
 	if n, left, err := g.SettleFar(ctx, "rev", "Different towns and streets, 18 Dec"); n != 2 || left != 0 || err != nil {
 		t.Fatal(n, left, err)
 	}
-	if p, _ := g.Publishing(ctx, "pending", "", 0); p["eligible"] != 0 || p["pending"] != 4 {
+	if p, _ := g.Publishing(ctx, "pending", "", 0, 1); p["eligible"] != 0 || p["pending"] != 4 {
 		t.Errorf("the pairs in one town still wait: %v", p)
 	}
 }

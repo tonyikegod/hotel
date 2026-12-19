@@ -384,7 +384,11 @@ func admin(t *testing.T, s *Server, email, role string) string {
 		t.Fatal(err)
 	}
 	s.control.db.Exec(`UPDATE admins SET role=? WHERE id=?`, role, a.ID)
-	return "Bearer " + s.signer.Sign(auth.Claims{Kind: "admin", UserID: a.ID}, time.Hour)
+	token, err := s.openSession(context.Background(), httptest.NewRequest("POST", "/admin/api/login", nil), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "Bearer " + token
 }
 
 func call(s *Server, token, method, path string, v any) (int, map[string]any) {

@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"crypto/rand"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"net/http"
@@ -64,7 +65,9 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	}
 	work := func(v url.Values) guide.Work {
 		n, _ := strconv.ParseInt(v.Get("after"), 10, 64)
-		return guide.Work{Queue: v.Get("queue"), State: v.Get("state"), Q: clip(v.Get("q"), 100), After: n}
+		page, _ := strconv.Atoi(v.Get("page"))
+		size, _ := strconv.Atoi(v.Get("size"))
+		return guide.Work{Queue: v.Get("queue"), State: v.Get("state"), City: v.Get("city"), Claim: v.Get("claim"), Q: clip(v.Get("q"), 100), After: n, Page: page, Size: size, Sort: v.Get("sort")}
 	}
 
 	get("/overview", func(r *http.Request) (any, error) {
@@ -72,24 +75,22 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		row := s.control.db.QueryRowContext(r.Context(), `SELECT count(*),coalesce(sum(booking_enabled=1 AND ownership_hold='' AND suspended=0),0),coalesce(sum(billing_state='active'),0),coalesce(sum(ownership_hold!=''),0) FROM tenants`)
-		var reg, open, paid, held, draft int
-		if err := row.Scan(&reg, &open, &paid, &held); err != nil {
+		ctx := r.Context()
+		s.lookAtFigures(ctx, false)
+		n, err := s.hotelCounts(ctx, s.ask(30)) // the same counts as the lists of registered hotels
+		if err != nil {
 			return nil, err
 		}
-		s.control.db.QueryRowContext(r.Context(), `SELECT count(DISTINCT phone) FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step NOT IN ('replaced','done')`).Scan(&draft)
-		o["registered"], o["booking_on"], o["subscribed"], o["held"], o["unfinished_signups"] = reg, open, paid, held, draft
-		if rows, _, err := s.allRows(r); err == nil { // a hotel that only signed up isn't one that uses the system
-			active := 0
-			for _, h := range rows {
-				if !h.Suspended && h.BookingsMonth > 0 {
-					active++
-				}
-			}
-			o["active"], o["goal"] = active, goalHotels
-			if o["steps"], err = s.ownerSteps(r.Context(), len(rows), active); err != nil {
-				return nil, err
-			}
+		stages, err := s.signupStages(ctx, s.now())
+		if err != nil {
+			return nil, err
+		}
+		o["registered"], o["booking_on"], o["subscribed"], o["held"] = n["all"], n["open"], n["paid"], n["held"]
+		o["unfinished_signups"] = stages["hotel"] + stages["location"] + stages["review"] // proved their phone
+		// A hotel that only signed up isn't one that uses the system.
+		o["active"], o["goal"] = n["active"], goalHotels
+		if o["steps"], err = s.ownerSteps(ctx, n["all"], n["active"]); err != nil {
+			return nil, err
 		}
 		if list, ok := o["states"].([]guide.Row); ok {
 			joined, err := s.joinedByState(r.Context())
@@ -120,7 +121,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		ids := idList(in)
 		if in["all"] == true { // everything in the list being looked at, 500 at a time
 			var err error
-			if ids, err = s.guide.IDs(r.Context(), guide.Work{Queue: str(in, "queue"), State: str(in, "state"), Q: str(in, "q")}); err != nil {
+			if ids, err = s.guide.IDs(r.Context(), guide.Work{Queue: str(in, "queue"), State: str(in, "state"), City: str(in, "city"), Claim: str(in, "claim"), Q: str(in, "q")}); err != nil {
 				return nil, err
 			}
 		}
@@ -154,8 +155,69 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		return nil, s.guide.DecideImage(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "licence"))
 	})
 	get("/photos", func(r *http.Request) (any, error) {
-		return s.guide.Photos(r.Context(), r.URL.Query().Get("state"), num(r, "after"))
+		q := r.URL.Query()
+		return s.guide.Photos(r.Context(), guide.PhotoAsk{Status: q.Get("status"), State: q.Get("state"), City: q.Get("city"), Category: q.Get("category"), Only: q.Get("only"),
+			Q: clip(q.Get("q"), 100), Hotel: num(r, "hotel"), Page: int(num(r, "page")), Size: int(num(r, "size"))})
 	})
+	get("/photo-counts", func(r *http.Request) (any, error) { return s.guide.PhotoCounts(r.Context()) })
+	do(false, "/photo-category", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.SetCategory(r.Context(), a.Email, idList(in), str(in, "category"))
+	})
+	do(false, "/images/{id}/main", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.SetMain(r.Context(), a.Email, id(r))
+	})
+	// Looks for lost files, 2,000 photos for each ask.
+	do(false, "/photo-files", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		after, _ := in["after"].(float64)
+		next, looked, broken, err := s.guide.CheckFiles(r.Context(), int64(after))
+		return map[string]any{"next": next, "looked": looked, "broken": broken}, err
+	})
+	// The review lists in numbered pages. Who claims a hotel, and whom we
+	// invited, is for super admins only.
+	m.HandleFunc("GET /admin/api/guide/list/{what}", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
+		what := r.PathValue("what")
+		if (what == "claims" || what == "invites") && !a.may("all") {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "your account can't do this"})
+			return
+		}
+		out, err := s.guide.ReviewList(r.Context(), what, r.URL.Query().Get("is"), int(num(r, "page")), int(num(r, "size")))
+		if err != nil {
+			s.guideErr(w, err)
+			return
+		}
+		if what == "invites" {
+			out["on"], out["per_day"] = invitesOn(), invitesPerDay()
+		}
+		writeJSON(w, http.StatusOK, out)
+	}))
+	get("/towns", func(r *http.Request) (any, error) { return s.guide.Towns(r.Context(), r.URL.Query().Get("state")) })
+	get("/places", s.guidePlaces)
+	// Following up hotels that haven't joined. Nothing here sends a message.
+	get("/leads", func(r *http.Request) (any, error) {
+		q := r.URL.Query()
+		return s.guide.Leads(r.Context(), guide.LeadAsk{Stage: q.Get("stage"), State: q.Get("state"), Q: clip(q.Get("q"), 100), Who: q.Get("who"), Due: q.Get("due"),
+			Page: int(num(r, "page")), Size: int(num(r, "size"))}, lagosDate(s.now()))
+	})
+	get("/leads/{id}", func(r *http.Request) (any, error) { return s.guide.LeadNotes(r.Context(), id(r)) })
+	do(false, "/leads/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.UpdateLead(r.Context(), a.Email, id(r), guide.LeadUpdate{Said: str(in, "said"), Who: clip(str(in, "who"), 160), Due: str(in, "due"), Note: str(in, "note")})
+	})
+	do(true, "/imports/{id}/stop", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.StopImport(r.Context(), a.Email, id(r))
+	})
+	do(true, "/imports/{id}/resume", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.ResumeImport(r.Context(), a.Email, id(r))
+	})
+	m.HandleFunc("GET /admin/api/guide/imports/{id}/problems.csv", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="import-`+strconv.FormatInt(id(r), 10)+`-problems.csv"`)
+		out := csv.NewWriter(w)
+		out.Write([]string{"Source ID", "Problem"})
+		if err := s.guide.AllProblems(r.Context(), id(r), func(source, what string) error { return out.Write([]string{safeCell(source), safeCell(what)}) }); err != nil {
+			s.log.Error("import report", "err", err)
+		}
+		out.Flush()
+	}))
 	do(false, "/photos", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecideImages(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "licence"))
 	})
@@ -170,7 +232,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		if err := s.markJoined(r.Context()); err != nil {
 			return nil, err
 		}
-		return s.guide.Publishing(r.Context(), r.URL.Query().Get("group"), r.URL.Query().Get("state"), num(r, "after"))
+		return s.guide.Publishing(r.Context(), r.URL.Query().Get("group"), r.URL.Query().Get("state"), num(r, "after"), int(num(r, "page")))
 	})
 	do(true, "/publish-next", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		if err := s.markJoined(r.Context()); err != nil {
@@ -196,7 +258,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		return map[string]int64{"id": n}, err
 	})
 	m.HandleFunc("GET /admin/api/guide/images/{id}", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
-		path, err := s.guide.ImageFile(r.Context(), id(r))
+		path, err := s.guide.ImageFile(r.Context(), id(r), r.URL.Query().Get("large") == "1")
 		s.privateFile(w, r, path, "image/jpeg", err)
 	}))
 
@@ -290,8 +352,8 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		return nil, nil
 	})
 
-	m.HandleFunc("POST /admin/api/mfa/start", s.reviewerAuth(s.mfaStart))
-	m.HandleFunc("POST /admin/api/mfa/confirm", s.reviewerAuth(s.mfaConfirm))
+	m.HandleFunc("POST /admin/api/mfa/start", s.adminMay("", s.mfaStart))
+	m.HandleFunc("POST /admin/api/mfa/confirm", s.adminMay("", s.mfaConfirm))
 }
 
 func str(in map[string]any, k string) string {
@@ -539,8 +601,8 @@ func (s *Server) mfaConfirm(w http.ResponseWriter, r *http.Request, a Admin) {
 
 // SetAdminRole changes what an admin may do (command line only).
 func SetAdminRole(ctx context.Context, dataDir string, id int64, role string) error {
-	if role != "super" && role != "reviewer" {
-		return errors.New("the role is super or reviewer")
+	if _, ok := adminRoles[role]; !ok {
+		return errors.New("the role is super, reviewer, support, finance or marketing")
 	}
 	c, err := openControl(filepath.Join(dataDir, "control.db"))
 	if err != nil {
@@ -551,9 +613,9 @@ func SetAdminRole(ctx context.Context, dataDir string, id int64, role string) er
 	return err
 }
 
-// goalHotels is the owner's aim for the first year: hotels really using the
-// system, not names in a list.
-const goalHotels = 500
+// goalHotels is the owner's aim for the first year (T88): registered hotels,
+// never names in a list. How many really use the system is shown beside it.
+const goalHotels = 1000
 
 func idList(in map[string]any) (ids []int64) {
 	list, _ := in["ids"].([]any)
@@ -610,4 +672,42 @@ func (s *Server) markJoined(ctx context.Context) error {
 		return err
 	}
 	return s.guide.MarkJoined(ctx, joined)
+}
+
+// guidePlaces joins two separate counts for each place: records in the
+// directory, and hotels that really registered.
+func (s *Server) guidePlaces(r *http.Request) (any, error) {
+	q := r.URL.Query()
+	state, by := q.Get("state"), q.Get("by")
+	page, size := paging(q, 40)
+	out, err := s.guide.Places(r.Context(), state, by, q.Get("q"), page, size)
+	if err != nil || by == "lga" { // a registered hotel doesn't give its LGA
+		return out, err
+	}
+	towns := url.Values{}
+	if state != "" {
+		towns.Set("towns", "1")
+	}
+	list, _, _, _, err := s.areas(r.Context(), s.ask(30), towns, true)
+	if err != nil {
+		return nil, err
+	}
+	have := map[string]map[string]any{}
+	for _, x := range list {
+		if state == "" {
+			have[strings.ToLower(x["state"].(string))] = x
+		} else if x["state"] == state {
+			have[strings.ToLower(x["city"].(string))] = x
+		}
+	}
+	for _, p := range out["places"].([]guide.Row) {
+		x := have[strings.ToLower(p["place"].(string))]
+		for _, k := range []string{"total", "open", "bookings", "paying"} {
+			p["reg_"+k] = 0
+			if x != nil {
+				p["reg_"+k] = x[k]
+			}
+		}
+	}
+	return out, nil
 }

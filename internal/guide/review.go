@@ -298,10 +298,10 @@ func (g *Store) decideImage(tx *sql.Tx, who string, id int64, approve bool, lice
 			return problem("the same picture is listed for another hotel (%d in all). Reject it for every hotel it doesn't show first", others+1)
 		}
 	}
-	if err := one(tx.Exec(`UPDATE images SET status=?,note=?,decided_by=?,decided_at=? WHERE id=?`, status, licence, who, g.ts(), id)); err != nil {
+	if err := one(tx.Exec(`UPDATE images SET status=?,main=main*(?='approved'),note=?,decided_by=?,decided_at=? WHERE id=?`, status, status, licence, who, g.ts(), id)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE hotels SET updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id=?`, g.ts(), hotel); err != nil {
+	if _, err := tx.Exec(`UPDATE hotels SET updated_at=?,`+setCover+` WHERE id=?`, g.ts(), hotel); err != nil {
 		return err
 	}
 	return g.log(tx, who, "photo_"+status, hotel, licence)

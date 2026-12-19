@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -29,8 +30,7 @@ type webFile struct {
 
 var webFiles = sync.OnceValue(func() map[string]webFile {
 	static, _ := fs.Sub(webFS, "web")
-	out := map[string]webFile{}
-	all := sha256.New()
+	out := map[string][]byte{}
 	fs.WalkDir(static, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -39,19 +39,32 @@ var webFiles = sync.OnceValue(func() map[string]webFile {
 		if err != nil {
 			return err
 		}
-		all.Write(b)
-		out[name] = webFile{body: b}
+		out[name] = b
 		return nil
 	})
+	return pack(out)
+})
+
+// pack gives each file its kind, fingerprint and compressed copy.
+func pack(files map[string][]byte) map[string]webFile {
+	names, out := make([]string, 0, len(files)), map[string]webFile{}
+	for name, b := range files {
+		names, out[name] = append(names, name), webFile{body: b}
+	}
+	sort.Strings(names)
+	all := sha256.New()
+	for _, name := range names {
+		all.Write(files[name])
+	}
 	v := "?v=" + hex.EncodeToString(all.Sum(nil))[:12]
-	page := regexp.MustCompile(`(src|href)="([a-z0-9_.]+\.(?:js|css))"`)
-	names := regexp.MustCompile(`'([a-z0-9_.]+\.(?:js|css))'`)
+	page := regexp.MustCompile(`(src|href)="((?:assets/)?[a-z0-9_.]+\.(?:js|css))"`)
+	quoted := regexp.MustCompile(`'([a-z0-9_.]+\.(?:js|css))'`)
 	for name, f := range out {
 		switch name {
 		case "index.html":
 			f.body = page.ReplaceAll(f.body, []byte(`$1="$2`+v+`"`))
 		case "staff-sw.js":
-			f.body = names.ReplaceAll(f.body, []byte(`'$1`+v+`'`))
+			f.body = quoted.ReplaceAll(f.body, []byte(`'$1`+v+`'`))
 			f.body = bytes.Replace(f.body, []byte("BUILD"), []byte(v[3:]), 1)
 		}
 		if f.kind = mime.TypeByExtension(path.Ext(name)); f.kind == "" {
@@ -81,17 +94,29 @@ var webFiles = sync.OnceValue(func() map[string]webFile {
 		out[name] = f
 	}
 	return out
-})
+}
 
 // Assets serves the app's files. The owner dashboard uses the same styles,
 // fonts and Alpine.js, so it looks the same.
-func Assets() http.Handler {
+func Assets() http.Handler { return serve(webFiles) }
+
+// Bundle serves another page's files the same way: the admin console's. It
+// may ask for assets/… here too, so a change to those changes its fingerprint.
+func Bundle(files map[string][]byte) http.Handler {
+	for _, name := range []string{"alpine.min.js", "pager.js"} {
+		files["shared/"+name] = []byte(webFiles()[name].tag)
+	}
+	packed := pack(files)
+	return serve(func() map[string]webFile { return packed })
+}
+
+func serve(files func() map[string]webFile) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "" {
 			name = "index.html"
 		}
-		f, ok := webFiles()[name]
+		f, ok := files()[name]
 		if !ok {
 			http.NotFound(w, r)
 			return

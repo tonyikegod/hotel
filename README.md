@@ -1366,111 +1366,26 @@ sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
 
 Run the same command again to change that admin's password.
 
-### Platform operations at `/admin/`
+### The platform console at `/admin/`
 
-Sign in with a platform admin account. The phone layout has a bottom bar
-and a **More** menu. The desktop layout has a sidebar and hotel search.
-All controls use the existing admin session. Hotel owners and staff cannot
-open the platform APIs with their own tokens.
+What each screen is for, who may open it, and how it was tested:
+[docs/platform-console.md](docs/platform-console.md).
 
-Paged lists default to 20 rows. Choose 10, 20, 50 or 100, jump to a page,
-or use the first, previous, next and last buttons. Filters apply before
-pagination. Exports retain the full selection. Page counts cover the loaded
-records. Use **Load older activity** to fetch another 300 audit entries
-(`GET /admin/api/audit?before=<oldest-id>`) or **Load more** on follow-ups.
-The existing recent-record limits still apply to payments and signup drafts.
-
-- **Overview** compares daily registrations, SMS, email, WhatsApp and failed
-  attempts over 7, 30 or 90 Lagos calendar days. Use the cards or chart
-  legend to open the related list. Counts for rooms, booking availability
-  and current subscriptions are snapshots. Monthly figures stay on the
-  current calendar month.
-- **Hotels and locations** let you search by owner, hotel, phone or address,
-  group by state or city and open a hotel's map pin in OpenStreetMap. Filter
-  by setup, booking, billing, location, phone verification, messages or
-  follow-ups. The hotel, location, daily activity and usage views export CSV.
-  Treat downloads as private operational data.
-- **Registrations** counts completed hotels separately. Unfinished sign-ups
-  show one active step per phone. A code must still be valid or a verified
-  draft must have been updated in the last 30 days. The detail list shows
-  the latest 100 verified drafts. A returning owner may need to verify again.
-- **Follow-ups** record a hotel, action, due date, priority and administrator.
-  Open a hotel to preselect it. Staff with platform admin access can mark
-  tasks complete or reopen them. Keep personal data and passwords out of tasks.
-- **Payments** shows up to 100 guest transactions, putting refunds and
-  unresolved payments first, including older ones. Review billing attempts
-  inside a hotel. This view does not issue refunds or charge a card.
-- **Marketplace** covers featured slots, listing verification, visibility,
-  referrals, reports, demo requests and review moderation.
-
-**Integrations and messages**
-
-In **Integrations**, choose Termii SMS, SMTP email, WhatsApp or Telegram. Saved settings take
-effect across hotels and override the server defaults. Restore defaults
-to remove an override. Use the test controls after saving. Email goes to
-the signed-in admin. Test SMS goes to the entered Nigerian mobile number
-and can cost money. Check the destination to confirm receipt.
-
-- Termii needs an approved sender, API key and generic or DND channel.
-  `HMS_OTP_SMS_CHANNEL` still takes precedence for codes.
-- WhatsApp uses the Termii SMS account. Configure SMS first, then add a device
-  ID and approved templates, one `name=ID` per line. Select a template and
-  send a paid test to a consenting number. A test only tries WhatsApp.
-  Owners choose an approved name in Settings. Keep names in use when editing.
-- Telegram verifies a BotFather token before replacing the active bot. Press
-  Start in the bot's chat. Supply a numeric admin chat ID for platform notices
-  and tests, including the leading minus sign for a group. Without an admin
-  chat, only hotel alerts are available. Hotel owners choose their own chats.
-  When changing bots, remind owners to start the new bot. Completed signups
-  trigger a platform notice. Drafts do not. Restore defaults falls back to
-  `HMS_TELEGRAM_TOKEN`, `HMS_TELEGRAM_BOT` and `HMS_ADMIN_CHAT_ID`.
-- Back up the control database and its secret before applying migration 0022.
-  It keeps existing SMS and email overrides and adds both chat channels.
-- SMTP needs a sender address, login and password. Choose port 587 with
-  STARTTLS or 465 with TLS. For another host, add its exact hostname to
-  `HMS_ADMIN_SMTP_HOSTS` (comma separated) and restart. The configured
-  `HMS_SMTP_HOST` and the built-in provider list are also available.
-- The control database stores encrypted overrides. Keep `HMS_SECRET` backed
-  up separately. Follow the staged rotation instructions above. Startup
-  re-encrypts overrides with the current key when it finds the old key
-  in `HMS_SECRET_PREVIOUS`. A backup needs a key that can open its settings.
-- Tracking starts when migration 0017 runs. Earlier activity is unavailable.
-  Counts measure provider acceptance and failed attempts, including retries.
-  They cannot establish receipt or billable SMS segments. Platform sign-up
-  codes and admin tests are separate from each hotel's usage. Counters
-  contain no recipients, message contents or verification codes. A failed
-  counter write is logged and does not cause a repeat send.
-- Admin API routes under `/admin/api` include `GET /operations?days=30&page=1`
-  (200 hotels per page), `GET /tasks?closed=0&before=0` (100 at a time),
-  `POST /tasks` (create, close or reopen), `GET /delivery` (masked settings),
-  `POST /delivery` (save or restore) and `POST /delivery/test`. Provider
-  settings, tests and task changes appear under **Admin activity**.
-
-**Hotel management**
-
-- **Hotels:** name, address, owner, online or offline (and since when), rooms,
-  bookings made this month, Paystack status and whether online booking is
-  open. You can search and filter (offline 24 hours or more, suspended,
-  with or without a hotel PC). The list shows 24 hotels a page.
-- **Totals:** hotels, bookings and online payments this month, hotel PCs
-  offline for 24 hours or more, suspended hotels, and payments needing a
-  refund. Room and booking counts are read from each hotel's file and
-  reused for 2 minutes; press the **Refresh** icon for new ones.
-- **Suspend online booking:** the hotel's booking page says booking is not
-  available, and new online bookings are refused. A guest who had already
-  started paying is still confirmed. Nothing else stops: the hotel PC, its
-  staff app, syncing and the owner dashboard all keep working, and the owner
-  sees that the platform suspended booking. A reason is required; only admins
-  see it.
-- **Reset owner password:** gives the owner a new random password, shown to
-  you once to read out by phone. The old password stops working at once, but
-  an owner already logged in stays logged in for up to 12 hours.
-- **New pairing code:** for a new or replacement hotel PC, valid 24 hours.
-- **Photos:** each hotel's booking-page photo count and the disk they use,
-  under its room count.
-- **Activity:** a hotel's own activity log, and every admin action (logins,
-  suspensions, resets, codes, and each time a hotel's log is opened) in
-  `admin_audit`. Passwords and codes are never written there.
+- The menu follows the account's role: super administrator, reviewer, support,
+  finance or marketing. The server checks the role on every request. Add
+  people under **Admin accounts**: they get a link, once, to choose their own
+  password.
+- An imported record is never counted as a registered hotel. Every number
+  opens the list it counts.
+- Lists come a page at a time from the server. The screen, filters and page
+  are in the address, so back, forward and a saved link work.
+- Changes that can do harm (stopping a hotel's booking, prices, free days,
+  providers, accounts) ask for your password or app code again after 10
+  minutes.
+- A forgotten owner password: open the hotel, **Send a password link**. The
+  owner gets it on the phone they proved is theirs. No admin sees a password.
+- Guest payments belong to the hotels and are kept apart from what hotels owe
+  ghms.ng.
 
 ### Hotel subscriptions
 
@@ -2003,6 +1918,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 
 **Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 24 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
+
+**The platform console (T88).** `/admin/` was rebuilt: one design, numbers that open their lists, server pages everywhere, photo and import centres, a follow-up list for hotels that haven't joined, roles, sign-ins that can be ended, and server measurements. The server's updater now waits while an import runs. See [docs/platform-console.md](docs/platform-console.md).
 
 **The staff dashboards (T87).** The owner, front desk, cashier and housekeeper each open on one screen of their own: four numbers, four quick actions, the work list and what needs attention (`internal/staffapi/web/dash.js`, rules in `docs/design.md`). *Guest bills* lists who owes, most first; *Receipts* prints a receipt again without a new payment. A hotel adds the Cashier role under Setup → Roles & permissions → *Add a Cashier role*. Every list that can grow has numbered pages. A payment tapped twice on a bad network is recorded once (`folio_lines.request_id`, migration 0035). App files are sent compressed and by fingerprint, so an update never mixes old and new scripts (`internal/staffapi/static.go`). Going back: install the previous `hms`; it runs on the same database.
 

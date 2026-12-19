@@ -30,7 +30,7 @@ type window struct {
 
 func (s *Server) featureRoutes(m *http.ServeMux) {
 	for _, method := range []string{"GET", "POST"} {
-		m.HandleFunc(method+" /admin/api/featured", s.adminAuth(s.adminFeature))
+		m.HandleFunc(method+" /admin/api/featured", s.adminMay("marketing", s.adminFeature))
 		m.HandleFunc(method+" /owner/api/featured", s.ownerAuth(s.ownerFeature))
 	}
 }

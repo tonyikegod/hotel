@@ -102,7 +102,7 @@ func runCloud(args []string) error {
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
-	adminRole := fs.String("role", "", "with -create-admin: super, or reviewer (checks hotel guide records only); a new admin is super, an existing one keeps their role")
+	adminRole := fs.String("role", "", "with -create-admin: super, reviewer (directory records), support, finance or marketing; a new admin is super, an existing one keeps their role")
 	createAdmin := fs.String("create-admin", "", "create a platform admin with this email (or reset its password) and exit; "+
 		"the password comes from HMS_ADMIN_PASSWORD or is typed in")
 	fs.Parse(args)

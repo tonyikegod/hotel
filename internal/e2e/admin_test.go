@@ -236,17 +236,47 @@ func TestAdminConsoleManagesHotels(t *testing.T) {
 		t.Fatal("unsuspended hotel does not take bookings again")
 	}
 
-	// Reset the owner's password.
+	// A new owner password: the admin gets a link at most, never a password,
+	// and the old password works until the owner uses the link.
+	ownerIn := func(pw string) int {
+		status, _ := (&client{t: t, base: ts.URL}).call("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": pw})
+		return status
+	}
+	first := admin.must("POST", "/admin/api/hotels/"+id+"/reset-owner", nil)["link"].(string)
 	reset := admin.must("POST", "/admin/api/hotels/"+id+"/reset-owner", nil)
-	newPW := reset["password"].(string)
-	if reset["email"] != "lagoonview@example.com" || len(newPW) < 12 {
+	link := reset["link"].(string)
+	if reset["password"] != nil || !strings.Contains(link, "/reset/") || ownerIn("owner-password") != http.StatusOK {
 		t.Fatalf("reset: %v", reset)
 	}
-	anon := &client{t: t, base: ts.URL}
-	if status, _ := anon.call("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": "owner-password"}); status != http.StatusUnauthorized {
-		t.Fatal("old owner password still works")
+	choose := func(link, pw, again string) int {
+		resp, err := noRedirect().PostForm(ts.URL+link[strings.Index(link, "/reset/"):], url.Values{"password": {pw}, "again": {again}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
 	}
-	anon.must("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": newPW})
+	if got := choose(first, "a-brand-new-one", "a-brand-new-one"); got != http.StatusNotFound {
+		t.Fatalf("an older link still works: %d", got)
+	}
+	for _, x := range [][2]string{{"short", "short"}, {"a-brand-new-one", "a-different-one"}} {
+		if got := choose(link, x[0], x[1]); got != http.StatusBadRequest {
+			t.Fatalf("password %q accepted: %d", x, got)
+		}
+	}
+	if got := choose(link, "a-brand-new-one", "a-brand-new-one"); got != http.StatusSeeOther {
+		t.Fatalf("choosing a password: %d", got)
+	}
+	if got := choose(link, "another-new-one", "another-new-one"); got != http.StatusNotFound {
+		t.Fatalf("the link worked twice: %d", got)
+	}
+	if ownerIn("owner-password") != http.StatusUnauthorized || ownerIn("a-brand-new-one") != http.StatusOK {
+		t.Fatal("the owner's new password did not take over")
+	}
+	if status, _ := owner.call("GET", "/owner/api/status", nil); status != http.StatusUnauthorized {
+		t.Fatalf("a device signed in with the old password is still in: %d", status)
+	}
+	owner.token = (&client{t: t, base: ts.URL}).must("POST", "/owner/api/login", map[string]string{"email": "lagoonview@example.com", "password": "a-brand-new-one"})["token"].(string)
 
 	// New pairing code: refused for cloud-only, works for a replacement PC.
 	if status, _ := admin.call("POST", "/admin/api/hotels/"+fmt.Sprint(hs["citylodge"]["id"])+"/pairing-code", nil); status != http.StatusBadRequest {
@@ -267,7 +297,7 @@ func TestAdminConsoleManagesHotels(t *testing.T) {
 	for _, e := range audit["admin"].([]any) {
 		actions = append(actions, e.(map[string]any)["action"].(string))
 	}
-	if want := "reset_owner_password unsuspend suspend"; !strings.Contains(strings.Join(actions, " "), want) {
+	if want := "reset_owner_link unsuspend suspend"; !strings.Contains(strings.Join(actions, " "), want) {
 		t.Fatalf("admin actions on the hotel: %v", actions)
 	}
 	// The client returns a JSON list as {"raw": "<the JSON text>"}.
@@ -277,7 +307,7 @@ func TestAdminConsoleManagesHotels(t *testing.T) {
 			t.Fatalf("admin audit is missing %s: %s", want, raw)
 		}
 	}
-	if strings.Contains(raw, newPW) || strings.Contains(raw, pair["code"].(string)) {
+	if strings.Contains(raw, "a-brand-new-one") || strings.Contains(raw, link[strings.Index(link, "/reset/")+7:]) || strings.Contains(raw, pair["code"].(string)) {
 		t.Fatal("a password or pairing code was written to the admin audit log")
 	}
 

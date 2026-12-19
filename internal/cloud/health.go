@@ -147,6 +147,17 @@ func (s *Server) health(ctx context.Context) (list []check) {
 		add("Hotel imports", "warn", fmt.Sprintf("%d failed in the last 7 days. See Hotel guide, Imports.", lost))
 	}
 
+	var quiet int // a worker that stopped writing
+	count(s.guide.DB, &quiet, `SELECT count(*) FROM imports WHERE status='running' AND beat_at<?`, stamp(now.Add(-10*time.Minute)))
+	var running int
+	count(s.guide.DB, &running, `SELECT count(*) FROM imports WHERE status='running'`)
+	if quiet > 0 {
+		add("Import worker", "warn", "An import has written nothing for 10 minutes. It goes on by itself from its last saved record within a few minutes. If it doesn't, look at hms-directory on the server.")
+	} else if running > 0 {
+		add("Import worker", "ok", "Working. See Import centre.")
+	}
+	list = append(list, s.loadChecks()...)
+
 	n, _ := s.errs.since(time.Now().Add(-24 * time.Hour))
 	switch {
 	case n == 0:
@@ -180,7 +191,7 @@ func (s *Server) switches() []map[string]any {
 func (s *Server) adminHealth(w http.ResponseWriter, r *http.Request, a Admin) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, errs := s.errs.since(time.Time{})
-	writeJSON(w, http.StatusOK, map[string]any{"checks": s.health(r.Context()), "switches": s.switches(), "errors": errs, "started": stamp(s.startedAt), "build": assetBuild})
+	writeJSON(w, http.StatusOK, map[string]any{"system": s.system(r.Context()), "checks": s.health(r.Context()), "switches": s.switches(), "errors": errs, "started": stamp(s.startedAt), "build": assetBuild})
 }
 
 // watchHealth tells the platform's owner when something turns bad, at most
@@ -269,7 +280,7 @@ func (s *Server) caught(w http.ResponseWriter, r *http.Request) {
 		panic(p)
 	}
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/r/") || strings.HasPrefix(path, "/review/") || strings.HasPrefix(path, "/stop/") || strings.Contains(path, "/pay/") || strings.Contains(path, "/receipt/") {
+	if strings.HasPrefix(path, "/r/") || strings.HasPrefix(path, "/reset/") || strings.HasPrefix(path, "/review/") || strings.HasPrefix(path, "/stop/") || strings.Contains(path, "/pay/") || strings.Contains(path, "/receipt/") {
 		path = path[:strings.LastIndex(path[:len(path)-1], "/")+1] + "…" // a private link
 	}
 	s.log.Error("a page crashed", "path", path, "why", fmt.Sprint(p), "stack", string(debug.Stack()))

@@ -462,6 +462,9 @@ func (g *Store) Queue(ctx context.Context, kind, file string, dry bool, who stri
 	}
 	var id int64
 	err := g.tx(ctx, false, func(tx *sql.Tx) error {
+		if err := alreadyWaiting(tx, kind, file, dry); err != nil {
+			return err
+		}
 		res, err := tx.Exec(`INSERT INTO imports(kind,file,dry,status,asked_by,created_at) VALUES(?,?,?,'queued',?,?)`, kind, file, dry, who, g.ts())
 		if err != nil {
 			return err
@@ -497,6 +500,10 @@ func (g *Store) WorkOne(ctx context.Context, table string) (bool, error) {
 		return false, err
 	}
 	err = g.run(ctx, id, table)
+	if errors.Is(err, errStopped) {
+		_, err = g.DB.Exec(`UPDATE imports SET status='failed',note=?||stop_by,finished_at=? WHERE id=?`, stopped, g.ts(), id)
+		return true, err
+	}
 	if ctx.Err() != nil { // asked to stop: go on next time
 		g.DB.Exec(`UPDATE imports SET status='queued' WHERE id=?`, id)
 		return true, ctx.Err()
@@ -537,7 +544,10 @@ func (g *Store) tryOut(ctx context.Context, id int64, table string) error {
 			}
 		}
 	}()
-	copyOf := &Store{DB: db, Dir: g.Dir, Now: g.Now, trial: true}
+	copyOf := &Store{DB: db, Dir: g.Dir, Now: g.Now, trial: true, tell: func(at, total int) error { // its place shows in the console; what it would do, only at the end
+		g.DB.Exec(`UPDATE imports SET tried=?,total=?,beat_at=? WHERE id=?`, at, total, g.ts(), id)
+		return g.asked(id)
+	}}
 	if err := copyOf.run(ctx, id, table); err != nil {
 		return err
 	}
@@ -564,6 +574,18 @@ func (g *Store) tryOut(ctx context.Context, id int64, table string) error {
 		_, err := tx.Exec(`UPDATE imports SET status='done',added=?,changed=?,same=?,skipped=?,position=?,finished_at=?,note=? WHERE id=?`, n[0], n[1], n[2], n[3], n[4], g.ts(), "Trial run, nothing was saved. "+note, id)
 		return err
 	})
+}
+
+// errStopped: a person asked for it. Everything up to here is saved.
+var errStopped = errors.New("stopped")
+
+// asked says errStopped once somebody asked this import to stop.
+func (g *Store) asked(id int64) error {
+	var by string
+	if err := g.DB.QueryRow(`SELECT stop_by FROM imports WHERE id=?`, id).Scan(&by); err == nil && by != "" {
+		return errStopped
+	}
+	return nil
 }
 
 type job struct {
@@ -637,6 +659,14 @@ func (g *Store) run(ctx context.Context, id int64, table string) error {
 		}
 		return err
 	}
+	// Counted first, so the console can say how far it is.
+	all := 0
+	if err := each(ctx, path, table, func(record) error { all++; return ctx.Err() }); err != nil {
+		return err
+	}
+	if _, err := g.DB.Exec(`UPDATE imports SET total=?,run_at=?,run_from=?,beat_at=? WHERE id=?`, all, g.ts(), skip, g.ts(), id); err != nil {
+		return err
+	}
 	if err := begin(); err != nil {
 		return err
 	}
@@ -660,6 +690,13 @@ func (g *Store) run(ctx context.Context, id int64, table string) error {
 		}
 		j.inBatch = 0
 		if err := finish(); err != nil {
+			return err
+		}
+		if g.tell != nil {
+			if err := g.tell(j.pos, all); err != nil {
+				return err
+			}
+		} else if err := g.asked(id); err != nil {
 			return err
 		}
 		return begin()

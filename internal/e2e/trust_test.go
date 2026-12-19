@@ -164,6 +164,7 @@ func TestFreeYearEndingIsToldEarly(t *testing.T) {
 	owner, _, _ := cloudHotel(t, ts, "palmcourt")
 	admin := adminLogin(t, ts.URL)
 	price := func(kobo int) {
+		admin.must("POST", "/admin/api/confirm", map[string]string{"password": adminPassword}) // days later: prove it is still them
 		admin.must("POST", "/admin/api/billing/settings", map[string]any{"price_per_room_kobo": kobo, "minimum_kobo": 0, "trial_days": 365, "grace_days": 3})
 	}
 	run := func(day int) {

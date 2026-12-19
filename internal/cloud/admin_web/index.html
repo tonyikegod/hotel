@@ -1,320 +1,254 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Platform admin</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>Platform admin · ghms.ng</title>
 <link rel="icon" type="image/png" href="/platform_web/favicon.png">
-<script src="admin.js"></script>
-<script src="guide.js"></script>
-<script src="site.js"></script>
-<script defer src="assets/alpine.min.js"></script>
 <link rel="stylesheet" href="console.css">
+<script defer src="assets/pager.js"></script>
+<script defer src="admin.js"></script>
+<script defer src="guide.js"></script>
+<script defer src="site.js"></script>
+<script defer src="assets/alpine.min.js"></script>
 </head>
-<body x-data="admin()" x-cloak @keydown.escape.window="provider=blankProvider();drawer=false;sel=null;secret=null;suspendFor=null">
+<body x-data="admin()" x-cloak>
+<svg hidden><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 9v11h5v-6h4v6h5V9"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM8 12l3 3 5-6"/></symbol>
+<symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+<symbol id="i-hotel" viewBox="0 0 24 24"><path d="M4 21V4a1 1 0 011-1h10v18M15 9h5v12M2 21h20M8 7h3M8 11h3M8 21v-6h3v6"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M15 21v-2a5 5 0 00-5-5H7a5 5 0 00-5 5v2M13 7a4 4 0 11-8 0 4 4 0 018 0M19 8v6M16 11h6"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0M22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0M15 10a3 3 0 11-6 0 3 3 0 016 0"/></symbol>
+<symbol id="i-task" viewBox="0 0 24 24"><path d="M8 4H5v17h14V4h-3M9 2h6v4H9zM8 13l3 3 5-6"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.600l6.200-.9z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 011 1v11a1 1 0 01-1 1H9l-6 4V5a1 1 0 011-1M7 9h10M7 13h6"/></symbol>
+<symbol id="i-bill" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 10h18M7 15h4"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V8M6 13l6-6 6 6M5 3h14"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 11-6 0 3 3 0 016 0"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.500 1.500a11 11 0 006 6L16 13l5 2v3a3 3 0 01-3 3A15 15 0 013 6a3 3 0 013-3z"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M18 10.500a7.500 7.500 0 11-15 0 7.500 7.500 0 0115 0M16 16l5 5"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M8 3v6M16 3v6M5 9h14v2a7 7 0 01-14 0zM12 18v4"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 018 0v4"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="i-again" viewBox="0 0 24 24"><path d="M20 10A8 8 0 104 15a8 8 0 0015 0M20 4v6h-6"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></symbol>
+<symbol id="i-side" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></symbol>
+</defs></svg>
+
 <template x-if="!me"><main class="signin"><div class="card">
-<div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt="">ghms<span>.ng</span></div>
-<h1>Platform admin</h1><p>Sign in to manage your hotel network.</p>
-<form @submit.prevent="login()">
+<div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<h1>Platform admin</h1><p x-text="checking?'Checking your sign-in…':'Sign in to manage ghms.ng.'"></p>
+<form x-show="!checking" @submit.prevent="login()">
 <label>Admin email<input type="email" x-model="email" required autocomplete="username"></label>
 <label>Password<input type="password" x-model="password" required autocomplete="current-password"></label>
-<label x-show="needCode">Code from your authenticator app<input inputmode="numeric" maxlength="7" autocomplete="one-time-code" x-model="mfaCode"></label>
-<p class="err" x-text="error"></p><button class="btn" :disabled="loading" x-text="loading?'Loading…':'Sign in →'"></button>
+<label x-show="needCode">Code from your authenticator app<input inputmode="numeric" maxlength="7" autocomplete="one-time-code" x-model="code"></label>
+<p class="err" role="alert" x-show="error" x-text="error"></p><button class="btn" :disabled="loading" x-text="loading?'Signing in…':'Sign in'"></button>
 </form></div></main></template>
-<template x-if="me"><div class="desk">
-<div class="shade" x-show="drawer" @click="drawer=false"></div>
-<aside :class="{shown:drawer}">
-<div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt="">ghms<span>.ng</span></div>
-<nav><template x-for="(n,i) in nav"><div>
-<small x-show="me.role==='super'&&[0,5,8,12].includes(i)" x-text="({0:'Workspace',5:'Operations',8:'Marketplace',12:'System'})[i]"></small>
-<button @click="navigate(n[0])" :class="{active:tab===n[0]}" :data-tab="n[0]"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="n[2]"/></svg><span x-text="n[1]"></span><em x-show="i===4 && sumBy(rows,'Tasks')" x-text="sumBy(rows,'Tasks')"></em></button>
-</div></template></nav>
-<button class="leave" @click="logout()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Sign out</button>
+
+<template x-if="me"><div class="desk" :class="{open,slim}" @keydown.escape.window="open=false">
+<a class="skip" href="#main" @click.prevent="document.getElementById('main').focus()">Skip to the page</a>
+<div class="shade" @click="open=false"></div>
+<aside aria-label="Menu">
+<div class="brand"><img src="/platform_web/logo.webp" width="36" height="36" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<div class="find"><input type="search" x-model="hunt" aria-label="Find a screen" placeholder="Find a screen" @keydown.enter.prevent="const m=menu()[0]; if(m)go(m[1][0][0])"></div>
+<nav aria-label="Screens"><template x-for="g in menu()" :key="g[0]"><div><hr><h2 x-text="g[0]"></h2>
+<template x-for="s in g[1]" :key="s[0]"><a :href="to(s[0])" :aria-current="tab===s[0]?'page':null" :title="slim?s[1]:null" @click="open=false"><svg class="ico" aria-hidden="true"><use :href="'#i-'+s[3]"/></svg><span x-text="s[5]||s[1]"></span><em x-show="badges[s[0]]" x-text="s[0]==='imports'?'Running':number(badges[s[0]])"></em></a></template></div></template>
+<p x-show="!menu().length">No screen has that name.</p></nav>
+<div class="foot"><a class="who" :href="to('account')" @click="open=false"><b class="face" x-text="me.email.slice(0,2).toUpperCase()"></b><div><b x-text="ROLES[me.role]||me.role"></b><small x-text="me.email"></small></div></a>
+<button class="notphone" @click="squeeze()" :aria-pressed="slim" :title="slim?'Wide menu':null"><svg class="ico" aria-hidden="true"><use href="#i-side"/></svg><span x-text="slim?'Wide menu':'Narrow menu'"></span></button>
+<button @click="logout()" :title="slim?'Sign out':null"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg><span>Sign out</span></button></div>
 </aside>
 <header>
-<button class="mobile" @click="drawer=true" aria-label="Menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-<div class="mobile"><div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt="">ghms<span>.ng</span></div></div>
-<form class="quick" x-data="{term:''}" @submit.prevent="browse();q=term;term=''"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0M16 16l5 5"/></svg><input aria-label="Quick search" x-model="term" placeholder="Search hotels, cities, phone numbers…" type="search"></form>
-<button class="round" @click="refresh(true)" :disabled="loading" title="Refresh data" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8 8 0 104 15a8 8 0 0015 0M20 4v6h-6"/></svg></button>
-<button class="round" @click="navigate('tasks')" aria-label="Follow-ups" title="Follow-ups"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1114 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg><i x-show="sumBy(rows,'Tasks')"></i></button>
-<div class="account"><b x-text="me.email.slice(0,2).toUpperCase()"></b><div><span x-text="me.role==='super'?'Super admin':'Reviewer'"></span><small x-text="me.email"></small></div></div>
+<div class="brand onlyphone-flex"><img src="/platform_web/logo.webp" width="34" height="34" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<div class="crumb"><span>Platform administration / </span><b x-text="screen()[5]||screen()[1]"></b></div>
+<form role="search" x-show="can('hotels guide')" @submit.prevent="seek()"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="term" :aria-label="can('hotels')?'Search registered hotels':'Search directory records'" :placeholder="can('hotels')?'Search registered hotels':'Search directory records'"></form>
+<span class="crumb day" x-text="new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'})+' · WAT'"></span>
+<button class="round" @click="again()" aria-label="Refresh this screen" title="Refresh"><svg class="ico" aria-hidden="true"><use href="#i-again"/></svg></button>
+<button class="round onlyphone" @click="open=true" aria-label="Open the menu" :aria-expanded="open"><svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
 </header>
-<main class="workspace">
-<div class="spread heading"><div><h1 x-text="title()"></h1><small x-text="op?'Updated '+fmtTime(op.at)+' WAT':''"></small></div>
-<select x-show="['home','hotels','messages','locations','payments','drafts'].includes(tab)" aria-label="Reporting period" x-model.number="days" @change="pages.directory=1;refresh()" :disabled="loading"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
-<p class="err" x-show="loadError" x-text="loadError"></p>
-<template x-if="tab==='home'||tab==='drafts'"><div class="tiles">
-<template x-for="c in cards()"><button @click="c[4]()" class="card stat"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="icon(c[0])"/></svg><span x-text="c[1]"></span></span><strong x-text="number(c[2])"></strong><small x-text="c[3]"></small></button></template>
+<main id="main" tabindex="-1">
+<div class="note warn" x-show="offline" role="status"><span>You are offline. This is what was loaded before; changes can’t be saved.</span></div>
+<div class="head"><div><h1 x-text="screen()[1]"></h1><p x-text="screen()[2]"></p></div><small x-show="fresh" x-text="'Updated '+fmtHour(fresh)+' WAT'"></small></div>
+
+<!-- ==== overview ==== -->
+<template x-if="tab==='home'"><div x-data="overview()">
+<div class="note bad" x-show="err" role="alert"><span x-text="err+(g||s?' These are the last numbers we had.':'')"></span><button @click="look()">Try again</button></div>
+<template x-if="!g&&!s&&!err"><div aria-label="Loading"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></template>
+<div class="kpis"><template x-for="c in cards()" :key="c[0]"><a class="kpi" :href="c[3]"><span x-text="c[0]"></span><strong x-text="number(c[1])"></strong><small x-text="c[2]"></small></a></template></div>
+<div class="two"><div>
+<template x-if="g"><section class="card"><h2>Directory publication</h2>
+<div class="stack" role="img" :aria-label="parts().map(x=>x[0]+' '+number(x[1])).join(', ')"><template x-for="x in parts()" :key="x[0]"><i :style="{width:x[1]*100/Math.max(1,g.imported)+'%',background:x[2]}"></i></template></div>
+<div class="key"><template x-for="x in parts()" :key="x[0]"><span><i :style="{background:x[2]}"></i><span x-text="x[0]+' '+number(x[1])"></span></span></template></div>
+<h3>Public listings by state</h3><template x-for="x in top()" :key="x.state"><a class="state" :href="to('directory',{queue:'published',state:x.state})"><span x-text="x.state"></span><span class="meter"><i :style="{width:x.published*100/Math.max(1,top()[0].published)+'%'}"></i></span><b x-text="number(x.published)"></b></a></template>
+<p x-show="!g.states.length">No records yet. Start with the import centre.</p><a class="line" :href="to('places')"><span>All states, towns and LGAs</span><b>Open</b></a></section></template>
+<template x-if="g&&g.import"><section class="card" x-data="{get j(){return job(g.import)}}"><div class="spread"><h2 x-text="j.name"></h2><span class="chip" :class="j.chip[1]" x-text="j.chip[0]"></span></div>
+<div class="spread"><span class="big" x-text="j.pct===null?'Counting…':j.pct.toFixed(j.pct<100?1:0)+'%'"></span><span x-text="number(j.at)+(j.total?' of '+number(j.total):'')+' records'"></span></div><span class="meter" role="progressbar" :aria-valuenow="Math.round(j.pct||0)" aria-valuemin="0" aria-valuemax="100" aria-label="Import"><i :style="{width:(j.pct||0)+'%'}"></i></span>
+<div class="minis"><div><small x-text="j.trial?'Would save':'Saved'"></small><b x-text="number(g.import.added)"></b></div><div><small>Already there</small><b x-text="number(g.import.same)"></b></div><div><small>Not used</small><b x-text="number(g.import.skipped)"></b></div></div>
+<p x-show="j.trial">A trial run. Nothing of it is saved.</p><p class="err" x-show="j.quiet">No sign of life for some minutes. See System health.</p><a class="line" :href="to('imports')"><span x-text="j.ends?'Ends about '+j.ends:'All imports'"></span><b>Open</b></a></section></template>
+<template x-if="s&&!g"><section class="card"><div class="spread"><h2>Setting up</h2></div><template x-for="x in [['Booking on','open'],['Setup not finished','missing'],['No map pin','pin'],['No photos','photos'],['Hotel PC silent for a day','offline']]" :key="x[1]"><a class="line" :href="to('hotels',{filter:x[1]})"><span x-text="x[0]"></span><b class="num" x-text="number(s.counts[x[1]])"></b></a></template></section></template>
+</div><div>
+<section class="card" x-show="g||s"><h2>Work that needs a person</h2><template x-if="g||s"><div><template x-for="w in work()" :key="w[1]"><a class="line" :href="w[4]"><span class="mark"><svg class="ico" aria-hidden="true"><use :href="'#i-'+w[0]"/></svg></span><span><b x-text="w[1]"></b><small x-text="w[2]"></small></span><b class="num" x-text="number(w[3])"></b></a></template></div></template></section>
+<template x-if="g&&g.goal"><section class="card"><div class="spread"><h2>First-year goal</h2><b x-text="number(g.active)+' of '+number(g.goal)"></b></div><span class="meter"><i :style="{width:Math.min(100,g.active*100/g.goal)+'%'}"></i></span><p>Hotels with a booking this month. A sign-up alone is not counted.</p>
+<template x-for="x in g.steps||[]" :key="x[0]"><div class="line"><span x-text="x[0]"></span><b x-text="number(x[1])"></b></div></template><a class="line" :href="to('leads')" x-show="can('guide')"><span>Follow up listed hotels</span><b>Open</b></a></section></template>
+<template x-if="can('health')"><section class="card"><h2>Platform readiness</h2><p x-show="!h">Looking…</p><template x-for="c in worst()" :key="c.name"><a class="line" :href="to('health')"><span><b x-text="c.name"></b><small x-text="c.text"></small></span><span class="chip" style="flex:none" :class="({ok:'good',warn:'warn',bad:'bad'})[c.state]" x-text="({ok:'OK',warn:'Look',bad:'Act now',off:'Off'})[c.state]"></span></a></template></section></template>
+</div></div>
+<template x-if="s"><section class="card"><div class="spread"><h2>Activity each day</h2><div class="row" style="margin:0"><select aria-label="What to show" x-model="channel"><option value="SMS">SMS sent</option><option value="Email">Emails sent</option><option value="WA">WhatsApp sent</option><option value="Failed">Failed messages</option><option value="Joined">Registrations</option></select><select aria-label="Period" :value="days()" @change="set({days:$event.target.value})"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div></div>
+<p><b class="big" x-text="number(values().reduce((a,b)=>a+b,0))"></b> <span x-text="'in '+days()+' days, most in one day '+number(Math.max(0,...values()))"></span></p>
+<div class="bars" role="img" :aria-label="'Each day from '+dayLabel(s.from)+' to '+dayLabel(s.today)"><template x-for="d in s.daily" :key="d.Day"><i :style="{height:Math.max(1,d[channel]*100/tall())+'%'}" :title="dayLabel(d.Day)+': '+number(d[channel])"></i></template></div><div class="spread"><small x-text="dayLabel(s.from)"></small><small x-text="dayLabel(s.today)"></small></div>
+<div class="row"><button class="btn ghost" @click="save('/export/daily.csv?days='+days(),'ghms-daily.csv')">Download for Excel</button><small x-show="s.figures&&s.figures.counting">Room and booking figures are being counted again now.</small></div></section></template>
+<template x-if="g||s"><section class="card"><h2>Every number</h2><p>Each opens the list it counts. An imported record is not a registered hotel.</p><template x-for="x in all()" :key="x[0]"><div><h3 x-text="x[0]"></h3><div class="numbers"><template x-for="n in x[1]" :key="n[0]"><a :href="n[2]"><span x-text="n[0]"></span><b x-text="typeof n[1]==='string'?n[1]:number(n[1])"></b></a></template></div></div></template></section></template>
 </div></template>
-<template x-if="tab==='home'||tab==='messages'"><div class="split">
-<section class="card"><div class="spread"><h2>Daily activity</h2><select aria-label="Chart metric" x-model="channel">
-<option value="SMS">SMS</option><option>Email</option><option value="WA">WhatsApp</option><option>Failed</option><option value="Joined">Registrations</option></select></div>
-<div class="readout"><strong x-text="number(hover<0?sumBy(op.daily,channel):series()[hover])"></strong><small x-text="hover<0?(channel==='Joined'?'new hotels':channel==='Failed'?'failed attempts':'accepted sends'):dayLabel(op.daily[hover].Day)"></small>
-<button @click="exportTable('daily')">Export CSV ↓</button></div>
-<div class="plot" @pointermove="point($event)" @pointerleave="hover=-1">
-<template x-for="i in 5"><div class="gridline" :style="{top:(i-1)*25+'%'}"><small x-text="scale()*(5-i)/4"></small></div></template>
-<svg class="graph" viewBox="0 0 600 164" preserveAspectRatio="none" aria-hidden="true">
-<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#23b18a" stop-opacity=".32"/><stop offset="1" stop-color="#23b18a" stop-opacity=".02"/></linearGradient></defs>
-<path :d="chart(true)" fill="url(#wash)"/><path :d="chart()" stroke="#13886e" vector-effect="non-scaling-stroke" stroke-width="2.5" stroke-linejoin="round" fill="none"/></svg>
-<div class="cursor" x-show="hover>=0" :style="{left:hover*100/(op.daily.length-1)+'%'}"><i :style="{bottom:series()[hover]*100/scale()+'%'}"></i></div>
-<div class="ticks"><template x-for="i in 5"><small x-text="dayLabel(op.daily[Math.round((op.daily.length-1)*(i-1)/4)].Day)"></small></template></div></div>
-<small x-show="channel!=='Joined'" x-text="'Tracking from '+fmtTime(op.start)+' · Lagos days'"></small>
-</section>
-<section class="card" x-show="tab==='home'"><div class="spread"><h2>Subscriptions</h2><button @click="navigate('prices')">Manage →</button></div>
-<div class="ring" :style="{background:ring()}"><div><strong x-text="number(rows.length)"></strong><small>Total hotels</small></div></div>
-<template x-for="p in plans()"><button class="line" @click="browse(p.f)"><i :style="{background:p.color}"></i><span x-text="p.label"></span><b x-text="number(p.n)"></b></button></template></section>
-<section class="card" x-show="tab==='messages'"><h2>Platform traffic</h2><p>Sign-up codes and platform tests are counted separately from hotel messages.</p>
-<template x-for="k in ['SMS','Email','WA','Failed','SMSFailed']"><div class="line"><span x-text="k==='WA'?'WhatsApp':k==='SMSFailed'?'Failed SMS':k"></span><b x-text="op.platform[k]"></b></div></template>
-<p x-text="'Code requests in 24 hours · '+op.used+' / '+op.cap"></p><button @click="navigate('delivery')">Manage providers →</button></section>
+
+<!-- ==== registered hotels ==== -->
+<template x-if="tab==='hotels'||tab==='messages'"><div x-data="feed(p=>'/hotels?'+query({filter:p.filter,state:p.state,city:p.city,q:p.q,sort:p.sort||(tab==='messages'?'SMS':'joined'),days:p.days,page:p.page,size:25}))">
+<section class="card" x-data="{states:[],cities:[],async start_(){try{this.states=await api('GET','/places')}catch(e){}},async towns_(){this.cities=[];if(p.state)try{this.cities=await api('GET','/places?'+query({state:p.state}))}catch(e){}}}" x-init="start_();towns_();$watch('p.state',()=>towns_())">
+<div class="filters"><input type="search" aria-label="Search hotels" placeholder="Name, town, phone or owner’s email" :value="p.q||''" @input="type('q',$event.target.value)">
+<select aria-label="List" @change="set({filter:$event.target.value})"><template x-for="(v,k) in FILTERS" :key="k"><option :value="k==='all'?'':k" :selected="(p.filter||'all')===k" x-text="v"></option></template></select>
+<select aria-label="State" @change="set({state:$event.target.value,city:''})"><option value="">All states</option><template x-for="x in states" :key="x"><option :selected="p.state===x" x-text="x"></option></template></select>
+<select aria-label="Town" x-show="p.state" @change="set({city:$event.target.value})"><option value="">All towns</option><template x-for="x in cities" :key="x"><option :selected="p.city===x" x-text="x"></option></template></select>
+<select aria-label="Order" @change="set({sort:$event.target.value})"><template x-for="o in [['joined','Newest first'],['name','Name A to Z'],['rooms','Most rooms'],['bookings_month','Most bookings this month'],['due','Bill or trial ends first'],['SMS','Most SMS'],['Email','Most emails'],['Failed','Most failures']]" :key="o[0]"><option :value="o[0]" :selected="(p.sort||(tab==='messages'?'SMS':'joined'))===o[0]" x-text="o[1]"></option></template></select>
+<select aria-label="Period" x-show="tab==='messages'" @change="set({days:$event.target.value})"><option value="7" :selected="p.days==='7'">7 days</option><option value="30" :selected="!p.days||p.days==='30'">30 days</option><option value="90" :selected="p.days==='90'">90 days</option></select>
+<button class="btn ghost" x-show="p.q||p.filter||p.state||p.sort" @click="go(tab)">Clear</button></div>
+<div class="spread"><b x-text="d?plural(d.total,'hotel'):'…'" aria-live="polite"></b><button @click="save('/export/'+tab+'.csv?'+query({filter:p.filter,state:p.state,city:p.city,q:p.q,days:p.days}),'ghms-'+tab+'.csv')">Download this list for Excel</button></div>
+<!-- waiting -->
+<template x-if="tab==='hotels'"><div><div class="th c-hotels"><span>Hotel</span><span>Booking</span><span>Subscription</span><span>Hotel PC</span><span class="num">Rooms</span><span class="num">Bookings</span></div>
+<ul class="list" :class="{faded:loading&&!d}"><template x-for="h in d?d.hotels:[]" :key="h.id"><li class="c-hotels"><a class="info" :href="to('hotels',{...p,id:h.id})" @click.prevent="set({id:h.id})"><b x-text="h.name"></b><small x-text="[h.city,h.State].filter(Boolean).join(', ')||h.slug"></small></a>
+<span class="chip" :class="h.booking_open?'good':'warn'" :title="h.closed_reason" x-text="h.booking_open?'On':'Off'"></span><span class="chip" :class="bill(h.billing_state)[1]" x-text="bill(h.billing_state)[0]"></span>
+<span class="cell" data-k="PC:" x-text="h.mode==='cloud'?'None needed':h.online?'Online':h.last_seen?'Silent since '+fmtTime(h.last_seen):'Never connected'"></span><span class="cell num" data-k="Rooms:" x-text="h.stats_error?'?':number(h.rooms)"></span><span class="cell num" data-k="Bookings this month:" x-text="h.stats_error?'?':number(h.bookings_month)"></span></li></template></ul></div></template>
+<template x-if="tab==='messages'"><div><p>Counted when the provider took the message. We can’t see whether it reached the phone.</p><div class="th c-msg"><span>Hotel</span><span class="num">SMS</span><span class="num">Email</span><span class="num">WhatsApp</span><span class="num">Failed</span><span>Last sent</span></div>
+<ul class="list"><template x-for="h in d?d.hotels:[]" :key="h.id"><li class="c-msg"><a class="info" :href="to('hotels',{id:h.id})"><b x-text="h.name"></b><small x-text="[h.city,h.State].filter(Boolean).join(', ')"></small></a><span class="cell num" data-k="SMS:" x-text="number(h.SMS)"></span><span class="cell num" data-k="Email:" x-text="number(h.Email)"></span><span class="cell num" data-k="WhatsApp:" x-text="number(h.WA)"></span><span class="cell num" :class="{err:h.Failed}" data-k="Failed:" x-text="number(h.Failed)"></span><span class="cell" data-k="Last:" x-text="fmtTime(h.LastSend)||'Never'"></span></li></template></ul></div></template>
+<div class="empty" x-show="d&&!d.total"><b>No hotel matches.</b><p>Change the search or choose another list.</p></div><div class="pager" x-pager="nums()"></div></section>
+<template x-if="tab==='messages'"><section class="card" x-data="{s:null}" x-init="s=await api('GET','/summary?days='+(p.days||30)).catch(()=>null)"><h2>By purpose, last <span x-text="p.days||30"></span> days</h2><template x-if="s"><div><template x-for="(v,k) in s.purpose" :key="k"><div class="line"><span x-text="label(k)"></span><b x-text="number(v.Accepted)+' sent'"></b><small :class="{err:v.Failed}" x-text="number(v.Failed)+' failed'"></small></div></template><p x-show="!Object.keys(s.purpose).length">Nothing sent.</p><p x-text="'Sign-up codes asked for in the last 24 hours: '+number(s.used)+' of '+number(s.cap)+' allowed.'"></p></div></template></section></template>
+
+<template x-if="p.id&&tab==='hotels'"><dialog class="modal side" aria-label="One hotel" x-window="shut()" x-data="oneHotel()"><div class="card">
+<div class="spread"><h2 x-text="h?h.name:'Loading…'"></h2><button class="btn ghost" @click="shut()">Close</button></div><p class="err" x-show="err" x-text="err"></p>
+<template x-if="h"><div>
+<div class="row"><span class="chip" :class="h.booking_open?'good':'warn'" x-text="h.booking_open?'Booking on':'Booking off'"></span><span class="chip" :class="bill(h.billing_state)[1]" x-text="bill(h.billing_state)[0]"></span><span class="chip" :class="seen(h)[1]" x-text="seen(h)[0]"></span><span class="chip" x-show="h.Featured">Featured</span><span class="chip good" x-show="h.Verified">Listing verified</span></div>
+<p x-show="!h.booking_open&&h.closed_reason" x-text="h.closed_reason"></p><p class="err" x-show="h.suspended" x-text="'Stopped by us '+fmtTime(h.suspended_at)+': '+h.suspended_reason"></p>
+<div class="tabs"><button :aria-pressed="view==='about'" @click="view='about'">About</button><button x-show="can('money')" :aria-pressed="view==='bills'" @click="view='bills'">Subscription</button><button x-show="can('support')" :aria-pressed="view==='history'" @click="history()">History</button></div>
+<template x-if="secret"><div class="note"><span><b x-text="secret.title"></b><template x-for="l in secret.lines" :key="l"><p class="secret" x-text="l"></p></template><p x-text="secret.note"></p><button x-show="secret.lines.length" @click="copy(secret.lines[0])">Copy</button> <button @click="secret=null">Done</button></span></div></template>
+<div x-show="view==='about'">
+<template x-for="x in [['Booking page',h.hotel_url],['Address',[h.Address,h.Area,h.city,h.State].filter(Boolean).join(', ')||'Not given'],['Phone',h.phone||'Not given'],['Owner',(h.owner_email||'No email')+(h.PhoneVerified?', phone proved':', phone not proved')],['Public list',h.Listed?'On the list':'Not on the list: '+(h.Reason||'setup not finished')],['Rooms',h.stats_error||number(h.rooms)],['Bookings this month',h.stats_error?'?':number(h.bookings_month)],['Photos',number(h.photos)+(h.photos?', '+bytes(h.photo_bytes):'')],['Online payment',paystack(h.paystack)],['Guest messages',h.Notify?'On'+(h.WhatsApp?', also WhatsApp':''):'Off'],['Joined',fmtTime(h.created_at)]]" :key="x[0]"><div class="line"><span x-text="x[0]"></span><b x-text="x[1]"></b></div></template>
+<div class="row"><a class="btn ghost" :href="h.hotel_url" target="_blank" rel="noopener">Open its page</a><a class="btn ghost" x-show="h.Pin" target="_blank" rel="noopener noreferrer" :href="'https://www.openstreetmap.org/?mlat='+h.Lat/1e6+'&amp;mlon='+h.Lng/1e6+'#map=17/'+h.Lat/1e6+'/'+h.Lng/1e6">Open the map</a><a class="btn ghost" x-show="can('support')" :href="to('tasks',{hotel:h.id})" x-text="h.Tasks?plural(h.Tasks,'open follow-up'):'Add a follow-up'"></a></div>
+<div x-show="can('support')"><h3>Help the owner</h3><div class="row"><button class="btn ghost" :disabled="busy" @click="password()">Send a password link</button><button class="btn ghost" x-show="h.mode==='edge'" :disabled="busy" @click="pairing()">New pairing code</button></div></div>
+<div x-show="can('all')"><h3>Public list</h3><div class="row"><button class="btn ghost" :disabled="busy" @click="listing(h.Verified?'unverify':'verify')" x-text="h.Verified?'Remove the verified mark':'Mark as verified'"></button><input aria-label="Why it is hidden" placeholder="Why, if you hide it" maxlength="200" x-model="note"><button class="btn ghost" :disabled="busy" @click="listing('hide')">Hide</button><button class="btn ghost" :disabled="busy" @click="listing('show')">Show again</button></div>
+<h3>Online booking</h3><button class="btn" x-show="h.suspended" :disabled="busy" @click="suspend(false)">Switch booking back on</button><button class="btn danger" x-show="!h.suspended&&!stop" @click="stop=true">Stop online booking</button>
+<form x-show="stop" @submit.prevent="suspend(true)"><p>New online bookings stop. Guests already paying are still confirmed, and the hotel’s own app keeps working.</p><label>Why (only admins see this)<input x-model="why" maxlength="300" required></label><div class="row"><button class="btn danger" :disabled="busy">Stop booking</button><button type="button" class="btn ghost" @click="stop=false">Cancel</button></div></form></div></div>
+<div x-show="view==='bills'"><template x-if="bills"><div><p x-text="bills.free?'Free, with no end date.':(bills.trial?'Free trial until ':'Next bill due ')+dayLabel(bills.due_date)+(bills.card_label?' · '+bills.card_label+(bills.auto_charge?', charged by itself':''):'')+'.'"></p>
+<template x-for="i in paged('bills',bills.invoices,10)" :key="i.id"><div class="line"><span><b x-text="dayLabel(i.period_start)+' to '+dayLabel(i.period_end)"></b><small x-text="plural(i.rooms,'room')+(i.paid_by?' · paid by '+i.paid_by:'')"></small></span><span class="chip" style="flex:none" :class="i.status==='paid'?'good':i.status==='open'?'warn':''" x-text="label(i.status)"></span><b x-text="naira(i.amount_kobo)"></b></div></template><p x-show="!bills.invoices.length">No bills yet.</p><div class="pager" x-pager="['bills',bills.invoices,10]"></div>
+<h3 x-show="bills.attempts.some(a=>a.status!=='success')">Payments that didn’t go through</h3><template x-for="a in paged('tries',bills.attempts.filter(a=>a.status!=='success'),10)" :key="a.reference"><div class="line"><span><b x-text="label(a.status)"></b><small x-text="[a.kind,a.reference,a.message].filter(Boolean).join(' · ')"></small></span><small x-text="fmtTime(a.created_at)"></small></div></template>
+<h3>Change by hand</h3><p>Written in the history with your name.</p><form @submit.prevent="change('/billing/extend',{days:Number(days),reason:why},'Days added')"><label>Why<input x-model="why" maxlength="300" required></label><div class="row"><input type="number" min="1" max="366" aria-label="Free days" x-model="days" x-show="!bills.free" style="max-width:110px"><button class="btn" x-show="!bills.free" :disabled="busy">Add free days</button><button type="button" class="btn ghost" :disabled="busy||!why.trim()" @click="change('/billing/free',{free:!bills.free,reason:why})" x-text="bills.free?'End free use':'Make it free, no end date'"></button></div></form></div></template><p x-show="!bills">Loading…</p></div>
+<div x-show="view==='history'"><p x-show="!log">Loading…</p><template x-if="log"><div><h3>What admins did</h3><template x-for="e in paged('did',log.admin.filter(e=>e.action!=='view_audit'),10)" :key="e.id"><div class="line"><span><b x-text="label(e.action)"></b><small x-text="[e.admin_email,fmtTime(e.created_at),e.details].filter(Boolean).join(' · ')"></small></span></div></template><p x-show="!log.admin.some(e=>e.action!=='view_audit')">Nothing.</p><div class="pager" x-pager="['did',log.admin.filter(e=>e.action!=='view_audit'),10]"></div>
+<h3>What the hotel did</h3><p x-show="h.mode==='edge'">From our copy, as new as the hotel PC’s last contact.</p><template x-for="e in paged('hotel',log.hotel,15)" :key="e.id"><div class="line"><span><b x-text="label(e.action)+(e.subject?' · '+e.subject:'')"></b><small x-text="[e.staff_name,fmtTime(e.created_at),e.details].filter(Boolean).join(' · ')"></small></span></div></template><p x-show="!log.hotel.length">Nothing yet.</p><div class="pager" x-pager="['hotel',log.hotel,15]"></div></div></template></div>
+</div></template></div></dialog></template>
 </div></template>
-<template x-if="tab==='home'"><div class="split">
-<section class="card"><div class="spread"><h2>Recent registrations</h2><button @click="browse()">View all →</button></div>
-<p x-show="!rows.length">No hotels registered yet.</p>
-<template x-for="(h,i) in [...rows].sort((a,b)=>b.id-a.id).slice(0,5)" :key="h.id"><button class="entry" @click="open(h)">
-<span class="avatar" :class="'a'+h.id%4" x-text="initials(h.name)"></span>
-<span class="info"><b x-text="h.name"></b><small x-text="[h.city,h.State].filter(Boolean).join(', ')||h.slug"></small></span>
-<span class="chip" :class="bill(h.billing_state)[1]" x-text="bill(h.billing_state)[0]"></span><small class="wide" x-text="dayLabel(localDay(h.created_at))"></small>›</button></template></section>
-<section class="card"><div class="spread"><h2>Top locations</h2><button @click="navigate('locations')">View all →</button></div><p x-show="!rows.length">No locations yet.</p>
-<template x-for="v in areas().slice(0,5)"><button class="bar" @click="browse('all',v.state)"><span class="spread"><span x-text="v.label"></span><b x-text="v.total"></b></span><span class="rail"><i :style="{width:v.total*100/areas()[0].total+'%'}"></i></span></button></template></section>
-</div></template>
-<template x-if="tab==='home'"><section class="card"><h2>Needs attention</h2><div class="row">
-<template x-for="f in ['failed','unpaid','offline','missing','pin','tasks']"><button class="btn ghost" @click="browse(f)" x-text="filters[f]+' · '+count(f)"></button></template>
-<button class="btn ghost" @click="navigate('payments')" x-text="'Refunds · '+(totals.refunds_needed+totals.subscription_refunds)"></button>
-</div></section></template>
-<template x-if="tab==='hotels'||tab==='messages'"><section class="card">
-<div class="spread"><h2 x-text="(tab==='hotels'?'Hotel directory':'Hotel usage')+' · '+filtered().length"></h2><button @click="exportTable(tab)" x-text="tab==='hotels'?'Export selection ↓':'Export all usage ↓'"></button></div>
-<p x-show="tab==='messages'">Accepted by the provider. Delivery to a handset or inbox is unconfirmed. Failures include retries across channels.</p>
-<form class="row" @submit.prevent="pages.directory=1" @input="pages.directory=1" @change="pages.directory=1">
-<input type="search" aria-label="Search hotels" placeholder="Hotel, address, owner…" x-model="q">
-<select aria-label="Filter hotels" x-model="filter"><template x-for="(v,k) in filters"><option :selected="filter===k" :value="k" x-text="v"></option></template></select>
-<select aria-label="State" x-model="region" @change="city=''"><option value="">All states</option><template x-for="s in states()"><option :selected="region===s" :value="s" x-text="s"></option></template></select>
-<select aria-label="City" x-model="city"><option value="">All cities</option><template x-for="s in cities()"><option :selected="city===s" :value="s" x-text="s"></option></template></select>
-<select aria-label="Sort by" x-model="sortKey"><option value="joined">Newest first</option><option value="name">Name A–Z</option><option value="SMS">Most SMS</option><option value="Email">Most emails</option><option value="Failed">Most failures</option><option value="rooms">Most rooms</option><option value="bookings_month">Most bookings this month</option></select>
-<button type="button" @click="filter='all';region=city=q='';sortKey='joined';pages.directory=1">Clear</button></form>
-<p x-show="!filtered().length">No matching hotels.</p>
-<template x-for="(h,i) in chunk('directory',filtered())" :key="h.id">
-<button class="entry record" @click="open(h)"><span class="avatar" :class="'a'+h.id%4" x-text="initials(h.name)"></span>
-<span class="info"><b x-text="h.name"></b><small x-text="[h.slug,h.city,h.State].filter(Boolean).join(' · ')"></small></span>
-<span class="chip" :class="h.booking_open?'online':'hold'" x-show="tab==='hotels'" x-text="h.booking_open?'Open':'Paused'"></span>
-<span class="metrics" x-show="tab==='hotels'"><span x-text="seen(h).text"></span><span x-text="h.stats_error?'Stats unavailable':h.rooms+' rooms'"></span><span x-text="bill(h.billing_state)[0]"></span></span>
-<span class="metrics" x-show="tab==='messages'"><span x-text="h.SMS+' SMS'"></span><span x-text="h.Email+' emails'"></span><span x-text="h.WA+' WhatsApp'"></span><span :class="{err:h.Failed}" x-text="h.Failed+' failed ('+h.SMSFailed+' SMS)'"></span><small x-text="fmtTime(h.LastSend)"></small></span><b>›</b></button></template>
-<div x-data="{section:'directory',total:0}" x-effect="total=(filtered())?.length||0"><!-- pager --></div>
-</section></template>
-<template x-if="tab==='messages'"><section class="card"><h2>All sends by purpose</h2><p x-show="!Object.keys(op.purpose).length">No attempts in this period.</p>
-<template x-for="(v,k) in op.purpose"><div class="line"><span x-text="label(k)"></span><b x-text="v.Accepted+' accepted'"></b><small x-text="v.Failed+' failed'"></small></div></template></section></template>
-<template x-if="tab==='locations'"><section class="card">
-<div class="spread"><h2 x-text="states().length+' states · '+areas(true).length+' city groups'"></h2><button @click="exportTable('locations')">Export CSV ↓</button></div>
-<div class="row"><input aria-label="Search locations" type="search" x-model="areaQuery" @input="pages.locations=1" placeholder="Find location"><button class="btn" :class="{ghost:towns}" @click="pages.locations=1;towns=false">By state</button><button class="btn" :class="{ghost:!towns}" @click="pages.locations=1;towns=true">By city</button><button @click="browse('pin')" x-text="count('pin')+' missing pins →'"></button></div>
-<template x-for="v in chunk('locations',areaList())" :key="v.key">
-<button class="entry record" @click="browse('all',v.state,v.city)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="icon('locations')"/></svg><span class="info" x-text="v.label"></span><b x-text="v.total+' hotels'"></b><span class="metrics"><span x-text="v.open+' open'"></span><span x-text="v.rooms+' rooms'"></span><span x-text="number(v.sms)+' SMS'"></span></span><b>›</b></button></template><div x-data="{section:'locations',total:0}" x-effect="total=(areaList())?.length||0"><!-- pager --></div></section></template>
-<template x-if="tab==='drafts'"><section class="card"><div class="spread"><h2>Unfinished sign-ups</h2><button @click="browse('recent')">New registrations →</button></div>
-<p>One entry per phone at its furthest active step. Verified drafts expire after 30 days of inactivity. Only completed hotels enter the directory.</p>
-<template x-for="(v,k) in op.stages"><div class="line"><span x-text="({code:'Verify SMS code',hotel:'Enter hotel details',location:'Set map pin',review:'Confirm registration'})[k]"></span><b x-text="v"></b></div></template>
-<h3>Latest verified drafts</h3><template x-for="d in chunk('drafts',drafts)"><p x-text="d"></p></template><div x-data="{section:'drafts',total:0}" x-effect="total=(drafts)?.length||0"><!-- pager --></div><p x-show="!drafts.length">No verified drafts.</p></section></template>
-<template x-if="tab==='tasks'"><div class="split reverse">
-<section class="card"><h2>New follow-up</h2><form @submit.prevent="saveTask()">
-<label>Hotel<select required x-model="taskHotel"><option value="">Choose a hotel</option><template x-for="h in rows"><option :selected="taskHotel===String(h.id)" :value="String(h.id)" x-text="h.name+' · '+h.slug"></option></template></select></label>
-<label>Action<input required maxlength="180" x-model="taskTitle" placeholder="Confirm the hotel’s map pin"></label>
-<label>Due date<input type="date" required x-model="taskDue"></label>
-<label><input type="checkbox" x-model="urgent"> High priority</label><button class="btn" :disabled="busy">Create follow-up</button></form></section>
-<section class="card"><div class="spread"><h2 x-text="tasksClosed?'Completed':'Open follow-ups'"></h2><button @click="tasksClosed=!tasksClosed;fetchTasks()" x-text="tasksClosed?'Show open':'Show completed'"></button></div>
-<p x-show="!taskRows.length">No follow-ups here.</p><template x-for="t in chunk('tasks',taskRows)" :key="t.ID"><article>
-<button @click="open(rows.find(h=>h.id===t.Hotel))" x-text="name(t.Hotel)+' →'"></button><h3 x-text="t.Subject"></h3><p x-text="t.Author+' · '+t.Priority+' · Due '+t.Due" :class="{err:!t.Closed&&(t.Priority==='urgent'||t.Due<op.today)}"></p>
-<small x-show="t.Closed" x-text="'Closed by '+t.By+' · '+fmtTime(t.Closed)"></small>
-<button class="btn ghost" :disabled="busy" @click="saveTask(t)" x-text="t.Closed?'Reopen':'Mark complete'"></button></article></template>
-<div x-data="{section:'tasks',total:0}" x-effect="total=(taskRows)?.length||0"><!-- pager --></div>
-<button x-show="moreTasks" @click="fetchTasks(true)">Load more</button></section></div></template>
-<template x-if="tab==='payments'||tab==='prices'"><section class="card"><div class="spread"><h2 x-text="'This month · '+totals.month"></h2><button @click="browse('unpaid')" x-text="totals.unpaid+' unpaid hotels →'"></button></div>
-<div class="line"><span x-text="totals.payments_month+' guest payments'"></span><b x-text="naira(totals.payments_month_kobo)"></b></div>
-<div class="line"><span>Subscription revenue</span><b x-text="naira(totals.subscriptions_month_kobo)"></b></div>
-<p x-text="totals.bookings_month+' bookings this month · '+totals.rooms+' rooms across the network'"></p>
-<h3>Outstanding refunds</h3><p x-text="totals.refunds_needed+' guest payments · '+totals.subscription_refunds+' subscriptions'"></p></section></template>
-<template x-if="tab==='payments'"><section class="card"><h2>Paystack transactions</h2><p>Up to 100 recent updates, including older unresolved payments and refunds. Confirm settlement in Paystack before taking action.</p>
-<div class="row"><input type="search" placeholder="Hotel, reference or booking" aria-label="Search payments" x-model="payQuery" @input="pages.payments=1"><select aria-label="Payment status" x-model="payFilter" @input="pages.payments=1"><option value="">All statuses</option><template x-for="k in [...new Set(op.payments.map(p=>p.Status))]"><option :value="k" x-text="label(k)"></option></template></select></div>
-<p x-show="!paymentList().length">No matching transactions.</p>
-<template x-for="p in chunk('payments',paymentList())"><button class="entry" @click="open(rows.find(h=>h.id===p.Hotel))"><span class="info"><b x-text="name(p.Hotel)"></b><small x-text="p.Reference+' · '+p.Booking"></small></span><span><b x-text="naira(p.Amount)"></b><small x-text="label(p.Status)+' · '+fmtTime(p.Updated)"></small></span></button></template><div x-data="{section:'payments',total:0}" x-effect="total=(paymentList())?.length||0"><!-- pager --></div></section></template>
-<template x-if="tab==='delivery'"><div>
-<div class="split equal"><template x-for="ch in ['sms','email','whatsapp','telegram']"><section class="card">
-<div class="spread"><h2 x-text="providerNames[ch]"></h2><span class="chip" :class="delivery[ch]?'online':'hold'" x-text="delivery[ch]?'Configured':'Setup needed'"></span></div>
-<p x-text="delivery[ch+'_custom']?'Platform override':'Server defaults'"></p>
-<p x-show="ch==='sms'" x-text="(delivery.sender||'No sender')+' · '+delivery.route+' · OTP route '+delivery.otp"></p>
-<p x-show="ch==='email'" x-text="delivery.host?delivery.host+' · '+delivery.port+' · '+delivery.from:'No server selected'"></p>
-<p x-show="ch==='whatsapp'" x-text="!delivery.sms?'Connect Termii SMS first to enable WhatsApp and fallback.':delivery.whatsapp?delivery.names.length+' approved templates · SMS fallback':'Connect your Termii device for guest confirmations.'"></p>
-<p x-show="ch==='telegram'" x-text="delivery.telegram?(delivery.bot||'Bot connected')+' · '+(delivery.chat?'Admin chat '+delivery.chat:'Owner alerts only'):'Connect a bot for owner alerts and administrator notices.'"></p>
-<div class="row"><button class="btn" @click="editDelivery(ch)" :disabled="busy||(ch==='whatsapp'&&!delivery.sms)">Configure</button><button x-show="delivery[ch+'_custom']" :disabled="busy" @click="changeProvider(ch,true)">Restore defaults</button></div>
-<form x-show="delivery[ch]" @submit.prevent="testDelivery(ch)">
-<label x-show="ch==='sms'">Test mobile number<input type="tel" placeholder="080…" x-model="testPhone" :required="ch==='sms'"></label>
-<template x-if="ch==='whatsapp'"><div>
-<label>Test WhatsApp number<input type="tel" placeholder="080…" required x-model="waPhone"></label>
-<label>Test template<select required x-model="waTemplate"><option value="">Choose template</option><template x-for="name in delivery.names"><option :value="name" x-text="name"></option></template></select></label>
-</div></template>
-<p x-show="ch==='email'" x-text="'Test recipient · '+me.email"></p>
-<p x-show="ch==='telegram'&&!delivery.chat">Add an admin chat ID in Configure to receive tests.</p>
-<button class="btn ghost" :disabled="busy||(ch==='telegram'&&!delivery.chat)" x-text="({sms:'Send paid test SMS',email:'Send test email',whatsapp:'Send paid WhatsApp test',telegram:'Send Telegram test'})[ch]"></button>
-</form>
-</section></template></div>
-<template x-if="provider.channel"><div class="modal" role="dialog" aria-modal="true" aria-label="Provider settings"><section class="card"><h2 x-text="providerNames[provider.channel]"></h2>
-<p>Changes apply to all hotels immediately. Enter credentials again to replace settings. Saved keys and passwords are never displayed.</p>
-<form @submit.prevent="changeProvider(provider.channel)" autocomplete="off">
-<template x-if="provider.channel==='sms'"><div>
-<label>Approved sender ID<input required maxlength="32" x-model="provider.sender"></label>
-<label>SMS route<select x-model="provider.route"><option value="generic">Generic</option><option value="dnd">DND</option></select></label>
-<label>API key<input required type="password" autocomplete="new-password" x-model="provider.key"></label>
-<small>The server’s OTP route override takes priority.</small></div></template>
-<template x-if="provider.channel==='telegram'"><div>
-<p>Create a bot with <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> using /newbot. Open the bot and press Start. For group alerts, add the bot to the group.</p>
-<label>Bot token<input type="password" required autocomplete="new-password" x-model="provider.key"></label>
-<small>We verify the bot and display its username to hotel owners.</small>
-<label>Admin chat ID (optional)<input type="text" placeholder="-100…" x-model="provider.chat" pattern="-?[0-9]+"></label>
-<small>Receives registration notices and tests. Each owner chooses a separate chat in their dashboard.</small>
-</div></template>
-<template x-if="provider.channel==='whatsapp'"><div>
-<p>Use your Termii SMS account. Connect a WhatsApp device and get approval for templates with hotel, reference and message fields.</p>
-<label>Device ID<input required x-model="provider.device" maxlength="160"></label>
-<label>Approved templates<textarea required rows="4" placeholder="booking=approved-template-id" x-model="provider.templates"></textarea></label>
-<small>Enter one name=templateID per line. Owners choose a name under Guest messages. Keep existing names in use. Failed WhatsApp confirmations fall back to SMS.</small>
-</div></template>
-<template x-if="provider.channel==='email'"><div>
-<label>Approved SMTP host<select required x-model="provider.host"><template x-for="host in delivery.hosts"><option :selected="provider.host===host" :value="host" x-text="host"></option></template></select></label>
-<label>Port<select x-model="provider.port"><option value="587">587 · STARTTLS</option><option value="465">465 · TLS</option></select></label>
-<label>From address<input type="email" required x-model="provider.from"></label><label>SMTP username<input required x-model="provider.user"></label>
-<label>SMTP password<input type="password" autocomplete="new-password" required x-model="provider.password"></label></div></template>
-<div class="row"><button class="btn" :disabled="busy">Save settings</button><button type="button" @click="navigate('delivery')">Cancel</button></div></form></section></div></template>
-<section class="card"><div class="line"><span>Paystack · server settings</span><b x-text="delivery.paystack?'Configured':'Off'"></b></div></section></div></template>
-<template x-if="tab==='reviews'">  <section class="card" x-data="{reviews:[]}" x-init="api('GET','/reviews').then(x=>reviews=x).catch(e=>toast(e.message,true))">
-<p x-show="!reviews.length">No reviews to moderate.</p><template x-for="review in chunk('reviews',reviews)" :key="review.ID"><article x-data="{reason:''}"><strong x-text="review.Slug+' · '+review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><p x-text="review.Reply"></p><label>Reason<input x-model="reason"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reason}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Remove abuse</button></article></template><div x-data="{section:'reviews',total:0}" x-effect="total=(reviews)?.length||0"><!-- pager --></div></section>
-</template>
+
+<!-- ==== support ==== -->
+<template x-if="tab==='signups'"><div class="two"><section class="card" x-data="{list:null}" x-init="list=await api('GET','/drafts').catch(e=>(toast(e.message,true),[]))"><h2>Proved their phone, not finished</h2><p>Kept for 30 days after their last step. They asked to register, so a call to help is welcome.</p><template x-for="x in paged('drafts',list||[])" :key="x"><div class="line"><span x-text="x"></span></div></template><p x-show="!list">Loading…</p><div class="empty" x-show="list&&!list.length"><b>Nobody is half way.</b></div><div class="pager" x-pager="['drafts',list||[]]"></div></section>
+<section class="card" x-data="feed(()=>'/summary?days=30')"><h2>Where they stopped</h2><template x-if="d"><div><template x-for="x in [['code','Typing the SMS code'],['hotel','Hotel details'],['location','Map pin'],['review','Last check']]" :key="x[0]"><div class="line"><span x-text="x[1]"></span><b class="num" x-text="number(d.stages[x[0]])"></b></div></template><a class="line" :href="to('hotels',{filter:'recent'})" x-show="can('hotels')"><span>Finished in the last 30 days</span><b class="num" x-text="number(d.counts.recent)"></b></a></div></template></section></div></template>
+
+<template x-if="tab==='tasks'"><div class="two" x-data="followUps()"><section class="card"><div class="tabs"><button :aria-pressed="!p.done" @click="set({done:''})">Open</button><button :aria-pressed="!!p.done" @click="set({done:1})">Done</button></div><div class="filters"><input type="search" aria-label="Search follow-ups" placeholder="Hotel, task or person" :value="p.q||''" @input="type('q',$event.target.value)"><button class="btn ghost" x-show="p.hotel" @click="set({hotel:''})">All hotels</button></div>
+<!-- waiting -->
+<template x-for="t in d?d.rows:[]" :key="t.id"><article><div class="spread"><b x-text="t.subject"></b><span class="chip" :class="t.closed?'good':late(t)?'bad':t.priority==='urgent'?'warn':''" x-text="t.closed?'Done':late(t)?'Late':t.priority==='urgent'?'Urgent':'Open'"></span></div><small><a :href="to('hotels',{id:t.hotel})" x-text="t.name" x-show="can('hotels')"></a> <span x-text="(t.closed?'closed by '+t.by+', '+fmtTime(t.closed):'due '+dayLabel(t.due))+' · written by '+t.author"></span></small><button class="btn ghost" style="margin-top:8px" :disabled="busy" @click="flip(t)" x-text="t.closed?'Open again':'Mark done'"></button></article></template>
+<div class="empty" x-show="d&&!d.total"><b x-text="p.done?'Nothing done yet.':'Nothing to follow up.'"></b></div><div class="pager" x-pager="nums()"></div></section>
+<section class="card"><h2>New follow-up</h2><form @submit.prevent="add()"><label class="pick">Hotel<input x-model="word" required autocomplete="off" placeholder="Type its name" @input="chosen=null;hunting($event.target.value)"><ul x-show="found.length"><template x-for="h in found" :key="h.id"><li><button type="button" @click="choose(h)"><b x-text="h.name"></b><small x-text="[h.city,h.State].filter(Boolean).join(', ')"></small></button></li></template></ul></label><label>What to do<input required maxlength="180" x-model="what" placeholder="Help them set the map pin"></label><label>Due<input type="date" required x-model="due"></label><label class="tick"><input type="checkbox" x-model="urgent">Urgent</label><button class="btn" :disabled="busy">Add</button></form></section></div></template>
+
+<template x-if="tab==='enquiries'"><section class="card" x-data="feed(p=>'/list/'+(p.done?'enquiries_done':'enquiries')+'?'+query({q:p.q,page:p.page}))"><div class="tabs"><button :aria-pressed="!p.done" @click="set({done:''})">Waiting</button><button :aria-pressed="!!p.done" @click="set({done:1})">Answered</button></div><div class="filters"><input type="search" aria-label="Search enquiries" placeholder="Name, phone or words" :value="p.q||''" @input="type('q',$event.target.value)"></div>
+<!-- waiting -->
+<template x-for="x in d?d.rows:[]" :key="x.id"><article x-data="{note:''}"><div class="spread"><b x-text="({demo:'Asked for a demo',contact:'Message',report:'Report on '+x.slug})[x.kind]||label(x.kind)"></b><small x-text="fmtTime(x.at)"></small></div><p x-text="x.text"></p><p x-show="x.done" x-text="x.note+' · '+x.by+', '+fmtTime(x.done)"></p><form class="row" x-show="!x.done" @submit.prevent="act('/enquiries/'+x.id,{note},'Answered').then(ok=>{if(ok){reload();count()}})"><input aria-label="What you did" placeholder="What you did" x-model="note" required minlength="5" maxlength="300"><button class="btn ghost" :disabled="busy">Mark answered</button></form></article></template>
+<div class="empty" x-show="d&&!d.total"><b>Nothing here.</b></div><div class="pager" x-pager="nums()"></div></section></template>
+
+<template x-if="tab==='reviews'"><section class="card" x-data="feed(p=>'/list/reviews?'+query({q:p.q,page:p.page}))"><p>Remove a review only for abuse or private details, never because it is bad for the hotel.</p><div class="filters"><input type="search" aria-label="Search reviews" placeholder="Hotel or words" :value="p.q||''" @input="type('q',$event.target.value)"></div>
+<!-- waiting -->
+<template x-for="x in d?d.rows:[]" :key="x.id"><article x-data="{why:''}"><div class="spread"><b x-text="x.name"></b><span class="chip" x-text="x.rating+' out of 5'"></span></div><p x-text="x.comment||'No words, only a rating.'"></p><p x-show="x.reply" x-text="'The hotel answered: '+x.reply"></p><small x-text="fmtTime(x.at)"></small><form class="row" @submit.prevent="ask('Remove this review?','Guests no longer see it.','Remove',true).then(y=>y&&act('/reviews',{id:x.id,reason:why},'Removed').then(ok=>ok&&reload()))"><input aria-label="Why it is removed" placeholder="Why it is removed" x-model="why" required><button class="btn ghost" :disabled="busy">Remove</button></form></article></template>
+<div class="empty" x-show="d&&!d.total"><b>No reviews yet.</b></div><div class="pager" x-pager="nums()"></div></section></template>
+
+<!-- ==== money ==== -->
+<template x-if="tab==='money'"><div x-data="money()">
+<template x-if="d"><div class="kpis"><a class="kpi" :href="to('money')"><span>Owed to ghms.ng</span><strong x-text="naira(d.owed_kobo)"></strong><small x-text="plural(d.owed,'open bill')"></small></a><a class="kpi" :href="to('money',{kind:'paid'})"><span>Paid this month</span><strong x-text="naira((d.months.find(m=>m.month===new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Lagos'}).slice(0,7))||{}).kobo)"></strong><small>Subscriptions only</small></a><a class="kpi" :href="to('hotels',{filter:'ending',sort:'due'})"><span>Trials ending</span><strong>See list</strong><small>Within 30 days</small></a><a class="kpi" :href="to('hotels',{filter:'unpaid',sort:'due'})"><span>Hotels that owe us</span><strong>See list</strong><small>Payment due or stopped</small></a></div></template>
+<section class="card"><div class="tabs"><template x-for="k in [['open','Open bills'],['paid','Paid'],['failed','Failed payments'],['adjusted','Changed by hand'],['prices','Prices']]" :key="k[0]"><button :aria-pressed="(p.kind||'open')===k[0]" @click="set({kind:k[0]==='open'?'':k[0],q:''})" x-text="k[1]"></button></template></div>
+<div x-show="p.kind!=='prices'"><div class="filters"><input type="search" aria-label="Search by hotel" placeholder="Hotel" :value="p.q||''" @input="type('q',$event.target.value)"><button class="btn ghost" @click="save('/export/ledger.csv?'+query({kind:p.kind||'open',q:p.q}),'ghms-bills.csv')">Download for Excel</button></div>
+<!-- waiting -->
+<div class="th c-bills"><span>Hotel</span><span>For</span><span>State</span><span class="num">Amount</span></div><ul class="list"><template x-for="x in d?d.rows:[]" :key="(p.kind||'open')+x.id"><li class="c-bills"><a class="info" :href="to('hotels',{id:x.hotel})"><b x-text="x.name||'Hotel '+x.hotel"></b><small x-text="[fmtTime(x.at),x.note].filter(Boolean).join(' · ')"></small></a><span class="cell" x-text="x.from?dayLabel(x.from)+' to '+dayLabel(x.to)+', '+plural(x.rooms,'room'):''"></span><span class="chip" :class="({paid:'good',open:'warn',failed:'bad',refund_needed:'bad'})[x.status]" x-text="label(x.status)"></span><b class="num" x-text="x.amount?naira(x.amount):''"></b></li></template></ul>
+<div class="empty" x-show="d&&!d.total"><b>Nothing here.</b></div><div class="pager" x-pager="nums()"></div></div>
+<template x-if="p.kind==='prices'"><div><p x-show="!set_">Loading…</p><template x-if="set_"><form @submit.prevent="savePrices()"><p>A hotel pays for each active room every month, and never less than the minimum. A change starts with each hotel’s next bill.</p><label>Price for one room, each month (₦)<input type="number" min="0" step="1" x-model="set_.price" :disabled="!can('all')"></label><label>Least a hotel pays each month (₦, 0 for none)<input type="number" min="0" step="1" x-model="set_.minimum" :disabled="!can('all')"></label><label>Free trial for new hotels (days)<input type="number" min="0" max="365" x-model="set_.trial" :disabled="!can('all')"></label><label>Days after a bill is due before online booking stops<input type="number" min="0" max="60" x-model="set_.grace" :disabled="!can('all')"></label><p x-show="Number(set_.price)===0&&Number(set_.minimum)===0"><b>No price is set, so no hotel is charged.</b></p><button class="btn" x-show="can('all')" :disabled="busy">Save prices</button><small x-show="set_.updated" x-text="'Last changed '+fmtTime(set_.updated)"></small></form></template>
+<form x-show="refer!==null" @submit.prevent="act('/directory',{action:'reward',days:Number(refer)})"><h2 style="margin-top:24px">When a hotel brings another hotel</h2><label>Free days it gets<input type="number" min="0" max="365" x-model="refer"></label><button class="btn ghost" :disabled="busy">Save</button></form></div></template></section>
+<template x-if="d&&p.kind!=='prices'"><section class="card"><h2>Subscriptions paid, month by month</h2><template x-for="m in d.months" :key="m.month"><div class="line"><span x-text="new Date(m.month+'-15T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric'})"></span><small x-text="plural(m.bills,'bill')"></small><b x-text="naira(m.kobo)"></b></div></template><p x-show="!d.months.length">No hotel has paid yet.</p></section></template></div></template>
+
+<template x-if="tab==='payments'"><section class="card" x-data="feed(p=>'/payments?'+query({status:p.status,q:p.q,page:p.page}))"><div class="filters"><input type="search" aria-label="Search payments" placeholder="Hotel, reference or booking" :value="p.q||''" @input="type('q',$event.target.value)"><select aria-label="State of payment" @change="set({status:$event.target.value})"><option value="">All payments</option><template x-for="k in ['refund_needed','paid','confirmed','pending','abandoned']" :key="k"><option :value="k" :selected="p.status===k" x-text="label(k)"></option></template></select></div><p>Check the money in Paystack before you act.</p>
+<!-- waiting -->
+<div class="th c-bills"><span>Hotel</span><span>Booking</span><span>State</span><span class="num">Amount</span></div><ul class="list"><template x-for="x in d?d.rows:[]" :key="x.id"><li class="c-bills"><a class="info" :href="to('hotels',{id:x.hotel})"><b x-text="x.name"></b><small x-text="fmtTime(x.updated)+' · '+label(x.method)"></small></a><span class="cell" x-text="x.booking+' · '+x.reference"></span><span class="chip" :class="({refund_needed:'bad',confirmed:'good',paid:'warn'})[x.status]" x-text="label(x.status)"></span><b class="num" x-text="naira(x.amount)"></b></li></template></ul>
+<div class="empty" x-show="d&&!d.total"><b>No payment matches.</b></div><div class="pager" x-pager="nums()"></div></section></template>
+
+<template x-if="tab==='featured'"><div class="two" x-data="featured()"><section class="card"><h2>Featured places</h2><div class="filters"><input type="search" aria-label="Search featured hotels" placeholder="Hotel or state" :value="p.q||''" @input="type('q',$event.target.value)"></div>
+<!-- waiting -->
+<template x-for="x in d?d.rows:[]" :key="x.id"><div class="line"><span><b x-text="x.name"></b><small x-text="x.state+' · '+fmtTime(x.starts_at)+' to '+fmtTime(x.ends_at)+' · '+(x.source==='admin'?'given free':'paid '+naira(x.amount_kobo))"></small></span><span class="chip" style="flex:none" :class="x.status==='active'?'good':''" x-text="label(x.status)"></span><button x-show="x.status==='active'" :disabled="busy" @click="stop(x)">Stop</button></div></template><div class="empty" x-show="d&&!d.total"><b>No hotel is featured.</b></div><div class="pager" x-pager="nums()"></div></section>
+<div><section class="card"><h2>Feature a hotel free</h2><form @submit.prevent="grant()"><label class="pick">Hotel<input x-model="word" required autocomplete="off" placeholder="Type its name" @input="chosen=null;hunting($event.target.value)"><ul x-show="found.length"><template x-for="h in found" :key="h.id"><li><button type="button" @click="choose(h)"><b x-text="h.name"></b><small x-text="[h.city,h.State].filter(Boolean).join(', ')"></small></button></li></template></ul></label><label>First day<input type="date" required x-model="from"></label><label>Until (this day is not included)<input type="date" required x-model="until"></label><button class="btn" :disabled="busy">Feature it</button></form></section>
+<template x-if="o"><section class="card"><h2>Prices</h2><form @submit.prevent="settings()"><label>7 days (₦)<input type="number" min="0" step="1" x-model="o.week"></label><label>30 days (₦)<input type="number" min="0" step="1" x-model="o.month"></label><label>Places in each state<input type="number" min="1" max="100" x-model="o.slots"></label><button class="btn ghost" :disabled="busy">Save</button></form></section></template></div></div></template>
+
 <!-- guide -->
-<template x-if="tab==='directory'"><section class="card" x-data="{box:null,slug:'',reason:''}" x-init="api('GET','/directory').then(x=>box=x).catch(e=>toast(e.message,true))">
-<template x-if="box"><div>
-<label>Referral days<input type="number" min="0" max="365" x-model.number="box.days"></label>
-<button class="btn" @click="api('POST','/directory',{action:'reward',days:box.days}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save reward</button>
-<h2>Listing controls</h2><label>Hotel<select x-model="slug"><option value="">Choose hotel</option><template x-for="h in rows"><option :value="h.slug" x-text="h.name+' · '+h.slug"></option></template></select></label><label>Reason for hiding<input x-model="reason"></label>
-<template x-for="action in ['verify','unverify','hide','show']"><button class="btn" x-text="action" :disabled="!slug" @click="api('POST','/directory',{action,slug,reason}).then(()=>{toast('Updated');refresh()}).catch(e=>toast(e.message,true))"></button></template>
-<h2>Messages, demo requests and reports</h2><template x-for="item in chunk('reports',box.items)" :key="item.id"><article x-data="{note:''}"><div class="spread"><b x-text="({demo:'Demo request',contact:'Message',report:'Report on '+item.slug})[item.kind]||item.kind"></b><small x-text="fmtTime(item.at)"></small></div><p x-text="item.text"></p>
-<p x-show="item.done" x-text="'Done: '+item.note+' · '+item.by+', '+fmtTime(item.done)"></p><div class="row" x-show="!item.done"><input aria-label="What you did" placeholder="What you did" x-model="note"><button class="btn ghost" :disabled="note.trim().length<5" @click="api('POST','/directory',{action:'done',id:item.id,reason:note}).then(()=>api('GET','/directory')).then(x=>{box=x;toast('Saved')}).catch(e=>toast(e.message,true))">Done</button></div></article></template><p x-show="!box.items.length">Nothing yet.</p><div x-data="{section:'reports',total:0}" x-effect="total=(box.items)?.length||0"><!-- pager --></div></div></template></section>
-</template>
-<template x-if="tab==='health'"><div x-data="{h:null,async look(){try{this.h=await api('GET','/health')}catch(e){toast(e.message,true)}}}" x-init="look()"><template x-if="h"><div>
-<section class="card"><div class="spread"><h2 x-text="h.checks.some(c=>c.state==='bad')?'Something needs attention':h.checks.some(c=>c.state==='warn')?'Working, with things to look at':'Everything is working'"></h2><button class="btn ghost" @click="look()">Check again</button></div>
-<template x-for="c in h.checks" :key="c.name"><div class="line health"><span class="chip" :class="{online:c.state==='ok',hold:c.state==='warn',cancelled:c.state==='bad'}" x-text="({ok:'OK',warn:'Look',bad:'Act now',off:'Off'})[c.state]"></span><span><b x-text="c.name"></b><small x-text="c.text"></small></span></div></template></section>
-<section class="card"><h2>Features</h2><p>Changed on the server or under Integrations, not here.</p><template x-for="f in h.switches" :key="f.name"><div class="line health"><span class="chip" :class="{online:f.on}" x-text="f.on?'On':'Off'"></span><span><span x-text="f.name"></span><small x-text="f.how"></small></span></div></template></section>
-<section class="card"><h2>Errors</h2><p x-text="'The last 100 since the program started, '+fmtTime(h.started)+'. Version '+h.build+'.'"></p><template x-for="e in chunk('errors',h.errors)"><p><small x-text="fmtTime(e.at)"></small><br><span x-text="e.text"></span></p></template><p x-show="!h.errors.length">None.</p><div x-data="{section:'errors',total:0}" x-effect="total=(h.errors)?.length||0"><!-- pager --></div></section></div></template></div></template>
-<template x-if="tab==='featured'"><section class="card" x-data="{o:null,slug:'',start:'',end:''}" x-init="api('GET','/featured').then(x=>o=x).catch(e=>toast(e.message,true))">
-<template x-if="o"><div><h2>Placement prices</h2>
-<label>7 days ₦<input type="number" min="0" step="0.01" :value="o.Week/100" @input="o.Week=Math.round($event.target.value*100)"></label>
-<label>30 days ₦<input type="number" min="0" step="0.01" :value="o.Month/100" @input="o.Month=Math.round($event.target.value*100)"></label>
-<label>Slots per state<input type="number" min="1" x-model.number="o.Slots"></label>
-<button class="btn" @click="api('POST','/featured',{action:'settings',week:o.Week,month:o.Month,slots:o.Slots}).then(()=>toast('Saved')).catch(e=>toast(e.message,true))">Save prices</button>
-<h2>Free placement</h2><label>Hotel<select x-model="slug"><option value="">Choose hotel</option><template x-for="h in rows"><option :value="h.slug" x-text="h.name+' · '+h.slug"></option></template></select></label><label>First day<input type="date" x-model="start"></label><label>End date (exclusive)<input type="date" x-model="end"></label>
-<button class="btn" :disabled="!slug||!start||!end" @click="api('POST','/featured',{action:'grant',slug,start,end}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Feature free</button>
-<template x-for="p in chunk('features',o.Items)"><p><span x-text="[p.Hotel,p.State,p.Source,fmtTime(p.Start),fmtTime(p.End),p.Flag?'Check suspension or state':p.Status].join(' · ')"></span> <button class="btn" x-show="p.Status==='active'" @click="api('POST','/featured',{action:'stop',id:p.ID}).then(()=>api('GET','/featured')).then(x=>{o=x;refresh()}).catch(e=>toast(e.message,true))">Stop</button></p></template><div x-data="{section:'features',total:0}" x-effect="total=(o.Items)?.length||0"><!-- pager --></div></div></template></section>
-</template>
-  <template x-if="tab==='prices' && prices"><div class="card" style="max-width:640px">
-    <h2>Subscription prices</h2>
-    <p class="muted small">Each hotel pays the price per active room every month, but never less than the minimum. A change applies from each hotel's next bill; bills already sent keep their amount.</p>
-    <form @submit.prevent="savePrices()">
-      <label>Price per room each month (₦) <input type="number" min="0" step="1" x-model="prices.price"></label>
-      <label>Monthly minimum per hotel (₦, 0 for none) <input type="number" min="0" step="1" x-model="prices.minimum"></label>
-      <label>Free trial for new hotels (days) <input type="number" min="0" max="365" x-model="prices.trial"></label>
-      <label>Grace after a bill falls due, before online booking stops (days) <input type="number" min="0" max="60" x-model="prices.grace"></label>
-      <p class="small" x-show="Number(prices.price) === 0 && Number(prices.minimum) === 0"><strong>No price is set, so no hotel is charged.</strong></p>
-      <button class="btn" :disabled="busy">Save prices</button>
-      <p class="muted small" x-show="prices.updated" x-text="'Last changed ' + fmtTime(prices.updated)"></p>
-    </form>
-  </div></template>
 
-  <template x-if="tab==='audit'"><div class="card tablewrap">
-    <input type="search" placeholder="Filter activity" x-model="auditQuery" @input="pages.log=1"><p class="muted" x-show="!auditList().length">No matching activity in loaded records.</p>
-    <table x-show="adminAudit.length"><tr><th>When</th><th>Admin</th><th>What</th><th>Hotel</th><th>Details</th></tr>
-      <template x-for="e in chunk('log',auditList())" :key="e.id"><tr>
-        <td class="small" x-text="fmtTime(e.created_at)"></td><td class="small" x-text="e.admin_email"></td>
-        <td x-text="label(e.action)"></td><td x-text="e.tenant_name"></td><td class="muted small" x-text="e.details"></td></tr></template>
-    </table>
-<div x-data="{section:'log',total:0}" x-effect="total=(auditList())?.length||0"><!-- pager --></div><button x-show="moreAudit" :disabled="readingAudit" @click="loadAdminAudit(true)">Load older activity</button>
-  </div></template>
+<!-- ==== system ==== -->
+<template x-if="tab==='health'"><div x-data="feed(()=>'/health',{every:15000,when:()=>true})">
+<!-- waiting -->
+<template x-if="d"><div><div class="kpis"><div class="kpi"><span>Website</span><strong x-text="d.checks.some(c=>c.state==='bad')?'Act now':d.checks.some(c=>c.state==='warn')?'Look':'Healthy'"></strong><small x-text="'Running since '+fmtTime(d.started)"></small></div><div class="kpi"><span>Free storage</span><strong x-text="d.system.disk_free?bytes(d.system.disk_free):'Unknown'"></strong><small>On the server’s disk</small></div><div class="kpi"><span>Free memory</span><strong x-text="d.system.memory_total?bytes(d.system.memory_total-d.system.memory_used):'Unknown'"></strong><small x-text="d.system.memory_total?'of '+bytes(d.system.memory_total):''"></small></div><div class="kpi"><span>Processor in use</span><strong x-text="d.system.cpu<0?'Unknown':d.system.cpu+'%'"></strong><small x-text="plural(d.system.cores,'core')+', this moment'"></small></div></div>
+<div class="two"><section class="card"><h2>Services and jobs</h2><template x-for="c in d.checks" :key="c.name"><div class="line"><span><b x-text="c.name"></b><small x-text="c.text"></small></span><span class="chip" style="flex:none" :class="({ok:'good',warn:'warn',bad:'bad'})[c.state]" x-text="({ok:'OK',warn:'Look',bad:'Act now',off:'Off'})[c.state]"></span></div></template></section>
+<div><section class="card"><h2>Speed in the last hour</h2><template x-for="x in [['Answers',number(d.system.answers.answers)],['Half are faster than',d.system.answers.p50+' ms'],['95 of 100 are faster than',d.system.answers.p95+' ms'],['99 of 100 are faster than',d.system.answers.p99+' ms'],['Failed answers',number(d.system.answers.failed)]]" :key="x[0]"><div class="line"><span x-text="x[0]"></span><b x-text="x[1]"></b></div></template><p>How many visitors at once this server can carry is only known from a load test on a copy, never from these numbers.</p></section>
+<section class="card"><h2>Sizes</h2><template x-for="x in [['Hotels and payments database',bytes(d.system.control_bytes)],['Directory database',bytes(d.system.directory_bytes)],['Memory this program uses',d.system.hms_memory?bytes(d.system.hms_memory):'Unknown'],['Hotel databases open now',number(d.system.open_files)],['Hotel PCs online',number(d.system.pcs_online)+' of '+number(d.system.pcs)],['Guest payments being confirmed',number(d.system.payments_waiting)],['Version',d.build.slice(0,10)]]" :key="x[0]"><div class="line"><span x-text="x[0]"></span><b x-text="x[1]"></b></div></template></section></div></div>
+<section class="card"><h2>Switched on or off</h2><p>Changed on the server or under Integrations.</p><template x-for="f in d.switches" :key="f.name"><div class="line"><span><b x-text="f.name"></b><small x-text="f.how"></small></span><span class="chip" style="flex:none" :class="{good:f.on}" x-text="f.on?'On':'Off'"></span></div></template></section>
+<section class="card"><h2>Errors</h2><p x-text="'The last 100 since '+fmtTime(d.started)+'.'"></p><template x-for="(e,i) in paged('errors',d.errors,15)" :key="i"><div class="line"><span><small x-text="fmtTime(e.at)"></small><span x-text="e.text"></span></span></div></template><p x-show="!d.errors.length">None.</p><div class="pager" x-pager="['errors',d.errors,15]"></div></section></div></template></div></template>
+
+<template x-if="tab==='delivery'"><div x-data="integrations()">
+<!-- waiting -->
+<template x-if="d"><div class="two even"><template x-for="(v,ch) in PROVIDERS" :key="ch"><section class="card"><div class="spread"><h2 x-text="v[0]"></h2><span class="chip" :class="d[ch]?'good':'warn'" x-text="d[ch]?'Connected':'Not set up'"></span></div>
+<p x-text="({sms:(d.sender||'No sender name')+' · route '+d.route+' · codes by '+d.otp,email:d.host?d.host+' · '+d.from:'No mail server chosen',whatsapp:!d.sms?'Connect Termii SMS first.':d.whatsapp?plural(d.names.length,'approved template')+'. SMS takes over when it fails':'Connect your Termii device.',telegram:d.telegram?(d.bot||'Bot connected')+(d.chat?' · alerts go to chat '+d.chat:' · owners only'):'Connect a bot for alerts.'})[ch]"></p>
+<template x-if="use&&v[1]"><div class="minis"><div><small>Sent, 30 days</small><b x-text="number((use[v[1]]||{}).accepted)"></b></div><div><small>Failed</small><b x-text="number((use[v[1]]||{}).failed)"></b></div><div><small>Last one that worked</small><b x-text="fmtTime((use[v[1]]||{}).last_ok)||'None'"></b></div></div></template>
+<small x-text="d[ch+'_custom']?'Set here.':'From the server’s own settings.'"></small><div class="row"><button class="btn" :disabled="busy||(ch==='whatsapp'&&!d.sms)" @click="open_(ch)">Change</button><button class="btn ghost" x-show="d[ch+'_custom']" :disabled="busy" @click="put({channel:ch,reset:true},'The server’s own settings are back')">Use the server’s settings</button></div>
+<form x-show="d[ch]" @submit.prevent="send(ch)"><label x-show="ch==='sms'||ch==='whatsapp'">Send a test to<input type="tel" placeholder="080…" x-model="test[ch]" :required="ch==='sms'||ch==='whatsapp'"></label><template x-if="ch==='whatsapp'"><label>Template<select required x-model="test.template"><option value="">Choose</option><template x-for="n in d.names" :key="n"><option x-text="n"></option></template></select></label></template><button class="btn ghost" :disabled="busy||(ch==='telegram'&&!d.chat)">Send a test</button></form></section></template>
+<section class="card"><div class="spread"><h2>Paystack</h2><span class="chip" :class="d.paystack?'good':'warn'" x-text="d.paystack?'Connected':'Not set up'"></span></div><p>Set on the server only (HMS_PAYSTACK_SECRET). Its key is never shown here.</p><a class="line" :href="to('payments')"><span>Guest payments</span><b>Open</b></a><a class="line" :href="to('money',{kind:'failed'})"><span>Failed subscription payments</span><b>Open</b></a></section>
+<section class="card"><h2>Google, Facebook and other trackers</h2><p>Search engines and advert tags have their own screen.</p><a class="line" :href="to('site')"><span>Google and adverts</span><b>Open</b></a></section></div></template>
+<template x-if="edit"><dialog class="modal" :aria-label="PROVIDERS[edit.channel][0]" x-window="shut()"><div class="card"><h2 x-text="PROVIDERS[edit.channel][0]"></h2><p>Saved keys and passwords are never shown, so type them again.</p>
+<form @submit.prevent="put(edit,'Saved. Send a test now')" autocomplete="off">
+<template x-if="edit.channel==='sms'"><div><label>Approved sender name<input required maxlength="32" x-model="edit.sender"></label><label>Route<select x-model="edit.route"><option value="generic">Generic</option><option value="dnd">DND</option></select></label><label>API key<input required type="password" autocomplete="new-password" x-model="edit.key"></label></div></template>
+<template x-if="edit.channel==='telegram'"><div><p>In Telegram, ask <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> for /newbot, open your bot and press Start.</p><label>Bot token<input type="password" required autocomplete="new-password" x-model="edit.key"></label><label>Your chat number, for alerts (you may leave it empty)<input placeholder="-100…" x-model="edit.chat" pattern="-?[0-9]+"></label></div></template>
+<template x-if="edit.channel==='whatsapp'"><div><label>Termii device ID<input required x-model="edit.device" maxlength="160"></label><label>Approved templates, one on each line<textarea required rows="4" placeholder="booking=approved-template-id" x-model="edit.templates"></textarea></label><p>Keep the names already in use: owners chose them.</p></div></template>
+<template x-if="edit.channel==='email'"><div><label>Mail server<select required x-model="edit.host"><template x-for="x in d.hosts" :key="x"><option :selected="edit.host===x" x-text="x"></option></template></select></label><label>Port<select x-model="edit.port"><option value="587">587, STARTTLS</option><option value="465">465, TLS</option></select></label><label>From address<input type="email" required x-model="edit.from"></label><label>User name<input required x-model="edit.user"></label><label>Password<input type="password" autocomplete="new-password" required x-model="edit.password"></label></div></template>
+<div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" @click="shut()">Cancel</button></div></form></div></dialog></template></div></template>
+
+<template x-if="tab==='admins'"><div class="two" x-data="admins()"><section class="card"><h2>Accounts</h2>
+<!-- waiting -->
+<template x-for="a in paged('admins',d||[])" :key="a.id"><article><div class="spread"><span><b x-text="a.email+(a.me?' (you)':'')"></b><small x-text="(a.seen_at?'Last here '+fmtTime(a.seen_at):'Never signed in')+' · '+plural(a.sessions,'device')"></small></span><span class="chip" :class="a.off_at?'bad':a.mfa?'good':'warn'" x-text="a.off_at?'Switched off':a.mfa?'Uses the app':'Password only'"></span></div>
+<div class="row"><select :aria-label="'What '+a.email+' may do'" :disabled="a.me||busy" @change="turn(a,'role',{role:$event.target.value})"><template x-for="(v,k) in ROLES" :key="k"><option :value="k" :selected="a.role===k" x-text="v"></option></template></select><button class="btn ghost" @click="devices(a)">Devices</button><button class="btn ghost" x-show="!a.me" :disabled="busy" @click="turn(a,'signout')">Sign out</button><button class="btn ghost" :disabled="busy" @click="turn(a,'reset')">Password link</button><button class="btn ghost" x-show="!a.me" :disabled="busy" @click="turn(a,a.off_at?'on':'off')" x-text="a.off_at?'Switch on':'Switch off'"></button></div></article></template><div class="pager" x-pager="['admins',d||[]]"></div></section>
+<div><template x-if="link"><section class="card"><h2>Password link</h2><p x-text="'Give it to '+link.who+' yourself. It works once, for '+plural(link.hours,'hour')+', and is not shown again.'"></p><p class="secret" x-text="link.link"></p><div class="row"><button class="btn" @click="copy(link.link)">Copy</button><button class="btn ghost" @click="link=null">Done</button></div></section></template>
+<template x-if="where"><section class="card"><div class="spread"><h2>Signed in now</h2><button @click="where=null">Close</button></div><p x-text="where.who"></p><template x-for="x in where.list" :key="x.id"><div class="line"><span><b x-text="x.device"></b><small x-text="x.ip+' · last here '+fmtTime(x.seen_at)"></small></span></div></template><p x-show="!where.list.length">Nowhere.</p></section></template>
+<section class="card"><h2>Add an admin</h2><form @submit.prevent="add()"><label>Email<input type="email" required x-model="email_"></label><label>What they do<select x-model="role"><template x-for="(v,k) in ROLES" :key="k"><option :value="k" :selected="role===k" x-text="v"></option></template></select></label><p x-text="ROLE_TEXT[role]"></p><button class="btn" :disabled="busy">Make the account</button></form><p>You get a link with which they choose their own password. Nobody else ever sees it.</p></section></div></div></template>
+
+<template x-if="tab==='audit'"><section class="card" x-data="feed(p=>'/list/audit?'+query({q:p.q,page:p.page,size:30}))"><div class="filters"><input type="search" aria-label="Search activity" placeholder="Person, hotel or action" :value="p.q||''" @input="type('q',$event.target.value)"></div>
+<!-- waiting -->
+<div class="th c-audit"><span>What</span><span>Who</span><span>When</span></div><ul class="list"><template x-for="e in d?d.rows:[]" :key="e.id"><li class="c-audit"><div class="info"><b x-text="label(e.action)+(e.tenant_name?': '+e.tenant_name:'')"></b><small x-text="e.details"></small></div><span class="cell" x-text="e.admin_email"></span><span class="cell" x-text="fmtTime(e.created_at)"></span></li></template></ul><div class="empty" x-show="d&&!d.total"><b>Nothing matches.</b></div><div class="pager" x-pager="nums()"></div></section></template>
+
+<template x-if="tab==='account'"><div class="two" x-data="account()"><section class="card"><div class="spread"><h2>Where you are signed in</h2><button class="btn ghost" x-show="d&&d.length>1" :disabled="busy" @click="end({others:true})">Sign out everywhere else</button></div>
+<!-- waiting -->
+<template x-for="x in paged('mine',d||[])" :key="x.id"><div class="line"><span><b x-text="x.device"></b><small x-text="x.ip+' · since '+fmtTime(x.created_at)+' · last here '+fmtTime(x.seen_at)"></small></span><span class="chip good" style="flex:none" x-show="x.this">This one</span><button x-show="!x.this" :disabled="busy" @click="end({id:x.id})">Sign out</button></div></template><div class="pager" x-pager="['mine',d||[]]"></div><p>A sign-in ends by itself after 8 hours.</p></section>
+<section class="card"><h2>Authenticator app</h2><template x-if="me.mfa"><p><span class="chip good">On</span> You type a code from your phone when you sign in, and before changes that matter.</p></template><template x-if="!me.mfa"><div><p>An app such as Google Authenticator makes a new code every 30 seconds, so a stolen password is not enough. You need it to approve hotel owners.</p><button class="btn" x-show="!mfa" :disabled="busy" @click="startMFA()">Set it up</button><template x-if="mfa"><div><p>In the app choose “Enter a setup key”, name it “ghms.ng admin”, and type this key. Keep it private.</p><p class="secret" x-text="mfa.secret.match(/.{1,4}/g).join(' ')"></p><form class="row" @submit.prevent="confirmMFA()"><input aria-label="Code from the app" placeholder="6-number code" inputmode="numeric" maxlength="7" x-model="code_" required><button class="btn" :disabled="busy">Turn it on</button></form></div></template></div></template></section></div></template>
 </main>
-<footer x-show="me.role==='super'"><template x-for="key in ['home','hotels','messages','tasks']"><button :class="{active:tab===key}" @click="navigate(key)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="icon(key)"/></svg><span x-text="(nav.find(n=>n[0]===key)||[])[1]"></span></button></template><button @click="drawer=true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4m3 0h4m3 0h4"/></svg>More</button></footer>
-  <!-- One hotel -->
-  <template x-if="sel"><div class="modal" role="dialog" aria-modal="true" :aria-label="sel.name" @click.self="sel=null; secret=null">
-    <div class="card" style="max-width:860px;max-height:90vh;overflow:auto">
-      <div class="spread"><h2 x-text="sel.name"></h2><button class="btn sm ghost" @click="sel=null; secret=null">Close</button></div>
-      <p class="small"><a :href="sel.hotel_url" target="_blank" x-text="sel.hotel_url"></a></p>
-      <p class="small"><span x-text="sel.mode === 'edge' ? 'Has its own hotel PC' : 'Cloud-only (no hotel PC)'"></span> · owner <span x-text="sel.owner_email || 'none'"></span>
-        <span x-show="sel.phone"> · <span x-text="sel.phone"></span></span> · joined <span x-text="fmtTime(sel.created_at)"></span></p>
+<nav class="bar" aria-label="Main screens"><template x-for="t in tabs()" :key="t[0]"><a :href="to(t[0])" :aria-current="tab===t[0]?'page':null"><svg class="ico" aria-hidden="true"><use :href="'#i-'+SCREENS[t[0]][3]"/></svg><span x-text="t[1]"></span></a></template></nav>
+</div></template>
 
-<p x-text="[sel.Address,sel.Area,sel.city,sel.State].filter(Boolean).join(', ')"></p>
-<a x-show="sel.Pin" target="_blank" rel="noopener noreferrer" :href="'https://www.openstreetmap.org/?mlat='+sel.Lat/1e6+'&amp;mlon='+sel.Lng/1e6">View map pin ↗</a>
-<p x-text="[seen(sel).text,sel.booking_open?'Booking open':sel.closed_reason||'Paused',sel.Listed?'Public listing':sel.Reason||'Unlisted',sel.Verified?'Verified listing':'',sel.Featured?'Featured':''].filter(Boolean).join(' · ')"></p>
-<p x-text="sel.stats_error||[sel.rooms+' rooms',sel.bookings_month+' bookings this month',sel.photos+' photos',Math.round(sel.photo_bytes/1024)+' KB','Paystack '+paystack(sel.paystack)].join(' · ')"></p>
-<p x-text="[sel.owner_email,sel.PhoneVerified?'Phone verified':'Phone unverified',sel.Notify?'Guest alerts on':'Guest alerts off',sel.WhatsApp?'WhatsApp on':''].filter(Boolean).join(' · ')"></p>
-<h3 x-text="'Messages · last '+days+' days'"></h3>
-<p x-text="[sel.SMS+' SMS',sel.Email+' emails',sel.WA+' WhatsApp',sel.Failed+' failed attempts ('+sel.SMSFailed+' SMS)',fmtTime(sel.LastSend)].filter(Boolean).join(' · ')"></p>
-<button @click="taskHotel=String(sel.id);navigate('tasks')" x-text="'Create follow-up · '+sel.Tasks+' open →'"></button>
-      <div class="err" x-show="sel.suspended" x-text="'Online booking suspended ' + fmtTime(sel.suspended_at) + ': ' + sel.suspended_reason"></div>
-
-      <div class="card" x-show="secret" style="border-color:var(--warn)">
-        <h3 x-text="secret && secret.title"></h3>
-        <template x-for="l in (secret ? secret.lines : [])"><div class="mono secret" x-text="l"></div></template>
-        <p class="muted small" x-text="secret && secret.note"></p>
-        <button class="btn sm ghost" @click="secret=null">Done</button>
-      </div>
-
-      <div class="row" style="margin:12px 0">
-        <button class="btn danger" x-show="!sel.suspended" @click="startSuspend(sel)">Suspend online booking</button>
-        <button class="btn ok" x-show="sel.suspended" @click="suspend(sel, false)" :disabled="busy">Restore online booking</button>
-        <button class="btn ghost" @click="resetOwner(sel)" x-show="sel.owner_email">Reset owner password</button>
-        <button class="btn ghost" @click="pairingCode(sel)" x-show="sel.mode==='edge'">New pairing code</button>
-      </div>
-      <form class="card" x-show="suspendFor && suspendFor.id===sel.id" @submit.prevent="suspend(sel, true)">
-        <p class="small">New online bookings stop and the booking page says booking is unavailable. Guests already paying are still confirmed. The hotel's own PC, its staff app and the owner dashboard keep working.</p>
-        <label>Reason (only admins see this) <input x-model="reason" maxlength="300" required placeholder="e.g. subscription unpaid since 1 Dec"></label>
-        <div class="row"><button class="btn danger" :disabled="busy">Suspend</button><button type="button" class="btn ghost" @click="suspendFor=null">Cancel</button></div>
-      </form>
-
-      <h3>Subscription</h3>
-      <p class="muted" x-show="!billing">Loading…</p>
-      <template x-if="billing"><div>
-        <p><span class="chip" :class="bill(billing?.state)[1]" x-text="bill(billing?.state)[0]"></span>
-          <span x-show="!billing?.free" x-text="(billing?.trial ? ' Trial ends ' : ' Due ') + billing?.due_date"></span>
-          <span class="muted small" x-show="billing?.card_label" x-text="' · ' + billing?.card_label + (billing?.auto_charge ? ', charged automatically' : '')"></span></p>
-        <div class="tablewrap"><table x-show="billing?.invoices?.length"><tr><th>Period</th><th class="right">Rooms</th><th class="right">Amount</th><th>Status</th></tr>
-          <template x-for="i in chunk('invoices',billing?.invoices)" :key="i.id"><tr><td class="small" x-text="i.period_start + ' to ' + i.period_end"></td><td class="right" x-text="i.rooms"></td>
-            <td class="right mono" x-text="naira(i.amount_kobo)"></td><td class="small" x-text="i.status + (i.paid_by ? ' (' + i.paid_by + ')' : '')"></td></tr></template></table></div>
-<div x-data="{section:'invoices',total:0}" x-effect="total=(billing?.invoices)?.length||0"><!-- pager --></div>
-        <div class="tablewrap" x-show="billing?.attempts?.some(a => a.status !== 'success')"><table><tr><th>Payment</th><th>Kind</th><th>Status</th></tr>
-          <template x-for="a in chunk('attempts',billing?.attempts?.filter(a => a.status !== 'success'))" :key="a.reference"><tr><td class="mono small" x-text="a.reference"></td><td x-text="a.kind"></td>
-            <td :class="a.status==='refund_needed' && 'err'" x-text="label(a.status) + (a.message ? ': ' + a.message : '')"></td></tr></template></table></div>
-<div x-data="{section:'attempts',total:0}" x-effect="total=(billing?.attempts?.filter(a => a.status !== 'success'))?.length||0"><!-- pager --></div>
-        <form class="row extension" @submit.prevent="extend(sel)" style="margin-top:8px">
-          <input type="number" min="1" max="366" x-model="extendDays" aria-label="Number of free days" required>
-          <input x-model="extendReason" aria-label="Reason for free days" placeholder="Reason for extension" required>
-          <button class="btn sm" :disabled="busy" x-show="!billing?.free">Give free days</button>
-          <button type="button" class="btn sm" :disabled="busy || !extendReason" x-show="!billing?.free" @click="setFree(sel, true)">Make free (no end date)</button>
-          <button type="button" class="btn sm" :disabled="busy || !extendReason" x-show="billing?.free" @click="setFree(sel, false)">End free use</button>
-        </form>
-      </div></template>
-
-      <h3>Admin actions on this hotel</h3>
-      <p class="muted small" x-show="!actions().length">None.</p>
-      <div class="tablewrap"><table x-show="actions().length"><template x-for="e in chunk('changes',actions())" :key="e.id"><tr>
-        <td class="small" x-text="fmtTime(e.created_at)"></td><td class="small" x-text="e.admin_email"></td><td x-text="label(e.action)"></td><td class="muted small" x-text="e.details"></td></tr></template></table></div>
-<div x-data="{section:'changes',total:0}" x-effect="total=(actions())?.length||0"><!-- pager --></div>
-
-      <h3>Hotel activity log</h3>
-      <p class="muted small" x-show="sel.mode==='edge'">From the VPS copy; it is only as recent as the hotel PC's last sync.</p>
-      <p class="muted" x-show="!audit">Loading…</p>
-      <p class="muted small" x-show="audit && !audit.hotel.length">No activity yet.</p>
-      <div class="tablewrap"><table x-show="audit && audit.hotel.length"><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
-        <template x-for="e in chunk('activity',audit?.hotel)" :key="e.id"><tr>
-          <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
-          <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
-<div x-data="{section:'activity',total:0}" x-effect="total=(audit?.hotel)?.length||0"><!-- pager --></div>
-      </table></div>
-    </div>
-  </div></template>
-</div>
-</template>
-
-<div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
+<template x-if="dialog"><dialog class="modal" role="alertdialog" aria-labelledby="ask-title" x-window="answer(false)"><div class="card"><h2 id="ask-title" x-text="dialog.title"></h2><p x-text="dialog.text"></p><div class="row"><button class="btn" :class="{danger:dialog.danger}" @click="answer(true)" x-text="dialog.yes"></button><button class="btn ghost" autofocus @click="answer(false)">Cancel</button></div></div></dialog></template>
+<template x-if="proof"><dialog class="modal" aria-labelledby="proof-title" x-window="unproved()"><form class="card" @submit.prevent="proving()"><h2 id="proof-title">Is it still you?</h2><p x-text="me&&me.mfa?'Type a new code from your authenticator app. You are not asked again for 10 minutes.':'Type your password. You are not asked again for 10 minutes.'"></p><input type="text" autocomplete="username" :value="me?me.email:''" hidden><label x-text="me&&me.mfa?'Code':'Password'" for="proof-box" style="margin-bottom:6px"></label><input id="proof-box" autofocus required style="width:100%" :type="me&&me.mfa?'text':'password'" :inputmode="me&&me.mfa?'numeric':null" :autocomplete="me&&me.mfa?'one-time-code':'current-password'" x-model="proof.value"><p class="err" role="alert" x-show="proof.error" x-text="proof.error"></p><div class="row"><button class="btn">Go on</button><button type="button" class="btn ghost" @click="unproved()">Cancel</button></div></form></dialog></template>
+<div class="toasts" popover="manual" role="status" aria-live="polite"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad&&'bad'" x-text="t.msg"></div></template></div>
+<noscript><p>The console needs JavaScript.</p></noscript>
 </body>
 </html>

@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"net/mail"
@@ -19,9 +18,12 @@ import (
 type Admin struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
-	// Role is super (everything) or reviewer (hotel guide records only).
+	// Role is one of adminRoles (admin_access.go).
 	Role string `json:"role"`
 	MFA  bool   `json:"mfa"` // signs in with a phone app's code too
+
+	Session         int64 `json:"-"`
+	confirmed, seen string
 }
 
 // CreateAdmin adds a platform admin, or changes the password of an existing
@@ -39,11 +41,14 @@ func (c *Control) CreateAdmin(ctx context.Context, email, password string) (Admi
 	if err != nil {
 		return Admin{}, false, err
 	}
-	res, err := c.db.ExecContext(ctx, `UPDATE admins SET pass_hash = ?, totp = NULL, totp_on = 0 WHERE email = ?`, hash, email)
+	res, err := c.db.ExecContext(ctx, `UPDATE admins SET pass_hash = ?, totp = NULL, totp_on = 0, off_at = '' WHERE email = ?`, hash, email)
 	if err != nil {
 		return Admin{}, false, err
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
+	if n, _ := res.RowsAffected(); n > 0 { // every device signed in with the old password is out
+		if _, err := c.db.ExecContext(ctx, `UPDATE admin_sessions SET ended_at = ? WHERE ended_at = '' AND admin_id = (SELECT id FROM admins WHERE email = ?)`, c.ts(), email); err != nil {
+			return Admin{}, false, err
+		}
 		a, err := c.adminWhere(ctx, "email = ?", email)
 		return a, false, err
 	}
@@ -59,18 +64,12 @@ func (c *Control) CreateAdmin(ctx context.Context, email, password string) (Admi
 func (c *Control) CheckAdmin(ctx context.Context, email, password string) (Admin, error) {
 	var a Admin
 	var hash string
-	err := c.db.QueryRowContext(ctx, `SELECT id, email, pass_hash, role, totp_on FROM admins WHERE email = ?`,
+	err := c.db.QueryRowContext(ctx, `SELECT id, email, pass_hash, role, totp_on FROM admins WHERE email = ? AND off_at = ''`,
 		strings.ToLower(strings.TrimSpace(email))).Scan(&a.ID, &a.Email, &hash, &a.Role, &a.MFA)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !auth.CheckPassword(hash, password)) {
 		return Admin{}, bad("wrong email or password")
 	}
 	return a, err
-}
-
-// AdminByID is checked on every admin request, so a deleted admin's token
-// stops working at once.
-func (c *Control) AdminByID(ctx context.Context, id int64) (Admin, error) {
-	return c.adminWhere(ctx, "id = ?", id)
 }
 
 func (c *Control) adminWhere(ctx context.Context, where string, arg any) (Admin, error) {
@@ -187,27 +186,6 @@ func (c *Control) OwnerEmail(ctx context.Context, tenantID int64) (string, error
 	return email, err
 }
 
-// ResetOwnerPassword gives a hotel's owner a new random password, which the
-// admin passes on by phone. Only its hash is stored.
-func (c *Control) ResetOwnerPassword(ctx context.Context, tenantID int64) (email, password string, err error) {
-	email, err = c.OwnerEmail(ctx, tenantID)
-	if err != nil {
-		return "", "", err
-	}
-	b := make([]byte, 12)
-	rand.Read(b)
-	for i := range b {
-		b[i] = codeAlphabet[int(b[i])%len(codeAlphabet)]
-	}
-	password = string(b[:4]) + "-" + string(b[4:8]) + "-" + string(b[8:])
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		return "", "", err
-	}
-	_, err = c.db.ExecContext(ctx, `UPDATE owners SET pass_hash = ? WHERE tenant_id = ? AND coalesce(email,'') = ?`, hash, tenantID, email)
-	return email, password, err
-}
-
 // NoteSeen saves when a hotel PC last contacted the VPS.
 func (c *Control) NoteSeen(ctx context.Context, tenantID int64, at time.Time) error {
 	_, err := c.db.ExecContext(ctx, `UPDATE tenants SET last_seen_at = ? WHERE id = ?`, at.UTC().Format(time.RFC3339), tenantID)
@@ -224,25 +202,6 @@ func (c *Control) PaymentTotals(ctx context.Context, from, to string) (count int
 	}
 	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE method = 'paystack' AND status = 'refund_needed'`).Scan(&refunds)
 	return
-}
-
-// OwnerEmails maps each hotel to its owner's login email.
-func (c *Control) OwnerEmails(ctx context.Context) (map[int64]string, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT tenant_id, coalesce(email,'') FROM owners ORDER BY id DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]string{}
-	for rows.Next() {
-		var id int64
-		var email string
-		if err := rows.Scan(&id, &email); err != nil {
-			return nil, err
-		}
-		out[id] = email // oldest owner wins, matching OwnerEmail
-	}
-	return out, rows.Err()
 }
 
 // CreateAdminAccount opens control.db in dataDir and creates (or resets the

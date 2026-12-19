@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Lists for the admin console: private, and always in pages.
@@ -47,50 +48,76 @@ func (g *Store) rows(ctx context.Context, q string, a ...any) ([]Row, error) {
 }
 
 // Overview counts each thing separately: an imported record is not a
-// registered hotel, and a claim is not a hotel that takes bookings.
+// registered hotel, and a claim is not a hotel that takes bookings. The answer
+// is kept for a few seconds, and dropped at once when something changes here;
+// an import in its own process shows within that time. "at" says how old it is.
 func (g *Store) Overview(ctx context.Context) (Row, error) {
-	list, err := g.rows(ctx, `SELECT (SELECT count(*) FROM hotels) imported,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL) published,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin<15) searchable,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='published' AND tenant_id IS NULL AND thin=15) too_bare,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='draft') drafts,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='reviewed') reviewed,
-	 (SELECT count(*) FROM hotels WHERE address_ok=1 AND lifecycle!='archived') with_address,
-	 (SELECT count(*) FROM hotels WHERE facilities!=0 AND lifecycle!='archived') with_facilities,
-	 (SELECT count(*) FROM hotels WHERE room_names!='' AND lifecycle!='archived') with_rooms,
-	 (SELECT count(*) FROM hotels WHERE reported_rooms>0 AND lifecycle!='archived') with_room_count,
-	 (SELECT count(DISTINCT hotel_id) FROM images WHERE status='staged') hotels_photo_waiting,
-	 (SELECT count(*) FROM hotels WHERE lifecycle='archived') archived,
-	 (SELECT count(*) FROM hotels WHERE phone!='') verified_contacts,
-	 (SELECT count(*) FROM hotels WHERE lat_e6 IS NOT NULL) verified_pins,
-	 (SELECT count(*) FROM hotels WHERE cover!='') licensed_photos,
-	 (SELECT count(*) FROM hotels WHERE claim_state='approved') approved_claims,
-	 (SELECT count(*) FROM hotels WHERE tenant_id IS NOT NULL) linked,
+	g.lookMu.Lock()
+	defer g.lookMu.Unlock()
+	saw := g.wrote.Load()
+	if g.lookKept == nil || g.lookSaw != saw || time.Since(g.lookAt) > 15*time.Second {
+		r, err := g.overview(ctx)
+		if err != nil {
+			return nil, err
+		}
+		r["at"] = time.Now().UTC().Format(time.RFC3339)
+		g.lookKept, g.lookSaw, g.lookAt = r, saw, time.Now()
+	}
+	out := Row{}
+	for k, v := range g.lookKept {
+		out[k] = v
+	}
+	states := []Row{} // a copy: the console adds to these
+	for _, s := range g.lookKept["states"].([]Row) {
+		c := Row{}
+		for k, v := range s {
+			c[k] = v
+		}
+		states = append(states, c)
+	}
+	out["states"] = states
+	return out, nil
+}
+
+func (g *Store) overview(ctx context.Context) (Row, error) {
+	list, err := g.rows(ctx, `SELECT count(*) imported,
+	 coalesce(sum(`+live+`),0) published,coalesce(sum(`+live+` AND thin<15),0) searchable,coalesce(sum(`+live+` AND thin=15),0) too_bare,
+	 coalesce(sum(lifecycle='draft'),0) drafts,coalesce(sum(lifecycle='reviewed'),0) reviewed,coalesce(sum(lifecycle='archived'),0) archived,
+	 coalesce(sum(address_ok=1 AND lifecycle!='archived'),0) with_address,coalesce(sum(address_ok=0 AND lifecycle!='archived'),0) no_address,
+	 coalesce(sum(state='' AND lifecycle!='archived'),0) no_state,coalesce(sum(facilities!=0 AND lifecycle!='archived'),0) with_facilities,
+	 coalesce(sum(room_names!='' AND lifecycle!='archived'),0) with_rooms,coalesce(sum(reported_rooms>0 AND lifecycle!='archived'),0) with_room_count,
+	 coalesce(sum(phone!=''),0) verified_contacts,coalesce(sum(lat_e6 IS NOT NULL),0) verified_pins,coalesce(sum(cover!=''),0) licensed_photos,
+	 coalesce(sum(claim_state='approved'),0) approved_claims,coalesce(sum(tenant_id IS NOT NULL),0) linked,
 	 (SELECT count(*) FROM claims WHERE status='pending') claims_waiting,
-	 (SELECT count(*) FROM hotels WHERE address_ok=0 AND lifecycle!='archived') no_address,
-	 (SELECT count(*) FROM hotels WHERE state='' AND lifecycle!='archived') no_state,
-	 (SELECT count(*) FROM contacts WHERE status='candidate') contacts_waiting,
-	 (SELECT count(*) FROM pins WHERE status='candidate') pins_waiting,
-	 (SELECT count(*) FROM images WHERE status='staged') images_waiting,
-	 (SELECT count(*) FROM duplicates WHERE status='open') duplicates_waiting,
-	 (SELECT count(*) FROM reports WHERE status='open') reports_waiting,
-	 (SELECT count(*) FROM invites WHERE status='draft') invites_draft,
-	 (SELECT count(*) FROM invites WHERE status='sent') invites_sent,
-	 (SELECT count(*) FROM opt_outs) opt_outs`)
+	 (SELECT count(*) FROM contacts WHERE status='candidate') contacts_waiting,(SELECT count(*) FROM pins WHERE status='candidate') pins_waiting,
+	 (SELECT count(*) FROM images WHERE status='staged') images_waiting,(SELECT count(*) FROM images WHERE status='approved') images_approved,
+	 (SELECT count(*) FROM hotels h WHERE EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')) hotels_photo_waiting,
+	 (SELECT count(*) FROM duplicates WHERE status='open') duplicates_waiting,(SELECT count(*) FROM `+doubles+`) in_doubt,
+	 (SELECT count(*) FROM reports WHERE status='open') reports_waiting,(SELECT count(*) FROM invites WHERE status='draft') invites_draft,
+	 (SELECT count(*) FROM invites WHERE status='sent') invites_sent,(SELECT count(*) FROM opt_outs) opt_outs FROM hotels`)
 	if err != nil {
 		return nil, err
 	}
 	r := list[0]
-	if r["states"], err = g.rows(ctx, `SELECT CASE state WHEN '' THEN 'Not known' ELSE state END state,count(*) imported,sum(lifecycle='published') published,sum(phone!='') contacts,sum(lat_e6 IS NOT NULL) pins,sum(cover!='') photos,sum(claim_state='approved') claims FROM hotels WHERE lifecycle!='archived' GROUP BY 1 ORDER BY 1`); err != nil {
+	if r["states"], err = g.rows(ctx, `SELECT CASE state WHEN '' THEN 'Not known' ELSE state END state,count(*) imported,sum(`+live+`) published,sum(address_ok=1) addressed,sum(phone!='') contacts,sum(lat_e6 IS NOT NULL) pins,sum(cover!='') photos,sum(claim_state='approved') claims FROM hotels WHERE lifecycle!='archived' GROUP BY 1 ORDER BY 1`); err != nil {
 		return nil, err
 	}
-	return r, nil
+	// The import somebody is most likely to ask about: running, else the last.
+	last, err := g.rows(ctx, importCols+` ORDER BY status='running' DESC,status='queued' DESC,id DESC LIMIT 1`)
+	if err == nil && len(last) > 0 {
+		r["import"] = last[0]
+	}
+	return r, err
 }
+
+const importCols = `SELECT id,kind,file,dry,status,position,total,tried,run_at,run_from,stop_by,added,changed,same,skipped,note,asked_by,created_at,started_at,beat_at,finished_at,substr(sha256,1,12) sha,(SELECT count(*) FROM import_problems WHERE import_id=imports.id) problems FROM imports`
 
 // Work is what a reviewer asks to see.
 type Work struct {
-	Queue, State, Q string
-	After           int64
+	Queue, State, City, Claim, Q string
+	After                        int64  // the old way to go on: after this record
+	Page, Size                   int    // or numbered pages
+	Sort                         string // name, newest or fullest
 }
 
 var queues = map[string]string{
@@ -103,7 +130,16 @@ var queues = map[string]string{
 	"no_state":   "state='' AND lifecycle!='archived'",
 	"contacts":   "EXISTS(SELECT 1 FROM contacts WHERE hotel_id=h.id AND status='candidate')",
 	"pins":       "EXISTS(SELECT 1 FROM pins WHERE hotel_id=h.id AND status='candidate')",
-	"images":     "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
+	"no_photos":  noPhoto,
+	"doubles":    "lifecycle!='archived' AND id IN " + doubles,
+	// The lists behind the numbers on the overview: the same conditions.
+	"addressed": "address_ok=1 AND lifecycle!='archived'",
+	"phoned":    "phone!=''",
+	"pinned":    "lat_e6 IS NOT NULL",
+	"pictured":  "cover!=''",
+	"claimed":   "claim_state='approved'",
+	"joined":    "tenant_id IS NOT NULL",
+	"images":    "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
 }
 
 func (w Work) where() (string, []any, error) {
@@ -115,6 +151,14 @@ func (w Work) where() (string, []any, error) {
 	if w.State != "" {
 		c += " AND state=?"
 		a = append(a, w.State)
+	}
+	if w.City != "" {
+		c += " AND city=? COLLATE NOCASE"
+		a = append(a, w.City)
+	}
+	if w.Claim != "" {
+		c += " AND claim_state=?"
+		a = append(a, w.Claim)
 	}
 	for _, x := range strings.Fields(Key(w.Q)) {
 		c += " AND (instr(name_key,?)>0 OR instr(lower(city),?)>0 OR source_id=?)"
@@ -133,8 +177,21 @@ func (g *Store) Hotels(ctx context.Context, w Work) (map[string]any, error) {
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM hotels h WHERE `+c, a...).Scan(&total); err != nil {
 		return nil, err
 	}
-	list, err := g.rows(ctx, `SELECT id,name,state,city,address,address_ok,lifecycle,claim_state,phone,lat_e6 IS NOT NULL pin,cover!='' photo,source,source_id FROM hotels h WHERE `+c+` AND id>? ORDER BY id LIMIT ?`, append(a, w.After, adminPage)...)
-	return map[string]any{"hotels": list, "total": total, "size": adminPage}, err
+	cols := `SELECT id,name,state,city,lga,address,address_ok,lifecycle,claim_state,phone,lat_e6 IS NOT NULL pin,cover!='' photo,source,source_id,reported_rooms,id IN ` + doubles + ` doubt,updated_at FROM hotels h WHERE `
+	if w.Page == 0 {
+		list, err := g.rows(ctx, cols+c+` AND id>? ORDER BY id LIMIT ?`, append(a, w.After, adminPage)...)
+		return map[string]any{"hotels": list, "total": total, "size": adminPage}, err
+	}
+	if w.Size < 1 || w.Size > 100 {
+		w.Size = 25
+	}
+	order := map[string]string{"": "name_key,id", "name": "name_key,id", "newest": "id DESC", "changed": "updated_at DESC,id DESC", "fullest": "thin,name_key,id"}[w.Sort]
+	if order == "" {
+		return nil, problem("unknown order")
+	}
+	w.Page = min(w.Page, max(1, (total+w.Size-1)/w.Size))
+	list, err := g.rows(ctx, cols+c+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(a, w.Size, (w.Page-1)*w.Size)...)
+	return map[string]any{"hotels": list, "total": total, "size": w.Size, "page": w.Page}, err
 }
 
 // IDs finds up to 500 records of a list, for one decision on all of them.
@@ -172,7 +229,7 @@ func (g *Store) Record(ctx context.Context, id int64) (Row, error) {
 	for k, q := range map[string]string{
 		"contacts": `SELECT c.id,kind,raw,value,source,source_url,status,note,decided_by,decided_at,(SELECT count(DISTINCT hotel_id) FROM contacts x WHERE x.kind=c.kind AND x.value=c.value AND x.hotel_id!=c.hotel_id AND x.status!='rejected') shared FROM contacts c WHERE hotel_id=? ORDER BY id LIMIT 50`,
 		"pins":     `SELECT id,lat_e6,lng_e6,source,evidence,precision,warning,status,decided_by FROM pins WHERE hotel_id=? ORDER BY id LIMIT 20`,
-		"images":   `SELECT id,room,licence,note,width,height,status,source_url,clear,(SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=images.sha256 AND x.hotel_id!=images.hotel_id AND x.status!='rejected') shared FROM images WHERE hotel_id=? ORDER BY id LIMIT 40`,
+		"images":   `SELECT id,room,licence,note,width,height,bytes,status,source_url,clear,category,main,broken,sha256=(SELECT cover FROM hotels WHERE id=hotel_id) cover,(SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=images.sha256 AND x.hotel_id!=images.hotel_id AND x.status!='rejected') shared FROM images WHERE hotel_id=? ORDER BY id LIMIT 40`,
 		"rooms":    `SELECT name,rate_kobo,seen_at FROM observed_rooms WHERE hotel_id=? ORDER BY id LIMIT 40`,
 		"audit":    `SELECT who,action,details,created_at FROM audit WHERE hotel_id=? ORDER BY id DESC LIMIT 50`,
 	} {
@@ -207,10 +264,10 @@ func (g *Store) EvidenceFile(ctx context.Context, id int64) (path, mime string, 
 	return filepath.Join(g.Dir, "evidence", filepath.Base(path)), mime, missing(err)
 }
 
-// ImageFile finds a staged photo on disk.
-func (g *Store) ImageFile(ctx context.Context, id int64) (path string, err error) {
+// ImageFile finds a staged photo on disk, small or large.
+func (g *Store) ImageFile(ctx context.Context, id int64, large bool) (path string, err error) {
 	err = g.DB.QueryRowContext(ctx, `SELECT sha256 FROM images WHERE id=?`, id).Scan(&path)
-	return filepath.Join(g.Dir, "photos", filepath.Base(path)+"-400.jpg"), missing(err)
+	return filepath.Join(g.Dir, "photos", filepath.Base(path)+map[bool]string{false: "-400.jpg", true: "-800.jpg"}[large]), missing(err)
 }
 
 // Invites lists invitations, newest first.
@@ -220,7 +277,7 @@ func (g *Store) Invites(ctx context.Context, before int64) ([]Row, error) {
 
 // Imports lists imports and the files waiting in the inbox.
 func (g *Store) Imports(ctx context.Context, before int64) (map[string]any, error) {
-	list, err := g.rows(ctx, `SELECT id,kind,file,dry,status,position,added,changed,same,skipped,note,asked_by,created_at,started_at,beat_at,finished_at,substr(sha256,1,12) sha,(SELECT count(*) FROM import_problems WHERE import_id=imports.id) problems FROM imports WHERE ?=0 OR id<? ORDER BY id DESC LIMIT ?`, before, before, adminPage)
+	list, err := g.rows(ctx, importCols+` WHERE ?=0 OR id<? ORDER BY id DESC LIMIT ?`, before, before, adminPage)
 	if err != nil {
 		return nil, err
 	}
