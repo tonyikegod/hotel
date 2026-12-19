@@ -33,7 +33,8 @@ ALTER TABLE imports ADD COLUMN run_at TEXT NOT NULL DEFAULT '';       -- when it
 ALTER TABLE imports ADD COLUMN run_from INTEGER NOT NULL DEFAULT 0;   -- and from which record: for its speed
 ALTER TABLE imports ADD COLUMN stop_by TEXT NOT NULL DEFAULT '';      -- who asked it to stop
 UPDATE imports SET total=position WHERE status='done';
-CREATE INDEX hotels_list ON hotels (lifecycle, name_key, id);
+-- Not by lifecycle: the public search would pick that one, and be slower.
+CREATE INDEX hotels_list ON hotels (name_key, id);
 
 -- Winning listed hotels as customers: what we did, who follows up and when.
 -- How far a hotel has come is worked out from its record (leadStage), so only

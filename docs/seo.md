@@ -6,11 +6,11 @@
 2. Google shows a TXT record. Add it where the domain's DNS is managed, then press **Verify**.
 3. Open **Sitemaps** and add `https://ghms.ng/sitemap.xml`. That one address covers everything, now and later.
 4. Do the same at [Bing Webmaster Tools](https://www.bing.com/webmasters), which can copy the settings from Google.
-5. With the directory on, tick **Tell Bing and others at once** in the admin console (Google & adverts). They are then told of changed pages at once. Google doesn't take part; it reads the site map.
+5. With the directory on, tick **Tell Bing and others at once** in the admin console (Google and adverts). They are then told of changed pages at once. Google doesn't take part; it reads the site map.
 
 Expect days for the first pages and weeks to months for thousands. Nobody can promise a position on Google.
 
-## Set in the admin console (Google & adverts)
+## Set in the admin console (Google and adverts)
 
 | What | Notes |
 |---|---|
@@ -45,7 +45,7 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 - Data for search engines (schema.org): the site and company, the path to each page, lists, and each hotel's name, address, phone, position and photos. Listed hotels never get a price, rating or amenities there, because nobody checked them.
 - Links shared on WhatsApp, Facebook and X show a title, a sentence and a picture: the hotel's photo, or ours.
 - The site map gives the true date of each hotel's last change, and its photo.
-- The admin console (Hotel guide, Overview) counts the hotels offered to Google and those kept back.
+- The admin console (Overview) counts the hotels offered to Google and those kept back.
 
 ## Telling Bing (IndexNow)
 

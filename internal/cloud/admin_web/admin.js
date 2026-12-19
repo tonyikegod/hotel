@@ -166,7 +166,7 @@ function admin() {
       } catch (e) { this.error = e.message; } finally { this.loading = false; }
     },
     async enter() {
-      try { const me = await this.api('GET', '/me'); this.me = me; this.arrive(); if (this.can('hotels guide')) this.count(); }
+      try { const me = await this.api('GET', '/me'); this.me = me; await this.arrive(); if (this.tab !== 'home') this.count(); }
       catch (e) { this.error = e.message; }
     },
     leave() { sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
@@ -176,10 +176,14 @@ function admin() {
     tabs() { return [['home', 'Home'], ['directory', 'Hotels'], ['hotels', 'Hotels'], ['imports', 'Imports'], ['review', 'Review'], ['health', 'Health'], ['money', 'Money'], ['tasks', 'Follow-ups']].filter(t => this.can(SCREENS[t[0]][4])).filter((t, i, l) => l.findIndex(x => x[1] === t[1]) === i).slice(0, 5); },
     screen() { return SCREENS[this.tab] || SCREENS.home; },
     // The few numbers in the menu, asked for once and after changes.
-    async count() {
+    async count(g, s) { // the overview hands over what it has just asked for
+      if (!this.me || !this.can('hotels guide')) return;
       try {
-        const [g, s] = await Promise.all([this.me.can.guide ? this.api('GET', '/guide/overview') : {}, this.me.can.hotels ? this.api('GET', '/summary?days=30') : {}]);
-        if (this.me.can.guide) keep('/guide/overview', g);
+        if (!g && !s) {
+          [g, s] = await Promise.all([this.can('guide') ? this.api('GET', '/guide/overview') : 0, this.can('hotels') ? this.api('GET', '/summary?days=30') : 0]);
+          if (g) keep('/guide/overview', g);
+        }
+        g = g || {}; s = s || {};
         this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
       } catch (e) { /* only badges */ }
     },
@@ -213,7 +217,7 @@ function admin() {
     },
     back: 0, here: '',
     landed() { if (this.back) { window.scrollTo(0, this.back); this.back = 0; } }, // the list has arrived: go to where it was
-    again() { kept.clear(); window.dispatchEvent(new CustomEvent('look')); if (this.me && this.can('hotels guide')) this.count(); },
+    again() { kept.clear(); window.dispatchEvent(new CustomEvent('look')); if (this.me && this.tab !== 'home') this.count(); },
     squeeze() { this.slim = !this.slim; try { localStorage.setItem('hms_admin_slim', this.slim ? '1' : '0'); } catch (e) { /* private window */ } },
     seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go(this.can('hotels') ? 'hotels' : 'directory', { q }); },
     // ---- windows ----
@@ -247,7 +251,7 @@ function overview() {
         const old = kept.get(path); if (old) this[k] = old.data;
         try { const d = await this.api('GET', path); keep(path, d); this[k] = d; this.fresh = new Date().toISOString(); this.err = ''; } catch (e) { this.err = e.message; }
       };
-      await Promise.all(Object.entries(paths).map(one)); this.$nextTick(() => this.landed());
+      await Promise.all(Object.entries(paths).map(one)); this.count(this.g, this.s); this.$nextTick(() => this.landed());
       Object.entries(more).forEach(one); // the first screen doesn't wait for these
     },
     need() { const g = this.g; return (g.no_address || 0) + (g.in_doubt || 0); },

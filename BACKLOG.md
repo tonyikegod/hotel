@@ -128,6 +128,7 @@ apply to every task here.
 | T85 | Put the collected hotels on the site with one safe command: backup, rehearsal, real counts, undo. Publication rules, reasons and a bulk Publishing screen | P0 | M | T84 | [x] |
 | T86 | New look for the public site: one set of design tokens, home page, lists with filters beside them, hotel page, owner page, phone tab bar, own drawings | P1 | L | T85 | [x] |
 | T87 | Dashboards for owner, front desk, cashier and housekeeper in the public site's look; numbered pages on every list; guest bills and receipts; a payment sent twice is recorded once; compressed, versioned app files | P1 | L | T86 | [x] |
+| T88 | The platform console rebuilt: one design; server pages for every list; photo, import and review centres; follow-up of listed hotels; roles, sessions, fresh confirmation, one-time password links; server measurements; updates wait for a running import | P1 | L | T87 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
