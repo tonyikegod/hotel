@@ -230,10 +230,21 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 	if list := owner.callList(t, "/owner/api/bookings?code="+b["ref"].(string)[3:]); len(list) != 1 || list[0].(map[string]any)["ref"] != b["ref"] {
 		t.Fatalf("offline lookup %v", list)
 	}
-	eventually(t, "booking paused while hotel offline", func() bool {
-		status, b := book("Guest Four")
-		return status == http.StatusServiceUnavailable && b["code"] == "offline"
-	})
+	// Ask the page until it changes, then book once: trying to book again and
+	// again runs into our own limit on a slow machine.
+	paused := func() bool {
+		resp, err := http.Get(public.base + "/")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		page, _ := io.ReadAll(resp.Body)
+		return bytes.Contains(page, []byte("paused because the hotel"))
+	}
+	eventually(t, "booking paused while hotel offline", paused)
+	if status, b := book("Guest Four"); status != http.StatusServiceUnavailable || b["code"] != "offline" {
+		t.Fatalf("booking while the hotel is offline: %d %v", status, b)
+	}
 	resp, _ = http.Get(public.base + "/")
 	page, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
@@ -245,7 +256,12 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 	hotelPC = startEdge(t, dataDir, "", "")
 	in2 := time.Now().AddDate(0, 0, 20).Format("2006-01-02")
 	out2 := time.Now().AddDate(0, 0, 21).Format("2006-01-02")
+	eventually(t, "the page offers booking again", func() bool { return !paused() })
+	tries := 0
 	eventually(t, "booking resumes", func() bool {
+		if tries++; tries > 1 { // the hotel may be a moment late again: not faster than a guest would try
+			time.Sleep(2 * time.Second)
+		}
 		status, _ := public.call("POST", "/api/book", map[string]any{
 			"request_id": "resume-1", "room_type_id": rt["id"], "check_in": in2, "check_out": out2,
 			"guest": map[string]string{"name": "Guest Five", "phone": "+2348044444444"},
