@@ -32,7 +32,7 @@ const pragmas = "?_txlock=immediate" +
 
 // Open opens (creating if needed) the SQLite file at path.
 func Open(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path+pragmas)
+	db, err := openSteady(path + pragmas)
 	if err != nil {
 		return nil, err
 	}
