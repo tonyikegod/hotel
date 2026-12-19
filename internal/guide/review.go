@@ -257,56 +257,6 @@ func (g *Store) DecidePin(ctx context.Context, who string, id int64, approve boo
 	})
 }
 
-// DecideImage approves a photo for guests, which needs the right to use it.
-func (g *Store) DecideImage(ctx context.Context, who string, id int64, approve bool, licence string) error {
-	return g.DecideImages(ctx, who, []int64{id}, approve, licence)
-}
-
-// DecideImages gives one answer for photos seen together, such as all those a
-// hotel sent with one letter of permission. All are done, or none.
-func (g *Store) DecideImages(ctx context.Context, who string, ids []int64, approve bool, licence string) error {
-	if len(ids) == 0 || len(ids) > 100 {
-		return problem("choose between 1 and 100 photos")
-	}
-	return g.tx(ctx, true, func(tx *sql.Tx) error {
-		for _, id := range ids {
-			if err := g.decideImage(tx, who, id, approve, clean(licence, 300)); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-func (g *Store) decideImage(tx *sql.Tx, who string, id int64, approve bool, licence string) error {
-	var hotel int64
-	if err := tx.QueryRow(`SELECT hotel_id FROM images WHERE id=?`, id).Scan(&hotel); err != nil {
-		return missing(err)
-	}
-	status := "rejected"
-	if approve {
-		if status = "approved"; len(licence) < 10 {
-			return problem("write who gave permission to use this photo, and when")
-		}
-		// One picture can't be of two hotels: it is a stand-in, or one of them
-		// has the wrong photo.
-		var others int
-		if err := tx.QueryRow(`SELECT count(DISTINCT x.hotel_id) FROM images i JOIN images x ON x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected' WHERE i.id=?`, id).Scan(&others); err != nil {
-			return err
-		}
-		if others > 0 {
-			return problem("the same picture is listed for another hotel (%d in all). Reject it for every hotel it doesn't show first", others+1)
-		}
-	}
-	if err := one(tx.Exec(`UPDATE images SET status=?,main=main*(?='approved'),note=?,decided_by=?,decided_at=? WHERE id=?`, status, status, licence, who, g.ts(), id)); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE hotels SET updated_at=?,`+setCover+` WHERE id=?`, g.ts(), hotel); err != nil {
-		return err
-	}
-	return g.log(tx, who, "photo_"+status, hotel, licence)
-}
-
 // DecideDuplicate says whether two records are one hotel. For the same hotel
 // the second is archived; nothing is deleted.
 func (g *Store) DecideDuplicate(ctx context.Context, who string, id int64, sameHotel bool, keep int64) error {

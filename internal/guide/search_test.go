@@ -140,10 +140,11 @@ func TestOnePictureIsNotTwoHotels(t *testing.T) {
 	if p := v["photos"].([]Row); len(p) != 2 || fmt.Sprint(p[0]["shared"]) != "1" {
 		t.Fatalf("%v", v)
 	}
-	if err := g.DecideImage(ctx, "rev", 1, true, "Letter from the owner, 1 Dec 2026"); err == nil {
+	permit(t, g, 1)
+	if err := decide(g, true, 1); err == nil {
 		t.Error("the same picture was approved for a hotel while another has it")
 	}
-	if g.DecideImage(ctx, "rev", 2, false, "Not this hotel") != nil || g.DecideImage(ctx, "rev", 1, true, "Letter from the owner, 1 Dec 2026") != nil {
+	if decide(g, false, 2) != nil || decide(g, true, 1) != nil {
 		t.Error("once it is only one hotel's, it can be approved")
 	}
 }

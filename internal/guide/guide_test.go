@@ -395,16 +395,20 @@ func TestContactsAndPhotosFollowTheID(t *testing.T) {
 		t.Error("the photo must wait for approval with its room")
 	}
 	g.SetLifecycle(ctx, "a", []int64{1}, "published", "Owner confirmed, 17 Dec 2026")
-	if err := g.DecideImage(ctx, "a", 1, true, ""); err == nil {
+	if err := decide(g, true, 1); err == nil {
 		t.Error("a photo needs a permission note")
 	}
-	if err := g.DecideImage(ctx, "a", 1, true, "Owner agreed by letter, 17 Dec"); err != nil {
+	permit(t, g, 1)
+	if err := decide(g, true, 1); err == nil {
+		t.Error("while its hotel may be a double, a photo can't be approved")
+	}
+	g.DecideDuplicate(ctx, "a", 1, false, 0)
+	if err := decide(g, true, 1); err != nil {
 		t.Fatal(err)
 	}
 	if g.PhotoShown(ctx, hash) {
 		t.Error("the photo of a hotel that isn't public must stay private")
 	}
-	g.DecideDuplicate(ctx, "a", 1, false, 0)
 	if n, _ := g.SetLifecycle(ctx, "a", []int64{1}, "published", "Owner confirmed, 17 Dec 2026"); n.Changed != 1 || !g.PhotoShown(ctx, hash) {
 		t.Error("the approved photo should show now")
 	}
@@ -690,10 +694,8 @@ func TestFullestFirstAndSearch(t *testing.T) {
 	})
 	load(t, g, "hotels", "h.json", false)
 	g.SetLifecycle(ctx, "a", []int64{1, 2, 3}, "published", "Owner confirmed, 17 Dec 2026")
-	g.DB.Exec(`INSERT INTO images(hotel_id,sha256,original,width,height,bytes,import_id,created_at) VALUES(3,'abc','x',800,600,1,1,'x')`)
-	if err := g.DecideImage(ctx, "a", 1, true, "Owner agreed by letter"); err != nil {
-		t.Fatal(err)
-	}
+	g.DB.Exec(`INSERT INTO images(hotel_id,sha256,original,width,height,bytes,import_id,created_at,status) VALUES(3,'abc','x',800,600,1,1,'x','approved')`)
+	g.DB.Exec(`UPDATE hotels SET ` + setCover)
 	names := func(q string) string {
 		p, err := g.List(ctx, Find{Q: q})
 		if err != nil {

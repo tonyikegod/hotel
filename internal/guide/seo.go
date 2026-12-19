@@ -87,6 +87,7 @@ func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
 type Link struct {
 	ID                  int64
 	URL, Photo, Updated string
+	Photos              []string // every approved one, for the image part of the map
 }
 
 const linkCols = `SELECT ` + cardCols + `,updated_at FROM hotels WHERE ` + live + ` AND thin<15`
@@ -120,7 +121,30 @@ func (a also) Scan(v ...any) error { return a.r.Scan(append(v, a.last)...) }
 
 // Links are hotels' pages for the site map, 5,000 records at a time.
 func (g *Store) Links(ctx context.Context, part int) ([]Link, error) {
-	return g.links(ctx, linkCols+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
+	list, err := g.links(ctx, linkCols+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := g.DB.QueryContext(ctx, `SELECT hotel_id,sha256 FROM images WHERE hotel_id>? AND hotel_id<=? AND status='approved' ORDER BY hotel_id,`+photoOrder, part*5000, (part+1)*5000)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	photos := map[int64][]string{}
+	for rows.Next() {
+		var id int64
+		var sha string
+		if err := rows.Scan(&id, &sha); err != nil {
+			return nil, err
+		}
+		if len(photos[id]) < 20 { // as many as the page shows
+			photos[id] = append(photos[id], "/directory/photo/"+sha+"-800.jpg")
+		}
+	}
+	for i := range list {
+		list[i].Photos = photos[list[i].ID]
+	}
+	return list, rows.Err()
 }
 
 // Parts is how many pieces Links has.

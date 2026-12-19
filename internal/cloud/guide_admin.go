@@ -151,14 +151,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	do(false, "/pins/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecidePin(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "precision"), str(in, "evidence"))
 	})
-	do(false, "/images/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		return nil, s.guide.DecideImage(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "licence"))
-	})
-	get("/photos", func(r *http.Request) (any, error) {
-		q := r.URL.Query()
-		return s.guide.Photos(r.Context(), guide.PhotoAsk{Status: q.Get("status"), State: q.Get("state"), City: q.Get("city"), Category: q.Get("category"), Only: q.Get("only"),
-			Q: clip(q.Get("q"), 100), Hotel: num(r, "hotel"), Page: int(num(r, "page")), Size: int(num(r, "size"))})
-	})
+	s.photoRoutes(m, get, do)
 	get("/photo-counts", func(r *http.Request) (any, error) { return s.guide.PhotoCounts(r.Context()) })
 	do(false, "/photo-category", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.SetCategory(r.Context(), a.Email, idList(in), str(in, "category"))
@@ -218,9 +211,6 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		}
 		out.Flush()
 	}))
-	do(false, "/photos", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		return nil, s.guide.DecideImages(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "licence"))
-	})
 	get("/reports", func(r *http.Request) (any, error) {
 		return s.guide.Reports(r.Context(), r.URL.Query().Get("done") == "", num(r, "after"))
 	})

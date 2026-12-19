@@ -58,10 +58,11 @@ func TestPhotosTogether(t *testing.T) {
 	if v, _ := g.Photos(ctx, PhotoAsk{State: "Kano"}); v["total"] != 1 {
 		t.Error("the state filter")
 	}
-	if g.DecideImages(ctx, "rev", []int64{1, 2}, true, "yes") == nil || count(t, g, `SELECT count(*) FROM images WHERE status='staged'`) != 2 {
+	if decide(g, true, 1, 2) == nil || count(t, g, `SELECT count(*) FROM images WHERE status='staged'`) != 2 {
 		t.Error("no permission written, so none may be shown")
 	}
-	if err := g.DecideImages(ctx, "rev", []int64{1, 2}, true, "Letter from both owners, 1 Dec 2026"); err != nil || count(t, g, `SELECT count(*) FROM hotels WHERE cover!=''`) != 2 {
+	permit(t, g, 1, 2)
+	if err := decide(g, true, 1, 2); err != nil || count(t, g, `SELECT count(*) FROM hotels WHERE cover!=''`) != 2 {
 		t.Error("both should show", err)
 	}
 	if n, err := g.Undo(ctx, "boss", 2); n != 2 || err != nil || count(t, g, `SELECT count(*) FROM hotels WHERE cover!=''`) != 0 {

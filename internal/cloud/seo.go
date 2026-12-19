@@ -216,12 +216,15 @@ func newSiteMap() *siteMap {
 
 // add lists a page. updated is left out when we don't truly know it: search
 // engines stop trusting dates that are wrong.
-func (m *siteMap) add(address, updated, image string) {
+func (m *siteMap) add(address, updated string, images ...string) {
 	fmt.Fprintf(m, "<url><loc>%s</loc>", html.EscapeString(address))
 	if updated != "" {
 		fmt.Fprintf(m, "<lastmod>%s</lastmod>", html.EscapeString(updated))
 	}
-	if image != "" {
+	for _, image := range images {
+		if image == "" {
+			continue
+		}
 		fmt.Fprintf(m, "<image:image><image:loc>%s</image:loc></image:image>", html.EscapeString(image))
 	}
 	m.WriteString("</url>")
