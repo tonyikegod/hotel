@@ -1,13 +1,16 @@
 package cloud
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"time"
 
+	"hms/internal/disk"
 	"hms/internal/guide"
 )
 
@@ -77,19 +80,29 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 		}
 		return guide.Choice{IDs: idList(in)}
 	}
+	do(false, "/photo-move", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		to, _ := in["to"].(float64)
+		n, err := s.guide.MovePhotos(r.Context(), a.Email, idList(in), int64(to))
+		return map[string]int{"moved": n}, err
+	})
+	do(false, "/images/{id}/keep", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		n, err := s.guide.KeepHere(r.Context(), a.Email, id(r))
+		return map[string]int{"others": n}, err
+	})
+	get("/photo-places", func(r *http.Request) (any, error) {
+		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+		return s.guide.PhotoPlaces(r.Context(), r.URL.Query().Get("state"), page(r), size)
+	})
+	get("/photo-space", func(r *http.Request) (any, error) { return s.photoSpace(r.Context()) })
 	do(false, "/photo-check", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return s.guide.Check(r.Context(), choice(in))
 	})
 	get("/photo-jobs", func(r *http.Request) (any, error) { return s.guide.PhotoJobs(r.Context(), page(r), 15) })
 	get("/photo-jobs/{id}", func(r *http.Request) (any, error) { return s.guide.PhotoJob(r.Context(), id(r), page(r)) })
-	do(false, "/photo-jobs", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		expect, _ := in["expect"].(float64)
-		n, err := s.guide.StartPhotoJob(r.Context(), a.Email, str(in, "action"), str(in, "what"), choice(in), int(expect))
-		if err != nil {
-			return nil, err
-		}
+	// began gives the worker its job, and the answer a moment later: a few
+	// photos are done before the person looks up.
+	began := func(r *http.Request, n int64) (any, error) {
 		s.workPhotos()
-		// A few photos are done before the person looks up; say so at once.
 		for wait := time.Now().Add(1500 * time.Millisecond); ; {
 			out, err := s.guide.PhotoJob(r.Context(), n, 1)
 			if err != nil {
@@ -101,6 +114,32 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
+	}
+	do(false, "/photo-jobs", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		expect, _ := in["expect"].(float64)
+		c := choice(in)
+		if c.List != nil && c.List.Hotel == 0 && c.List.State == "" && c.List.Permission == 0 && str(in, "action") != "reject" && !a.may("all") {
+			return nil, guide.Problem("only a super administrator publishes or hides photos of the whole country at once. Choose a hotel or a state")
+		}
+		n, err := s.guide.StartPhotoJob(r.Context(), a.Email, str(in, "action"), str(in, "what"), c, int(expect))
+		if err != nil {
+			return nil, err
+		}
+		return began(r, n)
+	})
+	do(false, "/photo-jobs/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		size, err := s.guide.JobSize(r.Context(), id(r))
+		if err != nil {
+			return nil, err
+		}
+		if size > 1000 && !a.may("all") {
+			return nil, guide.Problem("only a super administrator undoes a job of more than 1,000 photos")
+		}
+		n, err := s.guide.UndoPhotoJob(r.Context(), a.Email, id(r))
+		if err != nil {
+			return nil, err
+		}
+		return began(r, n)
 	})
 	do(false, "/photo-jobs/{id}/stop", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		defer s.workPhotos() // one that only waits is stopped by the worker too
@@ -110,6 +149,28 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 		defer s.workPhotos()
 		return nil, s.guide.ResumePhotoJob(r.Context(), a.Email, id(r))
 	})
+}
+
+// photoSpace is the room the photos take, counted at most every ten minutes,
+// and the room that is left.
+func (s *Server) photoSpace(ctx context.Context) (any, error) {
+	s.spaceMu.Lock()
+	defer s.spaceMu.Unlock()
+	if s.spaceKept == nil || time.Since(s.spaceAt) > 10*time.Minute {
+		out := map[string]any{}
+		for k, dir := range map[string]string{"originals": "guide/originals", "photos": "guide/photos"} {
+			n, files, err := weigh(ctx, filepath.Join(s.cfg.DataDir, dir))
+			if err != nil {
+				return nil, err
+			}
+			out[k], out[k+"_files"] = n, files
+		}
+		if free, ok := disk.Free(s.cfg.DataDir); ok {
+			out["free"] = free
+		}
+		s.spaceKept, s.spaceAt = out, time.Now()
+	}
+	return s.spaceKept, nil
 }
 
 // photoAsk reads the filters of the photo list, from an address or from JSON.

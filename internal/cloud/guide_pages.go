@@ -64,6 +64,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /directory/{state}", on(guideOn, s.guideList))
 	m.HandleFunc("GET /directory/{state}/{town}", on(guideOn, s.guideList))
 	m.HandleFunc("GET /directory/hotel/{id}/{name}", on(guideOn, s.guideHotel))
+	m.HandleFunc("GET /api/directory/covers", s.guideCovers)
 	m.HandleFunc("GET /directory/photo/{file}", s.guidePhoto) // asks guideOn itself; a page has many
 	m.HandleFunc("GET /api/directory/hotels", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
 		q := r.URL.Query()
@@ -498,6 +499,28 @@ func (s *Server) guidePhoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Content-Type", "image/jpeg")
 	http.ServeFile(w, r, filepath.Join(s.guide.Dir, "photos", sha+"-"+size+".jpg"))
+}
+
+// guideCovers gives the cover photos as they are now, for the hotels a phone
+// keeps in "saved" and "viewed lately".
+func (s *Server) guideCovers(w http.ResponseWriter, r *http.Request) {
+	var ids []int64
+	for _, x := range strings.Split(clip(r.URL.Query().Get("ids"), 600), ",") {
+		if n, err := strconv.ParseInt(x, 10, 64); err == nil && n > 0 && len(ids) < 50 {
+			ids = append(ids, n)
+		}
+	}
+	if !guideOn() || len(ids) == 0 || !s.guideLimit.allow("covers|"+s.clientIP(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	list, err := s.guide.Covers(r.Context(), ids)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *Server) guideSitemap(w http.ResponseWriter, r *http.Request) {
