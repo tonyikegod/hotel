@@ -160,3 +160,9 @@ body:has(.modal){overflow:hidden}
 @media(max-width:350px){.photogrid{grid-template-columns:minmax(0,1fr)}.kpi strong{font-size:22px}.kpi{padding:10px}}
 @media(min-width:1800px){.numbers{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* saved lists, comparing a record with the web, and the month on paper (T90) */
+.kept{display:flex;align-items:center}.kept a{flex:1;min-width:0}.kept button{min-width:36px;min-height:36px;color:var(--sub)}.slim .notslim{display:none}
+.compare{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1.4fr);gap:8px 14px;margin:10px 0;overflow-wrap:anywhere}.compare>div{display:contents}.compare>b{color:var(--sub);font-weight:500;font-size:14px}.compare i{font-style:normal}
+@media(max-width:600px){.compare{grid-template-columns:1fr 1fr}.compare>b:first-child{display:none}.compare>div>span:first-child{grid-column:1/-1;font-weight:600;margin-top:6px}}
+@media print{aside,header,.bar,.noprint,.toasts,.skip{display:none!important}.desk,main{display:block;padding:0;margin:0}.card{border:0;padding:0}}

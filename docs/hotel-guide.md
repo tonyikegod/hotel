@@ -149,3 +149,23 @@ Importing and indexing 12,000 records took 3.5 seconds; photos take longer, abou
 - **Photos are JPEG**, in two sizes, not WebP or AVIF: that needs another library.
 - **Photo files and claim documents are not in the nightly backup**; only the database is. Keep the original exports.
 - **The collecting programs** (V7, V8) stay separate. The console starts imports, not collecting.
+
+
+## The hotel checker (T90)
+
+It compares our records with other sources. **It only proposes.** A phone, an email or a position it finds waits on the record until a person approves it; an address changes only when a person presses "Use this address".
+
+**Our own map (free).** The server reads hotels and landmarks out of the map file it already has (`internal/cloud/mapplaces.go`), once for each new map file. With that:
+- "Propose positions from the map" gives a position to hotels whose name is on the map exactly once in the right state, and near the right town. All others are left alone.
+- A record shows the nearest landmarks of each proposed position, in metres, so you can compare them with the address.
+- A public hotel with an *approved* position shows guests what is near. Metres are in a straight line.
+
+**The web (costs money).** An AI service (Anthropic's Claude, with its web search) looks a hotel up and gives its address, phones, emails, website and, if a page states one, its position. Each fact comes with its page. A fact whose page the search did not really return is thrown away (`KeepCheck` in `internal/guide/checks.go`). A phone on our blocked list is never taken. Only the name, address, town, LGA and state are sent.
+
+To switch it on, a super administrator makes a key at console.anthropic.com, pays there, and puts it in under Hotel checker, Settings, with a number of hotels a day. The key is stored encrypted and is never shown again. A refused key or an empty account stops the checker and says so; a busy service is tried again by itself.
+
+*Cost:* about $0.03 to $0.04 a hotel, worked out from the public prices in December 2026 and not yet measured on real hotels.
+
+**Why not Gemini with Google Search?** Its terms, read in December 2026, don't allow keeping what it finds or building a list of places from it. That is exactly what a directory does. Have somebody who knows the law read the terms of any service before using its answers at scale.
+
+**Not tested for real:** the AI service (tests use a stand-in) and reading the live server's map file (tests use a small made-up one).

@@ -110,6 +110,7 @@ var hotelFilters = map[string]string{
 	"held":      `t.ownership_hold!=''`,
 	"active":    `(t.suspended=0 AND ` + bookings + `>0)`,
 	"unread":    `coalesce(f.err,'')!=''`,
+	"quiet":     `(t.suspended=0 AND t.created_at<@monthago AND ` + bookings + `=0)`,
 }
 
 // hotelOrders always end with the id, so a hotel is never on two pages.
@@ -188,7 +189,7 @@ func (s *Server) ask(days int) hotelAsk {
 	}
 	list := func(ids []int64) string { b, _ := json.Marshal(ids); return string(b) }
 	month, _, _ := lagosMonth(now)
-	q.vals = vals{"online": list(on), "recent": list(recent), "dayago": stamp(now.Add(-24 * time.Hour)), "now": stamp(now),
+	q.vals = vals{"online": list(on), "recent": list(recent), "dayago": stamp(now.Add(-24 * time.Hour)), "monthago": stamp(now.AddDate(0, 0, -30)), "now": stamp(now),
 		"month": month, "soon": addDays(today, 30), "from": q.from, "today": today, "since": stamp(q.since)}
 	return q
 }

@@ -24,10 +24,14 @@ const MENU = [
     ['directory', 'Hotel directory', 'Search and check the hotel records we imported', 'list', 'guide'],
     ['imports', 'Import centre', 'Start, watch and check imports', 'down', 'guide'],
     ['review', 'Review queue', 'Check who hotels are, where they are and what we may show', 'check', 'guide'],
+    ['search', 'Search everything', 'Hotels, records, phones, payments, notes and more', 'search', ''],
+    ['notes', 'Notes and labels', 'What we know and want to remember', 'task', ''],
     ['health', 'System health', 'The server, its jobs and its backups', 'pulse', 'health']]],
   ['Registered hotels', [
     ['hotels', 'Registered hotels', 'Hotels that signed up to run on ghms.ng', 'hotel', 'hotels'],
     ['signups', 'Registrations', 'Sign-ups that were started and not finished', 'user', 'support'],
+    ['setup', 'Setup progress', 'What each registered hotel still needs before guests can book', 'check', 'hotels'],
+    ['notices', 'Notices to owners', 'News on the owners’ dashboard', 'mail', 'hotels'],
     ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'pin', 'hotels guide'],
     ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
     ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
@@ -35,11 +39,14 @@ const MENU = [
     ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels']]],
   ['Money', [
     ['money', 'Subscriptions', 'What hotels owe and pay ghms.ng', 'bill', 'money'],
+    ['income', 'Income ahead', 'What subscriptions should bring in, and trials that end soon', 'chart', 'money'],
     ['payments', 'Guest payments', 'What guests paid hotels online. This money belongs to the hotels', 'card', 'money'],
     ['featured', 'Featured hotels', 'Hotels shown first in their state', 'up', 'marketing']]],
   ['Directory and growth', [
     ['photos', 'Photo centre', 'Every imported photo: check, sort and approve with permission', 'photo', 'guide'],
     ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
+    ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
+    ['checker', 'Hotel checker', 'Compare records with the web and our own map', 'search', 'guide'],
     ['leads', 'Hotel follow-up', 'Listed hotels on their way to registering', 'phone', 'guide'],
     ['visits', 'Visitors', 'Who visits ghms.ng and what they look for', 'chart', 'guide'],
     ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'search', 'marketing']]],
@@ -47,12 +54,15 @@ const MENU = [
     ['delivery', 'Integrations', 'SMS, email, WhatsApp, Telegram and Paystack', 'plug', 'all'],
     ['admins', 'Admin accounts', 'Who may sign in here, and what they may do', 'users', 'all'],
     ['audit', 'Admin activity', 'Everything admins changed', 'clock', 'all'],
+    ['team', 'Team', 'Who did what', 'users', 'all'],
+    ['month', 'Month report', 'One month beside the one before it', 'chart', 'all'],
+    ['held', 'What we hold', 'Every table and the space it uses', 'list', 'all'],
     ['account', 'My sign-in', 'Your authenticator app and where you are signed in', 'lock', '']]],
 ];
 const SCREENS = Object.fromEntries(MENU.flatMap(g => g[1]).map(s => [s[0], s]));
 const ROLES = { super: 'Super administrator', reviewer: 'Reviewer', support: 'Support', finance: 'Finance', marketing: 'Marketing' };
 const ROLE_TEXT = { super: 'Everything, also money, owners and admin accounts', reviewer: 'Directory records, photos and reports', support: 'Helps registered hotels: follow-ups, enquiries, password links', finance: 'Subscriptions, bills and payments', marketing: 'Directory, hotel follow-up, featured hotels and adverts' };
-const FILTERS = { all: 'All registered hotels', open: 'Booking on', paused: 'Booking off', active: 'Had a booking this month', offline: 'Hotel PC silent for a day', suspended: 'Suspended', held: 'Waiting for an ownership check', edge: 'Has a hotel PC', cloud: 'Online only', paid: 'Paying', trial: 'On free trial', ending: 'Trial ends within 30 days', free: 'Free, no end date', unpaid: 'Payment due', missing: 'Setup not finished', listed: 'On the public list', verified: 'Listing verified', featured: 'Featured', owner: 'Owner’s phone proved', addressed: 'With an address', pinned: 'With a map pin', pin: 'No map pin', pictured: 'With photos', photos: 'No photos', rooms: 'No rooms', ready: 'Paystack ready', recent: 'Joined in this period', tasks: 'Open follow-ups', sent: 'Sent SMS', smsFailed: 'SMS failed', failed: 'Any message failed', wa: 'WhatsApp on', notify: 'Guest messages off', unread: 'Figures could not be read' };
+const FILTERS = { all: 'All registered hotels', open: 'Booking on', paused: 'Booking off', active: 'Had a booking this month', offline: 'Hotel PC silent for a day', suspended: 'Suspended', held: 'Waiting for an ownership check', edge: 'Has a hotel PC', cloud: 'Online only', paid: 'Paying', trial: 'On free trial', ending: 'Trial ends within 30 days', free: 'Free, no end date', unpaid: 'Payment due', missing: 'Setup not finished', listed: 'On the public list', verified: 'Listing verified', featured: 'Featured', owner: 'Owner’s phone proved', addressed: 'With an address', pinned: 'With a map pin', pin: 'No map pin', pictured: 'With photos', photos: 'No photos', rooms: 'No rooms', ready: 'Paystack ready', recent: 'Joined in this period', quiet: 'Gone quiet: no booking this month', tasks: 'Open follow-ups', sent: 'Sent SMS', smsFailed: 'SMS failed', failed: 'Any message failed', wa: 'WhatsApp on', notify: 'Guest messages off', unread: 'Figures could not be read' };
 const BILL = { free: ['Free', 'blue'], trial: ['Free trial', 'blue'], active: ['Paid', 'good'], past_due: ['Payment due', 'warn'], suspended: ['Unpaid, stopped', 'bad'] };
 const PAYSTACK = { ready: 'Ready', no_subaccount: 'No bank account yet', off: 'Off' };
 
@@ -167,7 +177,7 @@ function admin() {
       } catch (e) { this.error = e.message; } finally { this.loading = false; }
     },
     async enter() {
-      try { const me = await this.api('GET', '/me'); this.me = me; await this.arrive(); if (this.tab !== 'home') this.count(); }
+      try { const me = await this.api('GET', '/me'); this.me = me; this.loadViews(); await this.arrive(); if (this.tab !== 'home') this.count(); }
       catch (e) { this.error = e.message; }
     },
     leave() { sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
@@ -205,7 +215,7 @@ function admin() {
       let [tab, q] = window.location.hash.replace(/^#\/?/, '').split('?');
       const first = MENU.flatMap(g => g[1]).find(s => this.can(s[4]));
       if (!SCREENS[tab] || !this.can(SCREENS[tab][4])) { tab = first[0]; q = ''; }
-      const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (tab === 'review' || tab === 'photos' ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
+      const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (['review', 'photos', 'quality'].includes(tab) ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
       this.byHand = this.stay = false; this.back = hand ? 0 : scrolls[route] || 0; clearTimeout(this.typing);
       if (params.page) params.page = Number(params.page);
       this.here = here;
@@ -220,7 +230,14 @@ function admin() {
     landed() { if (this.back) { window.scrollTo(0, this.back); this.back = 0; } }, // the list has arrived: go to where it was
     again() { kept.clear(); window.dispatchEvent(new CustomEvent('look')); if (this.me && this.tab !== 'home') this.count(); },
     squeeze() { this.slim = !this.slim; try { localStorage.setItem('hms_admin_slim', this.slim ? '1' : '0'); } catch (e) { /* private window */ } },
-    seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go(this.can('hotels') ? 'hotels' : 'directory', { q }); },
+    seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go('search', { q }); },
+    // ---- saved lists ----
+    views: [], naming: null,
+    async loadViews() { try { this.views = await this.api('GET', '/views'); } catch (e) { /* only shortcuts */ } },
+    canKeep() { return Object.keys(this.p).some(k => !['page', 'id', 'rec', 'view'].includes(k)); },
+    nameView() { this.askedFrom = document.activeElement; this.naming = { name: '' }; },
+    async keepView() { const p = { ...this.p }; delete p.page; delete p.id; delete p.rec; if (await this.act('/views', { name: this.naming.name, route: this.to(this.tab, p) }, 'Kept in the menu')) { this.naming = null; backTo(this.askedFrom); this.loadViews(); } },
+    async dropView(v) { if (await this.ask('Remove “' + v.name + '” from the menu?', 'Only the shortcut goes.', 'Remove') && await this.act('/views/' + v.id + '/remove', {}, 'Removed')) this.loadViews(); },
     // ---- windows ----
     ask(title, text, yes = 'Yes', danger = false) { return new Promise(done => { this.askedFrom = document.activeElement; this.dialog = { title, text, yes, danger, done }; }); },
     answer(v) { const d = this.dialog; this.dialog = null; backTo(this.askedFrom); if (d) d.done(v); },

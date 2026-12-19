@@ -130,6 +130,7 @@ apply to every task here.
 | T87 | Dashboards for owner, front desk, cashier and housekeeper in the public site's look; numbered pages on every list; guest bills and receipts; a payment sent twice is recorded once; compressed, versioned app files | P1 | L | T86 | [x] |
 | T88 | The platform console rebuilt: one design; server pages for every list; photo, import and review centres; follow-up of listed hotels; roles, sessions, fresh confirmation, one-time password links; server measurements; updates wait for a running import | P1 | L | T87 | [x] |
 | T89 | Photo centre: permission written down once for many photos, bulk approval with the exact reason for each photo left out, a job that goes on after a restart, and galleries, covers, alt text and picture site map that follow | P1 | L | T88 | [x] |
+| T90 | Seventeen more tools in the platform console; the hotel checker: an AI service with web search and our own map propose phones, emails, addresses, positions and landmarks in metres, and a person approves each | P1 | L | T89 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

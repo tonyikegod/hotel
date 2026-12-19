@@ -241,9 +241,10 @@ type Detail struct {
 	Reported         int // rooms, as a source says: not checked
 	Amenities        []string
 	Photos           []Shot
-	RoomNames        []string // as the source listed them: not checked, no prices
-	Claim            string   // unclaimed or pending
-	CanClaim         bool     // an approved mobile number is on file
+	RoomNames        []string   // as the source listed them: not checked, no prices
+	Claim            string     // unclaimed or pending
+	CanClaim         bool       // an approved mobile number is on file
+	Landmarks        []Landmark // near an approved position, from our own map
 }
 
 // Shot is an approved photo. Room is empty when the source didn't say.
@@ -274,6 +275,11 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 		rows.Close()
 	}
 	d.CanClaim = d.Claim == "unclaimed" && Mobile(d.Phone)
+	if d.Lat != 0 {
+		if d.Landmarks, err = g.LandmarksNear(ctx, d.Lat, d.Lng); err != nil {
+			return d, err
+		}
+	}
 	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room,category FROM images WHERE hotel_id=? AND status='approved' ORDER BY `+photoOrder+` LIMIT 20`, id)
 	if err != nil {
 		return d, err

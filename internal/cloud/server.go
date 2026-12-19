@@ -33,6 +33,7 @@ type Config struct {
 	ReleaseSource  string       // public signed release directory on the VPS only
 	CalendarClient *http.Client // injectable calendar transport
 	IndexNowURL    string       // for tests; empty is the real IndexNow
+	AIURL          string       // for tests; empty is the real service of the hotel checker
 	DataDir        string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
 	// also the platform's name in pages, SMS and emails (Brand).
@@ -147,7 +148,9 @@ type Server struct {
 	photoMu      sync.Mutex
 	photoBusy    bool // a photo worker runs (photo_admin.go)
 	photoDone    sync.WaitGroup
-	photoAsked   bool // there may be new work for it
+	photoAsked   bool          // there may be new work for it
+	checkNow     chan struct{} // wakes the hotel checker (T90)
+	held         heldData
 
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
@@ -213,6 +216,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{
 		guide:        guideStore,
+		checkNow:     make(chan struct{}, 1),
 		guideLimit:   newRateLimiter(90, time.Minute),
 		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
 		startedAt:    time.Now(),
@@ -378,6 +382,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/shifts", s.ownerAuth(s.ownerShifts))
 	m.HandleFunc("GET /owner/api/status", s.ownerAuth(s.ownerStatus))
 	m.HandleFunc("GET /owner/api/report", s.ownerAuth(s.ownerReport))
+	m.HandleFunc("GET /owner/api/notices", s.ownerAuth(s.ownerNotices))
 	m.HandleFunc("GET /owner/api/energy", s.ownerAuth(s.ownerEnergy))
 	m.HandleFunc("GET /owner/api/export.zip", s.ownerAuth(s.ownerExport))
 	m.HandleFunc("GET /calendar/{name}", s.exportCalendar)

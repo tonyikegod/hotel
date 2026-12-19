@@ -18,6 +18,12 @@ was measured, what is not done, and how to go back.
 | System | Integrations, Admin accounts, Admin activity | none |
 | | My sign-in | everybody |
 
+| Added in T90 | Search everything, Notes and labels | everybody (only what their account may open) |
+| | Data quality, Hotel checker | reviewer, marketing |
+| | Setup progress, Notices to owners | support, finance, marketing |
+| | Income ahead | finance |
+| | Team, Month report, What we hold, the checker's key | none |
+
 Ownership claims, invitations, starting and stopping imports, and prices are
 for super administrators only. `internal/cloud/admin_access.go` holds the
 roles; `TestConsoleRoles` tries every role on every kind of route.
@@ -40,6 +46,28 @@ roles; `TestConsoleRoles` tries every role on every kind of route.
 - **An update never disturbs an import.** `install-vps.sh` looks for a running
   one before it builds and again before it backs up, and tries again in 15
   minutes.
+
+## Tools added in T90
+
+1. **Search everything**: hotels, records, phones and emails, payments, follow-ups, enquiries, notes, activity.
+2. **Score** of each directory record: how much we know, 0 to 100, not whether it is right (`quality` in `internal/guide/quality.go`).
+3. **What is missing, by state**: each number opens its list.
+4. **Same phone** at several hotels: chain, agency or double.
+5. **Town names** written in more than one way, mended for a whole state at once.
+6. **Change a fact** (town, LGA, kind) on up to 500 records.
+7. **Directory records for Excel**, with the filters of the list. Only approved phones and emails.
+8. **Not touched for 6 months**: what to check again.
+9. **Notes and labels** on registered hotels and on records. Only admins see them.
+10. **Saved lists**: a list with its filters, in your own menu.
+11. **Setup progress**: what each registered hotel still needs; the nearest to finished first.
+12. **Gone quiet**: registered over 30 days ago, no booking this month (a list under Registered hotels).
+13. **Income ahead**: an estimate for six months, and trials that end soon.
+14. **Notices to owners**, at the top of their dashboard. Nothing is sent to a phone.
+15. **Team**: who did what in 7, 30 or 90 days.
+16. **Month report**: beside the month before; print it or save it as PDF.
+17. **What we hold**: rows in every table, and the space each part uses.
+
+The hotel checker is in `docs/hotel-guide.md`.
 
 ## Measured
 

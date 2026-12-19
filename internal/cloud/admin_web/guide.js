@@ -53,8 +53,10 @@ function ticks(rows) { return { picked: [], all_(d) { return (d && d[rows] || []
 const towns = { list: [], of: null, async townsOf(state) { if (this.of === state) return; this.of = state; this.list = []; if (state) try { this.list = await this.api('GET', '/guide/towns?' + query({ state })); } catch (e) { /* the town box stays empty */ } } };
 
 // ---- directory ----
-function directory() { return { ...feed(p => p.rec ? null : '/guide/hotels?' + query({ queue: p.queue, state: p.state, city: p.city, q: p.q, sort: p.sort, page: p.page || 1, size: 25 })), ...ticks('hotels'), ...towns, QUEUES, o: null,
+function directory() { return { ...feed(p => p.rec ? null : '/guide/hotels?' + query({ queue: p.queue, state: p.state, city: p.city, q: p.q, sort: p.sort, page: p.page || 1, size: 25 })), ...ticks('hotels'), ...towns, QUEUES, FIX, o: null, fix: null,
   async start() { this.townsOf(this.p.state); this.$watch('route', () => this.townsOf(this.p.state)); const old = kept.get('/guide/overview'); if (old) this.o = old.data; try { this.o = await this.api('GET', '/guide/overview'); keep('/guide/overview', this.o); } catch (e) { /* the list still works */ } },
+  async mend() { const f = this.fix, p = this.p, r = await this.act('/guide/fix', { ...(f.all ? { all: true, queue: p.queue || '', state: p.state || '', city: p.city || '', q: p.q || '' } : { ids: f.ids }), what: f.what, value: f.value }, 'Changed'); if (r) { this.fix = null; this.toast(plural(r.changed, 'record') + ' changed'); this.reload(); } },
+  async lookUp() { const r = await this.act('/guide/checks', { ids: this.picked }, 'In line'); if (r) this.toast(plural(r.queued, 'hotel') + ' in line for the checker'); },
   async move(to, whole) {
     const n = whole ? Math.min(500, this.d.total) : this.picked.length; if (!n) return;
     if (!await this.ask(to === 'archived' ? 'Archive ' + plural(n, 'record') + '?' : 'Mark ' + plural(n, 'record') + ' as checked?', to === 'archived' ? 'They leave the public site. Nothing is deleted.' : 'This does not make them public.', to === 'archived' ? 'Archive' : 'Mark checked', to === 'archived')) return;
