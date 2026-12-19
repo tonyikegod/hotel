@@ -431,7 +431,7 @@ func (s *Server) adminTotals(w http.ResponseWriter, r *http.Request, a Admin) {
 }
 
 func (s *Server) moneyTotals(ctx context.Context) (map[string]any, error) {
-	from, to, month := lagosMonth(s.now())
+	from, to, month := lagosMonth(s.control.now()) // the clock payments are stamped with
 	n, kobo, refunds, err := s.control.PaymentTotals(ctx, from, to)
 	if err != nil {
 		return nil, err

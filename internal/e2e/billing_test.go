@@ -206,6 +206,7 @@ func TestHotelSubscriptions(t *testing.T) {
 	}
 
 	// 3. A price change applies from the next bill, not this one.
+	admin.must("POST", "/admin/api/confirm", map[string]string{"password": adminPassword}) // days later: prove it is still them
 	admin.must("POST", "/admin/api/billing/settings", map[string]any{
 		"price_per_room_kobo": 700_00, "minimum_kobo": 5_000_00, "trial_days": 30, "grace_days": 3})
 	run()
@@ -384,6 +385,7 @@ func TestHotelSubscriptions(t *testing.T) {
 	}
 
 	// 10. The admin gives free days, recorded with the reason.
+	admin.must("POST", "/admin/api/confirm", map[string]string{"password": adminPassword})
 	city2 := admin.must("POST", "/admin/api/hotels/"+ids["citylodge"]+"/billing/extend", map[string]any{"days": 14, "reason": "launch promotion"})
 	if city2["due_date"] == nil {
 		t.Fatalf("extend: %v", city2)

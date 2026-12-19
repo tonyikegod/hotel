@@ -56,6 +56,9 @@ const FILTERS = { all: 'All registered hotels', open: 'Booking on', paused: 'Boo
 const BILL = { free: ['Free', 'blue'], trial: ['Free trial', 'blue'], active: ['Paid', 'good'], past_due: ['Payment due', 'warn'], suspended: ['Unpaid, stopped', 'bad'] };
 const PAYSTACK = { ready: 'Ready', no_subaccount: 'No bank account yet', off: 'Off' };
 
+// backTo puts the keyboard back where it was, once a closed window is gone.
+const backTo = el => setTimeout(() => { if (el && el.isConnected) el.focus({ preventScroll: true }); }, 30);
+
 // Answers kept while this tab is open, so going back shows a screen at once
 // while it is asked for again. Only in memory: never in a cache or on disk.
 const kept = new Map();
@@ -215,7 +218,7 @@ function admin() {
     seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go(this.can('hotels') ? 'hotels' : 'directory', { q }); },
     // ---- windows ----
     ask(title, text, yes = 'Yes', danger = false) { return new Promise(done => { this.askedFrom = document.activeElement; this.dialog = { title, text, yes, danger, done }; }); },
-    answer(v) { const d = this.dialog; this.dialog = null; if (this.askedFrom) this.$nextTick(() => this.askedFrom.focus()); if (d) d.done(v); },
+    answer(v) { const d = this.dialog; this.dialog = null; backTo(this.askedFrom); if (d) d.done(v); },
     prove() { return new Promise(done => { this.proof = { value: '', error: '', done }; }); },
     async proving() {
       const x = this.proof;
@@ -311,7 +314,7 @@ function oneHotel() {
   return {
     h: null, bills: null, log: null, secret: null, view: 'about', err: '', days: 7, why: '', note: '', stop: false, hide: '', opener: null,
     async init() { this.opener = document.activeElement; await this.look(); },
-    shut() { this.set({ id: '' }, true); if (this.opener) this.opener.focus(); },
+    shut() { this.set({ id: '' }, true); backTo(this.opener); },
     async look() {
       const id = this.p.id;
       try {
@@ -365,7 +368,7 @@ const PROVIDERS = { sms: ['Termii SMS', 'sms'], email: ['Email (SMTP)', 'email']
 function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: null, edit: null, test: {}, opener: null,
   async start() { try { this.use = (await this.api('GET', '/summary?days=30')).channels; } catch (e) { /* numbers only */ } },
   open_(ch) { const d = this.d; this.opener = document.activeElement; this.edit = { channel: ch, key: '', password: '', user: '', chat: d.chat, device: d.device, templates: (d.templates || '').split(',').join('\n'), sender: d.sender, route: d.route, host: d.host || (d.hosts || [])[0], port: ['465', '587'].includes(d.port) ? d.port : '587', from: d.from }; },
-  shut() { this.edit = null; if (this.opener) this.opener.focus(); },
+  shut() { this.edit = null; backTo(this.opener); },
   async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; const r = await this.act('/delivery', body, done); if (r) { this.d = r; this.edit = null; } },
   async send(ch) {
     const to = this.test[ch] || '', where = ch === 'telegram' ? 'Telegram chat ' + this.d.chat : ch === 'email' ? this.me.email : to;

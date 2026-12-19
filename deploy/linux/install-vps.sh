@@ -10,7 +10,8 @@
 #
 # Automatic updates: the install adds a timer that runs "hms-update --auto"
 # every 15 minutes. That does nothing unless main on GitHub has a new commit
-# whose GitHub checks (tests) have all passed; then it updates as below.
+# whose GitHub checks (tests) have all passed; then it updates as below. While
+# a hotel or photo import is running, no update starts: it waits for the end.
 # Turn it off with: sudo systemctl disable --now hms-update.timer
 #
 # What it does, in order. It stops at the first problem.
@@ -55,6 +56,15 @@ die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
 
+# importing: is the import worker busy? (T88) A hotel or photo import is never
+# disturbed: an update changes the program and its databases, so it waits.
+importing() {
+	case "$(systemctl is-active hms-directory.service 2>/dev/null)" in
+	active | activating | reloading | deactivating) return 0 ;;
+	esac
+	pgrep -f '/hms directory ' >/dev/null 2>&1
+}
+
 # checks_passed COMMIT: have all GitHub checks (the tests) passed for it?
 checks_passed() {
 	curl -fsSL -m 20 -H "Accept: application/vnd.github+json" \
@@ -84,6 +94,12 @@ if [ -d "$SRC/.git" ]; then
 	elif ! checks_passed "$TARGET"; then
 		echo "NOTE: ${TARGET:0:7} hasn't passed its GitHub checks yet (or they failed). Updating anyway, as you ran this by hand."
 	fi
+fi
+
+if importing; then
+	[ "$AUTO" = 1 ] || die "an import is running. Wait until it has finished (Admin, Import centre), then run this again. Nothing was changed."
+	echo "An import is running, so this update waits. It is tried again in 15 minutes."
+	exit 0
 fi
 
 say "1. Is port $PORT free?"
@@ -178,15 +194,29 @@ EOF
 fi
 
 say "5. Backup before changing anything"
+# No import may start from here until the new version answers. Building took a
+# while, so look once more. Whatever happens, the worker's timer comes back.
+if systemctl cat hms-directory.timer >/dev/null 2>&1; then
+	trap 'systemctl start hms-directory.timer 2>/dev/null || true' EXIT
+	systemctl stop hms-directory.timer 2>/dev/null || true
+fi
+if importing; then
+	rm -f /usr/local/bin/hms.new
+	[ "$AUTO" = 1 ] || die "an import has just started. Run this again when it has finished. Nothing was changed."
+	echo "An import has just started, so this update waits. It is tried again in 15 minutes."
+	exit 0
+fi
 if ls "$DATA"/*.db >/dev/null 2>&1; then
 	B="$DATA/backups/before-update-$STAMP"
-	install -d -o hms -g hms -m 750 "$B" "$B/tenants"
-	for db in "$DATA"/*.db "$DATA"/tenants/*.db; do
+	install -d -o hms -g hms -m 750 "$B" "$B/tenants" "$B/guide"
+	for db in "$DATA"/*.db "$DATA"/tenants/*.db "$DATA"/guide/guide.db; do
 		[ -f "$db" ] || continue
 		rel=${db#"$DATA"/}
 		sqlite3 "$db" ".backup '$B/$rel'" 2>/dev/null || cp -p "$db" "$B/$rel"
 	done
 	chown -R hms:hms "$B"
+	# The directory is large, so only the newest three copies of it are kept.
+	ls -d "$DATA"/backups/before-update-*/guide 2>/dev/null | sort -r | tail -n +4 | while read -r old; do rm -f "$old/guide.db"; done
 	echo "Saved to $B"
 else
 	echo "No data yet (first install)."

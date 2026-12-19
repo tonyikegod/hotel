@@ -81,7 +81,7 @@ function photoCentre() { return { ...feed(p => '/guide/photos?' + query({ status
   },
   async sort(ids, kind) { if (ids.length && kind) await this.after(await this.act('/guide/photo-category', { ids, category: kind }, 'Sorted')); this.kind = ''; },
   async main(x) { if (await this.act('/guide/images/' + x.id + '/main', {}, 'Main photo of ' + x.hotel)) { this.close_(); this.reload(); } },
-  see(x) { this.opener = document.activeElement; this.big = x; }, close_() { this.big = null; if (this.opener) this.opener.focus(); },
+  see(x) { this.opener = document.activeElement; this.big = x; }, close_() { this.big = null; backTo(this.opener); },
   step(n) { const l = this.d.photos, i = l.findIndex(x => x.id === this.big.id) + n; if (l[i]) this.big = l[i]; },
   // Looks for files that went missing, 2,000 photos at a time.
   async files() {
@@ -144,7 +144,7 @@ function publishing() { return { ...feed(p => '/guide/publishing?' + query({ gro
 // ---- follow-up of listed hotels ----
 function followUp() { return { ...feed(p => '/guide/leads?' + query({ stage: p.stage, state: p.state, q: p.q, who: p.mine && this_me(), due: p.due, page: p.page })), STAGES, one: null, notes: [], f: {}, opener: null,
   async see(h) { this.opener = document.activeElement; this.one = h; this.f = { said: '', who: h.who || this.me.email, due: h.due, note: '' }; this.notes = []; try { this.notes = await this.api('GET', '/guide/leads/' + h.id); } catch (e) { this.toast(e.message, true); } },
-  shut() { this.one = null; if (this.opener) this.opener.focus(); },
+  shut() { this.one = null; backTo(this.opener); },
   async put() { if (await this.act('/guide/leads/' + this.one.id, this.f, 'Saved')) { this.shut(); this.reload(); } } }; }
 const this_me = () => Alpine.$data(document.body).me.email;
 
