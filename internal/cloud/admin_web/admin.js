@@ -79,7 +79,8 @@ function feed(path, opt = {}) {
       look = () => this.load(true); window.addEventListener('look', look);
       if (this.start) this.start();
     },
-    destroy() { window.removeEventListener('look', look); clearInterval(beat); if (ctl) ctl.abort(); },
+    destroy() { this.leaveFeed(); },
+    leaveFeed() { window.removeEventListener('look', look); clearInterval(beat); if (ctl) ctl.abort(); },
     // load asks; an older question still on its way is dropped, so an old
     // answer can never replace a newer one.
     async load(again) {
@@ -127,7 +128,7 @@ function admin() {
     async api(method, path, body, opt = {}) {
       let res;
       try {
-        res = await fetch('/admin/api' + path, { method, signal: opt.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body === undefined ? undefined : JSON.stringify(body) });
+        res = await fetch('/admin/api' + path, { method, signal: opt.signal, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + this.token }, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
       } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(navigator.onLine ? 'The server did not answer. Try again in a moment.' : 'You are offline. Nothing was changed.'); }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { this.leave(); throw new Error('Please sign in again'); }
@@ -204,7 +205,7 @@ function admin() {
       let [tab, q] = window.location.hash.replace(/^#\/?/, '').split('?');
       const first = MENU.flatMap(g => g[1]).find(s => this.can(s[4]));
       if (!SCREENS[tab] || !this.can(SCREENS[tab][4])) { tab = first[0]; q = ''; }
-      const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (tab === 'review' ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
+      const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (tab === 'review' || tab === 'photos' ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
       this.byHand = this.stay = false; this.back = hand ? 0 : scrolls[route] || 0; clearTimeout(this.typing);
       if (params.page) params.page = Number(params.page);
       this.here = here;

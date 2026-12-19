@@ -66,7 +66,19 @@ Records are saved 250 at a time (photos 25). An import that is cut off goes on f
 
 **Undo.** The import centre has an Undo for each finished import (super admins). Hotels it brought in are archived, public or not; its photos and unapproved contacts are rejected. Hotels that joined or are being claimed stay, and so do details it only changed. Nothing is deleted: importing the file again brings everything back as new, to be checked again.
 
-**Photos.** The photo centre shows 24 waiting photos at a time. Tick the ones you have looked at and write who gave permission, once for all of them. Without that note none can be approved.
+**Photos (T89).** Being imported is not permission, so every photo starts private.
+
+1. **Add permission.** Write down one real document (letter, email, message, contract or licence): who gave it, when, what it allows, and the file if there is one. It can cover ticked photos, every photo of some hotels, or, for super administrators, everything from one import. Later photos of those hotels are covered by themselves. The name of the admin, the time and the document stay on record; the document is never public.
+2. **Choose photos:** one, a page (ticks stay while you turn pages), one hotel, or everything in the list after filtering by state, town, status or what it shows.
+3. **Approve.** The button says how many it will approve, or exactly why it can't. A summary comes first. Photos are left out, each with its reason, when: no permission is written down, the file is missing, it is not settled which hotel it belongs to, another hotel has the same picture, or the hotel is archived.
+
+The work runs by itself, 200 photos at a time, with live numbers. It goes on after a restart, and can be stopped and gone on with. Two jobs can't work on the same photos. Rejecting hides a photo and keeps its file.
+
+**What follows by itself** when the hotel is public: its gallery and cover, the cards in lists and search, the description read to blind visitors, the link preview, the facts for Google and the picture site map.
+
+**End a permission** and every photo that rests on it alone is hidden at once. Nothing is deleted.
+
+The rules are in `whyBlocked` (`internal/guide/photos.go`), used by the list, the summary and the work alike.
 
 **Reports from guests.** Each public hotel page has "Something wrong here?". Reports wait under Review queue, Reports. Check first: a report can be wrong, or come from a rival. One answer settles every waiting report on that hotel for the same reason. Only "Take the hotel off the site" changes anything for guests.
 

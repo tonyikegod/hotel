@@ -47,7 +47,8 @@ func TestPhotoCentre(t *testing.T) {
 	if g.SetMain(ctx, "rev", 1) == nil || count(t, g, `SELECT count(*) FROM hotels WHERE cover!=''`) != 0 {
 		t.Error("a photo nobody approved must stay private")
 	}
-	if err := g.DecideImages(ctx, "rev", []int64{1, 2}, true, "Letter from the owner, 1 Dec 2026"); err != nil {
+	permit(t, g, 1, 2)
+	if err := decide(g, true, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	cover := func() (id int) {
@@ -57,7 +58,7 @@ func TestPhotoCentre(t *testing.T) {
 	if cover() != 1 || g.SetMain(ctx, "rev", 2) != nil || cover() != 2 {
 		t.Error("the photo a person chose is the main one", cover())
 	}
-	if err := g.DecideImages(ctx, "rev", []int64{2}, false, ""); err != nil || cover() != 1 {
+	if err := decide(g, false, 2); err != nil || cover() != 1 {
 		t.Error("when it is rejected, another approved one takes its place", err, cover())
 	}
 	c, err := g.PhotoCounts(ctx)
@@ -211,4 +212,31 @@ func TestFollowUpOfListedHotels(t *testing.T) {
 	if stage(1) == "ready" {
 		t.Error("they asked us to stop")
 	}
+}
+
+// permit writes down a permission for some photos, the way an administrator does.
+func permit(t *testing.T, g *Store, ids ...int64) int64 {
+	t.Helper()
+	id, _, err := g.AddPermission(ctx, "rev", Permission{Scope: "photos", Photos: ids, Giver: "Ada Obi, owner", How: "letter", GivenOn: "2026-12-01", Details: "All photos of the hotel, letter kept in the office"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// decide approves or rejects photos and waits for it, as one job.
+func decide(g *Store, approve bool, ids ...int64) error {
+	c, action := Choice{IDs: ids}, "reject"
+	expect := len(ids)
+	if approve {
+		p, err := g.Check(ctx, c)
+		if err != nil {
+			return err
+		}
+		action, expect = "approve", p.Eligible
+	}
+	if _, err := g.StartPhotoJob(ctx, "rev", action, "test", c, expect); err != nil {
+		return err
+	}
+	return g.WorkPhotos(ctx)
 }

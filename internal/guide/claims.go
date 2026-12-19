@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -158,11 +157,6 @@ func (g *Store) Verify(ctx context.Context, secret, token, code string) error {
 
 // AddEvidence keeps a document privately. Only admins can open it.
 func (g *Store) AddEvidence(ctx context.Context, token, name string, data []byte) error {
-	mime := http.DetectContentType(data)
-	ext := map[string]string{"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}[mime]
-	if ext == "" || len(data) > 5<<20 {
-		return problem("send a PDF, JPG or PNG of up to 5 MB")
-	}
 	m, err := g.MyClaim(ctx, token)
 	if err != nil {
 		return err
@@ -170,15 +164,11 @@ func (g *Store) AddEvidence(ctx context.Context, token, name string, data []byte
 	if m.Status != "pending" || m.Files >= 5 {
 		return problem("no more documents can be added to this claim")
 	}
-	file, err := random(16)
+	file, mime, err := g.keepDocument(data)
 	if err != nil {
 		return err
 	}
-	file += ext
 	path := filepath.Join(g.Dir, "evidence", file)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return err
-	}
 	err = g.tx(ctx, false, func(tx *sql.Tx) error {
 		if err := one(tx.Exec(`INSERT INTO evidence(claim_id,file,name,mime,bytes,created_at) SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM evidence WHERE claim_id=?)<5`, m.ID, file, clean(filepath.Base(name), 120), mime, len(data), g.ts(), m.ID)); err != nil {
 			return err

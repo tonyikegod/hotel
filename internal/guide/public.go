@@ -247,7 +247,7 @@ type Detail struct {
 }
 
 // Shot is an approved photo. Room is empty when the source didn't say.
-type Shot struct{ File, Room string }
+type Shot struct{ File, Room, Alt string }
 
 // Get is one published hotel.
 func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
@@ -274,16 +274,18 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 		rows.Close()
 	}
 	d.CanClaim = d.Claim == "unclaimed" && Mobile(d.Phone)
-	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room FROM images WHERE hotel_id=? AND status='approved' ORDER BY id LIMIT 12`, id)
+	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room,category FROM images WHERE hotel_id=? AND status='approved' ORDER BY `+photoOrder+` LIMIT 20`, id)
 	if err != nil {
 		return d, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var s Shot
-		if err := rows.Scan(&s.File, &s.Room); err != nil {
+		var kind string
+		if err := rows.Scan(&s.File, &s.Room, &kind); err != nil {
 			return d, err
 		}
+		s.Alt = PhotoWords(s.Room, kind, d.Name, d.City, d.State)
 		d.Photos = append(d.Photos, s)
 	}
 	return d, rows.Err()

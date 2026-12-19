@@ -14,9 +14,6 @@ import (
 // What the admin console asks of the guide (T88): photos, places and the
 // follow-up of hotels that haven't joined. Always a page at a time.
 
-// the hotel's main photo: the one a person chose, else the first approved.
-const setCover = `cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY main DESC,id LIMIT 1),'')`
-
 // Categories are the kinds of photo, in the order the console offers them.
 var Categories = []string{"exterior", "room", "bathroom", "restaurant", "facility"}
 
@@ -32,22 +29,22 @@ func category(s string) bool {
 // PhotoAsk is which photos to show.
 type PhotoAsk struct {
 	Status, State, City, Category, Q string
-	Only                             string // "", shared, poor, broken or plain (no category yet)
-	Hotel                            int64
+	Only                             string // "", shared, poor, broken, plain (no category yet), ready, permitted or bare (no permission)
+	Show                             string // "", public or hidden: whether guests can see the hotel
+	Hotel, Permission, Import        int64
 	Page, Size                       int
 }
 
-const sharedPhoto = `EXISTS(SELECT 1 FROM images x WHERE x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected')`
-
-// Photos is a page of photos with the hotel each one is of.
-func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) {
+// query is the photos asked for, as images i. The page, its total and a
+// decision about the whole list all use it, so they can't disagree.
+func (p PhotoAsk) query() (from, where string, a []any, err error) {
 	if p.Status == "" {
 		p.Status = "staged"
 	}
 	if p.Status != "staged" && p.Status != "approved" && p.Status != "rejected" || p.Category != "" && !category(p.Category) {
-		return nil, problem("unknown list")
+		return "", "", nil, problem("unknown list")
 	}
-	from, where, a := `images i`, `i.status=?`, []any{p.Status}
+	from, where, a = `images i`, `i.status=?`, []any{p.Status}
 	and := func(c string, v ...any) { where += " AND " + c; a = append(a, v...) }
 	// A state has far fewer hotels than there are photos, so start there.
 	if p.State != "" && p.City != "" {
@@ -81,10 +78,40 @@ func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) 
 		and(`i.clear=0`)
 	case "broken":
 		and(`i.broken=1`)
+	case "bare":
+		and(`i.permission_id=0`)
+	case "permitted":
+		and(`i.permission_id!=0`)
+	case "ready": // the few with a permission first, then every other rule
+		and(`i.permission_id!=0 AND i.id IN (SELECT i.id FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.permission_id!=0 AND ` + whyBlocked + `='')`)
 	case "plain":
 		and(`i.category=''`)
 	default:
-		return nil, problem("unknown list")
+		return "", "", nil, problem("unknown list")
+	}
+	switch p.Show {
+	case "":
+	case "public":
+		and(`i.hotel_id IN (SELECT id FROM hotels WHERE lifecycle='published')`)
+	case "hidden":
+		and(`i.hotel_id IN (SELECT id FROM hotels WHERE lifecycle!='published')`)
+	default:
+		return "", "", nil, problem("unknown list")
+	}
+	if p.Permission > 0 {
+		and(`i.permission_id=? AND i.permission_id!=0`, p.Permission)
+	}
+	if p.Import > 0 {
+		and(`i.import_id=?`, p.Import)
+	}
+	return from, where, a, nil
+}
+
+// Photos is a page of photos with the hotel each one is of.
+func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) {
+	from, where, a, err := p.query()
+	if err != nil {
+		return nil, err
 	}
 	if p.Size < 1 || p.Size > 60 {
 		p.Size = 24
@@ -95,33 +122,10 @@ func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) 
 	}
 	p.Page = min(max(1, p.Page), max(1, (total+p.Size-1)/p.Size))
 	// The page is found first; the rest is looked up only for what is on it.
-	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,i.status,i.category,i.category_by!='' category_set,i.main,i.sha256=h.cover cover,i.room,i.licence,i.note,i.source_url,i.width,i.height,i.bytes,i.broken,i.decided_by,i.decided_at,i.import_id,substr(i.sha256,1,12) sha,h.name hotel,h.city,h.state,
+	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,i.status,i.category,i.category_by!='' category_set,i.main,i.sha256=h.cover cover,i.room,i.licence,i.note,i.source_url,i.width,i.height,i.bytes,i.broken,i.decided_by,i.decided_at,i.import_id,substr(i.sha256,1,12) sha,i.permission_id,h.name hotel,h.city,h.state,h.lifecycle='published' public,`+whyBlocked+` why,
 	 (SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected') shared
 	 FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.id IN (SELECT i.id FROM `+from+` WHERE `+where+` ORDER BY i.id LIMIT ? OFFSET ?) ORDER BY i.id`, append(a, p.Size, (p.Page-1)*p.Size)...)
 	return map[string]any{"photos": list, "total": total, "page": p.Page, "size": p.Size}, err
-}
-
-// PhotoCounts says how many photos wait in each group.
-func (g *Store) PhotoCounts(ctx context.Context) (Row, error) {
-	list, err := g.rows(ctx, `SELECT status,category,count(*) n FROM images GROUP BY 1,2`)
-	if err != nil {
-		return nil, err
-	}
-	out := Row{"staged": int64(0), "approved": int64(0), "rejected": int64(0)}
-	kinds := map[string]int64{}
-	for _, r := range list {
-		st, n := r["status"].(string), r["n"].(int64)
-		out[st] = out[st].(int64) + n
-		if st == "staged" {
-			kinds[r["category"].(string)] += n
-		}
-	}
-	out["kinds"] = kinds
-	more, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images WHERE broken=1) broken,(SELECT count(*) FROM hotels h WHERE `+noPhoto+`) hotels_without`)
-	if err == nil {
-		out["broken"], out["hotels_without"] = more[0]["broken"], more[0]["hotels_without"]
-	}
-	return out, err
 }
 
 const noPhoto = `lifecycle!='archived' AND NOT EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status!='rejected')`

@@ -144,6 +144,10 @@ type Server struct {
 	siteSave     sync.Mutex
 	guideKept    answers
 	visits       visitCounts
+	photoMu      sync.Mutex
+	photoBusy    bool // a photo worker runs (photo_admin.go)
+	photoDone    sync.WaitGroup
+	photoAsked   bool // there may be new work for it
 
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
@@ -245,6 +249,7 @@ func New(cfg Config) (*Server, error) {
 // Close closes every open database.
 func (s *Server) Close() {
 	s.endLife()
+	s.photoDone.Wait()
 	s.figures.mu.Lock()
 	counting := s.figures.running
 	s.figures.mu.Unlock()

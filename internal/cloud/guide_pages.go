@@ -531,11 +531,10 @@ func (s *Server) guideSitemap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, l := range links {
-		photo := ""
-		if l.Photo != "" {
-			photo = s.cfg.PublicURL + strings.Replace(l.Photo, "-400.jpg", "-800.jpg", 1)
+		for i, p := range l.Photos {
+			l.Photos[i] = s.cfg.PublicURL + p
 		}
-		m.add(s.cfg.PublicURL+l.URL, l.Updated, photo)
+		m.add(s.cfg.PublicURL+l.URL, l.Updated, l.Photos...)
 	}
 	m.send(w)
 }
