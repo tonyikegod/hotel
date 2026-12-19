@@ -27,8 +27,9 @@ roles; `TestConsoleRoles` tries every role on every kind of route.
 - **Imported is not registered.** The two are counted in different databases
   and never added together. Each number and its list use the same condition
   (`hotelFilters`, `queues`), and a test compares them.
-- **Photos stay private** until somebody writes who gave permission. The same
-  picture at two hotels can't be approved. Photos are fetched with the
+- **Photos stay private** until a written permission covers them. Approving in
+  bulk keeps the same rule (`docs/hotel-guide.md`, Photos). The same picture
+  at two hotels can't be approved. Photos are fetched with the
   sign-in, four at a time, and at most 120 are kept in memory.
 - **A code proves a phone, not ownership.** A document, a call and a super
   administrator's app code are needed. Only then can a hotel take bookings.
@@ -57,6 +58,11 @@ On a test machine with 1,000 registered hotels, 20,000 directory records and
 | Photos of one state | not possible | 3 ms |
 | Counting rooms and bookings of all hotels | 722 ms, others wait | 1.2 s behind the scenes, nobody waits |
 | Moving between screens, slow phone | about 1 s after a full load | 50 to 110 ms |
+
+**Approving photos in bulk (T89)**, with the same 100,000 invented photos: a
+page takes 10 ms; checking the whole list about 0.5 s; approving 94,609 took
+36 s in the background while the public pages answered in 1 to 22 ms; ending
+the permission hid them all in 2.3 s.
 
 **How many people at once.** One processor core, public pages and the console
 together, each person opening a page every 5 to 11 seconds, a quarter of them
