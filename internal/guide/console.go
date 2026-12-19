@@ -17,6 +17,8 @@ import (
 // Categories are the kinds of photo, in the order the console offers them.
 var Categories = []string{"exterior", "entrance", "reception", "room_standard", "room_deluxe", "room_executive", "suite", "room", "bathroom", "restaurant", "bar", "pool", "conference", "event", "gym", "parking", "garden", "facility"}
 
+const copies = `i.look!='' AND i.id NOT IN (SELECT min(id) FROM images WHERE look!='' AND status!='rejected' GROUP BY hotel_id,look)`
+
 // repeated is a photo (i) of which the same hotel has an earlier copy.
 const repeated = `i.status!='rejected' AND i.look!='' AND EXISTS(SELECT 1 FROM images x WHERE x.hotel_id=i.hotel_id AND x.look=i.look AND x.look!='' AND x.id<i.id AND x.status!='rejected')`
 
@@ -83,8 +85,8 @@ func (p PhotoAsk) query() (from, where string, a []any, err error) {
 		and(`i.broken=1`)
 	case "missing", "corrupt":
 		and(`i.broken=1 AND i.damage=?`, p.Only)
-	case "repeated":
-		and(repeated)
+	case "repeated": // the same answer as repeated, read once instead of once for each photo
+		and(`i.status!='rejected' AND ` + copies)
 	case "graphic":
 		and(`i.graphic=1`)
 	case "bare":

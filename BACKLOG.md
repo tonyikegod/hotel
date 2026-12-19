@@ -132,6 +132,7 @@ apply to every task here.
 | T89 | Photo centre: permission written down once for many photos, bulk approval with the exact reason for each photo left out, a job that goes on after a restart, and galleries, covers, alt text and picture site map that follow | P1 | L | T88 | [x] |
 | T90 | Seventeen more tools in the platform console; the hotel checker: an AI service with web search and our own map propose phones, emails, addresses, positions and landmarks in metres, and a person approves each | P1 | L | T89 | [x] |
 | T91 | A request cut off in the middle (a hotel's internet drops) could leave a database connection on which every later write failed, so a paid booking was not written down until a restart. The driver no longer cuts queries off | P0 | S | – | [x] |
+| T92 | Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

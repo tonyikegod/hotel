@@ -208,6 +208,9 @@ func TestPublishingTheWholeCountry(t *testing.T) {
 	if code, _ := call(s, boss, "GET", "/guide/photo-space", nil); code != 200 {
 		t.Error(code)
 	}
+	if w := send(s, "GET", "/admin/api/guide/photo-jobs/1/record.csv", nil, "Authorization", rev); w.Code != 200 || strings.Count(w.Body.String(), "staged,approved,1,") != 4 || !strings.Contains(w.Body.String(), "boss@x.example") {
+		t.Error("the record of the job:", w.Code, w.Body)
+	}
 	code, r = call(s, rev, "POST", "/guide/photo-jobs/1/undo", map[string]any{})
 	if code != 200 {
 		t.Fatal(code, r)

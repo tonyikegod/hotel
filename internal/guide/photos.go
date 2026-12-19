@@ -714,6 +714,25 @@ func (g *Store) PhotoJob(ctx context.Context, id int64, page int) (map[string]an
 	return out, nil
 }
 
+// EachJobPhoto hands over what a job did, photo by photo, for a file.
+func (g *Store) EachJobPhoto(ctx context.Context, id int64, fn func(Row) error) error {
+	for after := int64(0); ; {
+		list, err := g.rows(ctx, `SELECT l.image_id,l.hotel_id,coalesce(h.name,'') hotel,l.was,l.now,l.permission_id,l.at,j.created_by who FROM photo_log l JOIN photo_jobs j ON j.id=l.job_id LEFT JOIN hotels h ON h.id=l.hotel_id WHERE l.job_id=? AND l.image_id>? ORDER BY l.image_id LIMIT 1000`, id, after)
+		if err != nil {
+			return err
+		}
+		for _, r := range list {
+			if err := fn(r); err != nil {
+				return err
+			}
+			after = r["image_id"].(int64)
+		}
+		if len(list) < 1000 {
+			return nil
+		}
+	}
+}
+
 // ---- numbers ----
 
 // PhotoCounts is the photo centre's numbers, kept for a few seconds.
@@ -751,7 +770,7 @@ func (g *Store) PhotoCounts(ctx context.Context) (Row, error) {
 	}
 	// These read every photo, and change slowly: once in half a minute will do.
 	if g.photoSlow == nil || time.Since(g.photoSlowAt) > 30*time.Second {
-		slow, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images i WHERE `+repeated+`) repeated,
+		slow, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images i WHERE i.status!='rejected' AND `+copies+`) repeated,
 		 (SELECT count(*) FROM images WHERE status!='rejected' AND sha256 IN (SELECT sha256 FROM images WHERE status!='rejected' GROUP BY sha256 HAVING min(hotel_id)!=max(hotel_id))) shared,
 		 (SELECT count(*) FROM images WHERE clear=0 AND status!='rejected') poor,(SELECT count(*) FROM images WHERE graphic=1 AND status!='rejected') graphic,(SELECT count(*) FROM images WHERE graphic=-1 AND broken=0) unseen,
 		 (SELECT count(DISTINCT hotel_id) FROM images WHERE status!='rejected') hotels_with`)

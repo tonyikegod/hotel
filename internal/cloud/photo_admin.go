@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -141,6 +142,28 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 		}
 		return began(r, n)
 	})
+	m.HandleFunc("GET /admin/api/guide/photo-jobs/{id}/record.csv", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
+		w.Header().Set("Cache-Control", "no-store")
+		if _, err := s.guide.PhotoJob(r.Context(), id(r), 1); err != nil {
+			s.guideErr(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Write([]byte("\ufeff"))
+		out := csv.NewWriter(w)
+		out.Write([]string{"Job", "Photo", "Hotel ID", "Hotel", "Before", "After", "Permission record", "When", "Who"})
+		err := s.guide.EachJobPhoto(r.Context(), id(r), func(x guide.Row) error {
+			line := []string{r.PathValue("id")}
+			for _, k := range []string{"image_id", "hotel_id", "hotel", "was", "now", "permission_id", "at", "who"} {
+				line = append(line, safeCell(fmt.Sprint(x[k])))
+			}
+			return out.Write(line)
+		})
+		out.Flush()
+		if err != nil {
+			s.log.Error("photo job file", "err", err)
+		}
+	}))
 	do(false, "/photo-jobs/{id}/stop", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		defer s.workPhotos() // one that only waits is stopped by the worker too
 		return nil, s.guide.StopPhotoJob(r.Context(), a.Email, id(r))
