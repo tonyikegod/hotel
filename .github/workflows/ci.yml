@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +43,9 @@ jobs:
         run: go vet ./...
 
       - name: go test
-        run: go test -count=1 -race ./...
+        # Go stops a package after 10 minutes unless told otherwise. With the
+        # race checker the end-to-end tests take about that long here.
+        run: go test -count=1 -race -timeout 30m ./...
 
       # Release builds use no cgo (rule 12); make sure all three still build.
       - name: Cross-build without cgo
