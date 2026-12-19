@@ -128,7 +128,10 @@ type Server struct {
 	staff  map[int64]*staffapi.API
 
 	delivery     providers
-	stats        statsCache   // admin console figures, filled on demand
+	figures      figures         // admin console: keeps hotel_figures up to date
+	life         context.Context // ends when the server closes
+	endLife      context.CancelFunc
+	slow         requestTimes // how long answers take (admin_system.go)
 	guide        *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit   *rateLimiter
 	suggestLimit *rateLimiter
@@ -223,6 +226,7 @@ func New(cfg Config) (*Server, error) {
 		hotels:       map[int64]*hotel.Hotel{},
 		staff:        map[int64]*staffapi.API{},
 	}
+	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
 	if err := s.loadSite(context.Background()); err != nil {
 		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
@@ -240,6 +244,13 @@ func New(cfg Config) (*Server, error) {
 
 // Close closes every open database.
 func (s *Server) Close() {
+	s.endLife()
+	s.figures.mu.Lock()
+	counting := s.figures.running
+	s.figures.mu.Unlock()
+	if counting != nil {
+		<-counting
+	}
 	s.alerts.stop()
 	s.guests.stop()
 	<-s.guests.done
@@ -307,7 +318,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 func (s *Server) routes() {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/suggest", s.suggest)
-	m.HandleFunc("GET /admin/api/health", s.adminAuth(s.adminHealth))
+	m.HandleFunc("GET /admin/api/health", s.adminMay("health", s.adminHealth))
 	m.HandleFunc("GET /{$}", s.landing)
 	s.platformRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -387,6 +398,8 @@ func (s *Server) routes() {
 // ServeHTTP sends <slug>.<base domain> to that hotel's pages and everything
 // else to the platform routes.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w, timed := s.slow.start(w, r)
+	defer timed()
 	defer s.caught(w, r)
 	// Public pages by default; the staff app, owner dashboard and admin
 	// console replace the policy with websec.App.

@@ -337,10 +337,10 @@ func private(s string) bool {
 // ---- admin console ----
 
 func (s *Server) siteRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /admin/api/site", s.adminAuth(s.adminSite))
-	m.HandleFunc("POST /admin/api/site", s.adminAuth(s.adminSaveSite))
-	m.HandleFunc("POST /admin/api/site/picture", s.adminAuth(s.adminSharePicture))
-	m.HandleFunc("DELETE /admin/api/site/picture", s.adminAuth(s.adminSharePicture))
+	m.HandleFunc("GET /admin/api/site", s.adminMay("marketing", s.adminSite))
+	m.HandleFunc("POST /admin/api/site", s.adminMay("marketing", s.adminSaveSite))
+	m.HandleFunc("POST /admin/api/site/picture", s.adminMay("marketing", s.adminSharePicture))
+	m.HandleFunc("DELETE /admin/api/site/picture", s.adminMay("marketing", s.adminSharePicture))
 	m.HandleFunc("GET /share/{picture}", func(w http.ResponseWriter, r *http.Request) {
 		now := s.site().Picture
 		if now == "" || r.PathValue("picture") != now+".jpg" {

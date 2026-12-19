@@ -358,7 +358,7 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 		slug := s.suggestSlug(r.Context(), r.URL.Query().Get("name"), r.URL.Query().Get("city"))
 		writeJSON(w, 200, map[string]string{"slug": slug, "address": slug + "." + Brand()})
 	})
-	m.HandleFunc("GET /admin/api/drafts", s.adminAuth(s.draftList))
+	m.HandleFunc("GET /admin/api/drafts", s.adminMay("support", s.draftList))
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
 }
 func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {

@@ -51,11 +51,11 @@ func TestPhotosTogether(t *testing.T) {
 	}
 	inbox(t, g, "i.json", []map[string]any{{"hotel_id": 1, "file": "a.jpg"}, {"hotel_id": 2, "file": "b.jpg"}})
 	load(t, g, "images", "i.json", false)
-	v, err := g.Photos(ctx, "", 0)
+	v, err := g.Photos(ctx, PhotoAsk{})
 	if err != nil || v["total"] != 2 || len(v["photos"].([]Row)) != 2 {
 		t.Fatalf("waiting: %v %v", v, err)
 	}
-	if v, _ := g.Photos(ctx, "Kano", 0); v["total"] != 1 {
+	if v, _ := g.Photos(ctx, PhotoAsk{State: "Kano"}); v["total"] != 1 {
 		t.Error("the state filter")
 	}
 	if g.DecideImages(ctx, "rev", []int64{1, 2}, true, "yes") == nil || count(t, g, `SELECT count(*) FROM images WHERE status='staged'`) != 2 {

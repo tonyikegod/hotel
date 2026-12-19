@@ -136,7 +136,7 @@ func TestOnePictureIsNotTwoHotels(t *testing.T) {
 	inbox(t, g, "same.jpg", photo(t, 640, 480))
 	inbox(t, g, "i.json", []map[string]any{{"hotel_id": 1, "file": "same.jpg"}, {"hotel_id": 2, "file": "same.jpg"}})
 	load(t, g, "images", "i.json", false)
-	v, _ := g.Photos(ctx, "", 0)
+	v, _ := g.Photos(ctx, PhotoAsk{})
 	if p := v["photos"].([]Row); len(p) != 2 || fmt.Sprint(p[0]["shared"]) != "1" {
 		t.Fatalf("%v", v)
 	}

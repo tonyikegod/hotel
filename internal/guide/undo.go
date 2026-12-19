@@ -32,8 +32,8 @@ func (g *Store) Undo(ctx context.Context, who string, id int64) (n int64, err er
 			res, err = tx.Exec(`UPDATE hotels SET lifecycle='archived',source_hash='',updated_at=? WHERE lifecycle!='archived' AND tenant_id IS NULL AND claim_state='unclaimed'
 				AND (SELECT min(import_id) FROM raw_records WHERE hotel_id=hotels.id)=?`, g.ts(), id)
 		case "images":
-			if res, err = tx.Exec(`UPDATE images SET status='rejected',note=?,decided_by=?,decided_at=? WHERE import_id=? AND status!='rejected'`, undone, who, g.ts(), id); err == nil {
-				_, err = tx.Exec(`UPDATE hotels SET updated_at=?,cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY id LIMIT 1),'') WHERE id IN (SELECT hotel_id FROM images WHERE import_id=?)`, g.ts(), id)
+			if res, err = tx.Exec(`UPDATE images SET status='rejected',main=0,note=?,decided_by=?,decided_at=? WHERE import_id=? AND status!='rejected'`, undone, who, g.ts(), id); err == nil {
+				_, err = tx.Exec(`UPDATE hotels SET updated_at=?,`+setCover+` WHERE id IN (SELECT hotel_id FROM images WHERE import_id=?)`, g.ts(), id)
 			}
 		default:
 			res, err = tx.Exec(`UPDATE contacts SET status='rejected',note=?,decided_by=?,decided_at=? WHERE import_id=? AND status='candidate'`, undone, who, g.ts(), id)
@@ -58,15 +58,4 @@ func (j *job) again(table, status, where string, a ...any) (bool, error) {
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
-}
-
-// Photos waiting for a person, with the hotel each one is of.
-func (g *Store) Photos(ctx context.Context, state string, after int64) (map[string]any, error) {
-	const from = ` FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.status='staged' AND (?1='' OR h.state=?1)`
-	var total int
-	if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+from, state).Scan(&total); err != nil {
-		return nil, err
-	}
-	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,(SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected') shared,i.room,i.licence,i.width,i.height,h.name hotel,h.city,h.state`+from+` AND i.id>?2 ORDER BY i.id LIMIT 24`, state, after)
-	return map[string]any{"photos": list, "total": total}, err
 }

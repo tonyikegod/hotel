@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -31,7 +32,14 @@ type Store struct {
 	Dir string
 	Now func() time.Time
 
-	trial bool // a throwaway copy (tryOut)
+	trial bool                      // a throwaway copy (tryOut)
+	tell  func(at, total int) error // where a trial run has come to
+
+	wrote    atomic.Int64 // changes made by this program, so kept numbers are dropped at once
+	lookMu   sync.Mutex
+	lookAt   time.Time
+	lookSaw  int64
+	lookKept Row
 
 	countMu  sync.Mutex // public hotels by state, as of rev countRev
 	countRev int64
@@ -103,6 +111,8 @@ func (g *Store) tx(ctx context.Context, public bool, fn func(*sql.Tx) error) err
 			return err
 		}
 	}
+	g.wrote.Add(1)
+	defer g.wrote.Add(1) // also after, for a look that began meanwhile
 	return tx.Commit()
 }
 

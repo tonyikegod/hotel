@@ -58,6 +58,21 @@ func (h *Hub) Online(tenantID int64) bool {
 	return l != nil && (l.polling > 0 || h.now().Sub(l.lastSeen) < h.lease)
 }
 
+// Seen lists the hotels whose server is connected now, and when each hotel
+// was last heard from since the program started.
+func (h *Hub) Seen() (online []int64, last map[int64]time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	online, last = []int64{}, map[int64]time.Time{}
+	for id, l := range h.links {
+		last[id] = l.lastSeen
+		if l.polling > 0 || h.now().Sub(l.lastSeen) < h.lease {
+			online = append(online, id)
+		}
+	}
+	return online, last
+}
+
 // LastSeen is when the hotel server last contacted the VPS.
 func (h *Hub) LastSeen(tenantID int64) time.Time {
 	h.mu.Lock()

@@ -1,0 +1,11 @@
+{{template "head" .Title}}
+<h1>{{.Title}}</h1>
+<p class="muted">You are signed out everywhere once you save it.</p>
+{{if .Err}}<p class="err" role="alert">{{.Err}}</p>{{end}}
+<form method="post" action="{{.Here}}">
+<label>New password<input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+<label>The same password again<input type="password" name="again" autocomplete="new-password" minlength="10" required></label>
+<p class="muted">10 or more letters and numbers.</p>
+<button class="btn" type="submit">Save password</button>
+</form>
+{{template "foot"}}

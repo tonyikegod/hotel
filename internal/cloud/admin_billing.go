@@ -10,11 +10,11 @@ import (
 // hotel's bills and payments, and free days.
 
 func (s *Server) adminBillingRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /admin/api/billing/settings", s.adminAuth(s.adminBillingSettings))
-	m.HandleFunc("POST /admin/api/billing/settings", s.adminAuth(s.adminSetBillingSettings))
-	m.HandleFunc("GET /admin/api/hotels/{id}/billing", s.adminAuth(s.adminHotelBilling))
-	m.HandleFunc("POST /admin/api/hotels/{id}/billing/extend", s.adminAuth(s.adminExtendBilling))
-	m.HandleFunc("POST /admin/api/hotels/{id}/billing/free", s.adminAuth(s.adminFreeBilling))
+	m.HandleFunc("GET /admin/api/billing/settings", s.adminMay("money", s.adminBillingSettings))
+	m.HandleFunc("POST /admin/api/billing/settings", s.adminAuth(s.sure(s.adminSetBillingSettings)))
+	m.HandleFunc("GET /admin/api/hotels/{id}/billing", s.adminMay("money", s.adminHotelBilling))
+	m.HandleFunc("POST /admin/api/hotels/{id}/billing/extend", s.adminMay("money", s.sure(s.adminExtendBilling)))
+	m.HandleFunc("POST /admin/api/hotels/{id}/billing/free", s.adminMay("money", s.sure(s.adminFreeBilling)))
 }
 
 func (s *Server) adminBillingSettings(w http.ResponseWriter, r *http.Request, a Admin) {
