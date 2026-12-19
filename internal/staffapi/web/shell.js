@@ -59,6 +59,7 @@ function shellPage() {
     menuOpen: false, userOpen: false,
     find: { q: '', open: false, busy: false, guests: [], bookings: [], rooms: [], sel: -1, phone: false }, findTimer: null,
     homeData: { today: null, board: null, bills: null, tasks: null }, dashPageNo: 1, dashReady: false,
+    homeFailed: [], homeGood: {}, homeAt: '', shiftErr: false,
     ask: null, // the confirm dialog: { title, body, yes, danger, resolve }
 
     shellInit() {
@@ -111,27 +112,47 @@ function shellPage() {
     initials() { return ((this.me && (this.me.full_name || this.me.username)) || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); },
 
     // ---- home: "What do you want to do?" ----
+    // Each part of Home is loaded on its own. A part that fails keeps what it
+    // showed before, marked as old with the time it was last right, and never
+    // turns into a zero: "0 rooms to clean" must mean there are none (T92).
     async loadHome(quiet) {
-      const k = this.dashKind();
+      const k = this.dashKind(), prev = this.homeData;
+      const get = (want, path) => want ? this.api('GET', path).then(d => ({ d }), e => ({ e })) : Promise.resolve({ d: null });
       const [today, board, bills, tasks] = await Promise.all([
-        this.has('desk.today') ? this.api('GET', '/today').catch(() => null) : null,
-        this.has('rooms.view') ? this.api('GET', '/board').catch(() => null) : null,
-        k === 'cash' ? this.api('GET', '/bills?size=8&page=' + this.dashPageNo).catch(() => null) : null,
-        k === 'clean' ? this.api('GET', '/hk/tasks?date=' + this.today).catch(() => null) : null,
+        get(this.has('desk.today'), '/today'),
+        get(this.has('rooms.view'), '/board'),
+        get(k === 'cash', '/bills?size=8&page=' + this.dashPageNo),
+        get(k === 'clean', '/hk/tasks?date=' + this.today),
         this.loadShiftNow(),
       ]);
-      this.homeData = { today, board, bills, tasks };
+      const got = { today, board, bills, tasks }, data = {}, failed = [], now = new Date().toISOString();
+      for (const [key, r] of Object.entries(got)) {
+        if (r.e) { failed.push(key); data[key] = prev[key]; } else { data[key] = r.d; if (r.d) this.homeGood[key] = now; }
+      }
+      if (this.shiftErr) failed.push('shift');
+      this.homeData = data; this.homeFailed = failed;
+      if (!failed.length) this.homeAt = now;
       this.buildDash(); this.dashReady = true;
       if (quiet) return;
       if (this.has('report.view')) this.loadTrend(); // the 30-night charts on Home
+    },
+    // What Home could not refresh, in plain words, with how old the rest is.
+    homeProblem() {
+      const f = this.homeFailed; if (!f.length) return '';
+      const word = { today: "today's guests and figures", board: 'room status', bills: 'guest bills', tasks: 'your cleaning list', shift: 'your cash shift' };
+      const parts = f.map(k => word[k]), list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+      const old = f.filter(k => k !== 'shift' && this.homeData[k]).map(k => this.homeGood[k]).sort()[0];
+      return 'Could not load ' + list + (this.lost ? ': no connection to ' + this.serverName() + '.' : '.') +
+        (old ? ' What you see was correct at ' + fmtTime(old) + '.' : ' Numbers that depend on it show a dash, not a guess.');
     },
     greeting() {
       const h = +new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Lagos' }).format(new Date());
       const name = ((this.me && (this.me.full_name || this.me.username)) || '').split(/\s+/)[0];
       return (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '');
     },
+    // Room counts from the room board, or null when it could not be loaded.
     roomCounts() {
-      const b = this.homeData.board || [];
+      const b = this.homeData.board; if (!b) return null;
       const c = { free: 0, dirty: 0, dnd: 0, ooo: 0, toclean: 0, ready: 0, kept: 0 };
       for (const r of b) {
         if (r.state === 'out_of_order') c.ooo++;
@@ -153,8 +174,10 @@ function shellPage() {
       add(this.has('desk.today') && this.has('booking.manage'), { href: 'today', title: 'Check in', short: 'Check in', icon: 'checkin',
         note: arriving === null ? "Today's arrivals" : arriving ? n(arriving, 'guest arriving today', 'guests arriving today') : 'No one else arriving today' });
       add(this.has('booking.manage'), { href: 'new', title: 'Walk-in / New booking', short: 'Booking', icon: 'plus', note: 'Book a room and check in' });
-      add(this.has('folio.post') && this.has('desk.today'), { href: 'today', title: 'Take payment', short: 'Payment', icon: 'cash',
-        note: t ? n(t.in_house, 'guest in house', 'guests in house') : 'For a guest in the hotel' });
+      const owe = t && t.owing; // T57: who owes, without opening every bill
+      add(this.has('folio.post') && this.has('desk.today'), { href: 'bills', title: 'Take payment', short: 'Payment', icon: 'cash',
+        note: owe ? (owe.count ? n(owe.count, 'guest owes ', 'guests owe ') + naira(owe.kobo) : 'No guest in the hotel owes money')
+          : t ? n(t.in_house, 'guest in house', 'guests in house') : 'For a guest in the hotel' });
       add(this.has('desk.today') && this.has('booking.manage'), { href: 'today', title: 'Check out', short: 'Check out', icon: 'checkout',
         note: leaving === null ? "Today's departures" : leaving ? n(leaving, 'guest leaving today', 'guests leaving today') : 'No one else leaving today' });
       add(this.has('rooms.view') && (this.has('desk.today') || !this.has('housekeeping.work')), { href: 'rooms', title: 'Rooms', short: 'Rooms', icon: 'rooms',

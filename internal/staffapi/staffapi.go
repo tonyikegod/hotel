@@ -496,9 +496,30 @@ func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (a *API) today(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+// todayAnswer is the front desk's day, plus what guests in the hotel still
+// owe for those who may take payments (T57). Without folio.post, owing is
+// left out, so the screen can tell "not shown to you" from "nobody owes".
+type todayAnswer struct {
+	hotel.Today
+	Owing *hotel.InHouseOwing `json:"owing,omitempty"`
+}
+
+func (a *API) today(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	t, err := a.o.Hotel.TodayView(r.Context())
-	a.ok(w, t, err)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	out := todayAnswer{Today: t}
+	if st.Can(hotel.PermFolioPost) {
+		o, err := a.o.Hotel.InHouseOwing(r.Context())
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		out.Owing = &o
+	}
+	a.ok(w, out, nil)
 }
 
 func (a *API) board(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

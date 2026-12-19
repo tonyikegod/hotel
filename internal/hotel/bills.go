@@ -57,34 +57,13 @@ func (h *Hotel) OpenBills(ctx context.Context, q string, owingOnly bool, page, s
 	}
 	since := ts(h.now().Add(-leftOwingDays * 24 * time.Hour))
 	find := like(q)
-	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, g.name, r.number, t.name, b.check_in, b.check_out, b.status, b.total_kobo,
-		COALESCE(SUM(CASE WHEN l.kind = 'charge'   THEN l.amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN l.kind = 'discount' THEN l.amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN l.kind = 'payment'  THEN l.amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN l.kind = 'refund'   THEN l.amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0)
-		FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN room_types t ON t.id = r.room_type_id
-		JOIN guests g ON g.id = b.guest_id
-		LEFT JOIN folio_lines l ON l.booking_id = b.id AND l.voided = 0
-		WHERE (b.status = 'checked_in' OR (b.status = 'checked_out' AND b.checked_out_at >= ?))
-		AND (g.name LIKE ? OR g.phone LIKE ? OR r.number LIKE ? OR b.ref LIKE ?)
-		GROUP BY b.id`, since, find, find, find, find)
+	rows, err := h.billRows(ctx, rules, `(b.status = 'checked_in' OR (b.status = 'checked_out' AND b.checked_out_at >= ?))
+		AND (g.name LIKE ? OR g.phone LIKE ? OR r.number LIKE ? OR b.ref LIKE ?)`, since, find, find, find, find)
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
 	var all []OpenBill
-	for rows.Next() {
-		var b OpenBill
-		var room, charges, discounts, payments, refunds, bar int64
-		if err := rows.Scan(&b.Ref, &b.Guest, &b.Room, &b.RoomType, &b.CheckIn, &b.CheckOut, &b.Status, &room,
-			&charges, &discounts, &payments, &refunds, &bar); err != nil {
-			return out, err
-		}
-		_, tax := taxLines(rules, b.CheckIn, room, charges, bar, discounts)
-		b.TotalKobo = room + charges - discounts + tax
-		b.PaidKobo = payments - refunds
-		b.BalanceKobo = b.TotalKobo - b.PaidKobo
+	for _, b := range rows {
 		if b.BalanceKobo > 0 {
 			out.Owing++
 			out.OwingKobo += b.BalanceKobo
@@ -92,9 +71,6 @@ func (h *Hotel) OpenBills(ctx context.Context, q string, owingOnly bool, page, s
 			continue
 		}
 		all = append(all, b)
-	}
-	if err := rows.Err(); err != nil {
-		return out, err
 	}
 	sort.Slice(all, func(i, j int) bool {
 		a, b := all[i], all[j]
@@ -107,6 +83,84 @@ func (h *Hotel) OpenBills(ctx context.Context, q string, owingOnly bool, page, s
 	out.Page = min(out.Page, max(1, (len(all)+size-1)/size))
 	from := (out.Page - 1) * size
 	out.Bills = append(out.Bills, all[from:min(from+size, len(all))]...)
+	return out, nil
+}
+
+// billRows works out every matching bill's total, payments and balance in
+// one query, the same way as a guest's bill (folioTotals): room, charges,
+// discounts and the taxes in force when the stay began. Only bookings that
+// are or were in the hotel belong here, so the room charge is the booking's
+// total.
+func (h *Hotel) billRows(ctx context.Context, rules []taxRule, where string, args ...any) ([]OpenBill, error) {
+	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, g.name, r.number, t.name, b.check_in, b.check_out, b.status, b.total_kobo,
+		COALESCE(SUM(CASE WHEN l.kind = 'charge'   THEN l.amount_kobo END), 0),
+		COALESCE(SUM(CASE WHEN l.kind = 'discount' THEN l.amount_kobo END), 0),
+		COALESCE(SUM(CASE WHEN l.kind = 'payment'  THEN l.amount_kobo END), 0),
+		COALESCE(SUM(CASE WHEN l.kind = 'refund'   THEN l.amount_kobo END), 0),
+		COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0)
+		FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN room_types t ON t.id = r.room_type_id
+		JOIN guests g ON g.id = b.guest_id
+		LEFT JOIN folio_lines l ON l.booking_id = b.id AND l.voided = 0
+		WHERE `+where+`
+		GROUP BY b.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpenBill
+	for rows.Next() {
+		var b OpenBill
+		var room, charges, discounts, payments, refunds, bar int64
+		if err := rows.Scan(&b.Ref, &b.Guest, &b.Room, &b.RoomType, &b.CheckIn, &b.CheckOut, &b.Status, &room,
+			&charges, &discounts, &payments, &refunds, &bar); err != nil {
+			return nil, err
+		}
+		_, tax := taxLines(rules, b.CheckIn, room, charges, bar, discounts)
+		b.TotalKobo = room + charges - discounts + tax
+		b.PaidKobo = payments - refunds
+		b.BalanceKobo = b.TotalKobo - b.PaidKobo
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// OwingMost is how many guests who owe the front desk sees by name.
+const OwingMost = 20
+
+// InHouseOwing is what guests in the hotel still owe (T57).
+type InHouseOwing struct {
+	Count  int        `json:"count"`  // guests in the hotel who owe anything
+	Kobo   int64      `json:"kobo"`   // what they owe together
+	Guests []OpenBill `json:"guests"` // those who owe most, up to OwingMost
+}
+
+// InHouseOwing works out every in-house guest's balance in one query (not
+// one bill per guest) and returns those who owe, most first.
+func (h *Hotel) InHouseOwing(ctx context.Context) (InHouseOwing, error) {
+	out := InHouseOwing{Guests: []OpenBill{}}
+	rules, err := loadTaxRules(h.db)
+	if err != nil {
+		return out, err
+	}
+	rows, err := h.billRows(ctx, rules, `b.status = 'checked_in'`)
+	if err != nil {
+		return out, err
+	}
+	for _, b := range rows {
+		if b.BalanceKobo > 0 {
+			out.Count++
+			out.Kobo += b.BalanceKobo
+			out.Guests = append(out.Guests, b)
+		}
+	}
+	sort.Slice(out.Guests, func(i, j int) bool {
+		a, b := out.Guests[i], out.Guests[j]
+		if a.BalanceKobo != b.BalanceKobo {
+			return a.BalanceKobo > b.BalanceKobo
+		}
+		return a.Room < b.Room || a.Room == b.Room && a.Ref < b.Ref
+	})
+	out.Guests = out.Guests[:min(len(out.Guests), OwingMost)]
 	return out, nil
 }
 

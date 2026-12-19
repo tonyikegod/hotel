@@ -107,3 +107,47 @@ func TestCashierAndHousekeeperAccess(t *testing.T) {
 		t.Errorf("bills without signing in: %d", status)
 	}
 }
+
+// T57: the front desk sees what guests in the hotel owe on /today, and the
+// owner on the owner dashboard. Someone who can't take payments gets no
+// money figures at all (not a zero).
+func TestTodayShowsWhatGuestsOwe(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "owing", "cloud")
+	base := ts.URL + "/h/owing/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+	today := admin.must("GET", "/api/v1/me", nil)["today"].(string)
+	rt := admin.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2500000, "capacity": 2})
+	for i, name := range []string{"Kemi Ade", "Tolu Bello"} {
+		room := admin.must("POST", "/api/v1/rooms", map[string]any{"number": []string{"101", "102"}[i], "room_type_id": rt["id"], "active": true})
+		admin.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": today, "check_out": addDate(t, today, 1+i),
+			"check_in_now": true, "guest": map[string]any{"name": name, "phone": "0803111222" + []string{"1", "2"}[i]}})
+	}
+	o := admin.must("GET", "/api/v1/today", nil)["owing"].(map[string]any)
+	if o["count"] != 2.0 || o["kobo"] != 7500000.0 || o["guests"].([]any)[0].(map[string]any)["guest"] != "Tolu Bello" {
+		t.Fatalf("owing: %v", o)
+	}
+
+	// Front desk without "take payments": no owing at all.
+	defaults := admin.must("GET", "/api/v1/permissions", nil)["defaults"].(map[string]any)["frontdesk"].([]any)
+	var noMoney []any
+	for _, p := range defaults {
+		if p != "folio.post" {
+			noMoney = append(noMoney, p)
+		}
+	}
+	role := admin.must("POST", "/api/v1/roles", map[string]any{"name": "Porter desk", "base": "frontdesk", "perms": noMoney})
+	admin.must("POST", "/api/v1/staff", map[string]any{"username": "porter", "password": "first-porter", "role": role["code"]})
+	p := staffLogin(t, base, "porter", "first-porter")
+	p.must("POST", "/api/v1/auth/password", map[string]string{"current": "first-porter", "new": "porter-secret-1"})
+	p = staffLogin(t, base, "porter", "porter-secret-1")
+	if day := p.must("GET", "/api/v1/today", nil); day["owing"] != nil || day["in_house"] != 2.0 {
+		t.Fatalf("without folio.post: %v", day["owing"])
+	}
+
+	// The owner sees the same figure.
+	owner := ownerLogin(t, ts.URL, "owing")
+	if o := owner.must("GET", "/owner/api/today", nil)["owing"].(map[string]any); o["count"] != 2.0 || o["kobo"] != 7500000.0 {
+		t.Fatalf("owner owing: %v", o)
+	}
+}

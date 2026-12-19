@@ -20,12 +20,16 @@ function dashPage() {
     },
     async loadShiftNow() {
       if (!this.has('shift.own')) { this.shiftNow = undefined; return; }
+      // If the hotel server can't say, the shift is unknown: never "No shift
+      // open", which would tell a cashier something that may be false.
       const r = await this.api('GET', '/shifts/current').catch(() => undefined);
-      if (r) this.shiftNow = r.shift;
+      if (r) { this.shiftNow = r.shift; this.shiftErr = false; } else this.shiftErr = true;
     },
     billPages() { return this.bills && { ...this.bills, go: p => { this.billPage = p; this.loadBills(); } }; },
     payPages() { return this.pays && { ...this.pays, go: p => { this.payPage = p; this.loadPays(); } }; },
-    shiftText() { return this.shiftNow ? 'Shift open since ' + fmtTime(this.shiftNow.opened_at) : 'No shift open'; },
+    shiftText() { return this.shiftErr ? 'Shift not checked' : this.shiftNow ? 'Shift open since ' + fmtTime(this.shiftNow.opened_at) : 'No shift open'; },
+    // A figure that could not be loaded: a dash and the reason, never 0.
+    unknown(l, href, money) { return { l, v: '—', s: 'Could not load', href, money, unknown: true }; },
 
     // ---- what the dashboard shows ----
     buildDash() {
@@ -53,10 +57,12 @@ function dashPage() {
       const add = (ok, cls, b, s, href) => { if (ok) side.push({ key: b, cls, b, s, href }); };
       add(t.urgent_faults, 'bad', this.n(t.urgent_faults, 'urgent repair', 'urgent repairs'), 'See repairs', 'maintenance');
       add(t.overstays.length, 'warn', this.n(t.overstays.length, 'guest', 'guests') + ' past check-out time', 'See who', 'today');
-      add(c.toclean, 'warn', this.n(c.toclean, 'room', 'rooms') + ' to clean', 'Give to housekeeping', 'hk');
+      const toclean = c ? c.toclean : t.dirty, ooo = c ? c.ooo : t.out_of_order; // the board failed: today's own counts
+      add(toclean, 'warn', this.n(toclean, 'room', 'rooms') + ' to clean', 'Give to housekeeping', 'hk');
+      add(t.owing && t.owing.count, 'warn', t.owing && (this.n(t.owing.count, 'guest owes ', 'guests owe ') + naira(t.owing.kobo)), 'See bills', 'bills');
       add(t.online_holds, 'info', this.n(t.online_holds, 'online booking', 'online bookings') + ' waiting for payment', 'See bookings', 'bookings');
       add(t.open_faults > t.urgent_faults, 'info', this.n(t.open_faults - t.urgent_faults, 'other repair', 'other repairs') + ' open', 'See repairs', 'maintenance');
-      add(c.ooo, 'bad', this.n(c.ooo, 'room', 'rooms') + ' out of order', 'See rooms', 'rooms');
+      add(ooo, 'bad', this.n(ooo, 'room', 'rooms') + ' out of order', 'See rooms', 'rooms');
       add(t.low_stock && this.has('stock.manage'), 'info', this.n(t.low_stock, 'item', 'items') + ' running low', 'Open the store', 'stock');
       return { title: 'Hotel overview', primary: { text: 'New booking', href: 'new', same: 'Walk-in / New booking' },
         nums: [{ l: 'Rooms in use', v: pct + '%', s: t.in_house + ' of ' + this.n(t.rooms, 'room', 'rooms'), href: 'rooms' }, ...this.arrivalNums(t),
@@ -76,12 +82,14 @@ function dashPage() {
     dashDesk() {
       const t = this.homeData.today, b = this.homeData.board || [], c = this.roomCounts(); if (!t) return null;
       const coming = b.filter(r => r.arrival), list = (coming.length ? coming : b.filter(r => r.state === 'vacant' && this.readiness(r)[1] === 'good'));
+      const owe = t.owing, inHouse = owe ? (owe.count ? this.n(owe.count, 'owes ', 'owe ') + naira(owe.kobo) : 'Nobody owes money') : 'of ' + this.n(t.rooms, 'room', 'rooms');
       return { title: 'Front desk', primary: { text: 'New walk-in', href: 'new', same: 'Walk-in / New booking' },
-        nums: [...this.arrivalNums(t), { l: 'Rooms ready', v: c.ready, s: c.kept ? c.kept + ' for today’s arrivals' : 'Empty and clean', href: 'rooms' }, { l: 'Guests in the hotel', v: t.in_house, s: 'of ' + this.n(t.rooms, 'room', 'rooms'), href: 'today' }],
+        nums: [...this.arrivalNums(t), c ? { l: 'Rooms ready', v: c.ready, s: c.kept ? c.kept + ' for today’s arrivals' : 'Empty and clean', href: 'rooms' } : this.unknown('Rooms ready', 'rooms'),
+          { l: 'Guests in the hotel', v: t.in_house, s: inHouse, href: owe && owe.count && this.has('folio.post') ? 'bills' : 'today' }],
         quick: [{ text: 'Check in', icon: 'checkin', href: 'today/arriving' }, { text: 'New walk-in', same: 'Walk-in / New booking', icon: 'plus', href: 'new' },
           { text: 'Check out', icon: 'checkout', href: 'today/leaving' }, { text: 'Find booking', icon: 'search', find: true }],
         main: { title: 'Arrivals and departures', sub: 'Those still to do come first', all: 'today', cols: ['Guest', 'Room', 'Stay', 'Status'], rows: this.guestRows(t, true), empty: 'No one is arriving or leaving today.' },
-        side: { title: coming.length ? 'Rooms for today’s arrivals' : 'Rooms ready now', all: 'rooms', empty: 'No room is ready yet.',
+        side: { title: coming.length ? 'Rooms for today’s arrivals' : 'Rooms ready now', all: 'rooms', empty: c ? 'No room is ready yet.' : 'Could not load room status.',
           items: list.map(r => { const [s, cls] = this.readiness(r); return { key: r.id, cls, b: r.number + ' · ' + r.type_name, s, href: 'rooms/' + r.number }; }) } };
     },
     billChip(b) { return b.balance_kobo < 0 ? ['Owed to guest', 'info'] : b.balance_kobo === 0 ? ['Paid', 'good'] : b.paid_kobo > 0 ? ['Part paid', 'info'] : ['Not paid', 'warn']; },
@@ -91,9 +99,10 @@ function dashPage() {
         note: naira(Math.abs(b.balance_kobo)), money: true, chip, cls, btn: b.balance_kobo > 0 ? 'Take payment' : '', say: b.guest + ', room ' + b.room };
     },
     dashCash() {
-      const b = this.homeData.bills, s = this.shiftNow; if (!b) return null;
+      const b = this.homeData.bills; let s = this.shiftNow; if (!b) return null;
       const card = s ? s.pos_kobo + s.transfer_kobo : 0, cash = s ? s.cash_in_kobo - s.cash_out_kobo : 0;
-      const off = { v: '—', s: 'No shift open', href: 'shifts', money: true };
+      const off = this.shiftErr ? { v: '—', s: 'Could not check your shift', href: 'shifts', money: true, unknown: true } : { v: '—', s: 'No shift open', href: 'shifts', money: true };
+      if (this.shiftErr) s = null; // an old shift figure could be wrong: show none
       return { title: 'Cashier and payments', primary: { text: 'Take payment', href: 'bills' },
         nums: [{ l: 'Taken this shift', ...(s ? { v: naira(cash + card + s.other_kobo), s: 'Less refunds', href: 'shifts', money: true } : off) },
           { l: 'Cash', ...(s ? { v: naira(cash), s: 'Before the float', href: 'shifts', money: true } : off) },
@@ -106,6 +115,7 @@ function dashPage() {
           { key: 'c', cls: 'info', b: 'Cash that should be in the drawer: ' + naira(s.expected_cash_kobo), s: 'Count it when you close', href: 'shifts' },
           { key: 'p', cls: 'good', b: 'Card (POS): ' + naira(s.pos_kobo), s: 'Check the card machine', href: 'shifts' },
           { key: 't', cls: 'warn', b: 'Transfers: ' + naira(s.transfer_kobo), s: 'Check the bank account', href: 'shifts' }] }
+          : this.shiftErr ? { title: 'This shift', items: [{ key: 'o', cls: 'bad', b: 'Could not check your shift', s: 'Open Cash shift to see it, or try again', href: 'shifts' }] }
           : { title: 'This shift', items: [{ key: 'o', cls: 'warn', b: 'You have no shift open', s: 'Open your shift before you take money', href: 'shifts' }] } };
     },
     dashClean() {
@@ -127,11 +137,13 @@ function dashPage() {
           b.filter(r => r.state === 'out_of_order').map(r => ({ key: 'o' + r.id, cls: 'bad', b: 'Room ' + r.number + ' · out of order', s: r.hk_note || 'See repairs', href: 'maintenance' })));
       const todo = mine.filter(t => !t.dnd && t.status === 'to_clean').length, now = mine.filter(t => t.status === 'cleaning').length;
       return { title: 'Housekeeping', primary: { text: 'My rooms', href: 'hk' },
-        nums: [{ l: 'To clean', v: todo + loose.length, s: todo + ' given to you', href: 'hk' }, { l: 'Cleaning now', v: now, s: 'Your rooms', href: 'hk' },
-          { l: 'Rooms ready', v: c.ready, s: c.kept ? c.kept + ' for today’s arrivals' : 'Empty and clean', href: 'rooms' }, { l: 'Out of order', v: c.ooo, s: 'Being repaired', href: 'maintenance' }],
+        nums: [c ? { l: 'To clean', v: todo + loose.length, s: todo + ' given to you', href: 'hk' } : { l: 'To clean', v: todo, s: 'Given to you · other rooms not loaded', href: 'hk' },
+          { l: 'Cleaning now', v: now, s: 'Your rooms', href: 'hk' },
+          c ? { l: 'Rooms ready', v: c.ready, s: c.kept ? c.kept + ' for today’s arrivals' : 'Empty and clean', href: 'rooms' } : this.unknown('Rooms ready', 'rooms'),
+          c ? { l: 'Out of order', v: c.ooo, s: 'Being repaired', href: 'maintenance' } : this.unknown('Out of order', 'maintenance')],
         quick: [{ text: 'Start cleaning', icon: 'broom', href: 'hk' }, { text: 'Mark room clean', icon: 'check', href: 'hk' }, { text: 'Report a fault', icon: 'wrench', href: 'maintenance/new' }, { text: 'All rooms', same: 'Rooms', icon: 'bed', href: 'rooms' }],
         main: { title: 'Rooms to clean', sub: 'Your rooms come first', all: 'hk', cols: ['Room', 'For', 'Priority', 'Status'], rows: jobs.concat(rest), empty: 'No rooms need cleaning right now.' },
-        side: { title: 'Do these first', items: first, empty: 'Nothing urgent.' } };
+        side: { title: 'Do these first', items: first, empty: c ? 'Nothing urgent.' : 'Could not load room status, so arrivals and repairs are not shown.' } };
     },
     async dashDo(r) {
       if (r.btn === 'Check in') { await this.checkIn(r.ref); return; }
