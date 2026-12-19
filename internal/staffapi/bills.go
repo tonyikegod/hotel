@@ -26,5 +26,14 @@ func (a *API) openBills(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 
 func (a *API) billPayments(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	p, err := a.o.Hotel.ListBillPayments(r.Context(), r.URL.Query().Get("q"), pageOf(r))
-	a.ok(w, p, err)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	// What the hotel prints at the top and bottom of every receipt.
+	s, err := a.o.Hotel.GetInvoiceSettings(r.Context())
+	a.ok(w, struct {
+		hotel.BillPayments
+		Receipt hotel.InvoiceSettings `json:"receipt"`
+	}{p, s}, err)
 }

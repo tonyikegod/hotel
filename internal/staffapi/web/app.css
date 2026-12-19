@@ -108,7 +108,7 @@ i[x-icon]{display:contents;font-style:normal}
 .main>:not(.top){max-width:1440px}
 .top{display:flex;align-items:center;gap:16px;min-height:68px;padding:10px 32px;margin:0 -32px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
 .top .find{flex:1;min-width:160px;max-width:440px;position:relative}
-.top.flat{background:none;border:0;margin:0 0 12px;padding:10px 0}
+.top.flat{position:static;justify-content:space-between;flex-wrap:wrap;background:none;border:0;margin:0 0 12px;padding:10px 0}
 .crumb{display:flex;gap:8px;white-space:nowrap;color:var(--text-2);font-size:var(--t-small)}
 .crumb b{font-weight:600;color:var(--text)}
 .search{display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:400;background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);padding:0 12px;min-height:var(--tap)}
@@ -156,7 +156,7 @@ button.status,a.status{cursor:pointer;min-height:var(--tap)}a.status:hover{text-
 .job .ic{color:var(--link)}
 .job.first{background:var(--accent);border-color:var(--accent);color:#fff}
 .job.first .ic{background:rgba(255,255,255,.16);color:#fff}
-.job.first small{color:#dbe7ff}
+.job.first small{color:#fff}
 .alert{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r);margin-bottom:10px;background:var(--warn-bg);color:var(--warn)}
 .alert.bad{background:var(--bad-bg);color:var(--bad)}
 .alert.good{background:var(--good-bg);color:var(--good);align-items:center}
@@ -225,7 +225,8 @@ button.status,a.status{cursor:pointer;min-height:var(--tap)}a.status:hover{text-
 }
 
 /* pieces */
-.main section>.spread:first-child,.main section>h1:first-child{margin-bottom:16px}
+.spread:has(>h1),.spread:has(>h1)+.row,h1:has(+.card),h1:has(+form),h1:has(+.row),h1+.row:has(+.card){margin-bottom:16px}
+.tickets,h1+.card{margin-top:16px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;box-shadow:var(--shadow)}

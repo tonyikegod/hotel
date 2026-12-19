@@ -60,11 +60,8 @@ function shellPage() {
     find: { q: '', open: false, busy: false, guests: [], bookings: [], rooms: [], sel: -1, phone: false }, findTimer: null,
     homeData: { today: null, board: null, bills: null, tasks: null }, dashPageNo: 1, dashReady: false,
     ask: null, // the confirm dialog: { title, body, yes, danger, resolve }
-    pages: {}, // paging: list name → page number (kept when coming back)
 
     shellInit() {
-      window.addEventListener('beforeprint', () => { this.printingList = true; });
-      window.addEventListener('afterprint', () => { this.printingList = false; });
       // follow the device's light/dark setting until the person picks one
       if (!localStorage.getItem('hms_theme') && window.matchMedia) {
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
@@ -80,6 +77,12 @@ function shellPage() {
       return MENU.map(s => ({ sec: s.sec, items: s.items.filter(i => i.show(this))
         .map(i => ({ ...i, text: typeof i.label === 'function' ? i.label(this) : i.label })) }))
         .filter(s => s.items.length);
+    },
+    // A screen this person has no menu item for (an old link, a shared address):
+    // the server refuses its data anyway, so show their own first screen.
+    mayOpen(view) {
+      const on = MENU.flatMap(s => s.items).filter(i => (i.views || [i.href]).includes(view));
+      return !on.length || on.some(i => i.show(this));
     },
     navOn(i) { return (i.views || [i.href]).includes(this.view); },
     title() {
@@ -264,36 +267,6 @@ function shellPage() {
     },
     askDone(ok) { const a = this.ask; this.ask = null; if (a) a.resolve(ok && a.input ? a.value.trim() : ok); },
 
-    // ---- paging: 25 rows on a computer, 20 on a phone ----
-    pageSize() { return window.innerWidth < 700 ? 20 : 25; },
-    pageNo(name, total, size) {
-      const last = Math.max(1, Math.ceil(total / (size || this.pageSize())));
-      return Math.min(Math.max(1, this.pages[name] || 1), last);
-    },
-    // paged('guests', list, size): the rows of the current page. Size is for
-    // short lists inside a screen; without it a list has 20 or 25 rows.
-    paged(name, list, size) {
-      list = list || [];
-      if (this.printingList) return list; // print shows every row
-      const n = size || this.pageSize(), p = this.pageNo(name, list.length, n);
-      return list.slice((p - 1) * n, p * n);
-    },
-    // What a pager shows. v is [name, list, size], or for a list the server
-    // sends page by page: { page, total, size, go }.
-    pageInfo(v) {
-      const far = !Array.isArray(v), n = (far ? v.size : v[2]) || this.pageSize(), total = far ? v.total : (v[1] || []).length;
-      const last = Math.max(1, Math.ceil(total / n)), p = Math.min(last, far ? v.page : this.pageNo(v[0], total, n));
-      const keep = [...new Set([1, p - 1, p, p + 1, last])].filter(x => x >= 1 && x <= last), near = [];
-      for (const x of keep) {
-        const gap = near.length ? x - near[near.length - 1] : 1;
-        if (gap === 2) near.push(x - 1); else if (gap > 2) near.push(0); // 0: the dots
-        near.push(x);
-      }
-      return { p, last, total, near, show: total > n, range: (total ? (p - 1) * n + 1 : 0) + '–' + Math.min(total, p * n) + ' of ' + total.toLocaleString('en-NG') };
-    },
-    pageGo(v, to) { if (Array.isArray(v)) this.pages[v[0]] = to; else v.go(to); },
-    pageReset(name) { this.pages[name] = 1; },
-    printingList: false,
   };
 }
 
@@ -326,40 +299,5 @@ document.addEventListener('alpine:init', () => {
   Alpine.directive('status', (el, { expression }, { evaluateLater, effect }) => {
     const get = evaluateLater(expression), app = Alpine.$data(el);
     effect(() => get(s => { const b = app.bs(s); el.className = 'chip ' + b.c; el.innerHTML = svg(b.i); el.append(b.t); }));
-  });
-  Alpine.directive('pager', (el, { expression }, { evaluateLater, effect }) => {
-    const get = evaluateLater(expression), app = Alpine.$data(el);
-    let cur = null;
-    el.setAttribute('role', 'navigation'); el.setAttribute('aria-label', 'Pages');
-    el.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b || b.disabled || !cur) return;
-      app.pageGo(cur, +b.dataset.to);
-      // back to the top of this list, so page 2 starts at its first row
-      const box = el.closest('.card, section') || el.parentElement;
-      if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
-      app.$nextTick(() => { const n = [...el.querySelectorAll('[aria-current], button:not(:disabled)')].find(x => x.offsetParent); if (n) n.focus({ preventScroll: true }); });
-    });
-    const btn = (text, to, off, cls, name) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = cls; b.textContent = text; b.dataset.to = to; b.disabled = off;
-      if (name) b.setAttribute('aria-label', name);
-      return b;
-    };
-    const word = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; return x; };
-    effect(() => get(v => {
-      cur = v;
-      const i = v ? app.pageInfo(v) : { show: false };
-      el.hidden = !i.show;
-      if (!i.show) { el.textContent = ''; return; }
-      const nums = document.createElement('div'); nums.className = 'pgnums';
-      for (const x of i.near) {
-        if (!x) { nums.append(word('…', 'dots')); continue; }
-        const b = btn(x, x, false, 'pg', 'Page ' + x);
-        if (x === i.p) b.setAttribute('aria-current', 'page');
-        nums.append(b);
-      }
-      el.replaceChildren(word(i.range, 'range'), btn('Previous', i.p - 1, i.p < 2, 'btn sm ghost'), nums,
-        word('Page ' + i.p + ' of ' + i.last, 'pgnow'), btn('Next', i.p + 1, i.p >= i.last, 'btn sm ghost'));
-    }));
   });
 });

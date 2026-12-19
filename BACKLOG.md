@@ -127,6 +127,7 @@ apply to every task here.
 | T84 | Search that forgives spelling and suggests, reports on listings, asking to cancel, system health, early word before a free year ends, one picture for one hotel | P1 | M | T83 | [x] |
 | T85 | Put the collected hotels on the site with one safe command: backup, rehearsal, real counts, undo. Publication rules, reasons and a bulk Publishing screen | P0 | M | T84 | [x] |
 | T86 | New look for the public site: one set of design tokens, home page, lists with filters beside them, hotel page, owner page, phone tab bar, own drawings | P1 | L | T85 | [x] |
+| T87 | Dashboards for owner, front desk, cashier and housekeeper in the public site's look; numbered pages on every list; guest bills and receipts; a payment sent twice is recorded once; compressed, versioned app files | P1 | L | T86 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

@@ -56,7 +56,7 @@ func TestCashierAndHousekeeperAccess(t *testing.T) {
 		t.Fatalf("the same tap again: %v", f)
 	}
 	pays := chika.must("GET", "/api/v1/bill-payments", nil)
-	if pays["total"] != 1.0 || pays["payments"].([]any)[0].(map[string]any)["staff_name"] == "" {
+	if pays["total"] != 1.0 || pays["receipt"] == nil || pays["payments"].([]any)[0].(map[string]any)["staff_name"] == "" {
 		t.Fatalf("payments: %v", pays)
 	}
 	if n := strings.Count(jsonText(admin.mustList(t, "GET", "/api/v1/audit", nil)), "folio.payment"); n > 1 {
@@ -77,7 +77,7 @@ func TestCashierAndHousekeeperAccess(t *testing.T) {
 		return map[string]any{"kind": kind, "method": "cash", "amount_kobo": 100, "description": "x"}
 	}
 	for _, d := range [][2]string{{"POST", "/api/v1/bookings"}, {"POST", "/api/v1/bookings/" + ref + "/check-out"}, {"POST", "/api/v1/room-types"},
-		{"GET", "/api/v1/guests"}, {"GET", "/api/v1/reports/rooms"}, {"POST", "/api/v1/staff"}, {"POST", "/api/v1/roles"}, {"GET", "/api/v1/audit"},
+		{"GET", "/api/v1/guests"}, {"GET", "/api/v1/reports/payments"}, {"POST", "/api/v1/staff"}, {"POST", "/api/v1/roles"}, {"GET", "/api/v1/audit"},
 		{"GET", "/api/v1/hk/staff"}, {"POST", "/api/v1/settings/approvals"}, {"POST", "/api/v1/expenses"}} {
 		deny(chika, "cashier", d[0], d[1], map[string]any{})
 	}

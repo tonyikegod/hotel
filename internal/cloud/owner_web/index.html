@@ -58,6 +58,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 @media(max-width:700px){.page-form{grid-template-columns:1fr}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>
+<script src="assets/pager.js"></script>
 <script src="owner_page.js"></script>
 <script src="owner_alerts.js"></script>
 <script src="owner_reports.js"></script>
@@ -166,21 +167,21 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <details x-data="{reviews:null}"><summary @click="api('GET','/reviews').then(x=>reviews=x)">Guest reviews</summary>
 <template x-if="reviews"><div>
 <label><input type="checkbox" :checked="reviews.sms" @change="api('POST','/reviews',{sms:$event.target.checked}).then(x=>reviews=x).catch(e=>toast(e.message,true))">Ask guests for a review by SMS (charges apply)</label>
-<template x-for="review in reviews.items"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template>
+<template x-for="review in paged('reviews', reviews.items, 10)"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template><div class="pager" x-pager="['reviews', reviews.items, 10]"></div>
 </div></template></details></section></template></div></template>
 
   <template x-if="tab==='bookings'&&asks.length"><div class="card"><h2>Guests asking to cancel</h2><p class="muted">The room is still theirs. If you agree, cancel the booking at the front desk, then tell the guest.</p>
-    <template x-for="c in asks" :key="c.ref"><div class="spread" style="border-top:1px solid var(--line);padding:12px 0;gap:12px;flex-wrap:wrap"><div><strong x-text="c.guest+' · '+c.ref"></strong><br><span x-text="c.room+', '+fmtDate(c.check_in)+' to '+fmtDate(c.check_out)"></span><br><span class="muted" x-text="(c.why?'“'+c.why+'” ':'')+(!c.paid_kobo?'Nothing paid yet.':c.back_kobo?'Your rule gives back '+naira(c.back_kobo)+'.':'Your rule gives nothing back.')"></span></div><div class="row"><a class="btn sm" x-show="c.phone" :href="'tel:'+c.phone">Call</a><button class="btn sm ghost" @click="askDone(c.ref)">I have dealt with it</button></div></div></template></div></template>
+    <template x-for="c in paged('asks', asks, 10)" :key="c.ref"><div class="spread" style="border-top:1px solid var(--line);padding:12px 0;gap:12px;flex-wrap:wrap"><div><strong x-text="c.guest+' · '+c.ref"></strong><br><span x-text="c.room+', '+fmtDate(c.check_in)+' to '+fmtDate(c.check_out)"></span><br><span class="muted" x-text="(c.why?'“'+c.why+'” ':'')+(!c.paid_kobo?'Nothing paid yet.':c.back_kobo?'Your rule gives back '+naira(c.back_kobo)+'.':'Your rule gives nothing back.')"></span></div><div class="row"><a class="btn sm" x-show="c.phone" :href="'tel:'+c.phone">Call</a><button class="btn sm ghost" @click="askDone(c.ref)">I have dealt with it</button></div></div></template><div class="pager" x-pager="['asks', asks, 10]"></div></div></template>
   <template x-if="tab==='bookings'"><div class="card tablewrap">
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>
     <table x-show="bookings.length">
       <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
-      <template x-for="b in bookings" :key="b.ref"><tr>
+      <template x-for="b in paged('bookings', bookings)" :key="b.ref"><tr>
         <td class="mono" x-text="b.ref"></td><td x-text="b.guest.name"></td><td x-text="b.room_number"></td>
         <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
         <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
         <td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
-    </table>
+    </table><div class="pager" x-pager="['bookings', bookings]"></div>
   </div></template>
 
     <template x-if="tab==='rooms' && st.tenant.mode==='edge'"><section class="card">
@@ -189,23 +190,23 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-model="energyDay"></label>
         <button class="btn sm" :disabled="busy">Show usage</button></form>
       <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
-      <template x-for="e in energyRows || []" :key="e.room"><div class="subcard">
+      <template x-for="e in paged('energy', energyRows || [])" :key="e.room"><div class="subcard">
         <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
         <span class="small muted" x-text="energyReading(e)"></span>
-      </div></template>
+      </div></template><div class="pager" x-pager="['energy', energyRows || []]"></div>
     </section></template>
   <template x-if="tab==='rooms'"><div class="tiles">
-    <template x-for="t in board" :key="t.id"><div class="tile" :class="t.state" style="cursor:default">
+    <template x-for="t in paged('board', board, 24)" :key="t.id"><div class="tile" :class="t.state" style="cursor:default">
       <div class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="label(t.hk_status)"></span></div>
       <div class="muted small" x-text="t.type_name"></div>
       <div class="small" x-show="t.current" x-text="t.current && t.current.guest"></div>
       <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
-    </div></template>
+    </div></template><div class="pager" x-pager="['board', board, 24]"></div>
   </div></template>
 
   <template x-if="tab==='transfers'"><div><template x-if="tr"><div>
     <p class="muted" x-show="tr.account.account_number && !trOpen().length">Nothing to check. Guests who pay by bank transfer show here.</p>
-    <template x-for="x in trOpen()" :key="x.id"><div class="card trx">
+    <template x-for="x in paged('tropen', trOpen(), 10)" :key="x.id"><div class="card trx">
       <div class="row"><strong class="amt" x-text="naira(x.due_kobo)"></strong><span class="chip" :class="x.state==='waiting' ? '' : 'hold'" x-text="trState(x)"></span></div>
       <p><span x-text="x.guest_name"></span> · <span class="mono" x-text="x.booking_ref"></span></p>
       <p class="muted small" x-text="trNote(x)"></p>
@@ -220,14 +221,14 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
             <a class="btn ghost sm" :href="x.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
             <a class="btn ghost sm" :href="'tel:' + x.phone">Call</a>
           </div></div></details></div>
-    </div></template>
+    </div></template><div class="pager" x-pager="['tropen', trOpen(), 10]"></div>
 
     <details class="card" x-show="trDone().length"><summary x-text="'Finished (' + trDone().length + ')'"></summary>
-      <template x-for="x in trDone()" :key="x.id"><div class="done">
+      <template x-for="x in paged('trdone', trDone(), 10)" :key="x.id"><div class="done">
         <div><strong x-text="naira(x.state==='confirmed' || x.state==='refund_needed' ? x.amount_kobo : x.due_kobo)"></strong> <span x-text="x.guest_name"></span><div class="muted small" x-text="trState(x) + ' · ' + x.booking_ref"></div></div>
         <div class="row" x-show="x.state==='confirmed'"><a class="btn ghost sm" :href="x.receipt" target="_blank" rel="noopener">Receipt</a><a class="btn ghost sm" :href="x.whatsapp" target="_blank" rel="noopener">WhatsApp</a><button class="btn ghost sm" @click="trAgain(x)" :disabled="busy">SMS again</button></div>
         <button class="btn ghost sm" x-show="['expired','not_received','cancelled'].includes(x.state)" @click="trReceived(x)" :disabled="busy">Money came late</button>
-      </div></template>
+      </div></template><div class="pager" x-pager="['trdone', trDone(), 10]"></div>
       <div class="row" style="margin-top:12px"><label>For your accounts <input type="month" x-model="month"></label><button class="btn ghost sm" style="align-self:end" @click="trCSV()" :disabled="busy">Download list</button></div>
     </details>
 
@@ -251,36 +252,36 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <p class="muted" x-show="!payments.length">No online payments yet.</p>
     <table x-show="payments.length">
       <tr><th>When</th><th>Guest</th><th>Booking</th><th>Status</th><th class="right">Amount</th></tr>
-      <template x-for="p in payments" :key="p.reference"><tr>
+      <template x-for="p in paged('payments', payments)" :key="p.reference"><tr>
         <td class="small" x-text="fmtTime(p.created_at)"></td>
         <td><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
         <td class="mono" x-text="p.booking_ref"></td>
         <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
           <div class="muted small" x-show="p.status==='paid'">Waiting for the hotel's system to come online</div></td>
         <td class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
-    </table>
+    </table><div class="pager" x-pager="['payments', payments]"></div>
   </div></template>
 
   <template x-if="tab==='activity'"><div class="card tablewrap">
     <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
-      <template x-for="e in audit" :key="e.id"><tr>
+      <template x-for="e in paged('audit', audit)" :key="e.id"><tr>
         <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
         <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
-    </table>
+    </table><div class="pager" x-pager="['audit', audit]"></div>
   </div></template>
 
   <template x-if="tab==='shifts'"><div class="card tablewrap">
     <p class="muted small">Each cashier's shift: the cash that should have been in the drawer (float plus cash taken, less cash refunds), what they counted, and the difference.</p>
     <p class="muted" x-show="!shifts.length">No cash shifts this month.</p>
     <table x-show="shifts.length"><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Counted</th><th class="right">Difference</th><th>Note</th></tr>
-      <template x-for="s in shifts" :key="s.id"><tr>
+      <template x-for="s in paged('shifts', shifts)" :key="s.id"><tr>
         <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
         <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
         <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
         <td class="right mono" x-text="s.open ? '' : naira(s.counted_cash_kobo)"></td>
         <td class="right mono" :class="s.cash_difference_kobo < 0 && 'bad'" x-text="s.open ? '' : (s.cash_difference_kobo === 0 ? 'balances' : (s.cash_difference_kobo < 0 ? '−' : '+') + naira(Math.abs(s.cash_difference_kobo)))"></td>
         <td class="muted small" x-text="s.note"></td></tr></template>
-    </table>
+    </table><div class="pager" x-pager="['shifts', shifts]"></div>
   </div></template>
 
   <template x-if="tab==='page'"><div x-init="loadPage()">
@@ -289,12 +290,12 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <div class="card" x-show="ann">
       <h2>Announcements</h2>
       <p class="muted small" x-text="'News, offers and notices at the top of your booking page, for example \u201cChristmas: 20% off weekends\u201d or \u201cThe pool is closed until Friday\u201d. Up to ' + (ann ? ann.shown : 3) + ' show at once, newest first. Only your page shows them.'"></p>
-      <template x-for="a in (ann ? ann.announcements : [])" :key="a.id"><div class="ann-row">
+      <template x-for="a in paged('ann', (ann ? ann.announcements : []), 10)" :key="a.id"><div class="ann-row">
         <div class="grow"><strong x-text="a.title"></strong> <span class="chip" x-text="annState(a)"></span>
           <div class="muted small" x-text="[a.body, annDates(a)].filter(Boolean).join(' · ')"></div></div>
         <button class="btn sm ghost" @click="editAnnouncement(a)">Edit</button>
         <button class="btn sm ghost" @click="deleteAnnouncement(a)">Delete</button>
-      </div></template>
+      </div></template><div class="pager" x-pager="['ann', (ann ? ann.announcements : []), 10]"></div>
       <form class="page-form" @submit.prevent="saveAnnouncement()" style="margin-top:12px">
         <label class="full">Title <input x-model="annForm.title" maxlength="80" required placeholder="Christmas: 20% off weekends"></label>
         <label class="full">Text (optional) <textarea rows="3" maxlength="500" x-model="annForm.body" placeholder="Book any Friday or Saturday night in December and pay 20% less."></textarea>
@@ -485,11 +486,11 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <div class="card tablewrap" x-show="bill.invoices.length">
         <h2>Bills</h2>
         <table><tr><th>Period</th><th class="right">Rooms</th><th class="right">Amount</th><th>Status</th></tr>
-          <template x-for="i in bill.invoices" :key="i.id"><tr>
+          <template x-for="i in paged('invoices', bill.invoices, 10)" :key="i.id"><tr>
             <td x-text="fmtDate(i.period_start) + ' to ' + fmtDate(i.period_end)"></td><td class="right" x-text="i.rooms"></td>
             <td class="right mono" x-text="naira(i.amount_kobo)"></td>
             <td><span class="chip" :class="{paid:'checked_in',open:'hold',void:'cancelled'}[i.status]" x-text="i.status==='paid' ? (i.paid_by==='free' ? 'nothing to pay' : 'paid ' + fmtTime(i.paid_at)) : label(i.status)"></span></td></tr></template>
-        </table>
+        </table><div class="pager" x-pager="['invoices', bill.invoices, 10]"></div>
       </div>
     </div></template>
   </div></template>

@@ -115,12 +115,12 @@ function dashPage() {
       const word = { to_clean: ['To clean', 'warn'], cleaning: ['Cleaning', 'info'], done: ['To inspect', 'info'], inspected: ['Ready', 'good'] };
       const order = { cleaning: 0, to_clean: 1, done: 2, inspected: 3 };
       const jobs = mine.slice().sort((x, y) => order[x.status] - order[y.status] || high(at(y.room_id)) - high(at(x.room_id))).map(t => ({
-        key: 't' + t.id, href: 'hk', main: 'Room ' + t.room_number, room: t.sent_back && t.status === 'to_clean' ? 'Sent back' : this.hkGuest(t), type: t.room_type, note: high(at(t.room_id)) ? 'High: guest arriving' : 'Normal',
+        key: 't' + t.id, href: 'hk', main: 'Room ' + t.room_number, room: t.sent_back && t.status === 'to_clean' ? 'Sent back' : this.hkGuest(t), type: t.room_type, note: high(at(t.room_id)) ? 'High: guest arriving' : 'Normal priority',
         chip: t.dnd ? 'Do not disturb' : word[t.status][0], cls: t.dnd ? '' : word[t.status][1], task: t,
         btn: t.dnd ? '' : t.status === 'to_clean' ? 'Start' : t.status === 'cleaning' ? 'Done' : '', say: 'room ' + t.room_number }));
       const loose = b.filter(r => r.hk_status === 'dirty' && r.state !== 'out_of_order' && !has.has(r.id) && !r.dnd);
       const rest = loose.map(r => ({ key: 'r' + r.id, href: 'rooms/' + r.number, main: 'Room ' + r.number, room: r.given_to ? 'With ' + r.given_to : 'Not given out', type: r.type_name,
-        note: high(r) ? 'High: guest arriving' : 'Normal', chip: 'To clean', cls: 'warn', btn: '' }));
+        note: high(r) ? 'High: guest arriving' : 'Normal priority', chip: 'To clean', cls: 'warn', btn: '' }));
       const first = b.filter(r => r.arrival && ['dirty', 'cleaning'].includes(r.hk_status)).map(r => ({ key: 'a' + r.id, cls: 'warn', b: 'Room ' + r.number + ' · guest arriving today', s: r.given_to ? 'With ' + r.given_to : 'Clean this one first', href: has.has(r.id) ? 'hk' : 'rooms/' + r.number }))
         .concat(mine.filter(t => t.sent_back && t.status === 'to_clean').map(t => ({ key: 's' + t.id, cls: 'bad', b: 'Room ' + t.room_number + ' · sent back', s: t.inspect_note, href: 'hk' })),
           b.filter(r => r.state === 'due_out').map(r => ({ key: 'd' + r.id, cls: 'info', b: 'Room ' + r.number + ' · guest leaving today', s: 'Clean when the room is empty', href: 'rooms/' + r.number })),
@@ -159,7 +159,8 @@ function dashPage() {
     payFind() { clearTimeout(this.payTimer); this.payPage = 1; this.payTimer = setTimeout(() => this.loadPays(), 300); },
     // Prints what is already recorded; it never adds anything to a bill.
     async printPayment(p, again) {
-      const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
+      const got = this.pays || (await this.api('GET', '/bill-payments?q=' + p.ref).catch(() => null)); // a cashier can't open the invoice settings
+      const s = (got && got.receipt) || { header: '', footer: '', receipt_width: 80 };
       const f = await this.run(() => this.api('GET', '/bookings/' + p.ref));
       if (f) this.printDoc({ kind: 'payment', p, f, s, w: s.receipt_width, again }, 'margin: 0');
     },

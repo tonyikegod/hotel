@@ -20,6 +20,7 @@
 <script src="roles.js"></script>
 <script src="shifts.js"></script>
 <script src="pos_extras.js"></script>
+<script src="pager.js"></script>
 <script src="dash.js"></script>
 <script src="shell.js"></script>
 <script src="app.js"></script>
@@ -471,7 +472,7 @@
           </div>
           <template x-if="hkFin && hkFin.id===t.id"><form class="card" style="margin:12px 0 0" @submit.prevent="hkFinish()">
             <h3>Supplies you put in the room</h3>
-            <template x-for="(r, i) in hkFin.rows" :key="i"><div class="row" style="margin-bottom:8px">
+            <template x-for="(r, i) in (hkFin ? hkFin.rows : [])" :key="i"><div class="row" style="margin-bottom:8px">
               <select x-model="r.stock_item_id" :aria-label="'Supply ' + (i + 1)" style="flex:1;min-width:140px">
                 <option value="">Choose…</option>
                 <template x-for="it in hk.items" :key="it.stock_item_id"><option :value="it.stock_item_id" :selected="it.stock_item_id == r.stock_item_id" x-text="it.name + ' (' + it.unit + ')'"></option></template>
@@ -479,7 +480,7 @@
               <input type="number" min="0" step="any" inputmode="decimal" x-model="r.qty" :aria-label="'How many ' + hkItemName(r.stock_item_id)" style="width:80px">
             </div></template>
             <button type="button" class="btn ghost sm" @click="hkFin.rows.push({ stock_item_id: '', qty: 1 })">Add another supply</button>
-            <label style="margin-top:10px">Note (optional) <input x-model="hkFin.note" maxlength="300" placeholder="e.g. towel torn, AC remote missing"></label>
+            <label style="margin-top:10px">Note (optional) <input :value="hkFin ? hkFin.note : ''" @input="hkFin.note = $event.target.value" maxlength="300" placeholder="e.g. towel torn, AC remote missing"></label>
             <div class="row" style="margin-top:12px"><button class="btn ok" :disabled="busy">Room is clean</button><button type="button" class="btn ghost" @click="hkFin=null">Cancel</button></div>
           </form></template>
         </div></template><div class="pager" x-pager="['mytasks', hk.tasks, 10]"></div>

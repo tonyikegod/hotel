@@ -168,6 +168,7 @@ function app() {
     ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
     ...shiftsPage(), // shifts.js: cash shifts and the cashier close-out (T16)
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
+    ...pagerPage(), // pager.js: page numbers for every list
     ...dashPage(), // dash.js: the four dashboards, guest bills and receipts (T87)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
@@ -335,6 +336,7 @@ function app() {
       const parts = location.hash.replace(/^#\/?/, '').split('/');
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
+      if (!this.mayOpen(this.view)) { location.replace('#/' + this.home()); return; }
       this.tile = null; this.editing = null; this.chg = null; this.ge = null;
       this.load();
     },
@@ -540,15 +542,15 @@ function app() {
       const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body));
       if (!f) return false;
       this.lineTry = null;
-      if (f.repeated) this.toast(l.reference ? 'Nothing added: a payment with slip number ' + l.reference + ' is already on this bill.' : 'Nothing added: this was already on the bill.', true);
-      else {
-        this.toast({ payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
-        const n = [...f.lines].reverse().find(x => x.kind === l.kind);
-        if (l.kind === 'payment') this.$nextTick(() => { const el = document.getElementById('paid-now'); if (el) el.scrollIntoView({ block: 'center' }); });
-        this.paidNow = n && l.kind === 'payment' ? { id: n.id, at: n.created_at, kind: n.kind, method: n.method, amount_kobo: n.amount_kobo, reference: n.reference, staff_name: n.staff_name, ref: f.booking.ref, guest: f.booking.guest.name, room: f.booking.room_number } : null;
+      if (f.repeated) this.toast(l.reference ? 'Nothing added: a payment with slip number ' + l.reference + ' is already on this bill.' : 'It was already saved the first time, so it was not added again.');
+      else this.toast({ payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
+      if (l.kind === 'payment') {
+        const n = [...f.lines].reverse().find(x => x.kind === l.kind && (!f.repeated || x.amount_kobo === body.amount_kobo && (!l.reference || x.reference === l.reference)));
+        this.$nextTick(() => { const el = document.getElementById('paid-now'); if (el) el.scrollIntoView({ block: 'center' }); });
+        this.paidNow = n ? { id: n.id, at: n.created_at, kind: n.kind, method: n.method, amount_kobo: n.amount_kobo, reference: n.reference, staff_name: n.staff_name, ref: f.booking.ref, guest: f.booking.guest.name, room: f.booking.room_number } : null;
       }
-      if (f) { this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' }; }
-      return !f.repeated;
+      this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
+      return !f.repeated || f.balance_kobo <= 0;
     },
     lineTry: null,
     async voidLine(l) {
