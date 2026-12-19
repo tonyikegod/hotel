@@ -111,6 +111,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>
 
+  <template x-for="n in notices" :key="n.id"><div class="card" role="status"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><strong x-text="n.title"></strong><p x-text="n.body" style="margin:4px 0 0"></p><p class="muted small" style="margin:4px 0 0">From ghms.ng</p></div><button type="button" class="ghost" @click="closeNotice(n)">Close</button></div></div></template>
   <template x-if="tab==='overview'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x).catch(()=>{})">
     <div class="card row" x-show="loc && !loc.ready"><div style="flex:1 1 220px"><strong>Guests can't find your hotel yet.</strong><p class="muted small" style="margin:4px 0 0" x-text="loc && loc.why"></p></div><button class="btn" @click="show('listing')">Finish listing</button></div>
   </div></template>

@@ -67,6 +67,16 @@ function owner() {
       catch (e) { this.error = e.message; }
     },
     logout() { this.token = ''; this.st = null; localStorage.removeItem('hms_owner'); },
+    notices: [],
+    // News from ghms.ng. Closing one hides it on this device only.
+    async loadNotices() {
+      let gone = []; try { gone = JSON.parse(localStorage.getItem('hms_notices') || '[]'); } catch (e) { /* show them all */ }
+      try { this.notices = (await this.api('GET', '/notices')).filter(n => !gone.includes(n.id)); } catch (e) { /* only news */ }
+    },
+    closeNotice(n) {
+      this.notices = this.notices.filter(x => x.id !== n.id);
+      try { localStorage.setItem('hms_notices', JSON.stringify([...JSON.parse(localStorage.getItem('hms_notices') || '[]'), n.id].slice(-50))); } catch (e) { /* it comes back next time */ }
+    },
     async loadStatus() {
       try {
         this.st = await this.api('GET', '/status');
@@ -82,6 +92,7 @@ function owner() {
     async refresh() {
       await this.loadStatus();
       if (!this.st) return;
+      this.loadNotices();
       this.billingReturn();
       if (location.hash === '#billing') this.tab = 'billing';
       if (!this.month) this.month = new Date().toISOString().slice(0, 7);
