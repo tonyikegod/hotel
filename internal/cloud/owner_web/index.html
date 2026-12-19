@@ -7,17 +7,7 @@
 <link rel="icon" type="image/png" href="/platform_web/favicon.png">
 <link rel="stylesheet" href="assets/app.css">
 <style>
-/* T71: the owner dashboard in the ghms.ng look: clean white, deep blue.
-   The staff app keeps its own colours. */
-html[data-theme=light]{
-  --brand:#1d4ed8;--lime:#dbe6ff;
-  --bg:#f5f8fc;--surface:#fff;--surface-2:#eef2f7;--line:#e3e8ef;--line-2:#cdd6e2;
-  --text:#0f1b2d;--text-2:#566275;
-  --accent:#1d4ed8;--accent-ink:#fff;--accent-soft:#eef3ff;--link:#1d4ed8;
-  --focus:#1d4ed8;--chart:#3b6fe3;--chart-hi:#1d4ed8;
-  --shadow:0 1px 2px rgba(15,27,45,.05),0 2px 8px rgba(15,27,45,.05);--shadow-lg:0 12px 32px rgba(15,27,45,.14);
-  --r-sm:8px;--r:12px;--r-lg:14px;--r-xl:18px;
-}
+/* T87: colours come from the staff app's app.css, the same blue */
 html[data-theme=light] h1,html[data-theme=light] h2{letter-spacing:-.02em}
 .login .card{border:1px solid var(--line)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 10px;color:var(--text-2);text-decoration:none;font-size:15px}
@@ -97,7 +87,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 
 <template x-if="st">
 <div class="main" style="max-width:1200px;margin:0 auto">
-  <div class="top">
+  <div class="top flat">
     <div class="hotel-name">
       <img class="hotel-logo sm" x-show="st.logo_url" :src="st.logo_url" alt="">
       <div><h1 x-text="st.tenant.name"></h1>

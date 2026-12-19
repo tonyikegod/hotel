@@ -2,8 +2,8 @@
 """uicheck: look at every staff screen the way staff will (T53, dev only).
 
 It starts a demo hotel server (hms edge) in a temporary folder, fills it with
-demo data through the staff API, signs in as admin, frontdesk, housekeeping,
-pos, kitchen and store, and opens every screen each person can see at
+demo data through the staff API, signs in as admin, frontdesk, cashier,
+housekeeping, pos, kitchen and store, and opens every screen each person can see at
 360/390/768/1024/1280/1920 px wide, in light and dark mode. It fails on:
 
   * errors in the browser console,
@@ -36,10 +36,11 @@ import argparse, datetime, json, os, pathlib, shutil, socket, subprocess, sys, t
 
 HERE = pathlib.Path(__file__).resolve().parent
 VIEWS = ["home", "today", "new", "bookings", "calendar", "groups", "guests", "register", "parking", "rooms", "hk", "maintenance",
-         "power", "pos", "kitchen", "stock", "shifts", "invoices", "expenses", "close", "reports", "audit", "setup", "computer"]
+         "power", "pos", "kitchen", "stock", "shifts", "bills", "receipts", "invoices", "expenses", "close", "reports", "audit", "setup", "computer"]
 USERS = {"admin": "admin-password", "amaka": "pass-amaka-12", "bisi": "pass-bisi-12", "tunde": "pass-tunde-12",
-         "kemi": "pass-kemi-12", "musa": "pass-musa-12"}
-ROLE = {"admin": "admin", "amaka": "frontdesk", "bisi": "housekeeping", "tunde": "pos", "kemi": "kitchen", "musa": "store"}
+         "kemi": "pass-kemi-12", "musa": "pass-musa-12", "chika": "pass-chika-12"}
+ROLE = {"admin": "admin", "amaka": "frontdesk", "bisi": "housekeeping", "tunde": "pos", "kemi": "kitchen", "musa": "store", "chika": "cashier"}
+CASHIER = ["booking.view", "folio.post", "invoice.manage", "shift.own", "maintenance.report", "stock.request"]  # as roles.js newRole('cashier')
 
 
 def seed(BASE):
@@ -63,6 +64,10 @@ def seed(BASE):
     for u, f, r in STAFF:
         call("POST", "/staff", {"username": u, "full_name": f, "password": "pass-" + u + "-12", "role": r}, adm)
     tok = {u: (call("POST", "/auth/login", {"username": u, "password": "pass-" + u + "-12"}) or {}).get("token") for u, _, _ in STAFF}
+    # the cashier: a role the hotel makes for itself in Setup
+    role = call("POST", "/roles", {"id": 0, "name": "Cashier", "base": "frontdesk", "perms": CASHIER}, adm) or {}
+    call("POST", "/staff", {"username": "chika", "full_name": "Chika Obi", "password": "pass-chika-12", "role": role.get("code", "")}, adm)
+    cash = (call("POST", "/auth/login", {"username": "chika", "password": "pass-chika-12"}) or {}).get("token")
     std = call("POST", "/room-types", {"name": "Standard", "rate_kobo": 2500000, "sell_online": True, "capacity": 2}, adm)
     dlx = call("POST", "/room-types", {"name": "Deluxe", "rate_kobo": 4500000, "sell_online": True, "capacity": 3}, adm)
     rooms = {}
@@ -87,6 +92,10 @@ def seed(BASE):
     if b0.get("ref"):
         call("POST", f"/bookings/{b0['ref']}/folio", {"kind": "charge", "amount_kobo": 450000, "description": "Laundry"}, adm)
         call("POST", f"/bookings/{b0['ref']}/folio", {"kind": "payment", "amount_kobo": 1500000, "method": "pos", "description": "Card"}, adm)
+    call("POST", "/shifts", {"float_kobo": 2000000}, cash)
+    if inh[1]:
+        call("POST", f"/bookings/{inh[1]['ref']}/folio", {"kind": "payment", "amount_kobo": 1500000, "method": "cash"}, cash)
+        call("POST", f"/bookings/{inh[1]['ref']}/folio", {"kind": "payment", "amount_kobo": 800000, "method": "pos", "reference": "POS-4471"}, cash)
     call("POST", f"/rooms/{rooms['106']}/housekeeping", {"status": "dirty"}, adm)
     call("POST", f"/rooms/{rooms['107']}/housekeeping", {"status": "dirty"}, adm)
     call("POST", f"/rooms/{rooms['204']}/housekeeping", {"status": "out_of_order", "note": "AC repair"}, adm)
@@ -338,7 +347,7 @@ def login(pg, base, user):
     pg.click("form button"); pg.wait_for_timeout(1000)
 
 
-# ---- tap counts: six everyday jobs, done the way a person would on a phone ----
+# ---- tap counts: everyday jobs, done the way a person would on a phone ----
 class Counter:
     """Wraps a page and counts taps and typed fields. A drop-down counts as
     two taps (open it, pick). Tapping into a field to type is not counted:
@@ -362,9 +371,9 @@ class Counter:
     def screen(self, name):
         """Get to a screen from wherever the person is: a home tile, the
         phone's bottom bar, or the menu."""
-        for sel in [f".job:has-text('{name}')", f".bottombar a:has-text('{name}')", f"#staff-menu .nav a:text-is('{name}')"]:
+        for sel in [f".job:has-text('{name}')", f".qbtn:has-text('{name}')", f".bottombar a:has-text('{name}')", f"#staff-menu .nav a:text-is('{name}')"]:
             if self.visible(sel): return self.tap(sel)
-        self.tap("button:has-text('Menu')")
+        self.tap(".bottombar button:has-text('More')")
         self.tap(f"#staff-menu .nav a:has-text('{name}')")
     def booking(self, guest):
         """Open a guest's booking: the search box if there is one, else Bookings."""
@@ -381,7 +390,7 @@ class Counter:
 
 
 def job_walkin(c):
-    c.screen("New booking") if not c.visible(".job:has-text('Walk-in')") else c.tap(".job:has-text('Walk-in')")
+    c.screen("New walk-in")
     if c.visible(".choice button[role=radio]"): c.tap(".choice button[role=radio]")  # room cards (T53 Phase 2)
     else: c.pick("select[x-model='nb.room_id']")
     c.type("input[x-model='nb.name']", "Walk In Guest"); c.type("input[x-model='nb.phone']", "+2348011112222")
@@ -407,21 +416,25 @@ def job_checkout(c):
     if c.data("d.folio ? d.folio.booking.status : ''") != "checked_out": raise RuntimeError("the guest was not checked out")
 
 def job_clean(c):
-    if not c.pg.url.endswith("#/hk"): c.screen("My rooms")
-    if c.visible("button:has-text('Start cleaning')"): c.tap("button:has-text('Start cleaning')")
-    c.tap("button.ok:text-is('Done')"); c.tap("button:has-text('Room is clean')")
+    c.tap(".lines button:text-is('Done')")  # on the housekeeper's first screen
+    c.tap("button:has-text('Room is clean')")
 
 def job_order(c):
     if not c.pg.url.endswith("#/pos"): c.screen("Bar & restaurant") if not c.visible(".job:has-text('New order')") else c.tap(".job:has-text('New order')")
     if not c.visible(".table-btn.free"): c.tap("button.btn:text-is('Restaurant')")  # the first outlet is the bar
     c.tap(".table-btn.free"); c.tap(".menu-btn:has-text('Jollof')"); c.tap(".menu-btn:has-text('Chapman')")
 
+def job_cashier(c):
+    """A guest comes to the cash desk to pay what they owe."""
+    c.tap(".qbtn:has-text('Take payment')"); c.tap(".lines a:has-text('Take payment')"); c.tap("form button:has-text('Take ₦')")
+    if not c.data("d.paidNow"): raise RuntimeError("no payment was recorded")
+
 def job_shift(c):
     c.screen("Cash shift") if not c.visible(".bottombar a:has-text('Shift')") else c.tap(".bottombar a:has-text('Shift')")
     c.type("input[x-model='sClose.cash']", str(c.data("d.shift.expected_cash_kobo") // 100))
     c.tap("button:has-text('Close shift')")
 
-JOBS = [("Walk-in check-in", "amaka", job_walkin), ("Take a payment", "amaka", job_payment),
+JOBS = [("Walk-in check-in", "amaka", job_walkin), ("Take a payment", "amaka", job_payment), ("Cashier takes a payment", "chika", job_cashier),
         ("Check-out (guest owes)", "amaka", job_checkout), ("Mark a room clean", "bisi", job_clean),
         ("Waiter order to a table", "tunde", job_order), ("Close a cash shift", "tunde", job_shift)]
 
@@ -456,7 +469,7 @@ def main():
     ap.add_argument("--chrome", default=shutil.which("google-chrome") or shutil.which("chromium") or "")
     ap.add_argument("--no-shots", action="store_true", help="check only, save no screenshots")
     ap.add_argument("--no-once", action="store_true", help="skip the once-per-person checks (menu heights, hotel PC unreachable)")
-    ap.add_argument("--taps", action="store_true", help="only count taps for the six everyday jobs (on a 360 px phone)")
+    ap.add_argument("--taps", action="store_true", help="only count taps for the everyday jobs (on a 360 px phone)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 

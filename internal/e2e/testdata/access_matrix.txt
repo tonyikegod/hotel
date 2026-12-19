@@ -6,6 +6,8 @@ DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/audit  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/availability  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/backup  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/bill-payments  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/bills  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/board  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/bookings  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/bookings/search  +admin +frontdesk -housekeeping -pos -kitchen -store

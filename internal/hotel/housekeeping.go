@@ -61,7 +61,9 @@ type BoardRoom struct {
 	Block string `json:"block,omitempty"`
 	Room
 	// State: vacant | occupied | due_out | arriving | out_of_order
-	State   string        `json:"state"`
+	State string `json:"state"`
+	// GivenTo is who has the room to clean today.
+	GivenTo string        `json:"given_to,omitempty"`
 	Current *BoardBooking `json:"current,omitempty"`
 	Arrival *BoardBooking `json:"arrival,omitempty"`
 }
@@ -115,9 +117,26 @@ func (h *Hotel) RoomBoard(ctx context.Context) ([]BoardRoom, error) {
 	if err := blocks.Err(); err != nil {
 		return nil, err
 	}
+	given := map[int64]string{}
+	jobs, err := h.db.QueryContext(ctx, `SELECT room_id, staff_name FROM hk_tasks WHERE date = ? AND status IN ('to_clean', 'cleaning')`, today)
+	if err != nil {
+		return nil, err
+	}
+	defer jobs.Close()
+	for jobs.Next() {
+		var id int64
+		var name string
+		if err := jobs.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		given[id] = name
+	}
+	if err := jobs.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]BoardRoom, 0, len(rooms))
 	for _, r := range rooms {
-		br := BoardRoom{Block: labels[r.ID], Room: r, Current: current[r.ID], Arrival: arriving[r.ID], State: "vacant"}
+		br := BoardRoom{Block: labels[r.ID], Room: r, GivenTo: given[r.ID], Current: current[r.ID], Arrival: arriving[r.ID], State: "vacant"}
 		switch {
 		case r.HKStatus == "out_of_order":
 			br.State = "out_of_order"
@@ -150,6 +169,10 @@ type Today struct {
 	LowStock          int       `json:"low_stock"`
 	Arrivals          []Booking `json:"arrivals"`
 	Departures        []Booking `json:"departures"`
+	Arrived           []Booking `json:"arrived"` // checked in today
+	LeftToday         int       `json:"left_today"`
+	OpenFaults        int       `json:"open_faults"`
+	UrgentFaults      int       `json:"urgent_faults"`
 	// Overstays are departures past the hotel's check-out time (or date).
 	Overstays    []string `json:"overstays"` // booking refs
 	CheckoutTime string   `json:"checkout_time"`
@@ -194,6 +217,16 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 	}
 	t.Departures, err = h.listWhere(ctx, `b.status = 'checked_in' AND b.check_out <= ?`, t.Date)
 	if err != nil {
+		return t, err
+	}
+	if t.Arrived, err = h.listWhere(ctx, `b.status IN ('checked_in', 'checked_out') AND b.checked_in_at >= ? AND b.checked_in_at < ?`, from, to); err != nil {
+		return t, err
+	}
+	if err := h.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM bookings WHERE status = 'checked_out' AND checked_out_at >= ? AND checked_out_at < ?),
+		(SELECT COUNT(*) FROM maintenance_requests WHERE status IN ('open', 'assigned', 'in_progress')),
+		(SELECT COUNT(*) FROM maintenance_requests WHERE status IN ('open', 'assigned', 'in_progress') AND priority = 'urgent')`, from, to).
+		Scan(&t.LeftToday, &t.OpenFaults, &t.UrgentFaults); err != nil {
 		return t, err
 	}
 	rules, err := h.CheckoutRules(ctx)

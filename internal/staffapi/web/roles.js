@@ -25,7 +25,12 @@ function rolesPage() {
       return has && !roleHas ? 'added' : !has && roleHas ? 'removed' : '';
     },
 
-    newRole() { this.roleEdit = { id: 0, name: '', base: 'frontdesk', builtin: false, perms: this.defaultsFor('frontdesk') }; },
+    // Cashier: sees bookings to find a bill, takes payments, runs a shift.
+    // Can't check guests in or out, change prices, void, refund or discount.
+    newRole(kind) {
+      const cashier = ['booking.view', 'folio.post', 'invoice.manage', 'shift.own', 'maintenance.report', 'stock.request'];
+      this.roleEdit = { id: 0, name: kind ? 'Cashier' : '', base: 'frontdesk', builtin: false, perms: kind ? cashier : this.defaultsFor('frontdesk') };
+    },
     editRole(r) { this.roleEdit = { ...r, perms: [...r.perms] }; },
     async saveRole() {
       const r = this.roleEdit;

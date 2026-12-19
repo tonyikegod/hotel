@@ -11,7 +11,6 @@ import (
 	"hms/docs/guide"
 	"hms/internal/websec"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -112,18 +111,12 @@ func New(o Options) *API {
 	a := &API{o: o}
 	m := &routeMux{ServeMux: http.NewServeMux()}
 
-	static, _ := fs.Sub(webFS, "web")
-	files := http.FileServer(http.FS(static))
+	files := Assets()
 	handbook := http.StripPrefix("/help", http.FileServer(http.FS(guide.Files)))
 	m.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/help/") {
 			handbook.ServeHTTP(w, r)
 			return
-		}
-		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/staff-sw.js" {
-			w.Header().Set("Cache-Control", "no-cache")
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=3600")
 		}
 		files.ServeHTTP(w, r)
 	}))
@@ -143,6 +136,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/today", a.with(hotel.PermDeskToday, a.today))
 	m.HandleFunc("GET /api/v1/board", a.with(hotel.PermRoomsView, a.board))
 	m.HandleFunc("POST /api/v1/rooms/{id}/housekeeping", a.with(hotel.PermHKWork, a.housekeeping))
+	a.billRoutes(m)
 	m.HandleFunc("GET /api/v1/export.zip", a.with(hotel.PermExport, a.exportData))
 	a.roomLogRoutes(m)
 	a.housekeepingRoutes(m) // T18: tasks, inspection and supplies
@@ -507,8 +501,18 @@ func (a *API) today(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	a.ok(w, t, err)
 }
 
-func (a *API) board(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+func (a *API) board(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	b, err := a.o.Hotel.RoomBoard(r.Context())
+	if !st.Can(hotel.PermBookingView) {
+		// A housekeeper needs to know that someone is in or coming, not who.
+		for i := range b {
+			for _, g := range []*hotel.BoardBooking{b[i].Current, b[i].Arrival} {
+				if g != nil {
+					g.Guest, g.Ref = "", ""
+				}
+			}
+		}
+	}
 	a.ok(w, b, err)
 }
 
@@ -663,7 +667,7 @@ func (a *API) addLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		}
 	}
 	f, err := a.o.Hotel.AddFolioLine(r.Context(), r.PathValue("ref"), l, actor(st))
-	if err == nil {
+	if err == nil && !f.Repeated {
 		a.record(r, st, "folio_"+l.Kind, r.PathValue("ref"), l.Description+" "+l.Method+" "+strconv.FormatInt(l.AmountKobo/100, 10)+approvedBy(approved))
 	}
 	a.ok(w, f, err)
@@ -832,11 +836,4 @@ func (a *API) setOnlineBooking(w http.ResponseWriter, r *http.Request, st hotel.
 		a.record(r, st, "online_booking", "", strconv.FormatBool(req.Enabled))
 	}
 	a.ok(w, map[string]bool{"enabled": req.Enabled}, err)
-}
-
-// Assets returns the shared static files (styles, fonts, Alpine.js) so other
-// pages, like the owner dashboard, look the same.
-func Assets() http.Handler {
-	static, _ := fs.Sub(webFS, "web")
-	return http.FileServer(http.FS(static))
 }
