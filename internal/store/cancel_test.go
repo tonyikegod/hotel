@@ -65,7 +65,7 @@ func TestCancelledQueriesLeaveNothingOpen(t *testing.T) {
 	// Each connection is used in turn; a write in between makes an old read stale.
 	failed := 0
 	var first error
-	for i := 0; i < 400; i++ {
+	for i := 0; i < 400 && failed == 0; i++ {
 		var g sync.WaitGroup
 		errs := make([]error, 8)
 		for k := range errs {
@@ -84,6 +84,6 @@ func TestCancelledQueriesLeaveNothingOpen(t *testing.T) {
 		}
 	}
 	if failed > 0 {
-		t.Fatalf("%d of 3200 writes failed after cancelled queries: %v", failed, first)
+		t.Fatalf("%d writes failed after cancelled queries: %v", failed, first)
 	}
 }
