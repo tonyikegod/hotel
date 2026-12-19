@@ -31,10 +31,16 @@ type FolioLine struct {
 	// Locked: the line is on a day that has been closed, so it can't be
 	// voided (correct it with a discount or refund today instead).
 	Locked bool `json:"locked,omitempty"`
+	// RequestID is the same each time one tap is sent again, so it is
+	// recorded once (T87). Only read from requests.
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // Folio is a booking's bill.
 type Folio struct {
+	// Repeated: nothing was added, because this request, or a payment with
+	// this slip number, is already on the bill.
+	Repeated      bool        `json:"repeated,omitempty"`
 	Booking       Booking     `json:"booking"`
 	Lines         []FolioLine `json:"lines"`
 	RoomKobo      int64       `json:"room_kobo"`
@@ -165,8 +171,8 @@ func (h *Hotel) insertLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLi
 
 func addLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) error {
 	res, err := tx.Exec(`INSERT INTO folio_lines (booking_id, kind, description, amount_kobo, method, reference,
-		staff_id, staff_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		bookingID, l.Kind, l.Description, l.AmountKobo, l.Method, l.Reference, by.ID, by.Name, ts(now), ts(now))
+		staff_id, staff_name, created_at, updated_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		bookingID, l.Kind, l.Description, l.AmountKobo, l.Method, l.Reference, by.ID, by.Name, ts(now), ts(now), l.RequestID)
 	if err != nil {
 		return err
 	}
@@ -195,10 +201,16 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 	if l.AmountKobo <= 0 {
 		return Folio{}, invalid("amount must be more than zero")
 	}
-	if len(l.Description) > 200 || len(l.Reference) > 100 {
+	if len(l.Description) > 200 || len(l.Reference) > 100 || len(l.RequestID) > 64 {
 		return Folio{}, invalid("description or reference is too long")
 	}
+	repeated := false
 	err := h.write(ctx, func(tx *sql.Tx) error {
+		if l.RequestID != "" {
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM folio_lines WHERE request_id = ?)`, l.RequestID).Scan(&repeated); err != nil || repeated {
+				return err
+			}
+		}
 		var id int64
 		var status string
 		err := tx.QueryRow(`SELECT id, status FROM bookings WHERE ref = ?`, ref).Scan(&id, &status)
@@ -211,11 +223,12 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 		if status == "hold" {
 			return invalid("confirm the booking before posting to its bill")
 		}
-		if l.Kind == "payment" && l.Reference != "" {
-			err = h.recordPayment(tx, h.now(), id, l.AmountKobo, l.Method, l.Reference, l.Description, by)
-		} else {
-			err = h.insertLine(tx, h.now(), id, l, by)
+		if l.Kind == "payment" {
+			if repeated, err = paymentRecorded(tx, id, l.Reference); err != nil || repeated {
+				return err
+			}
 		}
+		err = h.insertLine(tx, h.now(), id, l, by)
 		if err != nil || l.Kind != "payment" {
 			return err
 		}
@@ -224,7 +237,9 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 	if err != nil {
 		return Folio{}, err
 	}
-	return h.Folio(ctx, ref)
+	f, err := h.Folio(ctx, ref)
+	f.Repeated = repeated
+	return f, err
 }
 
 // VoidFolioLine cancels a line (mistakes are voided, never deleted).

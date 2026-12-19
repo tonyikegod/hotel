@@ -8,8 +8,8 @@ function maintenancePage() {
     mtNew: null, mtAct: { id: 0 }, // id 0: no action form open (never null, so the form's bindings never read null)
     mtRep: null, mtMonth: '',
 
-    mtManager() { return this.can('admin', 'frontdesk'); },
-    mtRooms() { return this.can('admin', 'frontdesk', 'housekeeping'); },
+    mtManager() { return this.has('maintenance.manage'); },
+    mtRooms() { return this.has('maintenance.out_of_order'); },
     async loadMaintenance() {
       if (!this.mtNew) this.mtNewForm();
       if (!this.mtMonth) this.mtMonth = this.today.slice(0, 7);
@@ -18,7 +18,8 @@ function maintenancePage() {
         this.api('GET', '/maintenance/places').catch(() => ({ rooms: [], areas: [] })),
       ]);
       this.mt.list = list || []; this.mt.rooms = places.rooms; this.mt.areas = places.areas;
-      if (this.mtManager() && !this.mt.staff.length) this.mt.staff = await this.api('GET', '/hk/staff').catch(() => []);
+      if (this.param === 'new') this.$nextTick(() => { const el = document.getElementById('fault-new'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } });
+      if (this.mtManager() && this.has('housekeeping.assign') && !this.mt.staff.length) this.mt.staff = await this.api('GET', '/hk/staff').catch(() => []);
     },
     mtNewForm() { this.mtNew = { room_id: '', area: '', title: '', details: '', priority: 'normal', out_of_order: false }; },
     mtShow(which) { this.mt.show = which; this.mtAct = { id: 0 }; this.loadMaintenance(); },

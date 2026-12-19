@@ -30,6 +30,7 @@ const fmtTime = s => {
 };
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const label = s => (s || '').replace(/_/g, ' ');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other', room: 'Charged to room' };
 const method = m => METHODS[m] || label(m);
@@ -167,6 +168,8 @@ function app() {
     ...rolesPage(), // roles.js: roles, permissions and supervisor approval (T15)
     ...shiftsPage(), // shifts.js: cash shifts and the cashier close-out (T16)
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
+    ...pagerPage(), // pager.js: page numbers for every list
+    ...dashPage(), // dash.js: the four dashboards, guest bills and receipts (T87)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
     naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES,
@@ -262,7 +265,7 @@ function app() {
       try {
         const r = await this.api('GET', '/me');
         this.me = r.staff; this.hotel = r.hotel; this.today = r.today;
-        document.title = r.hotel + ' · HMS';
+        document.title = r.hotel + ' · Staff';
         this.unreachable = false; this.lost = false; this.stopRetry();
         this.loadProfile();
         if (this.me.must_change_password) this.pw = { current: '', next: '', again: '', err: '' };
@@ -275,12 +278,12 @@ function app() {
       }
     },
     // Where the staff app comes from: the hotel computer, or (a hotel with
-    // no hotel PC) allhotel.ng over the internet.
+    // no hotel PC) ghms.ng over the internet.
     cloudMode() {
       if (this.status && this.status.mode) return this.status.mode === 'cloud';
       try { return localStorage.getItem('hms_mode') === 'cloud'; } catch (e) { return false; }
     },
-    serverName(start) { return this.cloudMode() ? 'allhotel.ng' : (start ? 'The' : 'the') + ' hotel computer'; },
+    serverName(start) { return this.cloudMode() ? 'ghms.ng' : (start ? 'The' : 'the') + ' hotel computer'; },
     lostHelp() {
       return this.cloudMode() ? 'Check this device is connected to the internet.'
         : 'Check it is on and connected to the hotel network, and that this device is on the hotel Wi-Fi.';
@@ -320,35 +323,35 @@ function app() {
     // it, so no job takes an extra tap; the rest get "What do you want to
     // do?" (shell.js). Home stays one tap away for everyone.
     home() {
-      if (this.has('desk.today') || this.has('report.view')) return 'home';
+      if (this.dashKind() || this.has('report.view')) return 'home';
       if (this.has('kitchen.work') && !this.has('pos.sell')) return 'kitchen';
       if (this.has('pos.sell')) return 'pos';
       if (this.has('housekeeping.work')) return 'hk';
       if (this.has('stock.manage')) return 'stock';
       return 'home';
     },
-    link() {
-      const s = this.status;
-      if (s.mode === 'cloud') return { cls: 'ok', text: 'Cloud' };
-      if (!s.paired) return { cls: 'warn', text: 'Not connected to cloud' };
-      if (s.online) return { cls: 'ok', text: s.online_booking_live ? 'Online · web booking on' : 'Online · web booking off' };
-      return { cls: 'bad', text: 'Offline · desk works, web booking paused' };
-    },
-
     // ---- routing: #/view/param ----
     route() {
       if (!this.me || this.me.must_change_password) return;
       const parts = location.hash.replace(/^#\/?/, '').split('/');
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
+      if (!this.mayOpen(this.view)) { location.replace('#/' + this.home()); return; }
       this.tile = null; this.editing = null; this.chg = null; this.ge = null;
       this.load();
     },
     go(view, param) { location.hash = '#/' + view + (param ? '/' + encodeURIComponent(param) : ''); },
     async load() {
-      clearInterval(this.kitchenTimer);
+      clearInterval(this.kitchenTimer); clearInterval(this.homeTimer);
       switch (this.view) {
-        case 'home': return this.loadHome();
+        case 'home':
+          this.dashPageNo = 1;
+          this.homeTimer = setInterval(() => { if (!document.hidden && !this.busy) this.loadHome(true); }, 60000); // only while it is on the screen
+          return this.loadHome();
+        case 'bills':
+          if (this.param === 'find') this.$nextTick(() => { const el = document.getElementById('bill-q'); if (el) el.focus(); });
+          return this.loadBills();
+        case 'receipts': return this.loadPays();
         case 'pos': return this.loadPos();
         case 'kitchen':
           if (!this.has('kitchen.work')) this.kTab=this.has('roomservice.dispatch')?'service':'report';
@@ -365,11 +368,17 @@ function app() {
           const [d, dc, board] = await Promise.all([this.run(() => this.api('GET', '/today')), this.api('GET', '/day-close').catch(() => null),
             this.has('rooms.view') ? this.api('GET', '/board').catch(() => []) : []]);
           this.dash = d; this.dcToday = dc; this.board = board;
+          if (this.param) this.$nextTick(() => { const el = document.getElementById(this.param); if (el) el.scrollIntoView({ block: 'start' }); });
           break;
         }
         case 'close': return this.loadDayClose();
         case 'parking': return this.loadCars();
-        case 'rooms': this.board = (await this.run(() => this.api('GET', '/board'))) || []; break;
+        case 'rooms': {
+          this.board = (await this.run(() => this.api('GET', '/board'))) || [];
+          const r = this.param && this.board.find(x => x.number === this.param); // #/rooms/104 opens that room
+          if (r) this.openTile(r);
+          break;
+        }
         case 'bookings': return this.loadBookings();
         case 'booking': return this.loadFolio();
         case 'register': return this.loadRegister();
@@ -442,7 +451,22 @@ function app() {
       const ok = await this.run(() => this.api('POST', `/rooms/${this.tile.id}/housekeeping`, { status, note: this.hkNote }), 'Room ' + this.tile.number + ' is ' + label(status));
       if (ok) { this.tile = null; this.load(); }
     },
-    boardCount(state) { return this.board.filter(t => t.state === state).length; },
+    roomShow: '', homeTimer: null, paidNow: null,
+    roomFilters() {
+      const b = this.board, n = k => b.filter(r => this.roomIs(r, k)).length;
+      return [['', 'All', b.length], ['ready', 'Ready', n('ready')], ['in', 'Guest in', n('in')], ['clean', 'To clean', n('clean')], ['ooo', 'Out of order', n('ooo')]];
+    },
+    roomIs(r, k) {
+      if (k === 'ready') return ['vacant', 'arriving'].includes(r.state) && ['clean', 'inspected'].includes(r.hk_status);
+      if (k === 'in') return !!r.current;
+      if (k === 'clean') return ['dirty', 'cleaning'].includes(r.hk_status);
+      if (k === 'ooo') return r.state === 'out_of_order';
+      return true;
+    },
+    roomsShown() { return this.roomShow ? this.board.filter(r => this.roomIs(r, this.roomShow)) : this.board; },
+    // Two separate facts about a room: who is in it, and whether it is clean.
+    roomState(r) { return { vacant: 'Empty', occupied: 'Guest in', due_out: 'Leaving today', arriving: 'Arriving today', out_of_order: 'Out of order', blocked: 'Blocked' }[r.state] || label(r.state); },
+    hkRoom(s) { return { clean: 'Clean', dirty: 'To clean', cleaning: 'Cleaning', inspected: 'Inspected', out_of_order: 'Out of order' }[s] || label(s); },
 
     // ---- bookings ----
     canScanBooking: !!window.BarcodeDetector && !!window.createImageBitmap,
@@ -476,7 +500,7 @@ function app() {
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
       if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
       if (!this.cor) this.loadCheckoutRules();
-      if (this.folio) this.bookingInvoices = (await this.api('GET', '/invoices?booking=' + this.param).catch(() => [])) || [];
+      if (this.folio && this.has('invoice.manage')) this.bookingInvoices = (await this.api('GET', '/invoices?booking=' + this.param).catch(() => [])) || [];
       this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
       if (this.folio && this.folio.balance_kobo > 0) this.line.amount = String(this.folio.balance_kobo / 100);
     },
@@ -508,12 +532,27 @@ function app() {
       if ((l.kind === 'refund' || l.kind === 'discount') && !await this.confirmAsk(
         (l.kind === 'refund' ? 'Refund ' : 'Give a discount of ') + naira(toKobo(l.amount)) + ' to room ' + this.folio.booking.room_number + '?',
         { body: this.folio.booking.guest.name + (l.description ? ' · ' + l.description : ''), yes: l.kind === 'refund' ? 'Refund ' + naira(toKobo(l.amount)) : 'Give discount' })) return false;
-      const body = { kind: l.kind, amount_kobo: toKobo(l.amount), description: l.description, reference: l.reference };
+      // One tap, one id: if the answer is lost and the person taps again, the
+      // same id goes out and nothing is recorded twice. A changed amount, way
+      // of paying or slip number is a new payment, with a new id.
+      const what = [this.param, l.kind, toKobo(l.amount), l.method, l.reference, l.description].join('|');
+      if (!this.lineTry || this.lineTry.what !== what) this.lineTry = { what, id: this.tap() };
+      const body = { kind: l.kind, amount_kobo: toKobo(l.amount), description: l.description, reference: l.reference, request_id: this.lineTry.id };
       if (l.kind === 'payment' || l.kind === 'refund') body.method = l.method;
-      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body), { payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
-      if (f) { this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' }; }
-      return !!f;
+      const f = await this.run(() => this.api('POST', `/bookings/${this.param}/folio`, body));
+      if (!f) return false;
+      this.lineTry = null;
+      if (f.repeated) this.toast(l.reference ? 'Nothing added: a payment with slip number ' + l.reference + ' is already on this bill.' : 'It was already saved the first time, so it was not added again.');
+      else this.toast({ payment: 'Payment of ', charge: 'Charge of ', discount: 'Discount of ', refund: 'Refund of ' }[l.kind] + naira(body.amount_kobo) + ' added to the bill');
+      if (l.kind === 'payment') {
+        const n = [...f.lines].reverse().find(x => x.kind === l.kind && (!f.repeated || x.amount_kobo === body.amount_kobo && (!l.reference || x.reference === l.reference)));
+        this.$nextTick(() => { const el = document.getElementById('paid-now'); if (el) el.scrollIntoView({ block: 'center' }); });
+        this.paidNow = n ? { id: n.id, at: n.created_at, kind: n.kind, method: n.method, amount_kobo: n.amount_kobo, reference: n.reference, staff_name: n.staff_name, ref: f.booking.ref, guest: f.booking.guest.name, room: f.booking.room_number } : null;
+      }
+      this.folio = f; this.line = { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' };
+      return !f.repeated || f.balance_kobo <= 0;
     },
+    lineTry: null,
     async voidLine(l) {
       const reason = await this.confirmAsk('Remove ' + l.description + ' (' + naira(l.amount_kobo) + ') from the bill?', { input: 'Why? (kept with the bill)', required: true, yes: 'Remove it', danger: true });
       if (!reason) return;
@@ -596,7 +635,7 @@ function app() {
     },
 
     // ---- check-out rules and late check-out ----
-    async loadCheckoutRules() { this.cor = await this.api('GET', '/settings/checkout').catch(() => null); return this.cor; },
+    async loadCheckoutRules() { if (!this.has('settings.view')) return null; this.cor = await this.api('GET', '/settings/checkout').catch(() => null); return this.cor; },
     lateFeeText() {
       const r = this.cor;
       if (!r) return '';
@@ -835,7 +874,7 @@ function app() {
     async prepNew() {
       this.quote = null;
       this.nb = { check_in: this.today, check_out: addDays(this.today, 1), room_id: '', rate: '', name: '', phone: '', email: '',
-        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0, allRooms: false };
+        check_in_now: true, deposit: '', deposit_method: 'cash', reg: this.blankReg(), showReg: false, guest_id: 0 };
       this.nbMatches = []; this.nbGuest = null;
       this.loadRegSetup();
       const [roomId, date] = (this.param || '').split('|');
@@ -880,6 +919,7 @@ function app() {
 
     // ---- guest registration ----
     async loadRegSetup(force) {
+      if (!this.has('settings.view')) return;
       if (!this.rs || force) this.rs = await this.api('GET', '/settings/registration').catch(() => null);
       if (this.rs) this.regReq = [...this.rs.required];
       return this.rs;
@@ -1028,6 +1068,7 @@ function app() {
 
     // ---- setup ----
     async loadSetup() {
+      if (['staff', 'roles', 'rooms'].includes(this.param)) this.tab = this.param; // #/setup/staff
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
       if (this.has('staff.manage')) { this.staff = (await this.run(() => this.api('GET', '/staff'))) || []; this.loadRoles(); }

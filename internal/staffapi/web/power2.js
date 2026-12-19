@@ -86,7 +86,7 @@ function powerPage() {
       if (!this.rooms.length) this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
     },
     loadPowerAll() {
-      return this.can('admin', 'frontdesk') ? Promise.all([this.loadPower(), this.loadIncidents(), this.loadSchedules()]) : this.loadIncidents();
+      return this.has('power.view') ? Promise.all([this.loadPower(), this.loadIncidents(), this.loadSchedules()]) : this.loadIncidents();
     },
     openIncidents() { return this.pinc.filter(i => !i.resolved_at); },
     pastIncidents() { return this.pinc.filter(i => i.resolved_at).slice(0, 20); },

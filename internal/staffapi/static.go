@@ -1,0 +1,118 @@
+package staffapi
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
+	"mime"
+	"net/http"
+	"path"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+var zeroTime time.Time
+
+// The app's own files (T87). They are inside the program, so each is read,
+// compressed and given its fingerprint once. The page asks for its scripts
+// and styles by that fingerprint (app.js?v=…): a browser keeps them for good,
+// and an update can never mix a new page with last week's scripts.
+
+type webFile struct {
+	body, gz  []byte
+	kind, tag string
+}
+
+var webFiles = sync.OnceValue(func() map[string]webFile {
+	static, _ := fs.Sub(webFS, "web")
+	out := map[string]webFile{}
+	all := sha256.New()
+	fs.WalkDir(static, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(static, name)
+		if err != nil {
+			return err
+		}
+		all.Write(b)
+		out[name] = webFile{body: b}
+		return nil
+	})
+	v := "?v=" + hex.EncodeToString(all.Sum(nil))[:12]
+	page := regexp.MustCompile(`(src|href)="([a-z0-9_.]+\.(?:js|css))"`)
+	names := regexp.MustCompile(`'([a-z0-9_.]+\.(?:js|css))'`)
+	for name, f := range out {
+		switch name {
+		case "index.html":
+			f.body = page.ReplaceAll(f.body, []byte(`$1="$2`+v+`"`))
+		case "staff-sw.js":
+			f.body = names.ReplaceAll(f.body, []byte(`'$1`+v+`'`))
+			f.body = bytes.Replace(f.body, []byte("BUILD"), []byte(v[3:]), 1)
+		}
+		if f.kind = mime.TypeByExtension(path.Ext(name)); f.kind == "" {
+			f.kind = http.DetectContentType(f.body)
+		}
+		switch path.Ext(name) {
+		case ".js": // some Windows PCs call it text/plain, which browsers refuse
+			f.kind = "text/javascript; charset=utf-8"
+		case ".css":
+			f.kind = "text/css; charset=utf-8"
+		case ".svg":
+			f.kind = "image/svg+xml"
+		case ".webmanifest":
+			f.kind = "application/manifest+json"
+		case ".woff2":
+			f.kind = "font/woff2"
+		}
+		sum := sha256.Sum256(f.body)
+		f.tag = hex.EncodeToString(sum[:])[:16]
+		if strings.HasPrefix(f.kind, "text/") || strings.HasSuffix(f.kind, "+xml") || strings.HasSuffix(f.kind, "+json") {
+			var z bytes.Buffer
+			w, _ := gzip.NewWriterLevel(&z, gzip.BestCompression)
+			w.Write(f.body)
+			w.Close()
+			f.gz = z.Bytes()
+		}
+		out[name] = f
+	}
+	return out
+})
+
+// Assets serves the app's files. The owner dashboard uses the same styles,
+// fonts and Alpine.js, so it looks the same.
+func Assets() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		f, ok := webFiles()[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Content-Type", f.kind)
+		hd.Set("Vary", "Accept-Encoding")
+		switch {
+		case r.URL.Query().Has("v"):
+			hd.Set("Cache-Control", "public, max-age=31536000, immutable")
+		case path.Ext(name) == ".woff2" || path.Ext(name) == ".png" || path.Ext(name) == ".webp":
+			hd.Set("Cache-Control", "public, max-age=604800")
+		default: // ask each time; an unchanged file answers in a few bytes
+			hd.Set("Cache-Control", "no-cache")
+		}
+		body, tag := f.body, f.tag
+		if f.gz != nil && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && r.Header.Get("Range") == "" {
+			body, tag = f.gz, f.tag+"-gz"
+			hd.Set("Content-Encoding", "gzip")
+		}
+		hd.Set("ETag", `"`+tag+`"`)
+		http.ServeContent(w, r, "", zeroTime, bytes.NewReader(body))
+	})
+}

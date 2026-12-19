@@ -347,22 +347,22 @@ changing the look later means editing one file.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--bg` | `#f6f5f0` warm paper | `#0b1917` | page background |
-| `--surface` | `#ffffff` | `#12241f` | cards, bars |
-| `--surface-2` | `#efeee7` | `#183029` | quiet fills |
-| `--line` | `#dedcd2` | `#26403a` | borders |
-| `--text` | `#11241f` | `#eef5ef` | text |
-| `--text-2` | `#4a5b55` | `#a8bbb4` | secondary text |
-| `--accent` | `#0f5c4d` green | `#daf79e` lime | the one main button, current menu item |
-| `--accent-ink` | `#ffffff` | `#0b2a24` | text on the main button |
-| `--good` | `#1b6e3f` on `#e3f3e8` | `#6fd69c` on `#173a2a` | room ready, paid, done |
-| `--warn` | `#8a5300` on `#fcefd6` | `#f2b84b` on `#3a2e14` | needs cleaning, owes, late |
-| `--bad` | `#b3261e` on `#fde8e6` | `#ff8f86` on `#3d1d1b` | out of order, failed, offline |
-| `--info` | `#1d5bb8` on `#e6eefb` | `#93b8ff` on `#1b2b45` | in progress, information |
+| `--bg` | `#f8fafc` | `#0b1220` | page background |
+| `--surface` | `#ffffff` | `#121b2e` | cards, bars |
+| `--surface-2` | `#f1f5f9` | `#1b2740` | quiet fills |
+| `--line` | `#e2e8f0` | `#26344f` | borders |
+| `--text` | `#0f172a` | `#eef3fb` | text |
+| `--text-2` | `#475569` | `#a9b8d0` | secondary text |
+| `--accent` | `#1d4ed8` | `#2563eb` | the one main button, current page |
+| `--accent-ink` | `#ffffff` | `#ffffff` | text on the main button |
+| `--good` | `#15803d` on `#ecfdf3` | `#6fd69c` on `#143526` | room ready, paid, done |
+| `--warn` | `#92400e` on `#fef6e0` | `#f2b84b` on `#3a2e14` | needs cleaning, owes, late |
+| `--bad` | `#b91c1c` on `#fef2f2` | `#ff9a92` on `#3d1d1f` | out of order, failed, offline |
+| `--info` | `#1d4ed8` on `#eff6ff` | `#8fb4ff` on `#1b2d52` | in progress, information |
 
 **Contrast** (WCAG AA needs 4.5:1). Every text pairing above was measured.
-The lowest is 5.45:1 (good text on its light background); body text is 14.8
-to 16.3:1, and secondary text 6.2 to 9.0:1.
+The lowest is 4.76:1 (`#15803d` on `#ecfdf3`); body text is over 14:1. These are
+the public site's colours since T87; the first staff app was green and lime.
 
 ### Type, spacing, shape
 
@@ -773,3 +773,30 @@ per in-house guest), **T58** (plain names in the Activity log) and **T59**
    kind of staff? *Recommended: as listed.*
 4. **New data.** May I open the two small follow-ups in section 12 as
    separate tasks? *Recommended: yes, the balance one especially.*
+
+## The four dashboards (T87)
+
+Everyone starts on one screen made from the same five parts, in the same
+order: a title with one main button, four numbers, four quick actions, the
+list of work with a button on each row, and what needs attention. `dash.js`
+fills it by what the person **may do**, never by the name of their role:
+
+| Opens for | Title | Work list |
+|---|---|---|
+| reports and the day's guests | Hotel overview | arrivals and departures |
+| bookings and the day's guests | Front desk | the same, with Check in and Check out |
+| taking payments only | Cashier and payments | guest bills, most owed first |
+| cleaning rooms | Housekeeping | own rooms first, with Start and Done |
+
+Bar, kitchen and store keep the tiles.
+
+- Numbers come from the hotel's records. No samples, and no "morning shift":
+  the shift shown is the person's real one, or "No shift open".
+- **Lists have pages.** `paged(name, list, size)` gives the rows and
+  `<div class="pager" x-pager="[name, list, size]">` the numbers; a list the
+  server sends page by page passes `{page, total, size, go}`. A Go test fails
+  when a paged list has no pager. Left whole on purpose: live kitchen tickets
+  (a hidden order is a forgotten order), one guest's bill (one document), and
+  the decisions on Close the day.
+- Phones show the numbers two by two, list rows as cards, and three places
+  plus More at the bottom.

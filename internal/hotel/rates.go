@@ -115,30 +115,56 @@ func priceStay(q queryer, typeID int64, in, out string) ([]NightPrice, int64, er
 	return nights, total, nil
 }
 
+type taxRule struct {
+	TaxLine
+	applies  string
+	inBar    bool
+	from, to string
+}
+
+// loadTaxRules reads every tax once, for pricing many bills.
+func loadTaxRules(q queryer) ([]taxRule, error) {
+	rows, err := q.Query(`SELECT name, rate_bp, applies_to, in_bar_prices, effective_from, effective_to FROM taxes ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []taxRule
+	for rows.Next() {
+		var t taxRule
+		if err := rows.Scan(&t.Name, &t.RateBP, &t.applies, &t.inBar, &t.from, &t.to); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // computeTaxes works out the taxes on a bill for a stay checking in on
 // checkIn. Taxes for "rooms" use the room charge; taxes for "all" use
 // room + extras - discounts, leaving out bar and restaurant items (barKobo,
 // part of chargesKobo) for a tax their prices already include.
 func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, barKobo, discountsKobo int64) ([]TaxLine, int64, error) {
-	rows, err := q.Query(`SELECT name, rate_bp, applies_to, in_bar_prices FROM taxes
-		WHERE effective_from <= ? AND (effective_to = '' OR ? < effective_to) ORDER BY id`, checkIn, checkIn)
+	rules, err := loadTaxRules(q)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	lines, total := taxLines(rules, checkIn, roomKobo, chargesKobo, barKobo, discountsKobo)
+	return lines, total, nil
+}
+
+func taxLines(rules []taxRule, checkIn string, roomKobo, chargesKobo, barKobo, discountsKobo int64) ([]TaxLine, int64) {
 	lines := []TaxLine{}
 	var total int64
-	for rows.Next() {
-		var t TaxLine
-		var applies string
-		var inBar bool
-		if err := rows.Scan(&t.Name, &t.RateBP, &applies, &inBar); err != nil {
-			return nil, 0, err
+	for _, r := range rules {
+		if r.from > checkIn || r.to != "" && checkIn >= r.to {
+			continue
 		}
+		t := r.TaxLine
 		base := roomKobo
-		if applies == "all" {
+		if r.applies == "all" {
 			extras := chargesKobo
-			if inBar && barKobo > 0 {
+			if r.inBar && barKobo > 0 {
 				extras -= barKobo
 				t.BarIncluded = true
 			}
@@ -152,7 +178,7 @@ func computeTaxes(q queryer, checkIn string, roomKobo, chargesKobo, barKobo, dis
 		total += t.AmountKobo
 		lines = append(lines, t)
 	}
-	return lines, total, rows.Err()
+	return lines, total
 }
 
 // Quote prices a stay (room type or a specific room) including taxes.

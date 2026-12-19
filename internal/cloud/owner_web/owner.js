@@ -27,6 +27,7 @@ function owner() {
     st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
+    ...pagerPage(), // the staff app's pager.js: page numbers for every list
     ...ownerPage(), // owner_page.js: the Booking page tab
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab

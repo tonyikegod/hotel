@@ -6,7 +6,7 @@ function shellPage() {
   // views: the screens that light the link up.
   const MENU = [
     { sec: '', items: [
-      { href: 'home', label: 'Home', icon: 'home', views: ['home'], show: () => true },
+      { href: 'home', label: a => ({ admin: 'Overview', desk: 'Front desk', cash: 'Cashier', clean: 'Housekeeping' })[a.dashKind()] || 'Home', icon: 'home', views: ['home'], show: () => true },
     ] },
     { sec: 'Front desk', items: [
       { href: 'today', label: "Today's guests", icon: 'checkin', show: a => a.has('desk.today') },
@@ -20,7 +20,7 @@ function shellPage() {
     ] },
     { sec: 'Rooms & cleaning', items: [
       { href: 'rooms', label: 'Rooms', icon: 'rooms', show: a => a.has('rooms.view') },
-      { href: 'hk', label: a => a.has('housekeeping.assign') ? 'Housekeeping' : 'My rooms', icon: 'broom', show: a => a.has('housekeeping.work') },
+      { href: 'hk', label: a => a.has('housekeeping.assign') ? 'Cleaning' : 'My rooms', icon: 'broom', show: a => a.has('housekeeping.work') },
       { href: 'maintenance', label: 'Repairs', icon: 'wrench', show: a => a.has('maintenance.report') || a.has('maintenance.manage') },
       { href: 'power', label: 'Room power', icon: 'power', show: a => (a.has('power.view') || a.has('power.cleaning')) && a.status.power_control },
     ] },
@@ -32,8 +32,10 @@ function shellPage() {
       { href: 'stock', label: a => a.has('stock.manage') ? 'Stock' : 'Ask the store', icon: 'box', show: a => a.has('stock.manage') || a.has('stock.request') },
     ] },
     { sec: 'Money', items: [
-      { href: 'shifts', label: 'Cash shift', icon: 'cash', show: a => a.has('shift.own') },
-      { href: 'invoices', label: 'Invoices', icon: 'receipt', show: a => a.has('invoice.manage') },
+      { href: 'bills', label: 'Guest bills', icon: 'cash', show: a => a.has('folio.post') },
+      { href: 'receipts', label: 'Receipts', icon: 'receipt', show: a => a.has('folio.post') },
+      { href: 'shifts', label: 'Cash shift', icon: 'money', show: a => a.has('shift.own') },
+      { href: 'invoices', label: 'Invoices', icon: 'list', show: a => a.has('invoice.manage') },
       { href: 'expenses', label: 'Expenses', icon: 'money', show: a => a.has('expense.record') },
       { href: 'close', label: 'Close the day', icon: 'clock', show: a => a.has('dayclose.run') },
     ] },
@@ -48,7 +50,7 @@ function shellPage() {
   ];
   // The handbook section for each screen (the "?" button).
   const HELP = { home: 'start', today: 'desk', new: 'desk', bookings: 'desk', booking: 'desk', calendar: 'desk', groups: 'desk',
-    guests: 'desk', guest: 'desk', register: 'desk', parking: 'desk', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
+    guests: 'desk', guest: 'desk', register: 'desk', parking: 'desk', bills: 'cash', receipts: 'cash', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
     rooms: 'clean', hk: 'clean', maintenance: 'clean', power: 'power', pos: 'food', kitchen: 'food', stock: 'store',
     reports: 'reports', audit: 'team', setup: 'team', computer: 'backup' };
   const TITLES = { home: 'Home', booking: 'Booking', guest: 'Guest', group: 'Group' };
@@ -56,13 +58,10 @@ function shellPage() {
   return {
     menuOpen: false, userOpen: false,
     find: { q: '', open: false, busy: false, guests: [], bookings: [], rooms: [], sel: -1, phone: false }, findTimer: null,
-    homeData: { today: null, board: null },
+    homeData: { today: null, board: null, bills: null, tasks: null }, dashPageNo: 1, dashReady: false,
     ask: null, // the confirm dialog: { title, body, yes, danger, resolve }
-    pages: {}, // paging: list name → page number (kept when coming back)
 
     shellInit() {
-      window.addEventListener('beforeprint', () => { this.printingList = true; });
-      window.addEventListener('afterprint', () => { this.printingList = false; });
       // follow the device's light/dark setting until the person picks one
       if (!localStorage.getItem('hms_theme') && window.matchMedia) {
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
@@ -79,35 +78,51 @@ function shellPage() {
         .map(i => ({ ...i, text: typeof i.label === 'function' ? i.label(this) : i.label })) }))
         .filter(s => s.items.length);
     },
+    // A screen this person has no menu item for (an old link, a shared address):
+    // the server refuses its data anyway, so show their own first screen.
+    mayOpen(view) {
+      const on = MENU.flatMap(s => s.items).filter(i => (i.views || [i.href]).includes(view));
+      return !on.length || on.some(i => i.show(this));
+    },
     navOn(i) { return (i.views || [i.href]).includes(this.view); },
     title() {
       for (const s of MENU) for (const i of s.items) if (this.navOn(i)) return typeof i.label === 'function' ? i.label(this) : i.label;
       return TITLES[this.view] || this.hotel;
     },
     helpLink() { return 'help/#' + (HELP[this.view] || 'start'); },
-    // The phone's bottom bar: the person's first four jobs, then Menu.
+    // The phone's bottom bar: the three places this person works, then More.
     shortcuts() {
-      const seen = new Set(), out = [];
-      const push = (href, text, icon) => { if (!seen.has(href) && out.length < 4) { seen.add(href); out.push({ href, text, icon }); } };
-      push('home', 'Home', 'home');
-      for (const j of this.jobs()) push(j.href, j.short || j.title, j.icon);
-      for (const s of this.navMenu()) for (const i of s.items) push(i.href, i.text, i.icon);
+      const bar = { admin: [['home', 'Home', 'home'], ['rooms', 'Rooms', 'bed'], ['bookings', 'Bookings', 'calendar']],
+        desk: [['home', 'Desk', 'home'], ['rooms', 'Rooms', 'bed'], ['bookings', 'Bookings', 'calendar']],
+        cash: [['home', 'Cashier', 'home'], ['bills', 'Bills', 'cash'], ['receipts', 'Receipts', 'receipt']],
+        clean: [['home', 'Tasks', 'home'], ['rooms', 'Rooms', 'bed'], ['maintenance', 'Faults', 'wrench']] }[this.dashKind()];
+      const may = new Set(this.navMenu().flatMap(s => s.items.map(i => i.href)));
+      const out = (bar || [['home', 'Home', 'home']]).filter(b => may.has(b[0])).map(([href, text, icon]) => ({ href, text, icon }));
+      if (!bar) for (const j of this.jobs()) if (out.length < 3 && !out.some(o => o.href === j.href)) out.push({ href: j.href, text: j.short || j.title, icon: j.icon });
       return out;
     },
-    // A name for the person's role, for display only.
-    roleName() {
+    // The signed-in person's role, for display only. A hotel's own role has
+    // its own name.
+    myRole() {
+      if (this.me && this.me.role_name) return this.me.role_name;
       const r = this.me && this.me.role || '';
       return { admin: 'Admin', frontdesk: 'Front desk', housekeeping: 'Housekeeping', pos: 'Bar and restaurant', kitchen: 'Kitchen', store: 'Store' }[r] || label(r);
     },
     initials() { return ((this.me && (this.me.full_name || this.me.username)) || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); },
 
     // ---- home: "What do you want to do?" ----
-    async loadHome() {
-      const [today, board] = await Promise.all([
+    async loadHome(quiet) {
+      const k = this.dashKind();
+      const [today, board, bills, tasks] = await Promise.all([
         this.has('desk.today') ? this.api('GET', '/today').catch(() => null) : null,
         this.has('rooms.view') ? this.api('GET', '/board').catch(() => null) : null,
+        k === 'cash' ? this.api('GET', '/bills?size=8&page=' + this.dashPageNo).catch(() => null) : null,
+        k === 'clean' ? this.api('GET', '/hk/tasks?date=' + this.today).catch(() => null) : null,
+        this.loadShiftNow(),
       ]);
-      this.homeData = { today, board };
+      this.homeData = { today, board, bills, tasks };
+      this.buildDash(); this.dashReady = true;
+      if (quiet) return;
       if (this.has('report.view')) this.loadTrend(); // the 30-night charts on Home
     },
     greeting() {
@@ -117,10 +132,12 @@ function shellPage() {
     },
     roomCounts() {
       const b = this.homeData.board || [];
-      const c = { free: 0, dirty: 0, dnd: 0, ooo: 0 };
+      const c = { free: 0, dirty: 0, dnd: 0, ooo: 0, toclean: 0, ready: 0, kept: 0 };
       for (const r of b) {
         if (r.state === 'out_of_order') c.ooo++;
-        else if (r.state === 'vacant' && r.hk_status !== 'dirty') c.free++;
+        else if (r.state === 'vacant' && ['clean', 'inspected'].includes(r.hk_status)) c.free++;
+        if (this.roomIs(r, 'ready')) { c.ready++; if (r.state === 'arriving') c.kept++; }
+        if (['dirty', 'cleaning'].includes(r.hk_status) && r.state !== 'out_of_order') c.toclean++;
         if (r.hk_status === 'dirty' && r.state !== 'out_of_order') c.dirty++;
         if (r.dnd) c.dnd++;
       }
@@ -141,7 +158,7 @@ function shellPage() {
       add(this.has('desk.today') && this.has('booking.manage'), { href: 'today', title: 'Check out', short: 'Check out', icon: 'checkout',
         note: leaving === null ? "Today's departures" : leaving ? n(leaving, 'guest leaving today', 'guests leaving today') : 'No one else leaving today' });
       add(this.has('rooms.view') && (this.has('desk.today') || !this.has('housekeeping.work')), { href: 'rooms', title: 'Rooms', short: 'Rooms', icon: 'rooms',
-        note: this.homeData.board ? n(c.free, 'room ready', 'rooms ready') + ' · ' + c.dirty + ' to clean' : 'Every room today' });
+        note: this.homeData.board ? n(c.ready, 'room ready', 'rooms ready') + ' · ' + c.dirty + ' to clean' : 'Every room today' });
       add(this.has('housekeeping.work') && !this.has('desk.today'), { href: 'hk', title: 'My rooms', short: 'My rooms', icon: 'broom',
         note: this.homeData.board ? c.dirty + ' to clean' + (c.dnd ? ' · ' + c.dnd + ' do not disturb' : '') : 'Rooms to clean' });
       add(this.has('parking.manage'), { href: 'parking', title: 'Parking', short: 'Parking', icon: 'car', note: 'Cars in and out' });
@@ -163,7 +180,7 @@ function shellPage() {
       const t = this.homeData.today, s = this.status, out = [];
       if (!this.has('desk.today') && !this.has('settings.manage')) return out; // only for people who can act on them
       if (s.mode === 'edge' && s.paired && s.online === false) out.push({ cls: 'bad', text: 'No internet. The desk still works; guests cannot book online until it is back.' });
-      if (s.mode === 'edge' && !s.paired) out.push({ cls: '', text: 'This hotel PC is not connected to the cloud, so guests cannot book online.' });
+      if (s.mode === 'edge' && !s.paired) out.push({ cls: '', text: 'This hotel PC is not connected to ghms.ng, so guests cannot book online.' });
       if (t && t.overstays && t.overstays.length) out.push({ cls: '', href: 'today', link: 'See who', text: (t.overstays.length === 1 ? '1 guest is' : t.overstays.length + ' guests are') + ' past check-out time.' });
       if (t && t.low_stock && this.has('stock.manage')) out.push({ cls: 'info', href: 'stock', link: 'Open the store', text: (t.low_stock === 1 ? '1 item is' : t.low_stock + ' items are') + ' running low.' });
       if (t && t.out_of_order) out.push({ cls: 'info', href: 'rooms', link: 'See rooms', text: (t.out_of_order === 1 ? '1 room is' : t.out_of_order + ' rooms are') + ' out of order.' });
@@ -201,7 +218,7 @@ function shellPage() {
     findHits() {
       const f = this.find;
       return [
-        ...f.rooms.map(r => ({ key: 'r' + r.id, icon: 'bed', text: 'Room ' + r.number, sub: r.current ? r.current.guest : this.roomWord(r),
+        ...f.rooms.map(r => ({ key: 'r' + r.id, icon: 'bed', text: 'Room ' + r.number, sub: r.current && r.current.guest ? r.current.guest : this.roomWord(r),
           go: () => r.current && this.has('booking.view') ? this.go('booking', r.current.ref) : this.go('rooms') })),
         ...f.bookings.map(b => ({ key: 'b' + b.id, icon: 'list', text: ((b.guest && b.guest.name) || b.guest) + (b.room_number ? ' · room ' + b.room_number : ''), sub: 'Booking code ' + b.ref + ' · ' + fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out),
           go: () => this.go('booking', b.ref) })),
@@ -250,27 +267,6 @@ function shellPage() {
     },
     askDone(ok) { const a = this.ask; this.ask = null; if (a) a.resolve(ok && a.input ? a.value.trim() : ok); },
 
-    // ---- paging: 25 rows on a computer, 20 on a phone ----
-    pageSize() { return window.innerWidth < 700 ? 20 : 25; },
-    pageNo(name, total) {
-      const last = Math.max(1, Math.ceil(total / this.pageSize()));
-      return Math.min(Math.max(1, this.pages[name] || 1), last);
-    },
-    // paged('guests', list): the rows of the current page.
-    paged(name, list) {
-      list = list || [];
-      if (this.printingList) return list; // print shows every row
-      const p = this.pageNo(name, list.length), n = this.pageSize();
-      return list.slice((p - 1) * n, p * n);
-    },
-    pageInfo(name, list) {
-      const total = (list || []).length, n = this.pageSize(), p = this.pageNo(name, total), last = Math.max(1, Math.ceil(total / n));
-      return { p, last, total, from: total ? (p - 1) * n + 1 : 0, to: Math.min(total, p * n), show: total > n };
-    },
-    pg(name, list) { const i = this.pageInfo(name, list); i.text = 'Page ' + i.p + ' of ' + i.last + ' · ' + i.from + '–' + i.to + ' of ' + i.total; return i; },
-    pageGo(name, list, d) { this.pages[name] = this.pageNo(name, (list || []).length) + d; },
-    pageReset(name) { this.pages[name] = 1; },
-    printingList: false,
   };
 }
 
@@ -303,17 +299,5 @@ document.addEventListener('alpine:init', () => {
   Alpine.directive('status', (el, { expression }, { evaluateLater, effect }) => {
     const get = evaluateLater(expression), app = Alpine.$data(el);
     effect(() => get(s => { const b = app.bs(s); el.className = 'chip ' + b.c; el.innerHTML = svg(b.i); el.append(b.t); }));
-  });
-  Alpine.directive('pager', (el, { expression }, { evaluateLater, effect }) => {
-    const get = evaluateLater(expression), app = Alpine.$data(el);
-    el.innerHTML = '<button type="button" class="btn sm ghost">Previous</button><span></span><button type="button" class="btn sm ghost">Next</button>';
-    const [prev, text, next] = el.children;
-    let cur = ['', []];
-    prev.addEventListener('click', () => app.pageGo(cur[0], cur[1], -1));
-    next.addEventListener('click', () => app.pageGo(cur[0], cur[1], 1));
-    effect(() => get(v => {
-      cur = v; const i = app.pg(v[0], v[1]);
-      el.hidden = !i.show; text.textContent = i.text; prev.disabled = i.p < 2; next.disabled = i.p >= i.last;
-    }));
   });
 });

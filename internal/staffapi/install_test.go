@@ -26,7 +26,7 @@ func TestStaffInstall(t *testing.T) {
 		read(icon.Src)
 	}
 	worker := read("staff-sw.js")
-	if !strings.Contains(worker, "scope.pathname !== '/'") || !strings.Contains(worker, "!files.includes(r.url)") || strings.Contains(worker, "api/v1") {
+	if !strings.Contains(worker, "scope.pathname !== '/'") || !strings.Contains(worker, "!files.includes(r.url.split('#')[0])") || strings.Contains(worker, "api/v1") {
 		t.Fatal("staff worker must use a local shell allowlist")
 	}
 	if !strings.Contains(read("app.css"), ".tablewrap table{overflow-wrap:normal}") || !strings.Contains(read("app.css"), ".tablewrap th{white-space:nowrap}") {

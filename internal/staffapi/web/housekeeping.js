@@ -5,10 +5,10 @@
 function housekeepingPage() {
   return {
     hk: { date: '', tasks: [], staff: [], rooms: [], sel: {}, to: '', amen: [], items: [] },
-    hkFin: null, hkBack: null, hkAm: null,
+    hkWant: 0, hkFin: null, hkBack: null, hkAm: null,
     hkRep: null, hkRp: { from: '', to: '', by: 'room' },
 
-    hkSup() { return this.can('admin', 'frontdesk'); },
+    hkSup() { return this.has('housekeeping.assign'); },
     async loadHK() {
       if (!this.hk.date) this.hk.date = this.today;
       const q = '?date=' + this.hk.date;
@@ -18,6 +18,9 @@ function housekeepingPage() {
         this.api('GET', '/hk/supplies').catch(() => []),
       ]);
       this.hk.tasks = tasks || []; this.hk.amen = amen; this.hk.items = items;
+      const want = this.hkWant && this.hk.tasks.find(t => t.id === this.hkWant); // from the dashboard's Done button
+      this.hkWant = 0;
+      if (want) { this.hkOpenDone(want); this.$nextTick(() => { const el = document.getElementById('task-' + want.id); if (el) el.scrollIntoView({ block: 'center' }); }); }
       if (this.hkSup()) {
         const [staff, rooms] = await Promise.all([this.api('GET', '/hk/staff').catch(() => []), this.api('GET', '/board').catch(() => [])]);
         this.hk.staff = staff; this.hk.rooms = rooms;
