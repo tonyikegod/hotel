@@ -1,14 +1,16 @@
 package cloud
 
 import (
-	_ "embed"
-	"hms/internal/websec"
+	"embed"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hms/internal/hotel"
+	"hms/internal/staffapi"
+	"hms/internal/websec"
 )
 
 // The platform admin console (/admin/): the operator's view of every hotel.
@@ -16,35 +18,37 @@ import (
 // server with `hms cloud -create-admin EMAIL`. Every action is written to
 // admin_audit.
 
-//go:embed admin_web/index.html
-var adminSource string
+//go:embed admin_web
+var adminWeb embed.FS
 
-//go:embed admin_web/pager.html
-var adminPager string
+// What every list shows while it loads, and when the server didn't answer.
+const adminWaiting = `<div class="note bad" x-show="err" role="alert"><span x-text="err+(d?' This is what we had at '+fmtHour(at)+'.':'')"></span><button type="button" @click="reload()">Try again</button></div><div x-show="loading&&!d" role="status" aria-label="Loading"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div>`
 
-//go:embed admin_web/guide.html
-var adminGuide string
-
-//go:embed admin_web/guide.js
-var adminGuideScript []byte
-
-//go:embed admin_web/site.html
-var adminSiteHTML string
-
-//go:embed admin_web/site.js
-var adminSiteScript []byte
-
-var adminHTML = []byte(strings.ReplaceAll(strings.Replace(adminSource, "<!-- guide -->", adminGuide+adminSiteHTML, 1), "<!-- pager -->", adminPager))
+// adminFiles is the console: one page, its scripts and its styles. Each is
+// asked for by its fingerprint and kept by the browser until it changes.
+var adminFiles = sync.OnceValue(func() http.Handler {
+	read := func(name string) []byte {
+		b, err := adminWeb.ReadFile("admin_web/" + name)
+		if err != nil {
+			panic(err)
+		}
+		return b
+	}
+	page := strings.Replace(string(read("index.html")), "<!-- guide -->", string(read("guide.html"))+string(read("site.html")), 1)
+	page = strings.ReplaceAll(page, "<!-- waiting -->", adminWaiting)
+	return staffapi.Bundle(map[string][]byte{"index.html": []byte(page), "admin.js": read("admin.js"), "guide.js": read("guide.js"), "site.js": read("site.js"), "console.css": read("console.css")})
+})
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /admin/{$}", s.adminPage)
-	m.HandleFunc("GET /admin/admin.js", s.adminJS)
-	for name, script := range map[string][]byte{"guide.js": adminGuideScript, "site.js": adminSiteScript} {
-		m.HandleFunc("GET /admin/"+name, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-cache")
-			w.Write(script)
-		})
+	files := http.StripPrefix("/admin", adminFiles())
+	m.HandleFunc("GET /admin/{$}", func(w http.ResponseWriter, r *http.Request) {
+		websec.Set(w, websec.App)
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		files.ServeHTTP(w, r)
+	})
+	for _, name := range []string{"admin.js", "guide.js", "site.js", "console.css"} {
+		m.Handle("GET /admin/"+name, files)
 	}
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
 	m.HandleFunc("POST /admin/api/login", s.adminLogin)
@@ -79,33 +83,8 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		m.HandleFunc(x.route, s.adminMay(x.area, x.h))
 	}
 	s.accessRoutes(m)
-	m.HandleFunc("GET /admin/console.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(consoleCSS)
-	})
 	s.adminBillingRoutes(m)
 	s.siteRoutes(m)
-}
-
-//go:embed admin_web/console.css
-var consoleCSS []byte
-
-//go:embed admin_web/admin.js
-var adminScript []byte
-
-func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
-	websec.Set(w, websec.App)
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(adminHTML)
-}
-
-func (s *Server) adminJS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(adminScript)
 }
 
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {

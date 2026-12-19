@@ -22,6 +22,8 @@ CREATE TRIGGER images_guess AFTER INSERT ON images WHEN new.room!='' AND new.cat
 END;
 CREATE INDEX images_kind ON images (status, category, id);
 CREATE INDEX images_hotel ON images (hotel_id, status, id);
+-- Finds one picture used for more than one hotel without reading the table.
+CREATE INDEX images_same ON images (sha256, hotel_id) WHERE status!='rejected';
 CREATE INDEX images_broken ON images (id) WHERE broken=1;
 
 -- How far an import is, for the import centre.

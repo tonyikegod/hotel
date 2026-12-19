@@ -49,14 +49,14 @@ func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) 
 	}
 	from, where, a := `images i`, `i.status=?`, []any{p.Status}
 	and := func(c string, v ...any) { where += " AND " + c; a = append(a, v...) }
-	if p.State != "" || p.City != "" || p.Q != "" {
+	// A state has far fewer hotels than there are photos, so start there.
+	if p.State != "" && p.City != "" {
+		and(`i.hotel_id IN (SELECT id FROM hotels WHERE state=? AND city=? COLLATE NOCASE)`, p.State, p.City)
+	} else if p.State != "" {
+		and(`i.hotel_id IN (SELECT id FROM hotels WHERE state=?)`, p.State)
+	}
+	if p.Q != "" {
 		from += ` JOIN hotels h ON h.id=i.hotel_id`
-	}
-	if p.State != "" {
-		and(`h.state=?`, p.State)
-	}
-	if p.City != "" {
-		and(`h.city=? COLLATE NOCASE`, p.City)
 	}
 	for i, w := range strings.Fields(Key(p.Q)) {
 		if i < 6 {
@@ -72,7 +72,11 @@ func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) 
 	switch p.Only {
 	case "":
 	case "shared":
-		and(sharedPhoto)
+		if p.Status == "rejected" {
+			and(sharedPhoto)
+		} else { // the same answer, read once instead of once for each photo
+			and(`i.sha256 IN (SELECT sha256 FROM images WHERE status!='rejected' GROUP BY sha256 HAVING min(hotel_id)!=max(hotel_id))`)
+		}
 	case "poor":
 		and(`i.clear=0`)
 	case "broken":
@@ -432,4 +436,57 @@ func (g *Store) AllProblems(ctx context.Context, id int64, fn func(source, probl
 		}
 	}
 	return rows.Err()
+}
+
+// ---- the review lists, in numbered pages ----
+
+type numbered struct {
+	cols, from, where, order string
+}
+
+var lists = map[string]numbered{
+	"reports": {`r.id,r.hotel_id,r.why,r.note,r.status,r.answer,r.decided_by,r.decided_at,r.created_at,h.name hotel,h.city,h.state,h.lifecycle,(SELECT count(*) FROM reports x WHERE x.hotel_id=r.hotel_id AND x.status='open') open`,
+		`reports r JOIN hotels h ON h.id=r.hotel_id`, `r.status='open'`, `r.id`},
+	"answered": {`r.id,r.hotel_id,r.why,r.note,r.status,r.answer,r.decided_by,r.decided_at,r.created_at,h.name hotel,h.city,h.state,h.lifecycle,0 open`,
+		`reports r JOIN hotels h ON h.id=r.hotel_id`, `r.status!='open'`, `r.id DESC`},
+	"doubles": {`d.id,d.reason,a.id a,a.name a_name,a.city a_city,a.address a_address,a.state state,b.id b,b.name b_name,b.city b_city,b.address b_address`,
+		`duplicates d JOIN hotels a ON a.id=d.a JOIN hotels b ON b.id=d.b`, `d.status='open' AND (?1='' OR a.state=?1)`, `d.id`},
+	"history": {`a.id,a.who,a.action,a.hotel_id,coalesce(h.name,'') hotel,a.details,a.created_at`,
+		`audit a LEFT JOIN hotels h ON h.id=a.hotel_id`, `1`, `a.id DESC`},
+	"imports": {strings.TrimSuffix(strings.TrimPrefix(importCols, "SELECT "), " FROM imports"), `imports`, `1`, `id DESC`},
+	"claims": {`c.id,c.hotel_id,h.name hotel,h.city,h.state,h.address,c.phone,c.name,c.role,c.status,c.verified_at,c.reason,c.evidence_note,c.callback_note,c.decided_by,c.decided_at,c.created_at,coalesce(h.tenant_id,0) tenant_id,
+	 (SELECT count(*) FROM claims x WHERE x.hotel_id=c.hotel_id AND x.id!=c.id AND x.status='pending') others`, `claims c JOIN hotels h ON h.id=c.hotel_id`, `c.status=?1`, `c.id DESC`},
+	"invites": {`i.id,i.hotel_id,h.name hotel,h.state,i.phone,i.text,i.basis,i.status,i.error,i.created_by,i.sent_by,i.sent_at,i.created_at`,
+		`invites i JOIN hotels h ON h.id=i.hotel_id`, `1`, `i.id DESC`},
+	"problems": {`id,source_id,problem`, `import_problems`, `import_id=?1`, `id`},
+}
+
+// ReviewList is one numbered page of a review list. arg is the state for doubles,
+// the status for claims and the import for problems.
+func (g *Store) ReviewList(ctx context.Context, what, arg string, page, size int) (map[string]any, error) {
+	l, ok := lists[what]
+	if !ok {
+		return nil, problem("unknown list")
+	}
+	if size < 1 || size > 100 {
+		size = 20
+	}
+	a := []any{}
+	if strings.Contains(l.where, "?1") {
+		a = append(a, arg)
+	}
+	var total int
+	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM `+l.from+` WHERE `+l.where, a...).Scan(&total); err != nil {
+		return nil, err
+	}
+	page = min(max(1, page), max(1, (total+size-1)/size))
+	rows, err := g.rows(ctx, `SELECT `+l.cols+` FROM `+l.from+` WHERE `+l.where+` ORDER BY `+l.order+` LIMIT `+strconv.Itoa(size)+` OFFSET `+strconv.Itoa((page-1)*size), a...)
+	if what == "claims" {
+		for _, r := range rows {
+			if err == nil {
+				r["files"], err = g.rows(ctx, `SELECT id,name,bytes,created_at FROM evidence WHERE claim_id=?`, r["id"])
+			}
+		}
+	}
+	return map[string]any{"rows": rows, "total": total, "page": page, "size": size}, err
 }

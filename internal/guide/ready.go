@@ -262,12 +262,13 @@ func (g *Store) SettleFar(ctx context.Context, who, basis string) (done, left in
 
 // Publishing is what the person who publishes needs to see: how many hotels
 // are in each group, what stands in the way, and one page of a group.
-func (g *Store) Publishing(ctx context.Context, group, state string, after int64) (Row, error) {
+func (g *Store) Publishing(ctx context.Context, group, state string, after int64, page int) (Row, error) {
 	where, ok := groups[group]
 	if !ok {
 		return nil, problem("unknown list")
 	}
-	out := Row{"size": adminPage, "most": mostAtOnce}
+	page = max(1, page)
+	out := Row{"size": adminPage, "most": mostAtOnce, "page": page}
 	count := func(to string, query string, a ...any) error {
 		var n int
 		if err := g.DB.QueryRowContext(ctx, query, a...).Scan(&n); err != nil {
@@ -295,7 +296,7 @@ func (g *Store) Publishing(ctx context.Context, group, state string, after int64
 		}
 	}
 	out["reasons"] = reasons
-	list, err := g.rows(ctx, `SELECT id,name,city,state,address,source,source_id,reuse,phone!='' phone,lat_e6 IS NOT NULL pin,cover!='' photo,publish_basis,publish_by,publish_at,`+whyNot+` why FROM hotels WHERE `+where+` AND (?1='' OR state=?1) AND id>?2 ORDER BY id LIMIT ?3`, state, after, adminPage)
+	list, err := g.rows(ctx, `SELECT id,name,city,state,address,source,source_id,reuse,phone!='' phone,lat_e6 IS NOT NULL pin,cover!='' photo,publish_basis,publish_by,publish_at,`+whyNot+` why FROM hotels WHERE `+where+` AND (?1='' OR state=?1) AND id>?2 ORDER BY id LIMIT ?3 OFFSET ?4`, state, after, adminPage, (page-1)*adminPage)
 	out["hotels"] = list
 	return out, err
 }
@@ -306,7 +307,7 @@ func (g *Store) Counts(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	p, err := g.Publishing(ctx, "eligible", "", 0)
+	p, err := g.Publishing(ctx, "eligible", "", 0, 1)
 	if err != nil {
 		return err
 	}

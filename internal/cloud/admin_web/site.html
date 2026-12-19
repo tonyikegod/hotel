@@ -1,8 +1,8 @@
-<template x-if="tab==='site'"><div x-data="siteConsole()" class="guide site">
+<template x-if="tab==='site'"><div x-data="siteConsole()" class="site">
 <p class="err" x-show="err" x-text="err"></p>
 <template x-if="f"><form @submit.prevent="save()" @input="dirty=true">
 <section class="card"><h2>Google and other search engines</h2><p>What people see in search results. Leave a box empty to use our words, shown in grey.</p>
-<div class="row chips"><template x-for="p in pages" :key="p.path"><button type="button" class="btn ghost" :class="{on:at===p.path}" @click="at=p.path" x-text="p.name"></button></template></div>
+<div class="tabs"><template x-for="p in pages" :key="p.path"><button type="button" :aria-pressed="at===p.path" @click="at=p.path" x-text="p.name"></button></template></div>
 <template x-for="p in pages.filter(p=>p.path===at)" :key="p.path"><div>
 <label>Title<input type="text" maxlength="70" x-model="f.pages[p.path].title" :placeholder="p.own.title"></label>
 <small class="count" :class="{warn:title(p).length>60}" x-text="title(p).length+' characters'+(title(p).length>60?'. Google often cuts titles after about 60':'')"></small>

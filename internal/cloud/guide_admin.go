@@ -172,6 +172,24 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		next, looked, broken, err := s.guide.CheckFiles(r.Context(), int64(after))
 		return map[string]any{"next": next, "looked": looked, "broken": broken}, err
 	})
+	// The review lists in numbered pages. Who claims a hotel, and whom we
+	// invited, is for super admins only.
+	m.HandleFunc("GET /admin/api/guide/list/{what}", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
+		what := r.PathValue("what")
+		if (what == "claims" || what == "invites") && !a.may("all") {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "your account can't do this"})
+			return
+		}
+		out, err := s.guide.ReviewList(r.Context(), what, r.URL.Query().Get("is"), int(num(r, "page")), int(num(r, "size")))
+		if err != nil {
+			s.guideErr(w, err)
+			return
+		}
+		if what == "invites" {
+			out["on"], out["per_day"] = invitesOn(), invitesPerDay()
+		}
+		writeJSON(w, http.StatusOK, out)
+	}))
 	get("/towns", func(r *http.Request) (any, error) { return s.guide.Towns(r.Context(), r.URL.Query().Get("state")) })
 	get("/places", s.guidePlaces)
 	// Following up hotels that haven't joined. Nothing here sends a message.
@@ -214,7 +232,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		if err := s.markJoined(r.Context()); err != nil {
 			return nil, err
 		}
-		return s.guide.Publishing(r.Context(), r.URL.Query().Get("group"), r.URL.Query().Get("state"), num(r, "after"))
+		return s.guide.Publishing(r.Context(), r.URL.Query().Get("group"), r.URL.Query().Get("state"), num(r, "after"), int(num(r, "page")))
 	})
 	do(true, "/publish-next", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		if err := s.markJoined(r.Context()); err != nil {

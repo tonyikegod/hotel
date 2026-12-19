@@ -132,7 +132,14 @@ var queues = map[string]string{
 	"pins":       "EXISTS(SELECT 1 FROM pins WHERE hotel_id=h.id AND status='candidate')",
 	"no_photos":  noPhoto,
 	"doubles":    "lifecycle!='archived' AND id IN " + doubles,
-	"images":     "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
+	// The lists behind the numbers on the overview: the same conditions.
+	"addressed": "address_ok=1 AND lifecycle!='archived'",
+	"phoned":    "phone!=''",
+	"pinned":    "lat_e6 IS NOT NULL",
+	"pictured":  "cover!=''",
+	"claimed":   "claim_state='approved'",
+	"joined":    "tenant_id IS NOT NULL",
+	"images":    "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
 }
 
 func (w Work) where() (string, []any, error) {

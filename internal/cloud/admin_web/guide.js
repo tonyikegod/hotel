@@ -1,129 +1,167 @@
-// Admin console: the hotel guide (T77). Every list comes a page at a time from
-// the server; nothing here decides who may do what, the server does.
-const GUIDE_TABS = [['overview', 'Overview'], ['visits', 'Visitors'], ['hotels', 'Hotels'], ['publish', 'Publishing'], ['photos', 'Photos'], ['reports', 'Reports'], ['duplicates', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['imports', 'Imports'], ['audit', 'History'], ['security', 'Security']];
-const GUIDE_QUEUES = { draft: 'New, not checked', contacts: 'Contacts to check', pins: 'Map pins to check', images: 'Photos to check', no_address: 'No street address', no_state: 'State not known', reviewed: 'Checked, not public', published: 'Public', archived: 'Archived', '': 'All records' };
-function guideConsole() {
-  return {
-    tabs: GUIDE_TABS, queues: GUIDE_QUEUES, view: 'overview', o: null, rows: [], more: false, total: 0, working: false, err: '',
-    queue: 'draft', state: '', find: '', after: [0], picked: [], rec: null, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' },
-    claimStatus: 'pending', held: [], inbox: [], imp: { kind: 'hotels', dry: true }, problems: null, invitesOn: false, perDay: 0, mfa: null, code: '', block: {}, photos: {}, right: '', answered: false, v: null, span: 30, rank: 'opened', p: null, group: 'eligible', basis: '', farWhy: '', refused: [], vstate: '', top: [], skip: 0,
-    async init() { await this.go('overview'); },
-    sure(q) { return window.confirm(q); },
-    async call(method, path, body) { return this.api(method, '/guide' + path, body); },
-    // act does one change, says how it went, and reloads what is on screen.
-    async act(path, body, done) {
-      if (this.working) return false;
-      this.working = true;
-      try { const r = await this.call('POST', path, body || {}); this.toast(r.next || done || 'Saved'); return r; }
-      catch (e) { this.toast(e.message, true); return false; }
-      finally { this.working = false; }
-    },
-    async go(v) { this.view = v; this.rows = []; this.rec = null; this.problems = null; this.after = [0]; this.picked = []; this.code = ''; this.refused = []; await this.load(); },
-    async load() {
-      this.err = '';
-      const at = this.after.at(-1);
-      try {
-        if (this.view === 'overview' || this.view === 'security') this.o = await this.call('GET', '/overview');
-        if (this.view === 'visits') { this.v = await this.call('GET', '/visits?days=' + this.span); this.skip = 0; await this.ranking(); }
-        if (this.view === 'hotels') {
-          const r = await this.call('GET', '/hotels?' + new URLSearchParams({ queue: this.queue, state: this.state, q: this.find, after: at }));
-          this.rows = r.hotels; this.total = r.total; this.more = r.hotels.length === r.size;
-        }
-        if (this.view === 'publish') { const r = await this.call('GET', '/publishing?' + new URLSearchParams({ group: this.group, state: this.state, after: at })); this.p = r; this.rows = r.hotels; this.more = r.hotels.length === r.size; }
-        if (this.view === 'photos') { const r = await this.call('GET', '/photos?' + new URLSearchParams({ state: this.state, after: at })); this.rows = r.photos; this.total = r.total; this.more = r.photos.length === 24; r.photos.forEach(p => this.photo(p.id)); }
-        if (this.view === 'reports') this.page((await this.call('GET', '/reports?after=' + at + (this.answered ? '&done=1' : ''))).map(r => ({ ...r, say: '' })));
-        if (this.view === 'duplicates') this.page(await this.call('GET', '/duplicates?after=' + at));
-        if (this.view === 'audit') this.page(await this.call('GET', '/audit?before=' + at));
-        if (this.view === 'claims') { this.page((await this.call('GET', '/claims?status=' + this.claimStatus + '&before=' + at)).map(c => ({ ...c, evidence: '', callback: '', why: '', code: '', tenant: '' }))); this.held = (await this.call('GET', '/held')).map(h => ({ ...h, note: '', code: '' })); }
-        if (this.view === 'invites') { const r = await this.call('GET', '/invites?before=' + at); this.page(r.invites); this.invitesOn = r.on; this.perDay = r.per_day; }
-        if (this.view === 'imports') { const r = await this.call('GET', '/imports?before=' + at); this.page(r.imports); this.inbox = r.files; }
-      } catch (e) { this.err = e.message; }
-    },
-    // ---- visitors
-    async ranking(skip = 0) { try { this.top = await this.call('GET', '/visits/hotels?' + this.asked() + '&skip=' + skip); this.skip = skip; } catch (e) { this.toast(e.message, true); } },
-    asked() { return new URLSearchParams({ days: this.span, sort: this.rank, state: this.vstate }); },
-    versus(k) {
-      const a = this.v.now[k] || 0, b = this.v.before[k] || 0;
-      if (!b) return a ? 'None in the period before' : '';
-      const p = Math.round((a - b) * 100 / b);
-      return p === 0 ? 'Same as the period before' : Math.abs(p) + '% ' + (p > 0 ? 'more' : 'fewer') + ' than before';
-    },
-    share(n, list) { const all = list.reduce((x, r) => x + r.n, 0); return all ? Math.round(n * 100 / all) + '%' : ''; },
-    tall(list, key = 'n') { return Math.max(1, ...list.map(r => r[key])); },
-    // Every day of the period, with 0 where nobody came.
-    daysAll() {
-      const have = Object.fromEntries(this.v.days.map(d => [d.day, d])), out = [];
-      for (let d = new Date(this.v.from + 'T12:00:00Z'), end = new Date(this.v.to + 'T12:00:00Z'); d <= end; d.setUTCDate(d.getUTCDate() + 1)) { const k = d.toISOString().slice(0, 10); out.push(have[k] || { day: k, visitors: 0, pages: 0 }); }
-      return out;
-    },
-    hours() { const have = Object.fromEntries(this.v.hour.map(h => [+h.name, h.n])); return Array.from({ length: 24 }, (_, h) => ({ h, n: have[h] || 0 })); },
-    busiest() { const t = [...this.hours()].sort((a, b) => b.n - a.n)[0]; return t.n ? 'Busiest: ' + t.h + ':00 to ' + (t.h + 1) % 24 + ':00' : 'No visits yet'; },
-    steps() { const n = this.v.now, a = n.visitor || 0; return [['Visited the site', a], ['Searched', n['Searched'] || 0], ['Opened a hotel', n['Opened a hotel'] || 0], ['Tapped Call', n['Tapped Call'] || 0], ['Tapped Directions', n['Tapped Directions'] || 0], ['Used my location', n['Used my location'] || 0], ['Started a claim', n['Started a claim'] || 0]]; },
-    async csv() {
-      const res = await fetch('/admin/api/guide/visits.csv?' + this.asked(), { headers: { Authorization: 'Bearer ' + this.token } });
-      if (!res.ok) return this.toast('The file could not be made', true);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'hotel-visits-' + this.v.to + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    },
-    page(list) { this.rows = list; this.more = list.length === 50; },
-    async next() { this.after.push(this.rows.at(-1).id); this.picked = []; await this.load(); window.scrollTo(0, 0); },
-    async prev() { this.after.pop(); this.picked = []; await this.load(); window.scrollTo(0, 0); },
-    async search() { this.after = [0]; this.picked = []; this.rec = null; await this.load(); },
-    async move(to) {
-      const n = this.picked.length;
-      if (!n || !this.sure('Move ' + n + (n === 1 ? ' hotel' : ' hotels') + ' to “' + to + '”?')) return;
-      const r = await this.act('/lifecycle', { ids: this.picked, to });
-      if (r) { this.toast(r.changed + ' of ' + r.asked + ' changed'); await this.search(); }
-    },
-    async open(id) {
-      try { this.rec = await this.call('GET', '/hotels/' + id); } catch (e) { this.toast(e.message, true); return; }
-      const r = this.rec; this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type, keep: false };
-      r.contacts.forEach(c => { c.how = c.note; c.sharedNote = ''; }); r.pins.forEach(p => { p.exact = p.precision === 'unknown' ? 'building' : p.precision; p.how = p.evidence; }); r.images.forEach(i => { i.right = i.note || i.licence; this.photo(i.id); });
-      window.scrollTo(0, 0);
-    },
-    async photo(id) {
-      if (this.photos[id]) return;
-      const res = await fetch('/admin/api/guide/images/' + id, { headers: { Authorization: 'Bearer ' + this.token } });
-      if (res.ok) this.photos[id] = URL.createObjectURL(await res.blob());
-    },
-    async change(path, body, done) { const id = this.rec?.id; if (await this.act(path, body, done)) { if (id) await this.open(id); else await this.load(); } },
-    async decide(c, action) {
-      if (!this.sure({ approve: 'Make ' + c.name + ' the owner of ' + c.hotel + '?', reject: 'Reject this claim?', suspend: 'Suspend this owner? Online booking stops at once.', restore: 'Give the hotel back to this owner?', link: 'Join this record to registered hotel ' + c.tenant + '?' }[action])) return;
-      if (await this.act('/claims/' + c.id, { action, code: c.code, evidence: c.evidence, callback: c.callback, reason: c.why, tenant: c.tenant })) await this.load();
-    },
-    // Photos seen together can be answered together, with one permission.
-    async answer(approve) {
-      const n = this.picked.length;
-      if (!n || !this.sure((approve ? 'Show ' : 'Reject ') + n + (n === 1 ? ' photo' : ' photos') + (approve ? ' to the public?' : '?'))) return;
-      if (await this.act('/photos', { ids: this.picked, approve, licence: this.right }, approve ? 'Approved' : 'Rejected')) { this.picked = []; await this.load(); }
-    },
-    whyText: k => ({ closed: 'It has closed down', contact: 'The phone number is wrong', place: 'The address or map is wrong', photo: 'A photo is not of this hotel', fake: 'It is not a real hotel', mine: 'They work there and want it corrected or removed', other: 'Something else' })[k] || k,
-    // ---- publishing: the server decides who is eligible; a person says why
-    async published(r) {
-      this.refused = r.refused || []; this.picked = [];
-      this.toast(this.number(r.changed) + (r.changed === 1 ? ' hotel is' : ' hotels are') + ' public now' + (this.refused.length ? '. ' + this.number(this.refused.length) + ' were not: see why' : '') + (r.left ? '. ' + this.number(r.left) + ' left' : ''));
-      this.after = [0]; await this.load();
-    },
-    async publish() { const n = this.picked.length; if (!this.sure('Show ' + n + (n === 1 ? ' hotel' : ' hotels') + ' to the public, as directory only?\n\nReason: ' + this.basis)) return; const r = await this.act('/lifecycle', { ids: this.picked, to: 'published', basis: this.basis }); if (r) await this.published(r); },
-    async publishNext() { if (!this.sure('Show ' + this.number(Math.min(this.p.most, this.p.eligible)) + ' hotels' + (this.state ? ' in ' + this.state : '') + ' to the public, as directory only?\n\nReason: ' + this.basis)) return; const r = await this.act('/publish-next', { state: this.state, basis: this.basis }); if (r) await this.published(r); },
-    async far() { if (!this.sure('Say that ' + this.number(Math.min(this.p.most, this.p.far)) + ' pairs of like names, in different towns and streets, are different hotels?')) return; const r = await this.act('/duplicates/far', { basis: this.farWhy }); if (r) { this.toast(this.number(r.changed) + ' pairs settled' + (r.left ? ', ' + this.number(r.left) + ' left' : '')); await this.load(); } },
-    kept() { const f = (this.rec.fixed || '').split(',').filter(Boolean); return f.length ? 'Set here, so imports leave these alone: ' + f.map(x => ({ lga: 'LGA', city: 'town', type: 'kind' })[x] || x).join(', ') + '.' : 'What you change here, imports will leave alone. The rest follows the source.'; },
-    async settle(r, how) {
-      if (how === 'hide' && !this.sure('Take ' + r.hotel + ' off the public site?')) return;
-      if (await this.act('/reports/' + r.id, { fixed: how === 'fixed', hide: how === 'hide', answer: r.say })) await this.load();
-    },
-    async undo(i) {
-      if (!this.sure('Undo this import of ' + i.file + '?\n\n' + { hotels: 'Every hotel it brought in is archived and leaves the public site. Hotels that have joined or are being claimed stay. Details it changed on older hotels are kept.', images: 'Every photo it brought in is taken off the public site.', contacts: 'Contacts nobody has approved yet are rejected. Approved ones stay.' }[i.kind] + '\n\nNothing is deleted. Importing the file again brings it back.')) return;
-      const r = await this.act('/imports/' + i.id + '/undo'); if (r) { this.toast(this.number(r.changed) + ' taken back'); await this.load(); }
-    },
-    async document(f) {
-      const res = await fetch('/admin/api/guide/evidence/' + f.id, { headers: { Authorization: 'Bearer ' + this.token } });
-      if (!res.ok) return this.toast('The document could not be opened', true);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    },
-    async send(i) { if (this.sure('Send this paid SMS to ' + i.phone + '?\n\n' + i.text)) { await this.act('/invites/' + i.id + '/send', { confirm: 'send' }, 'Sent'); await this.load(); } },
-    async runImport() { if (await this.act('/imports', this.imp, 'Waiting to start. It runs in the background')) await this.load(); },
-    async startMFA() { try { this.mfa = await this.api('POST', '/mfa/start', {}); } catch (e) { this.toast(e.message, true); } },
-    async confirmMFA() { try { await this.api('POST', '/mfa/confirm', { code: this.code }); this.mfa = null; this.code = ''; this.me.mfa = true; this.toast('Done. You will need the app each time you sign in'); } catch (e) { this.toast(e.message, true); } },
-    when: s => fmtTime(s),
-  };
+// The console's directory screens: records, photos, imports, publishing,
+// review, follow-up and visitors (T77, T88). Every list is a numbered page
+// from the server; nothing here decides who may do what, the server does.
+const QUEUES = { '': 'All records', published: 'Public', draft: 'New, not checked', reviewed: 'Checked, not public', no_address: 'No street address', no_state: 'State not known', doubles: 'Possible doubles', contacts: 'Phone numbers to check', pins: 'Map pins to check', images: 'Photos to check', no_photos: 'No photos', addressed: 'With a street address', phoned: 'With an approved phone', pinned: 'With an approved map pin', pictured: 'With an approved photo', claimed: 'With an approved owner', joined: 'Registered on ghms.ng', archived: 'Archived' };
+const KINDS = { exterior: 'Outside', room: 'Room', bathroom: 'Bathroom', restaurant: 'Restaurant', facility: 'Facility' };
+const PHOTO_ONLY = { '': 'All photos', plain: 'Kind not known', shared: 'Same picture at other hotels', poor: 'Small or blurred', broken: 'File missing' };
+const STAGES = { discovered: 'Found', checked: 'Phone checked', ready: 'Ready to contact', contacted: 'Contacted', interested: 'Interested', started: 'Started a claim', proved: 'Proved the phone', approved: 'Owner approved', registered: 'Registered', not_interested: 'Not interested' };
+const IMPORT_KIND = { hotels: 'Hotels', contacts: 'Contacts', images: 'Photos' };
+const JOB = { queued: ['Waiting', 'blue'], running: ['Running', 'blue'], done: ['Finished', 'good'], failed: ['Stopped', 'bad'] };
+const WHY = { closed: 'It has closed down', contact: 'The phone number is wrong', place: 'The address or map is wrong', photo: 'A photo is not of this hotel', fake: 'It is not a real hotel', mine: 'They work there and want it changed', other: 'Something else' };
+
+// ---- private photos ----
+// A photo needs the sign-in, so it is fetched when it comes into view, at most
+// four at a time. The last 120 stay in memory; older ones are let go.
+const shots = new Map(), shotLine = []; let shotsNow = 0;
+function shotWork(token) {
+  while (shotsNow < 4 && shotLine.length) {
+    const job = shotLine.shift(); if (!job.el.isConnected) continue;
+    shotsNow++;
+    fetch('/admin/api/guide/images/' + job.key, { headers: { Authorization: 'Bearer ' + token }, signal: job.ctl.signal })
+      .then(r => { if (!r.ok) throw new Error('gone'); return r.blob(); })
+      .then(b => {
+        const url = URL.createObjectURL(b); shots.set(job.key, url); job.el.src = url; job.el.alt = job.alt;
+        if (shots.size > 120) { const [k, u] = shots.entries().next().value; shots.delete(k); URL.revokeObjectURL(u); }
+      })
+      .catch(e => { if (e.name !== 'AbortError') { job.el.removeAttribute('src'); job.el.alt = 'This photo could not be opened'; } })
+      .finally(() => { shotsNow--; shotWork(token); });
+  }
 }
+document.addEventListener('alpine:init', () => {
+  // x-shot="[id, what it shows, large]"
+  Alpine.directive('shot', (el, { expression }, { evaluateLater, effect, cleanup }) => {
+    const get = evaluateLater(expression); let ctl = null, near = null, want = '';
+    effect(() => get(([id, alt, large]) => {
+      const key = id + (large ? '?large=1' : ''); if (key === want) return; want = key;
+      if (ctl) ctl.abort(); if (near) near.disconnect(); ctl = new AbortController(); const mine = ctl;
+      const go = () => {
+        const have = shots.get(key);
+        if (have) { shots.delete(key); shots.set(key, have); el.src = have; el.alt = alt; return; }
+        shotLine.push({ el, key, alt, ctl: mine }); shotWork(sessionStorage.getItem('hms_admin') || '');
+      };
+      near = new IntersectionObserver(l => { if (l.some(x => x.isIntersecting)) { near.disconnect(); go(); } }, { rootMargin: '300px' }); near.observe(el);
+    }));
+    cleanup(() => { if (ctl) ctl.abort(); if (near) near.disconnect(); });
+  });
+});
+
+// ticks: rows chosen on this page, forgotten when the page changes.
+function ticks(rows) { return { picked: [], all_(d) { return (d && d[rows] || []).length > 0 && this.picked.length === d[rows].length; }, tickAll(d, on) { this.picked = on ? d[rows].map(r => r.id) : []; }, got() { this.picked = []; } }; }
+const towns = { list: [], of: null, async townsOf(state) { if (this.of === state) return; this.of = state; this.list = []; if (state) try { this.list = await this.api('GET', '/guide/towns?' + query({ state })); } catch (e) { /* the town box stays empty */ } } };
+
+// ---- directory ----
+function directory() { return { ...feed(p => p.rec ? null : '/guide/hotels?' + query({ queue: p.queue, state: p.state, city: p.city, q: p.q, sort: p.sort, page: p.page || 1, size: 25 })), ...ticks('hotels'), ...towns, QUEUES, o: null,
+  async start() { this.townsOf(this.p.state); this.$watch('route', () => this.townsOf(this.p.state)); const old = kept.get('/guide/overview'); if (old) this.o = old.data; try { this.o = await this.api('GET', '/guide/overview'); keep('/guide/overview', this.o); } catch (e) { /* the list still works */ } },
+  async move(to, whole) {
+    const n = whole ? Math.min(500, this.d.total) : this.picked.length; if (!n) return;
+    if (!await this.ask(to === 'archived' ? 'Archive ' + plural(n, 'record') + '?' : 'Mark ' + plural(n, 'record') + ' as checked?', to === 'archived' ? 'They leave the public site. Nothing is deleted.' : 'This does not make them public.', to === 'archived' ? 'Archive' : 'Mark checked', to === 'archived')) return;
+    const p = this.p, r = await this.act('/guide/lifecycle', whole ? { all: true, queue: p.queue || '', state: p.state || '', city: p.city || '', q: p.q || '', to } : { ids: this.picked, to }, 'Done');
+    if (r) { this.toast(number(r.changed) + ' of ' + number(r.asked) + ' changed'); this.reload(); this.count(); }
+  } }; }
+
+// one directory record
+function record() { return { ...feed(p => p.rec ? '/guide/hotels/' + p.rec : null), KINDS, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' }, basis: '', invite: '', allow: '', big: null,
+  got(r) {
+    this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type, keep: false };
+    r.contacts.forEach(c => { c.how = c.note; c.note2 = ''; }); r.pins.forEach(x => { x.exact = x.precision === 'unknown' ? 'building' : x.precision; x.how = x.evidence; });
+  },
+  async change(path, body, done) { if (await this.act('/guide' + path, body, done)) { await this.reload(); this.count(); } },
+  async block(c) { if (await this.ask('Block ' + c.value + ' for every hotel?', 'For booking agencies and numbers that belong to nobody’s hotel.', 'Block', true)) await this.change('/block', { value: c.value, reason: c.how || 'Booking agency' }, 'Blocked'); },
+  keeps() { const f = (this.d.fixed || '').split(',').filter(Boolean); return f.length ? 'Set by a person, so imports leave these alone: ' + f.map(x => ({ lga: 'LGA', city: 'town', type: 'kind' })[x] || x).join(', ') + '.' : 'What you change here, imports leave alone.'; } }; }
+
+// ---- photos ----
+function photoCentre() { return { ...feed(p => '/guide/photos?' + query({ status: p.status || 'staged', state: p.state, city: p.city, category: p.kind, only: p.only, q: p.q, hotel: p.hotel, page: p.page, size: 24 })), ...ticks('photos'), ...towns, KINDS, PHOTO_ONLY, counts: null, allow: '', kind: '', big: null, opener: null, looking: 0,
+  async start() { this.townsOf(this.p.state); this.$watch('route', () => this.townsOf(this.p.state)); this.sums(); },
+  async sums() { try { this.counts = await this.api('GET', '/guide/photo-counts'); } catch (e) { /* only the numbers */ } },
+  blocked(x) { return x.shared ? 'Also used for ' + plural(x.shared, 'other hotel') + ', so it can’t be approved' : x.broken ? 'The file is missing on the server' : ''; },
+  async after(ok) { if (ok) { this.picked = []; await this.reload(); this.sums(); this.count(); } },
+  async decide(ids, approve) {
+    if (!ids.length || !await this.ask((approve ? 'Show ' : 'Reject ') + plural(ids.length, 'photo') + (approve ? ' to the public?' : '?'), approve ? 'The permission you wrote is kept with each photo: “' + this.allow + '”' : 'They stay private. You can approve them later.', approve ? 'Approve' : 'Reject', !approve)) return;
+    const ok = await this.act('/guide/photos', { ids, approve, licence: this.allow }, approve ? 'Approved' : 'Rejected'); if (ok) this.close_(); await this.after(ok);
+  },
+  async sort(ids, kind) { if (ids.length && kind) await this.after(await this.act('/guide/photo-category', { ids, category: kind }, 'Sorted')); this.kind = ''; },
+  async main(x) { if (await this.act('/guide/images/' + x.id + '/main', {}, 'Main photo of ' + x.hotel)) { this.close_(); this.reload(); } },
+  see(x) { this.opener = document.activeElement; this.big = x; }, close_() { this.big = null; if (this.opener) this.opener.focus(); },
+  step(n) { const l = this.d.photos, i = l.findIndex(x => x.id === this.big.id) + n; if (l[i]) this.big = l[i]; },
+  // Looks for files that went missing, 2,000 photos at a time.
+  async files() {
+    let after = 0, looked = 0, broken = 0;
+    try { do { const r = await this.api('POST', '/guide/photo-files', { after }); after = r.next; looked += r.looked; broken += r.broken; this.looking = looked; } while (after); this.toast(number(looked) + ' photos looked at, ' + number(broken) + ' files missing'); this.sums(); }
+    catch (e) { this.toast(e.message, true); } finally { this.looking = 0; }
+  } }; }
+
+// ---- imports ----
+// job puts an import into words and numbers. A trial run saves nothing, so its
+// place in the file is kept apart (tried).
+function job(i) {
+  const trial = !!i.dry, at = trial && i.status !== 'done' ? i.tried : Math.max(i.position, trial ? i.tried : 0), total = i.total || 0;
+  const pct = total ? Math.min(100, at * 100 / total) : i.status === 'done' ? 100 : null;
+  const beat = i.beat_at ? (Date.now() - new Date(i.beat_at)) / 1000 : null, ran = i.run_at && i.beat_at ? (new Date(i.beat_at) - new Date(i.run_at)) / 1000 : 0;
+  const speed = i.status === 'running' && ran > 5 && at > i.run_from ? (at - i.run_from) / ran : 0, left = total ? Math.max(0, total - at) : null;
+  return { trial, at, total, pct, left, speed, name: IMPORT_KIND[i.kind] + ' import #' + i.id, quiet: i.status === 'running' && beat !== null && beat > 180,
+    ends: speed && left ? fmtTime(new Date(Date.now() + left / speed * 1000).toISOString()) : '', chip: i.stop_by && i.status === 'running' ? ['Stopping', 'warn'] : JOB[i.status] || [label(i.status), ''] };
+}
+function importCentre() { return { ...feed(p => '/guide/list/imports?' + query({ page: p.page, size: 15 }), { every: 12000, when: s => !!s.now_() }), job, files_: [], ask_: { kind: 'hotels', file: '', dry: true }, see_: null, bad: null, opener: null,
+  async start() { try { const r = await this.api('GET', '/guide/imports'); this.files_ = r.files; } catch (e) { this.toast(e.message, true); } },
+  now_() { return this.d && this.d.rows.find(i => i.status === 'running' || i.status === 'queued'); },
+  head() { return this.d && (this.now_() || this.d.rows[0]); },
+  async begin() {
+    const a = this.ask_; if (!a.dry && !await this.ask('Import ' + a.file + ' for real?', 'New records wait for a check before anyone can see them. Photos stay private. You can undo the import.', 'Start')) return;
+    if (await this.act('/guide/imports', a, 'Waiting to start. It runs on its own')) this.reload();
+  },
+  async stop_(i) { if (await this.ask('Stop this import?', 'It stops after the records it is saving now. What is saved stays, and it can go on later from there.', 'Stop', true) && await this.act('/guide/imports/' + i.id + '/stop', {}, 'It stops at the next safe point')) this.reload(); },
+  async on_(i) { if (await this.act('/guide/imports/' + i.id + '/resume', {}, 'It goes on from where it stopped')) this.reload(); },
+  async undo(i) {
+    if (!await this.ask('Undo the import of ' + i.file + '?', { hotels: 'Every hotel it brought in is archived and leaves the public site. Hotels that joined or are being claimed stay. Details it changed on older hotels are kept.', images: 'Every photo it brought in is taken off the public site.', contacts: 'Contacts nobody has approved yet are rejected. Approved ones stay.' }[i.kind] + ' Nothing is deleted: importing the file again brings it back.', 'Undo', true)) return;
+    const r = await this.act('/guide/imports/' + i.id + '/undo', {}, 'Undone'); if (r) { this.toast(number(r.changed) + ' taken back'); this.reload(); this.count(); }
+  },
+  async problems(i, page = 1) { try { this.bad = { id: i.id, ...await this.api('GET', '/guide/list/problems?' + query({ is: i.id, page, size: 15 })) }; } catch (e) { this.toast(e.message, true); } },
+  badNums() { const b = this.bad; return { page: b.page, total: b.total, size: b.size, go: n => this.problems(b, n) }; } }; }
+
+// ---- review queue ----
+const REVIEW = [['', 'What is waiting'], ['reports', 'Reports'], ['doubles', 'Possible doubles'], ['claims', 'Ownership claims'], ['invites', 'Invitations'], ['history', 'History']];
+function review() { return { ...feed(p => ({ '': '/guide/overview', undefined: '/guide/overview', reports: '/guide/list/' + (p.done ? 'answered' : 'reports') + '?', doubles: '/guide/list/doubles?' + query({ is: p.state }), claims: '/guide/list/claims?' + query({ is: p.is || 'pending' }), invites: '/guide/list/invites?', history: '/guide/list/history?' })[p.view] + (p.view ? '&' + query({ page: p.page, size: p.view === 'history' ? 25 : 10 }) : '')), REVIEW, WHY, held: [],
+  got(d) { (d.rows || []).forEach(r => Object.assign(r, { say: '', doc: '', call: '', code: '', join: '' })); if (this.p.view === 'claims') this.holds(); },
+  tabs_() { return REVIEW.filter(t => this.can('all') || !['claims', 'invites'].includes(t[0])); },
+  async holds() { try { this.held = (await this.api('GET', '/guide/held')).map(h => ({ ...h, note: '', code: '' })); } catch (e) { this.toast(e.message, true); } },
+  async change(path, body, done) { if (await this.act('/guide' + path, body, done)) { this.reload(); this.count(); } },
+  async settle(r, how) { if (how === 'hide' && !await this.ask('Take ' + r.hotel + ' off the public site?', 'You can make it public again later.', 'Take it off', true)) return; await this.change('/reports/' + r.id, { fixed: how === 'fixed', hide: how === 'hide', answer: r.say }); },
+  async decide(c, action) {
+    const t = { approve: ['Make ' + c.name + ' the owner?', 'Of ' + c.hotel + '. A code proves who holds the phone, not who owns the hotel: approve only after you saw a document and called the hotel.', 'Approve owner'], reject: ['Reject this claim?', 'The claimant sees your reason.', 'Reject', true], suspend: ['Suspend this owner?', 'Online booking for ' + c.hotel + ' stops at once.', 'Suspend', true], restore: ['Give the hotel back?', c.name + ' is the owner of ' + c.hotel + ' again.', 'Give back'], link: ['Join to registered hotel ' + c.join + '?', 'The directory record and that hotel become one.', 'Join'] }[action];
+    if (await this.ask(...t)) await this.change('/claims/' + c.id, { action, code: c.code, evidence: c.doc, callback: c.call, reason: c.say, tenant: c.join });
+  },
+  paper(f) { return this.save('/guide/evidence/' + f.id, f.name); },
+  async send(i) { if (await this.ask('Send this paid SMS to ' + i.phone + '?', i.text, 'Send')) await this.change('/invites/' + i.id + '/send', { confirm: 'send' }, 'Sent'); } }; }
+
+// ---- publishing ----
+function publishing() { return { ...feed(p => '/guide/publishing?' + query({ group: p.group || 'eligible', state: p.state, page: p.page || 1 })), ...ticks('hotels'), basis: '', farWhy: '', refused: [],
+  nums() { const d = this.d || {}; return { page: d.page || 1, size: d.size || 50, total: d[this.p.group || 'eligible'] || 0, go: n => this.set({ page: n }) }; },
+  async out(r) { if (!r) return; this.refused = r.refused || []; this.toast(number(r.changed) + ' public now' + (this.refused.length ? ', ' + number(this.refused.length) + ' were not: see why' : '') + (r.left ? ', ' + number(r.left) + ' left' : '')); this.reload(); this.count(); },
+  async publish() { if (await this.ask('Show ' + plural(this.picked.length, 'hotel') + ' to the public?', 'As directory only: nobody can book them. Your reason is kept: “' + this.basis + '”', 'Make public')) this.out(await this.act('/guide/lifecycle', { ids: this.picked, to: 'published', basis: this.basis }, 'Done')); },
+  async next() { const n = Math.min(this.d.most, this.d.eligible); if (await this.ask('Show ' + plural(n, 'hotel') + (this.p.state ? ' in ' + this.p.state : '') + ' to the public?', 'As directory only: nobody can book them. Your reason is kept: “' + this.basis + '”', 'Make public')) this.out(await this.act('/guide/publish-next', { state: this.p.state || '', basis: this.basis }, 'Done')); },
+  async far() { const n = Math.min(this.d.most, this.d.far); if (!await this.ask('Say that ' + plural(n, 'pair') + ' are different hotels?', 'Like names, in different towns and on different streets.', 'They are different')) return; const r = await this.act('/guide/duplicates/far', { basis: this.farWhy }, 'Done'); if (r) { this.toast(number(r.changed) + ' pairs settled' + (r.left ? ', ' + number(r.left) + ' left' : '')); this.reload(); this.count(); } } }; }
+
+// ---- follow-up of listed hotels ----
+function followUp() { return { ...feed(p => '/guide/leads?' + query({ stage: p.stage, state: p.state, q: p.q, who: p.mine && this_me(), due: p.due, page: p.page })), STAGES, one: null, notes: [], f: {}, opener: null,
+  async see(h) { this.opener = document.activeElement; this.one = h; this.f = { said: '', who: h.who || this.me.email, due: h.due, note: '' }; this.notes = []; try { this.notes = await this.api('GET', '/guide/leads/' + h.id); } catch (e) { this.toast(e.message, true); } },
+  shut() { this.one = null; if (this.opener) this.opener.focus(); },
+  async put() { if (await this.act('/guide/leads/' + this.one.id, this.f, 'Saved')) { this.shut(); this.reload(); } } }; }
+const this_me = () => Alpine.$data(document.body).me.email;
+
+// ---- places ----
+function places() { return { ...feed((p, s) => s.can('guide') ? '/guide/places?' + query({ state: p.state, by: p.by, q: p.q, page: p.page, size: 25 }) : '/areas?' + query({ q: p.q, page: p.page, towns: p.by === 'city' ? 1 : '', size: 25 })) }; }
+
+// ---- visitors ----
+function visitors() { return { ...feed(p => '/guide/visits?days=' + (p.days || 30)), top: [], skip: 0,
+  start() { this.ranking(); this.$watch('route', () => { if (this.tab === 'visits') this.ranking(); }); },
+  asked() { return query({ days: this.p.days || 30, sort: this.p.rank || 'opened', state: this.p.state }); },
+  async ranking(skip = 0) { try { this.top = await this.api('GET', '/guide/visits/hotels?' + this.asked() + '&skip=' + skip); this.skip = skip; } catch (e) { this.toast(e.message, true); } },
+  versus(k) { const a = this.d.now[k] || 0, b = this.d.before[k] || 0; if (!b) return a ? 'None in the period before' : 'None yet'; const n = Math.round((a - b) * 100 / b); return n === 0 ? 'Same as the period before' : Math.abs(n) + '% ' + (n > 0 ? 'more' : 'fewer') + ' than before'; },
+  share(n, list) { const all = list.reduce((x, r) => x + r.n, 0); return all ? Math.round(n * 100 / all) + '%' : ''; },
+  tall(list, key = 'n') { return Math.max(1, ...list.map(r => r[key])); },
+  // Every day of the period, with 0 where nobody came.
+  daysAll() { const have = Object.fromEntries(this.d.days.map(d => [d.day, d])), out = []; for (let d = new Date(this.d.from + 'T12:00:00Z'), end = new Date(this.d.to + 'T12:00:00Z'); d <= end; d.setUTCDate(d.getUTCDate() + 1)) { const k = d.toISOString().slice(0, 10); out.push(have[k] || { day: k, visitors: 0, pages: 0 }); } return out; },
+  hours() { const have = Object.fromEntries(this.d.hour.map(h => [+h.name, h.n])); return Array.from({ length: 24 }, (_, h) => ({ h, n: have[h] || 0 })); },
+  busiest() { const t = [...this.hours()].sort((a, b) => b.n - a.n)[0]; return t.n ? 'Busiest: ' + t.h + ':00 to ' + (t.h + 1) % 24 + ':00' : 'No visits yet'; },
+  steps() { const n = this.d.now; return [['Visited the site', n.visitor || 0], ['Searched', n.Searched || 0], ['Opened a hotel', n['Opened a hotel'] || 0], ['Tapped Call', n['Tapped Call'] || 0], ['Tapped Directions', n['Tapped Directions'] || 0], ['Used my location', n['Used my location'] || 0], ['Started a claim', n['Started a claim'] || 0]]; },
+  groups() { const d = this.d; return [['search', 'What people search for', 'No searches yet.', d.search], ['missed', 'Searched for, not found', 'Every search found something.', d.missed], ['state', 'States people look at', 'Nothing yet.', d.state], ['page', 'Pages people open', 'Nothing yet.', d.page], ['source', 'Where visitors came from', 'Nothing yet.', d.source], ['device', 'Phone or computer', 'Nothing yet.', d.device]]; } }; }
