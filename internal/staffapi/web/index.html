@@ -224,13 +224,14 @@
         <template x-if="dashKind() && !dashReady"><div aria-busy="true"><span class="sr">Loading</span><span class="skel" style="width:40%"></span><div class="kpis"><span class="skel tall"></span><span class="skel tall"></span><span class="skel tall"></span><span class="skel tall"></span></div><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></template>
         <template x-if="dashKind() && dashReady && !dv"><div class="card"><h1>Could not load this page</h1><p class="muted">Nothing is lost. Check the connection and try again.</p><button class="btn" @click="loadHome()">Try again</button></div></template>
         <template x-if="dv"><div>
-          <div class="pagehead"><div><h1 x-text="dv.title"></h1><p x-text="fmtDate(today) + (shiftNow ? ' · ' + shiftText() : '')"></p></div>
+          <div class="pagehead"><div><h1 x-text="dv.title"></h1><p x-text="fmtDate(today) + (shiftNow || shiftErr ? ' · ' + shiftText() : '') + (homeAt ? ' · Updated ' + fmtTime(homeAt) : '')"></p></div>
             <a class="btn deskonly" :href="'#/' + dv.primary.href" x-text="dv.primary.text"></a></div>
           <template x-for="al in alerts().filter(a => !a.href)" :key="al.text">
             <div class="alert" :class="al.cls" role="status"><i x-icon="alert"></i><span><span x-text="al.text"></span> <a x-show="al.href" :href="'#/' + al.href" x-text="al.link"></a></span></div>
           </template>
+          <div class="alert bad" role="alert" x-show="homeFailed.length"><i x-icon="alert"></i><span><span x-text="homeProblem()"></span> <a href="#" @click.prevent="loadHome()">Try again</a></span></div>
           <div class="dashflow">
-          <div class="kpis"><template x-for="x in dv.nums" :key="x.l"><a class="kpi" :class="x.money && 'money'" :href="'#/' + x.href"><span x-text="x.l"></span><b x-text="x.v"></b><small x-text="x.s"></small></a></template></div>
+          <div class="kpis"><template x-for="x in dv.nums" :key="x.l"><a class="kpi" :class="[x.money && 'money', x.unknown && 'unknown']" :href="'#/' + x.href"><span x-text="x.l"></span><b x-text="x.v"></b><small x-text="x.s"></small></a></template></div>
           <div class="qa"><h2>Quick actions</h2>
             <div class="quicks"><template x-for="(q, k) in dv.quick" :key="q.text"><button type="button" class="qbtn" :class="k===0 && 'first'" @click="quickGo(q)"><span class="ic"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + q.icon"/></svg></span><b x-text="q.text"></b></button></template></div>
             <div class="also" x-show="dv.more.length"><template x-for="m in dv.more" :key="m.title"><a :href="'#/' + m.href"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + m.icon"/></svg><span x-text="m.title"></span></a></template></div></div>

@@ -20,8 +20,10 @@ housekeeping, pos, kitchen and store, and opens every screen each person can see
     "(s)" plurals.
 
 Once per person it also checks that every menu item can be reached on a
-1280 px wide screen 700, 800 and 900 px tall, and that the app shows "Can't
-reach the hotel computer" (not Sign in) when the hotel PC stops answering.
+1280 px wide screen 700, 800 and 900 px tall, that Home shows a dash and a
+message (never 0 or "No shift open") when the room board or cash shift fails
+to load, and that the app shows "Can't reach the hotel computer" (not Sign
+in) when the hotel PC stops answering.
 Screenshots go to tools/uicheck/out/ (not committed).
 
 Needs Python 3, Playwright (pip install playwright) and Chrome or Chromium:
@@ -341,6 +343,27 @@ def check_unreachable(browser, base, user):
     return bad
 
 
+def check_failed_parts(browser, base, user):
+    """Part of Home fails to load (room board, cash shift): it must say so and
+    show a dash, never a zero or "No shift open" that may be false (T92)."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page()
+    for path in ("/api/v1/board", "/api/v1/shifts/current"):
+        pg.route("**" + path + "*", lambda r: r.fulfill(status=503, content_type="application/json", body='{"error":"busy"}'))
+    login(pg, base, user)
+    pg.goto(base + "/#/home"); pg.wait_for_timeout(1200)
+    bad = []
+    kpis = pg.evaluate("() => [...document.querySelectorAll('.kpi')].filter(k => k.offsetParent).map(k => k.innerText.split('\\n').map(x => x.trim()))")
+    for k in kpis:
+        if k and k[0] in ("Rooms ready", "Out of order") and len(k) > 1 and k[1] != "\u2014":
+            bad.append(f"'{k[0]}' shows {k[1]} though room status did not load")
+        if "No shift open" in k:
+            bad.append("says 'No shift open' though the shift could not be checked")
+    if kpis and not pg.locator(".alert.bad:has-text('Could not load')").count():
+        bad.append("no message saying part of the page did not load")
+    ctx.close()
+    return bad
+
+
 def login(pg, base, user):
     pg.goto(base + "/")
     pg.fill("input[autocomplete=username]", user); pg.fill("input[type=password]", USERS[user])
@@ -539,6 +562,8 @@ def main():
                 if not a.no_once:
                     menu_bad = check_menu(browser, base, user)
                     if menu_bad: problems.append((f"{ROLE[user]:12} light 1280 menu", "menu item out of reach", menu_bad))
+                    part_bad = check_failed_parts(browser, base, user)
+                    if part_bad: problems.append((f"{ROLE[user]:12} light  390 home", "failed request shown as a figure", part_bad))
             if not a.no_once:
                 bad = check_unreachable(browser, base, "admin")
                 if bad: problems.append(("admin        light  390 rooms", "hotel PC unreachable", bad))

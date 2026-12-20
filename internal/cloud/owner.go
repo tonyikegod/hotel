@@ -397,7 +397,17 @@ func (s *Server) ownerToday(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	// What guests in the hotel still owe (T57), from the same one query as
+	// the front desk's.
+	owing, err := h.InHouseOwing(r.Context())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		hotel.Today
+		Owing hotel.InHouseOwing `json:"owing"`
+	}{v, owing})
 }
 
 func (s *Server) ownerBoard(w http.ResponseWriter, r *http.Request, t Tenant) {

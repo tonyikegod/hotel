@@ -1,6 +1,9 @@
 const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
 const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+// The month in Lagos as YYYY-MM: just after midnight on the 1st it is still
+// last month in UTC.
+const lagosMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
 const label = s => (s || '').replace(/_/g, ' ');
 const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', paystack: 'Paystack (online)', other: 'Other' };
 
@@ -24,7 +27,7 @@ function owner() {
     },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     brand: { platform: '', hotel: '', logo: '' }, // T65: whose login this is
-    st: null, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
+    st: null, stErr: '', stAt: '', tabErr: '', tabAt: {}, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...pagerPage(), // the staff app's pager.js: page numbers for every list
@@ -42,7 +45,7 @@ function owner() {
       const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
-      if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+      if (!res.ok) throw new Error(data.error || (res.status >= 500 ? 'ghms.ng had a problem (' + res.status + '). Try again in a minute' : 'Error ' + res.status));
       return data;
     },
     toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 4000); },
@@ -66,7 +69,7 @@ function owner() {
       try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
       catch (e) { this.error = e.message; }
     },
-    logout() { this.token = ''; this.st = null; localStorage.removeItem('hms_owner'); },
+    logout() { this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
     notices: [],
     // News from ghms.ng. Closing one hides it on this device only.
     async loadNotices() {
@@ -77,12 +80,16 @@ function owner() {
       this.notices = this.notices.filter(x => x.id !== n.id);
       try { localStorage.setItem('hms_notices', JSON.stringify([...JSON.parse(localStorage.getItem('hms_notices') || '[]'), n.id].slice(-50))); } catch (e) { /* it comes back next time */ }
     },
+    // When ghms.ng can't be reached the owner is told so, with the time the
+    // figures were last right. It is never shown as "logged out" or as the
+    // hotel being online (T92).
     async loadStatus() {
       try {
         this.st = await this.api('GET', '/status');
+        this.stErr = ''; this.stAt = new Date().toISOString();
         this.sub = this.sub || this.st.tenant.paystack_subaccount;
         this.chat = this.chat || this.st.tenant.telegram_chat_id;
-      } catch (e) { }
+      } catch (e) { this.stErr = this.token ? (e instanceof TypeError ? 'No connection to ghms.ng' : e.message) : ''; }
     },
     async testTelegram() {
       this.busy = true;
@@ -95,7 +102,7 @@ function owner() {
       this.loadNotices();
       this.billingReturn();
       if (location.hash === '#billing') this.tab = 'billing';
-      if (!this.month) this.month = new Date().toISOString().slice(0, 7);
+      if (!this.month) this.month = lagosMonth(); // the hotel's month, not London's
       await this.show(this.tab);
     },
     range() {
@@ -119,6 +126,7 @@ function owner() {
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
       this.tab = tab;
+      const names = { overview: "today's figures", bookings: 'bookings', rooms: 'rooms', transfers: 'payments', payments: 'online payments', activity: 'staff activity', shifts: 'cash shifts', billing: 'your subscription', alerts: 'alerts', settings: 'settings' };
       try {
         if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
         if (tab === 'billing') await this.loadBilling();
@@ -131,10 +139,16 @@ function owner() {
         if (tab === 'activity') this.audit = await this.api('GET', '/audit');
         if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());
         if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
-      } catch (e) { this.toast(e.message, true); }
+        if (this.tab === tab) { this.tabErr = ''; this.tabAt[tab] = new Date().toISOString(); }
+      } catch (e) {
+        if (this.tab !== tab) return;
+        const at = this.tabAt[tab], why = e instanceof TypeError ? 'No connection to ghms.ng.' : e.message + '.';
+        this.tabErr = 'Could not load ' + (names[tab] || 'this page') + '. ' + why + (at ? ' What you see was correct at ' + fmtTime(at) + '.' : ' Nothing is shown rather than a guess.');
+      }
     },
     pill() {
       const s = this.st; if (!s) return { cls: '', text: '' };
+      if (this.stErr) return { cls: 'bad', text: "Can't reach ghms.ng" + (this.stAt ? ' · status from ' + fmtTime(this.stAt) : '') };
       if (s.tenant.mode === 'cloud') return { cls: 'ok', text: 'Cloud hotel · online' };
       if (s.online) return { cls: 'ok', text: 'Hotel system online' };
       return { cls: 'bad', text: s.last_seen ? 'Hotel system offline since ' + fmtTime(s.last_seen) : 'Hotel system not connected yet' };

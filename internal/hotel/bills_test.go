@@ -214,3 +214,44 @@ func TestBillRequestMigrationKeepsBills(t *testing.T) {
 		t.Errorf("%v %+v", err, l)
 	}
 }
+
+// T57: what each guest in the hotel owes, from one query, in exact kobo and
+// the same as each guest's bill.
+func TestInHouseOwing(t *testing.T) {
+	ctx := context.Background()
+	h := newTestHotel(t, &clock{t: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)})
+	seed(t, h, "101", "102", "103", "104")
+	if _, err := h.SaveTax(ctx, Tax{Name: "State", RateBP: 500, AppliesTo: "rooms", Active: true, EffectiveFrom: "2026-01-01"}); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody in yet: nothing owed, and an empty list rather than null.
+	if o, err := h.InHouseOwing(ctx); err != nil || o.Count != 0 || o.Kobo != 0 || o.Guests == nil {
+		t.Fatalf("empty hotel: %+v %v", o, err)
+	}
+	ada := walkIn(t, h, "101", "Ada", "2026-12-03", 10_000_00) // 2 nights ₦50,000 + 5% = ₦52,500; paid ₦10,000
+	walkIn(t, h, "102", "Bola", "2026-12-02", 26_250_00)       // ₦26,250 all paid
+	chidi := walkIn(t, h, "103", "Chidi", "2026-12-02", 0)     // ₦26,250, nothing paid yet
+	walkIn(t, h, "104", "Dayo", "2026-12-02", 30_000_00)       // paid ₦3,750 too much
+	add := func(ref string, l FolioLine) {
+		if _, err := h.AddFolioLine(ctx, ref, l, Actor{Name: "chika"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(ada.Ref, FolioLine{Kind: "charge", Description: "Laundry", AmountKobo: 3_500_00}) // no tax on extras here
+	add(chidi.Ref, FolioLine{Kind: "payment", Method: "cash", AmountKobo: 6_250_00})
+
+	o, err := h.InHouseOwing(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Count != 2 || o.Kobo != 66_000_00 || len(o.Guests) != 2 ||
+		o.Guests[0].Ref != ada.Ref || o.Guests[0].BalanceKobo != 46_000_00 ||
+		o.Guests[1].Ref != chidi.Ref || o.Guests[1].BalanceKobo != 20_000_00 {
+		t.Fatalf("owing: %+v", o)
+	}
+	for _, g := range o.Guests {
+		if f, err := h.Folio(ctx, g.Ref); err != nil || f.BalanceKobo != g.BalanceKobo {
+			t.Errorf("%s: list says %d, the bill says %d (%v)", g.Guest, g.BalanceKobo, f.BalanceKobo, err)
+		}
+	}
+}
