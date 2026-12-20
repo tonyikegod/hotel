@@ -147,6 +147,23 @@ func dateRange(r *http.Request, h *hotel.Hotel) (string, string) {
 	return from, to
 }
 
+// ownerOverview is the owner's month at a glance (T96): earned and received
+// kept apart, the same days of last month to compare, what is owed, cash
+// shortages, and a profit estimate only from recorded expenses.
+func (s *Server) ownerOverview(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	o, err := h.Overview(r.Context(), r.URL.Query().Get("month"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}
+
 func (s *Server) ownerReport(w http.ResponseWriter, r *http.Request, t Tenant) {
 	h, err := s.hotelDB(t)
 	if err != nil {

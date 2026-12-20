@@ -27,7 +27,7 @@ function owner() {
     },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     brand: { platform: '', hotel: '', logo: '' }, // T65: whose login this is
-    st: null, stErr: '', stAt: '', tabErr: '', tabAt: {}, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
+    ov: null, st: null, stErr: '', stAt: '', tabErr: '', tabAt: {}, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
     ...pagerPage(), // the staff app's pager.js: page numbers for every list
@@ -130,7 +130,7 @@ function owner() {
       try {
         if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
         if (tab === 'billing') await this.loadBilling();
-        if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
+        if (tab === 'overview') { [this.today, this.report, this.ov] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range()), this.api('GET', '/overview?month=' + this.month)]); }
         if (tab === 'bookings') await this.loadOwnerBookings();
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
         if (tab === 'bookings') await this.loadAsks();
@@ -159,6 +159,32 @@ function owner() {
       const pg = await this.api('GET', '/audit?page=' + this.auditPage + '&size=' + this.pageSize());
       this.audit = pg.items;
       this.auditFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.auditPage = p; this.show('activity'); } };
+    },
+    // Overview (T96): how a figure compares with the same days last month.
+    delta(cur, prev, lowerIsBetter) {
+      if (cur == null || prev == null) return { text: '', cls: '' };
+      if (!prev) return cur ? { text: 'none last month', cls: '' } : { text: 'same as last month', cls: '' };
+      const pct = Math.round(100 * (cur - prev) / Math.abs(prev));
+      if (pct === 0) return { text: 'same as last month', cls: '' };
+      const good = lowerIsBetter ? pct < 0 : pct > 0;
+      return { text: (pct > 0 ? '▲ ' : '▼ ') + Math.abs(pct) + '% on last month', cls: good ? 'up' : 'down' };
+    },
+    ovRange() {
+      const o = this.ov; if (!o) return '';
+      const last = new Date(o.period.to + 'T00:00:00Z'); last.setUTCDate(last.getUTCDate() - 1); // dates, not moments: no time zone
+      return fmtDate(o.period.from) + ' to ' + fmtDate(last.toISOString().slice(0, 10)) + ', compared with the same ' + o.days + ' days of last month';
+    },
+    // Things the owner should look at, each from the records, with where to look.
+    ovAlerts() {
+      const o = this.ov, s = this.st, out = []; if (!o) return out;
+      const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
+      if (o.short_shifts) out.push({ cls: 'bad', text: n(o.short_shifts, 'cash shift was', 'cash shifts were') + ' short this month, ' + naira(o.short_kobo) + ' in all.', tab: 'shifts', link: 'See shifts' });
+      if (o.left_owing) out.push({ cls: 'bad', text: n(o.left_owing, 'guest', 'guests') + ' left owing ' + naira(o.left_owing_kobo) + ' in the last 60 days.', tab: 'bookings', link: 'See bookings' });
+      if (o.urgent_faults) out.push({ cls: 'bad', text: n(o.urgent_faults, 'urgent repair is', 'urgent repairs are') + ' open.' });
+      if (o.out_of_order) out.push({ cls: 'warn', text: n(o.out_of_order, 'room is', 'rooms are') + ' out of order and can’t be sold.', tab: 'rooms', link: 'See rooms' });
+      if (o.open_shifts) out.push({ cls: 'info', text: n(o.open_shifts, 'cash shift is', 'cash shifts are') + ' still open.', tab: 'shifts', link: 'See shifts' });
+      if (s && s.tenant.mode === 'edge' && !s.online) out.push({ cls: 'warn', text: 'The hotel computer is offline, so these figures stop at the last time it was online and guests can’t book online.' });
+      return out;
     },
     pill() {
       const s = this.st; if (!s) return { cls: '', text: '' };

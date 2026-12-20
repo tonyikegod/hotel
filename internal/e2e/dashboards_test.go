@@ -198,3 +198,37 @@ func TestLongListsComePageByPage(t *testing.T) {
 		t.Fatalf("arrivals total: %v", d["arrivals_total"])
 	}
 }
+
+// T96: the owner's overview through the owner API, kept apart from what was
+// collected, with no profit when no expense was recorded.
+func TestOwnerOverviewAPI(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "ovw", "cloud")
+	base := ts.URL + "/h/ovw/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+	today := admin.must("GET", "/api/v1/me", nil)["today"].(string)
+	rt := admin.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2500000, "capacity": 2})
+	room := admin.must("POST", "/api/v1/rooms", map[string]any{"number": "101", "room_type_id": rt["id"], "active": true})
+	ref := admin.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": today, "check_out": addDate(t, today, 2),
+		"check_in_now": true, "guest": map[string]any{"name": "Kemi Ade", "phone": "08031112222"}})["ref"].(string)
+	admin.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "payment", "method": "cash", "amount_kobo": 4000000})
+	owner := ownerLogin(t, ts.URL, "ovw")
+	o := owner.must("GET", "/owner/api/overview", nil)
+	day := o["today_figures"].(map[string]any)
+	if day["earned_kobo"] != 2500000.0 || day["received_kobo"] != 4000000.0 {
+		t.Fatalf("today: %v", day)
+	}
+	if p := o["period"].(map[string]any); p["profit_kobo"] != nil {
+		t.Fatalf("profit without expenses: %v", p["profit_kobo"])
+	}
+	if ow := o["owing"].(map[string]any); ow["kobo"] != 1000000.0 {
+		t.Fatalf("owing: %v", ow)
+	}
+	admin.must("POST", "/api/v1/expenses", map[string]any{"date": today, "category": "Fuel", "description": "Diesel", "amount_kobo": 500000, "method": "cash"})
+	if p := owner.must("GET", "/owner/api/overview", nil)["period"].(map[string]any); p["profit_kobo"] == nil || p["expenses_kobo"] != 500000.0 {
+		t.Fatalf("with an expense: %v", p)
+	}
+	if st, _ := owner.call("GET", "/owner/api/overview?month=nonsense", nil); st != http.StatusBadRequest {
+		t.Fatalf("bad month: %d", st)
+	}
+}

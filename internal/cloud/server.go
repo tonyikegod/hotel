@@ -385,6 +385,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/shifts", s.ownerAuth(s.ownerShifts))
 	m.HandleFunc("GET /owner/api/status", s.ownerAuth(s.ownerStatus))
 	m.HandleFunc("GET /owner/api/report", s.ownerAuth(s.ownerReport))
+	m.HandleFunc("GET /owner/api/overview", s.ownerAuth(s.ownerOverview)) // T96
 	m.HandleFunc("GET /owner/api/notices", s.ownerAuth(s.ownerNotices))
 	m.HandleFunc("GET /owner/api/energy", s.ownerAuth(s.ownerEnergy))
 	m.HandleFunc("GET /owner/api/export.zip", s.ownerAuth(s.ownerExport))
