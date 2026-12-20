@@ -23,7 +23,7 @@ import (
 
 const locateUsage = `usage: hms locate COMMAND [flags]
 
-Finds hotels' positions on our own copy of OpenStreetMap (T109). Everything it
+Finds hotels' positions on our own copy of OpenStreetMap (T110). Everything it
 finds is a candidate: a person approves each position in the hotel checker.
 
 On the server with the map file (the scraper VPS):

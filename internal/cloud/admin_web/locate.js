@@ -1,4 +1,4 @@
-// Positions from our own map, in the hotel checker (T109). A run only
+// Positions from our own map, in the hotel checker (T110). A run only
 // proposes; a person approves each position.
 const PCLASS = { high: ['High-confidence hotel match', 'good'], street: ['Approximate: the street', 'blue'], area: ['Approximate: the area', 'warn'], conflict: ['Conflicting evidence', 'bad'] };
 const RUN = { waiting: 'In line', working: 'Working', paused: 'Paused', done: 'Finished, not applied', applied: 'Applied', undone: 'Taken back' };

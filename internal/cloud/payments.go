@@ -150,7 +150,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.reportLoop(ctx)    // T30
 	go s.transferLoop(ctx)  // T73
 	go s.checkLoop(s.life)  // T90
-	go s.locateLoop(s.life) // T109
+	go s.locateLoop(s.life) // T110
 	s.workPhotos()          // T89: goes on with a job that was cut off
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)

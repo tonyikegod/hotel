@@ -24,7 +24,7 @@
 <!-- ==== hotel checker ==== -->
 <template x-if="tab==='checker'"><div class="tabs"><template x-for="t in [['','Web check'],['positions','Map positions']]" :key="t[0]"><a :href="to('checker',{view:t[0]})" :aria-current="(p.view||'')===t[0]?'page':null" x-text="t[1]"></a></template></div></template>
 
-<!-- ==== hotel checker: positions from our own map (T109) ==== -->
+<!-- ==== hotel checker: positions from our own map (T110) ==== -->
 <template x-if="tab==='checker'&&p.view==='positions'"><div x-data="positions()">
 <div class="note warn" x-show="d&&d.map_problem" role="alert"><span x-text="d&&d.map_problem"></span></div><p class="err" x-show="err" x-text="err"></p>
 <!-- waiting -->

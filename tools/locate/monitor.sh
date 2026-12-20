@@ -1,5 +1,5 @@
 #!/bin/sh
-# Live progress of the hotel position finder (T109), on either server.
+# Live progress of the hotel position finder (T110), on either server.
 #
 #   tools/locate/monitor.sh [DATA_DIR] [SECONDS]
 #

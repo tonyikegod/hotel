@@ -11,7 +11,7 @@ import (
 	"hms/internal/osmpbf"
 )
 
-// The position finder from the console (T109): a super administrator starts,
+// The position finder from the console (T110): a super administrator starts,
 // tries and applies a run; a reviewer approves what was proposed.
 func TestPositionFinderInTheConsole(t *testing.T) {
 	s, boss := consoleServer(t)

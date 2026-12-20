@@ -20,7 +20,7 @@ import (
 	"hms/internal/geoindex"
 )
 
-// Runs of the position finder (T109): a lasting line of hotels that any
+// Runs of the position finder (T110): a lasting line of hotels that any
 // number of workers take from, that goes on after a restart, and whose
 // results only become candidate pins when a person applies the run. Applying
 // copies the directory first and can be taken back.

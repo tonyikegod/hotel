@@ -1,4 +1,4 @@
-# Finding hotels' positions on the map (T109)
+# Finding hotels' positions on the map (T110)
 
 The directory has about 11,000 hotels and none has a checked position yet. The
 position finder looks each one up in our own copy of OpenStreetMap and
