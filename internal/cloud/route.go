@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,7 +23,13 @@ func routeURL() string {
 	return base
 }
 
-// drivingRoute answers the road from a guest to a listed hotel. The guest's
+// offRoad is how far, in metres, the road may start or end from the real
+// places. Further than this the routing server has joined up with some other
+// road, and what it says isn't the way there.
+const offRoad = 1000
+
+// drivingRoute answers the road from a guest to a hotel: one that has joined
+// (slug), or one in the directory whose position is approved (id). The guest's
 // position is rounded to about 10 m, passed on to the routing server and
 // never stored or logged here.
 func (s *Server) drivingRoute(w http.ResponseWriter, r *http.Request) {
@@ -41,19 +48,27 @@ func (s *Server) drivingRoute(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, e)
 		return
 	}
-	var to *listing
-	for _, h := range s.current() {
-		if h.Slug == r.PostFormValue("slug") {
-			to = &h
-			break
+	var toLat, toLng float64
+	if id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64); id > 0 && guideOn() {
+		if toLat, toLng, e = s.guide.At(r.Context(), id); e != nil {
+			s.guideErr(w, e)
+			return
+		}
+	} else {
+		found := false
+		for _, h := range s.current() {
+			if h.Slug == r.PostFormValue("slug") {
+				toLat, toLng, found = h.Lat, h.Lng, true
+				break
+			}
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
 		}
 	}
-	if to == nil {
-		http.NotFound(w, r)
-		return
-	}
 	req, e := http.NewRequestWithContext(r.Context(), "GET", fmt.Sprintf("%s/route/v1/driving/%.4f,%.4f;%.6f,%.6f?overview=simplified&geometries=geojson",
-		base, float64(lng)/1e6, float64(lat)/1e6, to.Lng, to.Lat), nil)
+		base, float64(lng)/1e6, float64(lat)/1e6, toLng, toLat), nil)
 	if e != nil {
 		w.WriteHeader(http.StatusBadGateway)
 		return
@@ -66,8 +81,9 @@ func (s *Server) drivingRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	defer res.Body.Close()
 	var data struct {
-		Code   string
-		Routes []struct {
+		Code      string
+		Waypoints []struct{ Distance float64 } // metres from the place asked for to the road used
+		Routes    []struct {
 			Distance float64 // metres
 			Duration float64 // seconds
 			Geometry struct{ Coordinates [][2]float64 }
@@ -76,6 +92,12 @@ func (s *Server) drivingRoute(w http.ResponseWriter, r *http.Request) {
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&data) != nil || data.Code != "Ok" || len(data.Routes) == 0 || len(data.Routes[0].Geometry.Coordinates) < 2 {
 		w.WriteHeader(http.StatusBadGateway)
 		return
+	}
+	for _, p := range data.Waypoints {
+		if p.Distance > offRoad {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 	}
 	x := data.Routes[0]
 	writeJSON(w, 200, map[string]any{"meters": x.Distance, "seconds": x.Duration, "line": x.Geometry.Coordinates})

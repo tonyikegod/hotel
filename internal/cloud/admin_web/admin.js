@@ -47,6 +47,7 @@ const MENU = [
     ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
     ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
     ['checker', 'Hotel checker', 'Compare records with the web and our own map', 'search', 'guide'],
+    ['positions', 'Hotel positions', 'Which hotels can be found by distance, and proposals to check', 'pin', 'guide'],
     ['leads', 'Hotel follow-up', 'Listed hotels on their way to registering', 'phone', 'guide'],
     ['visits', 'Visitors', 'Who visits ghms.ng and what they look for', 'chart', 'guide'],
     ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'search', 'marketing']]],

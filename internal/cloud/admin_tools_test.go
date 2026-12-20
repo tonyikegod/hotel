@@ -1,7 +1,9 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,6 +67,39 @@ func TestReadingPlacesFromTheMap(t *testing.T) {
 	}
 	if l, err := poisOf(15, 16689, 15780, zipped(poiTile("hospital", "Next square", 4096, 10))); err != nil || len(l) != 0 {
 		t.Error("a point of the next square must wait for that square", l, err)
+	}
+	// A hotel comes with the road beside it, not with one further off, and a
+	// neighbourhood's name is kept (T109).
+	num := func(v ...uint64) (b []byte) {
+		for _, x := range v {
+			b = binary.AppendUvarint(b, x)
+		}
+		return b
+	}
+	road := func(y uint64) []byte { // straight across the square
+		return append(appendField(nil, 2, num(0, 0, 1, y/1000)), appendField(nil, 4, num(9, 0, y*2, 10, 4096*2, 0))...)
+	}
+	l2 := appendField(nil, 1, []byte("roads"))
+	l2 = appendField(appendField(l2, 2, road(2100)), 2, road(4000)) // about 15 m and 580 m away
+	l2 = appendField(appendField(l2, 3, []byte("kind")), 3, []byte("name"))
+	for _, v := range []string{"major_road", "", "Allen Avenue", "Far Road", "Far Road"} {
+		l2 = appendField(l2, 4, appendField(nil, 1, []byte(v)))
+	}
+	both := append(poiTile("hotel", "Palm Court", 2048, 2048), appendField(nil, 3, append(l2, 5<<3, 0x80, 0x20))...)
+	if l, err := poisOf(15, 16689, 15780, zipped(both)); err != nil || len(l) != 1 || strings.Join(l[0].Streets, ",") != "Allen Avenue" {
+		t.Error("the roads beside a hotel:", l, err)
+	}
+	place := bytes.Replace(poiTile("neighbourhood", "Opebi", 2048, 2048), []byte("pois"), []byte("places"), 1)
+	place[1] += 2 // two letters longer
+	place[3] += 2
+	if l, err := poisOf(15, 16689, 15780, zipped(place)); err != nil || len(l) != 1 || l[0].Kind != "neighbourhood" || !l[0].Wanted() {
+		t.Error("a neighbourhood:", l, err)
+	}
+	for n := range both {
+		bad := append([]byte{}, both...)
+		bad[n] ^= 0xff
+		poisOf(15, 0, 0, zipped(bad))
+		poisOf(15, 0, 0, zipped(both[:n]))
 	}
 	whole := poiTile("hospital", "LASUTH", 2048, 2048)
 	for n := range whole { // never a panic, whatever is damaged

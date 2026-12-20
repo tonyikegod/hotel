@@ -15,6 +15,7 @@ import (
 type MapPlace struct {
 	Name, Kind string
 	Lat, Lng   float64
+	Streets    []string // of a hotel: the named roads within 300 m
 }
 
 var stays = map[string]bool{"hotel": true, "guest_house": true, "motel": true, "hostel": true, "apartment": true, "resort": true, "chalet": true}
@@ -26,8 +27,11 @@ var Landmarks = map[string]string{"aerodrome": "Airport", "university": "Univers
 
 // Wanted says whether we keep a place of the map.
 func (p MapPlace) Wanted() bool {
-	return Key(p.Name) != "" && (stays[p.Kind] || Landmarks[p.Kind] != "") && InNigeria(p.Lat, p.Lng)
+	return Key(p.Name) != "" && (stays[p.Kind] || Landmarks[p.Kind] != "" || areaKinds[p.Kind] > 0) && InNigeria(p.Lat, p.Lng)
 }
+
+// Stay says whether it is a hotel.
+func (p MapPlace) Stay() bool { return stays[p.Kind] }
 
 // MapRead is which map file the places are from.
 func (g *Store) MapRead(ctx context.Context) (version string, places int, at string) {
@@ -41,7 +45,7 @@ func (g *Store) KeepPlaces(ctx context.Context, version string, list []MapPlace)
 		if _, err := tx.Exec(`DELETE FROM map_places`); err != nil {
 			return err
 		}
-		add, err := tx.Prepare(`INSERT INTO map_places(name,name_key,kind,hotel,lat_e6,lng_e6) VALUES(?,?,?,?,?,?)`)
+		add, err := tx.Prepare(`INSERT INTO map_places(name,name_key,kind,hotel,lat_e6,lng_e6,streets) VALUES(?,?,?,?,?,?,?)`)
 		if err != nil {
 			return err
 		}
@@ -54,7 +58,13 @@ func (g *Store) KeepPlaces(ctx context.Context, version string, list []MapPlace)
 				continue
 			}
 			seen[k] = true
-			if _, err := add.Exec(clean(p.Name, 120), Key(p.Name), p.Kind, stays[p.Kind], int64(math.Round(p.Lat*1e6)), int64(math.Round(p.Lng*1e6))); err != nil {
+			what := 0 // a landmark
+			if stays[p.Kind] {
+				what = 1
+			} else if areaKinds[p.Kind] > 0 {
+				what = 2
+			}
+			if _, err := add.Exec(clean(p.Name, 120), Key(p.Name), p.Kind, what, int64(math.Round(p.Lat*1e6)), int64(math.Round(p.Lng*1e6)), strings.Join(p.Streets, "\n")); err != nil {
 				return err
 			}
 			n++
@@ -62,7 +72,7 @@ func (g *Store) KeepPlaces(ctx context.Context, version string, list []MapPlace)
 		if _, err := tx.Exec(`INSERT INTO map_read(one,version,places,at) VALUES(1,?,?,?) ON CONFLICT(one) DO UPDATE SET version=excluded.version,places=excluded.places,at=excluded.at`, version, n, g.ts()); err != nil {
 			return err
 		}
-		return g.log(tx, "system", "map_read", 0, fmt.Sprintf("%d hotels and landmarks", n))
+		return g.log(tx, "system", "map_read", 0, fmt.Sprintf("%d hotels, landmarks and neighbourhoods", n))
 	})
 }
 
@@ -158,9 +168,11 @@ func inPlace(state, city string, lat, lng float64) bool {
 }
 
 // PinsFromMap proposes a position for each hotel without one whose name is on
-// the map exactly once in its state. Nothing is approved: a person looks at each.
+// the map in its state: where the map also has a road there that the hotel's
+// address names, or else where the name is on the map only once. Nothing is
+// approved: a person looks at each.
 func (g *Store) PinsFromMap(ctx context.Context, who string) (n int, err error) {
-	spots, err := g.rows(ctx, `SELECT name,lat_e6,lng_e6 FROM map_places WHERE hotel=1`)
+	spots, err := g.rows(ctx, `SELECT name,lat_e6,lng_e6,streets FROM map_places WHERE hotel=1`)
 	if err != nil {
 		return 0, err
 	}
@@ -173,42 +185,80 @@ func (g *Store) PinsFromMap(ctx context.Context, who string) (n int, err error) 
 			at[k] = append(at[k], s)
 		}
 	}
-	hotels, err := g.rows(ctx, `SELECT id,name,state,city FROM hotels WHERE lifecycle!='archived' AND state!='' ORDER BY id`)
+	hotels, err := g.rows(ctx, `SELECT id,name,state,city,address FROM hotels WHERE lifecycle!='archived' AND state!='' ORDER BY id`)
 	if err != nil {
 		return 0, err
 	}
-	same := map[string]int{} // two records of one name in a state: which one is it?
+	same := map[string][]string{} // the addresses of records with one name in a state: which one is it?
 	for _, h := range hotels {
-		same[loose(h["name"].(string))+"|"+h["state"].(string)]++
+		k := loose(h["name"].(string)) + "|" + h["state"].(string)
+		same[k] = append(same[k], h["address"].(string))
 	}
 	pinned := map[int64]bool{}
-	have, err := g.rows(ctx, `SELECT DISTINCT hotel_id FROM pins WHERE status='approved' OR source='OpenStreetMap' UNION SELECT id FROM hotels WHERE lat_e6 IS NOT NULL`)
+	have, err := g.rows(ctx, `SELECT DISTINCT hotel_id FROM pins WHERE status='approved' UNION SELECT id FROM hotels WHERE lat_e6 IS NOT NULL`)
 	if err != nil {
 		return 0, err
 	}
 	for _, x := range have {
 		pinned[x["hotel_id"].(int64)] = true
 	}
+	proposed := map[int64]bool{}
+	if have, err = g.rows(ctx, `SELECT DISTINCT hotel_id FROM pins WHERE source='OpenStreetMap'`); err != nil {
+		return 0, err
+	}
+	for _, x := range have {
+		proposed[x["hotel_id"].(int64)] = true
+	}
 	err = g.tx(ctx, false, func(tx *sql.Tx) error {
 		for _, h := range hotels {
-			id, name, state, city := h["id"].(int64), h["name"].(string), h["state"].(string), h["city"].(string)
+			id, name, state, city, address := h["id"].(int64), h["name"].(string), h["state"].(string), h["city"].(string), h["address"].(string)
 			k := loose(name)
-			if pinned[id] || len(at[k]) == 0 || same[k+"|"+state] != 1 {
+			if pinned[id] || len(at[k]) == 0 {
 				continue
 			}
-			var fit []Row
+			var fit, sure []Row
+			road := ""
 			for _, s := range at[k] {
-				if inPlace(state, city, float64(s["lat_e6"].(int64))/1e6, float64(s["lng_e6"].(int64))/1e6) {
-					fit = append(fit, s)
+				if !inPlace(state, city, float64(s["lat_e6"].(int64))/1e6, float64(s["lng_e6"].(int64))/1e6) {
+					continue
+				}
+				fit = append(fit, s)
+				streets := strings.Split(s["streets"].(string), "\n")
+				if r := streetIn(address, streets); r != "" {
+					claims := 0 // records of this name whose address names a road there
+					for _, other := range same[k+"|"+state] {
+						if streetIn(other, streets) != "" {
+							claims++
+						}
+					}
+					if claims == 1 {
+						sure, road = append(sure, s), r
+					}
 				}
 			}
-			if len(fit) != 1 {
+			strong := len(sure) == 1
+			if strong {
+				fit = sure
+			} else if len(fit) != 1 || len(same[k+"|"+state]) != 1 || proposed[id] {
 				continue
 			}
-			if err := g.addPin(tx, id, state, float64(fit[0]["lat_e6"].(int64))/1e6, float64(fit[0]["lng_e6"].(int64))/1e6, "OpenStreetMap", "The map has “"+strings.TrimSpace(fit[0]["name"].(string))+"” here. Compare the street before you approve", "unknown"); err != nil {
+			s := fit[0]
+			if !strong {
+				road = ""
+			}
+			if err := g.addPin(tx, id, state, float64(s["lat_e6"].(int64))/1e6, float64(s["lng_e6"].(int64))/1e6, "OpenStreetMap", proposal(s["name"].(string), road), "unknown"); err != nil {
 				return err
 			}
-			n++
+			var added int
+			if err := tx.QueryRow(`SELECT changes()`).Scan(&added); err != nil {
+				return err
+			}
+			n += added
+			if strong { // also one proposed before we read the roads; one a person rejected stays so
+				if _, err := tx.Exec(`UPDATE pins SET street_ok=1,evidence=? WHERE hotel_id=? AND lat_e6=? AND lng_e6=? AND source='OpenStreetMap' AND status='candidate'`, proposal(s["name"].(string), road), id, s["lat_e6"], s["lng_e6"]); err != nil {
+					return err
+				}
+			}
 		}
 		return g.log(tx, who, "pins_from_map", 0, fmt.Sprintf("%d positions proposed, none approved", n))
 	})

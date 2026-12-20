@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -31,6 +30,7 @@ type Card struct {
 	Lat     float64  `json:"lat,omitempty"`
 	Lng     float64  `json:"lng,omitempty"`
 	Km      float64  `json:"km,omitempty"`
+	Roughly bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
 	key     string
 	thin    int
 }
@@ -70,14 +70,15 @@ type Find struct {
 	Limit          int
 }
 
-const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities`
+const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,pin_precision`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var c Card
 	var lat, lng sql.NullInt64
 	var bits int
-	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits)
-	c.Has = facilityNames(bits)
+	var exact string
+	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
+	c.Has, c.Roughly = facilityNames(bits), exact == "street"
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
 	}
@@ -326,44 +327,6 @@ func (g *Store) PhotoShown(ctx context.Context, sha string) bool {
 	var n int
 	g.DB.QueryRowContext(ctx, `SELECT 1 FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.sha256=? AND i.status='approved' AND h.lifecycle='published' LIMIT 1`, sha).Scan(&n)
 	return n == 1
-}
-
-// Near is the published hotels closest to a point, in a straight line. It
-// looks in a small box first, so a busy city never reads the whole country.
-func (g *Store) Near(ctx context.Context, lat, lng float64, limit int) ([]Card, error) {
-	limit = clampLimit(limit)
-	for _, km := range []float64{5, 25, 100, 400, 2500} {
-		up := km / 111.2
-		side := up / math.Max(.2, math.Cos(lat*math.Pi/180))
-		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?`,
-			int64((lat-up)*1e6), int64((lat+up)*1e6), int64((lng-side)*1e6), int64((lng+side)*1e6))
-		if err != nil {
-			return nil, err
-		}
-		out := []Card{}
-		for rows.Next() {
-			c, err := scanCard(rows)
-			if err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if c.Km = Km(lat, lng, c.Lat, c.Lng); c.Km <= km {
-				out = append(out, c)
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		if len(out) >= limit || km == 2500 {
-			sort.Slice(out, func(i, j int) bool { return out[i].Km < out[j].Km })
-			for i := range out {
-				out[i].Km = math.Round(out[i].Km*10) / 10
-			}
-			return out[:min(limit, len(out))], nil
-		}
-	}
-	return nil, nil
 }
 
 // Pin is a hotel on the map, or a group of them when N is more than 1.

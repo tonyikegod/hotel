@@ -141,8 +141,8 @@ func TestDirectoryPages(t *testing.T) {
 	if pins := get(s, "/api/directory/pins?w=2&s=4&e=15&n=14&z=12").Body.String(); strings.Count(pins, `"n":1`) != 1 || !strings.Contains(pins, "Palm Court") {
 		t.Errorf("map: %s", pins)
 	}
-	near := post(s, "/api/directory/near", url.Values{"lat": {"6.6"}, "lng": {"3.35"}})
-	if near.Code != 200 || strings.Count(near.Body.String(), `"id"`) != 1 || near.Header().Get("Cache-Control") != "no-store" {
+	near := post(s, "/api/nearest", url.Values{"lat": {"6.6"}, "lng": {"3.35"}})
+	if near.Code != 200 || strings.Count(near.Body.String(), `"m":`) != 1 || strings.Contains(near.Body.String(), "3.36") || near.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("near me: %s", near.Body)
 	}
 	sm := get(s, "/sitemap-directory/0.xml").Body.String()
@@ -154,7 +154,7 @@ func TestDirectoryPages(t *testing.T) {
 func TestHomeLeadsWithTheGuide(t *testing.T) {
 	s, _ := guideServer(t)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{"Find hotels by state", "2 hotels.", `href="/directory/Abia"`, `href="/directory?page=2#results"`, "Discover hotels", "Palm Court Hotel", "Is your hotel here?", "data-many"} {
+	for _, want := range []string{"Find hotels by state", "2 hotels.", `href="/directory/Abia"`, `href="/directory?page=2#results"`, "Discover hotels", "Palm Court Hotel", "Is your hotel here?", `id="near"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the home page lacks %q", want)
 		}
@@ -171,24 +171,21 @@ func TestHomeLeadsWithTheGuide(t *testing.T) {
 	if p := get(s, "/find?q=palm&open=on").Body.String(); strings.Contains(p, "Palm Court Hotel") {
 		t.Error("a listed hotel isn't one that takes bookings now")
 	}
-	near := func() map[string]any {
-		var v map[string]any
+	near := func() (v nearReply) {
 		json.Unmarshal(post(s, "/api/nearest", url.Values{"lat": {"6.6000"}, "lng": {"3.3500"}}).Body.Bytes(), &v)
 		return v
 	}
-	if v := near(); v["guide"] != true || v["name"] != "Palm Court Hotel" || v["link"] != "/directory/hotel/1/palm-court-hotel" {
-		t.Errorf("the closest hotel of all: %v", v)
+	if v := near(); len(v.Hotels) != 1 || v.Hotels[0].Book || v.Hotels[0].Name != "Palm Court Hotel" || v.Hotels[0].URL != "/directory/hotel/1/palm-court-hotel" || v.Within != 1 || v.More {
+		t.Errorf("the closest hotel of all: %+v", v)
 	}
-	// One that takes bookings, further away, is offered first in the list;
-	// when it is the closest, it is the answer.
-	s.directory.list = []listing{{ID: 9, Name: "Joined Inn", Area: "Yaba", City: "Lagos", Lat: 6.5, Lng: 3.38, Link: "https://joined.ghms.ng/"}}
-	v := near()
-	if more := v["more"].([]any); v["guide"] != true || more[0].(map[string]any)["name"] != "Joined Inn" || more[0].(map[string]any)["book"] != true {
-		t.Errorf("the hotel that takes bookings should lead the list: %v", v)
+	// One that takes bookings is never put before a closer hotel (T109).
+	s.directory.list = []listing{{ID: 9, Name: "Joined Inn", Slug: "joined", Area: "Yaba", City: "Lagos", Lat: 6.5, Lng: 3.38, Link: "https://joined.ghms.ng/", enabled: true}}
+	if v := near(); len(v.Hotels) != 2 || v.Hotels[0].Name != "Palm Court Hotel" || v.Hotels[0].Book || !v.Hotels[1].Book || !v.Hotels[1].Open || v.Within != 25 {
+		t.Errorf("the closest comes first: %+v", v)
 	}
 	s.directory.list[0].Lat, s.directory.list[0].Lng = 6.6001, 3.3501
-	if v := near(); v["guide"] != nil || v["name"] != "Joined Inn" || len(v["more"].([]any)) != 1 {
-		t.Errorf("the closest takes bookings: %v", v)
+	if v := near(); len(v.Hotels) != 2 || v.Hotels[0].Name != "Joined Inn" || v.Hotels[0].Metres > 20 {
+		t.Errorf("the closest takes bookings: %+v", v)
 	}
 }
 
@@ -642,7 +639,7 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 		t.Error("a hotel without a checked number can't be claimed online")
 	}
 	// Nobody can say which is closest, so they get their state instead.
-	for _, p := range []string{"/api/nearest", "/api/directory/near"} {
+	for _, p := range []string{"/api/nearest"} {
 		if v := post(s, p, url.Values{"lat": {"6.6000"}, "lng": {"3.3500"}}).Body.String(); !strings.Contains(v, `"in":{"name":"Lagos","url":"/directory/Lagos","n":45}`) {
 			t.Errorf("%s: %s", p, v)
 		}

@@ -1,0 +1,287 @@
+package cloud
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"hms/internal/guide"
+)
+
+// Hotels near a guest (T109).
+
+// visitors stand in eight cities, at no hotel's door.
+var visitors = []struct {
+	city, state string
+	lat, lng    float64
+}{
+	{"Warri", "Delta", 5.5167, 5.7500}, {"Asaba", "Delta", 6.2006, 6.7338}, {"Lagos", "Lagos", 6.5010, 3.3700}, {"Abuja", "FCT", 9.0579, 7.4951},
+	{"Port Harcourt", "Rivers", 4.8156, 7.0498}, {"Benin City", "Edo", 6.3350, 5.6037}, {"Enugu", "Enugu", 6.4402, 7.4943}, {"Kano", "Kano", 12.0022, 8.5920},
+}
+
+func nearTo(t *testing.T, s *Server, lat, lng float64, page int) nearReply {
+	t.Helper()
+	w := post(s, "/api/nearest", url.Values{"lat": {fmt.Sprintf("%.5f", lat)}, "lng": {fmt.Sprintf("%.5f", lng)}, "page": {fmt.Sprint(page)}})
+	var v nearReply
+	if err := json.Unmarshal(w.Body.Bytes(), &v); w.Code != 200 || err != nil || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal(w.Code, err, w.Header(), w.Body)
+	}
+	return v
+}
+
+// cityHotels adds n public hotels around a visitor. Every third has only a
+// proposed position, and every seventh none at all.
+func cityHotels(t *testing.T, s *Server, r *rand.Rand, city, state string, lat, lng float64, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		spread := []float64{.004, .02, .06, .2}[i%4]
+		a, b := lat+(r.Float64()*2-1)*spread, lng+(r.Float64()*2-1)*spread
+		name := fmt.Sprintf("%s Inn %03d", city, i)
+		res, err := s.guide.DB.Exec(`INSERT INTO hotels(source_hash,import_id,source,source_id,name,name_key,state,city,address,address_ok,lifecycle,created_at,updated_at) VALUES('h',1,'t',?,?,?,?,?,?,1,'published','x','x')`,
+			city+name, name, strings.ToLower(name), state, city, fmt.Sprintf("%d Example Road, %s", i+1, city))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		if i%7 == 6 {
+			continue
+		}
+		if i%3 == 2 {
+			s.guide.DB.Exec(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,source,created_at) VALUES(?,?,?,'t','x')`, id, int64(a*1e6), int64(b*1e6))
+			continue
+		}
+		if _, err := s.guide.DB.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision='building' WHERE id=?`, int64(a*1e6), int64(b*1e6), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestNearIsInTrueOrderInEightCities(t *testing.T) {
+	s, _ := guideServer(t)
+	r := rand.New(rand.NewSource(109))
+	for _, v := range visitors {
+		cityHotels(t, s, r, v.city, v.state, v.lat, v.lng, 60)
+	}
+	now := time.Now()
+	for i, v := range visitors { // each city has two that take bookings; the further one is featured
+		for j, off := range []float64{.011, .031} {
+			h := listing{ID: int64(10*i + j + 1), Name: fmt.Sprintf("%s Joined %d", v.city, j), Slug: fmt.Sprintf("joined%d%d", i, j), Area: "Centre", City: v.city, State: v.state, Lat: v.lat + off, Lng: v.lng, Price: 1500000, enabled: j == 0}
+			h.Link = s.HotelURL(h.Slug)
+			if j == 1 {
+				h.windows = []window{{start: stamp(now.Add(-time.Hour)), end: stamp(now.Add(time.Hour))}}
+			}
+			s.directory.list = append(s.directory.list, h)
+		}
+	}
+	for _, v := range visitors {
+		// The truth, worked out the slow way over every approved position.
+		type far struct {
+			name string
+			km   float64
+		}
+		var want []far
+		rows, err := s.guide.DB.Query(`SELECT name,lat_e6,lng_e6 FROM hotels WHERE lifecycle='published' AND lat_e6 IS NOT NULL`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var x far
+			var a, b float64
+			rows.Scan(&x.name, &a, &b)
+			x.km = haversine(v.lat, v.lng, a/1e6, b/1e6)
+			want = append(want, x)
+		}
+		rows.Close()
+		for _, h := range s.directory.list {
+			want = append(want, far{h.Name, haversine(v.lat, v.lng, h.Lat, h.Lng)})
+		}
+		sort.Slice(want, func(i, j int) bool { return want[i].km < want[j].km })
+		for len(want) > 0 && want[len(want)-1].km > nearMost {
+			want = want[:len(want)-1]
+		}
+		var got []nearHotel
+		widest := 0.
+		for page := 1; ; page++ {
+			a := nearTo(t, s, v.lat, v.lng, page)
+			if a.Within < widest || page == 1 && (a.Around == nil || a.Around.Name != v.city || a.Area == nil) {
+				t.Errorf("%s page %d: %+v", v.city, page, a)
+			}
+			widest = a.Within
+			for _, h := range a.Hotels {
+				if float64(h.Metres) > a.Within*1000+1 {
+					t.Errorf("%s: %s is %d m away, not within %v km", v.city, h.Name, h.Metres, a.Within)
+				}
+			}
+			got = append(got, a.Hotels...)
+			if !a.More || page > 20 {
+				break
+			}
+		}
+		if len(got) != len(want) || len(got) < 35 {
+			t.Fatalf("%s: %d hotels, want %d", v.city, len(got), len(want))
+		}
+		for i, h := range got {
+			if h.Name != want[i].name || i > 0 && h.Metres < got[i-1].Metres || h.Metres < 1 {
+				t.Fatalf("%s, number %d: %s at %d m, want %s at %.3f km", v.city, i+1, h.Name, h.Metres, want[i].name, want[i].km)
+			}
+			joined := strings.Contains(h.Name, "Joined")
+			if h.Book != joined || h.Open != strings.HasSuffix(h.Name, "Joined 0") || h.Featured != strings.HasSuffix(h.Name, "Joined 1") || !joined && (h.Price != 0 || h.Slug != "" || !strings.HasPrefix(h.URL, "/directory/hotel/")) {
+				t.Errorf("%s: wrong label or a booking button: %+v", v.city, h)
+			}
+		}
+	}
+}
+
+// A hotel nobody has placed on the map is found by its address, and never
+// comes with a distance or a position.
+func TestNearWithoutPositions(t *testing.T) {
+	s, _ := guideServer(t)
+	for i, area := range []string{"Effurun", "Effurun", "Effurun", "Ekpan", "Effurun"} {
+		name := fmt.Sprintf("River Lodge %d", i)
+		if _, err := s.guide.DB.Exec(`INSERT INTO hotels(source_hash,import_id,source,source_id,name,name_key,state,city,address,address_ok,lifecycle,created_at,updated_at) VALUES('h',1,'t',?,?,?,'Delta','Warri',?,1,'published','x','x')`, name, name, strings.ToLower(name), fmt.Sprintf("%d Sample Road, %s", i, area)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.guide.DB.Exec(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,source,created_at) SELECT id,5540000,5780000,'t','x' FROM hotels WHERE state='Delta'`) // proposed only
+	a := nearTo(t, s, 5.5550, 5.7800, 1)
+	if a.Around == nil || a.Around.Name != "Warri" || a.Around.Total != 5 {
+		t.Fatalf("the town, when the map's neighbourhoods aren't read: %+v", a.Around)
+	}
+	if err := s.guide.KeepPlaces(context.Background(), "v", []guide.MapPlace{{Name: "Effurun", Kind: "neighbourhood", Lat: 5.5560, Lng: 5.7820}, {Name: "GRA", Kind: "neighbourhood", Lat: 5.5551, Lng: 5.7801}, {Name: "Ekpan", Kind: "neighbourhood", Lat: 5.5700, Lng: 5.7600}}); err != nil {
+		t.Fatal(err)
+	}
+	w := post(s, "/api/nearest", url.Values{"lat": {"5.5550"}, "lng": {"5.7800"}}).Body.String()
+	a = nearTo(t, s, 5.5550, 5.7800, 1)
+	if a.Around == nil || a.Around.Name != "Effurun" || a.Around.Total != 4 || len(a.Around.Hotels) != 4 || a.Around.URL != "/directory/Delta?q=effurun+warri" {
+		t.Fatalf("their neighbourhood: %+v", a.Around)
+	}
+	for _, h := range a.Around.Hotels {
+		if h.Metres != 0 || h.Lat != 0 || h.Book {
+			t.Errorf("nobody checked where this is: %+v", h)
+		}
+	}
+	if strings.Contains(w, "5.54") || strings.Contains(w, "5.555") {
+		t.Error("a proposed position, or the visitor's own, is in the answer:", w)
+	}
+	if p := get(s, a.Around.URL).Body.String(); !strings.Contains(p, "River Lodge 0") || strings.Contains(p, "River Lodge 3") {
+		t.Error("the link should show the same hotels")
+	}
+	// The only measured hotel is in Lagos: told as it is, and not as "near".
+	if len(a.Hotels) != 1 || a.Hotels[0].Metres < 250000 || a.More {
+		t.Errorf("%+v", a.Hotels)
+	}
+	if a := nearTo(t, s, 51.5, -.12, 1); !a.Abroad || len(a.Hotels) != 0 || a.Around != nil {
+		t.Errorf("London: %+v", a)
+	}
+}
+
+// The road reaches directory hotels too, but only to an approved position,
+// and only when the road really starts and ends at the two places.
+func TestRoadToDirectoryHotels(t *testing.T) {
+	s, _ := guideServer(t)
+	asked, snap := "", "12.5"
+	osrm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Path
+		io.WriteString(w, `{"code":"Ok","waypoints":[{"distance":3},{"distance":`+snap+`}],"routes":[{"distance":900,"duration":120,"geometry":{"coordinates":[[3.35,6.6],[3.3512,6.6012]]}}]}`)
+	}))
+	defer osrm.Close()
+	t.Setenv("HMS_ROUTE_URL", osrm.URL)
+	ask := url.Values{"lat": {"6.6"}, "lng": {"3.35"}, "id": {"1"}}
+	if w := post(s, "/api/route", ask); w.Code != 200 || asked != "/route/v1/driving/3.3500,6.6000;3.351200,6.601200" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Error(w.Code, asked)
+	}
+	snap = "4200"
+	if w := post(s, "/api/route", ask); w.Code != 502 {
+		t.Error("that road ends 4 km from the hotel:", w.Code)
+	}
+	asked = ""
+	for _, id := range []string{"2", "3", "99", "-1", "x"} { // 2 is only a proposal, 3 is a draft
+		ask.Set("id", id)
+		if w := post(s, "/api/route", ask); w.Code != 404 || asked != "" {
+			t.Errorf("hotel %s: %d %s", id, w.Code, asked)
+		}
+	}
+}
+
+// Without this header no browser may even ask for a position. A page that
+// depends on the visitor is never kept by a cache others use.
+func TestPagesMayAskForAPosition(t *testing.T) {
+	s, _ := guideServer(t)
+	for _, p := range []string{"/", "/find", "/find?lat=6.60&lng=3.35", "/directory", "/directory/Lagos", "/directory/hotel/1/palm-court-hotel", "/hotels/Lagos", "/signup"} {
+		w := get(s, p, "Cookie", "near=1")
+		h := w.Header()
+		if w.Code != 200 || !strings.Contains(h.Get("Permissions-Policy"), "geolocation=(self)") || h.Get("Strict-Transport-Security") == "" {
+			t.Errorf("%s: %d %v", p, w.Code, h)
+		}
+		if c := h.Get("Cache-Control"); strings.Contains(c, "public") || !strings.Contains(c, "private") && !strings.Contains(c, "no-store") {
+			t.Errorf("%s may be kept for others: %q", p, c)
+		}
+	}
+	for _, p := range []string{"/", "/find", "/directory", "/directory/Lagos"} {
+		b := get(s, p).Body.String()
+		if strings.Count(b, `id="near"`) != 1 || strings.Count(b, asset("near.js")) != 1 || strings.Count(b, `id="hint"`) != 1 {
+			t.Errorf("%s lacks the location button, its script or its words", p)
+		}
+	}
+	js := get(s, asset("near.js")).Body.String()
+	for _, no := range []string{"localStorage", "setInterval", "watchPosition"} {
+		if strings.Contains(js, no) {
+			t.Errorf("the script must not use %s", no)
+		}
+	}
+}
+
+func TestPositionsInTheConsole(t *testing.T) {
+	s, _ := guideServer(t)
+	rev := admin(t, s, "rev@x.example", "reviewer")
+	var v struct {
+		All    map[string]float64
+		States []map[string]any
+	}
+	w := send(s, "GET", "/admin/api/guide/positions", nil, "Authorization", rev)
+	json.Unmarshal(w.Body.Bytes(), &v)
+	if w.Code != 200 || v.All["records"] != 3 || v.All["verified"] != 1 || v.All["eligible"] != 1 || v.All["candidate"] != 1 || v.All["neither"] != 1 || len(v.States) != 2 {
+		t.Error(w.Code, w.Body)
+	}
+	if w := get(s, "/admin/api/guide/positions"); w.Code != 401 {
+		t.Error("candidates are private:", w.Code)
+	}
+}
+
+// T110: WhatsApp opens with the hotel's place and page ready to send. A place
+// nobody has approved is never sent as if it were known.
+func TestShareOnWhatsApp(t *testing.T) {
+	s, _ := guideServer(t)
+	said := func(path string) string {
+		b := html.UnescapeString(get(s, path).Body.String())
+		m := regexp.MustCompile(`https://wa\.me/\?text=([^"]+)"`).FindStringSubmatch(b)
+		if m == nil {
+			t.Fatal(path, "can't be shared")
+		}
+		v, err := url.QueryUnescape(m[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := said("/directory/hotel/1/palm-court-hotel"); v != "*Palm Court Hotel*\n12 Example Close, Ikeja, Lagos\nMap: https://www.google.com/maps/search/?api=1&query=6.601200,3.351200\nMore: https://ghms.ng/directory/hotel/1/palm-court-hotel" {
+		t.Errorf("%q", v)
+	}
+	if v := said("/directory/hotel/2/hill-view-inn"); strings.Contains(v, "Map:") || strings.Contains(v, "3.36") {
+		t.Errorf("a proposed position was shared: %q", v)
+	}
+	if v := shareHotel("A & B *Inn*", "1 Road", 0, 0, "https://x/?a=1"); v != "https://wa.me/?text=%2AA+%26+B+Inn%2A%0A1+Road%0AMore%3A+https%3A%2F%2Fx%2F%3Fa%3D1" {
+		t.Error(v)
+	}
+}

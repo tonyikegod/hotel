@@ -43,7 +43,7 @@ if(mapNode.dataset.own&&window.protomapsL){
 }else outside();
 // Drawn here rather than downloaded, so a hotel's pin shows with the map.
 const pinIcon=L.icon({iconSize:[28,38],iconAnchor:[14,37],popupAnchor:[0,-34],tooltipAnchor:[0,-34],iconUrl:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 38"><path d="M14 1a13 13 0 0 0-13 13c0 9 13 23 13 23s13-14 13-23a13 13 0 0 0-13-13z" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#fff"/></svg>')});
-if(!el('nearest'))setTimeout(show); // the home page waits for drawTrip
+if(!el('nearest'))setTimeout(show); // the home page waits for drawNear
 const blue=getComputedStyle(document.body).getPropertyValue('--blue').trim();
 const tag=text=>{const b=document.createElement('strong');b.textContent=text;return b};
 window.sizeMap=()=>map.invalidateSize();
@@ -61,26 +61,43 @@ if(el('gps')){
  map.on('click',e=>move(e.latlng));
  const gps=el('gps');
  gps.onclick=()=>{
-  const fail=()=>{gps.removeAttribute('aria-busy');el('accuracy').textContent='We couldn’t find where you are. Zoom in and tap your hotel on the map instead.'};
-  if(!navigator.geolocation)return fail();
+  if(gps.getAttribute('aria-busy'))return;
   gps.setAttribute('aria-busy','true');el('accuracy').textContent='Finding you…';
-  navigator.geolocation.getCurrentPosition(({coords:c})=>{
-   gps.removeAttribute('aria-busy');
-   const point=L.latLng(c.latitude,c.longitude);move(point);map.setView(point,17);
-   el('accuracy').textContent='✓ Pin placed, accurate to about '+Math.round(c.accuracy)+' m. Drag it if it isn’t on your hotel.';
-  },fail,{enableHighAccuracy:true,timeout:15000});
+  position({good:30}).then(({coords:c})=>{
+   const point=L.latLng(c.latitude,c.longitude),off=Math.round(c.accuracy);
+   // A rough position is an area, not the hotel: show it, and let them tap.
+   if(off>300){reach([point]);map.setView(point,off>3000?11:14);el('accuracy').textContent='We only know roughly where you are, to within '+(off<950?off+' m':(off/1000).toFixed(1)+' km')+'. Zoom in and tap your hotel on the map.';return}
+   move(point);map.setView(point,17);
+   el('accuracy').textContent='✓ Pin placed, accurate to about '+off+' m. Drag it if it isn’t on your hotel.';
+  }).catch(e=>el('accuracy').textContent=whyNot(e?.why)+' Or zoom in and tap your hotel on the map.').finally(()=>gps.removeAttribute('aria-busy'));
  };
 }
-// The visitor and the nearest hotel. The dashed line is straight; the answer
-// is a function that swaps in the road when a routing server knows it.
-window.drawTrip=(me,h)=>{
+// The visitor and the hotels near them, each marked with how far it is. to(i)
+// draws the way to one: a dashed line is straight, and the function it gives
+// back swaps in the road when a routing server knows it.
+let drawn;
+window.drawNear=(me,accuracy,picked)=>{
+ drawn?.remove();drawn=L.layerGroup().addTo(map);const layer=drawn;
  map.invalidateSize();
- const to=[h.lat,h.lng],fit=points=>map.fitBounds(points,{padding:tripPad,maxZoom:tripZoom,animate:false}); // squaresAhead in app.js knows these
- reach([me,to]);fit([me,to]);show();
- L.circleMarker(me,{radius:9,color:'#fff',weight:3,fillColor:blue,fillOpacity:1}).bindTooltip('You',{permanent:true,direction:'bottom',offset:[0,8]}).addTo(map);
- L.marker(to,{icon:pinIcon,title:h.name,alt:h.name}).bindTooltip(tag(h.name),{permanent:true,direction:'top'}).addTo(map);
- const line=L.polyline([me,to],{color:blue,weight:4,dashArray:'6 9'}).addTo(map);
- return points=>{const road=points.map(([lng,lat])=>[lat,lng]);line.setLatLngs(road).setStyle({dashArray:null});fit([me,...road,to])};
+ let list=[],marks=[],line,on;
+ const fit=points=>map.fitBounds(points,{padding:tripPad,maxZoom:tripZoom,animate:false}); // squaresAhead in app.js knows these
+ const far=(h,now)=>L.divIcon({className:'n-pin'+(now?' on':'')+(h.book?' book':''),html:'<b>'+h.away+'</b>',iconSize:[64,30],iconAnchor:[32,36]});
+ if(accuracy>100&&accuracy<2e4)L.circle(me,{radius:accuracy,color:blue,weight:1,fillOpacity:.08,interactive:false}).addTo(layer);
+ L.circleMarker(me,{radius:9,color:'#fff',weight:3,fillColor:blue,fillOpacity:1}).bindTooltip('You',{permanent:true,direction:'bottom',offset:[0,8]}).addTo(layer);
+ return {
+  hotels(all){
+   all.slice(list.length).forEach((h,n)=>{const i=list.length+n;h.away||=h.m<950?Math.max(10,Math.round(h.m/10)*10)+' m':(h.m/1000).toFixed(1)+' km';
+    marks[i]=L.marker([h.lat,h.lng],{icon:far(h),title:h.name+', '+h.away,alt:h.name+', '+h.away,zIndexOffset:-i}).on('click',()=>picked(i)).addTo(layer)});
+   list=all.slice();
+  },
+  to(i){
+   const h=list[i],to=[h.lat,h.lng];
+   if(on!==undefined){marks[on].setIcon(far(list[on])).setZIndexOffset(-on).unbindTooltip()}
+   on=i;marks[i].setIcon(far(h,true)).setZIndexOffset(1000).bindTooltip(tag(h.name),{permanent:true,direction:'top',offset:[0,-36],className:'n-name-tag'});
+   reach([me,to]);fit([me,to]);show();
+   line?.remove();const mine=line=L.polyline([me,to],{color:blue,weight:4,dashArray:'6 9'}).addTo(layer);
+   return points=>{if(line!==mine)return;const road=points.map(([lng,lat])=>[lat,lng]);mine.setLatLngs(road).setStyle({dashArray:null});fit([me,...road,to])};
+  }};
 };
 if(el('area')){
  const query=new URLSearchParams(location.search),bounds=[];

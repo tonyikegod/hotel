@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -106,11 +107,11 @@ func TestLandmarksAndPositionsFromTheMap(t *testing.T) {
 		t.Error("there is no map yet")
 	}
 	list := []MapPlace{
-		{"Palm Court", "hotel", 6.6050, 3.3500}, {"Palm Court", "hotel", 6.6050, 3.3500}, // twice: on the edge of two squares
-		{"Twin Towers", "hotel", 6.6060, 3.3510}, {"Desert Rose Hotel", "hotel", 12.01, 8.59}, {"Desert Rose Guest House", "guest_house", 12.05, 8.50},
-		{"Wrong Side", "hotel", 12.00, 8.59},
-		{"Murtala Muhammed Airport", "aerodrome", 6.5774, 3.3212}, {"Ikeja City Mall", "mall", 6.6140, 3.3578}, {"LASUTH", "hospital", 6.5966, 3.3535},
-		{"A", "hospital", 6.6051, 3.3501}, {"B", "hospital", 6.6052, 3.3501}, {"Corner shop", "kiosk", 6.6050, 3.3500}, {"Paris", "hotel", 48.8, 2.3},
+		{"Palm Court", "hotel", 6.6050, 3.3500, nil}, {"Palm Court", "hotel", 6.6050, 3.3500, nil}, // twice: on the edge of two squares
+		{"Twin Towers", "hotel", 6.6060, 3.3510, nil}, {"Desert Rose Hotel", "hotel", 12.01, 8.59, nil}, {"Desert Rose Guest House", "guest_house", 12.05, 8.50, nil},
+		{"Wrong Side", "hotel", 12.00, 8.59, nil},
+		{"Murtala Muhammed Airport", "aerodrome", 6.5774, 3.3212, nil}, {"Ikeja City Mall", "mall", 6.6140, 3.3578, nil}, {"LASUTH", "hospital", 6.5966, 3.3535, nil},
+		{"A", "hospital", 6.6051, 3.3501, nil}, {"B", "hospital", 6.6052, 3.3501, nil}, {"Corner shop", "kiosk", 6.6050, 3.3500, nil}, {"Paris", "hotel", 48.8, 2.3, nil},
 	}
 	if err := g.KeepPlaces(ctx, "v1", list); err != nil {
 		t.Fatal(err)
@@ -137,6 +138,59 @@ func TestLandmarksAndPositionsFromTheMap(t *testing.T) {
 	}
 	if (Landmark{Metres: 444}).Far() != "440 m" || (Landmark{Metres: 4412}).Far() != "4.4 km" {
 		t.Error((Landmark{Metres: 444}).Far())
+	}
+}
+
+// When the road beside a hotel on the map is the one in its address, two
+// things agree: the proposal says so, and a person may approve it in a list.
+func TestPositionsWhereTheStreetAgreesToo(t *testing.T) {
+	places(t)
+	g, ctx := open(t), context.Background()
+	a := put(t, g, "Sunrise Hotel", "Lagos", "Ikeja", "12 Allen Ave., Ikeja")
+	b := put(t, g, "Sunrise", "Lagos", "Ikeja", "4 Toyin St, Ikeja") // the same name, another road
+	c := put(t, g, "Palm Court", "Lagos", "Ikeja", "9 Opebi Road")   // the name only
+	put(t, g, "Moonlight Hotel", "Lagos", "Ikeja", "1 Allen Avenue") // two records, one place: which is it?
+	put(t, g, "Moonlight", "Lagos", "Ikeja", "1b Allen Avenue")
+	g.KeepPlaces(ctx, "v1", []MapPlace{
+		{"Sunrise Hotel", "hotel", 6.6050, 3.3500, []string{"Allen Avenue", "Street"}}, {"Sunrise", "hotel", 6.5950, 3.3600, []string{"Toyin Street"}},
+		{"Palm Court", "hotel", 6.6060, 3.3510, []string{"Kudirat Way"}}, {"Moonlight", "hotel", 6.6051, 3.3502, []string{"Allen Avenue"}}, {"Opebi", "neighbourhood", 6.59, 3.36, nil},
+	})
+	if n, err := g.PinsFromMap(ctx, "a"); n != 3 || err != nil {
+		t.Fatal(n, err)
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE street_ok=1 AND status='candidate'`) != 2 || count(t, g, `SELECT lat_e6 FROM pins WHERE hotel_id=?`, b) != 6595000 || count(t, g, `SELECT street_ok FROM pins WHERE hotel_id=?`, c) != 0 {
+		t.Error("each Sunrise belongs on its own road")
+	}
+	if n, _ := g.PinsFromMap(ctx, "a"); n != 0 {
+		t.Error("twice proposes nothing new:", n)
+	}
+	r, err := g.PinsReady(ctx, "Lagos", 1, 20)
+	if err != nil || r["total"] != 2 || !strings.Contains(r["rows"].([]Row)[1]["evidence"].(string), "Allen Avenue") {
+		t.Fatal(r, err)
+	}
+	id := func(hotel int64) int64 { return int64(count(t, g, `SELECT id FROM pins WHERE hotel_id=?`, hotel)) }
+	if _, err := g.ApprovePins(ctx, "Ada", []int64{id(c)}); err == nil {
+		t.Error("the name alone is not enough for the list")
+	}
+	if n, err := g.ApprovePins(ctx, "Ada", []int64{id(a)}); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if count(t, g, `SELECT count(*) FROM hotels WHERE lat_e6 IS NOT NULL`) != 1 || count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND lat_e6=6605000 AND pin_precision='street'`, a) != 1 || count(t, g, `SELECT count(*) FROM pins WHERE decided_by='Ada' AND status='approved'`) != 1 {
+		t.Error("only what a person ticked, and no more exact than it is")
+	}
+	if _, err := g.ApprovePins(ctx, "Ada", []int64{id(a)}); err == nil {
+		t.Error("approved already")
+	}
+	for _, x := range []struct {
+		address, road string
+		yes           bool
+	}{
+		{"12 Airport Rd, Effurun", "Airport Road", true}, {"KM 5 Benin-Sapele Rd.", "Benin Sapele Road", true}, {"3 Airport Road Extension", "Airport Road", true},
+		{"12 Port Road", "Airport Road", false}, {"1 Main Road", "Main Road", false}, {"2 1st Avenue", "1st Avenue", false}, {"Ikeja", "Ikeja", false}, {"", "", false},
+	} {
+		if got := streetIn(x.address, []string{x.road}) != ""; got != x.yes {
+			t.Errorf("%q on %q: %v", x.address, x.road, got)
+		}
 	}
 }
 

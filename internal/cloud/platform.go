@@ -21,7 +21,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "statename": stateName}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "statename": stateName, "sharehotel": shareHotel}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -252,7 +252,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if own.Desc != "" && r.URL.Path != "/" {
 		d["Desc"] = own.Desc
 	}
-	// Set by app.js on a phone that lets us see its location (a yes, never a
+	// Set by near.js on a phone that lets us see its location (a yes, never a
 	// place), so the page leaves room for the nearest hotel from the start.
 	if c, e := r.Cookie("near"); e == nil && c.Value == "1" {
 		d["Here"] = true

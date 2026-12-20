@@ -238,11 +238,13 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	data["Reviews"], _ = s.readReviews(r.Context(), t.ID, 5)
 	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
-	data["ShareURL"] = s.HotelURL(t.Slug)
 	var lat, lng float64
+	var address string
+	s.control.db.QueryRowContext(r.Context(), `SELECT coalesce(nullif(address,''),area) FROM tenants WHERE id=?`, t.ID).Scan(&address)
 	if s.control.db.QueryRowContext(r.Context(), `SELECT lat_e6,lng_e6 FROM tenants WHERE id=?`, t.ID).Scan(&lat, &lng) == nil {
 		data["Directions"] = fmt.Sprintf("https://www.google.com/maps/dir/?api=1&destination=%f,%f", lat/1e6, lng/1e6)
 	}
+	data["Share"] = shareHotel(t.Name, strings.Trim(address+", "+t.City, ", "), lat/1e6, lng/1e6, s.HotelURL(t.Slug))
 	s.page(w, status, "hotel", data)
 }
 

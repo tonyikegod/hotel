@@ -88,27 +88,6 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		z, _ := strconv.Atoi(r.URL.Query().Get("z"))
 		return s.guide.Pins(r.Context(), v[0], v[1], v[2], v[3], z)
 	})))
-	// The position comes in the body, so it never reaches an address or a log.
-	m.HandleFunc("POST /api/directory/near", on(guideOn, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		a, b, err := parsePin(r.PostFormValue("lat"), r.PostFormValue("lng"), "")
-		if err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		s.did(r, "Used my location", "", 0)
-		list, err := s.guide.Near(r.Context(), float64(a)/1e6, float64(b)/1e6, 20)
-		if err != nil {
-			s.guideErr(w, err)
-			return
-		}
-		rows := make([]nearMore, len(list))
-		for i, c := range list {
-			rows[i] = nearMore{Card: c, Where: c.Where()}
-		}
-		writeJSON(w, 200, map[string]any{"hotels": rows, "in": s.areaOf(r.Context(), float64(a)/1e6, float64(b)/1e6)})
-	}))
 	m.HandleFunc("POST /directory/report/{id}", on(guideOn, s.reportHotel))
 	m.HandleFunc("GET /sitemap-directory/{part}", on(guideOn, s.guideSitemap))
 
