@@ -26,6 +26,10 @@ type Hotel struct {
 	// mu serialises writes. "Is the room free?" and "book it" must happen as
 	// one step, and SQLite allows one writer per file anyway.
 	mu sync.Mutex
+	// grantMu keeps staff, role and permission changes one at a time, each
+	// checked against the changer's permissions as they are at that moment
+	// (T94). Taken before mu, never while holding it.
+	grantMu sync.Mutex
 
 	// Now is the clock (replaceable in tests).
 	Now func() time.Time

@@ -56,23 +56,29 @@ func (a *API) saveRole(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		a.fail(w, err)
 		return
 	}
-	if err := a.o.Hotel.CheckRoleChange(r.Context(), st, req); err != nil {
-		a.fail(w, err)
+	var role hotel.Role
+	if !a.manage(w, r, st, "role "+req.Name+" "+permText(req.Perms),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckRoleChange(r.Context(), by, req) },
+		func() (err error) {
+			role, err = a.o.Hotel.SaveRole(r.Context(), hotel.Role{ID: req.ID, Name: req.Name, Base: req.Base, Perms: req.Perms})
+			return err
+		}) {
 		return
 	}
-	role, err := a.o.Hotel.SaveRole(r.Context(), hotel.Role{ID: req.ID, Name: req.Name, Base: req.Base, Perms: req.Perms})
-	if err == nil {
-		a.record(r, st, "role_saved", role.Name, "based on "+role.Base+"; added: "+permText(role.Added)+"; taken away: "+permText(role.Removed))
-	}
-	a.ok(w, role, err)
+	a.record(r, st, "role_saved", role.Name, "based on "+role.Base+"; added: "+permText(role.Added)+"; taken away: "+permText(role.Removed))
+	a.ok(w, role, nil)
 }
 
 func (a *API) deleteRole(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	role, err := a.o.Hotel.DeleteRole(r.Context(), pathID(r, "id"))
-	if err == nil {
-		a.record(r, st, "role_deleted", role.Name, "")
+	id := pathID(r, "id")
+	var role hotel.Role
+	if !a.manage(w, r, st, "delete role "+r.PathValue("id"),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckRoleDelete(r.Context(), by, id) },
+		func() (err error) { role, err = a.o.Hotel.DeleteRole(r.Context(), id); return err }) {
+		return
 	}
-	a.ok(w, map[string]bool{"deleted": err == nil}, err)
+	a.record(r, st, "role_deleted", role.Name, "")
+	a.ok(w, map[string]bool{"deleted": true}, nil)
 }
 
 // staffPermissions sets one person's permissions; null puts them back to
@@ -92,23 +98,26 @@ func (a *API) staffPermissions(w http.ResponseWriter, r *http.Request, st hotel.
 			perms = []hotel.Perm{}
 		}
 	}
-	if err := a.o.Hotel.CheckStaffPerms(r.Context(), st, pathID(r, "id"), perms); err != nil {
-		a.fail(w, err)
+	id := pathID(r, "id")
+	var s hotel.Staff
+	if !a.manage(w, r, st, "permissions of staff "+r.PathValue("id")+": "+permText(perms),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckStaffPerms(r.Context(), by, id, perms) },
+		func() (err error) { s, err = a.o.Hotel.SetStaffPerms(r.Context(), id, perms); return err }) {
 		return
 	}
-	s, err := a.o.Hotel.SetStaffPerms(r.Context(), pathID(r, "id"), perms)
-	if err == nil {
-		a.record(r, st, "staff_permissions", s.Username, "added: "+permText(s.Added)+"; taken away: "+permText(s.Removed))
-	}
-	a.ok(w, s, err)
+	a.record(r, st, "staff_permissions", s.Username, "added: "+permText(s.Added)+"; taken away: "+permText(s.Removed))
+	a.ok(w, s, nil)
 }
 
 func (a *API) clearPIN(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	err := a.o.Hotel.ClearPIN(r.Context(), pathID(r, "id"))
-	if err == nil {
-		a.record(r, st, "pin_cleared", "staff "+strconv.FormatInt(pathID(r, "id"), 10), "")
+	id := pathID(r, "id")
+	if !a.manage(w, r, st, "clear PIN of staff "+strconv.FormatInt(id, 10),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckSenior(r.Context(), by, id, false) },
+		func() error { return a.o.Hotel.ClearPIN(r.Context(), id) }) {
+		return
 	}
-	a.ok(w, map[string]bool{"cleared": err == nil}, err)
+	a.record(r, st, "pin_cleared", "staff "+strconv.FormatInt(id, 10), "")
+	a.ok(w, map[string]bool{"cleared": true}, nil)
 }
 
 // setPIN sets the caller's own supervisor PIN. The PIN is never logged.

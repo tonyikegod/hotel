@@ -134,6 +134,7 @@ apply to every task here.
 | T91 | A request cut off in the middle (a hotel's internet drops) could leave a database connection on which every later write failed, so a paid booking was not written down until a restart. The driver no longer cuts queries off | P0 | S | – | [x] |
 | T92 | Dashboards never show a failed request as a figure: a cashier was told "No shift open" when the shift couldn't be checked, and "Rooms ready 0" appeared when room status didn't load; the owner saw the login form when ghms.ng couldn't be reached. Audit report in docs/audit-2026-12-20.md | P0 | S | – | [x] |
 | T93 | Someone given "Manage staff" (for example a manager) could make their own login an admin, add any permission to themselves, create admins, or reset the owner's password. Now they can only give out what they hold, never to themselves | P0 | S | – | [x] |
+| T94 | Finish staff security: a manager can't sign out, unlock, clear the PIN of, or delete the role of someone more senior; each staff change is checked against the changer's permissions at that moment, one change at a time; refusals go in the activity log; hotel takings on /today only for report.view | P0 | S | T93 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
