@@ -142,6 +142,7 @@ apply to every task here.
 | T99 | Long internet outage end to end: the desk works offline, the hotel PC restarts while offline, the line flaps while changes are sent, and the owner then sees exactly the hotel PC's bookings and money, nothing doubled | P1 | S | – | [x] |
 | T100 | The load tool works again (its sign-up predated T70); a repeatable staging-only capacity test; 1,000 hotels on one core: 17% CPU, booking p95 19 ms, 912 MB. Memory per hotel is the limit. Phase 2 report | P1 | S | – | [x] |
 | T101 | (called T92 in its code) Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
+| T103 | False "power on with no guest" alarms: a check of the devices during the two minutes before a room's power goes off after check-out, or as cleaning power ends, told the owner someone had switched it on | P0 | S | – | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
