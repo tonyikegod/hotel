@@ -8,7 +8,7 @@ function shiftsPage() {
     async loadShifts() {
       const r = await this.api('GET', '/shifts/current').catch(() => null);
       this.shift = r ? r.shift : null;
-      this.shiftList = (await this.api('GET', '/shifts').catch(() => [])) || [];
+      await this.farList('shiftlist', '/shifts', v => { this.shiftList = v; });
       this.shiftView = null;
       this.sClose = { cash: '', pos: '', transfer: '', note: '', err: '' };
     },

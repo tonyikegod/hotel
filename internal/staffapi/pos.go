@@ -68,6 +68,11 @@ func (a *API) closedOrders(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 	if date == "" {
 		date = a.o.Hotel.Today()
 	}
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.ClosedOrdersPage(r.Context(), date, queryID(r, "outlet_id"), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ClosedOrders(r.Context(), date, queryID(r, "outlet_id"))
 	a.ok(w, list, err)
 }
@@ -245,6 +250,11 @@ func (a *API) moveStock(w http.ResponseWriter, r *http.Request, st hotel.Staff) 
 }
 
 func (a *API) stockMoves(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.StockMovesPage(r.Context(), pathID(r, "id"), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.StockMoves(r.Context(), pathID(r, "id"))
 	a.ok(w, list, err)
 }

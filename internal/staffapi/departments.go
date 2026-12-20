@@ -35,6 +35,11 @@ func (a *API) departments(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		a.ok(w, v, e)
 		return
 	}
+	if page, size, ok := wantsPage(r); ok { // the stock requests (T105)
+		pg, e := h.StockRequestsPage(ctx, page, size)
+		a.ok(w, pg, e)
+		return
+	}
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
 	if from == "" {
 		from = h.Today()

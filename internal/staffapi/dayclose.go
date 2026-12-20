@@ -15,6 +15,11 @@ type dayCloseView struct {
 
 func (a *API) dayClosePage(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	h := a.o.Hotel
+	if page, size, ok := wantsPage(r); ok { // the days closed so far (T105)
+		pg, err := h.DayClosesPage(r.Context(), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	var v dayCloseView
 	var err error
 	if v.DayClosePreview, err = h.DayClosePreview(r.Context()); err != nil {

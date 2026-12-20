@@ -13,11 +13,11 @@ function maintenancePage() {
     async loadMaintenance() {
       if (!this.mtNew) this.mtNewForm();
       if (!this.mtMonth) this.mtMonth = this.today.slice(0, 7);
-      const [list, places] = await Promise.all([
-        this.run(() => this.api('GET', '/maintenance?show=' + this.mt.show)),
+      const [, places] = await Promise.all([
+        this.farList('faults', '/maintenance?show=' + this.mt.show, v => { this.mt.list = v; }),
         this.api('GET', '/maintenance/places').catch(() => ({ rooms: [], areas: [] })),
       ]);
-      this.mt.list = list || []; this.mt.rooms = places.rooms; this.mt.areas = places.areas;
+      this.mt.rooms = places.rooms; this.mt.areas = places.areas;
       if (this.param === 'new') this.$nextTick(() => { const el = document.getElementById('fault-new'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } });
       if (this.mtManager() && this.has('housekeeping.assign') && !this.mt.staff.length) this.mt.staff = await this.api('GET', '/hk/staff').catch(() => []);
     },

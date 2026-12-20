@@ -17,6 +17,11 @@ func (a *API) powerIncidentRoutes(m *routeMux) {
 }
 
 func (a *API) listPowerIncidents(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	if page, size, ok := wantsPage(r); ok { // those resolved, every one (T105)
+		pg, err := a.o.Hotel.PastIncidentsPage(r.Context(), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListPowerIncidents(r.Context(), 100)
 	if err != nil {
 		a.fail(w, err)

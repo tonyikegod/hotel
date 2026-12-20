@@ -392,6 +392,17 @@ const faultSelect = `SELECT m.id, m.room_id, COALESCE(r.number, ''), m.area, m.t
 	m.resolution, m.cost_kobo, m.created_at, m.updated_at
 	FROM maintenance_requests m LEFT JOIN rooms r ON r.id = m.room_id`
 
+func scanFault(rows *sql.Rows) (m Maintenance, err error) {
+	var room sql.NullInt64
+	err = rows.Scan(&m.ID, &room, &m.RoomNumber, &m.Area, &m.Title, &m.Details, &m.Priority, &m.Status, &m.OutOfOrder,
+		&m.ReportedBy, &m.AssignedStaffID, &m.AssignedTo, &m.AssignedAt, &m.StartedAt, &m.DoneAt, &m.DoneBy,
+		&m.Resolution, &m.CostKobo, &m.CreatedAt, &m.UpdatedAt)
+	if room.Valid {
+		m.RoomID = &room.Int64
+	}
+	return m, err
+}
+
 func (h *Hotel) faultsWhere(ctx context.Context, where, order string, args ...any) ([]Maintenance, error) {
 	rows, err := h.db.QueryContext(ctx, faultSelect+" WHERE "+where+" ORDER BY "+order+" LIMIT 500", args...)
 	if err != nil {
@@ -400,15 +411,9 @@ func (h *Hotel) faultsWhere(ctx context.Context, where, order string, args ...an
 	defer rows.Close()
 	out := []Maintenance{}
 	for rows.Next() {
-		var m Maintenance
-		var room sql.NullInt64
-		if err := rows.Scan(&m.ID, &room, &m.RoomNumber, &m.Area, &m.Title, &m.Details, &m.Priority, &m.Status, &m.OutOfOrder,
-			&m.ReportedBy, &m.AssignedStaffID, &m.AssignedTo, &m.AssignedAt, &m.StartedAt, &m.DoneAt, &m.DoneBy,
-			&m.Resolution, &m.CostKobo, &m.CreatedAt, &m.UpdatedAt); err != nil {
+		m, err := scanFault(rows)
+		if err != nil {
 			return nil, err
-		}
-		if room.Valid {
-			m.RoomID = &room.Int64
 		}
 		out = append(out, m)
 	}
@@ -432,16 +437,33 @@ const activeFaults = "m.status IN ('open', 'assigned', 'in_progress')"
 // ListFaults lists requests still to fix ("active", most urgent first), the
 // most recent finished ones ("closed"), or one room's history (roomID > 0).
 func (h *Hotel) ListFaults(ctx context.Context, which string, roomID int64) ([]Maintenance, error) {
-	urgentFirst := `CASE m.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, m.id`
+	where, order, args, err := faultList(which, roomID)
+	if err != nil {
+		return nil, err
+	}
+	return h.faultsWhere(ctx, where, order, args...)
+}
+
+// FaultsPage is ListFaults a page at a time, with no cap (T105).
+func (h *Hotel) FaultsPage(ctx context.Context, which string, roomID int64, page, size int) (Paged[Maintenance], error) {
+	where, order, args, err := faultList(which, roomID)
+	if err != nil {
+		return Paged[Maintenance]{}, err
+	}
+	i := strings.Index(faultSelect, "FROM maintenance_requests m")
+	return onePage(ctx, h.db, faultSelect[:i], faultSelect[i:], where, order, args, page, size, scanFault)
+}
+
+func faultList(which string, roomID int64) (where, order string, args []any, err error) {
 	switch {
 	case roomID > 0:
-		return h.faultsWhere(ctx, "m.room_id = ?", "m.id DESC", roomID)
+		return "m.room_id = ?", "m.id DESC", []any{roomID}, nil
 	case which == "" || which == "active":
-		return h.faultsWhere(ctx, activeFaults, urgentFirst)
+		return activeFaults, `CASE m.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, m.id`, nil, nil
 	case which == "closed":
-		return h.faultsWhere(ctx, "m.status IN ('done', 'cancelled')", "m.done_at DESC, m.id DESC")
+		return "m.status IN ('done', 'cancelled')", "m.done_at DESC, m.id DESC", nil, nil
 	}
-	return nil, invalid("show must be active or closed")
+	return "", "", nil, invalid("show must be active or closed")
 }
 
 // MaintenanceReport sums up requests reported on hotel days in [from, to).

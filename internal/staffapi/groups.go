@@ -27,7 +27,13 @@ func groupID(r *http.Request) int64 {
 }
 
 func (a *API) listGroups(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
-	list, err := a.o.Hotel.ListGroups(r.Context(), r.URL.Query().Get("all") != "1")
+	current := r.URL.Query().Get("all") != "1"
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.GroupsPage(r.Context(), current, page, size)
+		a.ok(w, pg, err)
+		return
+	}
+	list, err := a.o.Hotel.ListGroups(r.Context(), current)
 	a.ok(w, list, err)
 }
 
