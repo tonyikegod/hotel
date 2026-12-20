@@ -327,6 +327,7 @@
         <a class="btn" href="#/new" x-show="has('booking.manage')"><i x-icon="plus"></i>Walk-in / New booking</a>
       </div>
       <template x-if="!dash"><div><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></template>
+      <div class="alert info" role="status" x-show="dash && (dash.arrivals_total > dash.arrivals.length || dash.departures_total > dash.departures.length)"><i x-icon="alert"></i><span x-text="dash && ('This list shows ' + dash.arrivals.length + ' of ' + dash.arrivals_total + ' guests due to arrive and ' + dash.departures.length + ' of ' + dash.departures_total + ' due to leave. Old bookings that never came are still waiting: mark them no-show in Bookings.')"></span></div>
       <template x-if="dash"><div>
       <div class="alert" x-show="dcReminder()"><i x-icon="clock"></i><span><span x-text="dcReminder()"></span> <a href="#/close">Close the day</a></span></div>
       <div class="alert" x-show="dash.overstays && dash.overstays.length"><i x-icon="alert"></i><span x-text="plural(dash.overstays.length, 'guest is', 'guests are') + ' past check-out time (' + fmtTime(dash.checkout_time) + '). Check them out, change the stay or add a late check-out fee.'"></span></div>
@@ -706,8 +707,8 @@
     <section>
       <div class="pagehead"><div><h1>Bookings</h1><p x-text="bf.q.trim().length >= 2 ? 'Matching “' + bf.q.trim() + '”' : fmtDate(bf.from) + ' to ' + fmtDate(bf.to)"></p></div>
         <a class="btn" href="#/new" x-show="has('booking.manage')"><i x-icon="plus"></i>New booking</a></div>
-      <form class="card" @submit.prevent="pageReset('bookings'); loadBookings()">
-        <label class="search"><span class="sr">Find a booking</span><i x-icon="search"></i><input type="search" x-model="bf.q" @input.debounce.350ms="pageReset('bookings'); loadBookings()" placeholder="Name, phone or booking code"></label>
+      <form class="card" @submit.prevent="bkPage = 1; loadBookings()">
+        <label class="search"><span class="sr">Find a booking</span><i x-icon="search"></i><input type="search" x-model="bf.q" @input.debounce.350ms="pageReset('bookings'); bkPage = 1; loadBookings()" placeholder="Name, phone or booking code"></label>
         <p class="small muted" style="margin:8px 0 0">You can also scan the booking's QR code with a USB scanner. Check the guest's ID before check-in.</p>
         <details class="fold"><summary>More ways to find bookings</summary>
           <div class="form">
@@ -725,13 +726,13 @@
       <div class="card">
         <p class="empty" x-show="!bookings.length">No bookings found. Try another name or dates.</p>
         <div class="items">
-          <template x-for="b in paged('bookings', bookings)" :key="b.ref"><a class="item" :href="'#/booking/'+b.ref">
+          <template x-for="b in bkFar ? bookings : paged('bookings', bookings)" :key="b.ref"><a class="item" :href="'#/booking/'+b.ref">
             <span class="roomno" x-text="b.room_number"></span>
             <span class="it"><b x-text="b.guest.name + (b.group_name ? ' · ' + b.group_name : '')"></b><span x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out) + ' · ' + b.ref + (b.source==='online' ? ' · Booked online' : '')"></span></span>
             <span class="end"><span x-status="b.status"></span><b class="mono" x-text="naira(b.total_kobo)"></b></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['bookings', bookings]"></div>
+        <div class="pager" x-pager="bkFar || ['bookings', bookings]"></div>
       </div>
     </section>
     </template>
@@ -2820,15 +2821,18 @@
     <template x-if="view==='audit'">
     <section>
       <div class="pagehead"><div><h1>Activity log</h1><p>Who did what, newest first</p></div></div>
+      <form class="card" @submit.prevent="auditPage = 1; loadAudit()">
+        <label class="search"><span class="sr">Find in the activity log</span><i x-icon="search"></i><input type="search" x-model="auditQ" @input.debounce.400ms="auditPage = 1; loadAudit()" placeholder="Name, code or action"></label>
+      </form>
       <div class="card">
-        <p class="empty" x-show="!audit.length">Nothing has been recorded yet. Payments, changes to bills and rooms, and sign-ins appear here.</p>
+        <p class="empty" x-show="!audit.length" x-text="auditQ.trim() ? 'Nothing matches. Try other words.' : 'Nothing has been recorded yet. Payments, changes to bills and rooms, and sign-ins appear here.'"></p>
         <div class="items">
-          <template x-for="e in paged('audit', audit)" :key="e.id"><a class="item log" :href="e.subject.startsWith('BK-') ? '#/booking/' + e.subject : null">
+          <template x-for="e in auditFar ? audit : paged('audit', audit)" :key="e.id"><a class="item log" :href="e.subject.startsWith('BK-') ? '#/booking/' + e.subject : null">
             <span class="it"><b x-text="e.what || label(e.action)"></b><span x-text="[e.subject.startsWith('BK-') ? 'Booking code ' + e.subject : (e.subject_text ?? e.subject), e.text ?? e.details].filter(Boolean).join(' · ')"></span></span>
             <span class="end muted small" x-text="[e.staff_name, fmtTime(e.created_at)].filter(Boolean).join(' · ')"></span>
           </a></template>
         </div>
-        <div class="pager" x-pager="['audit', audit]"></div>
+        <div class="pager" x-pager="auditFar || ['audit', audit]"></div>
       </div>
     </section>
     </template>
