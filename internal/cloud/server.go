@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -421,6 +422,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(s.cfg.PublicURL, "https://") {
 		websec.HSTS(w)
 	}
+	// www.ghms.ng shows the same pages as ghms.ng: send it to the one
+	// address, so search engines and shared links see one copy (T107).
+	if s.wwwHost(r.Host) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		http.Redirect(w, r, strings.TrimSuffix(s.cfg.PublicURL, "/")+r.URL.RequestURI(), http.StatusMovedPermanently)
+		return
+	}
 	limit := int64(MaxBody)
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/edge/v1/"):
@@ -453,6 +460,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// wwwHost says whether the request came to www. in front of the platform's
+// own address, when that address is where the site lives (PublicURL).
+func (s *Server) wwwHost(hostport string) bool {
+	host := strings.ToLower(hostport)
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = strings.ToLower(h)
+	}
+	if s.cfg.BaseDomain == "" || host != "www."+s.cfg.BaseDomain {
+		return false
+	}
+	u, err := url.Parse(s.cfg.PublicURL)
+	return err == nil && strings.EqualFold(u.Hostname(), s.cfg.BaseDomain)
 }
 
 // hostTenant is the hotel whose own address the request came to, if any.

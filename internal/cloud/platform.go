@@ -270,6 +270,15 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if !s.directoryPage(w, r, d) {
 		return
 	}
+	// The page's own schema.org data (T107), on its first page only: later
+	// pages keep just their list.
+	parts, _ := d["SchemaParts"].([]map[string]any)
+	if d["NoIndex"] != true && r.URL.Query().Get("page") == "" {
+		parts = append(parts, s.pageSchema(r.URL.Path, d)...)
+	}
+	if len(parts) > 0 {
+		d["Schema"] = graph(parts...)
+	}
 	s.dress(w, r, d)
 	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/questions": "Questions", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
 	var page bytes.Buffer
