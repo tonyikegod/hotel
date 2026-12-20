@@ -131,12 +131,12 @@ function owner() {
         if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
         if (tab === 'billing') await this.loadBilling();
         if (tab === 'overview') { [this.today, this.report] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range())]); }
-        if (tab === 'bookings') this.bookings = await this.api('GET', '/bookings?' + this.range());
+        if (tab === 'bookings') await this.loadOwnerBookings();
         if (tab === 'rooms') this.board = await this.api('GET', '/board');
         if (tab === 'bookings') await this.loadAsks();
         if (tab === 'transfers') await this.loadTransfers();
         if (tab === 'payments') this.payments = await this.api('GET', '/payments');
-        if (tab === 'activity') this.audit = await this.api('GET', '/audit');
+        if (tab === 'activity') await this.loadOwnerAudit();
         if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());
         if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
         if (this.tab === tab) { this.tabErr = ''; this.tabAt[tab] = new Date().toISOString(); }
@@ -145,6 +145,20 @@ function owner() {
         const at = this.tabAt[tab], why = e instanceof TypeError ? 'No connection to ghms.ng.' : e.message + '.';
         this.tabErr = 'Could not load ' + (names[tab] || 'this page') + '. ' + why + (at ? ' What you see was correct at ' + fmtTime(at) + '.' : ' Nothing is shown rather than a guess.');
       }
+    },
+    // Bookings and staff activity come a page at a time from the server, so
+    // every record can be reached (T95): the activity list used to stop at
+    // the newest 300 and bookings at 1,000 a month.
+    bkFar: null, bkPage: 1, auditFar: null, auditPage: 1,
+    async loadOwnerBookings() {
+      const pg = await this.api('GET', '/bookings?' + this.range() + '&page=' + this.bkPage + '&size=' + this.pageSize());
+      this.bookings = pg.items;
+      this.bkFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.bkPage = p; this.show('bookings'); } };
+    },
+    async loadOwnerAudit() {
+      const pg = await this.api('GET', '/audit?page=' + this.auditPage + '&size=' + this.pageSize());
+      this.audit = pg.items;
+      this.auditFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.auditPage = p; this.show('activity'); } };
     },
     pill() {
       const s = this.st; if (!s) return { cls: '', text: '' };

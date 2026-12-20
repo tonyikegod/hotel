@@ -626,6 +626,11 @@ func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 
 func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	from, to := monthRange(a.o.Hotel, r)
+	if q := r.URL.Query(); q.Has("page") { // one page, no cap, with the total (T95)
+		pg, err := a.o.Hotel.BookingsPage(r.Context(), from, to, q.Get("status"), q.Get("q"), atoi(q.Get("page")), atoi(q.Get("size")))
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
 	if list == nil {
 		list = []hotel.Booking{}
@@ -795,10 +800,21 @@ func (a *API) report(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	a.ok(w, rep, err)
 }
 
+// audit with ?page= answers one page of the whole log, with the total
+// (T95); q, from and to narrow it. Without page it answers the newest 300,
+// as older screens expect.
 func (a *API) audit(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	q := r.URL.Query()
+	if q.Has("page") {
+		pg, err := a.o.Hotel.AuditPage(r.Context(), q.Get("q"), q.Get("from"), q.Get("to"), atoi(q.Get("page")), atoi(q.Get("size")))
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListAudit(r.Context(), 300)
 	a.ok(w, list, err)
 }
+
+func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func (a *API) listStaff(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.ListStaff(r.Context())

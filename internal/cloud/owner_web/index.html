@@ -114,7 +114,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : k==='bookings' && st.cancels_to_check ? ' (' + st.cancels_to_check + ')' : '')"></button></template>
     <select class="more" aria-label="More" :class="inMore() && 'on'" @change="$event.target.value && show($event.target.value)" x-effect="$el.value = inMore() ? tab : ''"><option value="">More…</option><template x-for="[k, v] in MORE_TABS" :key="k"><option :value="k" :selected="tab===k" x-text="v"></option></template></select>
     <span class="grow"></span>
-    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
+    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="bkPage = 1; show(tab)"></label>
   </div>
   <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
   <p class="muted small" x-show="!tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
@@ -188,12 +188,12 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>
     <table x-show="bookings.length">
       <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
-      <template x-for="b in paged('bookings', bookings)" :key="b.ref"><tr>
+      <template x-for="b in bookings" :key="b.ref"><tr>
         <td class="mono" x-text="b.ref"></td><td x-text="b.guest.name"></td><td x-text="b.room_number"></td>
         <td x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
         <td><span class="chip" :class="b.status" x-text="label(b.status)"></span> <span class="chip online" x-show="b.source==='online'">online</span></td>
         <td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
-    </table><div class="pager" x-pager="['bookings', bookings]"></div>
+    </table><div class="pager" x-pager="bkFar || ['bookings', bookings]"></div>
   </div></template>
 
     <template x-if="tab==='rooms' && st.tenant.mode==='edge'"><section class="card">
@@ -276,10 +276,10 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 
   <template x-if="tab==='activity'"><div class="card tablewrap">
     <table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
-      <template x-for="e in paged('audit', audit)" :key="e.id"><tr>
+      <template x-for="e in audit" :key="e.id"><tr>
         <td class="small" x-text="fmtTime(e.created_at)"></td><td x-text="e.staff_name"></td>
-        <td x-text="label(e.action) + ' ' + e.subject"></td><td class="muted small" x-text="e.details"></td></tr></template>
-    </table><div class="pager" x-pager="['audit', audit]"></div>
+        <td x-text="e.what || (label(e.action) + ' ' + e.subject)"></td><td class="muted small" x-text="[e.subject_text, e.text].filter(Boolean).join(' · ') || e.details"></td></tr></template>
+    </table><div class="pager" x-pager="auditFar || ['audit', audit]"></div>
   </div></template>
 
   <template x-if="tab==='shifts'"><div class="card tablewrap">
