@@ -1904,6 +1904,7 @@ Every remaining task, with its priority and what counts as done, is in
 3. **Pilot the kitchen and store** with a thermal printer and real counts.
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
+6. **Capacity beyond 1,000 hotels:** run `tools/loadtest/run.sh` on a staging VPS of the target size, and let the VPS let go of idle hotel copies ([docs/capacity-2026-12-20.md](docs/capacity-2026-12-20.md)).
 
 ## ghms.ng
 
