@@ -156,7 +156,7 @@ type Server struct {
 	photoDone    sync.WaitGroup
 	photoAsked   bool          // there may be new work for it
 	checkNow     chan struct{} // wakes the hotel checker (T90)
-	locateNow    chan struct{} // wakes the position finder (T110)
+	locateNow    chan struct{} // wakes the position finder (T111)
 	locate       locateIndex
 	held         heldData
 	spaceMu      sync.Mutex // the photos' room on the disk (T92)

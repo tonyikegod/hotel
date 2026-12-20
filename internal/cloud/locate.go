@@ -14,7 +14,7 @@ import (
 	"hms/internal/guide"
 )
 
-// The position finder in the hotel checker (T110). The index of the map is
+// The position finder in the hotel checker (T111). The index of the map is
 // made on another server from the OpenStreetMap extract and copied here; a
 // run then looks each hotel up in it. Results only become candidate pins when
 // a super administrator applies the run, and a person approves each pin.

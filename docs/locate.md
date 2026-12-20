@@ -1,4 +1,4 @@
-# Finding hotels' positions on the map (T110)
+# Finding hotels' positions on the map (T111)
 
 The directory has about 11,000 hotels and none has a checked position yet. The
 position finder looks each one up in our own copy of OpenStreetMap and
@@ -19,9 +19,9 @@ hotel. A hotel the map can't place stays without one.
 - **Candidates are kept apart.** Results stay in the run until a super
   administrator applies it. Applying adds them to `pins` as candidates with
   their class and evidence. Only an approved pin goes into `hotels.lat_e6`.
-- **Only exact positions rank hotels.** "Nearest hotels" (`Store.Near`)
-  uses only approved positions exact to the building. A position approved as
-  "right street" still shows on the hotel's own page, but it doesn't rank.
+- **Only approved positions measure distance.** "Hotels near me" (T109)
+  measures only from positions a person approved. A proposal never shows a
+  distance, whatever its class.
 - **Records are left alone.** Applying a run changes nothing in `hotels`:
   names, addresses, photos, publication and ownership stay as they were.
   A hotel with an approved position is never looked for. A record that
@@ -35,7 +35,7 @@ hotel. A hotel the map can't place stays without one.
 
 | Class | Meaning | Proposed as | Can be approved |
 |---|---|---|---|
-| **Verified** | A person approved it, exact to the building | — | (it is approved) |
+| **Verified** | A person approved it (the console also counts those exact to the building) | — | (it is approved) |
 | **High-confidence hotel match** | The map has a place to stay with this name (or an alternative name) in this town, and nothing points elsewhere. If the name is only nearly the same, the map's street or the web check must also agree. | building | yes, after a look |
 | **Approximate: the street** | The hotel's street is on the map in this town, in one place. When the house number is on the map too, the position is that address. | street | yes, as "right street" |
 | **Approximate: the area** | Only a part of town named in the address (a suburb, a quarter), or a street the address says the hotel is near. | area | **no**. Open the record and find the exact place. |

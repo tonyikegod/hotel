@@ -1,5 +1,5 @@
 -- Finding hotels' positions on our own copy of OpenStreetMap, many at a time
--- (T110). What it finds is only ever a candidate in pins: a person approves
+-- (T111). What it finds is only ever a candidate in pins: a person approves
 -- each one, as before.
 
 -- How sure the finder was: high, street, area or conflict. '' for positions

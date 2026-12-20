@@ -86,7 +86,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	s.adminBillingRoutes(m)
 	s.siteRoutes(m)
 	s.toolRoutes(m)
-	s.locateRoutes(m) // T110
+	s.locateRoutes(m) // T111
 }
 
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {

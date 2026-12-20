@@ -12,7 +12,7 @@ import (
 	"hms/internal/geoindex"
 )
 
-// Finding a hotel's position on our own copy of OpenStreetMap (T110). The
+// Finding a hotel's position on our own copy of OpenStreetMap (T111). The
 // map is searched through an index made once from the extract; nothing
 // outside the server is asked, and nothing is guessed. A result is a
 // candidate: a person approves it.

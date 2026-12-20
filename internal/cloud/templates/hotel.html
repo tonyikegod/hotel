@@ -18,7 +18,7 @@
   {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
   {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}}
   {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
-  <a class="btn" href="https://wa.me/?text={{.ShareURL}}">Share</a>
+  <a class="btn" href="{{.Share}}" rel="noopener">Share on WhatsApp</a>
 </div>
 
 {{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>

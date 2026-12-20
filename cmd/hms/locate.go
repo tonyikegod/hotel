@@ -23,7 +23,7 @@ import (
 
 const locateUsage = `usage: hms locate COMMAND [flags]
 
-Finds hotels' positions on our own copy of OpenStreetMap (T110). Everything it
+Finds hotels' positions on our own copy of OpenStreetMap (T111). Everything it
 finds is a candidate: a person approves each position in the hotel checker.
 
 On the server with the map file (the scraper VPS):
@@ -159,8 +159,8 @@ func runLocate(args []string) error {
 		}
 		fmt.Println(line)
 		w, _ := p["waiting_review"].(guide.Row)
-		fmt.Printf("Every hotel: %v; exact position approved %v, street approved %v. Waiting for a person: high %v, street %v, area %v, conflict %v\n",
-			p["hotels"], p["verified"], p["verified_street"], w[guide.ClassHigh], w[guide.ClassStreet], w[guide.ClassArea], w[guide.ClassConflict])
+		fmt.Printf("Every hotel: %v; position approved by a person %v (%v exact to the building). Waiting for a person: high %v, street %v, area %v, conflict %v\n",
+			p["hotels"], p["verified"], p["verified_exact"], w[guide.ClassHigh], w[guide.ClassStreet], w[guide.ClassArea], w[guide.ClassConflict])
 	case "pause", "resume":
 		return g.PauseLocate(ctx, who, cmd == "pause")
 	case "stop":

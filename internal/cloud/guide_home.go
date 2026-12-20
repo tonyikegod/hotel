@@ -1,8 +1,6 @@
 package cloud
 
 import (
-	"context"
-	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -112,69 +110,6 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	d["Close"] = p.Close
 }
 
-// nearAnswer is the closest hotel and a few more. Guide says the closest one
-// is in the directory only.
-type nearAnswer struct {
-	listing
-	Guide bool       `json:"guide,omitempty"`
-	ID    int64      `json:"id,omitempty"` // the guide record
-	Where string     `json:"where,omitempty"`
-	More  []nearMore `json:"more"`
-	Area  *area      `json:"in,omitempty"` // the state they are in, for its whole list
-}
-
-type nearMore struct {
-	guide.Card
-	Where string `json:"where"`
-	Book  bool   `json:"book,omitempty"`
-}
-
-func (s *Server) nearestOfAll(w http.ResponseWriter, r *http.Request, lat, lng float64, joined listing, found bool) {
-	if !s.guideLimit.allow(s.clientIP(r)) {
-		w.Header().Set("Retry-After", "60")
-		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
-		return
-	}
-	list, err := s.guide.Near(r.Context(), lat, lng, 6)
-	if err != nil {
-		s.log.Error("guide near", "err", err)
-		list = nil
-	}
-	out := nearAnswer{More: []nearMore{}, Area: s.areaOf(r.Context(), lat, lng)}
-	if !found && len(list) == 0 {
-		if out.Area == nil {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		// No position is checked yet, so nobody can say which is closest:
-		// offer the hotels of the state they are in.
-		writeJSON(w, http.StatusOK, map[string]any{"in": out.Area})
-		return
-	}
-	if len(list) > 0 && (!found || guide.Km(lat, lng, list[0].Lat, list[0].Lng) < joined.Distance) {
-		c := list[0]
-		list = list[1:]
-		out.Guide, out.ID, out.Where = true, c.ID, c.Where()
-		out.Name, out.City, out.State, out.Phone, out.Link, out.Cover = c.Name, c.City, c.State, c.Phone, c.URL, c.Photo
-		out.Lat, out.Lng, out.Distance = c.Lat, c.Lng, guide.Km(lat, lng, c.Lat, c.Lng)
-		if found { // the closest that can be booked comes first in the list
-			out.More = append(out.More, nearMore{Card: guide.Card{Name: joined.Name, Phone: joined.Phone, URL: joined.Link + "?from=directory", Km: math.Round(joined.Distance*10) / 10}, Where: joined.Area + ", " + joined.City, Book: true})
-			s.countTap(joined.ID, "view")
-		}
-	} else {
-		out.listing = joined
-		s.countTap(joined.ID, "view")
-	}
-	out.Distance = math.Round(out.Distance*100) / 100
-	for _, c := range list {
-		if len(out.More) == 5 {
-			break
-		}
-		out.More = append(out.More, nearMore{Card: c, Where: c.Where()})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func anyPhone(list []guide.Card) bool {
 	for _, c := range list {
 		if c.Phone != "" {
@@ -220,27 +155,6 @@ func popular(facts map[string]guide.Facts, n int) []town {
 type town struct {
 	Name, State, URL string
 	N                int
-}
-
-// area is the state around a point, judged by the closest big town.
-type area struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	N    int    `json:"n"`
-}
-
-func (s *Server) areaOf(ctx context.Context, lat, lng float64) *area {
-	best, state := 150.0, ""
-	for _, c := range cities {
-		if km := guide.Km(lat, lng, c.Lat, c.Lng); km < best {
-			best, state = km, c.State
-		}
-	}
-	count, err := s.guide.Count(ctx)
-	if err != nil || count[state] == 0 {
-		return nil
-	}
-	return &area{place(state), stateURL(state), count[state]}
 }
 
 // firstPlaces are the destinations on the home page until the directory has

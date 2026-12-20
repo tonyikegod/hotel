@@ -23,5 +23,5 @@ snapshot.json
 backups/
 HMS-backups/
 
-# OpenStreetMap extracts are large and downloaded again (T110)
+# OpenStreetMap extracts are large and downloaded again (T111)
 *.osm.pbf

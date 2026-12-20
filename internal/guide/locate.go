@@ -20,7 +20,7 @@ import (
 	"hms/internal/geoindex"
 )
 
-// Runs of the position finder (T110): a lasting line of hotels that any
+// Runs of the position finder (T111): a lasting line of hotels that any
 // number of workers take from, that goes on after a restart, and whose
 // results only become candidate pins when a person applies the run. Applying
 // copies the directory first and can be taken back.
@@ -751,8 +751,8 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 // run, its speed and when it should finish.
 func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	all, err := g.rows(ctx, `SELECT count(*) hotels,
-	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building'),0) verified,
-	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision!='building'),0) verified_street,
+	 coalesce(sum(lat_e6 IS NOT NULL),0) verified,
+	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building'),0) verified_exact,
 	 coalesce(sum(lat_e6 IS NULL AND address_ok=1),0) addressed_without
 	 FROM hotels WHERE lifecycle!='archived' AND tenant_id IS NULL`)
 	if err != nil {
@@ -803,8 +803,8 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 // for a person by class, and not found by the last run.
 func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 	return g.rows(ctx, `SELECT h.state, count(*) hotels,
-	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified,
-	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision!='building'),0) verified_street,
+	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
+	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='high')),0) high,
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='street')),0) street,
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='area')),0) area,

@@ -1,5 +1,5 @@
 // Package geoindex turns an OpenStreetMap extract into a small searchable
-// file of the places a hotel's position can be found by (T110): places to
+// file of the places a hotel's position can be found by (T111): places to
 // stay, named streets, addresses, towns and areas, LGAs and landmarks. It is
 // built once, on whichever server has the memory, and copied to the VPS. The
 // big file is never read again for each hotel.

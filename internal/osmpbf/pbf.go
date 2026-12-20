@@ -1,5 +1,5 @@
 // Package osmpbf reads OpenStreetMap .osm.pbf files with the standard library
-// only (T110). It reads what an extract such as Geofabrik's Nigeria file
+// only (T111). It reads what an extract such as Geofabrik's Nigeria file
 // holds: zlib or uncompressed blocks, dense nodes, ways and relations.
 //
 // Blocks are unpacked by several goroutines; the results come back to one

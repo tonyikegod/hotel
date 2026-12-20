@@ -390,18 +390,6 @@ func TestLocateResultsMoveBetweenServers(t *testing.T) {
 	}
 }
 
-func TestNearOnlyRanksExactPositions(t *testing.T) {
-	g := open(t)
-	a := hotel(t, g, "Building Hotel", "Lagos", "Ikeja", "1 Allen Avenue")
-	b := hotel(t, g, "Street Hotel", "Lagos", "Ikeja", "2 Allen Avenue")
-	g.DB.Exec(`UPDATE hotels SET lifecycle='published',lat_e6=6601000,lng_e6=3351000,pin_precision='building' WHERE id=?`, a)
-	g.DB.Exec(`UPDATE hotels SET lifecycle='published',lat_e6=6601100,lng_e6=3351100,pin_precision='street' WHERE id=?`, b)
-	list, err := g.Near(ctx, 6.6, 3.35, 5)
-	if err != nil || len(list) != 1 || list[0].ID != a {
-		t.Fatalf("%+v %v", list, err)
-	}
-}
-
 // BenchmarkLocate measures one hotel against a map of a big city's size.
 func BenchmarkLocate(b *testing.B) {
 	warri(b)

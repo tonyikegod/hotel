@@ -1,9 +1,9 @@
-// Positions from our own map, in the hotel checker (T110). A run only
+// Positions from our own map, in the hotel checker (T111). A run only
 // proposes; a person approves each position.
 const PCLASS = { high: ['High-confidence hotel match', 'good'], street: ['Approximate: the street', 'blue'], area: ['Approximate: the area', 'warn'], conflict: ['Conflicting evidence', 'bad'] };
 const RUN = { waiting: 'In line', working: 'Working', paused: 'Paused', done: 'Finished, not applied', applied: 'Applied', undone: 'Taken back' };
 
-function positions() { let beat = null; return { ...feed(() => '/guide/locate'), PCLASS, RUN, f: { pilot: true, state: '', limit: '', workers: 2 }, tried: null,
+function locator() { let beat = null; return { ...feed(() => '/guide/locate'), PCLASS, RUN, f: { pilot: true, state: '', limit: '', workers: 2 }, tried: null,
   start() { beat = setInterval(() => { const r = this.last(); if (!document.hidden && this.tab === 'checker' && this.p.view === 'positions' && r && ['waiting', 'working'].includes(r.status)) this.load(true); }, 5000); },
   destroy() { clearInterval(beat); this.leaveFeed(); },
   last() { return this.d && this.d.runs && this.d.runs[0]; },
