@@ -69,7 +69,16 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 </head>
 <body x-data="owner()" x-init="init()">
 
-<template x-if="!st">
+<template x-if="!st && token && stErr">
+<div class="login"><div class="card" aria-live="assertive">
+  <h1>Can't reach ghms.ng</h1>
+  <p class="muted" x-text="stErr + '. You are still logged in. Your hotel\'s records are safe; this page will show them when the connection is back.'"></p>
+  <button class="btn" @click="refresh()">Try again</button>
+  <div class="foot"><a href="#" @click.prevent="logout()">Log out</a></div>
+</div></div>
+</template>
+
+<template x-if="!st && !(token && stErr)">
 <div class="login"><div class="card">
   <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
   <img class="hotel-logo" style="padding:0" x-show="brand.platform && !brand.hotel" src="/platform_web/logo.webp" width="72" height="72" alt="">
@@ -107,6 +116,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <span class="grow"></span>
     <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="show(tab)"></label>
   </div>
+  <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
+  <p class="muted small" x-show="!tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>

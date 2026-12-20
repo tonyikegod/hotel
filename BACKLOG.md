@@ -99,7 +99,7 @@ apply to every task here.
 | T51 | Moderation, analytics, referrals and demo requests | P1 | L | T50 | [x] |
 | T52 | Reviews from completed stays | P1 | M | T51, T28 | [x] |
 | T53 | UI redesign: staff app, owner dashboard, public polish (phases 0–2 done; phases 3–9 taken over by T62) | P1 | L | T21–T46 merged | [ ] |
-| T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [ ] |
+| T57 | Balance owed per in-house guest for the front desk | P2 | S | – | [x] |
 | T58 | Plain names for Activity log actions (done in T62 part 1) | P2 | S | – | [x] |
 | T59 | Paging on the server for long lists | P2 | M | – | [ ] |
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
@@ -132,8 +132,9 @@ apply to every task here.
 | T89 | Photo centre: permission written down once for many photos, bulk approval with the exact reason for each photo left out, a job that goes on after a restart, and galleries, covers, alt text and picture site map that follow | P1 | L | T88 | [x] |
 | T90 | Seventeen more tools in the platform console; the hotel checker: an AI service with web search and our own map propose phones, emails, addresses, positions and landmarks in metres, and a person approves each | P1 | L | T89 | [x] |
 | T91 | A request cut off in the middle (a hotel's internet drops) could leave a database connection on which every later write failed, so a paid booking was not written down until a restart. The driver no longer cuts queries off | P0 | S | – | [x] |
-| T92 | Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
+| T92 | Dashboards never show a failed request as a figure: a cashier was told "No shift open" when the shift couldn't be checked, and "Rooms ready 0" appeared when room status didn't load; the owner saw the login form when ghms.ng couldn't be reached. Audit report in docs/audit-2026-12-20.md | P0 | S | – | [x] |
 | T93 | Someone given "Manage staff" (for example a manager) could make their own login an admin, add any permission to themselves, create admins, or reset the owner's password. Now they can only give out what they hold, never to themselves | P0 | S | – | [x] |
+| T96 | (called T92 in its code) Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
