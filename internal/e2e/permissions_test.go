@@ -83,3 +83,49 @@ func TestCustomRolesAndSupervisorApproval(t *testing.T) {
 		t.Fatalf("deleting a role in use: %d %v", status, out)
 	}
 }
+
+// T93: a manager who may manage staff can't make their own login an admin,
+// add permissions to themselves, create an admin, or take over the owner's
+// login, through the API. Before the fix each of these calls succeeded.
+func TestManagerCannotEscalateThroughAPI(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "grants", "cloud")
+	base := ts.URL + "/h/grants/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+
+	defaults := admin.must("GET", "/api/v1/permissions", nil)["defaults"].(map[string]any)["frontdesk"].([]any)
+	role := admin.must("POST", "/api/v1/roles", map[string]any{"name": "Manager", "base": "frontdesk", "perms": append(defaults, "staff.manage")})
+	m := admin.must("POST", "/api/v1/staff", map[string]any{"username": "manager", "password": "first-manager", "role": role["code"]})
+	mgr := staffLogin(t, base, "manager", "first-manager")
+	mgr.must("POST", "/api/v1/auth/password", map[string]string{"current": "first-manager", "new": "manager-secret-1"})
+	mgr = staffLogin(t, base, "manager", "manager-secret-1")
+	self := "/api/v1/staff/" + jsonText(m["id"])
+
+	var ownerID string
+	for _, s := range admin.mustList(t, "GET", "/api/v1/staff", nil) {
+		if s.(map[string]any)["username"] == "admin" {
+			ownerID = jsonText(s.(map[string]any)["id"])
+		}
+	}
+	refused := func(name, method, path string, body any) {
+		t.Helper()
+		if status, out := mgr.call(method, path, body); status != http.StatusForbidden || out["code"] != "not_allowed" {
+			t.Fatalf("%s: %d %v", name, status, out)
+		}
+	}
+	refused("make self admin", "POST", self, map[string]any{"full_name": "Manager", "role": "admin", "active": true})
+	refused("add own permissions", "POST", self+"/permissions", map[string]any{"perms": append(defaults, "staff.manage", "backup.manage")})
+	refused("create an admin", "POST", "/api/v1/staff", map[string]any{"username": "boss2", "password": "boss2-password", "role": "admin"})
+	refused("reset the owner's password", "POST", "/api/v1/staff/"+ownerID, map[string]any{"full_name": "Owner", "role": "admin", "active": true, "password": "taken-over-1"})
+	refused("give own role backups", "POST", "/api/v1/roles", map[string]any{"id": role["id"], "perms": append(defaults, "staff.manage", "backup.manage")})
+
+	// Within their own permissions it still works.
+	clerk := mgr.must("POST", "/api/v1/staff", map[string]any{"username": "clerk", "password": "clerk-password", "role": "frontdesk"})
+	mgr.must("POST", "/api/v1/staff/"+jsonText(clerk["id"]), map[string]any{"full_name": "Clerk One", "role": "frontdesk", "active": true})
+
+	// The owner still signs in with their own password, and no admin was added.
+	staffLogin(t, base, "admin", "owner-password")
+	if me := mgr.must("GET", "/api/v1/me", nil)["staff"].(map[string]any); me["role"] == "admin" || strings.Contains(jsonText(me["perms"]), "backup.manage") {
+		t.Fatalf("manager after attempts: %v", me)
+	}
+}
