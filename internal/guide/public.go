@@ -335,7 +335,7 @@ func (g *Store) Near(ctx context.Context, lat, lng float64, limit int) ([]Card, 
 	for _, km := range []float64{5, 25, 100, 400, 2500} {
 		up := km / 111.2
 		side := up / math.Max(.2, math.Cos(lat*math.Pi/180))
-		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?`,
+		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND pin_precision='building' AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?`,
 			int64((lat-up)*1e6), int64((lat+up)*1e6), int64((lng-side)*1e6), int64((lng+side)*1e6))
 		if err != nil {
 			return nil, err
