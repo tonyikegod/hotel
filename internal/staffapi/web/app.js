@@ -29,6 +29,9 @@ const fmtTime = s => {
   return lagosDay(d) === lagosDay(new Date()) ? fmtClock(s) : fmtDate(s) + ', ' + fmtClock(s);
 };
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+// Changes on their way, and those whose answer never came (see api).
+const SENDING = new Map(), UNSURE = new Map();
+const requestID = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const label = s => (s || '').replace(/_/g, ' ');
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
@@ -193,8 +196,25 @@ function app() {
       setInterval(() => { if (this.me) this.refreshStatus(); }, 15000);
     },
 
+    // Every change goes out with a number, so it is saved once (T106). The same
+    // change pressed again while the first is on its way shares its answer. If
+    // no answer came (weak Wi-Fi), the next press repeats the number: when the
+    // first did arrive, the hotel server answers it without saving again.
     async api(method, path, body) {
+      if (method === 'GET') return this.send(method, path, body);
+      const key = method + ' ' + path + ' ' + JSON.stringify(body || {});
+      if (SENDING.has(key)) return SENDING.get(key);
+      const old = UNSURE.get(key), id = old && Date.now() - old.at < 120000 ? old.id : requestID();
+      UNSURE.delete(key);
+      const going = this.send(method, path, body, id);
+      SENDING.set(key, going);
+      try { return await going; }
+      catch (e) { if (e.network || e.status >= 500) UNSURE.set(key, { id, at: Date.now() }); throw e; }
+      finally { SENDING.delete(key); }
+    },
+    async send(method, path, body, id) {
       const headers = { 'Content-Type': 'application/json' };
+      if (id) headers['X-Request-Id'] = id;
       if (this.token) headers.Authorization = 'Bearer ' + this.token;
       let res;
       try {
@@ -212,12 +232,14 @@ function app() {
         const ap = await this.askApproval(data.error);
         if (ap) return this.api(method, path, Object.assign({}, body || {}, { approval: ap }));
       }
-      if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; throw e; }
+      if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; e.status = res.status; throw e; }
       return data;
     },
     // toast: a short message. undo, if given, adds an Undo button.
     toast(msg, bad, undo) {
-      const t = { id: Math.random(), msg, bad, undo };
+      const same = this.toasts[this.toasts.length - 1];
+      if (same && same.msg === msg && !undo && Date.now() - same.at < 1500) return; // a second press of the same button
+      const t = { id: Math.random(), msg, bad, undo, at: Date.now() };
       this.toasts.push(t);
       setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== t.id); }, undo ? 8000 : bad ? 6000 : 3500);
     },
@@ -1283,6 +1305,13 @@ function app() {
       else await this.farList('requests','/departments',v=>{ if(this.depart) this.depart.Requests=v; },10);
     },
     requestState(r) { return { requested: 'Waiting for approval', approved: 'Approved by ' + r.Handler + ', not issued yet', issued: 'Issued by ' + r.Handler, cancelled: 'Cancelled by ' + r.Handler }[r.Status] || label(r.Status); },
+    // Outlets still selling from the main store (the setting a new one starts
+    // with) while some department holds stock of its own (T106).
+    depLoose() {
+      const d = this.depart; if (!d || !d.Balances) return [];
+      const own = Object.entries(d.Balances).some(([id, items]) => id !== '1' && Object.values(items || {}).some(q => q > 0));
+      return own ? this.outlets.filter(o => o.active && d.Outlets[o.id] === 1) : [];
+    },
     async depSave(kind,request=0,outlet=0,to=this.depTo){
       const body={kind,request,outlet,to:Number(to),name:this.depName,item:Number(this.depItem),from:Number(this.depFrom),qty:Number(this.depQty),note:this.depNote};
       if(await this.run(()=>this.api('POST','/departments',body),'Saved')){
