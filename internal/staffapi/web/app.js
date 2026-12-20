@@ -151,8 +151,8 @@ function app() {
       if(p){this.printerIP=p.ip;this.printerOutlet=id;}
     },
     kitchenTab(t) {
-      this.kTab=t; this.tickets=[]; this.kDate ||= this.today; this.loadKitchen();
-    }, kitchenTimer: null,
+      this.kTab=t; this.tickets=[]; this.kLoaded=false; this.kDate ||= this.today; this.loadKitchen();
+    }, kitchenTimer: null, kLoaded: false, kErr: '', kAt: '', kPending: {},
     stock: [], item: null, moves: [], mv: { kind: 'receive', qty: '', note: '' }, si: {},
     om: {}, ol: { id: 0, name: '', active: true }, allMenu: [],
     seasons: [], taxes: [], se: {}, tx: {}, quote: null,
@@ -1168,15 +1168,40 @@ function app() {
           return;
         }
         const list=await this.api('GET', '/kitchen'+(tab==='live'?'':'/'+tab));
-        if(tab===this.kTab)this.tickets=list||[];
-      } catch (e) { if (!quiet) this.toast(e.message, true); }
+        if(tab===this.kTab){this.tickets=list||[];this.kLoaded=true;this.kErr='';this.kAt=new Date().toISOString();}
+      } catch (e) {
+        // The 5-second refresh failed: keep the board, say since when it is old.
+        if(tab===this.kTab)this.kErr=e.message;
+        if (!quiet) this.toast(e.message, true);
+      }
     },
-    nextStep(s) { return { new: ['preparing', 'Start'], preparing: ['ready', 'Ready'], ready: ['served', 'Served'] }[s] || []; },
+    // A dish's state in plain words, and its colour (T101).
+    dishWord(s) { return { new: 'Waiting', preparing: 'Cooking', ready: 'Ready to serve', dispatched: 'On the way to the room', delivered: 'Delivered', served: 'Served' }[s] || ''; },
+    dishCls(s) { return { new: 'k-new', preparing: 'k-cook', ready: 'k-ready', dispatched: 'k-way', delivered: 'k-done', served: 'k-done' }[s] || ''; },
+    nextStep(s) { return { new: ['preparing', 'Start cooking'], preparing: ['ready', 'Mark ready'], ready: ['served', 'Mark served'] }[s] || []; },
+    // Dishes still to cook on a ticket, and how long its oldest has waited.
+    ticketTodo(o) { return o.lines.filter(l => !l.voided && ['new', 'preparing'].includes(l.kitchen_status)).length; },
+    ticketLate(o) {
+      if (this.kTab === 'served' || !this.ticketTodo(o)) return '';
+      const m = this.minutesAgo(o.created_at);
+      return m >= 20 ? 'late' : m >= 10 ? 'soon' : '';
+    },
+    ticketTitle(o) { return o.room_service ? 'Room ' + o.room_number : o.table_name ? (/^table\b/i.test(o.table_name) ? o.table_name : 'Table ' + o.table_name) : o.label || o.ref; },
+    kEmpty() {
+      return { live: 'No dishes to cook. New orders appear here by themselves.', service: 'Nothing to serve or take to rooms right now.', served: 'No dishes served in the last 12 hours.' }[this.kTab] || 'Nothing here.';
+    },
+    secs(s) { s = Math.round(s || 0); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : ''); },
+    // One press, one change: a second press on the same dish while the first
+    // is on its way does nothing (a repeated Recall would be refused, and
+    // the cook would see an error for a change already made).
     async advance(l,action) {
       const to = action||this.nextStep(l.kitchen_status)[0];
-      if (!to) return;
-      const ok = await this.run(() => this.api('POST', (['dispatched','delivered'].includes(to)?'/kitchen/run/':'/kitchen/lines/') + l.id, { status: to }));
-      if (ok) this.loadKitchen(true);
+      if (!to || this.kPending[l.id]) return;
+      this.kPending[l.id] = true;
+      try {
+        const ok = await this.run(() => this.api('POST', (['dispatched','delivered'].includes(to)?'/kitchen/run/':'/kitchen/lines/') + l.id, { status: to }));
+        if (ok) await this.loadKitchen(true);
+      } finally { delete this.kPending[l.id]; }
     },
     minutesAgo(s) { return Math.max(0, Math.round((Date.now() - new Date(s)) / 60000)); },
 
