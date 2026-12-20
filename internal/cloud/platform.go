@@ -252,7 +252,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if own.Desc != "" && r.URL.Path != "/" {
 		d["Desc"] = own.Desc
 	}
-	// Set by app.js on a phone that lets us see its location (a yes, never a
+	// Set by near.js on a phone that lets us see its location (a yes, never a
 	// place), so the page leaves room for the nearest hotel from the start.
 	if c, e := r.Cookie("near"); e == nil && c.Value == "1" {
 		d["Here"] = true

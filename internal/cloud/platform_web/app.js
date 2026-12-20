@@ -69,7 +69,7 @@ function loadMap(){
  });
 }
 // Ask for the map's squares before its code is here: the same zoom and centre
-// that Leaflet will choose in drawTrip, so each is then ready in the browser.
+// that Leaflet will choose in drawNear, so each is then ready in the browser.
 function squaresAhead(box,a,b){
  const {own,bounds,zoom}=box.dataset;if(!own)return;
  const [w,s,e,n]=bounds.split(',').map(Number);
@@ -82,7 +82,7 @@ function squaresAhead(box,a,b){
  const [x0,x1]=span(0,W),[y0,y1]=span(1,H);
  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)fetch(own+d+'/'+x+'/'+y).catch(()=>{});
 }
-const tripPad=[36,44],tripZoom=15;
+const tripPad=[64,52],tripZoom=15;
 const whenIdle=f=>{const go=()=>(window.requestIdleCallback||setTimeout)(f);document.readyState==='complete'?go():addEventListener('load',go)};
 // Trackers the admin has set, if any: last of all, and never before a yes.
 if(document.body.dataset.ads)whenIdle(()=>{const s=document.createElement('script');s.src=document.body.dataset.adsFile;document.head.append(s)});
@@ -91,106 +91,6 @@ if(toggle){
  const show=on=>{el('maps').classList.toggle('open',on);toggle.setAttribute('aria-expanded',on);toggle.textContent=on?'Hide map':'Show map';
   if(on)loadMap().then(()=>window.sizeMap?.()).catch(()=>el('hint').textContent='The map didn’t load. The list still works.')};
  toggle.onclick=()=>show(toggle.getAttribute('aria-expanded')!=='true');
-}
-
-// ---- Use my location
-const near=el('near'),hint=el('hint');
-function locate(tapped){
- if(near.getAttribute('aria-busy'))return;
- const here='here' in near.dataset;
- if(here&&tapped&&('many' in near.dataset||document.querySelector('.cards')))loadMap().catch(()=>{}); // while the phone finds itself
- const words=near.lastChild.textContent;
- const done=msg=>{near.removeAttribute('aria-busy');near.lastChild.textContent=words;if(msg!==undefined)hint.textContent=msg};
- const fail=e=>{if(el('nearest'))el('nearest').hidden=true;if(e?.code===1)remember(false);done(e?.code===1?'Location is off for this site. Type a city or area above instead, or allow location in your browser settings.':'We couldn’t find where you are. Try again, or type a city or area above.')};
- if(!navigator.geolocation)return fail();
- near.setAttribute('aria-busy','true');near.lastChild.textContent='Finding you…';
- position(tapped).then(({coords:c})=>{
-  if(here)remember(true);
-  const rough='/find?lat='+c.latitude.toFixed(2)+'&lng='+c.longitude.toFixed(2);
-  if(near.dataset.go)return location.assign(rough);
-  closest([c.latitude,c.longitude],rough,tapped).then(done,()=>{el('nearest').hidden=true;done(navigator.onLine?'We couldn’t load hotels just now. Try again in a moment.':'You’re offline. Connect to find hotels near you.')});
- },fail);
-}
-// After a tap, take the phone's quick answer when it is good enough to say
-// which hotel is closest, and wait for GPS only when it isn't.
-function position(tapped){
- return new Promise((ok,no)=>{
-  const ask=(yes,not,exact)=>navigator.geolocation.getCurrentPosition(yes,not,{enableHighAccuracy:exact,timeout:12000,maximumAge:120000});
-  if(!tapped)return ask(ok,no,false);
-  let rough,gone;
-  ask(p=>{if(p.coords.accuracy<=300||gone)ok(p);else rough=p},()=>{},false);
-  ask(ok,e=>{gone=true;if(rough)ok(rough);else if(e.code===1)no(e);else setTimeout(no,1500,e)},true);
- });
-}
-// The saved home page (sw.js) was made for the other answer.
-const forgetHome=()=>window.caches?.keys().then(all=>all.filter(k=>k.startsWith('allhotel-pages-')).forEach(k=>caches.open(k).then(c=>c.delete(location.origin+'/')))).catch(()=>{});
-// A yes or no, never the place: the server then leaves room for the nearest
-// hotel, so the page doesn't jump when it comes.
-const remember=yes=>{if(yes!==document.cookie.includes('near=1'))forgetHome();document.cookie='near='+(yes?1:'')+';path=/;samesite=lax;max-age='+(yes?15552e3:0)+(location.protocol==='https:'?';secure':'')};
-const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
-const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
-// A listed hotel's card, the same as the server's (guide-card in guide.html):
-// the directory's lists and "near me" use the same one.
-function guideRow(h){
- const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
- const li=make('li',null,'g-card'+(h.photo?' pic':'')),pic=make('span',null,'g-pic'),body=make('div',null,'g-in'),tags=make('p',null,'chips'),head=make('h2'),a=make('a',h.name),foot=make('p',null,'g-do');
- a.href=h.url;head.append(a);
- if(h.photo){const i=make('img');i.src=h.photo;i.width=400;i.height=300;i.alt='';i.loading='lazy';pic.append(i)}
- tags.append(make('span',h.book?'✓ Takes bookings':'Directory listing','chip'+(h.book?' ok':'')));if(h.km)tags.append(make('span',h.km+' km','chip blue'));
- body.append(tags,head,make('p',h.where,'at'));
- const has=h.has?h.has.slice(0,3):h.rooms?[h.rooms]:[];
- if(has.length){const p=make('p',null,'g-has');p.append(...has.map(x=>make('span',x)));body.append(p)}
- const act=(kind,href,label)=>{const x=make('a',null,'sq '+kind);x.href=href;x.setAttribute('aria-label',label+' '+h.name);if(h.id&&!h.book)x.dataset.g=h.id;foot.append(x)};
- const go=make('span',h.book?'Check availability':'View hotel','btn'+(h.book?'':' light'));go.setAttribute('aria-hidden','true');foot.append(go);
- if(h.phone)act('call','tel:'+h.phone,'Call');
- if(h.lat)act('map','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
- body.append(foot);li.append(pic,body);
- if(!h.book){Object.assign(li.dataset,{path:h.url,title:h.name,where:h.where});const b=make('button',null,'save');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C6 16 3 12.5 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 3.5-3 7-9 11z"/></svg>';b.setAttribute('aria-label','Save '+h.name);li.append(b);hearts(li)}
- return li;
-}
-// "See all 1,006 hotels in Lagos", for the state someone is in.
-const seeAll=p=>Object.assign(document.createElement('a'),{href:p.url,textContent:'See '+(p.n===1?'the hotel':'all '+p.n.toLocaleString('en-NG')+' hotels')+' in '+p.name});
-// The exact position is sent in the body, used for this answer and kept only
-// in this page's memory.
-async function closest(me,rough,tapped){
- const at={lat:me[0].toFixed(5),lng:me[1].toFixed(5)},res=await post('/api/nearest',at);
- if(!res.ok)throw Error();
- const box=el('nearest');
- if(res.status===204){box.hidden=true;return 'many' in near.dataset?'We have no checked hotel position near you yet. Search above, or choose a state below.':'No hotels are listed yet. Please check back soon.'}
- const h=await res.json(),q=s=>box.querySelector(s),card=q('.stay');
- if(!h.name){box.hidden=true;hint.replaceChildren('We haven’t checked exact map positions near you yet. ',seeAll(h.in));return}
- card.dataset.slug=h.slug;card.classList.toggle('only',!!h.guide);
- const photo=q('.n-photo');photo.hidden=!h.cover;if(h.cover_big){photo.srcset=h.cover+' 400w, '+h.cover_big+' 800w';photo.sizes='(max-width:700px) 200px, 480px'}if(h.cover)photo.src=h.cover;photo.alt=h.name;
- q('.n-name').textContent=h.name;q('.n-place').textContent=h.guide?h.where:h.area+', '+h.city;
- q('.n-far').textContent=away(h.distance_km*1000)+' away in a straight line';
- if(h.guide)q('.n-price').textContent='Directory only: online booking not available.';
- else q('.n-price').replaceChildren('From ',Object.assign(document.createElement('strong'),{textContent:'₦'+Math.floor(h.from_price_kobo/100).toLocaleString('en-NG')}),' a night');
- q('.n-tag').hidden=!h.featured;q('.n-paused').hidden=h.guide||h.booking_open;
- q('.n-rooms').href=h.link+(h.guide?'':'?from=directory');q('.n-rooms').textContent=h.guide?'See details':'View rooms';q('.n-rooms').classList.toggle('light',!!(h.guide&&h.phone));
- q('.n-call').hidden=!(h.guide&&h.phone);q('.n-call').href='tel:'+h.phone;
- for(const a of [q('.n-call'),q('.n-go')])if(h.guide)a.dataset.g=h.id;else delete a.dataset.g;
- q('.n-more')?.replaceChildren(...(h.more||[]).map(guideRow));
- q('.n-go').href='https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng;
- q('.n-all').href=h.in?h.in.url:rough;if(h.in)q('.n-all').textContent=seeAll(h.in).textContent+' →';
- box.hidden=false;box.classList.remove('waiting');
- if(tapped){el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
- squaresAhead(el('map'),me,[h.lat,h.lng]);
- loadMap().then(async()=>{
-  const line=window.drawTrip(me,h);
-  if(box.dataset.routing!=='true'||h.guide)return;
-  const r=await post('/api/route',{...at,slug:h.slug});if(!r.ok)return;
-  const road=await r.json();line(road.line);
-  q('.n-far').textContent=away(road.meters)+' by road, about '+Math.max(1,Math.round(road.seconds/60))+' min by car';
- }).catch(()=>{if(!window.L)q('.nearest-map').hidden=true});
- return tapped?'':undefined; // keep the words when nobody tapped, so nothing moves
-}
-if(near){
- near.onclick=()=>locate(true);
- if('here' in near.dataset&&!navigator.permissions)el('nearest').hidden=true;
- else if('here' in near.dataset)navigator.permissions.query({name:'geolocation'}).then(p=>{
-  if(p.state!=='granted'){el('nearest').hidden=true;remember(false);return}
-  el('nearest').classList.add('waiting');el('nearest').hidden=false;locate(false);
- }).catch(()=>{el('nearest').hidden=true});
 }
 
 // ---- sign-up

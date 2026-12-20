@@ -44,6 +44,18 @@ function checker() { let beat = null; return { ...feed(p => '/guide/checks?' + q
   rows(x) { const f = x.found, c = f.compare || {}; return [['Name', x.name, f.name, c.name], ['Address', x.address, f.address, c.address], ['Town', x.city, f.town && { value: f.town }, c.town], ['State', x.state, f.state && { value: f.state }, c.state]]; },
   async useAddress(x) { if (await this.ask('Use this address?', '“' + x.found.address.value + '” takes the place of “' + (x.address || 'nothing') + '” at ' + x.name + '. Imports leave it alone from then on.', 'Use it') && await this.act('/guide/hotels/' + x.hotel_id, { name: x.name, state: x.state, city: x.city, lga: x.lga, address: x.found.address.value, property_type: x.property_type }, 'Address changed')) this.reload(); },
   async seen(x) { if (await this.act('/guide/checks/' + x.id + '/seen', {}, 'Done')) { this.sums(); this.reload(); } } }; }
+// ---- where hotels are on the map (T109) ----
+// Only approved positions are measured. The list holds proposals where the
+// hotel's name and the road in its address both agree with our own map.
+function positions() { return { ...feed(p => '/guide/positions/ready?' + query({ state: p.state, page: p.page, size: 20 })), c: null, on: [],
+  async start() { try { this.c = await this.api('GET', '/guide/positions'); } catch (e) { this.err = e.message; } },
+  share(n) { return this.c && this.c.all.records ? n * 100 / this.c.all.records : 0; },
+  async look() { const r = await this.act('/guide/pins-from-map', {}, 'Done'); if (r) { this.toast(plural(r.proposed, 'new position') + ' proposed. Each waits for a person'); this.start(); this.reload(); } },
+  async approve() {
+    const n = this.on.length;
+    if (!await this.ask('Put ' + plural(n, 'hotel') + ' on the map?', 'Say yes only if you looked at each one. Guests will be sent to these places.', 'Yes, I looked at each')) return;
+    if (await this.act('/guide/positions/approve', { ids: this.on }, plural(n, 'hotel') + ' now on the map')) { this.on = []; this.start(); this.reload(); }
+  } }; }
 // the checker's last answer and the landmarks of a record's positions
 function recordCheck(id) { return { ...feed(() => '/guide/checks?' + query({ hotel: id, size: 1 }), { main: false }), VERDICT, near: {},
   async start() { try { for (const x of await this.api('GET', '/guide/hotels/' + id + '/near')) this.near[x.id] = x.near; } catch (e) { /* only the landmarks */ } },

@@ -149,6 +149,7 @@ apply to every task here.
 | T106 | Every change in the staff app is saved once: goods received, expenses, repairs and cleaning supplies were doubled by a second press, or by trying again after weak Wi-Fi lost the answer; a whole working day, every department, run in a browser with every figure checked (`tools/uicheck/workday.py`) | P0 | M | – | [x] |
 | T107 | Ready for Google Search Console: schema.org data on every public page in the site map (FAQPage for questions, ContactPage, breadcrumbs), www.ghms.ng redirects to ghms.ng, and a test that every site-map address opens, may be indexed and names itself as canonical. docs/search-console.md | P1 | S | – | [x] |
 | T108 | The work list on the owner's and front desk's home screens keeps dates and states on one line on a computer | P2 | S | T87 | [x] |
+| T109 | Hotels near me: location that works on weak phones and says what is wrong when it can’t, every hotel in true order of distance whether or not it takes bookings, the road to directory hotels, hotels without a checked position listed by address and never with a distance, and a console screen for how many hotels have a position, with name-and-street proposals from our own map. **Left for the owner:** read the map and approve positions on the live console (none was approved on 20 Dec), and try it on a real iPhone and Android phone | P1 | L | T90 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

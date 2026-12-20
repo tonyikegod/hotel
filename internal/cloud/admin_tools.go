@@ -121,6 +121,19 @@ func (s *Server) toolRoutes(m *http.ServeMux) {
 		n, err := s.guide.DropChecks(r.Context(), a.Email)
 		return map[string]int64{"dropped": n}, err
 	})
+	on("guide", "GET /admin/api/guide/positions", func(r *http.Request, a Admin) (any, error) { return whole(s.guide.Positions(r.Context())) })
+	on("guide", "GET /admin/api/guide/positions/ready", func(r *http.Request, a Admin) (any, error) {
+		page, size := paging(r.URL.Query(), 20)
+		return whole(s.guide.PinsReady(r.Context(), r.URL.Query().Get("state"), page, size))
+	})
+	on("guide", "POST /admin/api/guide/positions/approve", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		n, err := s.guide.ApprovePins(r.Context(), a.Email, idList(in))
+		return map[string]int{"approved": n}, err
+	})
 	on("guide", "POST /admin/api/guide/pins-from-map", func(r *http.Request, a Admin) (any, error) {
 		n, err := s.guide.PinsFromMap(r.Context(), a.Email)
 		return map[string]int{"proposed": n}, err

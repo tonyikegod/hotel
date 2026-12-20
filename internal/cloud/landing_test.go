@@ -135,7 +135,7 @@ func TestSearchUnderstandsPlainWords(t *testing.T) {
 func TestNearestHotelIsTheClosestAndStaysPrivate(t *testing.T) {
 	s := landingServer(t, 30) // the featured one is the furthest
 	w := post(s, "/api/nearest", url.Values{"lat": {"6.50812"}, "lng": {"3.35044"}})
-	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, `"slug":"inn001"`) || !strings.Contains(b, `"distance_km":0.21`) || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(b, "6.50812") {
+	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, `"slug":"inn001"`) || !strings.Contains(b, `"m":215`) || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(b, "6.50812") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if w := get(s, "/api/nearest?lat=6.5&lng=3.3"); w.Code == 200 {
@@ -157,7 +157,7 @@ func TestNearestHotelIsTheClosestAndStaysPrivate(t *testing.T) {
 	if w := get(s, "/find?lat=6.508123&lng=3.350441&sort=price"); w.Code != 302 || w.Header().Get("Location") != "/find?lat=6.51&lng=3.35&sort=price" {
 		t.Error("precise link:", w.Code, w.Header().Get("Location"))
 	}
-	if w := post(landingServer(t, 0), "/api/nearest", url.Values{"lat": {"6.5"}, "lng": {"3.3"}}); w.Code != 204 {
+	if w := post(landingServer(t, 0), "/api/nearest", url.Values{"lat": {"6.5"}, "lng": {"3.3"}}); w.Code != 200 || !strings.Contains(w.Body.String(), `"hotels":[]`) {
 		t.Error("no hotels:", w.Code)
 	}
 }
@@ -293,7 +293,7 @@ func TestHomeLeavesRoomForTheNearestHotel(t *testing.T) {
 		w := get(s, asset(file))
 		b := w.Body.String()
 		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") ||
-			strings.Contains(b, "var protomapsL") != own || !strings.Contains(b, "window.drawTrip=") {
+			strings.Contains(b, "var protomapsL") != own || !strings.Contains(b, "window.drawNear=") {
 			t.Errorf("%s: %d %v", file, w.Code, w.Header())
 		}
 	}

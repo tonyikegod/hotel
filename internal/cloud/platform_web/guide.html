@@ -3,14 +3,14 @@
 <h1>Find hotels by state</h1><p class="lead">All 36 states and Abuja (FCT){{if .Total}}: {{num .Total}} hotel{{if ne .Total 1}}s{{end}} so far{{end}}.</p>
 <div class="statebox" id="results">{{template "guide-search" .}}<ul class="states all">{{range .States}}<li><a href="{{.URL}}"><b>{{.Name}}</b>{{if $.Total}}<span>{{if eq .N 1}}1 hotel{{else if .N}}{{num .N}} hotels{{else}}None yet{{end}}</span>{{end}}</a></li>{{end}}</ul>
 {{template "pager" .Pager}}</div>
-<div class="ctas go"><button type="button" id="g-near" class="light wide">{{template "pin-icon"}}Hotels near me</button></div><p id="hint" role="status"></p><div id="g-near-list"></div>
+<div class="ctas go"><button type="button" id="near" class="light wide">{{template "pin-icon"}}Hotels near me</button></div><p id="hint" role="status"></p>
 <p class="muted">A guide to hotels we know of. It isn’t a full list of every hotel in Nigeria.</p>
 {{else if eq .View "list"}}
 <p class="crumbs"><a href="/directory">All states</a>{{if .City}} › <a href="{{stateurl .State}}">{{place .State}}</a>{{end}}</p><h1>{{.Place}}</h1>
 {{with .Intro}}<p class="lead">{{.}}</p>{{end}}
 {{template "guide-search" .}}
 {{with .Towns}}<div class="strip towns"><a href="{{stateurl $.State}}"{{if not $.City}} aria-current="true"{{end}}>All</a>{{range .}}<a href="{{townurl $.State .Name}}"{{if eq .Name $.City}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>{{end}}
-<div class="ctas tools"><a class="btn light to-side" href="#filters">Filters{{with .HasOn}} <b class="count-on">{{.}}</b>{{end}}</a><button type="button" id="g-near" class="light">{{template "pin-icon"}}Near me</button>{{if .Pins}}<button type="button" id="g-map" class="light" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p><div id="g-near-list"></div>
+<div class="ctas tools"><a class="btn light to-side" href="#filters">Filters{{with .HasOn}} <b class="count-on">{{.}}</b>{{end}}</a><button type="button" id="near" class="light">{{template "pin-icon"}}Near me</button>{{if .Pins}}<button type="button" id="g-map" class="light" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p>
 <div class="beside"><aside class="side" id="filters" tabindex="-1" aria-labelledby="filters-title"><div class="side-top"><h2 id="filters-title">Filters</h2><a class="x" href="#results" aria-label="Close the filters">×</a></div>
 <h3 id="f-has">Facilities</h3><div role="group" aria-labelledby="f-has">{{range .Facilities}}<label class="tick"><input form="f" type="checkbox" name="has" value="{{.Key}}"{{if .On}} checked{{end}}>{{.Name}}</label>{{end}}</div><p class="muted small">From other listings. Please confirm with the hotel.</p><div class="side-go"><button form="f">Show hotels</button>{{if .HasOn}}<a class="plain" href="{{or .Here "/directory"}}{{with .Q}}?q={{.}}{{end}}">Clear</a>{{end}}</div></aside>
 <div>{{if .Pins}}<div id="g-maps" class="g-maps" hidden>{{template "mapbox" .}}</div>{{end}}
@@ -57,7 +57,7 @@
 {{else}}<p class="note"><strong>This hotel is on hold.</strong> Please contact us.</p><p><a class="btn" href="/contact">Contact us</a></p>{{end}}{{end}}
 {{else if eq .View "stop"}}<h1>Stop messages</h1>{{if .Done}}<p>Done. We won’t send any more invitations to this number.</p>{{else}}<p>Stop {{brand}} from sending invitations to your number?</p><form method="post"><button>Stop messages</button></form>{{end}}
 {{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn" href="/directory">See all states</a></p>{{end}}
-<script defer src="{{asset "guide.js"}}"></script>
+<script defer src="{{asset "near.js"}}"></script><script defer src="{{asset "guide.js"}}"></script>
 {{template "bottom" .}}
 {{define "guide-search"}}<form action="{{or .Here "/directory"}}" id="f" class="row g-search" role="search"><input type="search" name="q" enterkeyhint="search"{{if not .State}} data-suggest autocomplete="off"{{end}} aria-label="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" placeholder="{{if .State}}Hotel, town or street{{else}}State, hotel or town{{end}}" value="{{.Q}}"><button>Search</button></form>{{end}}
 {{define "heart"}}<button type="button" class="save" aria-pressed="false" aria-label="Save {{.}}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C6 16 3 12.5 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 3.5-3 7-9 11z"/></svg></button>{{end}}

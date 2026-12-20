@@ -385,42 +385,6 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	return append(promoted, rest...), nil
 }
 
-// nearest is the hotel closest to a point, and how far in a straight line.
-func (s *Server) nearest(lat, lng float64) (best listing, found bool) {
-	for _, h := range s.current() {
-		h.Distance = haversine(lat, lng, h.Lat, h.Lng)
-		if !found || h.Distance < best.Distance {
-			best, found = h, true
-		}
-	}
-	return best, found
-}
-
-// nearestHotel answers "Use my location". The position comes in the body of
-// a POST, so it never appears in an address, a log or the browser's history,
-// and nothing here stores it.
-func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	a, b, e := parsePin(r.PostFormValue("lat"), r.PostFormValue("lng"), "")
-	if e != nil {
-		s.writeErr(w, e)
-		return
-	}
-	s.did(r, "Used my location", "", 0)
-	h, found := s.nearest(float64(a)/1e6, float64(b)/1e6)
-	if guideOn() { // T77: the closest of all hotels, whether or not they take bookings
-		s.nearestOfAll(w, r, float64(a)/1e6, float64(b)/1e6, h, found)
-		return
-	}
-	if !found {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	s.countTap(h.ID, "view")
-	h.Distance = math.Round(h.Distance*100) / 100
-	writeJSON(w, 200, h)
-}
-
 func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/nearby", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

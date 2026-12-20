@@ -1,25 +1,9 @@
-// The hotel guide's pages: hotels near me, and the map. Everything else on
+// The hotel guide's pages: the map and the photos (near.js has "near me"). Everything else on
 // them works without this file.
 (()=>{
-const box=el('g-near-list'),hint=el('hint'),btn=el('g-near');
+const hint=el('hint');
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
 const link=(text,href,cls)=>{const a=make('a',text,cls);a.href=href;return a};
-if(btn)btn.onclick=async()=>{
- if(btn.getAttribute('aria-busy'))return;
- if(!navigator.geolocation){hint.textContent='This browser can’t share a location. Choose a state instead.';return}
- btn.setAttribute('aria-busy','true');hint.textContent='Finding you…';
- try{
-  const {coords:c}=await position(true);
-  const res=await fetch('/api/directory/near',{method:'POST',body:new URLSearchParams({lat:c.latitude,lng:c.longitude})});
-  if(!res.ok)throw 0;
-  const {hotels,in:here}=await res.json(),list=make('ul',null,'guide');
-  list.append(...hotels.map(guideRow));
-  box.replaceChildren(...(hotels.length?[make('h2','Closest to you'),list]:[]));
-  if(hotels.length)hint.textContent='';else if(here)hint.replaceChildren('We haven’t checked exact map positions near you yet. ',seeAll(here));else hint.textContent='We have no checked hotel positions yet. Choose a state instead.';
- }catch(e){hint.textContent=e?.code===1?'Your location is blocked for this site. Choose a state instead.':'We couldn’t find hotels near you. Try again, or choose a state.'}
- btn.removeAttribute('aria-busy');
-};
-
 // The map asks only for what is in view; the server groups crowded places.
 const sum=h=>{const d=make('div');d.append(link(h.name,h.url),make('br'),h.address||'');if(h.phone)d.append(make('br'),link('Call','tel:'+h.phone));d.append(make('br'),'Online booking not available');return d};
 async function guideMap(){

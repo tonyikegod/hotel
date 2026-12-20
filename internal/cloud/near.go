@@ -1,0 +1,229 @@
+package cloud
+
+import (
+	"context"
+	"math"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+
+	"hms/internal/guide"
+)
+
+// "Use my location" (T109): every hotel we list, whether or not it takes
+// bookings, in one list in true order of distance. The position comes in the
+// body of a POST, so it never appears in an address, a log or the browser's
+// history; nothing here stores it, and no answer may be kept by a cache.
+
+const (
+	nearPage  = 10
+	nearPages = 30 // past 300 hotels, a search helps more than a longer list
+	nearMost  = 50 // km: nobody calls a hotel further than this near
+)
+
+// nearHotel is one hotel near a guest. Metres are in a straight line.
+type nearHotel struct {
+	ID       int64    `json:"id,omitempty"`   // the directory record, when it only has a listing
+	Slug     string   `json:"slug,omitempty"` // the hotel's address, when it has joined
+	Name     string   `json:"name"`
+	Where    string   `json:"where"`
+	Phone    string   `json:"phone,omitempty"`
+	URL      string   `json:"url"`
+	Photo    string   `json:"photo,omitempty"`
+	PhotoBig string   `json:"photo_big,omitempty"`
+	Rooms    string   `json:"rooms,omitempty"`
+	Has      []string `json:"has,omitempty"`
+	Book     bool     `json:"book,omitempty"` // registered and approved: the only kind with a booking button
+	Open     bool     `json:"open,omitempty"` // takes bookings right now
+	Featured bool     `json:"featured,omitempty"`
+	Price    int64    `json:"from_price_kobo,omitempty"`
+	Lat      float64  `json:"lat,omitempty"`
+	Lng      float64  `json:"lng,omitempty"`
+	Metres   int      `json:"m,omitempty"`
+	Roughly  bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
+	km       float64
+	tenant   int64
+}
+
+type nearReply struct {
+	Hotels []nearHotel `json:"hotels"`
+	Within float64     `json:"within"` // km: every hotel on this page and before it is inside
+	Total  int         `json:"total"`  // hotels within that distance
+	Page   int         `json:"page"`
+	More   bool        `json:"more"`
+	Around *nearAround `json:"around,omitempty"`
+	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
+	Abroad bool        `json:"abroad,omitempty"`
+}
+
+// nearAround is hotels found by their address, because nobody has checked
+// where they are on the map. They carry no distance.
+type nearAround struct {
+	Name   string      `json:"name"`
+	Total  int         `json:"total"`
+	URL    string      `json:"url"`
+	Hotels []nearHotel `json:"hotels"`
+}
+
+func listedNear(c guide.Card) nearHotel {
+	return nearHotel{ID: c.ID, Name: c.Name, Where: c.Where(), Phone: c.Phone, URL: c.URL, Photo: c.Photo, Rooms: c.Rooms, Has: c.Has, Lat: c.Lat, Lng: c.Lng, Roughly: c.Roughly, km: c.Km}
+}
+
+// nearestHotel answers "Use my location", a page at a time.
+func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	a, b, e := parsePin(r.PostFormValue("lat"), r.PostFormValue("lng"), "")
+	if e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	if !s.guideLimit.allow(s.clientIP(r)) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
+		return
+	}
+	page, _ := strconv.Atoi(r.PostFormValue("page"))
+	page = min(max(page, 1), nearPages)
+	if page == 1 {
+		s.did(r, "Used my location", "", 0)
+	}
+	lat, lng := float64(a)/1e6, float64(b)/1e6
+	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng)}
+	if out.Abroad { // the closest hotel to London is no help to anyone
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	if e := s.hotelsNear(r.Context(), lat, lng, &out); e != nil {
+		s.log.Error("hotels near", "err", e) // never the position
+		http.Error(w, "The hotels can't be read right now. Please try again.", http.StatusInternalServerError)
+		return
+	}
+	if guideOn() && page == 1 {
+		out.Area = s.areaOf(r.Context(), lat, lng)
+		if x, e := s.guide.Around(r.Context(), lat, lng, s.stateAt(lat, lng), 6); e != nil {
+			s.log.Error("hotels around", "err", e)
+		} else if x != nil {
+			out.Around = &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+			for _, c := range x.Hotels {
+				out.Around.Hotels = append(out.Around.Hotels, listedNear(c))
+			}
+		}
+	}
+	for _, h := range out.Hotels {
+		if h.Book {
+			s.countTap(h.tenant, "view")
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// hotelsNear fills one page with the closest hotels of both kinds, in order.
+// It looks within 1 km, then 3, 5, 10, 25 and 50, until the page is full. With
+// none so close it gives only the closest there is, so the page can say so.
+func (s *Server) hotelsNear(ctx context.Context, lat, lng float64, out *nearReply) error {
+	var joined []nearHotel
+	for _, h := range s.current() {
+		joined = append(joined, nearHotel{Slug: h.Slug, Name: h.Name, Where: h.Area + ", " + h.City, Phone: h.Phone, URL: h.Link + "?from=directory", Photo: h.Cover, PhotoBig: h.CoverBig,
+			Book: true, Open: h.Open, Featured: h.Featured, Price: h.Price, Lat: h.Lat, Lng: h.Lng, km: guide.Km(lat, lng, h.Lat, h.Lng), tenant: h.ID})
+	}
+	sort.SliceStable(joined, func(i, j int) bool { return joined[i].km < joined[j].km })
+	first, last := (out.Page-1)*nearPage, out.Page*nearPage
+	for _, km := range guide.Rings {
+		inside := 0
+		for inside < len(joined) && joined[inside].km <= km {
+			inside++
+		}
+		var spots []guide.Measured
+		if guideOn() {
+			var e error
+			if spots, e = s.guide.Spots(ctx, lat, lng, km); e != nil {
+				return e
+			}
+		}
+		out.Within, out.Total = km, inside+len(spots)
+		if out.Total < last && km < nearMost || out.Total == 0 && km < guide.Rings[len(guide.Rings)-1] {
+			continue
+		}
+		if km > nearMost {
+			if out.Page > 1 {
+				break
+			}
+			last = 1
+		}
+		// Both lists are in order: take the closer of the two each time.
+		var listed []guide.Measured
+		place := map[int64]int{}
+		for j, g, n := 0, 0, 0; n < last && n < out.Total; n++ {
+			own := g == len(spots) || j < inside && joined[j].km <= spots[g].Km
+			if n >= first {
+				if own {
+					out.Hotels = append(out.Hotels, joined[j])
+				} else {
+					place[spots[g].ID] = len(out.Hotels)
+					out.Hotels = append(out.Hotels, nearHotel{})
+					listed = append(listed, spots[g])
+				}
+			}
+			if own {
+				j++
+			} else {
+				g++
+			}
+		}
+		cards, e := s.guide.CardsAt(ctx, listed)
+		if e != nil {
+			return e
+		}
+		for _, c := range cards {
+			out.Hotels[place[c.ID]] = listedNear(c)
+		}
+		break
+	}
+	some := out.Hotels[:0]
+	for _, h := range out.Hotels {
+		if h.Name != "" { // taken off the list while we looked
+			h.Metres = max(1, int(math.Round(h.km*1000)))
+			some = append(some, h)
+		}
+	}
+	out.Hotels = some
+	// A wider ring may hold more than this one does.
+	out.More = out.Page < nearPages && out.Within <= nearMost && (out.Total > last || out.Total == last && out.Within < nearMost)
+	if n := len(some); n > 0 && !out.More { // all of them are closer than we looked
+		for _, km := range guide.Rings {
+			if some[n-1].km <= km {
+				out.Within = km
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// area is the state around a point, judged by the closest big town.
+type area struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	N    int    `json:"n"`
+}
+
+func (s *Server) stateAt(lat, lng float64) string {
+	best, state := 150.0, ""
+	for _, c := range cities {
+		if km := guide.Km(lat, lng, c.Lat, c.Lng); km < best {
+			best, state = km, c.State
+		}
+	}
+	return state
+}
+
+func (s *Server) areaOf(ctx context.Context, lat, lng float64) *area {
+	state := s.stateAt(lat, lng)
+	count, err := s.guide.Count(ctx)
+	if err != nil || count[state] == 0 {
+		return nil
+	}
+	return &area{place(state), stateURL(state), count[state]}
+}
