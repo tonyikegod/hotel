@@ -743,9 +743,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if len(links) > 0 {
 		parts = append(parts, itemList(links))
 	}
-	if len(parts) > 0 {
-		d["Schema"] = graph(parts...)
-	}
+	d["SchemaParts"] = parts // landing adds the page's own (T107)
 	if find && asked.Get("page") == "" && (asked.Get("q") != "" || asked.Get("state") != "" || asked.Get("city") != "") {
 		shown, _ := d["GuideList"].([]guide.Card)
 		shown = hits(d, shown)
