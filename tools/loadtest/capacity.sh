@@ -38,6 +38,7 @@ OK=${PIPESTATUS[0]}
   sed -n '/^## /,$p' res/run.txt | tail -n +2
   echo
   echo "Disk used by the platform: $(du -sh "$L/cloud" | cut -f1). \"database is locked\" in its log: $(grep -c 'database is locked' res/cloud.log). Errors in its log: $(grep -c 'level=ERROR\| ERROR ' res/cloud.log)."
+  grep 'level=ERROR\| ERROR ' res/cloud.log | sed 's/^[^ ]* [^ ]* //; s/lt[0-9]*/ltNNNN/g; s/tenant=[0-9]*/tenant=N/g; s/[0-9]\{3,\}/N/g' | sort | uniq -c | sort -rn | head -8 | sed 's/^/    /'
   [ "$OK" = 0 ] || { echo; echo "**The load tool stopped early:**"; tail -3 res/run.txt; }
 } >> res/summary.md
 kill -0 $CPID 2>/dev/null || echo "**The platform stopped during the test.**" >> res/summary.md
