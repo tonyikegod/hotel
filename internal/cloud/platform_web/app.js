@@ -250,6 +250,17 @@ if(lately.length){
  again.querySelector('ul').append(...lately.map(h=>{const li=document.createElement('li'),a=document.createElement('a');a.href=h.path;a.append(Object.assign(document.createElement('b'),{textContent:h.title}),Object.assign(document.createElement('span'),{textContent:h.where||''}));li.append(a);return li}));
  again.hidden=false;
 }
+// The lists a phone keeps hold names only. Their photos are asked for now, so a
+// photo taken off the site is gone here too.
+(async()=>{
+ const rows=[...document.querySelectorAll('#saved .kept>a,#seen .kept>a,#again li>a')].map(a=>[a,/^\/directory\/hotel\/(\d+)\//.exec(a.getAttribute('href'))?.[1]]).filter(x=>x[1]);
+ if(!rows.length)return;
+ try{
+  const res=await fetch('/api/directory/covers?ids='+[...new Set(rows.map(x=>x[1]))].slice(0,50).join(','));if(!res.ok)return;
+  const have=await res.json();
+  for(const [a,id] of rows)if(have[id]){const i=document.createElement('img');i.src=have[id];i.width=72;i.height=54;i.alt='';i.loading='lazy';i.className='mini';a.classList.add('pic');a.prepend(i)}
+ }catch{}
+})();
 function hearts(node){
  const btn=node.querySelector('.save');if(!btn)return;
  const path=node.dataset.path||node.dataset.url,title=node.dataset.title||node.querySelector('h3').textContent,where=node.dataset.where||node.querySelector('.where')?.firstChild.textContent.split(' · ')[0]||'';

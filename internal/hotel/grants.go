@@ -169,3 +169,76 @@ func (h *Hotel) CheckRoleChange(ctx context.Context, by Staff, r Role) error {
 	}
 	return beyondPerms(by, want)
 }
+
+// Manage runs one staff, role or permission change for by (T94). Changes run
+// one at a time, and by is read again from the database first, so a check
+// can't pass on permissions that were taken away a moment earlier, or that
+// another change is about to take away: check and change happen with no
+// other staff change in between.
+func (h *Hotel) Manage(ctx context.Context, by Staff, check func(by Staff) error, do func() error) error {
+	h.grantMu.Lock()
+	defer h.grantMu.Unlock()
+	fresh, err := h.GetStaff(ctx, by.ID)
+	if errors.Is(err, ErrNotFound) {
+		return beyond("your login no longer exists")
+	}
+	if err != nil {
+		return err
+	}
+	if !fresh.Active || !fresh.Can(PermStaffManage) {
+		return beyond("you are no longer allowed to manage staff")
+	}
+	if fresh.TokenVersion != by.TokenVersion {
+		return beyond("your login was signed out. Sign in again")
+	}
+	if check != nil {
+		if err := check(fresh); err != nil {
+			return err
+		}
+	}
+	return do()
+}
+
+// CheckSenior stops by from signing out, unlocking or clearing the PIN of a
+// login that can do something by can't. Signing out or unlocking your own
+// login is allowed when allowSelf is set.
+func (h *Hotel) CheckSenior(ctx context.Context, by Staff, targetID int64, allowSelf bool) error {
+	t, err := h.GetStaff(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	if by.BaseRole() == "admin" || (allowSelf && t.ID == by.ID) {
+		return nil
+	}
+	if !covers(by, t.perms) {
+		return beyond("only an admin can do this to " + t.Username + "'s login, because they can do things you can't")
+	}
+	return nil
+}
+
+// CheckRoleDelete stops by from deleting their own role, or a role that can
+// do something by can't.
+func (h *Hotel) CheckRoleDelete(ctx context.Context, by Staff, roleID int64) error {
+	if by.BaseRole() == "admin" {
+		return nil
+	}
+	var code string
+	err := h.db.QueryRowContext(ctx, `SELECT code FROM roles WHERE id = ?`, roleID).Scan(&code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if code == by.Role {
+		return beyond("you can't delete your own role. Ask an admin")
+	}
+	perms, err := rolePerms(h.db, code)
+	if err != nil {
+		return err
+	}
+	if !covers(by, perms) {
+		return beyond("only an admin can delete this role, because it can do things you can't")
+	}
+	return nil
+}

@@ -41,11 +41,13 @@ type Store struct {
 	lookSaw  int64
 	lookKept Row
 
-	photoMu   sync.Mutex // the photo centre's numbers
-	photoAt   time.Time
-	photoSaw  int64
-	photoKept Row
-	photoWork bool // a job was running: a little old is fine
+	photoMu     sync.Mutex // the photo centre's numbers
+	photoAt     time.Time
+	photoSaw    int64
+	photoKept   Row
+	photoSlow   Row // numbers that read every photo
+	photoSlowAt time.Time
+	photoWork   bool // a job was running: a little old is fine
 
 	countMu  sync.Mutex // public hotels by state, as of rev countRev
 	countRev int64

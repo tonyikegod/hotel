@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
@@ -149,5 +150,85 @@ func TestTodayShowsWhatGuestsOwe(t *testing.T) {
 	owner := ownerLogin(t, ts.URL, "owing")
 	if o := owner.must("GET", "/owner/api/today", nil)["owing"].(map[string]any); o["count"] != 2.0 || o["kobo"] != 7500000.0 {
 		t.Fatalf("owner owing: %v", o)
+	}
+}
+
+// T95: the activity log and the bookings list come a page at a time with
+// the total, on the staff app and the owner dashboard, and older screens
+// that ask without a page still get the plain list.
+func TestLongListsComePageByPage(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "pages", "cloud")
+	base := ts.URL + "/h/pages/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+	today := admin.must("GET", "/api/v1/me", nil)["today"].(string)
+	rt := admin.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2500000, "capacity": 2})
+	for i := range 12 {
+		room := admin.must("POST", "/api/v1/rooms", map[string]any{"number": fmt.Sprint(101 + i), "room_type_id": rt["id"], "active": true})
+		admin.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": today, "check_out": addDate(t, today, 1),
+			"guest": map[string]any{"name": fmt.Sprintf("Guest %02d", i), "phone": fmt.Sprintf("080311122%02d", i)}})
+	}
+	month := "from=" + today[:8] + "01&to=" + addDate(t, today, 40)
+	pg := admin.must("GET", "/api/v1/bookings?"+month+"&page=2&size=5", nil)
+	if pg["total"] != 12.0 || pg["page"] != 2.0 || len(pg["items"].([]any)) != 5 {
+		t.Fatalf("bookings page 2: %v", pg)
+	}
+	if last := admin.must("GET", "/api/v1/bookings?"+month+"&page=9&size=5", nil); last["page"] != 3.0 || len(last["items"].([]any)) != 2 {
+		t.Fatalf("bookings past the end: %v", last)
+	}
+	if old := admin.mustList(t, "GET", "/api/v1/bookings?"+month, nil); len(old) != 12 {
+		t.Fatalf("plain list: %d", len(old))
+	}
+	a := admin.must("GET", "/api/v1/audit?page=1&size=5", nil)
+	total := a["total"].(float64)
+	if total < 12 || len(a["items"].([]any)) != 5 || a["items"].([]any)[0].(map[string]any)["what"] == "" {
+		t.Fatalf("audit page: %v", a)
+	}
+	if f := admin.must("GET", "/api/v1/audit?page=1&q=booking_created", nil); f["total"] != 12.0 {
+		t.Fatalf("audit search: %v", f["total"])
+	}
+	owner := ownerLogin(t, ts.URL, "pages")
+	if o := owner.must("GET", "/owner/api/audit?page=1&size=5", nil); o["total"] != total {
+		t.Fatalf("owner audit total %v, staff %v", o["total"], total)
+	}
+	if o := owner.must("GET", "/owner/api/bookings?"+month+"&page=1&size=5", nil); o["total"] != 12.0 {
+		t.Fatalf("owner bookings: %v", o["total"])
+	}
+	if d := admin.must("GET", "/api/v1/today", nil); d["arrivals_total"] != 12.0 {
+		t.Fatalf("arrivals total: %v", d["arrivals_total"])
+	}
+}
+
+// T96: the owner's overview through the owner API, kept apart from what was
+// collected, with no profit when no expense was recorded.
+func TestOwnerOverviewAPI(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "ovw", "cloud")
+	base := ts.URL + "/h/ovw/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+	today := admin.must("GET", "/api/v1/me", nil)["today"].(string)
+	rt := admin.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2500000, "capacity": 2})
+	room := admin.must("POST", "/api/v1/rooms", map[string]any{"number": "101", "room_type_id": rt["id"], "active": true})
+	ref := admin.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": today, "check_out": addDate(t, today, 2),
+		"check_in_now": true, "guest": map[string]any{"name": "Kemi Ade", "phone": "08031112222"}})["ref"].(string)
+	admin.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "payment", "method": "cash", "amount_kobo": 4000000})
+	owner := ownerLogin(t, ts.URL, "ovw")
+	o := owner.must("GET", "/owner/api/overview", nil)
+	day := o["today_figures"].(map[string]any)
+	if day["earned_kobo"] != 2500000.0 || day["received_kobo"] != 4000000.0 {
+		t.Fatalf("today: %v", day)
+	}
+	if p := o["period"].(map[string]any); p["profit_kobo"] != nil {
+		t.Fatalf("profit without expenses: %v", p["profit_kobo"])
+	}
+	if ow := o["owing"].(map[string]any); ow["kobo"] != 1000000.0 {
+		t.Fatalf("owing: %v", ow)
+	}
+	admin.must("POST", "/api/v1/expenses", map[string]any{"date": today, "category": "Fuel", "description": "Diesel", "amount_kobo": 500000, "method": "cash"})
+	if p := owner.must("GET", "/owner/api/overview", nil)["period"].(map[string]any); p["profit_kobo"] == nil || p["expenses_kobo"] != 500000.0 {
+		t.Fatalf("with an expense: %v", p)
+	}
+	if st, _ := owner.call("GET", "/owner/api/overview?month=nonsense", nil); st != http.StatusBadRequest {
+		t.Fatalf("bad month: %d", st)
 	}
 }

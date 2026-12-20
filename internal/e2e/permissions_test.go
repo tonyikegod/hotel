@@ -129,3 +129,46 @@ func TestManagerCannotEscalateThroughAPI(t *testing.T) {
 		t.Fatalf("manager after attempts: %v", me)
 	}
 }
+
+// T94: through the API, a manager can't sign out, unlock or clear the PIN of
+// the owner, or delete a role that can do more than they can; each refusal
+// is in the activity log. The front desk gets no hotel takings on /today.
+func TestManagerCannotInterfereThroughAPI(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "senior", "cloud")
+	base := ts.URL + "/h/senior/staff"
+	admin := staffLogin(t, base, "admin", "owner-password")
+	defaults := admin.must("GET", "/api/v1/permissions", nil)["defaults"].(map[string]any)["frontdesk"].([]any)
+	role := admin.must("POST", "/api/v1/roles", map[string]any{"name": "Manager", "base": "frontdesk", "perms": append(defaults, "staff.manage")})
+	stock := admin.must("POST", "/api/v1/roles", map[string]any{"name": "Night store", "base": "store", "perms": []any{"stock.manage"}})
+	admin.must("POST", "/api/v1/staff", map[string]any{"username": "manager", "password": "first-manager", "role": role["code"]})
+	mgr := staffLogin(t, base, "manager", "first-manager")
+	mgr.must("POST", "/api/v1/auth/password", map[string]string{"current": "first-manager", "new": "manager-secret-1"})
+	mgr = staffLogin(t, base, "manager", "manager-secret-1")
+	var ownerID string
+	for _, s := range admin.mustList(t, "GET", "/api/v1/staff", nil) {
+		if s.(map[string]any)["username"] == "admin" {
+			ownerID = jsonText(s.(map[string]any)["id"])
+		}
+	}
+	for _, c := range [][2]string{{"POST", "/api/v1/staff/" + ownerID + "/sign-out"}, {"POST", "/api/v1/staff/" + ownerID + "/unlock"},
+		{"POST", "/api/v1/staff/" + ownerID + "/clear-pin"}, {"DELETE", "/api/v1/roles/" + jsonText(stock["id"])}} {
+		if status, out := mgr.call(c[0], c[1], nil); status != http.StatusForbidden || out["code"] != "not_allowed" {
+			t.Errorf("%s %s: %d %v", c[0], c[1], status, out)
+		}
+	}
+	admin.must("GET", "/api/v1/me", nil) // the owner was not signed out
+	audit := jsonText(admin.mustList(t, "GET", "/api/v1/audit", nil))
+	if n := strings.Count(audit, "staff_change_refused"); n != 4 {
+		t.Errorf("refusals in the activity log: %d, want 4", n)
+	}
+
+	// Hotel takings are for report.view: the owner has them, the manager
+	// (front desk permissions) gets no such field at all.
+	if day := admin.must("GET", "/api/v1/today", nil); day["payments_today_kobo"] == nil {
+		t.Errorf("admin lost today's takings")
+	}
+	if day := mgr.must("GET", "/api/v1/today", nil); day["payments_today_kobo"] != nil || day["pos_sales_today_kobo"] != nil {
+		t.Errorf("front desk sees takings: %v %v", day["payments_today_kobo"], day["pos_sales_today_kobo"])
+	}
+}
