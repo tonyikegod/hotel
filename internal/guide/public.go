@@ -248,7 +248,25 @@ type Detail struct {
 }
 
 // Shot is an approved photo. Room is empty when the source didn't say.
-type Shot struct{ File, Room, Alt string }
+type Shot struct{ File, Room, Alt, Kind, Group string }
+
+// Groups are the headings of a hotel's photos, when there are at least two.
+func (d Detail) Groups() []string {
+	n := map[string]int{}
+	for _, p := range d.Photos {
+		n[p.Group]++
+	}
+	var out []string
+	for _, g := range []string{"Outside", "Rooms", "Facilities"} {
+		if n[g] > 0 {
+			out = append(out, g)
+		}
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
 
 // Get is one published hotel.
 func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
@@ -280,17 +298,23 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 			return d, err
 		}
 	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room,category FROM images WHERE hotel_id=? AND status='approved' ORDER BY `+photoOrder+` LIMIT 20`, id)
+	rows, err := g.DB.QueryContext(ctx, `SELECT sha256,room,category,look FROM images WHERE hotel_id=? AND status='approved' ORDER BY `+photoOrder+` LIMIT 60`, id)
 	if err != nil {
 		return d, err
 	}
 	defer rows.Close()
+	had := map[string]bool{}
 	for rows.Next() {
 		var s Shot
-		var kind string
-		if err := rows.Scan(&s.File, &s.Room, &kind); err != nil {
+		var kind, look string
+		if err := rows.Scan(&s.File, &s.Room, &kind, &look); err != nil {
 			return d, err
 		}
+		if look != "" && had[look] || len(d.Photos) == 40 {
+			continue // the same picture twice
+		}
+		had[look] = true
+		s.Kind, s.Group = KindWords[kind], kindGroup(kind)
 		s.Alt = PhotoWords(s.Room, kind, d.Name, d.City, d.State)
 		d.Photos = append(d.Photos, s)
 	}

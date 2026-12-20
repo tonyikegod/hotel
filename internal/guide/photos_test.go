@@ -166,14 +166,14 @@ func TestLargePhotoJobGoesOn(t *testing.T) {
 	if err != nil || v.Eligible != 600 || v.Public != 600 {
 		t.Fatal(v, err)
 	}
-	more, err := g.photoBatch(ctx, job, "approve", "rev", true)
+	more, err := g.photoBatch(ctx, job, 0, "approve", "rev", true, 0)
 	if !more || err != nil || count(t, g, `SELECT ok FROM photo_jobs`) != 200 {
 		t.Fatal(more, err)
 	}
 	// A dead context changes nothing half-way.
 	off, cancel := context.WithCancel(ctx)
 	cancel()
-	g.photoBatch(off, job, "approve", "rev", true)
+	g.photoBatch(off, job, 0, "approve", "rev", true, 0)
 	if count(t, g, `SELECT count(*) FROM images WHERE status='approved'`) != 200 || count(t, g, `SELECT ok FROM photo_jobs`) != 200 {
 		t.Error("a batch is all or nothing")
 	}
