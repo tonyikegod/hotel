@@ -151,6 +151,55 @@ func graph(parts ...map[string]any) template.JS {
 	return template.JS(b)
 }
 
+// pageSchema says what kind of page this is, for search engines (T107):
+// every public page names itself, its place under the home page and the
+// site it belongs to. The questions page lists its questions and answers
+// exactly as shown, and the contact page says who to contact. Nothing is
+// added that the page doesn't show.
+func (s *Server) pageSchema(path string, d map[string]any) []map[string]any {
+	names := map[string]string{"/find": "Find a hotel", "/for-hotels": "List your hotel", "/questions": "Questions",
+		"/demo": "Demo", "/contact": "Contact us", "/privacy": "Privacy policy", "/terms": "Terms of use"}
+	name, ok := names[path]
+	if !ok {
+		return nil
+	}
+	home, here := s.cfg.PublicURL+"/", s.cfg.PublicURL+path
+	title, _ := d["Title"].(string)
+	if title == "" {
+		title = name
+	}
+	// Kept short (the page's description is already in its head, and the
+	// site itself is described on the home page): lists must stay small.
+	page := map[string]any{"@type": "WebPage", "@id": here + "#page", "url": here, "name": title, "isPartOf": map[string]any{"@id": home + "#site"}}
+	out := []map[string]any{page, s.trail(crumb{"Home", "/"}, crumb{name, path})}
+	page["breadcrumb"] = map[string]any{"@id": here + "#trail"}
+	out[1]["@id"] = here + "#trail"
+	switch path {
+	case "/questions":
+		page["@type"] = "FAQPage"
+		var qs []any
+		groups, _ := d["Questions"].([]QuestionGroup)
+		for _, g := range groups {
+			for _, q := range g.List {
+				qs = append(qs, map[string]any{"@type": "Question", "name": q.Q,
+					"acceptedAnswer": map[string]any{"@type": "Answer", "text": q.A}})
+			}
+		}
+		if len(qs) > 0 {
+			page["mainEntity"] = qs
+		}
+	case "/contact":
+		page["@type"] = "ContactPage"
+		who := s.whoWeAre()
+		page["about"] = map[string]any{"@id": home + "#us"}
+		out = append(out, who[0])
+	case "/for-hotels", "/demo":
+		page["about"] = map[string]any{"@type": "SoftwareApplication", "name": Brand() + " hotel management", "applicationCategory": "BusinessApplication",
+			"operatingSystem": "Windows, Linux, Android, iOS (web browser)", "url": s.cfg.PublicURL + "/for-hotels"}
+	}
+	return out
+}
+
 // whoWeAre names the site and who runs it, for the home page.
 func (s *Server) whoWeAre() []map[string]any {
 	home := s.cfg.PublicURL + "/"
