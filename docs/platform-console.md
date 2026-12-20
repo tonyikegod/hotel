@@ -87,10 +87,16 @@ On a test machine with 1,000 registered hotels, 20,000 directory records and
 | Counting rooms and bookings of all hotels | 722 ms, others wait | 1.2 s behind the scenes, nobody waits |
 | Moving between screens, slow phone | about 1 s after a full load | 50 to 110 ms |
 
-**Approving photos in bulk (T89)**, with the same 100,000 invented photos: a
-page takes 10 ms; checking the whole list about 0.5 s; approving 94,609 took
-36 s in the background while the public pages answered in 1 to 22 ms; ending
-the permission hid them all in 2.3 s.
+**Publishing photos (T92)**, with the same 100,000 invented photos on a test
+machine with two cores: a page of photos takes 1 ms; publishing 99,699 took
+20 s of work (5,000 a second), also when it was paused and the server was killed
+on the way; hiding them all took 20 s and putting them back about the same. While
+that ran, 500 visitors got their pages in 2 ms (19 of 20 within 0.1 s).
+
+**Visitors reading pages and photos (T92)**, a tenth of the pages searches, server
+and visitors on the same two cores: 3,000 at once within 0.45 s, 5,000 within
+1 s. Not tried with 20,000: the test machine can't open that many connections.
+The mix is lighter than the one below, so the two can't be compared.
 
 **How many people at once.** One processor core, public pages and the console
 together, each person opening a page every 5 to 11 seconds, a quarter of them

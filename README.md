@@ -1921,6 +1921,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **The platform console (T88).** `/admin/` was rebuilt: one design, numbers that open their lists, server pages everywhere, photo and import centres, a follow-up list for hotels that haven't joined, roles, sign-ins that can be ended, and server measurements. The server's updater now waits while an import runs. See [docs/platform-console.md](docs/platform-console.md).
 
+**Publishing hotel photos (T92).** *Publish All Eligible Photos* publishes every photo a written permission covers, in one press, with live progress, pause, unpublish and undo. Guests get a gallery over the whole screen to swipe through. See "Photos" in [docs/hotel-guide.md](docs/hotel-guide.md).
+
 **Tools for running the platform (T90).** The console has one search over everything, a score for each directory record, tools to mend many records at once, notes, saved lists, setup progress, income ahead, notices for owners, a month report and more. The *Hotel checker* compares records with the web (an AI service; needs a key, put in on the console) and with our own map (free), and shows guests the nearest landmarks. See [docs/platform-console.md](docs/platform-console.md) and [docs/hotel-guide.md](docs/hotel-guide.md).
 
 **Approving hotel photos in bulk (T89).** In Photo centre, write a real permission down once, for photos, hotels or an import, then approve one photo or thousands. Photos without permission, without a file or with a doubtful hotel are left out and the reason is shown. See "Photos" in [docs/hotel-guide.md](docs/hotel-guide.md).
