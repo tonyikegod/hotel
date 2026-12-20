@@ -158,7 +158,9 @@ func TestRefundDiscountVoidReconcile(t *testing.T) {
 	ref := admin.must("POST", "/api/v1/bookings", map[string]any{"room_id": room["id"], "check_in": today, "check_out": addDate(t, today, 2),
 		"check_in_now": true, "guest": map[string]any{"name": "Efe Okon", "phone": "08031112299"}})["ref"].(string)
 	admin.must("POST", "/api/v1/shifts", map[string]any{"float_kobo": 0})
-	post := func(body map[string]any) map[string]any { return admin.must("POST", "/api/v1/bookings/"+ref+"/folio", body) }
+	post := func(body map[string]any) map[string]any {
+		return admin.must("POST", "/api/v1/bookings/"+ref+"/folio", body)
+	}
 	post(map[string]any{"kind": "charge", "description": "Laundry", "amount_kobo": 350050})
 	f := post(map[string]any{"kind": "charge", "description": "Minibar (wrong room)", "amount_kobo": 200000})
 	lines := f["lines"].([]any)
