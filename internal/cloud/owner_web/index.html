@@ -57,6 +57,10 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 .room-form{margin:8px 0 4px}
 @media(max-width:700px){.page-form{grid-template-columns:1fr}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.stat .l{font-weight:600;margin-top:4px}.stat .s{color:var(--text-2);font-size:14px;margin-top:2px}.stat .s.up{color:var(--good)}.stat .s.down{color:var(--bad)}
+.ovh{margin:18px 0 10px}.ovalert{padding:10px 12px;border-radius:var(--r-sm);margin:6px 0;background:var(--info-bg);color:var(--info)}.ovalert.bad{background:var(--bad-bg);color:var(--bad)}.ovalert.warn{background:var(--warn-bg);color:var(--warn)}.ovalert a{color:inherit;font-weight:600}
+.stats.four{grid-template-columns:repeat(4,1fr)}@media(max-width:900px){.stats.four{grid-template-columns:repeat(2,1fr)}}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
 </style>
 <script src="assets/pager.js"></script>
 <script src="owner_page.js"></script>
@@ -126,16 +130,61 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <template x-if="tab==='overview'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x).catch(()=>{})">
     <div class="card row" x-show="loc && !loc.ready"><div style="flex:1 1 220px"><strong>Guests can't find your hotel yet.</strong><p class="muted small" style="margin:4px 0 0" x-text="loc && loc.why"></p></div><button class="btn" @click="show('listing')">Finish listing</button></div>
   </div></template>
-<template x-if="tab==='overview' && today && report"><div>
+<template x-if="tab==='overview' && ov"><div class="ov">
+    <h2 class="ovh">Today</h2>
     <div class="stats">
-      <div class="stat"><div class="v" x-text="today.in_house + ' / ' + today.rooms"></div><div class="l">Rooms occupied</div></div>
-      <div class="stat"><div class="v" x-text="today.arrivals.length"></div><div class="l">Arriving today</div></div>
-      <div class="stat"><div class="v" x-text="today.departures.length"></div><div class="l">Leaving today</div></div>
-      <div class="stat"><div class="v" x-text="naira(today.payments_today_kobo)"></div><div class="l">Received today</div></div>
+      <div class="stat"><div class="v" x-text="naira(ov.today_figures.earned_kobo)"></div><div class="l">Earned today</div><div class="s">Rooms, bar and extras sold today</div></div>
+      <div class="stat"><div class="v" x-text="naira(ov.today_figures.received_kobo)"></div><div class="l">Money received today</div><div class="s">Cash, card, transfer and online, less refunds</div></div>
+      <div class="stat" x-show="today"><div class="v" x-text="today ? today.in_house + ' / ' + today.rooms : ''"></div><div class="l">Rooms occupied now</div><div class="s" x-text="today ? today.arrivals.length + ' arriving · ' + today.departures.length + ' leaving' : ''"></div></div>
+      <div class="stat"><div class="v" x-text="naira(ov.owing.kobo)"></div><div class="l">Guests in the hotel owe</div><div class="s" x-text="ov.owing.count ? ov.owing.count + (ov.owing.count === 1 ? ' guest' : ' guests') : 'Nobody owes money'"></div></div>
     </div>
+    <div class="card" x-show="ovAlerts().length"><h2>Needs your attention</h2>
+      <template x-for="a in ovAlerts()" :key="a.text"><div class="ovalert" :class="a.cls"><span x-text="a.text"></span> <a href="#" x-show="a.tab" @click.prevent="show(a.tab)" x-text="a.link"></a></div></template>
+    </div>
+    <div class="spread"><h2 class="ovh">This month so far</h2><label class="row" style="flex-direction:row;align-items:center;margin:0">Month <input type="month" x-model="month" @change="show(tab)"></label></div>
+    <p class="muted small" x-text="ovRange()"></p>
+    <div class="stats four">
+      <template x-for="k in [
+          ['Earned', 'earned_kobo', true, false, 'Rooms, bar and extras, less discounts'],
+          ['Money received', 'received_kobo', true, false, 'Collected, not the same as earned'],
+          ['Expenses recorded', 'expenses_kobo', true, true, 'Only what staff recorded']]" :key="k[1]">
+        <div class="stat"><div class="v" x-text="naira(ov.period[k[1]])"></div><div class="l" x-text="k[0]"></div>
+          <div class="s" :class="delta(ov.period[k[1]], ov.before[k[1]], k[3]).cls" x-text="delta(ov.period[k[1]], ov.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
+      </template>
+      <div class="stat"><div class="v" x-text="ov.period.profit_kobo == null ? 'Not known' : naira(ov.period.profit_kobo)"></div><div class="l">Profit estimate</div>
+        <div class="s" :class="delta(ov.period.profit_kobo, ov.before.profit_kobo).cls" x-text="delta(ov.period.profit_kobo, ov.before.profit_kobo).text"></div>
+        <div class="s" x-text="ov.period.profit_kobo == null ? 'No expenses recorded' : 'Earned less recorded expenses'"></div></div>
+      <template x-for="k in [
+          ['Occupancy', 'occupancy_pct', false, false, 'Rooms sold ÷ rooms available'],
+          ['Average room rate', 'adr_kobo', true, false, 'Room money ÷ nights sold'],
+          ['Earned per available room', 'revpar_kobo', true, false, 'Room money ÷ all room nights (RevPAR)']]" :key="k[1]">
+        <div class="stat"><div class="v" x-text="k[2] ? naira(ov.period[k[1]]) : ov.period[k[1]] + '%'"></div><div class="l" x-text="k[0]"></div>
+          <div class="s" :class="delta(ov.period[k[1]], ov.before[k[1]], k[3]).cls" x-text="delta(ov.period[k[1]], ov.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
+      </template>
+    </div>
+    <div class="card"><h2>About these figures</h2><template x-for="m in ov.missing" :key="m"><p class="muted small" x-text="m"></p></template>
+      <p class="muted small">Earned counts what guests were charged for nights and sales in these days. Money received counts what was paid in these days, for any stay. They differ when guests pay in advance or still owe.</p></div>
+    <div class="grid2">
+      <div class="card tablewrap"><h2>Room types</h2>
+        <table><tr><th>Type</th><th class="right">Nights</th><th class="right">Filled</th><th class="right">Earned</th></tr>
+          <template x-for="r in ov.room_types" :key="r.name"><tr><td><span x-text="r.name"></span><br><span class="muted small" x-text="r.rooms + (r.rooms === 1 ? ' room' : ' rooms')"></span></td><td class="right" x-text="r.sold_nights"></td>
+            <td class="right" x-text="r.rooms ? Math.round(100 * r.sold_nights / (r.rooms * ov.days)) + '%' : '—'"></td><td class="right mono" x-text="naira(r.earned_kobo)"></td></tr></template>
+        </table></div>
+      <div class="card tablewrap"><h2>Money taken by staff</h2>
+        <p class="muted" x-show="!ov.staff.length">No payments recorded this month.</p>
+        <table x-show="ov.staff.length"><tr><th>Who</th><th class="right">Payments</th><th class="right">Amount</th></tr>
+          <template x-for="s in ov.staff" :key="s.name"><tr><td x-text="s.name"></td><td class="right" x-text="s.payments"></td><td class="right mono" x-text="naira(s.kobo)"></td></tr></template>
+        </table>
+        <h3>By how guests paid</h3>
+        <table><template x-for="[m, v] in Object.entries(ov.methods)" :key="m"><tr><td x-text="method(m)"></td><td class="right mono" x-text="naira(v)"></td></tr></template></table>
+        <p class="muted small" x-text="'Cash shifts this month: ' + ov.closed_shifts + ' closed' + (ov.short_shifts ? ', ' + ov.short_shifts + ' short by ' + naira(ov.short_kobo) : ', none short') + (ov.over_kobo ? ', ' + naira(ov.over_kobo) + ' over' : '') + '.'"></p>
+        <p class="muted small" x-show="ov.repairs_kobo" x-text="'Repair costs written on finished repairs: ' + naira(ov.repairs_kobo) + '.'"></p>
+      </div>
+    </div>
+  </div></template>
+<template x-if="tab==='overview' && today && report"><div>
     <p class="muted small" x-show="today.out_of_order || today.pos_sales_today_kobo" x-text="[today.out_of_order ? 'Rooms out of order: ' + today.out_of_order : '', today.pos_sales_today_kobo ? 'Bar & restaurant today: ' + naira(today.pos_sales_today_kobo) : ''].filter(Boolean).join(' · ')"></p>
-    <details class="card"><summary>Monthly report</summary>
-    <label style="max-width:240px">Month <input type="month" x-model="month" @change="show(tab)"></label>
+    <details class="card"><summary>Daily rooms and money for the month</summary>
     <div class="stats" style="margin-top:14px">
       <div class="stat"><div class="v" x-text="report.occupancy_pct + '%'"></div><div class="l">Occupancy</div></div>
       <div class="stat"><div class="v" x-text="naira(report.revenue_kobo)"></div><div class="l">Room revenue</div></div>
