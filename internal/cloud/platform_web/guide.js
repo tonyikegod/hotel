@@ -47,4 +47,34 @@ if(toggle)toggle.onclick=()=>{
  if(open&&!maps.dataset.done){maps.dataset.done=1;guideMap().catch(()=>{maps.hidden=true;delete maps.dataset.done;hint.textContent='The map couldn’t load. Please try again.';toggle.textContent='Show map'})}
 };
 if(el('g-one'))new IntersectionObserver((x,o)=>{if(x.some(i=>i.isIntersecting)){o.disconnect();guideMap().catch(()=>el('g-one').hidden=true)}},{rootMargin:'200px'}).observe(el('g-one'));
+
+// Photos over the whole screen. The page works without this (each photo has an
+// address); here they become one row to swipe, with the browser's own scrolling
+// and pinching. Only the photo in view and its neighbours are asked for.
+const views=el('g-views');
+if(views&&window.HTMLDialogElement){
+ const all=[...views.children].map((v,i)=>({src:v.querySelector('img').src,alt:v.querySelector('img').alt,cap:v.querySelector('strong').textContent,group:v.dataset.group,i}));
+ const box=make('dialog',null,'g-full'),bar=make('div',null,'g-bar'),count=make('span'),kinds=make('div',null,'g-sets'),shut=make('button','×','g-x'),row=make('div',null,'g-row'),back=make('button','‹','g-turn back'),next=make('button','›','g-turn next'),cap=make('p',null,'g-cap');
+ let now=0,list=all,from=null,pushed=false;
+ box.setAttribute('aria-label','Photos of '+views.dataset.name);count.setAttribute('role','status');row.tabIndex=0;row.setAttribute('role','group');row.setAttribute('aria-label','Photos. Swipe, or use the arrow keys');
+ for(const [b,t] of [[shut,'Close the photos'],[back,'Previous photo'],[next,'Next photo']]){b.type='button';b.setAttribute('aria-label',t)}
+ bar.append(count,kinds,shut);box.append(bar,row,back,next,cap);document.body.append(box);views.remove();
+ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const near=()=>{[...row.children].forEach((s,i)=>{const pic=s.firstChild;if(Math.abs(i-now)<2&&!pic.src)pic.src=list[i].src;if(i!==now)s.classList.remove('big')});count.textContent=(now+1)+' of '+list.length;cap.textContent=list[now].cap;back.disabled=!now;next.disabled=now===list.length-1};
+ const go=(i,fast)=>{now=Math.max(0,Math.min(list.length-1,i));near();row.scrollTo({left:now*row.clientWidth,behavior:fast||calm?'instant':'smooth'})};
+ const fill=i=>{row.replaceChildren(...list.map(p=>{const s=make('div',null,'g-slide'),m=make('img');m.alt=p.alt;m.decoding='async';m.onload=()=>s.classList.add('here');m.onerror=()=>{s.classList.add('here');s.replaceChildren(m,make('p','This photo couldn’t load.'))};m.ondblclick=()=>s.classList.toggle('big');s.append(m);return s}));go(i,true)};
+ const sets=(views.dataset.groups||'').split(',').filter(Boolean);
+ if(sets.length)for(const g of ['All',...sets]){const b=make('button',g);b.type='button';b.setAttribute('aria-pressed',g==='All');b.onclick=()=>{for(const x of kinds.children)x.setAttribute('aria-pressed',x===b);list=g==='All'?all:all.filter(p=>p.group===g);fill(0)};kinds.append(b)}
+ const open=i=>{from=document.activeElement;list=all;[...kinds.children].forEach((b,n)=>b.setAttribute('aria-pressed',!n));box.showModal();document.documentElement.classList.add('g-still');fill(i);if(!pushed){history.pushState({photos:1},'');pushed=true}};
+ const closed=()=>{document.documentElement.classList.remove('g-still');from?.focus?.({preventScroll:true})};
+ box.addEventListener('close',()=>{closed();if(pushed){pushed=false;history.back()}});
+ addEventListener('popstate',()=>{if(box.open){pushed=false;box.close()}});
+ shut.onclick=()=>box.close();back.onclick=()=>go(now-1);next.onclick=()=>go(now+1);
+ box.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&!row.querySelector('.big')){e.preventDefault();go(now+d)}});
+ let wait=0;row.addEventListener('scroll',()=>{clearTimeout(wait);wait=setTimeout(()=>{const i=Math.round(row.scrollLeft/row.clientWidth);if(i!==now&&list[i]){now=i;near()}},60)},{passive:true});
+ addEventListener('resize',()=>{if(box.open)go(now,true)});
+ document.querySelectorAll('.g-pics a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();open(+a.hash.slice(7)||0)}));
+ const asked=/^#photo-(\d+)$/.exec(location.hash);
+ if(asked&&all[+asked[1]]){history.replaceState(null,'',location.pathname+location.search);open(+asked[1])}
+}
 })();

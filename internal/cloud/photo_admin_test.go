@@ -146,3 +146,76 @@ func TestPhotoWorkerGoesOnAfterRestart(t *testing.T) {
 		t.Error("the old way to approve is gone", w.Code)
 	}
 }
+
+func TestPublishingTheWholeCountry(t *testing.T) {
+	s, _ := guideServer(t)
+	boss, rev := admin(t, s, "boss@x.example", "super"), admin(t, s, "rev@x.example", "reviewer")
+	s.guide.DB.Exec(`DELETE FROM images`)
+	s.guide.DB.Exec(`INSERT INTO imports(id,kind,file,dry,status,asked_by,created_at) VALUES(90,'images','x',0,'done','a','x')`)
+	s.guide.DB.Exec(`UPDATE duplicates SET status='different'`)
+	for i := 1; i <= 4; i++ {
+		sha := fmt.Sprintf("%064x", i)
+		for _, end := range []string{"-400.jpg", "-800.jpg"} {
+			os.WriteFile(filepath.Join(s.guide.Dir, "photos", sha+end), []byte("\xff\xd8\xff jpg"), 0o644)
+		}
+		s.guide.DB.Exec(`INSERT INTO images(id,hotel_id,sha256,original,room,width,height,bytes,import_id,created_at) VALUES(?,1,?,'x',?,800,600,3,90,'x')`, i, sha, []string{"Deluxe Room", "Front view", "Swimming pool", "Bar"}[i-1])
+	}
+	form := map[string]string{"scope": "import", "import": "90", "giver": "Ada Obi, owner", "how": "contract", "given_on": "2026-12-01", "details": "All photos, the original is in the office", "seen": "yes"}
+	b, kind := permissionForm(form, []byte("%PDF-1.4 contract"))
+	if w := send(s, "POST", "/admin/api/guide/permissions/import", b, "Content-Type", kind, "Authorization", boss); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	all := map[string]any{"list": map[string]any{"status": "staged", "only": "ready"}, "action": "approve", "expect": 4}
+	if code, _ := call(s, rev, "POST", "/guide/photo-jobs", all); code != 400 {
+		t.Error("a reviewer published the whole country", code)
+	}
+	code, r := call(s, boss, "POST", "/guide/photo-jobs", all)
+	if j, _ := r["job"].(map[string]any); code != 200 || j["status"] != "done" || j["ok"] != 4.0 || j["hotels"] != 1.0 {
+		t.Fatal(code, r)
+	}
+	h, err := s.guide.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := fmt.Sprintf("%064x", 2)
+	page := get(s, h.URL).Body.String()
+	for _, want := range []string{"View all 4 photos", `data-groups="Outside,Rooms,Facilities"`, `og:image" content="https://ghms.ng/directory/photo/` + second + "-800.jpg", `"@type":"Hotel"`, "Directory only"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the hotel's page lacks %q", want)
+		}
+	}
+	for _, not := range []string{"Book now", "aggregateRating", "priceRange"} {
+		if strings.Contains(page, not) {
+			t.Errorf("a listing that hasn't joined must not have %q", not)
+		}
+	}
+	if b := get(s, "/directory/"+h.State).Body.String(); !strings.Contains(b, second+"-400.jpg") {
+		t.Error("the state's list lacks the cover")
+	}
+	if b := get(s, "/api/directory/covers?ids=1,2,x").Body.String(); !strings.Contains(b, second) || strings.Contains(b, `"2"`) {
+		t.Error("saved lists:", b)
+	}
+	maps := func() string {
+		out := ""
+		for i := 0; i < 2; i++ {
+			out += get(s, fmt.Sprintf("/sitemap-directory/%d.xml", i)).Body.String()
+		}
+		return out
+	}
+	if !strings.Contains(maps(), second) {
+		t.Error("the picture site map lacks the photo")
+	}
+	if code, _ := call(s, boss, "GET", "/guide/photo-space", nil); code != 200 {
+		t.Error(code)
+	}
+	if w := send(s, "GET", "/admin/api/guide/photo-jobs/1/record.csv", nil, "Authorization", rev); w.Code != 200 || strings.Count(w.Body.String(), "staged,approved,1,") != 4 || !strings.Contains(w.Body.String(), "boss@x.example") {
+		t.Error("the record of the job:", w.Code, w.Body)
+	}
+	code, r = call(s, rev, "POST", "/guide/photo-jobs/1/undo", map[string]any{})
+	if code != 200 {
+		t.Fatal(code, r)
+	}
+	if b := get(s, h.URL).Body.String(); strings.Contains(b, second) || strings.Contains(maps(), second) || send(s, "GET", "/directory/photo/"+second+"-400.jpg", nil).Code != 404 || get(s, "/api/directory/covers?ids=1").Body.String() != "{}\n" {
+		t.Error("after the undo a photo is still public somewhere")
+	}
+}

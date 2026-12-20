@@ -20,8 +20,13 @@ import (
 // job, small or large, so there is one set of rules.
 
 // photoOrder is how a hotel's photos are shown; the first is its cover: the
-// one a person chose, else a clear one of the outside.
-const photoOrder = `main DESC,clear=0,CASE category WHEN 'exterior' THEN 0 WHEN 'facility' THEN 1 WHEN 'room' THEN 2 WHEN 'restaurant' THEN 3 WHEN '' THEN 4 ELSE 5 END,id`
+// one a person chose, else a clear photo, lying rather than standing, of the
+// outside, then the reception, a bedroom, or the pool and other facilities. A
+// logo comes last, and so does a bathroom.
+const photoOrder = `main DESC,graphic=1,clear=0,` + kindRank + `,width<height,min(width,1200) DESC,id`
+
+const kindRank = `CASE category WHEN 'exterior' THEN 0 WHEN 'entrance' THEN 1 WHEN 'reception' THEN 2 WHEN 'suite' THEN 3 WHEN 'room_executive' THEN 3 WHEN 'room_deluxe' THEN 3 WHEN 'room' THEN 3 WHEN 'room_standard' THEN 3
+ WHEN 'pool' THEN 4 WHEN 'garden' THEN 4 WHEN 'facility' THEN 5 WHEN 'restaurant' THEN 5 WHEN 'bar' THEN 6 WHEN 'conference' THEN 6 WHEN 'event' THEN 6 WHEN 'gym' THEN 6 WHEN '' THEN 7 WHEN 'parking' THEN 8 ELSE 9 END`
 
 // setCover gives a hotel its cover again after its photos changed.
 const setCover = `cover=coalesce((SELECT sha256 FROM images WHERE hotel_id=hotels.id AND status='approved' ORDER BY ` + photoOrder + ` LIMIT 1),'')`
@@ -285,10 +290,18 @@ func (g *Store) paged(ctx context.Context, cols, from, order string, page, size 
 // ---- jobs ----
 
 // StartPhotoJob writes down what was chosen. expect is the number the person
-// saw and agreed to; if it has changed since, they must look again.
+// saw and agreed to; if it has changed since, they must look again. action is
+// approve, reject, or unpublish, which hides photos and leaves them waiting.
 func (g *Store) StartPhotoJob(ctx context.Context, who, action, what string, c Choice, expect int) (int64, error) {
-	if action != "approve" && action != "reject" {
-		return 0, problem("approve or reject")
+	only, kind := `i.status!='approved'`, ""
+	switch action {
+	case "approve":
+	case "reject":
+		only = `i.status!='rejected'`
+	case "unpublish":
+		only, kind = `i.status='approved'`, "unpublish"
+	default:
+		return 0, problem("publish, reject or unpublish")
 	}
 	from, where, args, err := c.query()
 	if err != nil {
@@ -308,27 +321,23 @@ func (g *Store) StartPhotoJob(ctx context.Context, who, action, what string, c C
 	}
 	var id int64
 	err = g.tx(ctx, false, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO photo_jobs(action,what,total,created_by,created_at) VALUES(?,?,0,?,?)`, action, clean(what, 200), who, g.ts())
+		res, err := tx.Exec(`INSERT INTO photo_jobs(action,kind,what,total,created_by,created_at) VALUES(?,?,?,0,?,?)`, stored(action), kind, clean(what, 200), who, g.ts())
 		if err != nil {
 			return err
 		}
 		id, _ = res.LastInsertId()
-		if res, err = tx.Exec(`INSERT INTO photo_job_items(job_id,image_id) SELECT ?,i.id FROM `+from+` WHERE `+where+` AND i.status!=?`, append(append([]any{id}, args...), action+map[string]string{"approve": "d", "reject": "ed"}[action])...); err != nil {
+		if res, err = tx.Exec(`INSERT INTO photo_job_items(job_id,image_id) SELECT ?,i.id FROM `+from+` WHERE `+where+` AND `+only, append([]any{id}, args...)...); err != nil {
 			return err
 		}
 		n, _ := res.RowsAffected()
 		if n == 0 {
 			return problem("there is nothing to change in this choice")
 		}
-		if action == "reject" && int(n) != expect {
+		if action != "approve" && int(n) != expect {
 			return problem("the list has changed: it is %d photos now, not %d. Look again", n, expect)
 		}
-		var other sql.NullInt64
-		if err := tx.QueryRow(`SELECT min(j.id) FROM photo_job_items a JOIN photo_job_items b ON b.image_id=a.image_id AND b.job_id!=a.job_id AND b.result='' JOIN photo_jobs j ON j.id=b.job_id AND j.status IN ('queued','running') WHERE a.job_id=?`, id).Scan(&other); err != nil {
+		if err := overlap(tx, id); err != nil {
 			return err
-		}
-		if other.Valid {
-			return problem("job %d is already working on some of these photos. Wait until it has finished", other.Int64)
 		}
 		if _, err := tx.Exec(`UPDATE photo_jobs SET total=? WHERE id=?`, n, id); err != nil {
 			return err
@@ -338,10 +347,78 @@ func (g *Store) StartPhotoJob(ctx context.Context, who, action, what string, c C
 	return id, err
 }
 
+// stored is what a job's action is to a program from before T92.
+func stored(action string) string {
+	if action == "approve" {
+		return action
+	}
+	return "reject"
+}
+
+// overlap refuses a job while another one still works on some of its photos.
+func overlap(tx *sql.Tx, id int64) error {
+	var other sql.NullInt64
+	if err := tx.QueryRow(`SELECT min(j.id) FROM photo_job_items a JOIN photo_job_items b ON b.image_id=a.image_id AND b.job_id!=a.job_id AND b.result='' JOIN photo_jobs j ON j.id=b.job_id AND j.status IN ('queued','running') WHERE a.job_id=?`, id).Scan(&other); err != nil {
+		return err
+	}
+	if other.Valid {
+		return problem("job %d is already working on some of these photos. Wait until it has finished", other.Int64)
+	}
+	return nil
+}
+
+// UndoPhotoJob puts back what a job did: every photo it changed, unless
+// somebody has decided about it again since. A photo is shown again only if it
+// still may be.
+func (g *Store) UndoPhotoJob(ctx context.Context, who string, of int64) (id int64, err error) {
+	err = g.tx(ctx, false, func(tx *sql.Tx) error {
+		var status string
+		var changed, undone int
+		if err := tx.QueryRow(`SELECT status,(SELECT count(*) FROM photo_log WHERE job_id=j.id),(SELECT count(*) FROM photo_jobs WHERE undo_of=j.id) FROM photo_jobs j WHERE id=?`, of).Scan(&status, &changed, &undone); err != nil {
+			return missing(err)
+		}
+		switch {
+		case status == "queued" || status == "running":
+			return problem("stop the job first, or wait until it has finished")
+		case undone > 0:
+			return problem("this job has been undone already")
+		case changed == 0:
+			return problem("there is nothing to undo: the job changed no photo, or it is from before jobs could be undone")
+		}
+		// What a stopped job had not come to yet is not done later either.
+		if _, err := tx.Exec(`UPDATE photo_jobs SET status='done',note='Undone before it was finished' WHERE id=? AND status!='done'`, of); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE photo_job_items SET result='skipped',why='undone' WHERE job_id=? AND result=''`, of); err != nil {
+			return err
+		}
+		res, err := tx.Exec(`INSERT INTO photo_jobs(action,kind,undo_of,what,total,created_by,created_at) VALUES('reject','undo',?,?,?,?,?)`, of, "Undo of job "+strconv.FormatInt(of, 10), changed, who, g.ts())
+		if err != nil {
+			return err
+		}
+		id, _ = res.LastInsertId()
+		if _, err := tx.Exec(`INSERT INTO photo_job_items(job_id,image_id) SELECT ?,image_id FROM photo_log WHERE job_id=?`, id, of); err != nil {
+			return err
+		}
+		if err := overlap(tx, id); err != nil {
+			return err
+		}
+		return g.log(tx, who, "photo_job_undo", 0, "job "+strconv.FormatInt(id, 10)+" undoes job "+strconv.FormatInt(of, 10)+": "+strconv.Itoa(changed)+" photos")
+	})
+	return id, err
+}
+
+// JobSize is how many photos a job changed.
+func (g *Store) JobSize(ctx context.Context, id int64) (n int, err error) {
+	err = g.DB.QueryRowContext(ctx, `SELECT count(*) FROM photo_log WHERE job_id=?`, id).Scan(&n)
+	return n, err
+}
+
 // WhyWords is each reason in words, after "because".
 var WhyWords = map[string]string{
 	"permission": "no permission is written down for it", "file": "its file is missing on the server", "shared": "another hotel has the same picture",
 	"double": "its hotel may be a double, and nobody has decided", "archived": "its hotel is archived", "same": "it was already decided", "gone": "it is no longer in the directory",
+	"changed": "somebody decided about it again since", "undone": "the job was undone first",
 }
 
 func reasons(blocked map[string]int64) string {
@@ -362,8 +439,9 @@ func (g *Store) WorkPhotos(ctx context.Context) error {
 	var told time.Time
 	for ctx.Err() == nil {
 		var id int64
+		var undoOf int64
 		var action, who string
-		err := g.DB.QueryRowContext(ctx, `SELECT id,action,created_by FROM photo_jobs WHERE status IN ('queued','running') ORDER BY id LIMIT 1`).Scan(&id, &action, &who)
+		err := g.DB.QueryRowContext(ctx, `SELECT id,CASE kind WHEN '' THEN action ELSE kind END,undo_of,created_by FROM photo_jobs WHERE status IN ('queued','running') ORDER BY id LIMIT 1`).Scan(&id, &action, &undoOf, &who)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -371,11 +449,12 @@ func (g *Store) WorkPhotos(ctx context.Context) error {
 			return err
 		}
 		more := true
+		began := time.Now()
 		for tries := 0; more && ctx.Err() == nil; {
 			// Guests' pages are worked out afresh when photos change. With a
 			// large job that is done every few seconds, not for each batch.
 			public := time.Since(told) > 3*time.Second
-			if more, err = g.photoBatch(ctx, id, action, who, public); err != nil {
+			if more, err = g.photoBatch(ctx, id, undoOf, action, who, public, time.Since(began)); err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
@@ -389,7 +468,7 @@ func (g *Store) WorkPhotos(ctx context.Context) error {
 				}
 				break
 			}
-			tries = 0
+			tries, began = 0, time.Now()
 			if public {
 				told = time.Now()
 			}
@@ -408,9 +487,10 @@ func pause(ctx context.Context, d time.Duration) {
 	}
 }
 
-// photoBatch decides the next photos of a job in one transaction.
-func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, public bool) (more bool, err error) {
-	next, err := g.rows(ctx, `SELECT t.image_id id,coalesce(i.sha256,'') sha FROM photo_job_items t LEFT JOIN images i ON i.id=t.image_id WHERE t.job_id=? AND t.result='' ORDER BY t.image_id LIMIT ?`, id, photoBatch)
+// photoBatch decides the next photos of a job in one transaction. took is the
+// time since the batch before.
+func (g *Store) photoBatch(ctx context.Context, id, undoOf int64, action, who string, public bool, took time.Duration) (more bool, err error) {
+	next, err := g.rows(ctx, `SELECT t.image_id id,coalesce(i.sha256,'') sha,coalesce(l.was,'') was FROM photo_job_items t LEFT JOIN images i ON i.id=t.image_id LEFT JOIN photo_log l ON l.job_id=? AND l.image_id=t.image_id WHERE t.job_id=? AND t.result='' ORDER BY t.image_id LIMIT ?`, undoOf, id, photoBatch)
 	if err != nil {
 		return true, err
 	}
@@ -420,10 +500,10 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 	for _, r := range next {
 		n := r["id"].(int64)
 		ids = append(ids, n)
+		if action != "approve" && r["was"] != "approved" || r["sha"] == "" {
+			continue // it is not going to be shown
+		}
 		for _, end := range []string{"-400.jpg", "-800.jpg"} {
-			if action != "approve" || r["sha"] == "" {
-				break
-			}
 			st, err := os.Stat(filepath.Join(g.Dir, "photos", r["sha"].(string)+end))
 			if errors.Is(err, fs.ErrNotExist) || err == nil && st.Size() == 0 {
 				gone[n] = true
@@ -434,29 +514,32 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 	}
 	last := len(next) < photoBatch
 	err = g.tx(ctx, public || last, func(tx *sql.Tx) error {
-		var status, stop string
-		if err := tx.QueryRow(`SELECT status,stop_by FROM photo_jobs WHERE id=?`, id).Scan(&status, &stop); err != nil {
+		var stop string
+		if err := tx.QueryRow(`SELECT stop_by FROM photo_jobs WHERE id=?`, id).Scan(&stop); err != nil {
 			return err
 		}
 		if stop != "" {
 			more = false
-			_, err := tx.Exec(`UPDATE photo_jobs SET status='stopped',stop_by='',note='Stopped by '||stop_by,finished_at=? WHERE id=?`, g.ts(), id)
+			_, err := tx.Exec(`UPDATE photo_jobs SET status='stopped',stop_by='',note='Paused by '||stop_by,finished_at=? WHERE id=?`, g.ts(), id)
 			return err
 		}
-		list, _ := json.Marshal(ids)
-		rows, err := tx.Query(`SELECT i.id,i.hotel_id,i.status,i.permission_id,`+whyBlocked+` FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.id IN (SELECT value FROM json_each(?))`, string(list))
+		in := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+		rows, err := tx.Query(`SELECT i.id,i.hotel_id,i.status,i.main,i.permission_id,`+whyBlocked+`,coalesce(l.was,''),coalesce(l.now,''),coalesce(l.was_main,0),
+		 EXISTS(SELECT 1 FROM photo_log x WHERE x.image_id=i.id AND x.job_id>?1) FROM images i JOIN hotels h ON h.id=i.hotel_id LEFT JOIN photo_log l ON l.job_id=?1 AND l.image_id=i.id WHERE i.id IN (SELECT value FROM json_each(?2))`, undoOf, in(ids))
 		if err != nil {
 			return err
 		}
 		type photo struct {
-			hotel, permission int64
-			status, why       string
+			hotel, permission      int64
+			status, why            string
+			main, wasMain, decided bool
+			was, left              string
 		}
 		have := map[int64]photo{}
 		for rows.Next() {
 			var n int64
 			var p photo
-			if err := rows.Scan(&n, &p.hotel, &p.status, &p.permission, &p.why); err != nil {
+			if err := rows.Scan(&n, &p.hotel, &p.status, &p.main, &p.permission, &p.why, &p.was, &p.left, &p.wasMain, &p.decided); err != nil {
 				rows.Close()
 				return err
 			}
@@ -466,44 +549,56 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		var good, missing []int64
+		good := map[string][]int64{} // what they become: which
+		var missing, mains []int64
 		left := map[string][]int64{} // why skipped
-		type group struct{ hotel, permission int64 }
+		type group struct {
+			hotel, permission int64
+			to                string
+		}
 		done := map[group]int{}
 		hotels := map[int64]bool{}
-		bad := 0
+		bad, ok := 0, 0
 		for _, n := range ids {
-			p, ok := have[n]
+			p, found := have[n]
+			to := map[string]string{"approve": "approved", "reject": "rejected", "unpublish": "staged", "undo": p.was}[action]
 			why := ""
 			switch {
-			case !ok:
+			case !found:
 				why = "gone"
-			case action == "reject" && p.status == "rejected" || action == "approve" && p.status == "approved":
+			case action == "undo" && (p.status != p.left || p.decided):
+				why = "changed"
+			case p.status == to:
 				why = "same"
-			case action == "approve" && gone[n]:
+			case action == "unpublish" && p.status != "approved":
+				why = "same"
+			case to == "approved" && gone[n]:
 				why = "file"
 				missing = append(missing, n)
-			case action == "approve" && unread[n] == "":
+			case to == "approved" && unread[n] == "":
 				why = p.why
 			}
 			if why != "" {
 				left[why] = append(left[why], n)
 				continue
 			}
-			if unread[n] != "" {
+			if to == "approved" && unread[n] != "" {
 				bad++
 				if _, err := tx.Exec(`UPDATE photo_job_items SET result='failed',why=? WHERE job_id=? AND image_id=?`, unread[n], id, n); err != nil {
 					return err
 				}
 				continue
 			}
-			good = append(good, n)
-			done[group{p.hotel, p.permission}]++
+			ok++
+			good[to] = append(good[to], n)
+			if action == "undo" && to == "approved" && p.wasMain {
+				mains = append(mains, n)
+			}
+			done[group{p.hotel, p.permission, to}]++
 			hotels[p.hotel] = true
 		}
-		in := func(v any) string { b, _ := json.Marshal(v); return string(b) }
 		if len(missing) > 0 {
-			if _, err := tx.Exec(`UPDATE images SET broken=1 WHERE id IN (SELECT value FROM json_each(?))`, in(missing)); err != nil {
+			if _, err := tx.Exec(`UPDATE images SET broken=1,damage='missing' WHERE id IN (SELECT value FROM json_each(?))`, in(missing)); err != nil {
 				return err
 			}
 		}
@@ -514,18 +609,29 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 				return err
 			}
 		}
-		if len(good) > 0 {
-			set := `status='rejected',main=0,note=?`
-			note := "Job " + strconv.FormatInt(id, 10)
-			if action == "approve" {
+		for to, list := range good {
+			if _, err := tx.Exec(`INSERT INTO photo_log(job_id,image_id,hotel_id,was,now,was_main,permission_id,at) SELECT ?,id,hotel_id,status,?,main,permission_id,? FROM images WHERE id IN (SELECT value FROM json_each(?))`, id, to, g.ts(), in(list)); err != nil {
+				return err
+			}
+			set, note := `status='`+to+`',main=0,note=?`, "Job "+strconv.FormatInt(id, 10)
+			if to == "approved" {
 				set = `status='approved',note=coalesce((SELECT giver||', '||how||' of '||given_on FROM permissions WHERE id=images.permission_id),?)`
+			} else if to == "staged" {
+				note = ""
 			}
-			if _, err := tx.Exec(`UPDATE images SET `+set+`,decided_by=?,decided_at=? WHERE id IN (SELECT value FROM json_each(?))`, note, who, g.ts(), in(good)); err != nil {
+			if _, err := tx.Exec(`UPDATE images SET `+set+`,decided_by=?,decided_at=? WHERE id IN (SELECT value FROM json_each(?))`, note, who, g.ts(), in(list)); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`DELETE FROM photo_job_items WHERE job_id=? AND image_id IN (SELECT value FROM json_each(?))`, id, in(good)); err != nil {
+			if _, err := tx.Exec(`DELETE FROM photo_job_items WHERE job_id=? AND image_id IN (SELECT value FROM json_each(?))`, id, in(list)); err != nil {
 				return err
 			}
+		}
+		if len(mains) > 0 { // the main photo somebody had chosen, unless they chose another since
+			if _, err := tx.Exec(`UPDATE images SET main=1 WHERE id IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM images x WHERE x.hotel_id=images.hotel_id AND x.main=1)`, in(mains)); err != nil {
+				return err
+			}
+		}
+		if ok > 0 {
 			var list []int64
 			for h := range hotels {
 				list = append(list, h)
@@ -535,10 +641,10 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 			}
 			for k, n := range done {
 				words := strconv.Itoa(n) + " photos, job " + strconv.FormatInt(id, 10)
-				if action == "approve" {
+				if k.to == "approved" {
 					words += ", permission " + strconv.FormatInt(k.permission, 10)
 				}
-				if err := g.log(tx, who, map[string]string{"approve": "photo_approved", "reject": "photo_rejected"}[action], k.hotel, words); err != nil {
+				if err := g.log(tx, who, map[string]string{"approved": "photo_approved", "rejected": "photo_rejected", "staged": "photo_unpublished"}[k.to], k.hotel, words); err != nil {
 					return err
 				}
 			}
@@ -548,8 +654,8 @@ func (g *Store) photoBatch(ctx context.Context, id int64, action, who string, pu
 		if last {
 			end, state = g.ts(), "done"
 		}
-		_, err = tx.Exec(`UPDATE photo_jobs SET status=?,ok=ok+?,skipped=skipped+?,failed=failed+?,beat_at=?,started_at=CASE started_at WHEN '' THEN ? ELSE started_at END,finished_at=? WHERE id=?`,
-			state, len(good), skipped, bad, g.ts(), g.ts(), end, id)
+		_, err = tx.Exec(`UPDATE photo_jobs SET status=?,ok=ok+?,skipped=skipped+?,failed=failed+?,worked_ms=worked_ms+?,beat_at=?,started_at=CASE started_at WHEN '' THEN ? ELSE started_at END,finished_at=? WHERE id=?`,
+			state, ok, skipped, bad, took.Milliseconds(), g.ts(), g.ts(), end, id)
 		return err
 	})
 	if err != nil {
@@ -578,7 +684,7 @@ func (g *Store) ResumePhotoJob(ctx context.Context, who string, id int64) error 
 	})
 }
 
-const jobCols = `SELECT id,action,what,status,total,ok,skipped,failed,note,stop_by,created_by,created_at,started_at,beat_at,finished_at`
+const jobCols = `SELECT id,CASE kind WHEN '' THEN action ELSE kind END action,undo_of,coalesce((SELECT max(u.id) FROM photo_jobs u WHERE u.undo_of=photo_jobs.id),0) undone_by,worked_ms,what,status,total,ok,skipped,failed,note,stop_by,created_by,created_at,started_at,beat_at,finished_at`
 
 // PhotoJobs is a numbered page of jobs, newest first.
 func (g *Store) PhotoJobs(ctx context.Context, page, size int) (map[string]any, error) {
@@ -600,8 +706,31 @@ func (g *Store) PhotoJob(ctx context.Context, id int64, page int) (map[string]an
 			r["why"] = w
 		}
 	}
+	if err := g.DB.QueryRowContext(ctx, `SELECT count(DISTINCT hotel_id) FROM photo_log WHERE job_id=?`, id).Scan(&page); err != nil {
+		return nil, err
+	}
+	list[0]["hotels"] = page
 	out["job"] = list[0]
 	return out, nil
+}
+
+// EachJobPhoto hands over what a job did, photo by photo, for a file.
+func (g *Store) EachJobPhoto(ctx context.Context, id int64, fn func(Row) error) error {
+	for after := int64(0); ; {
+		list, err := g.rows(ctx, `SELECT l.image_id,l.hotel_id,coalesce(h.name,'') hotel,l.was,l.now,l.permission_id,l.at,j.created_by who FROM photo_log l JOIN photo_jobs j ON j.id=l.job_id LEFT JOIN hotels h ON h.id=l.hotel_id WHERE l.job_id=? AND l.image_id>? ORDER BY l.image_id LIMIT 1000`, id, after)
+		if err != nil {
+			return err
+		}
+		for _, r := range list {
+			if err := fn(r); err != nil {
+				return err
+			}
+			after = r["image_id"].(int64)
+		}
+		if len(list) < 1000 {
+			return nil
+		}
+	}
 }
 
 // ---- numbers ----
@@ -628,7 +757,7 @@ func (g *Store) PhotoCounts(ctx context.Context) (Row, error) {
 		}
 	}
 	out["kinds"] = kinds
-	more, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images WHERE broken=1) broken,(SELECT count(*) FROM hotels h WHERE `+noPhoto+`) hotels_without,
+	more, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images WHERE broken=1) broken,(SELECT count(*) FROM images WHERE broken=1 AND damage='corrupt') corrupt,(SELECT count(*) FROM hotels WHERE lifecycle!='archived') hotels,(SELECT count(*) FROM hotels h WHERE `+noPhoto+`) hotels_without,
 	 (SELECT count(*) FROM hotels WHERE cover!='') hotels_cover,(SELECT count(*) FROM hotels WHERE cover!='' AND `+live+`) hotels_cover_public,
 	 (SELECT count(*) FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.status='approved' AND h.lifecycle='published') public,
 	 (SELECT count(*) FROM images WHERE permission_id!=0 AND status='staged') permitted,(SELECT count(*) FROM permissions WHERE ended_at='') permissions,
@@ -639,6 +768,25 @@ func (g *Store) PhotoCounts(ctx context.Context) (Row, error) {
 	for k, v := range more[0] {
 		out[k] = v
 	}
+	// These read every photo, and change slowly: once in half a minute will do.
+	if g.photoSlow == nil || time.Since(g.photoSlowAt) > 30*time.Second {
+		slow, err := g.rows(ctx, `SELECT (SELECT count(*) FROM images i WHERE i.status!='rejected' AND `+copies+`) repeated,
+		 (SELECT count(*) FROM images WHERE status!='rejected' AND sha256 IN (SELECT sha256 FROM images WHERE status!='rejected' GROUP BY sha256 HAVING min(hotel_id)!=max(hotel_id))) shared,
+		 (SELECT count(*) FROM images WHERE clear=0 AND status!='rejected') poor,(SELECT count(*) FROM images WHERE graphic=1 AND status!='rejected') graphic,(SELECT count(*) FROM images WHERE graphic=-1 AND broken=0) unseen,
+		 (SELECT count(DISTINCT hotel_id) FROM images WHERE status!='rejected') hotels_with`)
+		if err != nil {
+			return nil, err
+		}
+		says, err := g.rows(ctx, `SELECT licence says,count(*) n FROM images WHERE permission_id=0 AND status='staged' GROUP BY 1 ORDER BY n DESC LIMIT 6`)
+		if err != nil {
+			return nil, err
+		}
+		slow[0]["says"] = says
+		g.photoSlow, g.photoSlowAt = slow[0], time.Now()
+	}
+	for k, v := range g.photoSlow {
+		out[k] = v
+	}
 	if out["states"], err = g.rows(ctx, `SELECT CASE h.state WHEN '' THEN 'Not known' ELSE h.state END state,sum(n) total,sum(approved) approved,sum(rejected) rejected,sum(permitted) permitted FROM
 	 (SELECT hotel_id,count(*) n,sum(status='approved') approved,sum(status='rejected') rejected,sum(status='staged' AND permission_id!=0) permitted FROM images GROUP BY hotel_id) i JOIN hotels h ON h.id=i.hotel_id GROUP BY 1 ORDER BY total DESC`); err != nil {
 		return nil, err
@@ -647,12 +795,29 @@ func (g *Store) PhotoCounts(ctx context.Context) (Row, error) {
 	return out, nil
 }
 
+// KindWords is what each kind of photo shows, in words for guests.
+var KindWords = map[string]string{"exterior": "Outside view", "entrance": "Entrance", "reception": "Reception", "room_standard": "Standard room", "room_deluxe": "Deluxe room", "room_executive": "Executive room", "suite": "Suite", "room": "Bedroom",
+	"bathroom": "Bathroom", "restaurant": "Restaurant", "bar": "Bar", "pool": "Swimming pool", "conference": "Conference hall", "event": "Event hall", "gym": "Gym", "parking": "Parking", "garden": "Garden", "facility": "Facilities"}
+
+// kindGroup puts the kinds under the few headings of a gallery.
+func kindGroup(kind string) string {
+	switch kind {
+	case "exterior", "entrance", "garden", "parking":
+		return "Outside"
+	case "room", "room_standard", "room_deluxe", "room_executive", "suite", "bathroom":
+		return "Rooms"
+	case "":
+		return ""
+	}
+	return "Facilities"
+}
+
 // PhotoWords describes a photo for people who can't see it and for search
 // engines, only with what we know: "Deluxe Room at Palm Court, Ikeja, Lagos".
 func PhotoWords(room, category, hotel, city, state string) string {
 	what := strings.TrimSpace(room)
 	if what == "" {
-		what = map[string]string{"exterior": "Outside view", "room": "Bedroom", "bathroom": "Bathroom", "restaurant": "Restaurant", "facility": "Facilities"}[category]
+		what = KindWords[category]
 	}
 	if what == "" {
 		what = "Photo"
