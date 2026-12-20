@@ -144,6 +144,7 @@ apply to every task here.
 | T101 | (called T92 in its code) Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
 | T102 | No guest into a room that isn't clean: the desk picks another room, records the guest as here and waiting, or a manager allows it with a PIN and a reason kept in the activity log. Walk-ins, bookings, groups and room moves; the bell rings when the room is ready | P0 | M | T98 | [x] |
 | T103 | False "power on with no guest" alarms: a check of the devices during the two minutes before a room's power goes off after check-out, or as cleaning power ends, told the owner someone had switched it on | P0 | S | – | [x] |
+| T107 | Ready for Google Search Console: schema.org data on every public page in the site map (FAQPage for questions, ContactPage, breadcrumbs), www.ghms.ng redirects to ghms.ng, and a test that every site-map address opens, may be indexed and names itself as canonical. docs/search-console.md | P1 | S | – | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
