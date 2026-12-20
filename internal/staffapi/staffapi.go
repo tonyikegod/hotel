@@ -339,7 +339,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "too_early", "day_closed",
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed",
 		"table_busy", "out_of_stock":
 		status = http.StatusConflict
 	}
@@ -741,8 +741,9 @@ func (a *API) voidLine(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	ctx, ref, action := r.Context(), r.PathValue("ref"), r.PathValue("action")
 	var req struct {
-		Force  bool   `json:"force"`
-		Reason string `json:"reason"`
+		Force          bool   `json:"force"`
+		Reason         string `json:"reason"`
+		EvenIfNotClean bool   `json:"even_if_not_clean"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
@@ -752,10 +753,15 @@ func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Sta
 	var err error
 	switch action {
 	case "check-in":
-		b, err = a.o.Hotel.CheckIn(ctx, ref)
+		if req.EvenIfNotClean {
+			b, err = a.o.Hotel.CheckInEvenIfNotClean(ctx, ref)
+			req.Reason = strings.TrimSpace(req.Reason + " room not cleaned yet")
+		} else {
+			b, err = a.o.Hotel.CheckIn(ctx, ref)
+		}
 	case "check-out":
 		if req.Force && !st.Can(hotel.PermCheckoutOwing) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money. Take the payment first, or ask an admin"})
 			return
 		}
 		b, err = a.o.Hotel.CheckOut(ctx, ref, req.Force)

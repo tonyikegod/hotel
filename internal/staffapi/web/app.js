@@ -407,15 +407,17 @@ function app() {
       return b;
     },
     // Check-in opens the registration card when the hotel's required fields are empty.
-    async checkIn(ref) {
+    async checkIn(ref, notClean) {
       this.busy = true;
       try {
-        const b = await this.api('POST', `/bookings/${ref}/check-in`, {});
+        const b = await this.api('POST', `/bookings/${ref}/check-in`, notClean ? { even_if_not_clean: true } : {});
         this.toast('Checked in'); this.refreshStatus(); this.load();
         return b;
       } catch (e) {
         // The registration card lists what is missing, so no toast for that.
         if (e.code === 'registration_incomplete') { this.busy = false; await this.openReg(ref, true); }
+        // The room hasn't been cleaned (T98): say so, and let the desk go ahead if the guest will wait.
+        else if (e.code === 'room_not_ready' && !notClean) { this.busy = false; if (await this.notCleanOK(e.message)) return this.checkIn(ref, true); }
         else this.toast(e.message, true);
         return null;
       } finally { this.busy = false; }
@@ -913,8 +915,16 @@ function app() {
         check_in_now: n.check_in === this.today && n.check_in_now,
         deposit_kobo: toKobo(n.deposit), deposit_method: toKobo(n.deposit) > 0 ? n.deposit_method : '',
         registration: this.regBody(n.reg), guest_id: n.guest_id || 0 };
-      const b = await this.run(() => this.api('POST', '/bookings', body), 'Booking created');
-      if (b) this.go('booking', b.ref);
+      let b = null;
+      try { b = await this.api('POST', '/bookings', body); }
+      catch (e) {
+        if (e.code === 'room_not_ready' && await this.notCleanOK(e.message)) b = await this.run(() => this.api('POST', '/bookings', { ...body, even_if_not_clean: true }));
+        else this.toast(e.message, true);
+      }
+      if (b) { this.toast('Booking created'); this.go('booking', b.ref); }
+    },
+    notCleanOK(msg) {
+      return this.confirmAsk('This room has not been cleaned', { body: msg.charAt(0).toUpperCase() + msg.slice(1) + '.', yes: 'Check in anyway', no: 'Not now' });
     },
 
     // ---- guest registration ----

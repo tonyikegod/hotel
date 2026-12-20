@@ -245,7 +245,8 @@ func TestOccupiedRoomBlocksCheckIn(t *testing.T) {
 	}
 	// Once Kunle is checked out, the room can be used.
 	h.CheckOut(ctx, stay.Ref, true)
-	if _, err := h.CheckIn(ctx, next.Ref); err != nil {
+	// Not yet cleaned (T98): the desk may still check in a guest who waits.
+	if _, err := h.CheckInEvenIfNotClean(ctx, next.Ref); err != nil {
 		t.Fatalf("check-in after the room was freed: %v", err)
 	}
 }

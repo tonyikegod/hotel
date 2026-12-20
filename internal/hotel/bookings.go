@@ -79,6 +79,9 @@ type DeskBooking struct {
 	RateKobo int64 `json:"rate_kobo"`
 	// CheckInNow books and checks the guest in straight away (walk-in).
 	CheckInNow bool `json:"check_in_now"`
+	// EvenIfNotClean checks the guest in although the room hasn't been
+	// cleaned yet (the desk was told and said yes).
+	EvenIfNotClean bool `json:"even_if_not_clean"`
 	// Optional payment taken at booking time.
 	DepositKobo   int64  `json:"deposit_kobo"`
 	DepositMethod string `json:"deposit_method"`
@@ -245,6 +248,28 @@ func roomStillOccupied(tx *sql.Tx, roomID, exceptBooking int64) error {
 	}
 	return &Error{"room_occupied", "room " + number + " still has a guest checked in (" + guest +
 		"). Check them out first, or choose another room."}
+}
+
+// roomNotReady stops a guest being checked into a room housekeeping hasn't
+// cleaned since the last guest left, or one out of order (T98). A room
+// that is only dirty can still be used when the desk says so (the guest
+// will wait while it is cleaned): notCleanOK. Out of order never.
+func roomNotReady(tx *sql.Tx, roomID int64, notCleanOK bool) error {
+	var number, status string
+	if err := tx.QueryRow(`SELECT number, hk_status FROM rooms WHERE id = ?`, roomID).Scan(&number, &status); err != nil {
+		return err
+	}
+	switch status {
+	case "out_of_order":
+		return &Error{"room_out_of_order", "room " + number + " is out of order. Choose another room, or put the room back in use in Repairs first"}
+	case "dirty", "cleaning":
+		if notCleanOK {
+			return nil
+		}
+		word := map[string]string{"dirty": "has not been cleaned since the last guest left", "cleaning": "is being cleaned now"}[status]
+		return &Error{"room_not_ready", "room " + number + " " + word + ". Choose another room, ask housekeeping to finish it, or check in anyway if the guest will wait"}
+	}
+	return nil
 }
 
 func validGuest(g Guest) (Guest, error) {
@@ -627,6 +652,9 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 		if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
 			return 0, "", err
 		}
+		if err := roomNotReady(tx, d.RoomID, d.EvenIfNotClean); err != nil {
+			return 0, "", err
+		}
 	}
 	guestID := d.GuestID
 	if guestID > 0 {
@@ -685,6 +713,16 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 // CheckIn, CheckOut, Cancel and NoShow move a booking through its life.
 // CheckIn refuses while registration fields the hotel requires are empty.
 func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
+	return h.checkIn(ctx, ref, false)
+}
+
+// CheckInEvenIfNotClean is CheckIn into a room that hasn't been cleaned
+// yet, after the desk was told (T98).
+func (h *Hotel) CheckInEvenIfNotClean(ctx context.Context, ref string) (Booking, error) {
+	return h.checkIn(ctx, ref, true)
+}
+
+func (h *Hotel) checkIn(ctx context.Context, ref string, notCleanOK bool) (Booking, error) {
 	required, err := h.RequiredRegistration(ctx)
 	if err != nil {
 		return Booking{}, err
@@ -711,6 +749,9 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 				". To check the guest in today, change the arrival date to today first"}
 		}
 		if err := roomStillOccupied(tx, roomID, id); err != nil {
+			return err
+		}
+		if err := roomNotReady(tx, roomID, notCleanOK); err != nil {
 			return err
 		}
 		reg, err := loadRegistration(tx, id)
@@ -761,7 +802,7 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 			return err
 		}
 		if f.BalanceKobo > 0 && !force {
-			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo)}
+			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo) + ". Take the payment first, then check out. Only an admin can check out a guest who still owes"}
 		}
 		now := h.now()
 		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', checked_out_at = ?, updated_at = ? WHERE id = ?`,

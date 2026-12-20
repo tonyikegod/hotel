@@ -103,7 +103,7 @@ func (a *API) checkOutGroup(w http.ResponseWriter, r *http.Request, st hotel.Sta
 		return
 	}
 	if req.Force && !st.Can(hotel.PermCheckoutOwing) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a group that still owes money"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a group that still owes money. Take the payment first, or ask an admin"})
 		return
 	}
 	bill, err := a.o.Hotel.CheckOutGroup(r.Context(), groupID(r), req.Force)

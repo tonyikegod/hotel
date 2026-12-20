@@ -589,7 +589,7 @@ func (h *Hotel) CheckOutGroup(ctx context.Context, groupID int64, force bool) (G
 			return &Error{"bad_state", "no room in this group is checked in"}
 		}
 		if balance > 0 && !force {
-			return &Error{"balance_due", "the group still owes " + nairaText(balance)}
+			return &Error{"balance_due", "the group still owes " + nairaText(balance) + ". Take the payment first, then check out. Only an admin can check out a group that still owes"}
 		}
 		now := h.now()
 		var numbers []string
