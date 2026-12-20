@@ -58,8 +58,19 @@ func TestOwnerOverviewFigures(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// December 10: Chidi in room 101, nothing paid yet.
+	// December 10: Chidi in room 101 (cleaned since Ada left), nothing paid yet.
 	c.t = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	rooms, err := h.ListRooms(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rooms {
+		if r.Number == "101" {
+			if _, err := h.SetHousekeeping(ctx, r.ID, "clean", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	walkIn(t, h, "101", "Chidi", "2026-12-12", 0)
 
 	o, err := h.Overview(ctx, "")
