@@ -439,9 +439,9 @@ function app() {
     },
 
     // ---- room board ----
-    cars: [], car: {plate:'',vehicle:'',ref:'',visitor:''}, carQuery:'', roomNotes:[], roomNote:'',
+    cars: [], car: {plate:'',vehicle:'',ref:'',visitor:''}, carQuery:'', carAll: false, roomNotes:[], roomNote:'',
     async loadCars() {
-      this.cars = (await this.run(() => this.api('GET','/parking?q='+encodeURIComponent(this.carQuery)))) || [];
+      await this.farList('cars', '/parking?q=' + encodeURIComponent(this.carQuery) + (this.carAll ? '&all=1' : ''), v => { this.cars = v; });
     },
     async logCar(id) {
       if (await this.run(() => this.api('POST', id ? '/parking/'+id+'/leave' : '/parking', id ? {} : this.car), 'Parking register updated')) {
@@ -745,10 +745,10 @@ function app() {
     },
     async loadInvoices() {
       if (!this.invf.from) { this.invf.from = this.today.slice(0, 8) + '01'; this.invf.to = this.today; }
-      const q = new URLSearchParams(this.invf);
-      this.invoices = (await this.run(() => this.api('GET', '/invoices?' + q))) || [];
+      const r = await this.farList('invoices', '/invoices?' + new URLSearchParams(this.invf), v => { this.invoices = v; });
+      if (r) this.invSum = { made: r.made, unpaid: r.unpaid_kobo, paid: r.paid_kobo };
     },
-    invoiceSum(list, status) { return list.filter(i => i.status === status).reduce((n, i) => n + i.total_kobo, 0); },
+    invSum: { made: 0, unpaid: 0, paid: 0 },
     invItems(f) { return f.lines.filter(l => l.kind === 'charge' || l.kind === 'discount'); },
     invPayments(f) { return f.lines.filter(l => l.kind === 'payment' || l.kind === 'refund'); },
     async loadInvForm() {
@@ -771,6 +771,7 @@ function app() {
       const v = await this.run(() => this.api('GET', '/day-close'));
       if (!v) return;
       this.dc = v; this.dcPick = {}; this.dcSet = { ...v.settings };
+      this.farList('closes', '/day-close', l => { if (this.dc) this.dc.recent = l; }, 10);
     },
     received(t) { return Object.values(t.payments || {}).reduce((a, b) => a + b, 0); },
     dcPicked() { return Object.keys(this.dcPick).filter(r => this.dcPick[r]); },
@@ -800,7 +801,7 @@ function app() {
 
     // ---- guests ----
     async loadGuests() {
-      this.guestList = (await this.run(() => this.api('GET', '/guests?q=' + encodeURIComponent(this.gq)))) || [];
+      await this.farList('guests', '/guests?q=' + encodeURIComponent(this.gq), v => { this.guestList = v; });
     },
     async loadGuest() {
       this.mergeQ = ''; this.mergeHits = [];
@@ -808,6 +809,7 @@ function app() {
       if (!p) return;
       if (String(p.id) !== this.param) { history.replaceState(null, '', '#/guest/' + p.id); this.param = String(p.id); }
       this.guest = p;
+      this.farList('gstays', '/guests/' + p.id, v => { if (this.guest && this.guest.id === p.id) this.guest.bookings = v; });
     },
     editGuest() {
       const g = this.guest;
@@ -1143,9 +1145,15 @@ function app() {
       if (!this.outlet) return;
       this.menu = (await this.run(() => this.api('GET', '/menu?outlet_id=' + this.outlet.id))) || [];
       this.orders = (await this.run(() => this.api('GET', '/orders/open?outlet_id=' + this.outlet.id))) || [];
-      this.closed = (await this.run(() => this.api('GET', '/orders/closed?outlet_id=' + this.outlet.id))) || [];
+      await this.loadClosed();
       if (this.order) this.order = this.orders.find(o => o.ref === this.order.ref) || null;
       await this.loadPosExtras();
+    },
+    closedDay: '', closedSum: { n: 0, kobo: 0 },
+    async loadClosed() {
+      const day = this.closedDay || this.today;
+      const r = await this.farList('posclosed', '/orders/closed?outlet_id=' + this.outlet.id + '&date=' + day, v => { this.closed = v; }, 10);
+      if (r) this.closedSum = { n: r.sold, kobo: r.sold_kobo };
     },
     pickOutlet(o) { this.outlet = o; this.order = null; this.cat = ''; this.loadPos(); },
     cats() { return [...new Set(this.menu.map(m => m.category || 'Other'))]; },
@@ -1186,7 +1194,6 @@ function app() {
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order voided');
       if (o) { this.order = null; this.loadPos(); }
     },
-    closedTotal() { return this.closed.filter(o => o.status !== 'void').reduce((a, o) => a + o.total_kobo, 0); },
 
     // ---- kitchen ----
     async loadKitchen(quiet) {
@@ -1273,7 +1280,9 @@ function app() {
       this.depStart ||= this.today; this.depEnd ||= this.today;
       this.depart=await this.run(()=>this.api('GET','/departments?from='+this.depStart+'&to='+this.depEnd));
       if(!this.has('stock.manage')) this.stock=this.depart?.Items || [];
+      else await this.farList('requests','/departments',v=>{ if(this.depart) this.depart.Requests=v; },10);
     },
+    requestState(r) { return { requested: 'Waiting for approval', approved: 'Approved by ' + r.Handler + ', not issued yet', issued: 'Issued by ' + r.Handler, cancelled: 'Cancelled by ' + r.Handler }[r.Status] || label(r.Status); },
     async depSave(kind,request=0,outlet=0,to=this.depTo){
       const body={kind,request,outlet,to:Number(to),name:this.depName,item:Number(this.depItem),from:Number(this.depFrom),qty:Number(this.depQty),note:this.depNote};
       if(await this.run(()=>this.api('POST','/departments',body),'Saved')){
@@ -1289,7 +1298,8 @@ function app() {
     },
     async openItem(it) {
       this.item = it; this.mv = { kind: 'receive', qty: '', note: '' };
-      this.moves = (await this.run(() => this.api('GET', `/stock/${it.id}/moves`))) || [];
+      this.moves = [];
+      await this.farList('moves', `/stock/${it.id}/moves`, v => { this.moves = v; });
     },
     async moveItem() {
       const it = await this.run(() => this.api('POST', `/stock/${this.item.id}/move`, { kind: this.mv.kind, qty: Number(this.mv.qty), note: this.mv.note }), 'Stock updated');

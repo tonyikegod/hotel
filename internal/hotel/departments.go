@@ -284,6 +284,18 @@ FROM stock_journal GROUP BY department_id,item_id`, func(r *sql.Rows) error {
 	return v, e
 }
 
+// StockRequestsPage is every stock request, those still to handle first and
+// then the newest, a page at a time (T105).
+func (h *Hotel) StockRequestsPage(ctx context.Context, page, size int) (Paged[Requisition], error) {
+	return onePage(ctx, h.db, `SELECT id, item_id, department_id, units, status, requested_by, handled_by`, `FROM stock_requests`, `1 = 1`,
+		`status IN ('requested', 'approved') DESC, id DESC`, nil, page, size, func(rows *sql.Rows) (r Requisition, err error) {
+			var units int64
+			err = rows.Scan(&r.ID, &r.Item, &r.Department, &units, &r.Status, &r.By, &r.Handler)
+			r.Qty = float64(units) / 1000
+			return r, err
+		})
+}
+
 // StockCatalogue lets departments request supplies without seeing costs or usage.
 func (h *Hotel) StockCatalogue(ctx context.Context) (map[string][]Department, error) {
 	out := map[string][]Department{}

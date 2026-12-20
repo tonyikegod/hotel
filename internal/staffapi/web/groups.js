@@ -6,7 +6,7 @@ function groupsPage() {
     groups: [], groupsAll: false, grp: null, gn: null, gpay: null, gedit: null, gadd: null, gFree: [],
 
     async loadGroups() {
-      this.groups = (await this.run(() => this.api('GET', '/groups' + (this.groupsAll ? '?all=1' : '')))) || [];
+      await this.farList('groups', '/groups' + (this.groupsAll ? '?all=1' : ''), v => { this.groups = v; });
     },
     async loadGroup() {
       this.grp = null; this.gn = null; this.gedit = null; this.gadd = null;

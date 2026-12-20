@@ -97,6 +97,47 @@ func (h *Hotel) SearchGuests(ctx context.Context, q string, limit int) ([]GuestS
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	where, args := guestMatch(q)
+	rows, err := h.db.QueryContext(ctx, guestSummarySelect+" WHERE "+where+
+		" ORDER BY last_stay DESC, g.id DESC LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	return scanGuestSummaries(rows)
+}
+
+// GuestsPage is SearchGuests a page at a time, reaching every guest (T105).
+func (h *Hotel) GuestsPage(ctx context.Context, q string, page, size int) (Paged[GuestSummary], error) {
+	where, args := guestMatch(q)
+	// First only the ids in order: what each guest paid is added up for the
+	// guests on the page, not for everyone who ever stayed.
+	ids, err := onePage(ctx, h.db, `SELECT g.id, (SELECT COALESCE(MAX(b.check_in), '') FROM bookings b
+		WHERE b.guest_id = g.id AND b.status IN `+stayStatuses+`) AS last_stay`, `FROM guests g`, where, `last_stay DESC, g.id DESC`, args, page, size,
+		func(rows *sql.Rows) (id int64, err error) {
+			var last string
+			return id, rows.Scan(&id, &last)
+		})
+	out := Paged[GuestSummary]{Items: []GuestSummary{}, Total: ids.Total, Page: ids.Page, Size: ids.Size}
+	if err != nil || len(ids.Items) == 0 {
+		return out, err
+	}
+	rows, err := h.db.QueryContext(ctx, guestSummarySelect+` WHERE g.id IN (`+idList(ids.Items)+`) ORDER BY last_stay DESC, g.id DESC`)
+	if err != nil {
+		return out, err
+	}
+	out.Items, err = scanGuestSummaries(rows)
+	return out, err
+}
+
+// GuestStays is every stay of a guest, newest first, a page at a time.
+func (h *Hotel) GuestStays(ctx context.Context, id int64, page, size int) (Paged[Booking], error) {
+	i := strings.Index(bookingSelect, "FROM bookings b")
+	return onePage(ctx, h.db, bookingSelect[:i], bookingSelect[i:], `b.guest_id = ?`, `b.check_in DESC, b.id DESC`, []any{id}, page, size,
+		func(rows *sql.Rows) (Booking, error) { return scanBooking(rows) })
+}
+
+// guestMatch is the condition of a guest search, and its values.
+func guestMatch(q string) (string, []any) {
 	q = strings.TrimSpace(q)
 	where, args := "g.merged_into = 0", []any{}
 	if q != "" {
@@ -108,12 +149,7 @@ func (h *Hotel) SearchGuests(ctx context.Context, q string, limit int) ([]GuestS
 		}
 		where += " AND (" + strings.Join(conds, " OR ") + ")"
 	}
-	rows, err := h.db.QueryContext(ctx, guestSummarySelect+" WHERE "+where+
-		" ORDER BY last_stay DESC, g.id DESC LIMIT ?", append(args, limit)...)
-	if err != nil {
-		return nil, err
-	}
-	return scanGuestSummaries(rows)
+	return where, args
 }
 
 // GuestProfile returns a guest's details, every stay and possible duplicates.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Outlet is a place that sells: bar, restaurant...
@@ -696,6 +697,35 @@ func (h *Hotel) ClosedOrders(ctx context.Context, date string, outletID int64) (
 	return h.ordersWhere(ctx, `o.status != 'open' AND o.closed_at >= ? AND o.closed_at < ? AND (? = 0 OR o.outlet_id = ?)
 		ORDER BY o.closed_at DESC LIMIT 500`, from, to, outletID, outletID)
 }
+
+// ClosedOrdersPage is a page of the orders closed on a local date, with the
+// day's count and total for the line above the list (T105).
+type ClosedOrdersPage struct {
+	Paged[Order]
+	Sold      int   `json:"sold"` // not void
+	SoldTotal int64 `json:"sold_kobo"`
+}
+
+func (h *Hotel) ClosedOrdersPage(ctx context.Context, date string, outletID int64, page, size int) (out ClosedOrdersPage, err error) {
+	if _, err := time.Parse(dateLayout, date); err != nil {
+		return out, invalid("date must look like 2026-12-31")
+	}
+	from, to := h.dayBoundsUTC(date)
+	ids, err := onePage(ctx, h.db, `SELECT o.id`, `FROM orders o`, `o.status != 'open' AND o.closed_at >= ? AND o.closed_at < ? AND (? = 0 OR o.outlet_id = ?)`,
+		`o.closed_at DESC, o.id DESC`, []any{from, to, outletID, outletID}, page, size, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	out.Paged = Paged[Order]{Items: []Order{}, Total: ids.Total, Page: ids.Page, Size: ids.Size}
+	if err != nil || len(ids.Items) == 0 {
+		return out, err
+	}
+	if out.Items, err = h.ordersWhere(ctx, `o.id IN (`+idList(ids.Items)+`) ORDER BY o.closed_at DESC, o.id DESC`); err != nil {
+		return out, err
+	}
+	err = h.db.QueryRowContext(ctx, closedTotals, from, to, outletID, outletID).Scan(&out.Sold, &out.SoldTotal)
+	return out, err
+}
+
+const closedTotals = `SELECT COUNT(*), COALESCE(SUM(total_kobo), 0) FROM orders
+	WHERE status NOT IN ('open', 'void') AND closed_at >= ? AND closed_at < ? AND (? = 0 OR outlet_id = ?)`
 
 // KitchenTickets lists orders that have dishes still to prepare or serve.
 func (h *Hotel) KitchenTickets(ctx context.Context) ([]Order, error) {

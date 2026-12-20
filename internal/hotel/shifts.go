@@ -316,6 +316,19 @@ func (h *Hotel) CloseShift(ctx context.Context, id int64, c ShiftClose, by Actor
 	return h.GetShift(ctx, id, true)
 }
 
+// ShiftsPage is one page of every shift the hotel has had, newest first;
+// staffID 0 means everyone's. Open ones have their running totals (T105).
+func (h *Hotel) ShiftsPage(ctx context.Context, staffID int64, page, size int) (Paged[Shift], error) {
+	out, err := onePage(ctx, h.db, `SELECT `+shiftCols, `FROM shifts`, `(? = 0 OR staff_id = ?)`, `opened_at DESC, id DESC`,
+		[]any{staffID, staffID}, page, size, func(rows *sql.Rows) (Shift, error) { return scanShift(rows) })
+	for i := range out.Items {
+		if err == nil && out.Items[i].Open {
+			out.Items[i], err = h.GetShift(ctx, out.Items[i].ID, false)
+		}
+	}
+	return out, err
+}
+
 // ListShifts lists shifts opened from `from` (a date) up to `to` (a date,
 // not included), newest first; staffID 0 means everyone's.
 func (h *Hotel) ListShifts(ctx context.Context, from, to string, staffID int64) ([]Shift, error) {

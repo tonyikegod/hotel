@@ -11,6 +11,11 @@ import (
 // admins only (see the route table).
 
 func (a *API) searchGuests(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.GuestsPage(r.Context(), r.URL.Query().Get("q"), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	list, err := a.o.Hotel.SearchGuests(r.Context(), r.URL.Query().Get("q"), limit)
 	a.ok(w, list, err)
@@ -18,6 +23,11 @@ func (a *API) searchGuests(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 
 func (a *API) guestProfile(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if page, size, ok := wantsPage(r); ok { // the guest's stays, every one (T105)
+		pg, err := a.o.Hotel.GuestStays(r.Context(), id, page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	p, err := a.o.Hotel.GuestProfile(r.Context(), id)
 	a.ok(w, p, err)
 }

@@ -163,24 +163,11 @@ func (h *Hotel) GetInvoice(ctx context.Context, number string) (Invoice, error) 
 // ListInvoices lists invoices made between two hotel dates (inclusive),
 // newest first, optionally only one status or one booking.
 func (h *Hotel) ListInvoices(ctx context.Context, from, to, status, bookingRef string) ([]Invoice, error) {
-	where, args := []string{"1 = 1"}, []any{}
-	if from != "" || to != "" {
-		f, err1 := time.Parse(dateLayout, from)
-		t, err2 := time.Parse(dateLayout, to)
-		if err1 != nil || err2 != nil || t.Before(f) {
-			return nil, invalid("choose a valid date range")
-		}
-		start, _ := h.dayBoundsUTC(from)
-		_, end := h.dayBoundsUTC(to)
-		where, args = append(where, "i.created_at >= ? AND i.created_at < ?"), append(args, start, end)
+	where, args, err := h.invoiceWhere(from, to, status, bookingRef)
+	if err != nil {
+		return nil, err
 	}
-	if status != "" {
-		where, args = append(where, "i.status = ?"), append(args, status)
-	}
-	if bookingRef != "" {
-		where, args = append(where, "b.ref = ?"), append(args, bookingRef)
-	}
-	rows, err := h.db.QueryContext(ctx, invoiceSelect+" WHERE "+strings.Join(where, " AND ")+" ORDER BY i.id DESC LIMIT 500", args...)
+	rows, err := h.db.QueryContext(ctx, invoiceSelect+" WHERE "+where+" ORDER BY i.id DESC LIMIT 500", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +181,53 @@ func (h *Hotel) ListInvoices(ctx context.Context, from, to, status, bookingRef s
 		out = append(out, inv)
 	}
 	return out, rows.Err()
+}
+
+// InvoicesPage is a page of those invoices with the whole list's totals, so
+// the figures above the list don't change from page to page (T105).
+type InvoicesPage struct {
+	Paged[Invoice]
+	Made       int   `json:"made"` // not counting void ones
+	UnpaidKobo int64 `json:"unpaid_kobo"`
+	PaidKobo   int64 `json:"paid_kobo"`
+}
+
+func (h *Hotel) InvoicesPage(ctx context.Context, from, to, status, bookingRef string, page, size int) (out InvoicesPage, err error) {
+	where, args, err := h.invoiceWhere(from, to, status, bookingRef)
+	if err != nil {
+		return out, err
+	}
+	i := strings.Index(invoiceSelect, "FROM invoices i")
+	if out.Paged, err = onePage(ctx, h.db, invoiceSelect[:i], invoiceSelect[i:], where, "i.id DESC", args, page, size,
+		func(rows *sql.Rows) (Invoice, error) { return scanInvoice(rows, false) }); err != nil {
+		return out, err
+	}
+	err = h.db.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN i.status != 'void' THEN 1 END),
+		COALESCE(SUM(CASE WHEN i.status = 'unpaid' THEN i.total_kobo END), 0),
+		COALESCE(SUM(CASE WHEN i.status = 'paid' THEN i.total_kobo END), 0) `+invoiceSelect[i:]+` WHERE `+where, args...).
+		Scan(&out.Made, &out.UnpaidKobo, &out.PaidKobo)
+	return out, err
+}
+
+func (h *Hotel) invoiceWhere(from, to, status, bookingRef string) (string, []any, error) {
+	where, args := []string{"1 = 1"}, []any{}
+	if from != "" || to != "" {
+		f, err1 := time.Parse(dateLayout, from)
+		t, err2 := time.Parse(dateLayout, to)
+		if err1 != nil || err2 != nil || t.Before(f) {
+			return "", nil, invalid("choose a valid date range")
+		}
+		start, _ := h.dayBoundsUTC(from)
+		_, end := h.dayBoundsUTC(to)
+		where, args = append(where, "i.created_at >= ? AND i.created_at < ?"), append(args, start, end)
+	}
+	if status != "" {
+		where, args = append(where, "i.status = ?"), append(args, status)
+	}
+	if bookingRef != "" {
+		where, args = append(where, "b.ref = ?"), append(args, bookingRef)
+	}
+	return strings.Join(where, " AND "), args, nil
 }
 
 // SetInvoiceStatus marks an invoice paid or unpaid, or voids it with a

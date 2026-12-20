@@ -34,7 +34,25 @@ function pagerPage() {
       return { p, last, total, near, show: total > n, range: (total ? (p - 1) * n + 1 : 0) + '–' + Math.min(total, p * n) + ' of ' + total.toLocaleString('en-NG') };
     },
     pageGo(v, to) { if (Array.isArray(v)) this.pages[v[0]] = to; else v.go(to); },
-    pageReset(name) { this.pages[name] = 1; },
+    pageReset(name) { this.pages[name] = 1; delete this.far[name]; },
+
+    // ---- lists the server sends a page at a time (T105) ----
+    // await this.farList('guests', '/guests?q=ada', rows => this.guestList = rows)
+    // then x-pager="far.guests || ['guests', guestList]". Every row can be
+    // reached, however old, and only one page is loaded. The same address
+    // again keeps the page; another one (a new search) starts at page 1.
+    far: {}, farAsk: {},
+    async farList(name, path, set, size) {
+      const old = this.far[name], load = async p => {
+        const ask = this.farAsk[name] = (this.farAsk[name] || 0) + 1;
+        const r = await this.run(() => this.api('GET', path + (path.includes('?') ? '&' : '?') + 'page=' + p + '&size=' + (size || this.pageSize())));
+        if (!r || ask !== this.farAsk[name]) return null; // failed, or a newer search has been typed
+        set(r.items);
+        this.far[name] = { page: r.page, total: r.total, size: r.size, go: load, path };
+        return r;
+      };
+      return load(old && old.path === path ? old.page : 1);
+    },
   };
 }
 
