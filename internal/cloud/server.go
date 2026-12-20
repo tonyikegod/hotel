@@ -151,6 +151,9 @@ type Server struct {
 	photoAsked   bool          // there may be new work for it
 	checkNow     chan struct{} // wakes the hotel checker (T90)
 	held         heldData
+	spaceMu      sync.Mutex // the photos' room on the disk (T92)
+	spaceKept    map[string]any
+	spaceAt      time.Time
 
 	mapMu     sync.Mutex
 	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)

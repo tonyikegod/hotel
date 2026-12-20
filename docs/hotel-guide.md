@@ -66,17 +66,29 @@ Records are saved 250 at a time (photos 25). An import that is cut off goes on f
 
 **Undo.** The import centre has an Undo for each finished import (super admins). Hotels it brought in are archived, public or not; its photos and unapproved contacts are rejected. Hotels that joined or are being claimed stay, and so do details it only changed. Nothing is deleted: importing the file again brings everything back as new, to be checked again.
 
-**Photos (T89).** Being imported is not permission, so every photo starts private.
+**Photos (T89, T92).** Being imported is not permission, so every photo starts private.
 
-1. **Add permission.** Write down one real document (letter, email, message, contract or licence): who gave it, when, what it allows, and the file if there is one. It can cover ticked photos, every photo of some hotels, or, for super administrators, everything from one import. Later photos of those hotels are covered by themselves. The name of the admin, the time and the document stay on record; the document is never public.
-2. **Choose photos:** one, a page (ticks stay while you turn pages), one hotel, or everything in the list after filtering by state, town, status or what it shows.
-3. **Approve.** The button says how many it will approve, or exactly why it can't. A summary comes first. Photos are left out, each with its reason, when: no permission is written down, the file is missing, it is not settled which hotel it belongs to, another hotel has the same picture, or the hotel is archived.
+1. **One permission, once.** Write down one real document (letter, email, message, contract or licence): who gave it, when, what it allows, and the file if there is one. It can cover ticked photos, every photo of some hotels, or, for super administrators, **everything from one import**. Later photos of those hotels are covered by themselves. The document is never public.
+2. **Publish All Eligible Photos** publishes every photo in the country that a permission covers, with one press. When it is off, the exact reason is beside it. A summary comes first. It is for super administrators.
+3. Or choose: one photo, a page (ticks stay while you turn pages), a hotel, a town, a state, or everything in a filtered list ("Choose many").
 
-The work runs by itself, 200 photos at a time, with live numbers. It goes on after a restart, and can be stopped and gone on with. Two jobs can't work on the same photos. Rejecting hides a photo and keeps its file.
+Photos are left out, each with its reason, when no permission is written down, the file is missing or damaged, it is not settled which hotel it belongs to, another hotel has the same picture, or the hotel is archived.
 
-**What follows by itself** when the hotel is public: its gallery and cover, the cards in lists and search, the description read to blind visitors, the link preview, the facts for Google and the picture site map.
+The work runs by itself, 200 photos at a time, with speed, time and what is left. It goes on after a restart, and can be paused. Two jobs can't work on the same photos.
 
-**End a permission** and every photo that rests on it alone is hidden at once. Nothing is deleted.
+**Taking back.** *Unpublish* hides photos at once and leaves them waiting. *Reject* puts them in their own list. *Undo* puts back what a whole job did, except photos somebody decided about again since; it never shows a photo that may not be shown any more. Files are never deleted. Each job keeps a record of every photo (before, after, permission, who, when) that nobody can change: *Record for Excel* in Jobs.
+
+**End a permission** and every photo that rests on it alone is hidden at once.
+
+**What a photo shows** is worked out only from what the source called it ("Deluxe Room"). A person can correct it. No machine looks at the contents to say what is on it; that would need an outside AI service and your agreement.
+
+**What the server does look for**, once for each photo and at half speed: damaged files, the same picture twice at one hotel, and pictures that may be a logo or a drawing. These are hints in the filters. They only change which photo is the cover.
+
+**The cover** is the photo a person chose, else a clear, lying one of the outside, then the reception, a bedroom, the pool or another facility. Logos, blurred photos and bathrooms come last.
+
+**Mending:** *It is of this hotel* settles a picture that several hotels have. *Move to another hotel* takes a photo to the right one, where it waits to be published; the old hotel's permission does not go with it.
+
+**What follows by itself** when the hotel is public: its gallery and cover, lists and search, hotels close by, saved and recently viewed, the description read to blind visitors, the link preview, the facts for Google and the picture site map. A phone that has already loaded a photo may keep its own copy for up to a day, or 30 days for use offline; no page shows it any more.
 
 The rules are in `whyBlocked` (`internal/guide/photos.go`), used by the list, the summary and the work alike.
 

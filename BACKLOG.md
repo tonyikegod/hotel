@@ -138,6 +138,7 @@ apply to every task here.
 | T95 | Indexes from #70 that never reached main (migration 0036, plus check-in/out times): the front desk Today 86 ms → 0.3 ms on a 120,000-stay hotel. The whole activity log and every booking in a month reachable a page at a time with totals (staff app and owner); "500 of 612" said when Today's list is cut | P1 | M | – | [x] |
 | T96 | Owner overview: earned and received today and this month, the same days of last month to compare, occupancy, average rate, RevPAR, what guests owe (in the hotel and left owing), expenses recorded and a profit estimate only when expenses exist, cash shortages, money by staff and by method, room types, repairs. Test-only owner demo for browser checks | P1 | M | – | [x] |
 | T97 | The staff app and owner dashboard started twice (Alpine calls init() by itself, and x-init called it again): every screen asked for its data twice and status timers ran double. Recovered from #69, which never merged | P1 | S | – | [x] |
+| T101 | (called T92 in its code) Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
