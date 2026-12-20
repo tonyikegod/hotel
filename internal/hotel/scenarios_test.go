@@ -166,8 +166,7 @@ func TestScenarioSameDayTurnover(t *testing.T) {
 		t.Fatalf("next guest checked in while the first is still in: %v", err)
 	}
 	s.h.CheckOut(s.ctx, a.Ref, true)
-	// T98: the room is dirty until housekeeping cleans it. The desk is told,
-	// and can still put a guest who will wait into it.
+	// T98: the room is dirty until housekeeping cleans it.
 	if _, err := s.h.CheckIn(s.ctx, b.Ref); CodeOf(err) != "room_not_ready" {
 		t.Fatalf("next guest into the room before it was cleaned: %v", err)
 	}

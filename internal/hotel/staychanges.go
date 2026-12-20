@@ -25,6 +25,9 @@ type StayChangeRequest struct {
 	RateKobo int64  `json:"rate_kobo"`
 	Reason   string `json:"reason"`
 	By       Actor  `json:"-"`
+	// Override moves a guest who is in into a room that isn't clean yet,
+	// because a manager agreed (T102).
+	Override *RoomOverride `json:"-"`
 }
 
 // StayChange is one change to a stay, as kept in the history (and as a
@@ -46,6 +49,8 @@ type StayChange struct {
 	Reason       string `json:"reason,omitempty"`
 	StaffName    string `json:"staff_name,omitempty"`
 	CreatedAt    string `json:"created_at,omitempty"`
+	// NotReady, in a preview only, says the new room isn't clean yet.
+	NotReady string `json:"not_ready,omitempty"`
 }
 
 // Summary describes the change in a few words, for the bill and audit log.
@@ -178,6 +183,11 @@ func (h *Hotel) ChangeStay(ctx context.Context, ref string, req StayChangeReques
 		now := h.now()
 		if status == "checked_in" && c.NewRoomID != c.OldRoomID {
 			if err := roomStillOccupied(tx, c.NewRoomID, id); err != nil {
+				return err
+			}
+			if preview && notReady(hk) {
+				c.NotReady = "Room " + c.NewRoom + " " + notReadyWords[hk] + "."
+			} else if err := h.roomNotReady(tx, now, c.NewRoomID, ref, req.Override); err != nil {
 				return err
 			}
 		}

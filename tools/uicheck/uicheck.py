@@ -86,6 +86,9 @@ def seed(BASE):
     inh = [book("101", 0, today, D(2), True, 2000000), book("102", 1, today, D(1), True), book("201", 2, today, D(3), True, 9000000),
            book("103", 3, today, D(1), True, 2500000)]
     book("104", 4, today, D(2)); book("202", 5, today, D(1)); book("105", 6, D(1), D(3))
+    # a guest who is here, waiting for room 106 to be cleaned (T102)
+    call("POST", "/bookings", {"room_id": rooms["106"], "check_in": today, "check_out": D(1), "arrived": True,
+        "guest": {"name": "Halima Sani", "phone": "+2348159990011"}}, adm)
     # a guest who came yesterday and leaves today, still owing (for the check-out job)
     lv = call("POST", "/bookings", {"room_id": rooms["204"], "check_in": D(-1), "check_out": today, "guest": {"name": G[7][0], "phone": G[7][1]},
         "registration": {"id_type": "nin", "id_number": "12345678901", "nationality": "Nigerian", "address": "4 Isaac John St, Ikeja", "adults": 1}}, adm)

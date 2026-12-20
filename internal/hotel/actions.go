@@ -49,6 +49,8 @@ var actionNames = map[string]string{
 	"registration_settings": "Check-in form changed",
 	"registration_saved":    "Guest ID and address saved",
 	"register_printed":      "Guest register printed",
+	"room_override":         "Guest let into a room not yet clean",
+	"arrived":               "Guest arrived, waiting for the room",
 	"group_booking":         "Group booking made",
 	"group_updated":         "Group booking changed",
 	"group_payment":         "Group payment taken",

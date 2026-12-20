@@ -192,17 +192,17 @@ func TestGroupPaymentsAndCheckOut(t *testing.T) {
 	if _, err := h.SetRequiredRegistration(ctx, []string{"id_number"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.CheckInGroup(ctx, gid); err == nil || !strings.HasPrefix(err.Error(), "Room 101: ") {
+	if _, err := h.CheckInGroup(ctx, gid, GroupCheckIn{}); err == nil || !strings.HasPrefix(err.Error(), "Room 101: ") {
 		t.Fatalf("check-in without ID: %v", err)
 	}
 	if b, _ := h.GetBooking(ctx, ref102); b.Status != "confirmed" {
 		t.Fatalf("room 102 checked in after a refused group check-in: %s", b.Status)
 	}
 	h.SetRequiredRegistration(ctx, nil)
-	if bill, err = h.CheckInGroup(ctx, gid); err != nil || bill.Statuses["checked_in"] != 2 {
+	if bill, err = h.CheckInGroup(ctx, gid, GroupCheckIn{}); err != nil || bill.Statuses["checked_in"] != 2 {
 		t.Fatalf("group check-in: %v %v", err, bill.Statuses)
 	}
-	if _, err := h.CheckInGroup(ctx, gid); errCode(err) != "bad_state" {
+	if _, err := h.CheckInGroup(ctx, gid, GroupCheckIn{}); errCode(err) != "bad_state" {
 		t.Fatalf("second group check-in: %v", err)
 	}
 
@@ -246,7 +246,7 @@ func TestGroupPaymentsAndCheckOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.CheckInGroup(ctx, other.Group.ID)
+	h.CheckInGroup(ctx, other.Group.ID, GroupCheckIn{})
 	if other, err = h.CheckOutGroup(ctx, other.Group.ID, true); err != nil || other.BalanceKobo != 50_000_00 || other.Statuses["checked_out"] != 2 {
 		t.Fatalf("forced group check-out: %v %+v", err, other)
 	}

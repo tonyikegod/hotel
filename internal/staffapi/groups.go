@@ -85,9 +85,27 @@ func (a *API) payGroup(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 }
 
 func (a *API) checkInGroup(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	bill, err := a.o.Hotel.CheckInGroup(r.Context(), groupID(r))
+	var req struct {
+		ReadyOnly bool `json:"ready_only"`
+		overrideRequest
+	}
+	how := hotel.GroupCheckIn{}
+	err := readJSON(w, r, &req)
 	if err == nil {
-		a.record(r, st, "group_check_in", bill.Group.Ref, bill.Group.Name)
+		how.ReadyOnly = req.ReadyOnly
+		how.Override, err = a.override(r, st, req.overrideRequest)
+	}
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	bill, err := a.o.Hotel.CheckInGroup(r.Context(), groupID(r), how)
+	if err == nil {
+		details := bill.Group.Name
+		if n := bill.Statuses["confirmed"]; n > 0 {
+			details += ", rooms not checked in yet: " + strconv.Itoa(n)
+		}
+		a.record(r, st, "group_check_in", bill.Group.Ref, details)
 	}
 	a.ok(w, bill, err)
 }

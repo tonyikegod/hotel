@@ -15,7 +15,8 @@ import (
 // voids over one amount, and discounts or refunds over another, then need a
 // supervisor (someone with the "approve" permission) to type their PIN on
 // the same screen. With no limit set, the default, nothing needs approval.
-// People who can approve never need someone else's PIN.
+// People who can approve never need someone else's PIN. Letting a guest into
+// a room that isn't clean yet always needs one (roomready.go).
 
 // What needs approving.
 const (
@@ -109,6 +110,12 @@ func (h *Hotel) CheckApproval(ctx context.Context, st Staff, kind string, amount
 		}
 		return "", &Error{"approval_required", msg + "."}
 	}
+	return h.supervisorPIN(ctx, ap)
+}
+
+// supervisorPIN checks a supervisor's username and PIN, and returns their
+// name. Too many wrong PINs lock it for a while.
+func (h *Hotel) supervisorPIN(ctx context.Context, ap *Approval) (string, error) {
 	username := strings.ToLower(strings.TrimSpace(ap.Username))
 	var hash string
 	var failures int
@@ -159,7 +166,7 @@ func (h *Hotel) SetPIN(ctx context.Context, id int64, password, pin string) erro
 		return err
 	}
 	if !st.Can(PermApprove) {
-		return invalid("only people who can approve voids and discounts need a PIN")
+		return invalid("only people who can approve need a PIN")
 	}
 	if len(pin) < 4 || len(pin) > 8 || strings.Trim(pin, "0123456789") != "" {
 		return invalid("the PIN must be 4 to 8 digits")

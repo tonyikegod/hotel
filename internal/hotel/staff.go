@@ -379,15 +379,7 @@ func (h *Hotel) Audit(ctx context.Context, by Actor, action, subject, details st
 	if len(details) > 500 {
 		details = details[:500]
 	}
-	return h.write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO audit_log (staff_id, staff_name, action, subject, details, created_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, by.ID, by.Name, action, subject, details, ts(h.now()))
-		if err != nil {
-			return err
-		}
-		id, _ := res.LastInsertId()
-		return logChange(tx, h.now(), "audit_log", id)
-	})
+	return h.write(ctx, func(tx *sql.Tx) error { return h.auditTx(tx, h.now(), by, action, subject, details) })
 }
 
 // AuditPage is one page of the activity log, newest first, with every

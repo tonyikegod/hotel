@@ -29,6 +29,7 @@ const (
 	NoteDelivered     = "dish_delivered"
 	NoteDishReady     = "dish_ready"
 	NoteRoomCleaned   = "room_cleaned"
+	NoteGuestRoom     = "guest_room_ready" // a room a guest is due in today is clean (T102)
 	NoteOverdue       = "checkout_overdue"
 	NoteFault         = "fault"
 	NoteFaultFixed    = "fault_fixed"
@@ -48,6 +49,7 @@ var NoteRoles = map[string][]string{
 	NoteDelivered:     {"frontdesk", "pos"},
 	NoteDishReady:     {"frontdesk", "pos"},
 	NoteRoomCleaned:   {"admin", "frontdesk"},
+	NoteGuestRoom:     {"admin", "frontdesk"},
 	NoteOverdue:       {"admin", "frontdesk"},
 	NoteFault:         {"admin", "frontdesk"},
 	NoteFaultFixed:    {"admin", "frontdesk"},

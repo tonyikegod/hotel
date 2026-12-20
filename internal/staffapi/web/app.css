@@ -628,3 +628,9 @@ details.fold>summary{color:var(--link)}
 
 .feats{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px}
 .feats legend{font-weight:600;margin-bottom:4px;padding:0}
+
+/* A room that isn't clean yet (T102): three choices, each a full-width tap */
+.rrpick{display:flex;flex-direction:column;gap:8px}
+.rrpick .hit{border:1px solid var(--line-2);border-radius:var(--r);padding:12px}
+.rrpick .hit:hover{background:var(--surface-2)}
+.rrpick span{display:flex;flex-direction:column;gap:2px}

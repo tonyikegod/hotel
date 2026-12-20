@@ -13,8 +13,13 @@ func (a *API) changeStay(w http.ResponseWriter, r *http.Request, st hotel.Staff)
 	var req struct {
 		hotel.StayChangeRequest
 		Preview bool `json:"preview"`
+		overrideRequest
 	}
-	if err := readJSON(w, r, &req); err != nil {
+	err := readJSON(w, r, &req)
+	if err == nil && !req.Preview {
+		req.Override, err = a.override(r, st, req.overrideRequest)
+	}
+	if err != nil {
 		a.fail(w, err)
 		return
 	}

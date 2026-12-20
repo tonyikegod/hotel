@@ -366,9 +366,25 @@ func (h *Hotel) ListGroups(ctx context.Context, current bool) ([]GroupSummary, e
 type groupMember struct {
 	id, roomID   int64
 	ref, status  string
-	number       string
+	number, hk   string
 	checkInDate  string
 	checkOutDate string
+}
+
+// groupNotReady lists the group's rooms due now that aren't clean yet.
+func groupNotReady(members []groupMember, today string) error {
+	var list []string
+	for _, m := range members {
+		if m.status == "confirmed" && m.checkInDate <= today && notReady(m.hk) {
+			list = append(list, m.number)
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return &Error{"room_not_ready", plural(len(list), "room", "rooms") + " " + strings.Join(list, ", ") + " " +
+		plural(len(list), "is", "are") + " not clean yet. Change " + plural(len(list), "that room", "those rooms") +
+		", check in the rooms that are ready and let the others wait, or ask a manager"}
 }
 
 func groupMembers(tx *sql.Tx, groupID int64) (Group, []groupMember, error) {
@@ -380,7 +396,7 @@ func groupMembers(tx *sql.Tx, groupID int64) (Group, []groupMember, error) {
 	if err != nil {
 		return g, nil, err
 	}
-	rows, err := tx.Query(`SELECT b.id, b.room_id, b.ref, b.status, r.number, b.check_in, b.check_out FROM bookings b
+	rows, err := tx.Query(`SELECT b.id, b.room_id, b.ref, b.status, r.number, r.hk_status, b.check_in, b.check_out FROM bookings b
 		JOIN rooms r ON r.id = b.room_id WHERE b.group_id = ? ORDER BY r.number, b.id`, groupID)
 	if err != nil {
 		return g, nil, err
@@ -389,7 +405,7 @@ func groupMembers(tx *sql.Tx, groupID int64) (Group, []groupMember, error) {
 	var out []groupMember
 	for rows.Next() {
 		var m groupMember
-		if err := rows.Scan(&m.id, &m.roomID, &m.ref, &m.status, &m.number, &m.checkInDate, &m.checkOutDate); err != nil {
+		if err := rows.Scan(&m.id, &m.roomID, &m.ref, &m.status, &m.number, &m.hk, &m.checkInDate, &m.checkOutDate); err != nil {
 			return g, nil, err
 		}
 		out = append(out, m)
@@ -496,10 +512,20 @@ func (h *Hotel) payGroup(tx *sql.Tx, groupID, amount int64, method, reference, d
 	return nil
 }
 
+// GroupCheckIn says what to do with rooms of the group that aren't clean
+// yet (T102). With neither, one such room stops the whole check-in.
+type GroupCheckIn struct {
+	// ReadyOnly checks in the rooms that are ready, and records that the
+	// guests of the others have arrived and are waiting.
+	ReadyOnly bool
+	// Override lets guests into rooms still to be cleaned: a manager agreed.
+	Override *RoomOverride
+}
+
 // CheckInGroup checks in every room of the group that is still to arrive,
 // all or none. The registration details the hotel requires are checked for
 // each room.
-func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, error) {
+func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64, how GroupCheckIn) (GroupBill, error) {
 	required, err := h.RequiredRegistration(ctx)
 	if err != nil {
 		return GroupBill{}, err
@@ -512,7 +538,12 @@ func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, err
 		}
 		now := h.now()
 		var numbers []string
-		until, today, later := "", h.Today(), 0
+		until, today, later, waiting := "", h.Today(), 0, 0
+		if !how.ReadyOnly && how.Override == nil { // name every room at once, not one per try
+			if err := groupNotReady(members, today); err != nil {
+				return err
+			}
+		}
 		for _, m := range members {
 			if m.status != "confirmed" {
 				continue
@@ -521,7 +552,21 @@ func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, err
 				later++
 				continue
 			}
-			if err := roomStillOccupied(tx, m.roomID, m.id); err != nil {
+			err := roomStillOccupied(tx, m.roomID, m.id)
+			if err == nil {
+				err = h.roomNotReady(tx, now, m.roomID, m.ref, how.Override)
+			}
+			if how.ReadyOnly {
+				switch CodeOf(err) {
+				case "room_occupied", "room_not_ready", "room_out_of_order":
+					if err := setArrived(tx, now, m.id); err != nil {
+						return err
+					}
+					waiting++
+					continue
+				}
+			}
+			if err != nil {
 				return roomError(m.number, err)
 			}
 			reg, err := loadRegistration(tx, m.id)
@@ -543,6 +588,9 @@ func (h *Hotel) CheckInGroup(ctx context.Context, groupID int64) (GroupBill, err
 			until = max(until, m.checkOutDate)
 		}
 		if len(numbers) == 0 {
+			if waiting > 0 {
+				return nil // everyone is here, waiting for their rooms
+			}
 			if later > 0 {
 				return &Error{"too_early", "this group's rooms start on a later day: check them in on their arrival date, or move the arrival to today first"}
 			}

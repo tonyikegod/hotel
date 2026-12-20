@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,12 @@ func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note 
 				return err
 			}
 		}
+		var was string
+		if err := tx.QueryRow(`SELECT hk_status FROM rooms WHERE id = ?`, roomID).Scan(&was); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
 		res, err := tx.Exec(`UPDATE rooms SET hk_status = ?, hk_note = ?, updated_at = ? WHERE id = ?`,
 			status, note, ts(h.now()), roomID)
 		if err != nil {
@@ -41,6 +48,9 @@ func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note 
 			return err
 		}
 		if status != "out_of_order" {
+			if (notReady(was) || was == "out_of_order") && !notReady(status) {
+				return h.tellRoomReady(tx, h.now(), roomID)
+			}
 			return nil
 		}
 		return h.event(tx, h.now(), EventOutOfOrder, "Room "+number, note)

@@ -169,6 +169,7 @@ function app() {
     ...shiftsPage(), // shifts.js: cash shifts and the cashier close-out (T16)
     ...posExtrasPage(), // pos_extras.js: tables, holds, splits, discounts (T22)
     ...pagerPage(), // pager.js: page numbers for every list
+    ...roomReady(), // roomready.js: a room that isn't clean yet (T102)
     ...dashPage(), // dash.js: the four dashboards, guest bills and receipts (T87)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
@@ -406,21 +407,27 @@ function app() {
       if (b) { this.refreshStatus(); this.load(); }
       return b;
     },
-    // Check-in opens the registration card when the hotel's required fields are empty.
-    async checkIn(ref, notClean) {
-      this.busy = true;
+    // Check-in opens the registration card when the hotel's required fields are
+    // empty, and asks what to do when the room isn't clean yet (T102).
+    async checkIn(ref) {
       try {
-        const b = await this.api('POST', `/bookings/${ref}/check-in`, notClean ? { even_if_not_clean: true } : {});
-        this.toast('Checked in'); this.refreshStatus(); this.load();
+        const b = await this.sendRoom(`/bookings/${ref}/check-in`, {}, { wait: 'The guest will wait' }, 'registration_incomplete');
+        if (b === 'wait') return this.guestWaits(ref);
+        if (b === 'room') { await this.changeRoomOf(ref); return null; }
+        if (b) { this.toast('Checked in'); this.refreshStatus(); this.load(); }
         return b;
-      } catch (e) {
-        // The registration card lists what is missing, so no toast for that.
-        if (e.code === 'registration_incomplete') { this.busy = false; await this.openReg(ref, true); }
-        // The room hasn't been cleaned (T98): say so, and let the desk go ahead if the guest will wait.
-        else if (e.code === 'room_not_ready' && !notClean) { this.busy = false; if (await this.notCleanOK(e.message)) return this.checkIn(ref, true); }
-        else this.toast(e.message, true);
+      } catch (e) { // the registration card lists what is missing, so no toast
+        await this.openReg(ref, true);
         return null;
-      } finally { this.busy = false; }
+      }
+    },
+    async changeRoomOf(ref) {
+      if (!this.folio || this.folio.booking.ref !== ref || this.view !== 'booking') {
+        this.go('booking', ref);
+        for (let i = 0; i < 50 && !(this.folio && this.folio.booking.ref === ref); i++) await new Promise(r => setTimeout(r, 100));
+        if (!this.folio || this.folio.booking.ref !== ref) return;
+      }
+      await this.openChange();
     },
     async checkOut(f) {
       if (f.balance_kobo > 0) {
@@ -640,7 +647,8 @@ function app() {
     },
     async saveChange() {
       const c = this.chg;
-      if (await this.run(() => this.api('POST', `/bookings/${c.ref}/change`, this.chgBody(false)), 'Stay changed')) { this.chg = null; this.load(); }
+      const r = await this.sendRoom(`/bookings/${c.ref}/change`, this.chgBody(false), {});
+      if (r && r !== 'room') { this.toast('Stay changed'); this.chg = null; this.load(); }
     },
     changeText(c) {
       const parts = [];
@@ -930,16 +938,13 @@ function app() {
         check_in_now: n.check_in === this.today && n.check_in_now,
         deposit_kobo: toKobo(n.deposit), deposit_method: toKobo(n.deposit) > 0 ? n.deposit_method : '',
         registration: this.regBody(n.reg), guest_id: n.guest_id || 0 };
-      let b = null;
-      try { b = await this.api('POST', '/bookings', body); }
-      catch (e) {
-        if (e.code === 'room_not_ready' && await this.notCleanOK(e.message)) b = await this.run(() => this.api('POST', '/bookings', { ...body, even_if_not_clean: true }));
-        else this.toast(e.message, true);
-      }
-      if (b) { this.toast('Booking created'); this.go('booking', b.ref); }
-    },
-    notCleanOK(msg) {
-      return this.confirmAsk('This room has not been cleaned', { body: msg.charAt(0).toUpperCase() + msg.slice(1) + '.', yes: 'Check in anyway', no: 'Not now' });
+      let b = await this.sendRoom('/bookings', body, { wait: 'Book it, the guest will wait', room: 'Choose another room above' });
+      if (b === 'room') { this.nb.room_id = ''; this.pickRoom(); return; }
+      if (b === 'wait') {
+        b = await this.run(() => this.api('POST', '/bookings', { ...body, check_in_now: false, arrived: true }));
+        if (b) this.toast(b.guest.name + ' is waiting. You will be told when room ' + b.room_number + ' is ready.');
+      } else if (b) this.toast('Booking created');
+      if (b) this.go('booking', b.ref);
     },
 
     // ---- guest registration ----

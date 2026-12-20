@@ -73,9 +73,13 @@ func TestBusyReceptionDay(t *testing.T) {
 	walkIn := map[string]any{"room_id": rooms["101"], "check_in": today, "check_out": addDate(t, today, 1),
 		"check_in_now": true, "guest": map[string]any{"name": "Waiting Guest", "phone": "08030001101"}}
 	st, out = desk.call("POST", "/api/v1/bookings", walkIn)
-	plain("walk-in into the dirty room", st, out, http.StatusConflict, "not been cleaned", "check in anyway")
-	// The guest agrees to wait while it is cleaned.
-	walkIn["even_if_not_clean"] = true
+	plain("walk-in into the dirty room", st, out, http.StatusConflict, "not been cleaned", "ask a manager")
+	// The front desk can't decide that alone (T102): a manager types their PIN.
+	walkIn["override_reason"] = "guest agrees to wait inside"
+	st, out = desk.call("POST", "/api/v1/bookings", walkIn)
+	plain("front desk alone lets the guest in", st, out, http.StatusForbidden, "supervisor")
+	admin.must("POST", "/api/v1/auth/pin", map[string]string{"password": "owner-password", "pin": "4821"})
+	walkIn["approval"] = map[string]string{"username": "admin", "pin": "4821"}
 	desk.must("POST", "/api/v1/bookings", walkIn)
 
 	// Early departure: a three-night guest leaves after one night.
