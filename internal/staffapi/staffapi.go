@@ -337,7 +337,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case "too_much", "wrong_total", "note_needed":
 		status = http.StatusBadRequest
-	case "not_yours", "own_room", "approval_required", "approval_refused":
+	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "too_early", "day_closed",
 		"table_busy", "out_of_stock":
@@ -786,6 +786,10 @@ func (a *API) createStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		a.fail(w, err)
 		return
 	}
+	if err := a.o.Hotel.CheckNewStaff(r.Context(), st, req.Role); err != nil {
+		a.fail(w, err)
+		return
+	}
 	id, err := a.o.Hotel.CreateStaffNamed(r.Context(), req.Username, req.FullName, req.Password, req.Role)
 	if err == nil {
 		a.record(r, st, "staff_created", req.Username, req.Role)
@@ -802,6 +806,10 @@ func (a *API) updateStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		Password string `json:"password"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	if err := a.o.Hotel.CheckStaffChange(r.Context(), st, id, req.Role); err != nil {
 		a.fail(w, err)
 		return
 	}

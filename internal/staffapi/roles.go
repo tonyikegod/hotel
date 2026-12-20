@@ -56,6 +56,10 @@ func (a *API) saveRole(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		a.fail(w, err)
 		return
 	}
+	if err := a.o.Hotel.CheckRoleChange(r.Context(), st, req); err != nil {
+		a.fail(w, err)
+		return
+	}
 	role, err := a.o.Hotel.SaveRole(r.Context(), hotel.Role{ID: req.ID, Name: req.Name, Base: req.Base, Perms: req.Perms})
 	if err == nil {
 		a.record(r, st, "role_saved", role.Name, "based on "+role.Base+"; added: "+permText(role.Added)+"; taken away: "+permText(role.Removed))
@@ -87,6 +91,10 @@ func (a *API) staffPermissions(w http.ResponseWriter, r *http.Request, st hotel.
 		if perms == nil {
 			perms = []hotel.Perm{}
 		}
+	}
+	if err := a.o.Hotel.CheckStaffPerms(r.Context(), st, pathID(r, "id"), perms); err != nil {
+		a.fail(w, err)
+		return
 	}
 	s, err := a.o.Hotel.SetStaffPerms(r.Context(), pathID(r, "id"), perms)
 	if err == nil {
