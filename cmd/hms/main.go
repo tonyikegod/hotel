@@ -100,7 +100,7 @@ func runCloud(args []string) error {
 	listen := fs.String("listen", env("HMS_LISTEN", "127.0.0.1:8080"), "listen address (Caddy proxies to this)")
 	domain := fs.String("domain", env("HMS_BASE_DOMAIN", ""), "platform domain for <slug>.<domain> pages")
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
-	openHotels, _ := strconv.Atoi(os.Getenv("HMS_OPEN_HOTELS")) // advanced: default 400
+	openHotels, _ := strconv.Atoi(os.Getenv("HMS_OPEN_HOTELS")) // advanced: by default set by the memory
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	adminRole := fs.String("role", "", "with -create-admin: super, reviewer (directory records), support, finance or marketing; a new admin is super, an existing one keeps their role")

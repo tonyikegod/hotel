@@ -23,16 +23,26 @@ import (
 //     then writes fails straight away with "database is locked" if another
 //     connection wrote in between, instead of waiting for busy_timeout
 //     (TestReadThenWriteWaitsForOtherWriters; found by the T02 load test).
-const pragmas = "?_txlock=immediate" +
+const pragmas = basePragmas + "&_pragma=cache_size(-2000)"
+
+// smallPragmas is for the VPS, where hundreds of hotels are open at once and
+// each is small (T104).
+const smallPragmas = basePragmas + "&_pragma=cache_size(-400)"
+
+const basePragmas = "?_txlock=immediate" +
 	"&_pragma=busy_timeout(10000)" +
 	"&_pragma=foreign_keys(1)" +
 	"&_pragma=journal_mode(WAL)" +
-	"&_pragma=synchronous(FULL)" +
-	"&_pragma=cache_size(-2000)"
+	"&_pragma=synchronous(FULL)"
 
 // Open opens (creating if needed) the SQLite file at path.
-func Open(path string) (*sql.DB, error) {
-	db, err := openSteady(path + pragmas)
+func Open(path string) (*sql.DB, error) { return open(path+pragmas, path) }
+
+// OpenSmall is Open with a smaller page cache.
+func OpenSmall(path string) (*sql.DB, error) { return open(path+smallPragmas, path) }
+
+func open(dsn, path string) (*sql.DB, error) {
+	db, err := openSteady(dsn)
 	if err != nil {
 		return nil, err
 	}

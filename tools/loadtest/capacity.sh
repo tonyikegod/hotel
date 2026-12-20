@@ -10,6 +10,7 @@
 # IDLE    registered hotels that never connect        (default 0)
 # DUR     how long to measure                         (default 10m)
 # VIEWS, BOOKINGS, SEARCHES  per second, over all hotels
+# OPEN    HMS_OPEN_HOTELS                            (default 1024, what a 2 GB VPS gets)
 # CORES   processor cores the platform may use        (default 2, as the VPS)
 set -u
 L=$(realpath "${1:?usage: capacity.sh <work dir>}")
@@ -20,7 +21,7 @@ ulimit -n "$(ulimit -Hn)"
 rm -rf "$L/cloud" "$L/hotels" "$L/res"; mkdir -p "$L/res"; cd "$L" || exit 1
 ALL=$(nproc); LOADCPUS=$([ "$ALL" -gt "$CORES" ] && echo "$CORES-$((ALL - 1))" || echo "0-$((ALL - 1))")
 HMS_SECRET=$(python3 -c "import secrets;print(secrets.token_hex(32))") \
-HMS_TERMII_URL=http://127.0.0.1:18091 HMS_TERMII_SENDER=fake HMS_TERMII_KEY=fake HMS_OTP_DAILY_CAP=1000000 GOMAXPROCS=$CORES \
+HMS_TERMII_URL=http://127.0.0.1:18091 HMS_TERMII_SENDER=fake HMS_TERMII_KEY=fake HMS_OTP_DAILY_CAP=1000000 GOMAXPROCS=$CORES HMS_OPEN_HOTELS=${OPEN:-1024} \
   taskset -c "0-$((CORES - 1))" ./hms cloud -data "$L/cloud" -listen 127.0.0.1:8090 -public-url http://127.0.0.1:8090 -trust-proxy -backup-dir off > res/cloud.log 2>&1 &
 CPID=$!
 trap 'kill $CPID 2>/dev/null' EXIT
@@ -28,7 +29,7 @@ sleep 3
 {
   echo "## $CONN hotels connected ($REAL real, $LIGHT light), $IDLE more registered"
   echo
-  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores; driver: $(./hms version 2>/dev/null | head -1); open-file limit $(ulimit -n)"
+  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
 } > res/summary.md
 taskset -c "$LOADCPUS" ./hmsload -fake-sms -cloud http://127.0.0.1:8090 -data "$L/hotels" -hotels "$CONN" -light "$LIGHT" -idle "$IDLE" -signups 8 \
   -duration "$DUR" -views "$VIEWS" -bookings "$BOOKINGS" -searches "$SEARCHES" -pid $CPID 2>&1 | tee res/run.txt

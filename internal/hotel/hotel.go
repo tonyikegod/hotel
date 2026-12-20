@@ -69,6 +69,25 @@ func Open(path string) (*Hotel, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ready(db)
+}
+
+// OpenSmall is Open for a server that has many hotels open at once: a
+// smaller page cache, and one connection kept between requests (T104).
+func OpenSmall(path string) (*Hotel, error) {
+	db, err := store.OpenSmall(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := ready(db)
+	if err == nil {
+		h.KeepIdle(1)
+	}
+	return h, err
+}
+
+// ready brings the database up to date and wraps it.
+func ready(db *sql.DB) (*Hotel, error) {
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
 		db.Close()

@@ -67,7 +67,8 @@ type Config struct {
 	AlertEvery        time.Duration // default 30 seconds
 	OfflineAlertAfter time.Duration // default 10 minutes
 	// OpenHotels is how many hotels' databases to keep open at once, about;
-	// 0 means 400 (T104). HotelIdle closes one unused this long; default 20 seconds.
+	// 0 sets it by the memory (T104). HotelIdle closes one unused this long after
+	// it was written to; default 5 minutes.
 	OpenHotels int
 	HotelIdle  time.Duration
 	SummaryAt  time.Duration // morning summary time after local midnight; default 8h

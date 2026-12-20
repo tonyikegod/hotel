@@ -75,34 +75,48 @@ func TestPoolOpensOnceAndKeepsHotelsApart(t *testing.T) {
 
 func TestPoolClosesIdleAndOldestFirst(t *testing.T) {
 	ctx := context.Background()
-	p := testPool(t, 3, time.Minute)
+	p := testPool(t, 4, 5*time.Minute)
+	openNow := func() string {
+		s := ""
+		for id := int64(1); id <= 6; id++ {
+			if p.all[id].h.Conns() > 0 {
+				s += fmt.Sprint(id)
+			}
+		}
+		return s
+	}
+	// 1 to 3 were written to, 4 to 6 only read; a lower number is older.
 	for id := int64(1); id <= 6; id++ {
-		mustGet(t, p, id).SetMeta(ctx, "x", "1")
-		p.all[id].used.Store(time.Now().Add(-time.Duration(40-id) * time.Second).UnixNano()) // 1 is the oldest
+		mustGet(t, p, id).Rest() // opening a new file writes to it
+		if id <= 3 {
+			mustGet(t, p, id).SetMeta(ctx, "x", "1")
+		} else {
+			mustGet(t, p, id).Meta(ctx, "x")
+		}
+		p.all[id].used.Store(time.Now().Add(-time.Duration(16-id) * time.Second).UnixNano())
 	}
 	if n := p.now(); n.Open != 6 || n.Conns < 6 {
 		t.Fatalf("before: %+v", n)
 	}
 	p.sweep(time.Now())
-	open := ""
-	for id := int64(1); id <= 6; id++ {
-		if p.all[id].h.Conns() > 0 {
-			open += fmt.Sprint(id)
-		}
-	}
-	if open != "456" || p.rests.Load() != 3 {
-		t.Fatalf("over the limit of 3, still open: %s", open)
+	if s := openNow(); s != "1236" || p.rests.Load() != 2 {
+		t.Fatalf("2 over the limit: still open %s, want 1236: those only read go first", s)
 	}
 	// Over the limit but just used: left alone, so nothing thrashes.
 	for id := int64(1); id <= 6; id++ {
 		mustGet(t, p, id).Meta(ctx, "x")
 	}
 	p.sweep(time.Now())
-	if n := p.now(); n.Open != 6 {
-		t.Fatalf("closed hotels in use: %+v", n)
+	if s := openNow(); s != "123456" {
+		t.Fatalf("closed hotels in use: %s", s)
 	}
-	// Unused for the idle time: all closed, and their files with them.
-	p.sweep(time.Now().Add(2 * time.Minute))
+	// Half a minute later those only read close; a hotel that syncs doesn't.
+	p.limit = 100
+	p.sweep(time.Now().Add(30 * time.Second))
+	if s := openNow(); s != "123" {
+		t.Fatalf("after 30 seconds: %s open, want 123", s)
+	}
+	p.sweep(time.Now().Add(6 * time.Minute))
 	if n := p.now(); n.Open != 0 || n.Conns != 0 || n.Known != 6 {
 		t.Fatalf("idle: %+v", n)
 	}
@@ -116,6 +130,14 @@ func TestPoolClosesIdleAndOldestFirst(t *testing.T) {
 	}
 	if v, err := mustGet(t, p, 1).Meta(ctx, "x"); v != "1" || err != nil {
 		t.Fatalf("after reopening: %q %v", v, err)
+	}
+}
+
+func TestOpenHotelsFollowMemory(t *testing.T) {
+	for mb, want := range map[int64]int{0: 400, 256: 200, 2048: 1024, 64 << 10: 4000} {
+		if got := openHotelsFor(mb << 20); got != want {
+			t.Errorf("%d MB: %d hotels, want %d", mb, got, want)
+		}
 	}
 }
 

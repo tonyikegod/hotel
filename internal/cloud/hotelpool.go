@@ -2,17 +2,21 @@ package cloud
 
 // The hotels' databases on the VPS (T104).
 //
-// Each hotel has its own SQLite file. Opening one costs a few hundred
-// kilobytes and three files, so the VPS keeps open only those in use:
+// Each hotel has its own SQLite file. An open one costs about a megabyte and
+// three files, so the VPS keeps open only those in use:
 //
 //   - a hotel's file opens when something first asks for it, once, however
 //     many ask at the same moment;
-//   - after 20 seconds without use its connections are closed (Hotel.Rest). The
-//     next request opens them again, in about a millisecond;
-//   - above a limit (Config.OpenHotels) the ones unused longest are closed
-//     sooner, but never one used in the last few seconds, so a busy server
-//     goes over the limit for a moment instead of closing and opening the
-//     same files over and over.
+//   - one that was only read, such as a guest looking at a page, is closed
+//     after 20 seconds without use. That costs nothing: no disk is written;
+//   - one that was written to stays open for 5 minutes. A connected hotel
+//     syncs about once a minute, and closing a file with new data in it waits
+//     for the disk. Measured with the shipped driver: closing busy hotels
+//     after 20 seconds took the slowest 5% of bookings from 12 to 548 ms;
+//   - above a limit (Config.OpenHotels, by default set by the memory) the ones
+//     unused longest are closed sooner, those only read first, but never one
+//     used in the last few seconds. A busy server goes over the limit for a
+//     moment instead of closing and opening the same files over and over.
 //
 // Only idle connections are ever closed. A request, transaction, sync or
 // backup that is running keeps its connection until it has finished, so
@@ -35,12 +39,22 @@ import (
 )
 
 const (
-	defaultOpenHotels = 400
-	defaultHotelIdle  = 20 * time.Second
-	hotelBusyFor      = 5 * time.Second // never closed this soon after use
+	defaultHotelIdle = 5 * time.Minute  // written to, then unused this long
+	hotelReadIdle    = 20 * time.Second // only read
+	hotelBusyFor     = 5 * time.Second  // never closed this soon after use
 )
 
+// openHotelsFor is how many hotels to keep open on a computer with this much
+// memory: about a megabyte each, in at most half of it.
+func openHotelsFor(memory int64) int {
+	if memory <= 0 {
+		return 400
+	}
+	return int(min(max(memory/(2<<20), 200), 4000))
+}
+
 type openHotel struct {
+	id   int64
 	mu   sync.Mutex // held while the file is first opened
 	h    *hotel.Hotel
 	used atomic.Int64 // unix nanoseconds of the last request for it
@@ -50,6 +64,7 @@ type hotelPool struct {
 	dir     string
 	limit   int           // open hotels to aim for
 	idle    time.Duration // closed after this long without use
+	read    time.Duration // the same for one that was only read
 	busy    time.Duration
 	onEvent func(tenantID int64)
 
@@ -64,12 +79,12 @@ type hotelPool struct {
 
 func newHotelPool(dir string, limit int, idle time.Duration, onEvent func(int64)) *hotelPool {
 	if limit <= 0 {
-		limit = defaultOpenHotels
+		limit = openHotelsFor(procNumbers("/proc/meminfo", "MemTotal")["MemTotal"])
 	}
 	if idle <= 0 {
 		idle = defaultHotelIdle
 	}
-	return &hotelPool{dir: dir, limit: limit, idle: idle, busy: hotelBusyFor, onEvent: onEvent, all: map[int64]*openHotel{}}
+	return &hotelPool{dir: dir, limit: limit, idle: idle, read: min(idle, hotelReadIdle), busy: hotelBusyFor, onEvent: onEvent, all: map[int64]*openHotel{}}
 }
 
 var errPoolClosed = errors.New("the server is closing")
@@ -84,7 +99,7 @@ func (p *hotelPool) get(id int64) (*hotel.Hotel, error) {
 	}
 	e := p.all[id]
 	if e == nil {
-		e = &openHotel{}
+		e = &openHotel{id: id}
 		p.all[id] = e
 	}
 	p.mu.Unlock()
@@ -101,17 +116,25 @@ func (p *hotelPool) get(id int64) (*hotel.Hotel, error) {
 	if closed {
 		return nil, errPoolClosed
 	}
-	h, err := hotel.Open(filepath.Join(p.dir, fmt.Sprintf("%d.db", id)))
+	h, err := hotel.OpenSmall(p.file(id))
 	if err != nil {
 		return nil, err // the next request tries again
 	}
-	h.KeepIdle(1)
 	h.OnEvent = func() { p.onEvent(id) } // cloud-only hotels record events here
 	e.h = h
 	if n := p.opened.Add(1); n%64 == 0 && !p.sweeping.Load() { // many opening at once: don't wait for the next round
 		go p.sweep(time.Now())
 	}
 	return h, nil
+}
+
+func (p *hotelPool) file(id int64) string { return filepath.Join(p.dir, fmt.Sprintf("%d.db", id)) }
+
+// written says whether the hotel has changes not yet moved into its main
+// file, which closing it would have to do.
+func (p *hotelPool) written(id int64) bool {
+	st, err := os.Stat(p.file(id) + "-wal")
+	return err == nil && st.Size() > 0
 }
 
 type poolNow struct {
@@ -161,22 +184,32 @@ func (p *hotelPool) sweep(now time.Time) {
 	}
 	defer p.sweeping.Store(false)
 	type item struct {
-		h    *hotel.Hotel
-		used int64
+		h       *hotel.Hotel
+		since   time.Duration
+		written bool
 	}
 	var open []item
 	for _, e := range p.entries() {
 		if h := e.hotel(); h != nil && h.Conns() > 0 {
-			open = append(open, item{h, e.used.Load()})
+			open = append(open, item{h, now.Sub(time.Unix(0, e.used.Load())), p.written(e.id)})
 		}
 	}
 	p.most.Store(max(p.most.Load(), int64(len(open))))
-	sort.Slice(open, func(i, j int) bool { return open[i].used < open[j].used })
+	// Those only read first, and the ones unused longest first.
+	sort.Slice(open, func(i, j int) bool {
+		if open[i].written != open[j].written {
+			return !open[i].written
+		}
+		return open[i].since > open[j].since
+	})
 	left := len(open)
 	for _, o := range open {
-		since := now.Sub(time.Unix(0, o.used))
-		if since < p.busy || (since < p.idle && left <= p.limit) {
-			break // the rest were used even later
+		idle := p.read
+		if o.written {
+			idle = p.idle
+		}
+		if o.since < p.busy || (o.since < idle && left <= p.limit) {
+			continue
 		}
 		o.h.Rest()
 		p.rests.Add(1)
@@ -185,7 +218,7 @@ func (p *hotelPool) sweep(now time.Time) {
 }
 
 func (p *hotelPool) loop(ctx context.Context) {
-	t := time.NewTicker(min(p.idle/4, 15*time.Second))
+	t := time.NewTicker(max(min(p.read/2, 10*time.Second), time.Millisecond))
 	defer t.Stop()
 	for {
 		select {
