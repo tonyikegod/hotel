@@ -145,6 +145,10 @@ apply to every task here.
 | T102 | No guest into a room that isn't clean: the desk picks another room, records the guest as here and waiting, or a manager allows it with a PIN and a reason kept in the activity log. Walk-ins, bookings, groups and room moves; the bell rings when the room is ready | P0 | M | T98 | [x] |
 | T103 | False "power on with no guest" alarms: a check of the devices during the two minutes before a room's power goes off after check-out, or as cleaning power ends, told the owner someone had switched it on | P0 | S | – | [x] |
 | T104 | The VPS closes a hotel's database when nobody is using it (20 seconds after it was only read, 5 minutes after it was written to; how many may be open follows the memory, HMS_OPEN_HOTELS) and shows it in the console; loops that opened every hotel each minute no longer do; a capacity test with the real driver on GitHub's machines | P0 | M | T100 | [x] |
+| T105 | Every long list reaches its oldest row, one page at a time from the server: guests and their stays, groups, invoices, expenses (the accountant's download stopped at 2,000), shifts, stock movements and requests, repairs, closed orders by day, closed days, cars, power incidents | P1 | M | T95 | [x] |
+| T106 | Every change in the staff app is saved once: goods received, expenses, repairs and cleaning supplies were doubled by a second press, or by trying again after weak Wi-Fi lost the answer; a whole working day, every department, run in a browser with every figure checked (`tools/uicheck/workday.py`) | P0 | M | – | [x] |
+| T107 | Ready for Google Search Console: schema.org data on every public page in the site map (FAQPage for questions, ContactPage, breadcrumbs), www.ghms.ng redirects to ghms.ng, and a test that every site-map address opens, may be indexed and names itself as canonical. docs/search-console.md | P1 | S | – | [x] |
+| T108 | The work list on the owner's and front desk's home screens keeps dates and states on one line on a computer | P2 | S | T87 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

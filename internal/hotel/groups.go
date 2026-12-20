@@ -334,30 +334,61 @@ func groupBill(ctx context.Context, q interface {
 	return gb, nil
 }
 
-// ListGroups lists groups, newest first: only those with a room still
-// confirmed or checked in when current is set.
-func (h *Hotel) ListGroups(ctx context.Context, current bool) ([]GroupSummary, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT g.id, g.ref, g.name, g.company, g.contact_name, g.contact_phone,
+const groupListCols = `SELECT g.id, g.ref, g.name, g.company, g.contact_name, g.contact_phone,
 		g.contact_email, g.notes, g.created_at, COUNT(b.id),
 		COALESCE(SUM(b.status IN ('confirmed', 'checked_in')), 0),
 		COALESCE(MIN(CASE WHEN b.status NOT IN ('cancelled', 'no_show') THEN b.check_in END), ''),
 		COALESCE(MAX(CASE WHEN b.status NOT IN ('cancelled', 'no_show') THEN b.check_out END), '')
-		FROM booking_groups g LEFT JOIN bookings b ON b.group_id = g.id
-		GROUP BY g.id
-		HAVING ? = 0 OR SUM(b.status IN ('confirmed', 'checked_in')) > 0
-		ORDER BY g.id DESC LIMIT 200`, current)
+		FROM booking_groups g LEFT JOIN bookings b ON b.group_id = g.id`
+
+// groupWhere limits a group list to those with a room still confirmed or
+// checked in.
+const groupWhere = `(? = 0 OR EXISTS (SELECT 1 FROM bookings a WHERE a.group_id = g.id AND a.status IN ('confirmed', 'checked_in')))`
+
+func scanGroupSummary(rows *sql.Rows) (s GroupSummary, err error) {
+	err = rows.Scan(&s.ID, &s.Ref, &s.Name, &s.Company, &s.ContactName, &s.ContactPhone, &s.ContactEmail,
+		&s.Notes, &s.CreatedAt, &s.Rooms, &s.Active, &s.CheckIn, &s.CheckOut)
+	return s, err
+}
+
+// ListGroups lists groups, newest first: only those with a room still
+// confirmed or checked in when current is set.
+func (h *Hotel) ListGroups(ctx context.Context, current bool) ([]GroupSummary, error) {
+	rows, err := h.db.QueryContext(ctx, groupListCols+` WHERE `+groupWhere+` GROUP BY g.id ORDER BY g.id DESC LIMIT 200`, current)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []GroupSummary{}
 	for rows.Next() {
-		var s GroupSummary
-		if err := rows.Scan(&s.ID, &s.Ref, &s.Name, &s.Company, &s.ContactName, &s.ContactPhone, &s.ContactEmail,
-			&s.Notes, &s.CreatedAt, &s.Rooms, &s.Active, &s.CheckIn, &s.CheckOut); err != nil {
+		s, err := scanGroupSummary(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// GroupsPage is ListGroups a page at a time, with no cap (T105).
+func (h *Hotel) GroupsPage(ctx context.Context, current bool, page, size int) (Paged[GroupSummary], error) {
+	ids, err := onePage(ctx, h.db, `SELECT g.id`, `FROM booking_groups g`, groupWhere, `g.id DESC`, []any{current}, page, size,
+		func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	out := Paged[GroupSummary]{Items: []GroupSummary{}, Total: ids.Total, Page: ids.Page, Size: ids.Size}
+	if err != nil || len(ids.Items) == 0 {
+		return out, err
+	}
+	rows, err := h.db.QueryContext(ctx, groupListCols+` WHERE g.id IN (`+idList(ids.Items)+`) GROUP BY g.id ORDER BY g.id DESC`)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		s, err := scanGroupSummary(rows)
+		if err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, s)
 	}
 	return out, rows.Err()
 }

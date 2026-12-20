@@ -65,6 +65,11 @@ func (a *API) parking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		}
 		a.record(r, st, "parking_in", subject, "")
 	}
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.ParkingPage(r.Context(), r.URL.Query().Get("q"), r.URL.Query().Get("all") == "1", page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	v, err := a.o.Hotel.Parking(r.Context(), r.URL.Query().Get("q"))
 	a.ok(w, v, err)
 }

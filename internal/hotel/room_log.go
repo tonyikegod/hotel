@@ -147,23 +147,32 @@ func (h *Hotel) LeaveParking(ctx context.Context, id int64, by Actor) error {
 		return logChange(tx, now, "parking_exits", exit)
 	})
 }
+
+const (
+	parkingCols  = `SELECT p.id,p.plate,p.vehicle,coalesce(b.ref,''),coalesce(r.number,''),coalesce(g.name,''),p.visitor,p.created_at,p.logged_by,coalesce(e.created_at,''),coalesce(e.logged_by,'')`
+	parkingFrom  = `FROM parking p LEFT JOIN bookings b ON b.id=p.booking_id LEFT JOIN guests g ON g.id=b.guest_id LEFT JOIN rooms r ON r.id=b.room_id LEFT JOIN parking_exits e ON e.parking_id=p.id`
+	parkingWhere = `((?='' AND e.id IS NULL) OR (?<>'' AND (instr(p.plate,?)>0 OR instr(lower(coalesce(g.name,'')||' '||coalesce(r.number,'')||' '||p.vehicle||' '||coalesce(b.ref,'')||' '||p.visitor),lower(?))>0)))`
+)
+
+func scanParking(rows *sql.Rows) (v Parking, err error) {
+	err = rows.Scan(&v.ID, &v.Plate, &v.Vehicle, &v.Ref, &v.Room, &v.Guest, &v.Visitor, &v.In, &v.LoggedBy, &v.Out, &v.ReleasedBy)
+	return v, err
+}
+
+// Parking lists the newest cars here now, or with q the cars, past ones
+// included, whose plate, guest, room or visitor match.
 func (h *Hotel) Parking(ctx context.Context, q string) ([]Parking, error) {
+	p, err := h.ParkingPage(ctx, q, false, 1, MaxPageSize)
+	return p.Items, err
+}
+
+// ParkingPage is that list a page at a time (T105); with all and no q, every
+// car ever logged.
+func (h *Hotel) ParkingPage(ctx context.Context, q string, all bool, page, size int) (Paged[Parking], error) {
 	q = strings.TrimSpace(q)
-	rows, err := h.db.QueryContext(ctx, `SELECT p.id,p.plate,p.vehicle,coalesce(b.ref,''),coalesce(r.number,''),coalesce(g.name,''),p.visitor,p.created_at,p.logged_by,coalesce(e.created_at,''),coalesce(e.logged_by,'')
- FROM parking p LEFT JOIN bookings b ON b.id=p.booking_id LEFT JOIN guests g ON g.id=b.guest_id LEFT JOIN rooms r ON r.id=b.room_id LEFT JOIN parking_exits e ON e.parking_id=p.id
- WHERE (?='' AND e.id IS NULL) OR (?<>'' AND (instr(p.plate,?)>0 OR instr(lower(coalesce(g.name,'')||' '||coalesce(r.number,'')||' '||p.vehicle||' '||coalesce(b.ref,'')||' '||p.visitor),lower(?))>0))
- ORDER BY p.id DESC LIMIT 100`, q, q, plateKey(q), q)
-	if err != nil {
-		return nil, err
+	where, args := parkingWhere, []any{q, q, plateKey(q), q}
+	if all && q == "" {
+		where, args = `1=1`, nil
 	}
-	defer rows.Close()
-	list := []Parking{}
-	for rows.Next() {
-		var v Parking
-		if err := rows.Scan(&v.ID, &v.Plate, &v.Vehicle, &v.Ref, &v.Room, &v.Guest, &v.Visitor, &v.In, &v.LoggedBy, &v.Out, &v.ReleasedBy); err != nil {
-			return nil, err
-		}
-		list = append(list, v)
-	}
-	return list, rows.Err()
+	return onePage(ctx, h.db, parkingCols, parkingFrom, where, `p.id DESC`, args, page, size, scanParking)
 }

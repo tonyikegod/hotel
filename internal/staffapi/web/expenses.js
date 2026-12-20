@@ -10,7 +10,7 @@ function expensesPage() {
       this.exCats = (await this.api('GET', '/expenses/categories').catch(() => null)) || this.exCats;
       const { from, to } = this.exPeriod();
       const q = `?from=${from}&to=${to}`;
-      this.exList = (await this.run(() => this.api('GET', '/expenses' + q))) || [];
+      await this.farList('expenses', '/expenses' + q, v => { this.exList = v; });
       this.exReport = this.has('report.view') ? await this.api('GET', '/reports/expenses' + q).catch(() => null) : null;
     },
     exPeriod() {

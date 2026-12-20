@@ -157,12 +157,23 @@ func (h *Hotel) ResolvePowerIncident(ctx context.Context, id int64, by Actor, no
 	})
 }
 
+const (
+	incidentCols = `SELECT i.id, i.kind, i.device_id, p.name, COALESCE(r.number, ''), i.details,
+		i.opened_at, i.resolved_at, i.resolved_by, i.note`
+	incidentFrom = `FROM power_incidents i
+		JOIN power_devices p ON p.id = i.device_id LEFT JOIN rooms r ON r.id = i.room_id`
+)
+
+func scanIncident(rows *sql.Rows) (i PowerIncident, err error) {
+	err = rows.Scan(&i.ID, &i.Kind, &i.DeviceID, &i.DeviceName, &i.RoomNumber, &i.Details,
+		&i.OpenedAt, &i.ResolvedAt, &i.ResolvedBy, &i.Note)
+	return i, err
+}
+
 // ListPowerIncidents lists open incidents first, then the most recent
 // resolved ones.
 func (h *Hotel) ListPowerIncidents(ctx context.Context, limit int) ([]PowerIncident, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT i.id, i.kind, i.device_id, p.name, COALESCE(r.number, ''), i.details,
-		i.opened_at, i.resolved_at, i.resolved_by, i.note FROM power_incidents i
-		JOIN power_devices p ON p.id = i.device_id LEFT JOIN rooms r ON r.id = i.room_id
+	rows, err := h.db.QueryContext(ctx, incidentCols+` `+incidentFrom+`
 		ORDER BY i.resolved_at != '', i.opened_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -170,14 +181,18 @@ func (h *Hotel) ListPowerIncidents(ctx context.Context, limit int) ([]PowerIncid
 	defer rows.Close()
 	out := []PowerIncident{}
 	for rows.Next() {
-		var i PowerIncident
-		if err := rows.Scan(&i.ID, &i.Kind, &i.DeviceID, &i.DeviceName, &i.RoomNumber, &i.Details,
-			&i.OpenedAt, &i.ResolvedAt, &i.ResolvedBy, &i.Note); err != nil {
+		i, err := scanIncident(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, i)
 	}
 	return out, rows.Err()
+}
+
+// PastIncidentsPage is every resolved incident, newest first (T105).
+func (h *Hotel) PastIncidentsPage(ctx context.Context, page, size int) (Paged[PowerIncident], error) {
+	return onePage(ctx, h.db, incidentCols, incidentFrom, `i.resolved_at != ''`, `i.opened_at DESC, i.id DESC`, nil, page, size, scanIncident)
 }
 
 // PowerAllowance is a cleaning allowance: power on in an empty room for a while.

@@ -29,6 +29,9 @@ const fmtTime = s => {
   return lagosDay(d) === lagosDay(new Date()) ? fmtClock(s) : fmtDate(s) + ', ' + fmtClock(s);
 };
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+// Changes on their way, and those whose answer never came (see api).
+const SENDING = new Map(), UNSURE = new Map();
+const requestID = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const label = s => (s || '').replace(/_/g, ' ');
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const nights = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
@@ -193,8 +196,25 @@ function app() {
       setInterval(() => { if (this.me) this.refreshStatus(); }, 15000);
     },
 
+    // Every change goes out with a number, so it is saved once (T106). The same
+    // change pressed again while the first is on its way shares its answer. If
+    // no answer came (weak Wi-Fi), the next press repeats the number: when the
+    // first did arrive, the hotel server answers it without saving again.
     async api(method, path, body) {
+      if (method === 'GET') return this.send(method, path, body);
+      const key = method + ' ' + path + ' ' + JSON.stringify(body || {});
+      if (SENDING.has(key)) return SENDING.get(key);
+      const old = UNSURE.get(key), id = old && Date.now() - old.at < 120000 ? old.id : requestID();
+      UNSURE.delete(key);
+      const going = this.send(method, path, body, id);
+      SENDING.set(key, going);
+      try { return await going; }
+      catch (e) { if (e.network || e.status >= 500) UNSURE.set(key, { id, at: Date.now() }); throw e; }
+      finally { SENDING.delete(key); }
+    },
+    async send(method, path, body, id) {
       const headers = { 'Content-Type': 'application/json' };
+      if (id) headers['X-Request-Id'] = id;
       if (this.token) headers.Authorization = 'Bearer ' + this.token;
       let res;
       try {
@@ -212,12 +232,14 @@ function app() {
         const ap = await this.askApproval(data.error);
         if (ap) return this.api(method, path, Object.assign({}, body || {}, { approval: ap }));
       }
-      if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; throw e; }
+      if (!res.ok) { const e = new Error(data.error || ('Error ' + res.status)); e.code = data.code; e.status = res.status; throw e; }
       return data;
     },
     // toast: a short message. undo, if given, adds an Undo button.
     toast(msg, bad, undo) {
-      const t = { id: Math.random(), msg, bad, undo };
+      const same = this.toasts[this.toasts.length - 1];
+      if (same && same.msg === msg && !undo && Date.now() - same.at < 1500) return; // a second press of the same button
+      const t = { id: Math.random(), msg, bad, undo, at: Date.now() };
       this.toasts.push(t);
       setTimeout(() => { this.toasts = this.toasts.filter(x => x.id !== t.id); }, undo ? 8000 : bad ? 6000 : 3500);
     },
@@ -439,9 +461,9 @@ function app() {
     },
 
     // ---- room board ----
-    cars: [], car: {plate:'',vehicle:'',ref:'',visitor:''}, carQuery:'', roomNotes:[], roomNote:'',
+    cars: [], car: {plate:'',vehicle:'',ref:'',visitor:''}, carQuery:'', carAll: false, roomNotes:[], roomNote:'',
     async loadCars() {
-      this.cars = (await this.run(() => this.api('GET','/parking?q='+encodeURIComponent(this.carQuery)))) || [];
+      await this.farList('cars', '/parking?q=' + encodeURIComponent(this.carQuery) + (this.carAll ? '&all=1' : ''), v => { this.cars = v; });
     },
     async logCar(id) {
       if (await this.run(() => this.api('POST', id ? '/parking/'+id+'/leave' : '/parking', id ? {} : this.car), 'Parking register updated')) {
@@ -745,10 +767,10 @@ function app() {
     },
     async loadInvoices() {
       if (!this.invf.from) { this.invf.from = this.today.slice(0, 8) + '01'; this.invf.to = this.today; }
-      const q = new URLSearchParams(this.invf);
-      this.invoices = (await this.run(() => this.api('GET', '/invoices?' + q))) || [];
+      const r = await this.farList('invoices', '/invoices?' + new URLSearchParams(this.invf), v => { this.invoices = v; });
+      if (r) this.invSum = { made: r.made, unpaid: r.unpaid_kobo, paid: r.paid_kobo };
     },
-    invoiceSum(list, status) { return list.filter(i => i.status === status).reduce((n, i) => n + i.total_kobo, 0); },
+    invSum: { made: 0, unpaid: 0, paid: 0 },
     invItems(f) { return f.lines.filter(l => l.kind === 'charge' || l.kind === 'discount'); },
     invPayments(f) { return f.lines.filter(l => l.kind === 'payment' || l.kind === 'refund'); },
     async loadInvForm() {
@@ -771,6 +793,7 @@ function app() {
       const v = await this.run(() => this.api('GET', '/day-close'));
       if (!v) return;
       this.dc = v; this.dcPick = {}; this.dcSet = { ...v.settings };
+      this.farList('closes', '/day-close', l => { if (this.dc) this.dc.recent = l; }, 10);
     },
     received(t) { return Object.values(t.payments || {}).reduce((a, b) => a + b, 0); },
     dcPicked() { return Object.keys(this.dcPick).filter(r => this.dcPick[r]); },
@@ -800,7 +823,7 @@ function app() {
 
     // ---- guests ----
     async loadGuests() {
-      this.guestList = (await this.run(() => this.api('GET', '/guests?q=' + encodeURIComponent(this.gq)))) || [];
+      await this.farList('guests', '/guests?q=' + encodeURIComponent(this.gq), v => { this.guestList = v; });
     },
     async loadGuest() {
       this.mergeQ = ''; this.mergeHits = [];
@@ -808,6 +831,7 @@ function app() {
       if (!p) return;
       if (String(p.id) !== this.param) { history.replaceState(null, '', '#/guest/' + p.id); this.param = String(p.id); }
       this.guest = p;
+      this.farList('gstays', '/guests/' + p.id, v => { if (this.guest && this.guest.id === p.id) this.guest.bookings = v; });
     },
     editGuest() {
       const g = this.guest;
@@ -1143,9 +1167,15 @@ function app() {
       if (!this.outlet) return;
       this.menu = (await this.run(() => this.api('GET', '/menu?outlet_id=' + this.outlet.id))) || [];
       this.orders = (await this.run(() => this.api('GET', '/orders/open?outlet_id=' + this.outlet.id))) || [];
-      this.closed = (await this.run(() => this.api('GET', '/orders/closed?outlet_id=' + this.outlet.id))) || [];
+      await this.loadClosed();
       if (this.order) this.order = this.orders.find(o => o.ref === this.order.ref) || null;
       await this.loadPosExtras();
+    },
+    closedDay: '', closedSum: { n: 0, kobo: 0 },
+    async loadClosed() {
+      const day = this.closedDay || this.today;
+      const r = await this.farList('posclosed', '/orders/closed?outlet_id=' + this.outlet.id + '&date=' + day, v => { this.closed = v; }, 10);
+      if (r) this.closedSum = { n: r.sold, kobo: r.sold_kobo };
     },
     pickOutlet(o) { this.outlet = o; this.order = null; this.cat = ''; this.loadPos(); },
     cats() { return [...new Set(this.menu.map(m => m.category || 'Other'))]; },
@@ -1186,7 +1216,6 @@ function app() {
       const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order voided');
       if (o) { this.order = null; this.loadPos(); }
     },
-    closedTotal() { return this.closed.filter(o => o.status !== 'void').reduce((a, o) => a + o.total_kobo, 0); },
 
     // ---- kitchen ----
     async loadKitchen(quiet) {
@@ -1273,6 +1302,15 @@ function app() {
       this.depStart ||= this.today; this.depEnd ||= this.today;
       this.depart=await this.run(()=>this.api('GET','/departments?from='+this.depStart+'&to='+this.depEnd));
       if(!this.has('stock.manage')) this.stock=this.depart?.Items || [];
+      else await this.farList('requests','/departments',v=>{ if(this.depart) this.depart.Requests=v; },10);
+    },
+    requestState(r) { return { requested: 'Waiting for approval', approved: 'Approved by ' + r.Handler + ', not issued yet', issued: 'Issued by ' + r.Handler, cancelled: 'Cancelled by ' + r.Handler }[r.Status] || label(r.Status); },
+    // Outlets still selling from the main store (the setting a new one starts
+    // with) while some department holds stock of its own (T106).
+    depLoose() {
+      const d = this.depart; if (!d || !d.Balances) return [];
+      const own = Object.entries(d.Balances).some(([id, items]) => id !== '1' && Object.values(items || {}).some(q => q > 0));
+      return own ? this.outlets.filter(o => o.active && d.Outlets[o.id] === 1) : [];
     },
     async depSave(kind,request=0,outlet=0,to=this.depTo){
       const body={kind,request,outlet,to:Number(to),name:this.depName,item:Number(this.depItem),from:Number(this.depFrom),qty:Number(this.depQty),note:this.depNote};
@@ -1289,7 +1327,8 @@ function app() {
     },
     async openItem(it) {
       this.item = it; this.mv = { kind: 'receive', qty: '', note: '' };
-      this.moves = (await this.run(() => this.api('GET', `/stock/${it.id}/moves`))) || [];
+      this.moves = [];
+      await this.farList('moves', `/stock/${it.id}/moves`, v => { this.moves = v; });
     },
     async moveItem() {
       const it = await this.run(() => this.api('POST', `/stock/${this.item.id}/move`, { kind: this.mv.kind, qty: Number(this.mv.qty), note: this.mv.note }), 'Stock updated');

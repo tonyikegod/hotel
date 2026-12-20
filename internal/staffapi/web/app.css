@@ -200,7 +200,7 @@ button.status,a.status{cursor:pointer;min-height:var(--tap)}a.status:hover{text-
 .cardhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
 .cardhead h2{margin:0}.cardhead p{margin:2px 0 0;color:var(--text-2);font-size:var(--t-small)}
 .lines{list-style:none;margin:0;padding:0}
-.grid-head,.lines li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.1fr) 132px;gap:12px;align-items:center}
+.grid-head,.lines li{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.2fr) 116px;gap:8px;align-items:center}
 .grid-head{padding:8px 12px;border-radius:var(--r-sm);background:var(--bg);color:var(--text-2);font-size:var(--t-small);font-weight:600}
 .lines li{min-height:64px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .lines li:last-child{border-bottom:0}

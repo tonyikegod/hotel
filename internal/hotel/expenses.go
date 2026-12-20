@@ -152,13 +152,15 @@ func (h *Hotel) expense(ctx context.Context, id int64) (Expense, error) {
 }
 
 // ListExpenses lists the expenses dated in [from, to), newest first, voided
-// ones included. With staffID set, only those that person recorded.
+// ones included. With staffID set, only those that person recorded. Every one
+// of them: the download for the accountant and the totals need the whole
+// period (it stopped at 2,000 without saying so before T105).
 func (h *Hotel) ListExpenses(ctx context.Context, from, to string, staffID int64) ([]Expense, error) {
 	if _, err := h.stay(from, to, false); err != nil {
 		return nil, err
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT `+expenseColumns+` FROM expenses
-		WHERE date >= ? AND date < ? AND (? = 0 OR staff_id = ?) ORDER BY date DESC, id DESC LIMIT 2000`,
+		WHERE date >= ? AND date < ? AND (? = 0 OR staff_id = ?) ORDER BY date DESC, id DESC`,
 		from, to, staffID, staffID)
 	if err != nil {
 		return nil, err
@@ -173,6 +175,15 @@ func (h *Hotel) ListExpenses(ctx context.Context, from, to string, staffID int64
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// ExpensesPage is one page of ListExpenses (T105).
+func (h *Hotel) ExpensesPage(ctx context.Context, from, to string, staffID int64, page, size int) (Paged[Expense], error) {
+	if _, err := h.stay(from, to, false); err != nil {
+		return Paged[Expense]{}, err
+	}
+	return onePage(ctx, h.db, `SELECT `+expenseColumns, `FROM expenses`, `date >= ? AND date < ? AND (? = 0 OR staff_id = ?)`,
+		`date DESC, id DESC`, []any{from, to, staffID, staffID}, page, size, func(rows *sql.Rows) (Expense, error) { return scanExpense(rows) })
 }
 
 // ExpenseCategories is the hotel's categories, most used first, followed by
