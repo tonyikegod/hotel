@@ -46,18 +46,22 @@ func (a *API) signOutEverywhere(w http.ResponseWriter, r *http.Request, st hotel
 
 func (a *API) unlockStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	err := a.o.Hotel.UnlockStaff(r.Context(), id)
-	if err == nil {
-		a.record(r, st, "login_unlocked", "staff "+r.PathValue("id"), "")
+	if !a.manage(w, r, st, "unlock staff "+r.PathValue("id"),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckSenior(r.Context(), by, id, true) },
+		func() error { return a.o.Hotel.UnlockStaff(r.Context(), id) }) {
+		return
 	}
-	a.ok(w, map[string]any{"id": id}, err)
+	a.record(r, st, "login_unlocked", "staff "+r.PathValue("id"), "")
+	a.ok(w, map[string]any{"id": id}, nil)
 }
 
 func (a *API) signOutStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	err := a.o.Hotel.SignOutEverywhere(r.Context(), id)
-	if err == nil {
-		a.record(r, st, "signed_out_everywhere", "staff "+r.PathValue("id"), "by admin")
+	if !a.manage(w, r, st, "sign out staff "+r.PathValue("id"),
+		func(by hotel.Staff) error { return a.o.Hotel.CheckSenior(r.Context(), by, id, true) },
+		func() error { return a.o.Hotel.SignOutEverywhere(r.Context(), id) }) {
+		return
 	}
-	a.ok(w, map[string]any{"id": id}, err)
+	a.record(r, st, "signed_out_everywhere", "staff "+r.PathValue("id"), "by "+st.Username)
+	a.ok(w, map[string]any{"id": id}, nil)
 }

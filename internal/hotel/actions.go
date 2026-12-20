@@ -32,6 +32,7 @@ var actionNames = map[string]string{
 	"staff_permissions":     "Staff member's permissions changed",
 	"role_saved":            "Role saved",
 	"role_deleted":          "Role deleted",
+	"staff_change_refused":  "Tried to give out more access than they have (refused)",
 	"approval_limits":       "Supervisor approval limits changed",
 
 	// bookings and guests

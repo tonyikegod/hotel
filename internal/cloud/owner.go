@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -146,6 +147,23 @@ func dateRange(r *http.Request, h *hotel.Hotel) (string, string) {
 	return from, to
 }
 
+// ownerOverview is the owner's month at a glance (T96): earned and received
+// kept apart, the same days of last month to compare, what is owed, cash
+// shortages, and a profit estimate only from recorded expenses.
+func (s *Server) ownerOverview(w http.ResponseWriter, r *http.Request, t Tenant) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	o, err := h.Overview(r.Context(), r.URL.Query().Get("month"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}
+
 func (s *Server) ownerReport(w http.ResponseWriter, r *http.Request, t Tenant) {
 	h, err := s.hotelDB(t)
 	if err != nil {
@@ -178,6 +196,17 @@ func (s *Server) ownerBookings(w http.ResponseWriter, r *http.Request, t Tenant)
 			return
 		}
 		writeJSON(w, http.StatusOK, []hotel.Booking{b})
+		return
+	}
+	if q := r.URL.Query(); q.Has("page") { // one page, no cap, with the total (T95)
+		page, _ := strconv.Atoi(q.Get("page"))
+		size, _ := strconv.Atoi(q.Get("size"))
+		pg, err := h.BookingsPage(r.Context(), from, to, q.Get("status"), q.Get("q"), page, size)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, pg)
 		return
 	}
 	list, err := h.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
@@ -446,6 +475,17 @@ func (s *Server) ownerAudit(w http.ResponseWriter, r *http.Request, t Tenant) {
 	h, err := s.hotelDB(t)
 	if err != nil {
 		s.writeErr(w, err)
+		return
+	}
+	if q := r.URL.Query(); q.Has("page") { // the whole log, a page at a time (T95)
+		page, _ := strconv.Atoi(q.Get("page"))
+		size, _ := strconv.Atoi(q.Get("size"))
+		pg, err := h.AuditPage(r.Context(), q.Get("q"), q.Get("from"), q.Get("to"), page, size)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, pg)
 		return
 	}
 	list, err := h.ListAudit(r.Context(), 300)

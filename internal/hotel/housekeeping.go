@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -176,7 +177,16 @@ type Today struct {
 	// Overstays are departures past the hotel's check-out time (or date).
 	Overstays    []string `json:"overstays"` // booking refs
 	CheckoutTime string   `json:"checkout_time"`
+	// ArrivalsTotal and DeparturesTotal count every booking due, also when
+	// the lists stop at TodayListMost (T95): the screen says "500 of 612"
+	// instead of hiding the rest. Old bookings never marked no-show stay
+	// "arriving" until someone does.
+	ArrivalsTotal   int `json:"arrivals_total"`
+	DeparturesTotal int `json:"departures_total"`
 }
+
+// TodayListMost is the most bookings each of today's lists sends.
+const TodayListMost = 500
 
 // TodayView builds the dashboard for the hotel's current local date.
 func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
@@ -219,6 +229,12 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 	if err != nil {
 		return t, err
 	}
+	if err := h.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM bookings WHERE status = 'confirmed' AND check_in <= ?),
+		(SELECT COUNT(*) FROM bookings WHERE status = 'checked_in' AND check_out <= ?)`, t.Date, t.Date).
+		Scan(&t.ArrivalsTotal, &t.DeparturesTotal); err != nil {
+		return t, err
+	}
 	if t.Arrived, err = h.listWhere(ctx, `b.status IN ('checked_in', 'checked_out') AND b.checked_in_at >= ? AND b.checked_in_at < ?`, from, to); err != nil {
 		return t, err
 	}
@@ -250,7 +266,7 @@ func (h *Hotel) dayBoundsUTC(date string) (string, string) {
 }
 
 func (h *Hotel) listWhere(ctx context.Context, where string, args ...any) ([]Booking, error) {
-	rows, err := h.db.QueryContext(ctx, bookingSelect+" WHERE "+where+" ORDER BY r.number LIMIT 500", args...)
+	rows, err := h.db.QueryContext(ctx, bookingSelect+" WHERE "+where+" ORDER BY r.number LIMIT "+strconv.Itoa(TodayListMost), args...)
 	if err != nil {
 		return nil, err
 	}

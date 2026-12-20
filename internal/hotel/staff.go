@@ -390,6 +390,58 @@ func (h *Hotel) Audit(ctx context.Context, by Actor, action, subject, details st
 	})
 }
 
+// AuditPage is one page of the activity log, newest first, with every
+// entry reachable however old (T95). q matches the person, the action, the
+// subject or the details; from and to (local dates, to not included) limit
+// the days. Empty means no limit.
+func (h *Hotel) AuditPage(ctx context.Context, q, from, to string, page, size int) (Paged[AuditEntry], error) {
+	out := Paged[AuditEntry]{Items: []AuditEntry{}}
+	where, args := `1 = 1`, []any{}
+	if q = strings.TrimSpace(q); q != "" {
+		// Staff search in the words they see ("checked in", "refund"), so
+		// the plain names of actions count as well as the stored codes.
+		f := like(q)
+		cond, low := `staff_name LIKE ? OR subject LIKE ? OR details LIKE ? OR action = ?`, strings.ToLower(q)
+		args = append(args, f, f, f, strings.ReplaceAll(low, " ", "_"))
+		for code, name := range actionNames {
+			if strings.Contains(strings.ToLower(name), low) || strings.Contains(code, strings.ReplaceAll(low, " ", "_")) {
+				cond += ` OR action = ?`
+				args = append(args, code)
+			}
+		}
+		where += ` AND (` + cond + `)`
+	}
+	if from != "" {
+		fromUTC, _ := h.dayBoundsUTC(from)
+		where += ` AND created_at >= ?`
+		args = append(args, fromUTC)
+	}
+	if to != "" {
+		toUTC, _ := h.dayBoundsUTC(to)
+		where += ` AND created_at < ?`
+		args = append(args, toUTC)
+	}
+	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE `+where, args...).Scan(&out.Total); err != nil {
+		return out, err
+	}
+	var offset int
+	out.Page, out.Size, offset = pageBounds(page, size, out.Total)
+	rows, err := h.db.QueryContext(ctx, `SELECT id, staff_name, action, subject, details, created_at
+		FROM audit_log WHERE `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, append(args, out.Size, offset)...)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e AuditEntry
+		if err := rows.Scan(&e.ID, &e.StaffName, &e.Action, &e.Subject, &e.Details, &e.CreatedAt); err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, e)
+	}
+	return out, rows.Err()
+}
+
 // ListAudit returns the newest entries first.
 func (h *Hotel) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
 	if limit <= 0 || limit > 500 {
