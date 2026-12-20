@@ -66,7 +66,11 @@ type Config struct {
 	TelegramBot       string
 	AlertEvery        time.Duration // default 30 seconds
 	OfflineAlertAfter time.Duration // default 10 minutes
-	SummaryAt         time.Duration // morning summary time after local midnight; default 8h
+	// OpenHotels is how many hotels' databases to keep open at once, about;
+	// 0 means 400 (T104). HotelIdle closes one unused this long; default 20 seconds.
+	OpenHotels int
+	HotelIdle  time.Duration
+	SummaryAt  time.Duration // morning summary time after local midnight; default 8h
 
 	// CloseEvery is how often hotels without their own server PC are checked
 	// for an automatic end-of-day close; default 5 minutes.
@@ -124,8 +128,8 @@ type Server struct {
 	log                   *slog.Logger
 	mux                   *http.ServeMux
 
+	hotels *hotelPool // the hotels' own databases (hotelpool.go)
 	mu     sync.Mutex
-	hotels map[int64]*hotel.Hotel
 	staff  map[int64]*staffapi.API
 
 	delivery     providers
@@ -234,9 +238,9 @@ func New(cfg Config) (*Server, error) {
 		ipFails:      auth.NewThrottle(LoginFailsPerIP, LoginWindow),
 		accountFails: auth.NewThrottle(LoginFailsPerAccount, LoginWindow),
 		errs:         &keptErrors{},
-		hotels:       map[int64]*hotel.Hotel{},
 		staff:        map[int64]*staffapi.API{},
 	}
+	s.hotels = newHotelPool(filepath.Join(cfg.DataDir, "tenants"), cfg.OpenHotels, cfg.HotelIdle, s.kickEvents)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
 	if err := s.loadSite(context.Background()); err != nil {
@@ -266,31 +270,15 @@ func (s *Server) Close() {
 	s.alerts.stop()
 	s.guests.stop()
 	<-s.guests.done
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, h := range s.hotels {
-		h.Close()
-	}
+	s.hotels.close()
 	s.saveVisits(context.Background())
 	s.guide.Close()
 	s.control.close()
 }
 
-// hotelDB opens (once) the hotel's database file on the VPS.
+// hotelDB is the hotel's database on the VPS, opened when first asked for.
 func (s *Server) hotelDB(t Tenant) (*hotel.Hotel, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if h := s.hotels[t.ID]; h != nil {
-		return h, nil
-	}
-	h, err := hotel.Open(filepath.Join(s.cfg.DataDir, "tenants", fmt.Sprintf("%d.db", t.ID)))
-	if err != nil {
-		return nil, err
-	}
-	id := t.ID
-	h.OnEvent = func() { s.kickEvents(id) } // cloud-only hotels record events here
-	s.hotels[t.ID] = h
-	return h, nil
+	return s.hotels.get(t.ID)
 }
 
 // staffAPI is the staff app of a cloud-only hotel.

@@ -215,17 +215,19 @@ func lagos() *time.Location {
 
 // maybeSummary sends yesterday's figures once a day after SummaryAt.
 func (s *Server) maybeSummary(ctx context.Context, t Tenant) {
-	h, err := s.hotelDB(t)
-	if err != nil {
-		return
-	}
-	now := h.Now().In(h.Location)
-	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, h.Location)
+	// Looked at every half minute for every hotel with alerts, so the hotel's
+	// own database is opened only when its summary is due (T104).
+	now := time.Now().In(lagos())
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	if now.Sub(midnight) < s.cfg.SummaryAt {
 		return
 	}
 	today := now.Format("2006-01-02")
 	if t.LastSummary == today {
+		return
+	}
+	h, err := s.hotelDB(t)
+	if err != nil {
 		return
 	}
 	text, err := s.summaryText(ctx, t, h, today)

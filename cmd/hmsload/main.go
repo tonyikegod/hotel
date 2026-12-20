@@ -65,6 +65,10 @@ var (
 	activity  = flag.Duration("activity", time.Minute, "each hotel's front desk makes a booking and takes a payment this often")
 	pid       = flag.Int("pid", 0, "process id of hms cloud, to sample its CPU, memory and open files")
 	verbose   = flag.Bool("v", false, "show the simulated hotels' logs")
+	light     = flag.Int("light", 0, "of these hotels, how many to play with a light stand-in for the hotel PC (light.go), for sizes one machine can't run for real")
+	idleOnly  = flag.Int("idle", 0, "more hotels that only sign up: registered, never connected, their pages still looked at")
+	signups   = flag.Int("signups", 4, "sign-ups at a time")
+	searches  = flag.Float64("searches", 0, "platform pages per second (home, a state's hotels, search suggestions)")
 	setupOnly = flag.Bool("setup-only", false, "sign up and seed the hotels, then stop")
 )
 
@@ -109,6 +113,15 @@ func main() {
 	if *setupOnly {
 		return
 	}
+	var real, everyone []*simHotel
+	for _, h := range hs {
+		if h.srv != nil {
+			real = append(real, h)
+		}
+	}
+	for i := range *hotels + *idleOnly {
+		everyone = append(everyone, &simHotel{slug: slugOf(i)})
+	}
 	if err := waitOnline(ctx, hs); err != nil {
 		fmt.Fprintln(os.Stderr, "hmsload:", err)
 		os.Exit(1)
@@ -127,9 +140,10 @@ func main() {
 		wg.Add(1)
 		go func() { defer wg.Done(); h.frontDesk(runCtx, st) }()
 	}
-	wg.Add(2)
-	go func() { defer wg.Done(); guests(runCtx, hs, *views, st, pageView) }()
-	go func() { defer wg.Done(); guests(runCtx, hs, *bookings, st, book) }()
+	wg.Add(3)
+	go func() { defer wg.Done(); guests(runCtx, everyone, *views, st, pageView) }()
+	go func() { defer wg.Done(); guests(runCtx, real, *bookings, st, book) }() // only a real hotel server can take a booking
+	go func() { defer wg.Done(); guests(runCtx, hs, *searches, st, search) }()
 	fmt.Printf("measuring for %s: %.0f page views/s, %.1f bookings/s, a desk booking per hotel every %s\n",
 		*duration, *views, *bookings, *activity)
 	wg.Wait()
@@ -141,7 +155,8 @@ func main() {
 
 type simHotel struct {
 	slug   string
-	srv    *edge.Server
+	srv    *edge.Server // nil for a light one
+	light  *lightPC
 	typeID int64
 	rooms  []int64
 	rng    *rand.Rand
@@ -151,9 +166,14 @@ func setUp(ctx context.Context) ([]*simHotel, error) {
 	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
 		return nil, err
 	}
-	hs := make([]*simHotel, *hotels)
-	errs := make(chan error, *hotels)
-	sem := make(chan struct{}, 4) // sign-ups hash a password on the VPS: a few at a time
+	n := *hotels + *idleOnly
+	hs := make([]*simHotel, n)
+	errs := make(chan error, n)
+	first, err := firstSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sem := make(chan struct{}, max(*signups, 1)) // sign-ups hash a password on the VPS: a few at a time
 	var wg sync.WaitGroup
 	var done atomic.Int32
 	for i := range hs {
@@ -162,13 +182,22 @@ func setUp(ctx context.Context) ([]*simHotel, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			h, err := startHotel(ctx, i)
+			var h *simHotel
+			var err error
+			switch {
+			case i >= *hotels:
+				h, err = registerOnly(ctx, i)
+			case i >= *hotels-*light:
+				h, err = startLight(ctx, i, first)
+			default:
+				h, err = startHotel(ctx, i)
+			}
 			if err != nil {
 				errs <- fmt.Errorf("hotel %d: %w", i+1, err)
 				return
 			}
 			hs[i] = h
-			if n := done.Add(1); n%50 == 0 {
+			if n := done.Add(1); n%250 == 0 {
 				fmt.Printf("  %d hotels ready\n", n)
 			}
 		}()
@@ -178,11 +207,13 @@ func setUp(ctx context.Context) ([]*simHotel, error) {
 	if err := <-errs; err != nil {
 		return nil, err
 	}
-	return hs, nil
+	return hs[:*hotels], nil
 }
 
+func slugOf(i int) string { return fmt.Sprintf("lt%04d", i+1) }
+
 func startHotel(ctx context.Context, i int) (*simHotel, error) {
-	slug := fmt.Sprintf("lt%04d", i+1)
+	slug := slugOf(i)
 	dir := filepath.Join(*dataDir, slug)
 	// Each hotel PC calls from its own address, as real ones do (the VPS
 	// limits pairing attempts per address).
@@ -304,7 +335,7 @@ func signUp(ctx context.Context, slug string, i int) (string, error) {
 // waitOnline waits until every hotel's page offers booking: each hotel has
 // polled the VPS.
 func waitOnline(ctx context.Context, hs []*simHotel) error {
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(2*time.Minute + time.Duration(len(hs))*20*time.Millisecond)
 	for {
 		offline := 0
 		for _, h := range hs {
@@ -317,7 +348,7 @@ func waitOnline(ctx context.Context, hs []*simHotel) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%d hotels still offline after 2 minutes", offline)
+			return fmt.Errorf("%d hotels still offline", offline)
 		}
 		fmt.Printf("  waiting for %d hotels to come online\n", offline)
 		time.Sleep(5 * time.Second)
@@ -327,6 +358,10 @@ func waitOnline(ctx context.Context, hs []*simHotel) error {
 // frontDesk makes a desk booking and takes a payment about once per
 // -activity, like a quiet hotel: a few changes for the hotel PC to push.
 func (h *simHotel) frontDesk(ctx context.Context, st *stats) {
+	if h.light != nil {
+		h.light.desk(ctx, st)
+		return
+	}
 	sleepCtx(ctx, time.Duration(h.rng.Int64N(int64(*activity)))) // spread the hotels out
 	for ctx.Err() == nil {
 		in := time.Now().AddDate(0, 0, 1+h.rng.IntN(90))
@@ -383,6 +418,14 @@ func pageView(ctx context.Context, h *simHotel, ip string, st *stats) {
 	if strings.Contains(body, "system is offline") {
 		st.count("page showed the hotel offline")
 	}
+}
+
+// search is someone looking for a hotel on the platform's own pages.
+func search(ctx context.Context, _ *simHotel, ip string, st *stats) {
+	p := [][2]string{{"/", "home page"}, {"/hotels/lagos", "a state's hotels"}, {"/api/suggest?q=ik", "search suggestions"}}[rand.IntN(3)]
+	t0 := time.Now()
+	_, status, err := get(ctx, p[0], ip)
+	st.record(p[1], time.Since(t0), status, err)
 }
 
 func book(ctx context.Context, h *simHotel, ip string, st *stats) {

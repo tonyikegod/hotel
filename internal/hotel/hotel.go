@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hms/internal/store"
@@ -43,6 +45,14 @@ type Hotel struct {
 	// OnEvent, if set, is called after a commit that recorded an event (see
 	// events.go). The VPS uses it to send alerts for cloud-only hotels.
 	OnEvent func()
+	idle    atomic.Int64 // connections kept between requests (KeepIdle)
+	restMu  sync.Mutex
+	// closeNext is when AutoClose has something to look at again, so the
+	// check once a minute doesn't open the file each time (T104). Kept in
+	// memory only; zero means look now.
+	closeMu   sync.Mutex
+	closeNext time.Time
+	closeSeq  int // counts changes of the day-close settings
 	// eventPending is set (under mu) by event() during a write.
 	eventPending bool
 }
@@ -82,6 +92,25 @@ func Open(path string) (*Hotel, error) {
 
 // Close closes the database.
 func (h *Hotel) Close() error { return h.db.Close() }
+
+// KeepIdle sets how many unused connections stay open between requests.
+func (h *Hotel) KeepIdle(n int) {
+	h.idle.Store(int64(n))
+	h.db.SetMaxIdleConns(n)
+}
+
+// Rest closes the connections nobody is using, and with the last of them the
+// file and its memory. Work that is running keeps its connection; the next
+// call opens one again. Safe at any time, from any goroutine (T104).
+func (h *Hotel) Rest() {
+	h.restMu.Lock()
+	defer h.restMu.Unlock()
+	h.db.SetMaxIdleConns(-1)
+	h.db.SetMaxIdleConns(int(max(h.idle.Load(), 1)))
+}
+
+// Conns is how many connections are open now, in use or not.
+func (h *Hotel) Conns() int { return h.db.Stats().OpenConnections }
 
 // Error is a business-rule error with a stable code that can cross the
 // network between the VPS and the hotel server.
@@ -204,6 +233,12 @@ func (h *Hotel) SetMeta(ctx context.Context, key, value string) error {
 	defer h.mu.Unlock()
 	_, err := h.db.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	if strings.HasPrefix(key, "day_close_") {
+		h.closeMu.Lock() // AutoClose looks at the new setting at once
+		h.closeNext = time.Time{}
+		h.closeSeq++
+		h.closeMu.Unlock()
+	}
 	return err
 }
 

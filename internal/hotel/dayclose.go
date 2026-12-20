@@ -395,12 +395,25 @@ func (h *Hotel) SetDayCloseSettings(ctx context.Context, s DayCloseSettings) (Da
 // has switched the automatic close on and its time has come. It is cheap to
 // call often: with the close off, or nothing to do, it only reads settings.
 func (h *Hotel) AutoClose(ctx context.Context) ([]DayClose, error) {
+	now := h.Now().In(h.Location)
+	h.closeMu.Lock()
+	wait, seq := now.Before(h.closeNext), h.closeSeq
+	h.closeMu.Unlock()
+	if wait {
+		return nil, nil
+	}
 	set, err := h.DayCloseSettings(ctx)
-	if err != nil || !set.Auto {
+	if err != nil {
 		return nil, err
 	}
-	now := h.Now().In(h.Location)
+	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, h.Location)
+	if !set.Auto {
+		h.closeAgain(seq, midnight) // or when someone switches it on: SetMeta
+		return nil, nil
+	}
 	if now.Format("15:04") < set.Time {
+		at, _ := time.Parse("15:04", set.Time)
+		h.closeAgain(seq, time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, h.Location))
 		return nil, nil
 	}
 	today := now.Format(dateLayout)
@@ -408,8 +421,12 @@ func (h *Hotel) AutoClose(ctx context.Context) ([]DayClose, error) {
 	var out []DayClose
 	for range MaxAutoCatchUp {
 		next, _, err := nextToClose(ctx, h.db, today)
-		if err != nil || next >= today {
+		if err != nil {
 			return out, err
+		}
+		if next >= today {
+			h.closeAgain(seq, midnight) // every day so far is closed
+			return out, nil
 		}
 		c, err := h.CloseDay(ctx, CloseDayRequest{Date: next, By: system, Automatic: true, NoShowUnpaid: set.NoShowUnpaid})
 		if err != nil {
@@ -421,4 +438,14 @@ func (h *Hotel) AutoClose(ctx context.Context) ([]DayClose, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// closeAgain says when AutoClose must look again, unless the settings it
+// read (seq) have been changed since.
+func (h *Hotel) closeAgain(seq int, at time.Time) {
+	h.closeMu.Lock()
+	defer h.closeMu.Unlock()
+	if seq == h.closeSeq {
+		h.closeNext = at
+	}
 }

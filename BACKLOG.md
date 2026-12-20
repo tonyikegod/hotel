@@ -144,6 +144,7 @@ apply to every task here.
 | T101 | (called T92 in its code) Publish every eligible photo at once; unpublish and undo with a record of each photo; more kinds of photo, better covers, copies and damaged files found; photos moved to the right hotel; a gallery for guests | P1 | L | T89 | [x] |
 | T102 | No guest into a room that isn't clean: the desk picks another room, records the guest as here and waiting, or a manager allows it with a PIN and a reason kept in the activity log. Walk-ins, bookings, groups and room moves; the bell rings when the room is ready | P0 | M | T98 | [x] |
 | T103 | False "power on with no guest" alarms: a check of the devices during the two minutes before a room's power goes off after check-out, or as cleaning power ends, told the owner someone had switched it on | P0 | S | – | [x] |
+| T104 | The VPS closes a hotel's database when nobody is using it (20 seconds idle, about 400 open at once, HMS_OPEN_HOTELS) and shows it in the console; loops that opened every hotel each minute no longer do; a capacity test with the real driver on GitHub's machines | P0 | M | T100 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
