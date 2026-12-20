@@ -630,7 +630,7 @@ func TestInvitations(t *testing.T) {
 func many(t testing.TB, n int) *Store {
 	g := open(t)
 	tx, _ := g.DB.Begin()
-	st, err := tx.Prepare(`INSERT INTO hotels(source,source_id,name,name_key,state,city,address,address_ok,lifecycle,phone,lat_e6,lng_e6,source_hash,import_id,created_at,updated_at) VALUES('test',?,?,?,?,?,?,1,'published',?,?,?,'x',1,'x','x')`)
+	st, err := tx.Prepare(`INSERT INTO hotels(source,source_id,name,name_key,state,city,address,address_ok,lifecycle,phone,lat_e6,lng_e6,pin_precision,source_hash,import_id,created_at,updated_at) VALUES('test',?,?,?,?,?,?,1,'published',?,?,?,'building','x',1,'x','x')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -730,9 +730,9 @@ func TestFullestFirstAndSearch(t *testing.T) {
 func TestLargeGuideUsesItsIndexes(t *testing.T) {
 	g := many(t, 15000)
 	for q, index := range map[string]string{
-		`SELECT id FROM hotels WHERE ` + live + ` AND state='Lagos' AND (thin,name_key,id)>(12,'m',1) ORDER BY thin,name_key,id LIMIT 21`:               "hotels_state",
-		`SELECT id FROM hotels WHERE ` + live + ` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN 6000000 AND 6100000 AND lng_e6 BETWEEN 3000000 AND 4000000`: "hotels_pin",
-		`SELECT state,count(*) FROM hotels INDEXED BY hotels_state WHERE ` + live + ` GROUP BY state`:                                                   "hotels_state",
+		`SELECT id FROM hotels WHERE ` + live + ` AND state='Lagos' AND (thin,name_key,id)>(12,'m',1) ORDER BY thin,name_key,id LIMIT 21`:                                            "hotels_state",
+		`SELECT id FROM hotels WHERE ` + live + ` AND lat_e6 IS NOT NULL AND pin_precision='building' AND lat_e6 BETWEEN 6000000 AND 6100000 AND lng_e6 BETWEEN 3000000 AND 4000000`: "hotels_pin",
+		`SELECT state,count(*) FROM hotels INDEXED BY hotels_state WHERE ` + live + ` GROUP BY state`:                                                                                "hotels_state",
 	} {
 		rows, err := g.rows(ctx, `EXPLAIN QUERY PLAN `+q)
 		if err != nil || !strings.Contains(fmt.Sprint(rows), index) || strings.Contains(fmt.Sprint(rows), "TEMP B-TREE") {

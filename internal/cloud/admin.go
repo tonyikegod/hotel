@@ -36,7 +36,7 @@ var adminFiles = sync.OnceValue(func() http.Handler {
 	}
 	page := strings.Replace(string(read("index.html")), "<!-- guide -->", string(read("guide.html"))+string(read("tools.html"))+string(read("site.html")), 1)
 	page = strings.ReplaceAll(page, "<!-- waiting -->", adminWaiting)
-	return staffapi.Bundle(map[string][]byte{"index.html": []byte(page), "admin.js": read("admin.js"), "guide.js": read("guide.js"), "tools.js": read("tools.js"), "site.js": read("site.js"), "console.css": read("console.css")})
+	return staffapi.Bundle(map[string][]byte{"index.html": []byte(page), "admin.js": read("admin.js"), "guide.js": read("guide.js"), "tools.js": read("tools.js"), "locate.js": read("locate.js"), "site.js": read("site.js"), "console.css": read("console.css")})
 })
 
 func (s *Server) adminRoutes(m *http.ServeMux) {
@@ -47,7 +47,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		files.ServeHTTP(w, r)
 	})
-	for _, name := range []string{"admin.js", "guide.js", "tools.js", "site.js", "console.css"} {
+	for _, name := range []string{"admin.js", "guide.js", "tools.js", "locate.js", "site.js", "console.css"} {
 		m.Handle("GET /admin/"+name, files)
 	}
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
@@ -86,6 +86,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	s.adminBillingRoutes(m)
 	s.siteRoutes(m)
 	s.toolRoutes(m)
+	s.locateRoutes(m) // T111
 }
 
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {

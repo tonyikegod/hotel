@@ -1,0 +1,380 @@
+package main
+
+import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"hms/internal/geoindex"
+	"hms/internal/guide"
+)
+
+const locateUsage = `usage: hms locate COMMAND [flags]
+
+Finds hotels' positions on our own copy of OpenStreetMap (T111). Everything it
+finds is a candidate: a person approves each position in the hotel checker.
+
+On the server with the map file (the scraper VPS):
+  index   -pbf nigeria-latest.osm.pbf -out osm-index.db [-workers N]
+          make the searchable index once; copy it to <data>/guide/osm-index.db on the VPS
+
+On either server, against a directory folder (-data):
+  start   [-pilot | -state S] [-limit N] [-workers N]   put hotels in line
+  run     [-index FILE] [-workers N]                    work through the line; Ctrl-C stops safely, run again to go on
+  status  [-json]                                       where it stands
+  pause | resume | stop
+  sample  -run N [-n 25] -out sample.csv                results to check by hand, a few of each class
+  accuracy -file sample.csv                             how many of the checked results were right
+  copy    -out guide-copy.db                            a copy of the directory, to match on the other server
+  export  -run N -out results.jsonl                     carry results to the other server
+  import  -file results.jsonl                           bring them in as a finished run
+
+On the VPS:
+  apply   -run N [-dry-run]                             make candidate pins; copies the directory first
+  undo    -run N                                        take the run's candidates back`
+
+func runLocate(args []string) error {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, locateUsage)
+		os.Exit(2)
+	}
+	cmd := args[0]
+	fs := flag.NewFlagSet("locate "+cmd, flag.ExitOnError)
+	data := fs.String("data", env("HMS_DATA", "./data-cloud"), "data directory (the directory is in <data>/guide)")
+	pbf := fs.String("pbf", "", "the OpenStreetMap extract, .osm.pbf")
+	out := fs.String("out", "", "file to write")
+	file := fs.String("file", "", "file to read")
+	index := fs.String("index", env("HMS_OSM_INDEX", ""), "the map index (default <data>/guide/osm-index.db)")
+	workers := fs.Int("workers", 2, "how many at once")
+	pilot := fs.Bool("pilot", false, "50 hotels with a street address from each of "+strings.Join(guide.PilotStates, ", "))
+	state := fs.String("state", "", "one state only")
+	limit := fs.Int("limit", 0, "at most this many hotels")
+	run := fs.Int64("run", 0, "which run")
+	n := fs.Int("n", 25, "results of each class")
+	dry := fs.Bool("dry-run", false, "check and count, change nothing")
+	asJSON := fs.Bool("json", false, "print JSON")
+	fs.Parse(args[1:])
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	who := "command line"
+	if u := os.Getenv("USER"); u != "" {
+		who = "command line (" + u + ")"
+	}
+
+	if cmd == "index" {
+		if *pbf == "" || *out == "" {
+			return errors.New("give -pbf and -out")
+		}
+		start, last := time.Now(), time.Time{}
+		st, err := geoindex.Build(ctx, *pbf, *out, *workers, func(stage string, done int64) {
+			if time.Since(last) > 5*time.Second {
+				last = time.Now()
+				fmt.Printf("%s: %d (%s, %s of memory)\n", stage, done, time.Since(start).Round(time.Second), mb(heap()))
+			}
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Done: %s. Most memory used: %s.\nCopy %s to the VPS, to <data>/guide/osm-index.db.\n", st, mb(heap()), *out)
+		return nil
+	}
+	if cmd == "accuracy" {
+		return accuracy(*file)
+	}
+
+	g, err := guide.Open(filepath.Join(*data, "guide"))
+	if err != nil {
+		return err
+	}
+	defer g.Close()
+	switch cmd {
+	case "start":
+		id, count, err := g.StartLocate(ctx, who, guide.LocateScope{Pilot: *pilot, State: *state, Limit: *limit, Workers: *workers})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Run %d: %d hotels in line. Work through it with: hms locate run -data %s\n", id, count, *data)
+	case "run":
+		p := *index
+		if p == "" {
+			p = filepath.Join(*data, "guide", "osm-index.db")
+		}
+		x, err := geoindex.Open(p)
+		if err != nil {
+			return err
+		}
+		defer x.Close()
+		fmt.Println("Map:", x.Label())
+		start := time.Now()
+		done := make(chan struct{})
+		go func() {
+			t := time.NewTicker(10 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					if line, err := statusLine(context.Background(), g); err == nil {
+						fmt.Println(line, "·", mb(heap()), "of memory")
+					}
+				}
+			}
+		}()
+		count, err := g.LocateWork(ctx, x, *workers, 0)
+		close(done)
+		secs := time.Since(start).Seconds()
+		fmt.Printf("%d hotels in %.0fs (%.1f a second) with %d workers on %d CPUs; most memory used %s.\n", count, secs, float64(count)/max(secs, 0.001), *workers, runtime.NumCPU(), mb(heap()))
+		if line, e := statusLine(context.Background(), g); e == nil {
+			fmt.Println(line)
+		}
+		if ctx.Err() != nil {
+			fmt.Println("Stopped. Run the same command again to go on from here.")
+			return nil
+		}
+		return err
+	case "status":
+		p, err := g.LocateProgress(ctx)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return json.NewEncoder(os.Stdout).Encode(p)
+		}
+		line, err := statusLine(ctx, g)
+		if err != nil {
+			return err
+		}
+		fmt.Println(line)
+		w, _ := p["waiting_review"].(guide.Row)
+		fmt.Printf("Every hotel: %v; position approved by a person %v (%v exact to the building). Waiting for a person: high %v, street %v, area %v, conflict %v\n",
+			p["hotels"], p["verified"], p["verified_exact"], w[guide.ClassHigh], w[guide.ClassStreet], w[guide.ClassArea], w[guide.ClassConflict])
+	case "pause", "resume":
+		return g.PauseLocate(ctx, who, cmd == "pause")
+	case "stop":
+		return g.StopLocate(ctx, who)
+	case "sample":
+		if *run == 0 || *out == "" {
+			return errors.New("give -run and -out")
+		}
+		return sample(ctx, g, *run, *n, *out)
+	case "copy":
+		if *out == "" {
+			return errors.New("give -out")
+		}
+		if err := g.CopyTo(ctx, *out); err != nil {
+			return err
+		}
+		fmt.Printf("Copied to %s. On the other server, put it in an empty folder as <folder>/guide/guide.db and use -data <folder>.\n", *out)
+	case "export":
+		if *run == 0 || *out == "" {
+			return errors.New("give -run and -out")
+		}
+		f, err := os.Create(*out)
+		if err != nil {
+			return err
+		}
+		count, err := g.ExportLocate(ctx, *run, f)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%d hotels written to %s\n", count, *out)
+	case "import":
+		f, err := os.Open(*file)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		id, bad, err := g.ImportLocate(ctx, who, filepath.Base(*file), f)
+		for why, k := range bad {
+			fmt.Printf("Left out, %s: %d\n", why, k)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Run %d is ready. Try it first: hms locate apply -data %s -run %d -dry-run\n", id, *data, id)
+	case "apply":
+		rep, err := g.ApplyLocate(ctx, who, *run, *dry)
+		if err != nil {
+			return err
+		}
+		fmt.Print(rep.String())
+		if *dry {
+			fmt.Println("Nothing was changed. Without -dry-run the directory is copied first, then the candidates are added.")
+		}
+	case "undo":
+		removed, kept, err := g.UndoLocate(ctx, who, *run)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%d proposed positions removed; %d that a person had already decided stay.\n", removed, kept)
+	default:
+		fmt.Fprintln(os.Stderr, locateUsage)
+		os.Exit(2)
+	}
+	return nil
+}
+
+func statusLine(ctx context.Context, g *guide.Store) (string, error) {
+	p, err := g.LocateProgress(ctx)
+	if err != nil {
+		return "", err
+	}
+	runs, _ := p["runs"].([]guide.Row)
+	if len(runs) == 0 {
+		return "No run yet.", nil
+	}
+	r := runs[0]
+	line := fmt.Sprintf("Run %v (%v), %v: %v of %v done, %v failed, %v waiting · high %v, street %v, area %v, conflict %v, not found %v",
+		r["id"], r["label"], r["status"], r["done"], r["total"], r["failed"], r["waiting"], r["high"], r["street"], r["area"], r["conflict"], r["unmatched"])
+	if r["status"] == "working" {
+		line += fmt.Sprintf(" · %v a minute", p["per_minute"])
+	}
+	if eta, ok := p["eta"].(string); ok {
+		if t, err := time.Parse(time.RFC3339, eta); err == nil {
+			line += " · should finish about " + t.In(lagos()).Format("15:04 on 2 Jan")
+		}
+	}
+	return line, nil
+}
+
+func lagos() *time.Location {
+	if l, err := time.LoadLocation("Africa/Lagos"); err == nil {
+		return l
+	}
+	return time.FixedZone("WAT", 3600)
+}
+
+func heap() uint64 {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.Sys
+}
+
+func mb(b uint64) string { return fmt.Sprintf("%d MB", b>>20) }
+
+// sample writes a few results of each class for a person to check against
+// the satellite view or a visit: the last column is theirs to fill in.
+func sample(ctx context.Context, g *guide.Store, run int64, n int, out string) error {
+	rows, err := g.DB.QueryContext(ctx, `SELECT * FROM (SELECT i.hotel_id,h.name,h.address,h.city,h.state,i.class,i.score,coalesce(i.lat_e6,0),coalesce(i.lng_e6,0),i.evidence,
+	 row_number() OVER (PARTITION BY i.class ORDER BY (i.hotel_id*2654435761)%1000003) k FROM locate_items i JOIN hotels h ON h.id=i.hotel_id WHERE i.run_id=? AND i.status='done') WHERE k<=? ORDER BY 6,1`, run, n)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	w := csv.NewWriter(f)
+	w.Write([]string{"hotel_id", "name", "address", "town", "state", "class", "score", "lat", "lng", "map", "evidence", "right (yes / no / unsure)"})
+	count := 0
+	for rows.Next() {
+		var id, score, la, lo, k int64
+		var name, addr, city, st, class, why string
+		if err := rows.Scan(&id, &name, &addr, &city, &st, &class, &score, &la, &lo, &why, &k); err != nil {
+			f.Close()
+			return err
+		}
+		link := ""
+		if la != 0 {
+			link = fmt.Sprintf("https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=18/%.6f/%.6f", float64(la)/1e6, float64(lo)/1e6, float64(la)/1e6, float64(lo)/1e6)
+		}
+		w.Write([]string{strconv.FormatInt(id, 10), cell(name), cell(addr), cell(city), st, class, strconv.FormatInt(score, 10), fmt.Sprintf("%.6f", float64(la)/1e6), fmt.Sprintf("%.6f", float64(lo)/1e6), link, cell(why), ""})
+		count++
+	}
+	w.Flush()
+	if err := f.Close(); err != nil {
+		return err
+	}
+	fmt.Printf("%d results in %s. Check each against the satellite view, write yes, no or unsure in the last column, then: hms locate accuracy -file %s\n", count, out, out)
+	return rows.Err()
+}
+
+// cell keeps a spreadsheet from reading a name as a formula.
+func cell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+func accuracy(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	head, err := r.Read()
+	if err != nil {
+		return err
+	}
+	ci, ai := -1, len(head)-1
+	for i, h := range head {
+		if h == "class" {
+			ci = i
+		}
+	}
+	if ci < 0 {
+		return errors.New("this is not a sample file of hms locate")
+	}
+	type tally struct{ yes, no, unsure, blank int }
+	by := map[string]*tally{}
+	for {
+		row, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if len(row) <= ai {
+			continue
+		}
+		t := by[row[ci]]
+		if t == nil {
+			t = &tally{}
+			by[row[ci]] = t
+		}
+		switch strings.ToLower(strings.TrimSpace(row[ai])) {
+		case "yes", "y":
+			t.yes++
+		case "no", "n":
+			t.no++
+		case "unsure", "?":
+			t.unsure++
+		default:
+			t.blank++
+		}
+	}
+	for _, c := range []string{guide.ClassHigh, guide.ClassStreet, guide.ClassArea, guide.ClassConflict, guide.ClassUnmatched} {
+		t := by[c]
+		if t == nil {
+			continue
+		}
+		checked := t.yes + t.no
+		line := fmt.Sprintf("%-10s %3d right, %3d wrong, %3d unsure, %3d not checked", c, t.yes, t.no, t.unsure, t.blank)
+		if checked > 0 {
+			line += fmt.Sprintf(" · %.0f%% right of those checked", float64(t.yes)*100/float64(checked))
+		}
+		fmt.Println(line)
+	}
+	fmt.Println("For “unmatched”, “right” means the hotel really isn't on the map. For “conflict”, that one of the positions is right.")
+	return nil
+}

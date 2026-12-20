@@ -156,6 +156,8 @@ type Server struct {
 	photoDone    sync.WaitGroup
 	photoAsked   bool          // there may be new work for it
 	checkNow     chan struct{} // wakes the hotel checker (T90)
+	locateNow    chan struct{} // wakes the position finder (T111)
+	locate       locateIndex
 	held         heldData
 	spaceMu      sync.Mutex // the photos' room on the disk (T92)
 	spaceKept    map[string]any
@@ -226,6 +228,7 @@ func New(cfg Config) (*Server, error) {
 	s := &Server{
 		guide:        guideStore,
 		checkNow:     make(chan struct{}, 1),
+		locateNow:    make(chan struct{}, 1),
 		guideLimit:   newRateLimiter(90, time.Minute),
 		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
 		startedAt:    time.Now(),

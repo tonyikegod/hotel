@@ -1,0 +1,35 @@
+// Positions from our own map, in the hotel checker (T111). A run only
+// proposes; a person approves each position.
+const PCLASS = { high: ['High-confidence hotel match', 'good'], street: ['Approximate: the street', 'blue'], area: ['Approximate: the area', 'warn'], conflict: ['Conflicting evidence', 'bad'] };
+const RUN = { waiting: 'In line', working: 'Working', paused: 'Paused', done: 'Finished, not applied', applied: 'Applied', undone: 'Taken back' };
+
+function locator() { let beat = null; return { ...feed(() => '/guide/locate'), PCLASS, RUN, f: { pilot: true, state: '', limit: '', workers: 2 }, tried: null,
+  start() { beat = setInterval(() => { const r = this.last(); if (!document.hidden && this.tab === 'checker' && this.p.view === 'positions' && r && ['waiting', 'working'].includes(r.status)) this.load(true); }, 5000); },
+  destroy() { clearInterval(beat); this.leaveFeed(); },
+  last() { return this.d && this.d.runs && this.d.runs[0]; },
+  open() { const r = this.last(); return !!r && ['waiting', 'working', 'paused'].includes(r.status); },
+  waiting() { const w = (this.d || {}).waiting_review || {}; return (w.high || 0) + (w.street || 0) + (w.area || 0) + (w.conflict || 0); },
+  pct(n, all) { return all ? Math.round(n * 1000 / all) / 10 + '%' : '0%'; },
+  async begin() {
+    const what = this.f.pilot ? 'the pilot: 50 hotels each from Delta, FCT, Lagos and Rivers' : (this.f.state ? 'hotels in ' + this.f.state : 'every hotel without a position') + (Number(this.f.limit) ? ', at most ' + number(this.f.limit) : '');
+    if (!await this.ask('Look for ' + what + '?', 'Only our own map is read, so it costs nothing. Nothing changes until you apply the run.', 'Start')) return;
+    const r = await this.act('/guide/locate/start', { pilot: this.f.pilot, state: this.f.pilot ? '' : this.f.state, limit: Number(this.f.limit) || 0, workers: Number(this.f.workers) || 2 }, 'Started');
+    if (r) { this.toast(plural(r.hotels, 'hotel') + ' in line'); this.reload(); }
+  },
+  async pause(on) { if (await this.act('/guide/locate/pause', { pause: on }, on ? 'Paused' : 'Going on')) this.reload(); },
+  async stop() { if (await this.ask('Stop this run?', 'What was found so far stays and can be applied. Hotels not reached yet are left out.', 'Stop', true) && await this.act('/guide/locate/stop', {}, 'Stopped')) this.reload(); },
+  async trial(r) { this.busy = true; try { this.tried = await this.api('POST', '/guide/locate/' + r.id + '/trial', {}); } catch (e) { this.toast(e.message, true); } finally { this.busy = false; } },
+  async apply(r) { if (await this.ask('Apply run ' + r.id + '?', 'A copy of the directory is made first. Each result then waits for a person as a proposed position. Nothing is approved and no record changes.', 'Apply') && await this.act('/guide/locate/' + r.id + '/apply', {}, 'Applied')) { this.tried = null; this.reload(); } },
+  async undo(r) {
+    if (!await this.ask('Take run ' + r.id + ' back?', 'Its proposed positions that nobody has decided yet are removed. Those a person approved or rejected stay.', 'Take back', true)) return;
+    const x = await this.act('/guide/locate/' + r.id + '/undo', {}, 'Taken back'); if (x) { this.toast(plural(x.removed, 'position') + ' removed, ' + number(x.kept) + ' decided by a person kept'); this.reload(); }
+  } }; }
+
+function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + query({ class: p.class || 'high', state: p.state, page: p.page, size: 20 }), { main: false }), PCLASS, picked: [], how: '',
+  all() { const ids = (this.d ? this.d.rows : []).filter(x => x.class === 'high' || x.class === 'street').map(x => x.id); this.picked = this.picked.length === ids.length ? [] : ids; },
+  link(x) { const a = x.lat_e6 / 1e6, b = x.lng_e6 / 1e6; return 'https://www.openstreetmap.org/?mlat=' + a + '&mlon=' + b + '#map=18/' + a + '/' + b; },
+  async decide(approve) {
+    if (approve && !await this.ask('Approve ' + plural(this.picked.length, 'position') + '?', 'Each becomes the hotel’s place on the public map. Only approve what you have looked at.', 'Approve')) return;
+    const r = await this.act('/guide/locate/decide', { ids: this.picked, approve, evidence: this.how }, approve ? 'Approved' : 'Rejected');
+    if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.reload(); }
+  } }; }

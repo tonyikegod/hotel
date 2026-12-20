@@ -373,7 +373,7 @@ func TestLandmarksOnThePublicPage(t *testing.T) {
 	if strings.Contains(page(), "What is near") {
 		t.Error("without an approved position nothing is near")
 	}
-	if _, err := s.guide.DB.Exec(`UPDATE hotels SET lat_e6=6604000,lng_e6=3350000,updated_at='2030-01-01T00:00:00Z' WHERE id=?`, id); err != nil {
+	if _, err := s.guide.DB.Exec(`UPDATE hotels SET lat_e6=6604000,lng_e6=3350000,pin_precision='building',updated_at='2030-01-01T00:00:00Z' WHERE id=?`, id); err != nil {
 		t.Fatal(err)
 	}
 	s.guide.DB.Exec(`UPDATE meta SET v=v+1`)

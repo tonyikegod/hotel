@@ -1,0 +1,187 @@
+package cloud
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"hms/internal/geoindex"
+	"hms/internal/guide"
+)
+
+// The position finder in the hotel checker (T111). The index of the map is
+// made on another server from the OpenStreetMap extract and copied here; a
+// run then looks each hotel up in it. Results only become candidate pins when
+// a super administrator applies the run, and a person approves each pin.
+
+// locateIndex is the index file, opened when first needed and again when the
+// file is replaced.
+type locateIndex struct {
+	mu   sync.Mutex
+	x    *geoindex.Index
+	path string
+	mod  time.Time
+	err  string
+}
+
+// locatePath is where the index is: HMS_OSM_INDEX, or osm-index.db beside
+// the directory.
+func (s *Server) locatePath() string {
+	if p := strings.TrimSpace(os.Getenv("HMS_OSM_INDEX")); p != "" {
+		return p
+	}
+	return filepath.Join(s.guide.Dir, "osm-index.db")
+}
+
+func (s *Server) locateMap() (*geoindex.Index, string) {
+	l := &s.locate
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := s.locatePath()
+	st, err := os.Stat(p)
+	if err != nil {
+		if l.x != nil {
+			l.x.Close()
+			l.x = nil
+		}
+		return nil, "There is no map index on this server yet. Make it from the OpenStreetMap file with “hms locate index” and copy it to " + p
+	}
+	if l.x != nil && l.path == p && st.ModTime().Equal(l.mod) {
+		return l.x, ""
+	}
+	if l.x != nil {
+		l.x.Close()
+		l.x = nil
+	}
+	x, err := geoindex.Open(p)
+	if err != nil {
+		l.err = err.Error()
+		return nil, "The map index can't be opened: " + l.err
+	}
+	l.x, l.path, l.mod = x, p, st.ModTime()
+	return x, ""
+}
+
+func (s *Server) wakeLocate() {
+	select {
+	case s.locateNow <- struct{}{}:
+	default:
+	}
+}
+
+// locateLoop works through an open run. One goroutine for the platform; it
+// sleeps while there is nothing to do, and rests between batches so guests
+// come first.
+func (s *Server) locateLoop(ctx context.Context) {
+	for {
+		var open int
+		s.guide.DB.QueryRowContext(ctx, `SELECT count(*) FROM locate_runs WHERE status IN ('waiting','working')`).Scan(&open)
+		if open > 0 {
+			if x, _ := s.locateMap(); x != nil {
+				var workers int
+				s.guide.DB.QueryRowContext(ctx, `SELECT workers FROM locate_runs WHERE status IN ('waiting','working') ORDER BY id LIMIT 1`).Scan(&workers)
+				if _, err := s.guide.LocateWork(ctx, x, workers, 50*time.Millisecond); err != nil && ctx.Err() == nil {
+					s.log.Error("position finder", "err", err)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			s.locate.mu.Lock()
+			if s.locate.x != nil {
+				s.locate.x.Close()
+				s.locate.x = nil
+			}
+			s.locate.mu.Unlock()
+			return
+		case <-s.locateNow:
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
+func (s *Server) locateRoutes(m *http.ServeMux) {
+	on := func(area, route string, h func(*http.Request, Admin) (any, error)) {
+		m.HandleFunc(route, s.adminMay(area, s.answer(h)))
+	}
+	sure := func(route string, h func(*http.Request, Admin) (any, error)) { // super administrators, password typed again lately
+		m.HandleFunc(route, s.adminMay("all", s.sure(s.answer(h))))
+	}
+	body := func(r *http.Request) (map[string]any, error) {
+		in := map[string]any{}
+		return in, readJSON(nil, r, &in, 64<<10)
+	}
+	run := func(r *http.Request) int64 { n, _ := strconv.ParseInt(r.PathValue("id"), 10, 64); return n }
+
+	on("guide", "GET /admin/api/guide/locate", func(r *http.Request, a Admin) (any, error) {
+		p, err := s.guide.LocateProgress(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if p["states"], err = s.guide.LocateStates(r.Context()); err != nil {
+			return nil, err
+		}
+		x, problem := s.locateMap()
+		p["map_problem"] = problem
+		if x != nil {
+			p["map"] = map[string]string{"source": x.Meta["source"], "built_at": x.Meta["built_at"], "stats": x.Meta["stats"], "licence": x.Meta["licence"]}
+		}
+		return p, nil
+	})
+	on("guide", "GET /admin/api/guide/locate/candidates", func(r *http.Request, a Admin) (any, error) {
+		q := r.URL.Query()
+		page, _ := strconv.Atoi(q.Get("page"))
+		size, _ := strconv.Atoi(q.Get("size"))
+		return s.guide.LocateCandidates(r.Context(), q.Get("class"), q.Get("state"), page, size)
+	})
+	on("guide", "POST /admin/api/guide/locate/decide", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		done, problems, err := s.guide.DecidePins(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "evidence"))
+		if problems == nil {
+			problems = []string{}
+		}
+		return map[string]any{"done": done, "problems": problems}, err
+	})
+	on("all", "POST /admin/api/guide/locate/start", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		if x, problem := s.locateMap(); x == nil {
+			return nil, bad("%s", problem)
+		}
+		id, n, err := s.guide.StartLocate(r.Context(), a.Email, guide.LocateScope{State: str(in, "state"), Limit: int(whole0(in["limit"])), Pilot: in["pilot"] == true, Workers: int(whole0(in["workers"]))})
+		s.wakeLocate()
+		return map[string]int64{"run": id, "hotels": int64(n)}, err
+	})
+	on("all", "POST /admin/api/guide/locate/pause", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		err = s.guide.PauseLocate(r.Context(), a.Email, in["pause"] == true)
+		s.wakeLocate()
+		return map[string]bool{"ok": err == nil}, err
+	})
+	on("all", "POST /admin/api/guide/locate/stop", func(r *http.Request, a Admin) (any, error) {
+		return map[string]bool{"ok": true}, s.guide.StopLocate(r.Context(), a.Email)
+	})
+	on("all", "POST /admin/api/guide/locate/{id}/trial", func(r *http.Request, a Admin) (any, error) {
+		return s.guide.ApplyLocate(r.Context(), a.Email, run(r), true)
+	})
+	sure("POST /admin/api/guide/locate/{id}/apply", func(r *http.Request, a Admin) (any, error) {
+		return s.guide.ApplyLocate(r.Context(), a.Email, run(r), false)
+	})
+	sure("POST /admin/api/guide/locate/{id}/undo", func(r *http.Request, a Admin) (any, error) {
+		removed, kept, err := s.guide.UndoLocate(r.Context(), a.Email, run(r))
+		return map[string]int{"removed": removed, "kept": kept}, err
+	})
+}
