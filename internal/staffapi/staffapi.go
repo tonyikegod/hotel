@@ -318,6 +318,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // readJSON decodes the body; an empty body leaves v unchanged.
+// wantsPage reads ?page= and ?size=. Screens that don't ask for a page get
+// the whole (capped) list they always did.
+func wantsPage(r *http.Request) (page, size int, ok bool) {
+	q := r.URL.Query()
+	return atoi(q.Get("page")), atoi(q.Get("size")), q.Has("page")
+}
+
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	dec := json.NewDecoder(r.Body)

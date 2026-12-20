@@ -2,6 +2,8 @@ package hotel
 
 import (
 	"context"
+	"database/sql"
+	"sort"
 	"time"
 )
 
@@ -32,7 +34,7 @@ const MaxCalendarDays = 62
 // Calendar returns every active room and the stays that touch the days
 // [from, from+days): confirmed, in-house, departed and unexpired online
 // holds. Cancelled and no-show bookings take no room, so they are left out.
-// Two queries, whatever the number of rooms or days.
+// Three queries, whatever the number of rooms or days.
 func (h *Hotel) Calendar(ctx context.Context, from string, days int) (Calendar, error) {
 	start, err := time.Parse(dateLayout, from)
 	if err != nil {
@@ -56,24 +58,43 @@ func (h *Hotel) Calendar(ctx context.Context, from string, days int) (Calendar, 
 	// Rooms in natural number order (9 before 10), as staff walk the floors.
 	sortRooms(cal.Rooms)
 
-	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, b.room_id, g.name, b.check_in, b.check_out, b.status, b.source
+	// Two plain reads, put in order here: as one query with a UNION and an
+	// ORDER BY, SQLite copied every row through a temporary table twice.
+	if err := calendarStays(ctx, h.db, &cal.Stays, `SELECT b.ref, b.room_id, g.name, b.check_in, b.check_out, b.status, b.source
 		FROM bookings b JOIN guests g ON g.id = b.guest_id
-		WHERE b.check_in < ? AND b.check_out > ?
+		WHERE +b.check_in < ? AND b.check_out > ?
 		  AND (b.status IN ('confirmed', 'checked_in', 'checked_out') OR (b.status = 'hold' AND b.hold_expires_at > ?))
-		UNION ALL SELECT 'BLOCK-'||id,room_id,'Booked on '||channel,check_in,check_out,'blocked','calendar' FROM room_blocks WHERE check_in<? AND check_out>?
- ORDER BY 2,4 LIMIT 5000`, to, from, ts(h.now()), to, from)
-	if err != nil {
+		LIMIT 5000`, to, from, ts(h.now())); err != nil {
 		return cal, err
+	}
+	if err := calendarStays(ctx, h.db, &cal.Stays, `SELECT 'BLOCK-'||id, room_id, 'Booked on '||channel, check_in, check_out, 'blocked', 'calendar'
+		FROM room_blocks WHERE check_in < ? AND check_out > ? LIMIT 5000`, to, from); err != nil {
+		return cal, err
+	}
+	sort.SliceStable(cal.Stays, func(i, j int) bool {
+		a, b := cal.Stays[i], cal.Stays[j]
+		if a.RoomID != b.RoomID {
+			return a.RoomID < b.RoomID
+		}
+		return a.CheckIn < b.CheckIn
+	})
+	return cal, nil
+}
+
+func calendarStays(ctx context.Context, db *sql.DB, list *[]CalendarStay, query string, args ...any) error {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var s CalendarStay
 		if err := rows.Scan(&s.Ref, &s.RoomID, &s.Guest, &s.CheckIn, &s.CheckOut, &s.Status, &s.Source); err != nil {
-			return cal, err
+			return err
 		}
-		cal.Stays = append(cal.Stays, s)
+		*list = append(*list, s)
 	}
-	return cal, rows.Err()
+	return rows.Err()
 }
 
 func sortRooms(rooms []Room) {

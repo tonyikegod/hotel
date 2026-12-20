@@ -347,6 +347,13 @@ func (h *Hotel) DayCloses(ctx context.Context, limit int) ([]DayClose, error) {
 	return out, rows.Err()
 }
 
+// DayClosesPage is every closed day, newest first, a page at a time (T105).
+func (h *Hotel) DayClosesPage(ctx context.Context, page, size int) (Paged[DayClose], error) {
+	i := strings.Index(dayCloseSelect, "FROM day_closes")
+	return onePage(ctx, h.db, dayCloseSelect[:i], dayCloseSelect[i:], `1 = 1`, `date DESC, id DESC`, nil, page, size,
+		func(rows *sql.Rows) (DayClose, error) { return scanDayClose(rows) })
+}
+
 // DayCloseSettings returns the automatic close settings (off by default).
 func (h *Hotel) DayCloseSettings(ctx context.Context) (DayCloseSettings, error) {
 	s := DayCloseSettings{Time: "02:00"}

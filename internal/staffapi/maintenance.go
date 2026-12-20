@@ -41,6 +41,12 @@ func forStaff(st hotel.Staff, list ...hotel.Maintenance) []hotel.Maintenance {
 
 func (a *API) listFaults(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	roomID, _ := strconv.ParseInt(r.URL.Query().Get("room_id"), 10, 64)
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.FaultsPage(r.Context(), r.URL.Query().Get("show"), roomID, page, size)
+		pg.Items = forStaff(st, pg.Items...)
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListFaults(r.Context(), r.URL.Query().Get("show"), roomID)
 	a.ok(w, forStaff(st, list...), err)
 }

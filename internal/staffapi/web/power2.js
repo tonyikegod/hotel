@@ -34,7 +34,7 @@ function powerPage() {
         version: found.version, room_id: found.room_id || '', auto: false});
       this.discovered = null;
     },
-    pinc: [], pclean: [], cleanRoom: '', incNote: {},
+    pinc: [], pastInc: [], pclean: [], cleanRoom: '', incNote: {},
     // T32: bulk selection, schedules, check-out settings
     psel: {}, psched: [], pnew: { device_id: '', on_at: '18:00', off_at: '06:00' }, pset: null,
     kindName(k) { return { ac: 'AC', lights: 'Lights', socket: 'Socket', other: 'Other' }[k] || k; },
@@ -83,13 +83,13 @@ function powerPage() {
     async loadIncidents() {
       const r = await this.run(() => this.api('GET', '/power/incidents'));
       if (r) { this.pinc = r.incidents; this.pclean = r.cleaning; }
+      if (this.has('power.view')) this.farList('incidents', '/power/incidents', v => { this.pastInc = v; }, 10);
       if (!this.rooms.length) this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
     },
     loadPowerAll() {
       return this.has('power.view') ? Promise.all([this.loadPower(), this.loadIncidents(), this.loadSchedules()]) : this.loadIncidents();
     },
     openIncidents() { return this.pinc.filter(i => !i.resolved_at); },
-    pastIncidents() { return this.pinc.filter(i => i.resolved_at).slice(0, 20); },
     incidentText(i) {
       const where = i.room_number ? 'Room ' + i.room_number : i.device_name;
       return (i.kind === 'tamper' ? 'Power on in an empty room: ' : 'Not answering: ') + where;

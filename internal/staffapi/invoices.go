@@ -28,6 +28,11 @@ func (a *API) createInvoice(w http.ResponseWriter, r *http.Request, st hotel.Sta
 
 func (a *API) listInvoices(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	q := r.URL.Query()
+	if page, size, ok := wantsPage(r); ok {
+		pg, err := a.o.Hotel.InvoicesPage(r.Context(), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("booking"), page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListInvoices(r.Context(), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("booking"))
 	a.ok(w, list, err)
 }

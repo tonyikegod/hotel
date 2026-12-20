@@ -24,14 +24,19 @@ func (a *API) currentShift(w http.ResponseWriter, r *http.Request, st hotel.Staf
 
 // listShifts: everyone's for people allowed to see them, otherwise one's own.
 func (a *API) listShifts(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	staffID := st.ID
+	if st.Can(hotel.PermShiftAll) {
+		staffID = 0
+	}
+	if page, size, ok := wantsPage(r); ok { // every shift there has been (T105)
+		pg, err := a.o.Hotel.ShiftsPage(r.Context(), staffID, page, size)
+		a.ok(w, pg, err)
+		return
+	}
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
 	if from == "" || to == "" {
 		today, _ := time.Parse("2006-01-02", a.o.Hotel.Today())
 		from, to = today.AddDate(0, 0, -6).Format("2006-01-02"), today.AddDate(0, 0, 1).Format("2006-01-02")
-	}
-	staffID := st.ID
-	if st.Can(hotel.PermShiftAll) {
-		staffID = 0
 	}
 	list, err := a.o.Hotel.ListShifts(r.Context(), from, to, staffID)
 	a.ok(w, list, err)

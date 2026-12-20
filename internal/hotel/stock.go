@@ -192,21 +192,32 @@ func (h *Hotel) MoveStock(ctx context.Context, itemID int64, kind string, qty fl
 	return list[0], nil
 }
 
-// StockMoves lists an item's history, newest first.
+const stockMoveCols = `SELECT id, kind, qty, on_hand_after, note, ref, staff_name, created_at`
+
+func scanStockMove(rows *sql.Rows) (m StockMove, err error) {
+	err = rows.Scan(&m.ID, &m.Kind, &m.Qty, &m.OnHandAfter, &m.Note, &m.Ref, &m.StaffName, &m.CreatedAt)
+	return m, err
+}
+
+// StockMoves lists an item's latest movements, newest first.
 func (h *Hotel) StockMoves(ctx context.Context, itemID int64) ([]StockMove, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT id, kind, qty, on_hand_after, note, ref, staff_name, created_at
-		FROM stock_moves WHERE stock_item_id = ? ORDER BY id DESC LIMIT 200`, itemID)
+	rows, err := h.db.QueryContext(ctx, stockMoveCols+` FROM stock_moves WHERE stock_item_id = ? ORDER BY id DESC LIMIT 200`, itemID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []StockMove{}
 	for rows.Next() {
-		var m StockMove
-		if err := rows.Scan(&m.ID, &m.Kind, &m.Qty, &m.OnHandAfter, &m.Note, &m.Ref, &m.StaffName, &m.CreatedAt); err != nil {
+		m, err := scanStockMove(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// StockMovesPage is an item's whole history, a page at a time (T105).
+func (h *Hotel) StockMovesPage(ctx context.Context, itemID int64, page, size int) (Paged[StockMove], error) {
+	return onePage(ctx, h.db, stockMoveCols, `FROM stock_moves`, `stock_item_id = ?`, `id DESC`, []any{itemID}, page, size, scanStockMove)
 }
