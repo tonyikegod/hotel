@@ -149,6 +149,7 @@ apply to every task here.
 | T106 | Every change in the staff app is saved once: goods received, expenses, repairs and cleaning supplies were doubled by a second press, or by trying again after weak Wi-Fi lost the answer; a whole working day, every department, run in a browser with every figure checked (`tools/uicheck/workday.py`) | P0 | M | – | [x] |
 | T107 | Ready for Google Search Console: schema.org data on every public page in the site map (FAQPage for questions, ContactPage, breadcrumbs), www.ghms.ng redirects to ghms.ng, and a test that every site-map address opens, may be indexed and names itself as canonical. docs/search-console.md | P1 | S | – | [x] |
 | T108 | The work list on the owner's and front desk's home screens keeps dates and states on one line on a computer | P2 | S | T87 | [x] |
+| T109 | Hotel positions from our own copy of OpenStreetMap: a searchable index made once from the Nigeria extract, a resumable run with workers, classes from high-confidence match to conflict, applied as candidate pins only (copy first, trial, take back), review in batches in the hotel checker, and nearest-hotel ranking from exact approved positions only. Pilot of 200 hotels still to be run and checked by hand. docs/locate.md | P1 | L | T90 | [~] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
