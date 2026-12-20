@@ -22,3 +22,6 @@ snapshot.json
 # Backups hold secrets (password hashes, device keys, link tokens)
 backups/
 HMS-backups/
+
+# OpenStreetMap extracts are large and downloaded again (T109)
+*.osm.pbf

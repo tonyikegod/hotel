@@ -51,6 +51,8 @@ func main() {
 		err = runImport(os.Args[2:])
 	case "directory":
 		err = runDirectory(os.Args[2:])
+	case "locate":
+		err = runLocate(os.Args[2:])
 	case "restore":
 		err = runRestore(os.Args[2:])
 	default:
@@ -81,6 +83,8 @@ func usage() {
             (bring a hotel over from the old MySQL system; stop the hotel server first)
   hms directory [-data DIR] [-work | -inspect FILE [-table T] | -import hotels|contacts|images -file NAME [-table T] [-dry-run]]
             (the hotel guide: look at an export file, import one from <data>/guide/inbox, or do the waiting imports)
+  hms locate COMMAND [flags]
+            (find hotels' positions on our own copy of OpenStreetMap; "hms locate" alone lists the commands)
   hms restore -from BACKUP -data DIR
             (put a backup back into a new, empty data folder; BACKUP is a hotel.db copy
              or a backup folder such as backups/2026-12-12; refuses a folder that has data)`)
