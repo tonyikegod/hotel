@@ -37,6 +37,10 @@ type Booking struct {
 	// booking under its cancellation rule (T64).
 	CancelFeeKobo int64  `json:"cancel_fee_kobo,omitempty"`
 	CreatedAt     string `json:"created_at"`
+	// ArrivedAt is when a guest whose room wasn't ready came in (UTC);
+	// RoomStatus is the room's cleaning status now (T102).
+	ArrivedAt  string `json:"arrived_at,omitempty"`
+	RoomStatus string `json:"room_status,omitempty"`
 	// GroupID and GroupName are set for a room booked as part of a group.
 	GroupID   int64  `json:"group_id,omitempty"`
 	GroupName string `json:"group_name,omitempty"`
@@ -79,6 +83,12 @@ type DeskBooking struct {
 	RateKobo int64 `json:"rate_kobo"`
 	// CheckInNow books and checks the guest in straight away (walk-in).
 	CheckInNow bool `json:"check_in_now"`
+	// Override checks the guest in although the room isn't clean yet,
+	// because a manager agreed (T102).
+	Override *RoomOverride `json:"-"`
+	// Arrived books the room and records that the guest is here, waiting
+	// for it to be cleaned (T102). For a stay that starts today.
+	Arrived bool `json:"arrived"`
 	// Optional payment taken at booking time.
 	DepositKobo   int64  `json:"deposit_kobo"`
 	DepositMethod string `json:"deposit_method"`
@@ -541,6 +551,9 @@ func (h *Hotel) CreateDeskBooking(ctx context.Context, d DeskBooking) (Booking, 
 	if d.RateKobo < 0 {
 		return Booking{}, invalid("rate cannot be negative")
 	}
+	if d.Arrived && d.CheckIn != h.Today() {
+		return Booking{}, invalid("a guest can only be recorded as waiting for a stay that starts today")
+	}
 	reg := Registration{StayDetails: StayDetails{Adults: 1}}
 	if d.Registration != nil {
 		if reg, err = validRegistration(*d.Registration); err != nil {
@@ -627,6 +640,11 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 		if err := roomStillOccupied(tx, d.RoomID, 0); err != nil {
 			return 0, "", err
 		}
+		if d.Override == nil { // with one, below: the log needs the booking code
+			if err := h.roomNotReady(tx, now, d.RoomID, "", nil); err != nil {
+				return 0, "", err
+			}
+		}
 	}
 	guestID := d.GuestID
 	if guestID > 0 {
@@ -645,6 +663,11 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 	}
 	status, checkedInAt := "confirmed", ""
 	if d.CheckInNow {
+		if d.Override != nil {
+			if err := h.roomNotReady(tx, now, d.RoomID, ref, d.Override); err != nil {
+				return 0, "", err
+			}
+		}
 		status, checkedInAt = "checked_in", ts(now)
 	}
 	var group any
@@ -661,7 +684,12 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 		return 0, "", err
 	}
 	id, _ := res.LastInsertId()
-	if err := logChange(tx, now, "bookings", id); err != nil {
+	if d.Arrived && !d.CheckInNow {
+		err = setArrived(tx, now, id)
+	} else {
+		err = logChange(tx, now, "bookings", id)
+	}
+	if err != nil {
 		return 0, "", err
 	}
 	if alert {
@@ -685,6 +713,16 @@ func (h *Hotel) bookRoom(tx *sql.Tx, now time.Time, d DeskBooking, guest Guest, 
 // CheckIn, CheckOut, Cancel and NoShow move a booking through its life.
 // CheckIn refuses while registration fields the hotel requires are empty.
 func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
+	return h.checkIn(ctx, ref, nil)
+}
+
+// CheckInOverride is CheckIn into a room that isn't clean yet, because a
+// manager agreed (T102).
+func (h *Hotel) CheckInOverride(ctx context.Context, ref string, ov *RoomOverride) (Booking, error) {
+	return h.checkIn(ctx, ref, ov)
+}
+
+func (h *Hotel) checkIn(ctx context.Context, ref string, ov *RoomOverride) (Booking, error) {
 	required, err := h.RequiredRegistration(ctx)
 	if err != nil {
 		return Booking{}, err
@@ -711,6 +749,9 @@ func (h *Hotel) CheckIn(ctx context.Context, ref string) (Booking, error) {
 				". To check the guest in today, change the arrival date to today first"}
 		}
 		if err := roomStillOccupied(tx, roomID, id); err != nil {
+			return err
+		}
+		if err := h.roomNotReady(tx, h.now(), roomID, ref, ov); err != nil {
 			return err
 		}
 		reg, err := loadRegistration(tx, id)
@@ -761,7 +802,7 @@ func (h *Hotel) CheckOut(ctx context.Context, ref string, force bool) (Booking, 
 			return err
 		}
 		if f.BalanceKobo > 0 && !force {
-			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo)}
+			return &Error{"balance_due", "the guest still owes " + nairaText(f.BalanceKobo) + ". Take the payment first, then check out. Only an admin can check out a guest who still owes"}
 		}
 		now := h.now()
 		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_out', checked_out_at = ?, updated_at = ? WHERE id = ?`,
@@ -841,7 +882,7 @@ func (h *Hotel) transition(ctx context.Context, ref string, from []string, to, r
 const bookingSelect = `SELECT b.id, b.ref, b.room_id, r.number, r.room_type_id, t.name, b.guest_id,
 	g.name, g.phone, g.email, b.check_in, b.check_out, b.status, b.source,
 	COALESCE(b.hold_expires_at, ''), b.total_kobo, b.payment_ref, b.cancel_reason, b.cancel_fee_kobo, b.created_at,
-	COALESCE(b.group_id, 0), COALESCE(bg.name, '')
+	COALESCE(b.group_id, 0), COALESCE(bg.name, ''), b.arrived_at, r.hk_status
 	FROM bookings b
 	JOIN rooms r ON r.id = b.room_id
 	JOIN room_types t ON t.id = r.room_type_id
@@ -852,7 +893,8 @@ func scanBooking(s interface{ Scan(...any) error }) (Booking, error) {
 	var b Booking
 	err := s.Scan(&b.ID, &b.Ref, &b.RoomID, &b.RoomNumber, &b.RoomTypeID, &b.RoomType, &b.GuestID,
 		&b.Guest.Name, &b.Guest.Phone, &b.Guest.Email, &b.CheckIn, &b.CheckOut, &b.Status, &b.Source,
-		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CancelFeeKobo, &b.CreatedAt, &b.GroupID, &b.GroupName)
+		&b.HoldExpiresAt, &b.TotalKobo, &b.PaymentRef, &b.CancelReason, &b.CancelFeeKobo, &b.CreatedAt, &b.GroupID, &b.GroupName,
+		&b.ArrivedAt, &b.RoomStatus)
 	return b, err
 }
 

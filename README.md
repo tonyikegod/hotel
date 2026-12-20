@@ -1904,6 +1904,7 @@ Every remaining task, with its priority and what counts as done, is in
 3. **Pilot the kitchen and store** with a thermal printer and real counts.
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
+6. **Capacity beyond 1,000 hotels:** run `tools/loadtest/run.sh` on a staging VPS of the target size, and let the VPS let go of idle hotel copies ([docs/capacity-2026-12-20.md](docs/capacity-2026-12-20.md)).
 
 ## ghms.ng
 
@@ -1920,6 +1921,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 24 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
 
 **The platform console (T88).** `/admin/` was rebuilt: one design, numbers that open their lists, server pages everywhere, photo and import centres, a follow-up list for hotels that haven't joined, roles, sign-ins that can be ended, and server measurements. The server's updater now waits while an import runs. See [docs/platform-console.md](docs/platform-console.md).
+
+**Rooms that aren't clean yet (T102).** No guest goes into a room marked *To clean* or *Cleaning*: not a walk-in, a booked guest, a group, or a guest moving rooms. The desk chooses another room, records that the guest is here and waiting, or asks a manager. A manager (anyone allowed to approve, under Setup → Roles & permissions) types their username and PIN on the same screen, with a reason; both go in the activity log. Set PINs under your name → Password. The bell tells the desk within about 15 seconds of housekeeping finishing a room a guest is due in. Closing the day never marks a waiting guest as a no-show. A room with a guest in it, or out of order, can't be opened this way. The front desk may still mark a room clean themselves, as before, because in small hotels they do the cleaning; that is in the activity log too, and the owner can take it away by unticking *Clean rooms and change their cleaning status* for the role.
 
 **Publishing hotel photos (T92).** *Publish All Eligible Photos* publishes every photo a written permission covers, in one press, with live progress, pause, unpublish and undo. Guests get a gallery over the whole screen to swipe through. See "Photos" in [docs/hotel-guide.md](docs/hotel-guide.md).
 

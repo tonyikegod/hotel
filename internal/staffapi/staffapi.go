@@ -339,7 +339,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "too_early", "day_closed",
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed",
 		"table_busy", "out_of_stock":
 		status = http.StatusConflict
 	}
@@ -643,12 +643,36 @@ func (a *API) searchBookings(w http.ResponseWriter, r *http.Request, _ hotel.Sta
 	a.ok(w, list, err)
 }
 
+// overrideRequest comes with a check-in or room move when the desk asks a
+// manager to allow a room that isn't clean yet (T102).
+type overrideRequest struct {
+	OverrideReason string          `json:"override_reason"`
+	Approval       *hotel.Approval `json:"approval"`
+}
+
+// override is the manager's decision, or nil when none was asked for. It is
+// checked here on the server whatever the screen showed.
+func (a *API) override(r *http.Request, st hotel.Staff, q overrideRequest) (*hotel.RoomOverride, error) {
+	if q.OverrideReason == "" {
+		return nil, nil
+	}
+	return a.o.Hotel.ApproveRoomOverride(r.Context(), st, q.OverrideReason, q.Approval)
+}
+
 func (a *API) createBooking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	var d hotel.DeskBooking
-	if err := readJSON(w, r, &d); err != nil {
+	var req struct {
+		hotel.DeskBooking
+		overrideRequest
+	}
+	err := readJSON(w, r, &req)
+	if err == nil {
+		req.Override, err = a.override(r, st, req.overrideRequest)
+	}
+	if err != nil {
 		a.fail(w, err)
 		return
 	}
+	d := req.DeskBooking
 	d.By = actor(st)
 	b, err := a.o.Hotel.CreateDeskBooking(r.Context(), d)
 	if err == nil {
@@ -757,6 +781,7 @@ func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Sta
 	var req struct {
 		Force  bool   `json:"force"`
 		Reason string `json:"reason"`
+		overrideRequest
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
@@ -766,10 +791,15 @@ func (a *API) bookingAction(w http.ResponseWriter, r *http.Request, st hotel.Sta
 	var err error
 	switch action {
 	case "check-in":
-		b, err = a.o.Hotel.CheckIn(ctx, ref)
+		var ov *hotel.RoomOverride
+		if ov, err = a.override(r, st, req.overrideRequest); err == nil {
+			b, err = a.o.Hotel.CheckInOverride(ctx, ref, ov)
+		}
+	case "arrived": // here, and waiting for the room to be cleaned
+		b, err = a.o.Hotel.MarkArrived(ctx, ref)
 	case "check-out":
 		if req.Force && !st.Can(hotel.PermCheckoutOwing) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can check out a guest who still owes money. Take the payment first, or ask an admin"})
 			return
 		}
 		b, err = a.o.Hotel.CheckOut(ctx, ref, req.Force)

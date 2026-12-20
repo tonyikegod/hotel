@@ -115,11 +115,18 @@ func TestCalendarBigHotel(t *testing.T) {
 			n++
 		}
 	}
-	start := time.Now()
-	cal, err := h.Calendar(ctx, "2026-12-01", 30)
-	took := time.Since(start)
-	if err != nil {
-		t.Fatal(err)
+	// The fastest of five: CI runs this under the race detector on shared
+	// machines (about 100 times slower than a hotel PC), where one pause
+	// made a 3 ms screen read as 311 ms against the limit (T103).
+	var cal Calendar
+	took := time.Hour
+	for range 5 {
+		start := time.Now()
+		var err error
+		if cal, err = h.Calendar(ctx, "2026-12-01", 30); err != nil {
+			t.Fatal(err)
+		}
+		took = min(took, time.Since(start))
 	}
 	if len(cal.Rooms) != 100 || len(cal.Stays) != n || n < 800 {
 		t.Fatalf("rooms %d stays %d (booked %d)", len(cal.Rooms), len(cal.Stays), n)

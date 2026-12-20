@@ -82,6 +82,7 @@ func TestDetailedReports(t *testing.T) {
 	c.advance(24 * time.Hour)                    // Thu 3rd
 	pay(a.Ref, "payment", "transfer", 20_575_00) // A owes 61,000 + VAT 4,575 + service 5,000 - 50,000
 	must(h.CheckOut(ctx, a.Ref, false))
+	must(h.SetHousekeeping(ctx, a.RoomID, "clean", "")) // T98: cleaned before the next guest
 	must(h.CheckIn(ctx, hold.Ref))
 	c.advance(24 * time.Hour) // Fri 4th: B leaves a night early, dates unchanged
 	pay(b.Ref, "payment", "transfer", 90_000_00)

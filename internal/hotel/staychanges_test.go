@@ -100,6 +100,9 @@ func TestChangeStay(t *testing.T) {
 	if _, err := h.ChangeStay(ctx, g.Ref, StayChangeRequest{CheckOut: "2026-12-11", By: by}, false); CodeOf(err) != "invalid" {
 		t.Fatalf("departure in the past accepted: %v", err)
 	}
+	if _, err := h.SetHousekeeping(ctx, rooms["201"], "clean", ""); err != nil { // cleaned since the last guest (T102)
+		t.Fatal(err)
+	}
 	ch, err = h.ChangeStay(ctx, g.Ref, StayChangeRequest{RoomID: rooms["201"], Reason: "air conditioning broken", By: by}, false)
 	if err != nil || ch.NewTotalKobo != 100_000_00 || ch.OldRoom != "103" || ch.NewRoom != "201" {
 		t.Fatalf("room move keeping the price: %v %+v", err, ch)
@@ -245,6 +248,9 @@ func TestOccupiedRoomBlocksCheckIn(t *testing.T) {
 	}
 	// Once Kunle is checked out, the room can be used.
 	h.CheckOut(ctx, stay.Ref, true)
+	if _, err := h.SetHousekeeping(ctx, next.RoomID, "clean", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.CheckIn(ctx, next.Ref); err != nil {
 		t.Fatalf("check-in after the room was freed: %v", err)
 	}

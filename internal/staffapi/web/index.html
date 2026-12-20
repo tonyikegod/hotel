@@ -22,6 +22,7 @@
 <script src="pos_extras.js"></script>
 <script src="pager.js"></script>
 <script src="dash.js"></script>
+<script src="roomready.js"></script>
 <script src="shell.js"></script>
 <script src="app.js"></script>
 <script defer src="alpine.min.js"></script>
@@ -346,6 +347,7 @@
             <span class="roomno" x-text="b.room_number"></span>
             <a class="it" :href="'#/booking/'+b.ref"><b x-text="b.guest.name"></b><span x-text="nightsText(b) + ' · ' + b.room_type + ' · ' + (SOURCES[b.source] || label(b.source))"></span></a>
             <div class="end">
+              <template x-if="roomChip(b)"><span class="chip" :class="roomChip(b).cls" x-text="roomChip(b).text"></span></template>
               <span class="chip warn" x-show="b.check_in < dash.date"><i x-icon="alert"></i>Late</span>
               <button class="btn sm ok" x-show="has('booking.manage')" @click="act(b.ref,'check-in')" :disabled="busy" :aria-label="'Check in ' + b.guest.name + ', room ' + b.room_number">Check in</button>
             </div>
@@ -743,7 +745,7 @@
       <div class="pagehead">
         <div>
           <h1 x-text="folio.booking.guest.name"></h1>
-          <p><span x-text="'Room ' + folio.booking.room_number + ' · ' + folio.booking.room_type + ' · Booking code ' + folio.booking.ref"></span> <span x-status="folio.booking.status"></span></p>
+          <p><span x-text="'Room ' + folio.booking.room_number + ' · ' + folio.booking.room_type + ' · Booking code ' + folio.booking.ref"></span> <span x-status="folio.booking.status"></span> <template x-if="roomChip(folio.booking)"><span class="chip" :class="roomChip(folio.booking).cls" x-text="roomChip(folio.booking).text"></span></template></p>
           <p class="small noprint"><a x-show="has('guest.manage')" :href="'#/guest/' + folio.booking.guest_id">Guest profile</a>
             <span x-show="folio.booking.group_id"> · Group: <a :href="'#/group/' + folio.booking.group_id" x-text="folio.booking.group_name"></a></span></p>
         </div>
@@ -755,6 +757,7 @@
             <div class="menu-pop" x-show="more" @click="more=false">
               <button class="hit" x-show="folio.booking.status==='confirmed' || folio.booking.status==='checked_in'" @click="openChange()"><i x-icon="calendar"></i>Change dates or room</button>
               <button class="hit" x-show="folio.booking.status==='checked_in' && lateFeeText() && folio.booking.check_out <= today && !folio.lines.some(l => l.reference==='late-checkout' && !l.voided)" @click="lateCheckout()"><i x-icon="clock"></i>Add late check-out fee</button>
+              <button class="hit" x-show="folio.booking.status==='confirmed' && folio.booking.check_in <= today && !folio.booking.arrived_at" @click="guestWaits(folio.booking.ref)"><i x-icon="clock"></i>Guest is here, waiting for the room</button>
               <button class="hit" @click="window.print()"><i x-icon="receipt"></i>Print bill</button>
               <button class="hit" x-show="folio.booking.status==='confirmed'" @click="noShow(folio.booking.ref)"><i x-icon="alert"></i>Mark as no-show</button>
               <button class="hit" x-show="folio.booking.status==='confirmed'" style="color:var(--bad)" @click="cancelBooking(folio.booking.ref)"><i x-icon="x"></i>Cancel booking</button>
@@ -910,7 +913,7 @@
           <label class="wide">Room <select x-model="chg.room_id" @change="chgPreview()">
             <template x-for="r in chg.rooms" :key="r.id"><option :value="String(r.id)" :selected="String(r.id)===chg.room_id"
               :disabled="r.occupied && chg.status==='checked_in'"
-              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? ' (guest still in)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
+              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? ' (guest still in)' : r.hk_status==='cleaning' ? ' (being cleaned)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
           </select></label>
         </div>
         <h3 style="margin-top:14px">Price</h3>
@@ -922,6 +925,7 @@
         </div>
         <label style="margin-top:12px">Reason <input x-model="chg.reason" placeholder="e.g. staying longer, AC broken in old room"></label>
         <div class="err" x-show="chg.err" x-text="chg.err"></div>
+        <div class="warnbox" x-show="chg.preview && chg.preview.not_ready" x-text="chg.preview && chg.preview.not_ready + ' Choose a clean room, or ask a manager when you save.'"></div>
         <template x-if="chg.preview"><div class="card" style="margin-top:12px">
           <div class="spread"><span class="muted">Room charge</span>
             <strong class="mono" x-text="naira(chg.preview.old_total_kobo) + ' → ' + naira(chg.preview.new_total_kobo)"></strong></div>
@@ -957,7 +961,7 @@
           <template x-for="r in paged('nbrooms', freeRooms, 12)" :key="r.id">
             <button type="button" role="radio" :aria-checked="String(r.id) === String(nb.room_id)" @click="nb.room_id = String(r.id); pickRoom()">
               <b x-text="r.number"></b><span x-text="r.type_name + ' · ' + naira(rateOf(r.room_type_id))"></span>
-              <span x-show="r.occupied || r.hk_status==='dirty'" style="color:var(--warn)" x-text="r.occupied ? 'Guest still in' : 'Needs cleaning'"></span>
+              <span x-show="r.occupied || notClean(r.hk_status)" style="color:var(--warn)" x-text="r.occupied ? 'Guest still in' : r.hk_status==='cleaning' ? 'Being cleaned' : 'Needs cleaning'"></span>
             </button>
           </template>
         </div>
@@ -1064,7 +1068,7 @@
               <td><input type="checkbox" :checked="!!gn.picked[r.id]" @change="togglePick(r)" :aria-label="'Room ' + r.number"></td>
               <td class="mono" x-text="r.number"></td>
               <td><span x-text="r.type_name"></span> <span class="muted small" x-text="naira(rateOf(r.room_type_id))"></span>
-                <span class="muted small" x-show="r.hk_status==='dirty'"> (needs cleaning)</span></td>
+                <span class="muted small" x-show="notClean(r.hk_status)" x-text="r.hk_status==='cleaning' ? ' (being cleaned)' : ' (needs cleaning)'"></span></td>
               <td><template x-if="gn.picked[r.id]"><input x-model="gn.picked[r.id].guest" placeholder="Contact"></template></td>
               <td><template x-if="gn.picked[r.id]"><input x-model="gn.picked[r.id].rate" inputmode="decimal" placeholder="Price list"></template></td>
             </tr></template>
@@ -1149,7 +1153,7 @@
             <td class="mono" x-text="r.booking.room_number"></td>
             <td x-text="r.booking.guest.name"></td>
             <td class="small" x-text="r.booking.ref + (r.booking.check_in !== grp.check_in || r.booking.check_out !== grp.check_out ? ' · ' + fmtDate(r.booking.check_in) + ' to ' + fmtDate(r.booking.check_out) : '')"></td>
-            <td><span class="chip" :class="bs(r.booking.status).c" x-text="bs(r.booking.status).t"></span></td>
+            <td><span class="chip" :class="bs(r.booking.status).c" x-text="bs(r.booking.status).t"></span> <template x-if="roomChip(r.booking)"><span class="chip" :class="roomChip(r.booking).cls" x-text="roomChip(r.booking).text"></span></template></td>
             <td class="right mono" x-text="naira(r.room_kobo)"></td>
             <td class="right mono" x-text="naira(extrasOf(r))"></td>
             <td class="right mono" x-show="grp.tax_kobo" x-text="naira(r.tax_kobo)"></td>
@@ -1798,7 +1802,7 @@
             <tr><th></th><th>Guest</th><th>Room</th><th>Stay</th><th>Booked</th><th class="right">Paid</th></tr>
             <template x-for="b in dc.not_arrived" :key="b.ref"><tr>
               <td style="width:34px"><input type="checkbox" x-model="dcPick[b.ref]" :aria-label="'Mark ' + b.guest + ' as a no-show'"></td>
-              <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a><div class="muted small" x-text="b.phone"></div></td>
+              <td><a :href="'#/booking/' + b.ref" x-text="b.guest"></a><div class="muted small" x-text="b.phone"></div><span class="chip warn" x-show="b.waiting">Came, waited for the room</span></td>
               <td x-text="b.room"></td>
               <td class="nowrap" x-text="fmtDate(b.check_in) + ' → ' + fmtDate(b.check_out)"></td>
               <td x-text="b.source === 'online' ? 'Online' : 'Desk'"></td>
@@ -3019,6 +3023,28 @@
   </template>
 </div>
 
+<!-- ============ ROOM NOT CLEAN YET (T102, roomready.js) ============ -->
+<template x-if="rr">
+<div class="overlay center" @click.self="rrDone(null)" @keydown.escape.window="rrDone(null)">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rr-title" aria-describedby="rr-msg">
+    <h2 id="rr-title">This room is not ready</h2>
+    <p class="muted" id="rr-msg" x-text="rr.msg"></p>
+    <div class="rrpick" x-show="!rr.manager">
+      <button type="button" class="hit" @click="rrDone('room')" x-init="$nextTick(() => $el.focus())"><i x-icon="bed"></i><span><b x-text="rr.room"></b><small>One that is already clean</small></span></button>
+      <button type="button" class="hit" x-show="rr.wait" @click="rrDone('wait')"><i x-icon="clock"></i><span><b x-text="rr.wait"></b><small>You are told as soon as housekeeping finishes</small></span></button>
+      <button type="button" class="hit" @click="rr.manager=true"><i x-icon="shield"></i><span><b>Ask a manager to allow it</b><small>Needs a reason; it goes in the activity log</small></span></button>
+    </div>
+    <template x-if="rr.manager"><form @submit.prevent="rr.reason.trim().length > 3 && rrDone({ reason: rr.reason.trim() })">
+      <label>Why must the guest go in before it is clean?
+        <input x-model="rr.reason" maxlength="200" required minlength="4" x-init="$nextTick(() => $el.focus())"></label>
+      <p class="muted small" style="margin:8px 0 0" x-text="has('approve') ? 'Your name and this reason are kept in the activity log.' : 'Next, a manager types their username and PIN on this screen.'"></p>
+      <div class="acts" style="margin-top:14px"><button type="button" class="btn ghost" @click="rr.manager=false">Back</button><button class="btn" :disabled="rr.reason.trim().length < 4">Continue</button></div>
+    </form></template>
+    <div class="acts" x-show="!rr.manager"><button type="button" class="btn ghost" @click="rrDone(null)">Not now</button></div>
+  </div>
+</div>
+</template>
+
 <!-- ============ OWN PASSWORD ============ -->
 <template x-if="approval">
 <div class="overlay center" @click.self="approvalCancel()" @keydown.escape.window="approvalCancel()">
@@ -3047,7 +3073,7 @@
     </form>
     <div class="card" style="margin-top:20px" x-show="has('approve')">
       <h3>Supervisor PIN</h3>
-      <p class="muted small" x-text="me.has_pin ? 'You have a PIN. Set a new one to replace it.' : 'Set a PIN of 4 to 8 digits to approve voids and discounts on other staff members\' screens.'"></p>
+      <p class="muted small" x-text="me.has_pin ? 'You have a PIN. Set a new one to replace it.' : 'Set a PIN of 4 to 8 digits to approve voids, discounts and check-ins to rooms not yet clean, on other staff members\' screens.'"></p>
       <form class="row" @submit.prevent="setPIN()">
         <input type="password" x-model="pw.pinPass" placeholder="Your password" autocomplete="current-password" required>
         <input type="password" x-model="pw.pin" placeholder="New PIN" inputmode="numeric" autocomplete="off" minlength="4" maxlength="8" required>

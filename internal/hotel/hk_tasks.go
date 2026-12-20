@@ -171,6 +171,10 @@ var hkTaskWords = map[string]string{"to_clean": "waiting", "cleaning": "being cl
 
 // setRoomHK moves a room's hk_status, leaving rooms out of order alone.
 func (h *Hotel) setRoomHK(tx *sql.Tx, now time.Time, roomID int64, status string) error {
+	var was string
+	if err := tx.QueryRow(`SELECT hk_status FROM rooms WHERE id = ?`, roomID).Scan(&was); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`UPDATE rooms SET hk_status = ?, updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'`,
 		status, ts(now), roomID)
 	if err != nil {
@@ -179,7 +183,13 @@ func (h *Hotel) setRoomHK(tx *sql.Tx, now time.Time, roomID int64, status string
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
 	}
-	return logChange(tx, now, "rooms", roomID)
+	if err := logChange(tx, now, "rooms", roomID); err != nil {
+		return err
+	}
+	if notReady(was) && !notReady(status) {
+		return h.tellRoomReady(tx, now, roomID)
+	}
+	return nil
 }
 
 // hkTaskFor loads a task inside a write and checks who may work on it. A

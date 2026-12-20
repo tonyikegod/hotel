@@ -4,7 +4,7 @@ const scope = new URL(self.registration.scope);
 const prefix = 'hms-staff-' + scope.pathname + ':';
 const version = prefix + 'BUILD';
 const files = [
-  './', 'app.css', 'app.js', 'install.js', 'alpine.min.js', 'dash.js', 'pager.js', 'expenses.js', 'groups.js',
+  './', 'app.css', 'app.js', 'install.js', 'alpine.min.js', 'dash.js', 'roomready.js', 'pager.js', 'expenses.js', 'groups.js',
   'housekeeping.js', 'maintenance.js', 'notifications.js', 'pos_extras.js', 'power2.js',
   'help/', 'help/guide.css', 'help/today.png', 'help/stock.png', 'help/kitchen.png',
   'roles.js', 'shifts.js', 'shell.js', 'icons.svg', 'manifest.webmanifest', '192.png', '512.png', 'logo.webp',

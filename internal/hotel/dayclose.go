@@ -41,6 +41,8 @@ type DayCloseItem struct {
 	CheckOut string `json:"check_out"`
 	Source   string `json:"source"`
 	PaidKobo int64  `json:"paid_kobo"` // paid on the bill so far
+	// Waiting: the guest came, and waited for the room (T102).
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // DayClose is a closed day, as it was when it was closed.
@@ -139,7 +141,7 @@ func (h *Hotel) dayOpen(tx *sql.Tx, now time.Time) error {
 
 const dayCloseItemSelect = `SELECT b.id, b.ref, g.name, g.phone, r.number, b.check_in, b.check_out, b.source,
 	(SELECT COALESCE(SUM(CASE WHEN f.kind = 'payment' THEN f.amount_kobo ELSE -f.amount_kobo END), 0)
-	 FROM folio_lines f WHERE f.booking_id = b.id AND f.voided = 0 AND f.kind IN ('payment', 'refund'))
+	 FROM folio_lines f WHERE f.booking_id = b.id AND f.voided = 0 AND f.kind IN ('payment', 'refund')), b.arrived_at != ''
 	FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id`
 
 func dayCloseItems(ctx context.Context, q reader, where string, args ...any) ([]DayCloseItem, error) {
@@ -152,7 +154,7 @@ func dayCloseItems(ctx context.Context, q reader, where string, args ...any) ([]
 	for rows.Next() {
 		var it DayCloseItem
 		if err := rows.Scan(&it.id, &it.Ref, &it.Guest, &it.Phone, &it.Room, &it.CheckIn, &it.CheckOut, &it.Source,
-			&it.PaidKobo); err != nil {
+			&it.PaidKobo, &it.Waiting); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -236,7 +238,7 @@ func (h *Hotel) CloseDay(ctx context.Context, req CloseDayRequest) (DayClose, er
 		c = DayClose{Date: req.Date, ClosedBy: by, Automatic: req.Automatic, CreatedAt: ts(now),
 			NoShows: []DayCloseItem{}, NotArrived: []DayCloseItem{}}
 		for _, it := range waiting {
-			unpaid := req.NoShowUnpaid && it.PaidKobo <= 0
+			unpaid := req.NoShowUnpaid && it.PaidKobo <= 0 && !it.Waiting // someone who came is not a no-show
 			if !pick[it.Ref] && !unpaid {
 				c.NotArrived = append(c.NotArrived, it)
 				continue

@@ -23,28 +23,57 @@ type power struct {
 	mu       sync.Mutex
 	pending  map[int64]*time.Timer // room -> scheduled switch-off
 	cleaners map[int64]*time.Timer // allowance -> its end
+	// goingOff counts, per room, switch-offs of ours still to finish: the
+	// power is meant to be on until then, so it is not tamper (T103).
+	goingOff map[int64]int
 }
 
 func newPower(s *Server, offDelay, cleaning time.Duration) *power {
-	return &power{s: s, offDelay: offDelay, cleaning: cleaning, pending: map[int64]*time.Timer{}, cleaners: map[int64]*time.Timer{}}
+	return &power{s: s, offDelay: offDelay, cleaning: cleaning, pending: map[int64]*time.Timer{}, cleaners: map[int64]*time.Timer{}, goingOff: map[int64]int{}}
 }
 
 func device(d hotel.PowerDevice, port int) *tuya.Device {
 	return &tuya.Device{ID: d.DeviceID, Key: d.LocalKey, IP: d.IP, Version: d.Version, Port: port, Timeout: 4 * time.Second}
 }
 
+// cancelOff stops a room's waiting switch-off. The caller holds p.mu.
+func (p *power) cancelOff(roomID int64) {
+	if t := p.pending[roomID]; t != nil {
+		if t.Stop() { // it will not run, so it won't count itself done
+			p.offDone(roomID)
+		}
+		delete(p.pending, roomID)
+	}
+}
+
+// offDone counts one switch-off finished. The caller holds p.mu.
+func (p *power) offDone(roomID int64) {
+	if p.goingOff[roomID]--; p.goingOff[roomID] <= 0 {
+		delete(p.goingOff, roomID)
+	}
+}
+
+func (p *power) isGoingOff(roomID int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.goingOff[roomID] > 0
+}
+
 // roomEvent is called by the hotel core after check-in / check-out.
 func (p *power) roomEvent(roomID int64, event string) {
 	p.mu.Lock()
-	if t := p.pending[roomID]; t != nil {
-		t.Stop()
-		delete(p.pending, roomID)
-	}
+	p.cancelOff(roomID)
 	if event == "check_out" {
+		p.goingOff[roomID]++
 		p.pending[roomID] = time.AfterFunc(p.offDelay, func() {
 			p.mu.Lock()
 			delete(p.pending, roomID)
 			p.mu.Unlock()
+			defer func() {
+				p.mu.Lock()
+				p.offDone(roomID)
+				p.mu.Unlock()
+			}()
 			// Only the device types chosen to switch off at check-out (T32).
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
@@ -173,9 +202,20 @@ func (p *power) sweep(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		// Looked at before and after the check, which takes a moment: a room
+		// whose power we are about to switch off, or just have (T103).
+		off := d.RoomID != nil && p.isGoingOff(*d.RoomID)
 		state, err := p.Check(ctx, d.ID)
+		if off || (d.RoomID != nil && p.isGoingOff(*d.RoomID)) {
+			continue
+		}
 		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) || scheduled[d.ID] || !offTypes[d.Kind] {
 			continue
+		}
+		if d.RoomID != nil { // someone may have checked in since the list was read
+			if busy, err := p.s.Hotel.RoomOccupied(ctx, *d.RoomID); err != nil || busy {
+				continue
+			}
 		}
 		why := d.Name + " is on but nobody is checked in"
 		opened, err := p.s.Hotel.OpenTamper(ctx, d.ID, why)
@@ -193,10 +233,7 @@ func (p *power) Clean(ctx context.Context, roomID int64, by hotel.Actor) (hotel.
 		return a, err
 	}
 	p.mu.Lock()
-	if t := p.pending[roomID]; t != nil { // a check-out switch-off still waiting
-		t.Stop()
-		delete(p.pending, roomID)
-	}
+	p.cancelOff(roomID) // a check-out switch-off still waiting
 	p.mu.Unlock()
 	// Switch in the background: a device that does not answer is retried for
 	// several seconds, and housekeeping should not wait for that.
@@ -223,6 +260,16 @@ func (p *power) scheduleCleaningEnd(a hotel.PowerAllowance, after time.Duration)
 func (p *power) endCleaning(a hotel.PowerAllowance) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	// Ending the allowance comes before the power goes off, so a sweep in
+	// between would see an empty room with its power on.
+	p.mu.Lock()
+	p.goingOff[a.RoomID]++
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.offDone(a.RoomID)
+		p.mu.Unlock()
+	}()
 	ended, err := p.s.Hotel.EndAllowance(ctx, a.ID)
 	if err != nil || !ended {
 		return

@@ -67,7 +67,18 @@ function groupsPage() {
       if (g) { this.setGroup(g); this.refreshStatus(); }
       return g;
     },
-    checkInGroup() { return this.groupAction('check-in', {}, 'Group checked in'); },
+    async checkInGroup() {
+      const path = `/groups/${this.grp.group.id}/check-in`;
+      const g = await this.sendRoom(path, {}, { wait: 'Check in the clean rooms, the others wait', room: 'Change a room in the list' });
+      if (g === 'wait') {
+        const w = await this.groupAction('check-in', { ready_only: true });
+        if (w) this.toast(w.statuses.confirmed ? this.plural(w.statuses.confirmed, 'room is', 'rooms are') + ' still waiting. You will be told when each is ready.' : 'Group checked in');
+        return w;
+      }
+      if (!g || g === 'room') return null;
+      this.toast('Group checked in'); this.setGroup(g); this.refreshStatus();
+      return g;
+    },
     async checkOutGroup() {
       const g = this.grp, owing = g.rooms.filter(r => r.booking.status === 'checked_in').reduce((s, r) => s + r.balance_kobo, 0);
       if (owing > 0) {

@@ -41,7 +41,7 @@ function dashPage() {
     guestRows(t, act) {
       const row = (b, text, cls, btn) => ({ key: text + b.ref, href: 'booking/' + b.ref, main: b.guest.name, room: 'Room ' + b.room_number, type: b.room_type,
         note: 'Until ' + fmtDate(b.check_out), note2: this.nightsText(b), chip: text, cls, ref: b.ref, btn: act ? btn : '', say: b.guest.name + ', room ' + b.room_number });
-      const wait = t.arrivals.map(b => row(b, b.check_in < t.date ? 'Late' : 'Arriving', 'warn', this.has('booking.manage') ? 'Check in' : ''));
+      const wait = t.arrivals.map(b => row(b, ...((c => c ? [c.short, c.cls] : [b.check_in < t.date ? 'Late' : 'Arriving', 'warn'])(this.roomChip(b))), this.has('booking.manage') ? 'Check in' : ''));
       const out = t.departures.map(b => row(b, t.overstays.includes(b.ref) ? 'Past check-out' : 'Leaving', 'warn', 'Check out'));
       const seen = new Set(t.departures.map(b => b.ref));
       const done = t.arrived.filter(b => !seen.has(b.ref)).map(b => row(b, b.status === 'checked_out' ? 'Left' : 'Checked in', b.status === 'checked_out' ? '' : 'good', ''));

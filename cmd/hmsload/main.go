@@ -240,6 +240,8 @@ func (f fromAddress) RoundTrip(r *http.Request) (*http.Response, error) {
 
 var pairCode = regexp.MustCompile(`class="code">([A-Z0-9-]+)<`)
 
+var alertText = regexp.MustCompile(`role="alert"[^>]*>([^<]{1,200})`)
+
 var codes sync.Map
 
 func signUp(ctx context.Context, slug string, i int) (string, error) {
@@ -251,8 +253,13 @@ func signUp(ctx context.Context, slug string, i int) (string, error) {
 	for _, form := range []url.Values{
 		{"step": {"phone"}, "phone": {phone}, "consent": {"yes"}},
 		{"step": {"code"}},
-		{"step": {"hotel"}, "name": {"Load Test " + slug}, "slug": {slug}, "owner": {"Test Owner"}, "password": {"load-test-owner-password"}, "mode": {"edge"}},
-		{"step": {"location"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"Test"}, "lat": {"6.6"}, "lng": {"3.4"}},
+		// The sign-up in small steps since T70: hotel, owner, plan, then the
+		// map pin and the address, then review.
+		{"step": {"hotel"}, "name": {"Load Test " + slug}, "slug": {slug}},
+		{"step": {"owner"}, "owner": {"Test Owner"}, "email": {slug + "@loadtest.example"}, "password": {"load-test-owner-password"}},
+		{"step": {"plan"}, "mode": {"edge"}},
+		{"step": {"location"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"3 Test Road"}, "lat": {"6.6"}, "lng": {"3.4"}},
+		{"step": {"address"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"3 Test Road"}, "lat": {"6.6"}, "lng": {"3.4"}},
 		{"step": {"review"}, "confirm": {"yes"}}} {
 		if form.Get("step") == "code" {
 			v, ok := codes.LoadAndDelete(phone)
@@ -284,6 +291,11 @@ func signUp(ctx context.Context, slug string, i int) (string, error) {
 		}
 		if res.StatusCode != 200 {
 			return "", fmt.Errorf("signup %s: %d", form.Get("step"), res.StatusCode)
+		}
+		// A step that didn't take shows its problem in an alert: say which,
+		// instead of walking on to "signup incomplete".
+		if m := alertText.FindSubmatch(body); m != nil {
+			return "", fmt.Errorf("signup %s: %s", form.Get("step"), strings.TrimSpace(string(m[1])))
 		}
 	}
 	return "", errors.New("signup incomplete")
