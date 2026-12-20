@@ -43,7 +43,7 @@ const MENU = [
     ['payments', 'Guest payments', 'What guests paid hotels online. This money belongs to the hotels', 'card', 'money'],
     ['featured', 'Featured hotels', 'Hotels shown first in their state', 'up', 'marketing']]],
   ['Directory and growth', [
-    ['photos', 'Photo centre', 'Every imported photo: check, sort and approve with permission', 'photo', 'guide'],
+    ['photos', 'Photo centre', 'Publish the hotels’ photos, mend them, and take them back', 'photo', 'guide'],
     ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
     ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
     ['checker', 'Hotel checker', 'Compare records with the web and our own map', 'search', 'guide'],

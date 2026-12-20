@@ -129,6 +129,9 @@ func (s *Server) checkLoop(ctx context.Context) {
 	for {
 		s.readLandmarks(ctx)
 		s.runChecks(ctx)
+		if _, err := s.guide.LookAtPhotos(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("looking at photos", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

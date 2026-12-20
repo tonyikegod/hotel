@@ -117,7 +117,7 @@ article{padding:14px 0;border-top:1px solid var(--line)}article:first-of-type{bo
 .zoom{max-width:980px!important}.zoom img{display:block;min-height:160px;color:#fff;width:100%;max-height:70vh;object-fit:contain;background:#0f1b2d;border-radius:var(--r)}
 /* what is chosen, and what can be done with it: stays in view while looking */
 .pickbar{position:sticky;top:var(--top);z-index:4;margin:12px 0;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:var(--panel)}.pickbar .row{margin:10px 0 0}.pickbar .info b{display:inline;margin-right:8px}.pickbar ul{margin:6px 0 0;padding-left:18px;color:var(--sub);font-size:14px}
-.btn.go:not(:disabled){background:var(--good);border-color:var(--good);box-shadow:0 0 0 3px var(--good-bg)}.btn.go:hover:not(:disabled){background:#0f5a30}.btn.go:disabled{background:#dfe6ef;border-color:#dfe6ef;color:var(--sub);opacity:1}.photo .small{min-height:var(--tap);text-align:left}
+.btn.go:not(:disabled){box-shadow:0 0 0 3px var(--soft)}.btn.go:disabled{background:#dfe6ef;border-color:#dfe6ef;color:var(--sub);opacity:1}.photo .small{min-height:var(--tap);text-align:left}
 /* charts */
 .bars{display:flex;align-items:flex-end;gap:2px;height:150px;border-bottom:1px solid var(--line-2);margin:14px 0 6px}.bars i{flex:1;min-width:1px;background:var(--blue);border-radius:3px 3px 0 0}
 /* over the page */
@@ -166,3 +166,9 @@ body:has(.modal){overflow:hidden}
 .compare{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1.4fr);gap:8px 14px;margin:10px 0;overflow-wrap:anywhere}.compare>div{display:contents}.compare>b{color:var(--sub);font-weight:500;font-size:14px}.compare i{font-style:normal}
 @media(max-width:600px){.compare{grid-template-columns:1fr 1fr}.compare>b:first-child{display:none}.compare>div>span:first-child{grid-column:1/-1;font-weight:600;margin-top:6px}}
 @media print{aside,header,.bar,.noprint,.toasts,.skip{display:none!important}.desk,main{display:block;padding:0;margin:0}.card{border:0;padding:0}}
+
+/* publishing photos (T92) */
+.btn.big-go{min-height:52px;padding:12px 24px;font-size:17px}.btn.big-go:disabled{background:#dfe6ef;border-color:#dfe6ef;color:var(--sub);opacity:1}.publish h2{margin:0}.publish .spread p{margin:4px 0 0}.reason{padding:10px 14px;background:var(--warn-bg);border-radius:var(--r)}
+.reasons{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 24px;margin:8px 0}.reasons a{display:flex;justify-content:space-between;gap:12px;min-height:var(--tap);align-items:center;border-bottom:1px solid var(--line);color:var(--ink)}
+.jobtime{display:flex;flex-wrap:wrap;gap:6px 24px}.jobtime b{font-weight:500}
+@media(max-width:600px){.btn.big-go{width:100%}}
