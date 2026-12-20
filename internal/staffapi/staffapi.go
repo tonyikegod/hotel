@@ -499,9 +499,15 @@ func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 // todayAnswer is the front desk's day, plus what guests in the hotel still
 // owe for those who may take payments (T57). Without folio.post, owing is
 // left out, so the screen can tell "not shown to you" from "nobody owes".
+//
+// The hotel's takings today (rooms and bar) are for those who may see
+// reports and takings (report.view); for anyone else they are left out of
+// the answer, not sent as zero (T94).
 type todayAnswer struct {
 	hotel.Today
-	Owing *hotel.InHouseOwing `json:"owing,omitempty"`
+	Owing             *hotel.InHouseOwing `json:"owing,omitempty"`
+	PaymentsTodayKobo *int64              `json:"payments_today_kobo,omitempty"`
+	PosSalesTodayKobo *int64              `json:"pos_sales_today_kobo,omitempty"`
 }
 
 func (a *API) today(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
@@ -511,6 +517,9 @@ func (a *API) today(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 		return
 	}
 	out := todayAnswer{Today: t}
+	if st.Can(hotel.PermReportView) {
+		out.PaymentsTodayKobo, out.PosSalesTodayKobo = &t.PaymentsTodayKobo, &t.PosSalesTodayKobo
+	}
 	if st.Can(hotel.PermFolioPost) {
 		o, err := a.o.Hotel.InHouseOwing(r.Context())
 		if err != nil {
@@ -617,6 +626,11 @@ func (a *API) freeRooms(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 
 func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	from, to := monthRange(a.o.Hotel, r)
+	if q := r.URL.Query(); q.Has("page") { // one page, no cap, with the total (T95)
+		pg, err := a.o.Hotel.BookingsPage(r.Context(), from, to, q.Get("status"), q.Get("q"), atoi(q.Get("page")), atoi(q.Get("size")))
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListBookings(r.Context(), from, to, r.URL.Query().Get("status"))
 	if list == nil {
 		list = []hotel.Booking{}
@@ -792,10 +806,21 @@ func (a *API) report(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	a.ok(w, rep, err)
 }
 
+// audit with ?page= answers one page of the whole log, with the total
+// (T95); q, from and to narrow it. Without page it answers the newest 300,
+// as older screens expect.
 func (a *API) audit(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	q := r.URL.Query()
+	if q.Has("page") {
+		pg, err := a.o.Hotel.AuditPage(r.Context(), q.Get("q"), q.Get("from"), q.Get("to"), atoi(q.Get("page")), atoi(q.Get("size")))
+		a.ok(w, pg, err)
+		return
+	}
 	list, err := a.o.Hotel.ListAudit(r.Context(), 300)
 	a.ok(w, list, err)
 }
+
+func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func (a *API) listStaff(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.ListStaff(r.Context())
@@ -813,15 +838,17 @@ func (a *API) createStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		a.fail(w, err)
 		return
 	}
-	if err := a.o.Hotel.CheckNewStaff(r.Context(), st, req.Role); err != nil {
-		a.fail(w, err)
+	var id int64
+	if !a.manage(w, r, st, "new login "+req.Username+" as "+req.Role,
+		func(by hotel.Staff) error { return a.o.Hotel.CheckNewStaff(r.Context(), by, req.Role) },
+		func() (err error) {
+			id, err = a.o.Hotel.CreateStaffNamed(r.Context(), req.Username, req.FullName, req.Password, req.Role)
+			return err
+		}) {
 		return
 	}
-	id, err := a.o.Hotel.CreateStaffNamed(r.Context(), req.Username, req.FullName, req.Password, req.Role)
-	if err == nil {
-		a.record(r, st, "staff_created", req.Username, req.Role)
-	}
-	a.ok(w, map[string]any{"id": id}, err)
+	a.record(r, st, "staff_created", req.Username, req.Role)
+	a.ok(w, map[string]any{"id": id}, nil)
 }
 
 func (a *API) updateStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
@@ -836,22 +863,22 @@ func (a *API) updateStaff(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		a.fail(w, err)
 		return
 	}
-	if err := a.o.Hotel.CheckStaffChange(r.Context(), st, id, req.Role); err != nil {
-		a.fail(w, err)
+	details := req.Role
+	if !req.Active {
+		details += " (disabled)"
+	}
+	if req.Password != "" {
+		details += " password reset"
+	}
+	if !a.manage(w, r, st, "staff "+r.PathValue("id")+": "+details,
+		func(by hotel.Staff) error { return a.o.Hotel.CheckStaffChange(r.Context(), by, id, req.Role) },
+		func() error {
+			return a.o.Hotel.UpdateStaff(r.Context(), hotel.Staff{ID: id, FullName: req.FullName, Role: req.Role, Active: req.Active}, req.Password)
+		}) {
 		return
 	}
-	err := a.o.Hotel.UpdateStaff(r.Context(), hotel.Staff{ID: id, FullName: req.FullName, Role: req.Role, Active: req.Active}, req.Password)
-	if err == nil {
-		details := req.Role
-		if !req.Active {
-			details += " (disabled)"
-		}
-		if req.Password != "" {
-			details += " password reset"
-		}
-		a.record(r, st, "staff_updated", "staff "+r.PathValue("id"), details)
-	}
-	a.ok(w, map[string]any{"id": id}, err)
+	a.record(r, st, "staff_updated", "staff "+r.PathValue("id"), details)
+	a.ok(w, map[string]any{"id": id}, nil)
 }
 
 func (a *API) setOnlineBooking(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

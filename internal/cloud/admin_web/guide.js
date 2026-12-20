@@ -2,11 +2,19 @@
 // review, follow-up and visitors (T77, T88). Every list is a numbered page
 // from the server; nothing here decides who may do what, the server does.
 const QUEUES = { '': 'All records', published: 'Public', draft: 'New, not checked', reviewed: 'Checked, not public', no_address: 'No street address', no_state: 'State not known', doubles: 'Possible doubles', contacts: 'Phone numbers to check', pins: 'Map pins to check', images: 'Photos to check', no_photos: 'No photos', addressed: 'With a street address', phoned: 'With an approved phone', pinned: 'With an approved map pin', pictured: 'With an approved photo', claimed: 'With an approved owner', joined: 'Registered on ghms.ng', archived: 'Archived' };
-const KINDS = { exterior: 'Outside', room: 'Room', bathroom: 'Bathroom', restaurant: 'Restaurant', facility: 'Facility' };
-const PHOTO_ONLY = { '': 'All photos', ready: 'Ready to approve', bare: 'No permission yet', permitted: 'Covered by a permission', plain: 'Kind not known', shared: 'Same picture at other hotels', poor: 'Small or blurred', broken: 'File missing' };
+const KINDS = { exterior: 'Outside', entrance: 'Entrance', reception: 'Reception', room_standard: 'Standard room', room_deluxe: 'Deluxe room', room_executive: 'Executive room', suite: 'Suite', room: 'Bedroom, kind not said', bathroom: 'Bathroom', restaurant: 'Restaurant', bar: 'Bar', pool: 'Swimming pool', conference: 'Conference hall', event: 'Event hall', gym: 'Gym', parking: 'Parking', garden: 'Garden', facility: 'Other facility' };
+const PHOTO_ONLY = { '': 'All photos', ready: 'Can be published', bare: 'No permission yet', permitted: 'Covered by a permission', plain: 'Kind not known', shared: 'Same picture at other hotels', repeated: 'Same picture twice at a hotel', poor: 'Small or blurred', graphic: 'May be a logo or drawing', missing: 'File missing', corrupt: 'File damaged' };
+const PACT = { approve: ['Publish', 'Publishing', 'published'], reject: ['Reject', 'Rejecting', 'rejected'], unpublish: ['Unpublish', 'Unpublishing', 'taken off the site'], undo: ['Undo', 'Putting back', 'put back'] };
+const STATUS = { staged: 'Waiting', approved: 'Published', rejected: 'Rejected' };
 const HOW = { letter: 'Signed letter', email: 'Email', message: 'WhatsApp or SMS message', contract: 'Contract', licence: 'Published licence' };
 const BLOCKED = { permission: 'No permission written down', file: 'File missing on the server', shared: 'Same picture at another hotel', double: 'Hotel may be a double', archived: 'Hotel is archived' };
-const PJOB = { queued: ['Waiting', 'blue'], running: ['Working', 'blue'], stopped: ['Stopped', 'warn'], failed: ['Failed', 'bad'], done: ['Finished', 'good'] };
+const PJOB = { queued: ['Waiting', 'blue'], running: ['Working', 'blue'], stopped: ['Paused', 'warn'], failed: ['Failed', 'bad'], done: ['Finished', 'good'] };
+// what the worker's own numbers say: speed, time worked, when it should end
+const jobTime = j => {
+  const at = j.ok + j.skipped + j.failed, sec = j.worked_ms / 1000, speed = sec > .3 ? at / sec : 0, on = ['queued', 'running'].includes(j.status), left = speed && on ? (j.total - at) / speed : 0;
+  const say = s => s < 1 ? 'under 1 second' : s < 60 ? plural(Math.round(s), 'second') : s < 3600 ? Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+  return [['Speed', speed ? number(Math.round(speed)) + ' a second' : '–'], ['Time worked', say(sec)], ['Should end', on ? left ? 'in ' + say(left) : 'soon' : 'ended'], ['Last saved point', j.beat_at ? fmtTime(j.beat_at) : 'not yet'], ['Hotels updated', j.hotels === undefined ? '…' : number(j.hotels)]];
+};
 const STAGES = { discovered: 'Found', checked: 'Phone checked', ready: 'Ready to contact', contacted: 'Contacted', interested: 'Interested', started: 'Started a claim', proved: 'Proved the phone', approved: 'Owner approved', registered: 'Registered', not_interested: 'Not interested' };
 const IMPORT_KIND = { hotels: 'Hotels', contacts: 'Contacts', images: 'Photos' };
 const JOB = { queued: ['Waiting', 'blue'], running: ['Running', 'blue'], done: ['Finished', 'good'], failed: ['Stopped', 'bad'] };
@@ -79,22 +87,45 @@ function record() { return { ...feed(p => p.rec ? '/guide/hotels/' + p.rec : nul
 // whole list with its filters. The server says how many of them can be
 // approved and why the others can't, so the button never guesses.
 const photoList = p => ({ status: p.status || 'staged', state: p.state, city: p.city, category: p.kind, only: p.only, show: p.show, q: p.q, hotel: p.hotel, permission: p.permission, import: p.import });
-function photoCentre() { let wait = null, ctl = null, beat = null; return { ...feed(p => p.view ? null : '/guide/photos?' + query({ ...photoList(p), page: p.page, size: 24 })), ...towns, KINDS, PHOTO_ONLY, HOW, BLOCKED, PJOB, counts: null, kind: '', big: null, opener: null, looking: 0, showStates: false,
+function photoCentre() { let wait = null, ctl = null, beat = null; return { ...feed(p => p.view ? null : '/guide/photos?' + query({ ...photoList(p), page: p.page, size: 24 })), ...towns, KINDS, PHOTO_ONLY, HOW, BLOCKED, PJOB, PACT, STATUS, jobTime, counts: null, ready: null, space: null, places: null, placePage: 1, more: false, wantWhole: false, move: null, kind: '', big: null, opener: null, looking: 0, showStates: false,
   picked: [], whole: false, check: null, checking_: false, plan: null, form: null, job: null,
   async start() {
-    this.townsOf(this.p.state); this.sums(); this.findJob();
-    this.$watch('route', () => { this.townsOf(this.p.state); const now = JSON.stringify(photoList(this.p)); if (now !== this.was) { this.was = now; this.clear(); } });
+    this.townsOf(this.p.state); this.sums(); this.findJob(); this.allReady(); this.townSums(); this.api('GET', '/guide/photo-space').then(r => { this.space = r; }).catch(() => {});
+    this.$watch('route', () => { this.townsOf(this.p.state); const now = JSON.stringify(photoList(this.p)); if (now !== this.was) { const state = this.p.state; if (JSON.parse(this.was).state !== state) this.townSums(1); this.was = now; this.clear(); if (this.wantWhole) { this.wantWhole = false; this.whole = true; } } });
     this.was = JSON.stringify(photoList(this.p));
     this.$watch('picked', () => this.weigh()); this.$watch('whole', () => this.weigh());
     beat = setInterval(() => { if (!document.hidden && this.tab === 'photos' && this.job && ['queued', 'running'].includes(this.job.status)) this.follow(); }, 1200);
   }, was: '',
   destroy() { clearInterval(beat); clearTimeout(wait); if (ctl) ctl.abort(); this.leaveFeed && this.leaveFeed(); },
   async sums() { try { this.counts = await this.api('GET', '/guide/photo-counts'); } catch (e) { /* only the numbers */ } },
+  // how many photos of the whole country can be published now, and why others can't
+  async allReady() { try { this.ready = await this.api('POST', '/guide/photo-check', { list: { status: 'staged' } }); } catch (e) { this.ready = null; } },
+  async townSums(page = 1) { this.placePage = page; if (!this.p.state) { this.places = null; return; } const state = this.p.state; try { const r = await this.api('GET', '/guide/photo-places?' + query({ state, page, size: 10 })); if (this.p.state === state) this.places = r; } catch (e) { this.places = null; } },
+  townNums() { const d = this.places || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 10, go: n => this.townSums(n) }; },
+  // the one reason the big button is off, or ''
+  whyNotAll() {
+    if (!this.can('all')) return 'Only a super administrator publishes the whole country at once. You can publish a hotel, a town or a state below.';
+    if (!this.ready) return 'Counting what can be published…';
+    if (this.job && ['queued', 'running'].includes(this.job.status)) return 'Job ' + this.job.id + ' is running. Wait until it has finished, or pause it.';
+    if (!this.ready.chosen) return 'Every photo has been decided. Nothing is waiting.';
+    if (!this.ready.eligible) { const b = this.blockedList(this.ready)[0]; return b[0] === 'permission' ? 'No permission is written down for ' + (b[1] === 1 ? 'this photo' : 'these ' + number(b[1]) + ' photos') + ' yet. One document can cover a whole import.' : 'None can be published: ' + BLOCKED[b[0]].toLowerCase() + '.'; }
+    return '';
+  },
+  publishAll() { this.opener = document.activeElement; const r = this.ready; this.plan = { action: 'approve', n: r.eligible, check: r, words: 'Every photo in Nigeria that can be published', body: { list: { status: 'staged', only: 'ready' } } }; },
+  says() { return (this.counts && this.counts.says || []).map(x => (x.says ? '“' + x.says + '”' : 'nothing') + ' (' + number(x.n) + ')').join(', '); },
+  wholeImport() { this.newPermission(); this.form.scope = 'import'; },
   // ---- choosing ----
+  choices() { const p = this.p, l = [['page', 'This page'], ['list', 'Everything in this list' + (this.d ? ' (' + number(this.d.total) + ')' : '')]]; if (p.city) l.push(['town', 'All of ' + p.city]); if (p.state) l.push(['state', 'All of ' + p.state]); l.push(['ready', 'All that can be published' + (p.state ? ' in ' + p.state : ' in Nigeria')]); return l; },
+  choose_(v) {
+    if (v === 'page') return this.tickPage(true);
+    if (v === 'list') { this.picked = []; this.whole = true; return; }
+    const keep = v === 'ready' ? { state: this.p.state, city: '', only: 'ready', status: '' } : { state: this.p.state, city: v === 'town' ? this.p.city : '', only: '', status: this.p.status }, to = { q: '', kind: '', show: '', hotel: '', permission: '', import: '', ...keep };
+    const same = query(photoList({ ...this.p, ...to })) === query(photoList(this.p)); if (same) { this.picked = []; this.whole = true; } else { this.wantWhole = true; this.set(to); }
+  },
   clear() { this.picked = []; this.whole = false; this.check = null; },
   pageAll() { const l = this.d ? this.d.photos : []; return l.length > 0 && l.every(x => this.picked.includes(x.id)); },
   tickPage(on) { const ids = this.d.photos.map(x => x.id); this.whole = false; this.picked = on ? [...new Set([...this.picked, ...ids])] : this.picked.filter(i => !ids.includes(i)); },
-  tickHotel(x) { if (String(this.p.hotel || '') !== String(x.hotel_id)) { this.set({ hotel: x.hotel_id }); setTimeout(() => { this.whole = true; }, 60); } else this.whole = true; },
+  tickHotel(x) { if (String(this.p.hotel || '') !== String(x.hotel_id)) { this.wantWhole = true; this.set({ hotel: x.hotel_id }); } else this.whole = true; },
   on(x) { return this.whole || this.picked.includes(x.id); },
   number_() { return this.whole ? (this.d ? this.d.total : 0) : this.picked.length; },
   choice() { return this.whole ? { list: photoList(this.p) } : { ids: this.picked }; },
@@ -109,24 +140,31 @@ function photoCentre() { let wait = null, ctl = null, beat = null; return { ...f
   whyNot() {
     if (!this.number_()) return 'Choose photos first: tick them, or take the whole list.';
     if (this.checking_ || !this.check) return 'Checking the permission of the photos you chose…';
-    if (!this.check.eligible) { const b = this.blockedList(this.check)[0]; return b && b[0] === 'permission' ? 'No permission is written down for these photos. Press “Add permission” first.' : 'None of these can be approved: ' + (b ? BLOCKED[b[0]].toLowerCase() : 'nothing is chosen') + '.'; }
+    if (!this.check.eligible) { const b = this.blockedList(this.check)[0]; return b && b[0] === 'permission' ? 'No permission is written down for these photos. Press “Add permission” first.' : 'None of these can be published: ' + (b ? BLOCKED[b[0]].toLowerCase() : 'nothing is chosen') + '.'; }
     if (this.job && ['queued', 'running'].includes(this.job.status)) return 'Wait until the job that is running now has finished.';
     return '';
   },
-  words() { const p = this.p; if (!this.whole) return plural(this.picked.length, 'ticked photo'); return 'Whole list: ' + [{ staged: 'waiting', approved: 'approved', rejected: 'rejected' }[p.status || 'staged'], p.only && PHOTO_ONLY[p.only].toLowerCase(), KINDS[p.kind], p.hotel && 'one hotel', p.city, p.state, p.show && { public: 'public hotels', hidden: 'hotels not public' }[p.show], p.q && '“' + p.q + '”', p.permission && 'permission ' + p.permission, p.import && 'import ' + p.import].filter(Boolean).join(', '); },
+  words() { const p = this.p; if (!this.whole) return plural(this.picked.length, 'ticked photo'); return 'Whole list: ' + [{ staged: 'waiting', approved: 'published', rejected: 'rejected' }[p.status || 'staged'], p.only && PHOTO_ONLY[p.only].toLowerCase(), KINDS[p.kind], p.hotel && 'one hotel', p.city, p.state, p.show && { public: 'public hotels', hidden: 'hotels not public' }[p.show], p.q && '“' + p.q + '”', p.permission && 'permission ' + p.permission, p.import && 'import ' + p.import].filter(Boolean).join(', '); },
   // ---- deciding ----
   planIt(action, x) { this.opener = document.activeElement; this.plan = { action, one: x, n: x ? 1 : this.number_(), check: x ? { chosen: 1, eligible: 1, blocked: {}, hotels: 1, public: x.public ? 1 : 0, records: [] } : this.check, words: x ? 'Photo ' + x.id + ' of ' + x.hotel : this.words(), body: x ? { ids: [x.id] } : this.choice() }; },
   unplan() { this.plan = null; backTo(this.opener); },
   async go_() {
     const a = this.plan, r = await this.act('/guide/photo-jobs', { ...a.body, action: a.action, expect: a.action === 'approve' ? a.check.eligible : a.n, what: a.words }, 'Started');
     if (!r) { this.weigh(); return; }
-    this.plan = null; this.big = null; this.clear(); this.job = r.job; this.tell(r.job); this.reload(); this.sums(); this.count();
+    this.plan = null; this.big = null; this.clear(); this.took(r.job);
   },
-  tell(j) { if (j.status === 'done') this.toast(plural(j.ok, 'photo') + (j.action === 'approve' ? ' approved' : ' rejected') + (j.skipped ? ', ' + number(j.skipped) + ' left out' : '') + (j.failed ? ', ' + number(j.failed) + ' failed' : ''), j.failed > 0); else if (j.status === 'failed') this.toast('The job stopped: ' + j.note, true); },
+  took(j) { this.job = j; this.tell(j); this.reload(); this.sums(); this.count(); this.allReady(); this.townSums(this.placePage); },
+  tell(j) { if (j.status === 'done') this.toast(plural(j.ok, 'photo') + ' ' + PACT[j.action][2] + (j.skipped ? ', ' + number(j.skipped) + ' left out' : '') + (j.failed ? ', ' + number(j.failed) + ' failed' : ''), j.failed > 0); else if (j.status === 'failed') this.toast('The job stopped: ' + j.note, true); },
+  async undo(j) { if (!await this.ask('Undo job ' + j.id + '?', number(j.ok) + ' photos go back to what they were before. Photos somebody decided about again since stay as they are.', 'Undo it', j.action === 'approve')) return; const r = await this.act('/guide/photo-jobs/' + j.id + '/undo', {}, 'Started'); if (r) this.took(r.job); },
+  // ---- mending ----
+  async keepHere(x) { if (await this.ask('Is this really ' + x.hotel + '?', 'The same picture at ' + plural(x.shared, 'other hotel') + ' is rejected. No file is deleted.', 'Yes, it is this hotel')) { const r = await this.act('/guide/images/' + x.id + '/keep', {}, 'Settled'); if (r) { this.close_(); this.reload(); this.sums(); this.allReady(); } } },
+  moving(ids, from) { this.opener = document.activeElement; this.move = { ids, from, word: '', found: [], to: null }; },
+  seekHotel(v) { clearTimeout(wait); this.move.to = null; wait = setTimeout(async () => { if (!this.move || v.trim().length < 2) return; try { this.move.found = (await this.api('GET', '/guide/hotels?' + query({ q: v.trim(), page: 1, size: 8 }))).hotels; } catch (e) { this.toast(e.message, true); } }, 300); },
+  async moveIt() { const m = this.move, r = await this.act('/guide/photo-move', { ids: m.ids, to: m.to.id }, 'Moved'); if (r) { this.toast(r.moved === m.ids.length ? plural(r.moved, 'photo') + ' moved. They wait there to be published' : plural(r.moved, 'photo') + ' moved. The hotel had the others already'); this.move = null; this.big = null; this.clear(); this.reload(); this.sums(); this.allReady(); } },
   async findJob() { try { const r = await this.api('GET', '/guide/photo-jobs'); this.job = r.rows.find(j => ['queued', 'running'].includes(j.status)) || null; } catch (e) { /* only the bar */ } },
-  async follow() { try { const r = await this.api('GET', '/guide/photo-jobs/' + this.job.id); if (!this.job || this.job.id !== r.job.id) return; this.job = r.job; if (!['queued', 'running'].includes(r.job.status)) { this.tell(r.job); kept.clear(); this.reload(); this.weigh(); this.count(); } this.sums(); } catch (e) { /* asked again soon */ } },
+  async follow() { try { const r = await this.api('GET', '/guide/photo-jobs/' + this.job.id); if (!this.job || this.job.id !== r.job.id) return; this.job = r.job; if (!['queued', 'running'].includes(r.job.status)) { this.tell(r.job); kept.clear(); this.reload(); this.weigh(); this.count(); this.allReady(); this.townSums(this.placePage); } this.sums(); } catch (e) { /* asked again soon */ } },
   done(j) { return j.ok + j.skipped + j.failed; }, pct(j) { return j.total ? Math.floor(this.done(j) * 100 / j.total) : 0; },
-  async jobDo(j, what) { if (await this.act('/guide/photo-jobs/' + j.id + '/' + what, {}, what === 'stop' ? 'It stops after the photos in hand' : 'It goes on')) { this.job = { ...j, status: 'queued' }; this.follow(); } },
+  async jobDo(j, what) { if (await this.act('/guide/photo-jobs/' + j.id + '/' + what, {}, what === 'stop' ? 'It pauses after the photos in hand' : 'It goes on')) { this.job = { ...j, status: 'queued' }; this.follow(); } },
   // ---- permission ----
   newPermission(x) {
     this.opener = document.activeElement; const l = this.d ? this.d.photos : [], chosen = x ? [x] : l.filter(y => this.picked.includes(y.id)), hotels = [...new Map(chosen.map(y => [y.hotel_id, y.hotel])).entries()];
@@ -143,7 +181,7 @@ function photoCentre() { let wait = null, ctl = null, beat = null; return { ...f
     b.append('hotels', JSON.stringify(f.hotels.map(h => h[0]))); b.append('photos', JSON.stringify(f.photos)); b.append('seen', f.seen ? 'yes' : '');
     const file = this.$refs.paper && this.$refs.paper.files[0]; if (file) b.append('document', file);
     this.busy = true;
-    try { const r = await this.api('POST', '/guide/permissions' + (f.scope === 'import' ? '/import' : ''), b); kept.clear(); this.form = null; this.big = null; this.toast('Permission kept. It covers ' + plural(r.photos, 'photo') + ' that had none'); this.reload(); this.sums(); this.weigh(); }
+    try { const r = await this.api('POST', '/guide/permissions' + (f.scope === 'import' ? '/import' : ''), b); kept.clear(); this.form = null; this.big = null; this.toast('Permission kept. It covers ' + plural(r.photos, 'photo') + ' that had none'); this.reload(); this.sums(); this.allReady(); this.weigh(); }
     catch (e) { f.err = e.message; } finally { this.busy = false; }
   },
   // ---- one photo ----
@@ -160,11 +198,12 @@ function photoCentre() { let wait = null, ctl = null, beat = null; return { ...f
 function permissionList() { return { ...feed(p => '/guide/permissions?' + query({ q: p.q, ended: p.ended, page: p.page })), HOW, why: '', end_: 0,
   covers(x) { return x.scope === 'import' ? 'Every photo of import ' + x.import_id : x.scope === 'photos' ? 'Chosen photos' : x.names + (x.hotels > 3 ? ' and ' + (x.hotels - 3) + ' more' : ''); },
   async end(x) { if (await this.ask('End this permission?', plural(x.approved, 'photo') + ' approved with it leave the public site at once, unless another permission covers them. Nothing is deleted.', 'End it', true)) { const r = await this.act('/guide/permissions/' + x.id + '/end', { why: this.why }, 'Ended'); if (r) { this.toast(plural(r.hidden, 'photo') + ' hidden'); this.end_ = 0; this.why = ''; this.reload(); this.count(); } } } }; }
-function photoJobs() { return { ...feed(p => '/guide/photo-jobs?' + query({ page: p.page }), { every: 2500, when: s => s.d && s.d.rows.some(j => ['queued', 'running'].includes(j.status)) }), PJOB, left: null,
+function photoJobs() { return { ...feed(p => '/guide/photo-jobs?' + query({ page: p.page }), { every: 2500, when: s => s.d && s.d.rows.some(j => ['queued', 'running'].includes(j.status)) }), PJOB, PACT, left: null,
+  async undo(j) { if (await this.ask('Undo job ' + j.id + '?', number(j.ok) + ' photos go back to what they were before. Photos somebody decided about again since stay as they are.', 'Undo it', j.action === 'approve') && await this.act('/guide/photo-jobs/' + j.id + '/undo', {}, 'Started')) this.reload(); },
   done(j) { return j.ok + j.skipped + j.failed; }, pct(j) { return j.total ? Math.floor(this.done(j) * 100 / j.total) : 0; },
   async out(j, page = 1) { try { this.left = await this.api('GET', '/guide/photo-jobs/' + j.id + '?page=' + page); } catch (e) { this.toast(e.message, true); } },
   leftNums() { const l = this.left; return { page: l.page, total: l.total, size: l.size, go: n => this.out(l.job, n) }; },
-  async go_(j, what) { if (await this.act('/guide/photo-jobs/' + j.id + '/' + what, {}, what === 'stop' ? 'It stops after the photos in hand' : 'It goes on')) this.reload(); } }; }
+  async go_(j, what) { if (await this.act('/guide/photo-jobs/' + j.id + '/' + what, {}, what === 'stop' ? 'It pauses after the photos in hand' : 'It goes on')) this.reload(); } }; }
 
 // ---- imports ----
 // job puts an import into words and numbers. A trial run saves nothing, so its

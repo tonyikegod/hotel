@@ -937,6 +937,49 @@ func (h *Hotel) ListBookings(ctx context.Context, from, to, status string) ([]Bo
 	return out, rows.Err()
 }
 
+// BookingsPage is one page of the bookings whose stay overlaps [from, to),
+// newest check-in first, with the total that match (T95). Unlike
+// ListBookings it has no cap: every booking in the dates can be reached. q
+// matches the guest's name or phone, the booking code or the room.
+func (h *Hotel) BookingsPage(ctx context.Context, from, to, status, q string, page, size int) (Paged[Booking], error) {
+	out := Paged[Booking]{Items: []Booking{}}
+	if _, err := h.stay(from, to, false); err != nil {
+		return out, err
+	}
+	// "+b.check_in" keeps SQLite on the check-out index: stays that end after
+	// the first date are the recent ones, while "check-in before the last
+	// date" is nearly every booking the hotel ever had.
+	where, args := `+b.check_in < ? AND b.check_out > ? AND (? = '' OR b.status = ?)`, []any{to, from, status, status}
+	if q = strings.TrimSpace(q); q != "" {
+		f := like(q)
+		where += ` AND (g.name LIKE ? OR g.phone LIKE ? OR b.ref LIKE ? OR r.number LIKE ?)`
+		args = append(args, f, f, f, f)
+	}
+	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM bookings b JOIN guests g ON g.id = b.guest_id
+		JOIN rooms r ON r.id = b.room_id WHERE `+where, args...).Scan(&out.Total); err != nil {
+		return out, err
+	}
+	var offset int
+	out.Page, out.Size, offset = pageBounds(page, size, out.Total)
+	// "+b.check_in" in the order too: sorting the month's stays is cheap,
+	// walking the check-in index from the newest booking back to an old
+	// month is not.
+	rows, err := h.db.QueryContext(ctx, bookingSelect+` WHERE `+where+`
+		ORDER BY +b.check_in DESC, b.id DESC LIMIT ? OFFSET ?`, append(args, out.Size, offset)...)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		b, err := scanBooking(rows)
+		if err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, b)
+	}
+	return out, rows.Err()
+}
+
 // FreeRooms lists the rooms that can be booked for a stay (front desk).
 func (h *Hotel) FreeRooms(ctx context.Context, checkIn, checkOut string) ([]Room, error) {
 	return h.FreeRoomsExcept(ctx, checkIn, checkOut, "")

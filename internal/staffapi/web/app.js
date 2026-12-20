@@ -135,7 +135,7 @@ function app() {
 
     dash: null, pc: null,
     board: [], tile: null, hkNote: '',
-    bookings: [], bf: { from: '', to: '', status: '', q: '' },
+    bookings: [], bf: { from: '', to: '', status: '', q: '' }, bkFar: null, bkPage: 1, auditFar: null, auditPage: 1, auditQ: '',
     folio: null, line: { kind: 'payment', method: 'cash', amount: '', description: '', reference: '' },
     cancelReason: '',
     nb: null, freeRooms: [], types: [],
@@ -395,7 +395,7 @@ function app() {
         case 'hk': return this.loadHK();
         case 'maintenance': return this.loadMaintenance();
         case 'setup': return this.loadSetup();
-        case 'audit': this.audit = (await this.run(() => this.api('GET', '/audit'))) || []; break;
+        case 'audit': await this.loadAudit(); break;
       }
     },
 
@@ -488,14 +488,29 @@ function app() {
         this.toast('Could not scan. Type the booking code instead.', true);
       } finally { image?.close(); }
     },
+    // The whole activity log, a page at a time (T95): the old list stopped at
+    // the newest 300 entries.
+    async loadAudit() {
+      const q = new URLSearchParams({ page: this.auditPage, size: this.pageSize(), q: this.auditQ.trim() });
+      const pg = await this.run(() => this.api('GET', '/audit?' + q));
+      if (!pg) return;
+      this.audit = pg.items;
+      this.auditFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.auditPage = p; this.loadAudit(); } };
+    },
     async loadBookings() {
       if (!this.bf.from) { this.bf.from = addDays(this.today, -7); this.bf.to = addDays(this.today, 30); }
       if (this.bf.q.trim().length >= 2) {
+        this.bkFar = null;
         this.bookings = (await this.run(() => this.api('GET', '/bookings/search?q=' + encodeURIComponent(this.bf.q)))) || [];
         return;
       }
-      const q = new URLSearchParams({ from: this.bf.from, to: this.bf.to, status: this.bf.status });
-      this.bookings = (await this.run(() => this.api('GET', '/bookings?' + q))) || [];
+      // One page from the server, with the total: every booking in the dates
+      // can be reached, not only the newest 1,000 (T95).
+      const q = new URLSearchParams({ from: this.bf.from, to: this.bf.to, status: this.bf.status, page: this.bkPage, size: this.pageSize() });
+      const pg = await this.run(() => this.api('GET', '/bookings?' + q));
+      if (!pg) return;
+      this.bookings = pg.items;
+      this.bkFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.bkPage = p; this.loadBookings(); } };
     },
     async loadFolio() {
       this.regView = null;

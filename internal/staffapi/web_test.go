@@ -54,3 +54,22 @@ func TestParkingShowsLocalTimes(t *testing.T) {
 		}
 	}
 }
+
+// Alpine.js 3 calls a component's init() by itself. Calling it again with
+// x-init="init()" started the app twice: two hashchange listeners, so every
+// screen asked the hotel computer for its data twice, and two status
+// timers (T97, recovering #69). Measured: 14 requests for three screens
+// before, 7 after.
+func TestStaffAppStartsOnce(t *testing.T) {
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(page), `x-init="init()"`) {
+		t.Fatal(`index.html calls init() through x-init as well; Alpine already calls it once`)
+	}
+	app, _ := webFS.ReadFile("web/app.js")
+	if !strings.Contains(string(app), "async init()") {
+		t.Fatal("app() has no init(): check how the app starts")
+	}
+}

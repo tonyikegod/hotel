@@ -76,3 +76,119 @@ func TestManagerCannotGiveMoreThanTheyHave(t *testing.T) {
 	ok("admin grants", h.CheckStaffPerms(ctx, owner, clerk.ID, []Perm{PermBackup}))
 	ok("admin edits role", h.CheckRoleChange(ctx, owner, Role{ID: store.ID, Perms: []Perm{PermBackup}}))
 }
+
+// T94: a staff change is checked against the changer's permissions as they
+// are at that moment, and no other staff change can run between the check
+// and the change.
+func TestManageChecksFreshAndOneAtATime(t *testing.T) {
+	ctx := context.Background()
+	h := newTestHotel(t, &clock{time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)})
+	owner := staffWith(t, h, "owner", "admin")
+	desk := roleByCode(t, h, "frontdesk")
+	withStaff := append(slices.Clone(desk.Perms), PermStaffManage)
+	mgrRole, err := h.SaveRole(ctx, Role{Name: "Manager", Base: "frontdesk", Perms: withStaff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := staffWith(t, h, "mgr", mgrRole.Code) // loaded now: holds staff.manage
+	ran := false
+	do := func() error { ran = true; return nil }
+
+	// The owner takes "Manage staff" away. The manager's request, sent with
+	// what they could do a moment ago, is refused and changes nothing.
+	if _, err := h.SaveRole(ctx, Role{ID: mgrRole.ID, Perms: desk.Perms}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Manage(ctx, mgr, nil, do); CodeOf(err) != "not_allowed" || ran {
+		t.Fatalf("after losing staff.manage: %v (ran %v)", err, ran)
+	}
+	if _, err := h.SaveRole(ctx, Role{ID: mgrRole.ID, Perms: withStaff}); err != nil {
+		t.Fatal(err)
+	}
+	// Signed out everywhere (token version moved on): refused too.
+	if err := h.SignOutEverywhere(ctx, mgr.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Manage(ctx, mgr, nil, do); CodeOf(err) != "not_allowed" || ran {
+		t.Fatalf("after sign-out: %v", err)
+	}
+	mgr, _ = h.GetStaff(ctx, mgr.ID)
+	if err := h.Manage(ctx, mgr, nil, do); err != nil || !ran {
+		t.Fatalf("allowed change: %v", err)
+	}
+
+	// While the manager's change is between its check and its save, the
+	// owner's change waits for it to finish.
+	inside, release, ownerDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	mgrDone := make(chan error, 1)
+	go func() {
+		mgrDone <- h.Manage(ctx, mgr, func(by Staff) error { return nil }, func() error { close(inside); <-release; return nil })
+	}()
+	<-inside
+	go func() {
+		ownerDone <- h.Manage(ctx, owner, nil, func() error {
+			_, err := h.SaveRole(ctx, Role{ID: mgrRole.ID, Perms: desk.Perms})
+			return err
+		})
+	}()
+	select {
+	case err := <-ownerDone:
+		t.Fatalf("the owner's change ran in the middle of the manager's: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(release)
+	if err := <-mgrDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ownerDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Manage(ctx, mgr, nil, do); CodeOf(err) != "not_allowed" {
+		t.Fatalf("after the owner's change: %v", err)
+	}
+}
+
+// T94: signing out, unlocking, clearing the PIN of, or deleting the role of
+// someone more senior is for admins only.
+func TestManagerCannotInterfereWithSeniorLogins(t *testing.T) {
+	ctx := context.Background()
+	h := newTestHotel(t, &clock{time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)})
+	owner := staffWith(t, h, "owner", "admin")
+	desk := roleByCode(t, h, "frontdesk")
+	mgrRole, err := h.SaveRole(ctx, Role{Name: "Manager", Base: "frontdesk", Perms: append(slices.Clone(desk.Perms), PermStaffManage)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := staffWith(t, h, "mgr", mgrRole.Code)
+	clerk := staffWith(t, h, "clerk", "frontdesk")
+	keeper := staffWith(t, h, "keeper", "store")
+	storeLike, err := h.SaveRole(ctx, Role{Name: "Night store", Base: "store", Perms: []Perm{PermStockManage}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	small, err := h.SaveRole(ctx, Role{Name: "Porter", Base: "frontdesk", Perms: []Perm{PermRoomsView}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"sign out owner", h.CheckSenior(ctx, mgr, owner.ID, true), "not_allowed"},
+		{"unlock storekeeper", h.CheckSenior(ctx, mgr, keeper.ID, true), "not_allowed"},
+		{"clear owner's PIN", h.CheckSenior(ctx, mgr, owner.ID, false), "not_allowed"},
+		{"clear own PIN", h.CheckSenior(ctx, mgr, mgr.ID, false), ""},
+		{"sign self out", h.CheckSenior(ctx, mgr, mgr.ID, true), ""},
+		{"sign out clerk", h.CheckSenior(ctx, mgr, clerk.ID, true), ""},
+		{"delete own role", h.CheckRoleDelete(ctx, mgr, mgrRole.ID), "not_allowed"},
+		{"delete stock role", h.CheckRoleDelete(ctx, mgr, storeLike.ID), "not_allowed"},
+		{"delete small role", h.CheckRoleDelete(ctx, mgr, small.ID), ""},
+		{"admin signs out owner", h.CheckSenior(ctx, owner, owner.ID, true), ""},
+		{"admin deletes stock role", h.CheckRoleDelete(ctx, owner, storeLike.ID), ""},
+	} {
+		if got := CodeOf(c.err); (c.err == nil) != (c.want == "") || c.err != nil && got != c.want {
+			t.Errorf("%s: want %q, got %v", c.name, c.want, c.err)
+		}
+	}
+}

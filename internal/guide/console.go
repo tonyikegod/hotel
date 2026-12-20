@@ -15,7 +15,12 @@ import (
 // follow-up of hotels that haven't joined. Always a page at a time.
 
 // Categories are the kinds of photo, in the order the console offers them.
-var Categories = []string{"exterior", "room", "bathroom", "restaurant", "facility"}
+var Categories = []string{"exterior", "entrance", "reception", "room_standard", "room_deluxe", "room_executive", "suite", "room", "bathroom", "restaurant", "bar", "pool", "conference", "event", "gym", "parking", "garden", "facility"}
+
+const copies = `i.look!='' AND i.id NOT IN (SELECT min(id) FROM images WHERE look!='' AND status!='rejected' GROUP BY hotel_id,look)`
+
+// repeated is a photo (i) of which the same hotel has an earlier copy.
+const repeated = `i.status!='rejected' AND i.look!='' AND EXISTS(SELECT 1 FROM images x WHERE x.hotel_id=i.hotel_id AND x.look=i.look AND x.look!='' AND x.id<i.id AND x.status!='rejected')`
 
 func category(s string) bool {
 	for _, c := range Categories {
@@ -29,7 +34,7 @@ func category(s string) bool {
 // PhotoAsk is which photos to show.
 type PhotoAsk struct {
 	Status, State, City, Category, Q string
-	Only                             string // "", shared, poor, broken, plain (no category yet), ready, permitted or bare (no permission)
+	Only                             string // "", shared, repeated, poor, graphic, broken, missing, corrupt, plain (no category yet), ready, permitted or bare (no permission)
 	Show                             string // "", public or hidden: whether guests can see the hotel
 	Hotel, Permission, Import        int64
 	Page, Size                       int
@@ -78,6 +83,12 @@ func (p PhotoAsk) query() (from, where string, a []any, err error) {
 		and(`i.clear=0`)
 	case "broken":
 		and(`i.broken=1`)
+	case "missing", "corrupt":
+		and(`i.broken=1 AND i.damage=?`, p.Only)
+	case "repeated": // the same answer as repeated, read once instead of once for each photo
+		and(`i.status!='rejected' AND ` + copies)
+	case "graphic":
+		and(`i.graphic=1`)
 	case "bare":
 		and(`i.permission_id=0`)
 	case "permitted":
@@ -122,7 +133,7 @@ func (g *Store) Photos(ctx context.Context, p PhotoAsk) (map[string]any, error) 
 	}
 	p.Page = min(max(1, p.Page), max(1, (total+p.Size-1)/p.Size))
 	// The page is found first; the rest is looked up only for what is on it.
-	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,i.status,i.category,i.category_by!='' category_set,i.main,i.sha256=h.cover cover,i.room,i.licence,i.note,i.source_url,i.width,i.height,i.bytes,i.broken,i.decided_by,i.decided_at,i.import_id,substr(i.sha256,1,12) sha,i.permission_id,h.name hotel,h.city,h.state,h.lifecycle='published' public,`+whyBlocked+` why,
+	list, err := g.rows(ctx, `SELECT i.id,i.hotel_id,i.clear,i.status,i.category,i.category_by!='' category_set,i.main,i.sha256=h.cover cover,i.room,i.licence,i.note,i.source_url,i.width,i.height,i.bytes,i.broken,i.graphic,`+repeated+` again,i.decided_by,i.decided_at,i.import_id,substr(i.sha256,1,12) sha,i.permission_id,h.name hotel,h.city,h.state,h.lifecycle='published' public,`+whyBlocked+` why,
 	 (SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=i.sha256 AND x.hotel_id!=i.hotel_id AND x.status!='rejected') shared
 	 FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.id IN (SELECT i.id FROM `+from+` WHERE `+where+` ORDER BY i.id LIMIT ? OFFSET ?) ORDER BY i.id`, append(a, p.Size, (p.Page-1)*p.Size)...)
 	return map[string]any{"photos": list, "total": total, "page": p.Page, "size": p.Size}, err
@@ -173,7 +184,7 @@ func (g *Store) SetMain(ctx context.Context, who string, id int64) error {
 // CheckFiles looks whether the files of the next 2,000 photos are there. It
 // returns where to go on, or 0 at the end.
 func (g *Store) CheckFiles(ctx context.Context, after int64) (next int64, looked, broken int, err error) {
-	list, err := g.rows(ctx, `SELECT id,sha256,broken FROM images WHERE id>? AND status!='rejected' ORDER BY id LIMIT 2000`, after)
+	list, err := g.rows(ctx, `SELECT id,sha256,broken,damage FROM images WHERE id>? AND status!='rejected' ORDER BY id LIMIT 2000`, after)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -191,7 +202,7 @@ func (g *Store) CheckFiles(ctx context.Context, after int64) (next int64, looked
 		}
 		if !ok && !was {
 			gone = append(gone, id)
-		} else if ok && was {
+		} else if ok && was && r["damage"] != "corrupt" {
 			back = append(back, id)
 		}
 		next = id
@@ -203,10 +214,10 @@ func (g *Store) CheckFiles(ctx context.Context, after int64) (next int64, looked
 		a, _ := json.Marshal(gone)
 		b, _ := json.Marshal(back)
 		err = g.tx(ctx, false, func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`UPDATE images SET broken=1 WHERE id IN (SELECT value FROM json_each(?))`, string(a)); err != nil {
+			if _, err := tx.Exec(`UPDATE images SET broken=1,damage='missing' WHERE id IN (SELECT value FROM json_each(?))`, string(a)); err != nil {
 				return err
 			}
-			_, err := tx.Exec(`UPDATE images SET broken=0 WHERE id IN (SELECT value FROM json_each(?))`, string(b))
+			_, err := tx.Exec(`UPDATE images SET broken=0,damage='' WHERE id IN (SELECT value FROM json_each(?))`, string(b))
 			return err
 		})
 	}
