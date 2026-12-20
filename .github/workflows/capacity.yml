@@ -1,63 +1,35 @@
-# Capacity test on GitHub's machines, with the real pure-Go SQLite driver and
-# no race checker: the build we ship. Everything runs on the one machine:
-# its own platform, made-up hotels, fake SMS. It never talks to ghms.ng.
-#
-# Start it from the Actions tab (Run workflow), or by pushing a branch named
-# capacity/<anything>. Results: the run's summary page.
 name: Capacity
-
 on:
-  workflow_dispatch:
-    inputs:
-      duration:
-        description: How long to measure each size
-        default: 10m
   push:
     branches: ["capacity/**"]
-
 permissions:
   contents: read
-
 jobs:
-  load:
+  ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "1000 real hotels", real: 1000, light: 0, idle: 0 }
-          - { name: "5000 registered, 1000 connected", real: 300, light: 700, idle: 4000 }
-          - { name: "10000 registered, 3000 connected", real: 200, light: 2800, idle: 7000 }
-          - { name: "20000 registered, 5000 connected", real: 200, light: 4800, idle: 15000 }
+          - { name: "A/B 1000 real", real: 1000, light: 0, idle: 0 }
+          - { name: "A/B 1000 real again", real: 1000, light: 0, idle: 0 }
+          - { name: "A/B 3000 connected of 10000", real: 200, light: 2800, idle: 7000 }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-          cache: true
-      - name: Build what we ship
-        env:
-          CGO_ENABLED: "0"
+        with: { go-version: "1.24", cache: true }
+      - name: Build old and new
+        env: { CGO_ENABLED: "0" }
         run: |
-          mkdir -p /tmp/lt
-          go build -o /tmp/lt/hms ./cmd/hms
-          go build -o /tmp/lt/hmsload ./cmd/hmsload
-      - name: Run
-        env:
-          REAL: ${{ matrix.real }}
-          LIGHT: ${{ matrix.light }}
-          IDLE: ${{ matrix.idle }}
-          DUR: ${{ inputs.duration || '10m' }}
+          mkdir -p /tmp/new /tmp/old
+          go build -o /tmp/new/hms ./cmd/hms && go build -o /tmp/new/hmsload ./cmd/hmsload && cp /tmp/new/hmsload /tmp/old/
+          cp tools/loadtest/capacity.sh /tmp/capacity.sh
+          git checkout -q ba7c60d && go build -o /tmp/old/hms ./cmd/hms
+      - name: Run old, new, old, new
+        env: { REAL: "${{ matrix.real }}", LIGHT: "${{ matrix.light }}", IDLE: "${{ matrix.idle }}", DUR: 5m }
         run: |
           sudo prlimit --pid $$ --nofile=1048576:1048576
-          tools/loadtest/capacity.sh /tmp/lt
-      - name: Summary
-        if: always()
-        run: cat /tmp/lt/res/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capacity-${{ matrix.real }}-${{ matrix.light }}-${{ matrix.idle }}
-          path: /tmp/lt/res
+          for v in old new old new; do echo "@@@@ $v"; /tmp/capacity.sh /tmp/$v > /tmp/out.txt 2>&1 || true; sed 's/^/@@ /' /tmp/$v/res/summary.md; rm -rf /tmp/$v/cloud /tmp/$v/hotels; sync; done
