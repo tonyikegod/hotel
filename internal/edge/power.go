@@ -26,6 +26,8 @@ type power struct {
 	// goingOff counts, per room, switch-offs of ours still to finish: the
 	// power is meant to be on until then, so it is not tamper (T103).
 	goingOff map[int64]int
+	// beforeCheck, in tests, runs just before a sweep checks a device.
+	beforeCheck func()
 }
 
 func newPower(s *Server, offDelay, cleaning time.Duration) *power {
@@ -205,6 +207,9 @@ func (p *power) sweep(ctx context.Context) {
 		// Looked at before and after the check, which takes a moment: a room
 		// whose power we are about to switch off, or just have (T103).
 		off := d.RoomID != nil && p.isGoingOff(*d.RoomID)
+		if p.beforeCheck != nil {
+			p.beforeCheck()
+		}
 		state, err := p.Check(ctx, d.ID)
 		if off || (d.RoomID != nil && p.isGoingOff(*d.RoomID)) {
 			continue
@@ -212,7 +217,10 @@ func (p *power) sweep(ctx context.Context) {
 		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) || scheduled[d.ID] || !offTypes[d.Kind] {
 			continue
 		}
-		if d.RoomID != nil { // someone may have checked in since the list was read
+		if d.RoomID != nil { // someone may have checked in, or started cleaning, since the lists were read
+			if now, err := p.s.Hotel.CleaningRooms(ctx); err != nil || now[*d.RoomID] {
+				continue
+			}
 			if busy, err := p.s.Hotel.RoomOccupied(ctx, *d.RoomID); err != nil || busy {
 				continue
 			}

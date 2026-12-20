@@ -86,8 +86,9 @@ type PowerControl interface {
 
 // API is an http.Handler.
 type API struct {
-	o   Options
-	mux *http.ServeMux
+	o    Options
+	mux  *http.ServeMux
+	seen onceList // changes already made, by the number the app gave them (once.go)
 }
 
 type handler func(http.ResponseWriter, *http.Request, hotel.Staff)
@@ -317,7 +318,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// readJSON decodes the body; an empty body leaves v unchanged.
 // wantsPage reads ?page= and ?size=. Screens that don't ask for a page get
 // the whole (capped) list they always did.
 func wantsPage(r *http.Request) (page, size int, ok bool) {
@@ -325,6 +325,7 @@ func wantsPage(r *http.Request) (page, size int, ok bool) {
 	return atoi(q.Get("page")), atoi(q.Get("size")), q.Has("page")
 }
 
+// readJSON decodes the body; an empty body leaves v unchanged.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	dec := json.NewDecoder(r.Body)
@@ -402,7 +403,11 @@ func (a *API) guard(p hotel.Perm, next handler, allowPending bool) http.HandlerF
 			a.noPermission(w, p)
 			return
 		}
-		next(w, r, st)
+		if allowPending { // a new password answers with a new token: never kept
+			next(w, r, st)
+			return
+		}
+		a.once(w, r, st, next)
 	}
 }
 

@@ -83,6 +83,26 @@ func TestSweepIgnoresPowerAboutToGoOff(t *testing.T) {
 	p.offDone(room.ID)
 	p.mu.Unlock()
 
+	// Cleaning starts while the sweep is busy with the devices: its list of
+	// rooms being cleaned is from before.
+	p.beforeCheck = func() {
+		if _, err := h.StartCleaning(ctx, room.ID, hotel.Actor{Name: "Bisi"}, time.Hour); err != nil {
+			t.Error(err)
+		}
+	}
+	p.sweep(ctx)
+	p.beforeCheck = nil
+	if n := alarms(); n != 0 {
+		t.Fatalf("%d alarms for a room where cleaning had just started", n)
+	}
+	list, err := h.RunningAllowances(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%v %v", list, err)
+	}
+	if _, err := h.EndAllowance(ctx, list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
 	p.sweep(ctx) // really left on
 	p.sweep(ctx)
 	if n := alarms(); n != 1 {

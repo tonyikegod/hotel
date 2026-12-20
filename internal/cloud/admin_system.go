@@ -203,9 +203,10 @@ func (s *Server) system(ctx context.Context) map[string]any {
 	s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM tenants WHERE mode='edge'`).Scan(&pcs)
 	s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM payments WHERE status='paid'`).Scan(&late)
 	out["pcs"], out["pcs_online"], out["payments_waiting"] = pcs, len(online), late
-	s.mu.Lock()
-	out["open_files"] = len(s.hotels)
-	s.mu.Unlock()
+	n := s.hotels.now()
+	out["open_files"], out["hotel_connections"], out["hotels_limit"] = n.Open, n.Conns, s.hotels.limit
+	out["hotels_closed"], out["hotels_most"] = s.hotels.rests.Load(), max(s.hotels.most.Load(), int64(n.Open))
+	out["files"], out["files_limit"] = openFiles()
 	return out
 }
 

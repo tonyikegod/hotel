@@ -141,6 +141,7 @@ func (s *Server) Start(ctx context.Context) {
 	go s.watchAlerts(ctx)
 	s.startBackups(ctx)
 	go s.closeLoop(ctx)
+	go s.hotels.loop(ctx)
 	go s.cleanAllMedia(ctx)
 	go s.eventLoop(ctx)
 	go s.directoryLoop(ctx)
