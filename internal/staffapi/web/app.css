@@ -290,6 +290,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .ticket-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .big{font-size:1.25rem;font-weight:600}
 .warn-text{color:var(--warn)}
+/* T101: dish states and waiting time on kitchen tickets */
+.chip.k-new{background:var(--warn-bg);color:var(--warn)}.chip.k-cook{background:var(--info-bg);color:var(--info)}
+.chip.k-ready{background:var(--ok-bg);color:var(--ok);font-weight:600}.chip.k-way{background:var(--acc-bg);color:var(--accent2)}.chip.k-done{background:var(--card2);color:var(--text2)}
+.chip.late{background:var(--bad-bg);color:var(--bad)}
+.ticket.soon{border-top-color:var(--warn)}.ticket.late{border-top-color:var(--bad);box-shadow:0 0 0 2px var(--bad-bg)}
+.ticket:not(.soon):not(.late){border-top-color:var(--line)}
+.k-head{align-items:baseline}.k-where{font-size:1.15rem}.k-age{font-size:var(--t-small);color:var(--text2);white-space:nowrap}
+.k-age.soon{color:var(--warn);font-weight:600}.k-age.late{color:var(--bad);font-weight:700}
+.k-dish{display:flex;gap:.45ch;align-items:baseline}.k-qty{flex:none;font-variant-numeric:tabular-nums}
+.k-note{margin-top:4px;padding:4px 8px;border-radius:var(--r-sm);background:var(--warn-bg);color:var(--warn);font-size:var(--t-small);overflow-wrap:anywhere}
+.k-key{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
 
 /* bars */
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}

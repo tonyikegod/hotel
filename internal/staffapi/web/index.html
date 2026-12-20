@@ -2454,9 +2454,9 @@
             <div class="note" x-show="order.held" x-text="'Held: ' + order.held_label"></div>
             <template x-for="l in liveLines()" :key="l.id"><div class="order-row">
               <div><span x-text="l.qty + '× ' + l.name"></span>
-                <span class="chip" :class="{new:'hold',preparing:'confirmed',ready:'checked_in',served:''}[l.kitchen_status]" x-show="l.kitchen_status!=='none'" x-text="l.kitchen_status"></span>
-                <div class="muted small" x-show="l.note" x-text="l.note"></div></div>
-              <div class="row"><span class="mono" x-text="naira(l.qty*l.price_kobo)"></span><button class="btn sm ghost" @click="voidItem(l)" title="Remove">✕</button></div>
+                <span class="chip" :class="dishCls(l.kitchen_status)" x-show="dishWord(l.kitchen_status)" x-text="dishWord(l.kitchen_status)"></span>
+                <div class="k-note" x-show="l.note"><b>Note:</b> <span x-text="l.note"></span></div></div>
+              <div class="row"><span class="mono" x-text="naira(l.qty*l.price_kobo)"></span><button class="btn sm ghost" @click="voidItem(l)" title="Remove" :aria-label="'Remove ' + l.name">✕</button></div>
             </div></template>
             <p class="muted" x-show="!liveLines().length">Tap menu items to add them.</p>
             <template x-if="order.discount_kobo > 0"><div>
@@ -2535,31 +2535,37 @@
     <!-- ---------- KITCHEN ---------- -->
     <template x-if="view==='kitchen'">
     <div>
-      <div class="spread"><h1>Kitchen</h1><span class="muted small">Updates every 5 seconds</span></div>
+      <div class="spread"><h1>Kitchen</h1><span class="muted small" x-text="kAt && !kErr ? 'Updated ' + fmtClock(kAt) + ' · every 5 seconds' : 'Updates every 5 seconds'"></span></div>
       <div class="row">
-        <template x-for="t in [['live','Kitchen','kitchen.work'],['service','Service board','roomservice.dispatch'],['served','Served','kitchen.work'],['report','Timings','kitchen.report']]">
+        <template x-for="t in [['live','To cook','kitchen.work'],['service','Service board','roomservice.dispatch'],['served','Served','kitchen.work'],['report','Timings','kitchen.report']]">
           <button class="btn sm" :class="kTab!==t[0] && 'ghost'" x-show="has(t[2])" @click="kitchenTab(t[0])" x-text="t[1]"></button>
         </template>
       </div>
+      <div class="alert bad" role="alert" x-show="kErr && kTab!=='report'"><i x-icon="alert"></i><span x-text="'Could not refresh the board: ' + kErr + '.' + (kAt ? ' What you see was correct at ' + fmtClock(kAt) + '.' : '')"></span></div>
       <div class="card tablewrap" x-show="kTab==='report'">
-        <div class="row"><input type="date" x-date x-model="kDate" @change="loadKitchen()"><button class="btn sm ghost" @click="download('kitchen')">Download CSV</button></div>
-        <table><tr><th>Sent</th><th>Item</th><th>Qty</th><th>Avg. to ready</th></tr>
-          <template x-for="s in paged('kstats', kStats)"><tr><td x-text="s.hour"></td><td x-text="s.item"></td><td x-text="s.count"></td><td x-text="s.seconds+' s'"></td></tr></template>
+        <div class="row"><label>Day <input type="date" x-date x-model="kDate" @change="loadKitchen()"></label><button class="btn sm ghost" @click="download('kitchen')">Download CSV</button></div>
+        <p class="muted" x-show="!(kStats||[]).length">No dishes were cooked on this day.</p>
+        <table x-show="(kStats||[]).length"><tr><th>Hour sent</th><th>Dish</th><th class="right">How many</th><th class="right">Average time to ready</th></tr>
+          <template x-for="s in paged('kstats', kStats)"><tr><td x-text="s.hour"></td><td x-text="s.item"></td><td class="right" x-text="s.count"></td><td class="right" x-text="secs(s.seconds)"></td></tr></template>
         </table><div class="pager" x-pager="['kstats', kStats]"></div>
       </div>
-      <p class="muted" x-show="kTab!=='report' && !tickets.length">Nothing here yet.</p>
+      <div class="tickets" aria-busy="true" x-show="kTab!=='report' && !kLoaded && !kErr"><span class="sr">Loading</span><span class="skel tall"></span><span class="skel tall"></span></div>
+      <p class="empty" x-show="kTab!=='report' && kLoaded && !tickets.length" x-text="kEmpty()"></p>
+      <div class="k-key small" x-show="kTab!=='report' && tickets.length"><span class="chip k-new">Waiting</span><span class="chip k-cook">Cooking</span><span class="chip k-ready">Ready to serve</span><span class="chip late">Waiting 20 min or more</span></div>
       <div class="tickets">
-        <template x-for="o in tickets" :key="o.ref"><div class="ticket">
-          <div class="spread"><strong x-text="o.room_service ? 'Room '+o.room_number : o.table_name || o.label || o.ref"></strong><span class="muted small" x-text="o.outlet + ' · ' + minutesAgo(o.created_at) + ' min'"></span></div>
-          <div class="muted small" x-text="o.ref+' · '+o.staff_name"></div>
+        <template x-for="o in tickets" :key="o.ref"><div class="ticket" :class="ticketLate(o)">
+          <div class="spread k-head"><strong class="k-where" x-text="ticketTitle(o)"></strong>
+            <span class="k-age" :class="ticketLate(o)" x-text="(ticketLate(o) ? 'Waiting ' : '') + minutesAgo(o.created_at) + ' min'"></span></div>
+          <div class="muted small"><span class="chip k-way" x-show="o.room_service">Room service</span> <span x-text="o.outlet + ' · Order ' + o.ref.replace(/^ORD-/, '') + ' · ' + o.staff_name"></span></div>
           <template x-for="l in o.lines.filter(l=>!l.voided && (kTab!=='served'||l.served_at && l.kitchen_status==='served'))" :key="l.id"><div class="ticket-line">
-            <div><div class="big" x-text="l.qty + '× ' + l.name"></div><div class="warn-text" x-show="l.note" x-text="l.note"></div></div>
+            <div><div class="big k-dish"><span class="k-qty" x-text="l.qty + '×'"></span><span x-text="l.name"></span></div>
+              <div class="k-note" x-show="l.note"><b>Note:</b> <span x-text="l.note"></span></div></div>
             <div class="dish-actions">
-              <span class="small" x-text="(l.kitchen_status==='none'?'':l.kitchen_status)+(l.runner?' · '+l.runner:'')"></span>
-              <button class="btn sm" x-show="has('kitchen.work') && nextStep(l.kitchen_status).length && !(o.room_service && l.kitchen_status==='ready')" @click="advance(l)" :disabled="busy" x-text="nextStep(l.kitchen_status)[1]"></button>
-              <button class="btn sm ghost" x-show="has('kitchen.work') && l.kitchen_status==='ready'" @click="advance(l,'recall')" :disabled="busy">Recall</button>
-              <button class="btn sm ghost" x-show="kTab==='served'" @click="advance(l,'undo')" :disabled="busy">Undo served</button>
-              <button class="btn sm ok" x-show="o.room_service && has('roomservice.dispatch') && ['ready','dispatched'].includes(l.kitchen_status)" @click="advance(l,l.kitchen_status==='ready'?'dispatched':'delivered')" :disabled="busy" x-text="l.kitchen_status==='ready'?'Dispatch':'Delivered'"></button>
+              <span class="chip" :class="dishCls(l.kitchen_status)" x-show="dishWord(l.kitchen_status)" x-text="dishWord(l.kitchen_status) + (l.runner ? ' · ' + l.runner : '')"></span>
+              <button class="btn sm" x-show="has('kitchen.work') && nextStep(l.kitchen_status).length && !(o.room_service && l.kitchen_status==='ready')" @click="advance(l)" :disabled="!!(busy || kPending[l.id])" x-text="nextStep(l.kitchen_status)[1]"></button>
+              <button class="btn sm ghost" x-show="has('kitchen.work') && l.kitchen_status==='ready'" @click="advance(l,'recall')" :disabled="!!(busy || kPending[l.id])">Back to cooking</button>
+              <button class="btn sm ghost" x-show="kTab==='served'" @click="advance(l,'undo')" :disabled="!!(busy || kPending[l.id])">Not served yet</button>
+              <button class="btn sm ok" x-show="o.room_service && has('roomservice.dispatch') && ['ready','dispatched'].includes(l.kitchen_status)" @click="advance(l,l.kitchen_status==='ready'?'dispatched':'delivered')" :disabled="!!(busy || kPending[l.id])" x-text="l.kitchen_status==='ready'?'Send to room':'Mark delivered'"></button>
             </div>
           </div></template>
         </div></template>
