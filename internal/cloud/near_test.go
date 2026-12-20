@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -254,5 +256,32 @@ func TestPositionsInTheConsole(t *testing.T) {
 	}
 	if w := get(s, "/admin/api/guide/positions"); w.Code != 401 {
 		t.Error("candidates are private:", w.Code)
+	}
+}
+
+// T110: WhatsApp opens with the hotel's place and page ready to send. A place
+// nobody has approved is never sent as if it were known.
+func TestShareOnWhatsApp(t *testing.T) {
+	s, _ := guideServer(t)
+	said := func(path string) string {
+		b := html.UnescapeString(get(s, path).Body.String())
+		m := regexp.MustCompile(`https://wa\.me/\?text=([^"]+)"`).FindStringSubmatch(b)
+		if m == nil {
+			t.Fatal(path, "can't be shared")
+		}
+		v, err := url.QueryUnescape(m[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := said("/directory/hotel/1/palm-court-hotel"); v != "*Palm Court Hotel*\n12 Example Close, Ikeja, Lagos\nMap: https://www.google.com/maps/search/?api=1&query=6.601200,3.351200\nMore: https://ghms.ng/directory/hotel/1/palm-court-hotel" {
+		t.Errorf("%q", v)
+	}
+	if v := said("/directory/hotel/2/hill-view-inn"); strings.Contains(v, "Map:") || strings.Contains(v, "3.36") {
+		t.Errorf("a proposed position was shared: %q", v)
+	}
+	if v := shareHotel("A & B *Inn*", "1 Road", 0, 0, "https://x/?a=1"); v != "https://wa.me/?text=%2AA+%26+B+Inn%2A%0A1+Road%0AMore%3A+https%3A%2F%2Fx%2F%3Fa%3D1" {
+		t.Error(v)
 	}
 }

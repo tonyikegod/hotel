@@ -68,7 +68,7 @@ const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<995
 const naira=k=>'₦'+Math.floor(k/100).toLocaleString('en-NG');
 const hotels=n=>n===1?'1 hotel':n.toLocaleString('en-NG')+' hotels';
 const FAR=50000; // metres: past this, "near you" would not be true
-let me,list=[],page=1,busy=false,view,chosen=0;
+let help,me,list=[],page=1,busy=false,view,chosen=0;
 
 const say=(...x)=>hint.replaceChildren(...x);
 // asked: somebody tapped. While it looks by itself the button stays as it is,
@@ -86,7 +86,6 @@ function choose(){
  f.onsubmit=e=>{if(!q.value.trim()&&!o.value){e.preventDefault();q.focus()}};
  return f;
 }
-let help;
 function trouble(text,again=locate){
  help?.remove();say(text+' ');
  const b=make('button','Try again','light');b.type='button';b.onclick=()=>again(true);
@@ -144,6 +143,26 @@ async function show(){
  fill(r);
 }
 
+// ---- to WhatsApp (T110). It opens with the words ready; the visitor chooses
+// who gets them and presses send. Nothing passes through this site.
+const whatsapp=text=>'https://wa.me/?text='+encodeURIComponent(text);
+const spot=(lat,lng)=>'https://www.google.com/maps/search/?api=1&query='+lat.toFixed(6)+','+lng.toFixed(6);
+const shared=h=>whatsapp('*'+h.name.replaceAll('*','')+'*\n'+h.where+(h.lat?'\nMap: '+spot(h.lat,h.lng):'')+'\nMore: '+new URL(h.url.split('?')[0],location.origin));
+for(const b of document.querySelectorAll('.n-send')){
+ const label=b.textContent;b.hidden=false;
+ b.onclick=async()=>{
+  if(b.getAttribute('aria-busy'))return;
+  b.setAttribute('aria-busy','true');b.textContent='Finding you…';help?.remove();help=null;
+  if((await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. WhatsApp then asks who to send it to.');
+  try{
+   const {coords:c}=await position({good:50}),off=Math.round(c.accuracy);
+   if(off>20000)trouble('This device only knows roughly where you are, to within about '+away(off)+'. That is too rough to send.',()=>b.click());
+   else{say('Opening WhatsApp. Choose who to send it to.');location.assign(whatsapp((off>1000?'I am roughly here, within about '+away(off):'I am here')+':\n'+spot(c.latitude,c.longitude)))}
+  }catch(e){trouble(whyNot(e?.why),()=>b.click())}
+  b.textContent=label;b.removeAttribute('aria-busy');
+ };
+}
+
 // ---- the answer
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
 function fill(r){
@@ -155,7 +174,7 @@ function fill(r){
   say(...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
  }
- q('.nearest').hidden=q('.n-sum').hidden=!list.length;
+ q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=!list.length;
  q('#nearest-title').textContent=list.length?'Nearest hotel to you':'Hotels in '+r.around.name;
  if(list.length){
   top(list[0]);
@@ -212,6 +231,7 @@ function top(h){
  const go=q('.n-rooms');go.href=h.url;go.textContent=!h.book?'See details':h.open?'Check availability':'View rooms';go.classList.toggle('light',!h.book&&!!h.phone);
  q('.n-call').hidden=h.book||!h.phone;q('.n-call').href='tel:'+h.phone;
  q('.n-go').href='https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng;
+ q('.n-share').href=shared(h);
  for(const a of [q('.n-call'),q('.n-go')])if(h.book)delete a.dataset.g;else a.dataset.g=h.id;
 }
 // A hotel in the list: the same card as the server's (guide-card in guide.html).
@@ -228,11 +248,13 @@ function row(h,i){
  const act=(kind,href,label)=>{const x=link('',href,'sq '+kind);x.setAttribute('aria-label',label+' '+h.name);if(!h.book)x.dataset.g=h.id;foot.append(x)};
  const go=make('span',!h.book?'View hotel':h.open?'Check availability':'View rooms','btn'+(h.book?'':' light'));go.setAttribute('aria-hidden','true');foot.append(go);
  if(h.phone)act('call','tel:'+h.phone,'Call');
+ const tell=make('p',null,'n-do');
  if(h.lat){
   act('map','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
-  const b=make('button','Show on the map','n-show');b.type='button';b.append(make('span',': '+h.name,'vh'));b.onclick=()=>{pick(i);box.querySelector('.nearest-map').scrollIntoView({block:'center',behavior:'smooth'})};body.append(b);
+  const b=make('button','Show on the map','n-show');b.type='button';b.append(make('span',': '+h.name,'vh'));b.onclick=()=>{pick(i);box.querySelector('.nearest-map').scrollIntoView({block:'center',behavior:'smooth'})};tell.append(b);
  }else act('map','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(h.name+', '+h.where+', Nigeria'),'Look on Google Maps for');
- body.append(foot);li.append(pic,body);
+ const w=link('Share on WhatsApp',shared(h),'n-show');w.setAttribute('aria-label','Share on WhatsApp: '+h.name);tell.append(w);
+ body.append(tell,foot);li.append(pic,body);
  if(!h.book){Object.assign(li.dataset,{path:h.url,title:h.name,where:h.where});const b=make('button',null,'save');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C6 16 3 12.5 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 3.5-3 7-9 11z"/></svg>';b.setAttribute('aria-label','Save '+h.name);li.append(b);hearts(li)}
  return li;
 }

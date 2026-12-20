@@ -171,8 +171,9 @@ function hearts(node){
 }
 document.querySelectorAll('.cards .stay,.g-card,#seen-here').forEach(hearts);
 document.querySelectorAll('.cards .stay').forEach(node=>{
- const share=node.querySelector('.share'),url=node.dataset.link,title=node.querySelector('h3').textContent;
- if(navigator.share)share.onclick=e=>{e.preventDefault();navigator.share({title,url}).catch(()=>{})};
+ // WhatsApp, with the hotel's place on the map too (T110); without this script, the link alone
+ const {lat,lng,link}=node.dataset;
+ node.querySelector('.share').href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
 });
 
 // ---- suggestions while typing: places, then hotels. Enter still searches.
