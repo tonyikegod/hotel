@@ -76,7 +76,7 @@ const say=(...x)=>hint.replaceChildren(...x);
 // asked: somebody tapped. While it looks by itself the button stays as it is,
 // and a tap then only means: tell me how it goes.
 let asked=false;
-const work=text=>{busy=!!text;if(!asked&&text)return;near.lastChild.textContent=text||words;text?near.setAttribute('aria-busy','true'):near.removeAttribute('aria-busy')};
+const work=text=>{busy=!!text;document.querySelector('.near-show')?.classList.toggle('looking',busy&&(asked||!box?.hidden));if(!asked&&text)return;if(text&&home&&near.lastChild.offsetParent===null)say(text);near.lastChild.textContent=text||words;text?near.setAttribute('aria-busy','true'):near.removeAttribute('aria-busy')};
 
 // ---- when it didn't work: say why, try again, or choose a place
 const STATES='Abia,Adamawa,Akwa Ibom,Anambra,Bauchi,Bayelsa,Benue,Borno,Cross River,Delta,Ebonyi,Edo,Ekiti,Enugu,FCT,Gombe,Imo,Jigawa,Kaduna,Kano,Katsina,Kebbi,Kogi,Kwara,Lagos,Nasarawa,Niger,Ogun,Ondo,Osun,Oyo,Plateau,Rivers,Sokoto,Taraba,Yobe,Zamfara'.split(',');
@@ -223,7 +223,9 @@ function fill(r){
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
-  el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'});
+  el('nearest-title').focus({preventScroll:true});
+  // the slides are what they came for: keep them in view, else go to the list
+  const show=document.querySelector('.near-show.on');(show||box).scrollIntoView({block:show?'nearest':'start'});
  }
  if(list.length)mapWhenSeen();
 }
