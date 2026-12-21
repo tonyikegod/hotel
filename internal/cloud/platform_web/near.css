@@ -1,0 +1,20 @@
+/* Loaded by near.js: what only "near me" needs, so the home page stays small (T113) */
+/* T112: the hotels near the visitor, in place of the drawing */
+.near-show.on>img,.n-dots[hidden]{display:none}.n-slides{position:absolute;inset:0}.n-slides ul{display:flex;height:100%;margin:0;padding:0;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.n-slides li{flex:0 0 100%;padding:0;scroll-snap-align:start}.n-slide{position:relative;display:block;width:100%;max-width:none;height:100%;color:#fff;background:#1e3a8a}.n-slide img{position:absolute;width:100%;height:100%;object-fit:cover}
+
+.n-cap{position:absolute;inset:auto 0 0;display:grid;gap:4px;padding:90px 20px 46px;background:linear-gradient(#0f172a00,#0f172acc 45%,#0f172af2);text-shadow:0 1px 3px #0008}
+.n-cap b{font-size:22px;line-height:1.2}.n-cap small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;text-transform:none;letter-spacing:0;font-weight:500;color:inherit}.n-feats{display:flex;flex-wrap:wrap;gap:6px}.n-feats span,.n-label,.n-slide em{padding:3px 10px;border-radius:99px;background:#fff3;font-size:13px;font-weight:600;font-style:normal}
+.n-label,.n-slide em{position:absolute;top:14px;left:14px;background:#fff;color:var(--ink)}.n-slide em{left:auto;right:14px}
+.n-dots{position:absolute;inset:auto 0 12px;display:flex;justify-content:center;margin:0}.n-dots button,.n-prev,.n-next2{width:24px;height:24px;min-height:0;padding:0;border:0;background:none;box-shadow:none}.n-dots button::after{content:"";display:block;width:8px;height:8px;margin:auto;border-radius:9px;background:#fff9}.n-dots [aria-current=true]::after{width:20px;background:#fff}
+.n-prev,.n-next2{position:absolute;top:40%;width:40px;height:40px;border-radius:99px;background:#fffe;color:var(--ink);font-size:26px}.n-prev{left:10px}.n-next2{right:10px}
+@media(max-width:860px){.n-cap b{font-size:19px}.n-prev,.n-next2{display:none}}
+.n-help{display:grid;gap:14px;justify-items:start;max-width:520px;margin:12px 0 0}
+.n-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;width:100%;padding:16px;background:var(--soft);border-radius:14px}
+.n-pick b,.n-pick button{grid-column:1/-1}
+.n-pick label{margin:0;min-width:0}
+.n-pin{display:grid;place-items:center}
+.n-pin b{padding:5px 9px;background:#fff;color:var(--ink);border:1.5px solid var(--blue);border-radius:99px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 6px #0003}
+.n-pin.on b{background:var(--blue);color:#fff}
+.n-pin::after{content:"";position:absolute;left:50%;top:26px;border:6px solid transparent;border-top:8px solid var(--blue);border-bottom:0;transform:translateX(-50%)}
+.n-name-tag{max-width:170px;overflow:hidden;text-overflow:ellipsis}

@@ -197,7 +197,7 @@ main:focus,#nearest-title:focus{outline:none}
 .small{font-size:15px}
 .ctas{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
 a.plain,a.more{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
-.home #hint{font-size:15px;max-width:520px;margin:12px 0 0}.home .ctas{margin:0}
+.home #hint{font-size:14px;max-width:560px;margin:0}.home .by{align-self:flex-start;font-size:15px}.home #near{padding:0 14px;gap:6px}.home #near[aria-busy] svg{animation:beat 1s infinite}@keyframes beat{50%{opacity:.3}}
 .own{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:28px 32px;background:var(--blue-soft);border-radius:20px}
 .own h2{margin:0 0 4px}.own p{margin:0}
 .own>div{flex:1 1 300px}.own .ctas{justify-content:flex-end}
@@ -254,7 +254,8 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
   main{padding-top:16px}
   .hero{grid-template-columns:1fr;border-radius:20px}.hero>div{padding:22px 18px 18px}.hero p{font-size:16px}
   .hero figure{min-height:0;height:170px;margin:0 18px 18px;border-radius:14px}.hero:has(.sug) figure{border-radius:14px}.row{margin:14px 0 10px}
-  .home .ctas{display:grid;gap:0}.home #near{width:100%}.home .plain{justify-content:center}.home #hint{margin-top:4px}
+  .home{display:flex;flex-direction:column;padding:18px 16px 12px}.home>div{display:contents}.home h1{font-size:28px;margin:0}.home>div>p:not(#hint){display:none}.home .row{margin:12px 0 8px}.home #near span{display:none}.home #near{width:48px;padding:0}
+  .hero.home figure,.hero.home .near-show.on{order:1;height:250px;margin:12px 0 4px}.home .by{order:2;min-height:40px;font-size:14px}.home #hint{font-size:13px}
   .wide{width:100%}
   .dest{grid-template-columns:1fr 1fr;gap:12px}.dest b{font-size:17px;padding:8px 12px 0}.dest span{padding:0 12px 10px}
   h2{margin-top:40px;margin-bottom:14px}.head{margin:40px 0 14px}
@@ -279,9 +280,9 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .g-group b{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--blue);color:#fff;border:3px solid #fff;box-shadow:0 1px 5px #0005;font-size:14px}
 .g-maps+#results{margin-top:16px}
 .n-sum{margin:20px 0 12px}.n-around h3{margin:28px 0 4px;font-size:21px}.n-around .guide{margin-top:14px}
-.home .ctas{row-gap:10px}.g-card .n-do{display:flex;align-items:center;flex-wrap:wrap;gap:0 22px;margin:4px 0 -10px}.n-show{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:var(--blue);font-size:15px;font-weight:600}
-.n-help{display:grid;gap:14px;justify-items:start;max-width:520px;margin:12px 0 0}.n-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;width:100%;padding:16px;background:var(--soft);border-radius:14px}.n-pick b,.n-pick button{grid-column:1/-1}.n-pick label{margin:0;min-width:0}
-.n-pin{display:grid;place-items:center}.n-pin b{padding:5px 9px;background:#fff;color:var(--ink);border:1.5px solid var(--blue);border-radius:99px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 6px #0003}.n-pin.on b{background:var(--blue);color:#fff}.n-pin::after{content:"";position:absolute;left:50%;top:26px;border:6px solid transparent;border-top:8px solid var(--blue);border-bottom:0;transform:translateX(-50%)}.n-name-tag{max-width:170px;overflow:hidden;text-overflow:ellipsis}.after:has(>.n-next[hidden]){display:none}#nearest .n-rough{margin:0 0 14px}.nearest .only{align-self:start}
+.g-card .n-do{display:flex;align-items:center;flex-wrap:wrap;gap:0 22px;margin:4px 0 -10px}.n-show{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:var(--blue);font-size:15px;font-weight:600}
+
+.after:has(>.n-next[hidden]){display:none}#nearest .n-rough{margin:0 0 14px}.nearest .only{align-self:start}
 @media(max-width:800px){#nearest.waiting .nearest{min-height:560px}}
 
 .kept small{display:block;color:var(--muted);font-weight:400;font-size:15px;letter-spacing:0;text-transform:none}.kept a{flex-wrap:wrap;align-content:center;color:var(--ink)}.kept a>*{flex:1 0 100%}
@@ -292,16 +293,6 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .sug a:hover,.sug [aria-selected=true]{background:var(--blue-soft);text-decoration:none}.hero:has(.sug){position:relative;z-index:901}
 .wrong{border:0;margin-top:28px;max-width:640px}.wrong fieldset{border:0;margin:0;padding:0}.wrong legend{font-weight:600;padding:0}.wrong .tick{margin:0;font-size:16px}
 
-/* T112: the hotels near the visitor, in place of the drawing */
-.near-show.on>img,.n-dots[hidden]{display:none}.n-slides{position:absolute;inset:0}.n-slides ul{display:flex;height:100%;margin:0;padding:0;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
-.n-slides li{flex:0 0 100%;padding:0;scroll-snap-align:start}.n-slide{position:relative;display:block;width:100%;max-width:none;height:100%;color:#fff;background:#1e3a8a}.n-slide img{position:absolute;width:100%;height:100%;object-fit:cover}
-
-.n-cap{position:absolute;inset:auto 0 0;display:grid;gap:4px;padding:90px 20px 46px;background:linear-gradient(#0f172a00,#0f172acc 45%,#0f172af2);text-shadow:0 1px 3px #0008}
-.n-cap b{font-size:22px;line-height:1.2}.n-cap small{font-size:15px;text-transform:none;letter-spacing:0;font-weight:500;color:inherit}.n-feats{display:flex;flex-wrap:wrap;gap:6px}.n-feats span,.n-label,.n-slide em{padding:3px 10px;border-radius:99px;background:#fff3;font-size:13px;font-weight:600;font-style:normal}
-.n-label,.n-slide em{position:absolute;top:14px;left:14px;background:#fff;color:var(--ink)}.n-slide em{left:auto;right:14px}
-.n-dots{position:absolute;inset:auto 0 12px;display:flex;justify-content:center;margin:0}.n-dots button,.n-prev,.n-next2{width:24px;height:24px;min-height:0;padding:0;border:0;background:none;box-shadow:none}.n-dots button::after{content:"";display:block;width:8px;height:8px;margin:auto;border-radius:9px;background:#fff9}.n-dots [aria-current=true]::after{width:20px;background:#fff}
-.n-prev,.n-next2{position:absolute;top:40%;width:40px;height:40px;border-radius:99px;background:#fffe;color:var(--ink);font-size:26px}.n-prev{left:10px}.n-next2{right:10px}
-@media(max-width:860px){.hero .near-show.on{height:280px}.n-cap b{font-size:19px}.n-prev,.n-next2{display:none}}
 /*-- the home page stops here: it carries the part above inside itself --*/
 /* contact */
 .contact article a{display:inline-flex;align-items:center;min-height:44px}

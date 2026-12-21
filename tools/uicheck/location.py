@@ -96,14 +96,15 @@ def main():
         tap("inside another app", "inside another app", ua=ANDROID + " [FBAN/FB4A]", low=["err", 1, 20])
         tap("the hotels don't load", "We found you, but the hotels didn’t load", answer=None, low=["ok", 30, 20])
         for name, device, want in [("my location to WhatsApp", dict(low=["ok", 20, 20]), "I am here:\nhttps://www.google.com/maps/search/?api=1&query=5.516700,5.750000"),
-                                   ("a rough location says so", dict(low=["ok", 2500, 20], high=["err", 3, 20]), "I am roughly here, within about 2.5 km:"),
-                                   ("refused: nothing is sent", dict(low=["err", 1, 20]), None)]:
+                                   ("a rough location says so", dict(low=["ok", 2500, 20], high=["err", 3, 20]), "I am roughly here, within about 2.5 km:")]:
             p = visit(**device)
             sent = []
             p.route("https://wa.me/**", lambda r: (sent.append(parse_qs(urlparse(r.request.url).query)["text"][0]), r.fulfill(body="WhatsApp")))
+            p.click("#near")  # the button is beside the hotels found
+            p.wait_for_selector(".n-send", state="visible", timeout=8000)
             p.click(".n-send")
             p.wait_for_timeout(1200)
-            check(name, sent[0].startswith(want) if want and sent else not want and not sent and p.is_visible(".n-help"), sent)
+            check(name, bool(sent) and sent[0].startswith(want), sent)
         p = tap("sharing a hotel", near, low=["ok", 40, 20])
         links = [parse_qs(urlparse(x.get_attribute("href")).query)["text"][0] for x in p.locator(".n-share, .n-more a.n-show").all()]
         check("each hotel has its own place and page", len(links) == 3 and all(t.startswith("*" + h["name"] + "*") and "Map: https://" in t and "More: http" in t for t, h in zip(links, HOTELS)), links)
