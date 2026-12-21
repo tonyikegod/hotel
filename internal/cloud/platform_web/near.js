@@ -169,7 +169,7 @@ function fill(r){
  const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000;
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
  if(!list.length&&!r.around){
-  box.hidden=true;
+  box.hidden=true;showcase({hotels:[]});
   if(!asked)return say(...said);
   say(...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
@@ -192,6 +192,7 @@ function fill(r){
  }
  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url;more.textContent=all(r.in).textContent+' →'}
  box.hidden=false;box.classList.remove('waiting');
+ showcase(r);
  const off=q('.n-rough');off.hidden=!rough;
  if(rough)off.textContent='Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.';
  if(asked){
@@ -200,6 +201,48 @@ function fill(r){
   el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'});
  }
  if(list.length)mapWhenSeen();
+}
+// ---- the big picture: the hotels near them, one after the other (T112).
+// Only hotels really near: measured ones within FAR, closest first, with how
+// far each is; then ones of their area by address, with no distance at all.
+const SHOW=8;
+function showcase(r){
+ const fig=document.querySelector('.near-show');if(!fig)return;
+ const near=(r.hotels[0]?.m<=FAR?r.hotels:[]).slice(0,SHOW),seen=new Set(near.map(h=>h.url));
+ const all=near.concat((r.around?.hotels||[]).filter(h=>!seen.has(h.url))).slice(0,SHOW);
+ fig.querySelector('.n-slides')?.remove();clearTimeout(fig.timer);fig.timer=0;
+ if(!all.length){fig.classList.remove('on');return}
+ const wrap=make('div',null,'n-slides'),track=make('ul'),dots=make('p',null,'n-dots');
+ wrap.setAttribute('role','region');wrap.setAttribute('aria-roledescription','carousel');
+ wrap.setAttribute('aria-label',near.length?'Hotels near you':'Hotels in '+r.around.name);
+ all.forEach((h,i)=>{
+  const li=make('li'),a=link('',h.url,'n-slide'),txt=make('span',null,'n-cap'),feats=make('span',null,'n-feats');
+  li.setAttribute('aria-label',(i+1)+' of '+all.length);
+  // without a photo of its own: the drawing the page had, never someone else's photo
+  const m=make('img');m.src=h.photo_big||h.photo||fig.querySelector('img').src;m.alt='';m.loading=i?'lazy':'eager';m.decoding='async';a.append(m);
+  const has=h.book?[h.open?'Book online':'View rooms','From '+naira(h.from_price_kobo)+' a night']:(h.has||[]).slice(0,3);
+  if(!has.length&&h.rooms)has.push(h.rooms);
+  has.forEach(x=>feats.append(make('span',x)));
+  txt.append(make('b',h.name),make('small',(h.m?farOf(h)+' away · ':'')+h.where),feats);
+  if(h.featured)a.append(make('em','Featured'));
+  a.append(txt);li.append(a);track.append(li);
+  const dot=make('button');dot.type='button';dot.setAttribute('aria-label','Show '+h.name);dot.onclick=()=>{stop();go(i)};dots.append(dot);
+ });
+ const label=make('span',near.length?'Hotels near you':'Hotels in '+r.around.name,'n-label');
+ const prev=make('button','‹','n-prev'),next=make('button','›','n-next2');prev.type=next.type='button';prev.setAttribute('aria-label','Previous hotel');next.setAttribute('aria-label','Next hotel');
+ wrap.append(track,label,dots);if(all.length>1)wrap.append(prev,next);else dots.hidden=true;
+ fig.append(wrap);fig.classList.add('on');
+ let at=0;
+ const go=i=>{at=(i+all.length)%all.length;track.scrollTo({left:at*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
+ const mark=()=>[...dots.children].forEach((d,i)=>d.setAttribute('aria-current',i===at?'true':'false'));
+ track.onscroll=()=>{const i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth));if(i!==at){at=i}mark()};
+ let still=false;const stop=()=>{still=true;clearTimeout(fig.timer)};
+ prev.onclick=()=>{stop();go(at-1)};next.onclick=()=>{stop();go(at+1)};
+ for(const e of ['pointerdown','focusin','wheel'])wrap.addEventListener(e,stop,{passive:true});
+ mark();
+ // next by itself every few seconds, until they touch it; never when they asked for less motion
+ const tick=()=>{fig.timer=setTimeout(()=>{if(still)return;if(!document.hidden)go(at+1);tick()},4500)};
+ if(all.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches)tick();
 }
 function sum(r){
  const p=box.querySelector('.n-sum'),b=box.querySelector('.n-next');

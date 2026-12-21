@@ -152,6 +152,7 @@ apply to every task here.
 | T109 | Hotels near me: location that works on weak phones and says what is wrong when it can’t, every hotel in true order of distance whether or not it takes bookings, the road to directory hotels, hotels without a checked position listed by address and never with a distance, and a console screen for how many hotels have a position, with name-and-street proposals from our own map. **Left for the owner:** read the map and approve positions on the live console (none was approved on 20 Dec), and try it on a real iPhone and Android phone | P1 | L | T90 | [x] |
 | T110 | Share to WhatsApp: any hotel with its map link, and the visitor's own location, in one tap | P2 | S | T109 | [x] |
 | T111 | Hotel positions from our own copy of OpenStreetMap: a searchable index made once from the Nigeria extract, a resumable run with workers, classes from high-confidence match to conflict, applied as candidate pins only (copy first, trial, take back), review in batches in the hotel checker, Pilot of 200 hotels still to be run and checked by hand. docs/locate.md | P1 | L | T90 | [~] |
+| T112 | The home page's big picture slides through the hotels near the visitor, with distance only where the position is approved; never a hotel from elsewhere | P2 | S | T109 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

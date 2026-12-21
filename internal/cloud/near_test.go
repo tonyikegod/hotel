@@ -285,3 +285,16 @@ func TestShareOnWhatsApp(t *testing.T) {
 		t.Error(v)
 	}
 }
+
+// T112: the big picture on the home page is never a hotel chosen without
+// knowing where the visitor is; near.js puts the hotels near them there.
+func TestHomePictureWaitsForTheVisitor(t *testing.T) {
+	s, _ := guideServer(t)
+	s.directory.list = []listing{{ID: 9, Name: "Far Away Inn", Slug: "far", Area: "Gusau", City: "Gusau", Lat: 12.17, Lng: 6.66, Cover: "/x.jpg", Verified: true, enabled: true}}
+	b := get(s, "/").Body.String()
+	_, fig, _ := strings.Cut(b, `<figure class="near-show">`)
+	fig, _, _ = strings.Cut(fig, "</figure>")
+	if fig != `<img src="`+asset("images/hotel.svg")+`" width="840" height="560" alt="" fetchpriority="high">` {
+		t.Error("the home picture shows a hotel before we know where the visitor is:", fig)
+	}
+}

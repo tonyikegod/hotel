@@ -79,6 +79,8 @@ def main():
         rows = [p.inner_text(".n-name")] + [x.inner_text() for x in p.locator(".n-more h2").all()]
         check("closest first, whoever pays", rows == [h["name"] for h in HOTELS], rows)
         check("only the open hotel offers a booking", p.inner_text("#nearest").count("Check availability") == 1)
+        slides = p.locator(".n-slides .n-cap").all_inner_texts()
+        check("the big picture slides through the same hotels, with distances", len(slides) == 3 and all(h["name"] in x and " away · " in x for x, h in zip(slides, HOTELS)), slides)
         check("the address says nothing of the place", "lat" not in p.url and p.evaluate("sessionStorage.length") == 0)
         tap("rough, then satellites", near, ["low", "high"], low=["ok", 1800, 50], high=["ok", 15, 300])
         tap("rough only: says so", "shared only a rough position", ["low", "high"], low=["ok", 1800, 50], high=["err", 3, 100])
