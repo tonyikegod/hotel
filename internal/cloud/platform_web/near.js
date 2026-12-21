@@ -58,6 +58,8 @@ function whyNot(why){
  }[why]||'Something went wrong while finding you. Please try again.';
 }
 
+// its own styles, next to it: the home page carries only what shows at once
+{const me=document.currentScript?.src;if(me){const l=document.createElement('link');l.rel='stylesheet';l.href=me.replace(/near\.js$/,'near.css');document.head.append(l)}}
 (()=>{
 const near=el('near'),hint=el('hint');if(!near||!hint)return;
 const box=el('nearest'),home=!!box,words=near.lastChild.textContent,said=[...hint.childNodes];
@@ -99,7 +101,7 @@ async function locate(tapped){
  work('Finding you…');help?.remove();help=null;
  if(tapped&&(await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. We use it once and don’t keep it.');
  else if(tapped)say('');
- try{me=(await position({good:tapped?300:3000})).coords}
+ try{me=(await position({good:tapped?300:3000})).coords;sharper()}
  catch(e){
   work();if(home)box.hidden=true;
   if(e.why==='denied')remember(false);
@@ -118,6 +120,28 @@ function hop(){
  catch{location.assign('/find?lat='+me.latitude.toFixed(2)+'&lng='+me.longitude.toFixed(2))}
  setTimeout(work,8000);
 }
+// The first answer comes quickly, from masts and Wi-Fi. Then the satellites
+// are asked, up to three times, until the position is right to about 20 m;
+// each better one moves the list and the distances without a sound.
+const EXACT=20;let sharp=0;
+function sharper(){
+ const mine=++sharp;
+ const once=n=>{
+  if(!me||me.accuracy<=EXACT||n>2||mine!==sharp)return;
+  navigator.geolocation.getCurrentPosition(p=>{
+   if(mine!==sharp)return;const c=p.coords;
+   if(c.accuracy<me.accuracy*.7){
+    const moved=Math.hypot((c.latitude-me.latitude)*111320,(c.longitude-me.longitude)*111320*Math.cos(me.latitude*Math.PI/180));
+    const was=me;me=c;if(home&&!busy&&(moved>10||was.accuracy>1000&&c.accuracy<=1000))quietly(show);
+   }
+   once(n+1);
+  },()=>once(n+1),{enableHighAccuracy:true,timeout:25000,maximumAge:0});
+ };
+ setTimeout(()=>once(0),300);
+}
+// again, but without moving the page or saying anything new
+let hush=false;
+async function quietly(f){const was=asked;hush=true;asked=false;try{await f()}finally{asked=was;hush=false}}
 const at=()=>({lat:me.latitude.toFixed(5),lng:me.longitude.toFixed(5)});
 async function ask(n){
  const wait=window.AbortSignal?.timeout?{signal:AbortSignal.timeout(20000)}:{};
@@ -135,6 +159,7 @@ async function show(){
  let r;
  try{r=await ask(1)}
  catch(e){
+  if(hush)return work();
   work();box.hidden=true;if(!asked)return say(...said);
   return trouble(!navigator.onLine?'We found you, but you’re offline. Connect to the internet, then try again.':e?.busy?'That was a lot of tries. Wait a minute, then try again.':'We found you, but the hotels didn’t load. Your connection may be slow.',()=>{asked=true;show()});
  }
@@ -336,7 +361,7 @@ near.onclick=()=>locate(true);
 if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
-if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2]};box.classList.add('waiting');box.hidden=false;asked=true;show();return}
+if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
 // By itself only after an earlier yes. Anyone else sees the page as it is.
 permission().then(p=>{
  if(p?.state!=='granted'){box.hidden=true;remember(false);return}

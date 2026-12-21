@@ -153,6 +153,7 @@ apply to every task here.
 | T110 | Share to WhatsApp: any hotel with its map link, and the visitor's own location, in one tap | P2 | S | T109 | [x] |
 | T111 | Hotel positions from our own copy of OpenStreetMap: a searchable index made once from the Nigeria extract, a resumable run with workers, classes from high-confidence match to conflict, applied as candidate pins only (copy first, trial, take back), review in batches in the hotel checker, Pilot of 200 hotels still to be run and checked by hand. docs/locate.md | P1 | L | T90 | [~] |
 | T112 | The home page's big picture slides through the hotels near the visitor, with distance only where the position is approved; never a hotel from elsewhere | P2 | S | T109 | [x] |
+| T113 | A clean home page on phones: search and the location button at the top, the hotels near the visitor right below; the position made exact to about 20 m by the satellites | P1 | S | T112 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

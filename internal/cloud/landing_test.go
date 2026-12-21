@@ -241,7 +241,7 @@ func TestRepeatVisitsDownloadOnlyChanges(t *testing.T) {
 func TestLandingShowsBothActions(t *testing.T) {
 	s := landingServer(t, 8)
 	b := get(s, "/").Body.String()
-	for _, want := range []string{">Find your perfect stay in Nigeria</h1>", `placeholder="Hotel, city or area"`, "Use my location</button>", `id="list"`, `href="/signup">List your hotel</a>`, `href="/demo">See the demo`, `href="/for-hotels"`,
+	for _, want := range []string{">Find your perfect stay in Nigeria</h1>", `placeholder="Hotel or city"`, `aria-label="Use my location"`, `id="list"`, `href="/signup">List your hotel</a>`, `href="/demo">See the demo`, `href="/for-hotels"`,
 		"Get your own hotel page, accept bookings, and run your hotel from one place.", "See all 8 hotels", `href="https://inn001.ghms.ng/?from=directory"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("home lacks %s", want)
