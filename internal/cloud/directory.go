@@ -669,12 +669,8 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		}
 		sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].Featured && !rooms[j].Featured })
 		d["Rooms"] = mainGallery(rooms, dates.Encode()) // T67: sliding; nil with no rooms
-		for i := range list {                           // the big picture on computers: a hotel we have checked
-			if list[i].Verified {
-				d["Hero"] = &list[i]
-				break
-			}
-		}
+		// The big picture is a drawing until near.js knows where the visitor
+		// is: a hotel in another state is no help to them (T112).
 	}
 	if d["CenterLat"] != nil {
 		d["CityCenter"] = true
