@@ -12,7 +12,6 @@ import (
 	"math"
 	"math/big"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
@@ -27,6 +26,8 @@ type codeSender interface {
 type draft struct {
 	Name, Slug, Owner, Email, Mode, Hash, Address, Area, City, State, Ref string
 	Lat, Lng                                                              int64
+	PhoneOK, EmailOK                                                      bool   // proved by a code (T116)
+	Photo                                                                 string // the cover photo waiting in signupPhotos (T116)
 }
 
 var ngMobile = regexp.MustCompile(`^(0|\+?234)([789]\d{9})$`)
@@ -87,6 +88,7 @@ func (d *draft) pin(v url.Values) error {
 }
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 func (s *Server) purgeDrafts(ctx context.Context) {
+	s.purgeSignupPhotos()
 	s.control.db.ExecContext(ctx, `DELETE FROM signups WHERE tenant_id IS NULL AND ((verified_at IS NULL AND created_at<?) OR updated_at<?)`, stamp(s.now().Add(-24*time.Hour)), stamp(s.now().Add(-30*24*time.Hour)))
 }
 func (s *Server) digest(id, code string) string {
@@ -114,127 +116,193 @@ func (s *Server) otpVia() codeSender {
 	return sender
 }
 
-// signupTesting reports sign-up test mode (T70): HMS_SIGNUP_TEST=1 while no
-// SMS is set up, for testing before the SMS sender name is approved. The
-// sign-up code is then shown on screen instead of sent, so anyone can sign up
-// with any number: hotels registered then are free with no end date. It never
-// applies to password resets or phone changes, whose codes are never shown.
-// Once SMS is set up, codes go by SMS whatever this says.
-func (s *Server) signupTesting() bool {
-	return os.Getenv("HMS_SIGNUP_TEST") == "1" && s.otpVia() == nil
-}
-
-// sendCode makes and sends a code. In sign-up test mode a sign-up code is
-// returned as shown, for the page to display; otherwise shown is empty.
-func (s *Server) sendCode(ctx context.Context, phone, ip, purpose string) (id, shown string, err error) {
-	sender := s.otpVia()
-	testing := sender == nil && purpose == "signup" && s.signupTesting()
-	if sender == nil && os.Getenv("HMS_DEV_OTP_LOG") != "1" && !testing {
-		return "", "", bad("SMS verification is unavailable. Try again later.")
+// sendCode makes and sends the codes a purpose needs (T116): by SMS to the
+// phone, by email to the address, or both. In test mode a sign-up code for a
+// channel that isn't set up is returned as shown, for the page to display.
+func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string) (id string, shown [2]string, err error) {
+	needs := s.signupChecks(ctx).needs(purpose)
+	bySMS, byEmail := strings.Contains(needs, "sms"), strings.Contains(needs, "email")
+	sender, mailer := s.otpVia(), s.emailProvider()
+	devLog := os.Getenv("HMS_DEV_OTP_LOG") == "1"
+	smsTest, emailTest := purpose == "signup" && s.smsShown(), purpose == "signup" && s.emailShown()
+	if bySMS && sender == nil && !devLog && !smsTest {
+		return "", shown, bad("SMS verification is unavailable. Try again later.")
 	}
-	if phone == "" {
-		return "", "", bad("Enter a Nigerian mobile number with 11 digits, like 0803 123 4567")
+	if byEmail && !mailer.enabled() && !devLog && !emailTest {
+		return "", shown, bad("Email verification is unavailable. Try again later.")
+	}
+	if phone == "" && (bySMS || purpose == "signup") {
+		return "", shown, bad("Enter a Nigerian mobile number with 11 digits, like 0803 123 4567")
+	}
+	if byEmail {
+		ok := false
+		if email, ok = cleanEmail(email); !ok {
+			return "", shown, bad("That email address doesn’t look right. Check it and try again.")
+		}
+	} else {
+		email = ""
 	}
 	now := s.now()
 	tx, e := s.control.db.BeginTx(ctx, nil)
 	if e != nil {
-		return "", "", e
+		return "", shown, e
 	}
 	defer tx.Rollback()
-	var exists bool
-	if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM owners WHERE phone=?)`, phone).Scan(&exists); e != nil {
-		return "", "", e
+	var exists, mailExists bool
+	if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM owners WHERE phone=? AND ?!=''),EXISTS(SELECT 1 FROM owners WHERE email=? AND ?!='')`, phone, phone, email, email).Scan(&exists, &mailExists); e != nil {
+		return "", shown, e
 	}
-	if exists && purpose != "reset" {
-		return "", "", bad("This phone already has an account. Log in or reset your password.")
-	}
-	if !exists && purpose == "reset" {
-		return "", "", bad("Use the verified phone on your account")
+	switch {
+	case purpose == "reset" && bySMS && !exists:
+		return "", shown, bad("Use the verified phone on your account")
+	case purpose == "reset" && byEmail && !mailExists:
+		return "", shown, bad("Use the email on your account")
+	case purpose == "reset" && byEmail: // the account's phone, if it has one, keeps the limits below together
+		tx.QueryRow(`SELECT coalesce(phone,'') FROM owners WHERE email=?`, email).Scan(&phone)
+	case purpose != "reset" && exists:
+		return "", shown, bad("This phone already has an account. Log in or reset your password.")
+	case purpose != "reset" && mailExists:
+		return "", shown, bad("This email already has an account. Log in or reset your password.")
 	}
 	var total, addr, hour, recent int
-	e = tx.QueryRow(`SELECT count(*),count(case when ip=? then 1 end),count(case when phone=? and created_at>? then 1 end),count(case when phone=? and created_at>? then 1 end) FROM signups WHERE created_at>?`, ip, phone, stamp(now.Add(-time.Hour)), phone, stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour))).Scan(&total, &addr, &hour, &recent)
+	who := `((phone=?1 AND ?1!='') OR (email=?2 AND ?2!=''))`
+	e = tx.QueryRow(`SELECT count(*),count(case when ip=?3 then 1 end),count(case when `+who+` and created_at>?4 then 1 end),count(case when `+who+` and created_at>?5 then 1 end) FROM signups WHERE created_at>?6`,
+		phone, email, ip, stamp(now.Add(-time.Hour)), stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour))).Scan(&total, &addr, &hour, &recent)
 	if e != nil {
-		return "", "", e
+		return "", shown, e
 	}
 	cap := otpLimit()
 	if total >= cap || addr >= 10 || hour >= 3 {
-		return "", "", bad("Too many codes were asked for. Wait an hour, then try again.")
+		return "", shown, bad("Too many codes were asked for. Wait an hour, then try again.")
 	}
 	if recent > 0 {
-		return "", "", bad("Please wait 60 seconds before asking for another code")
+		return "", shown, bad("Please wait 60 seconds before asking for another code")
 	}
 	id = auth.RandomToken(32)
-	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
-	if e != nil {
-		return "", "", e
+	var codes [2]string
+	for i, on := range []bool{bySMS, byEmail} {
+		if !on {
+			continue
+		}
+		n, e := rand.Int(rand.Reader, big.NewInt(1000000))
+		if e != nil {
+			return "", shown, e
+		}
+		codes[i] = fmt.Sprintf("%06d", n)
 	}
-	code := fmt.Sprintf("%06d", n)
-	if _, e = tx.Exec(`UPDATE signups SET code_hash='' WHERE phone=? AND verified_at IS NULL`, phone); e != nil {
-		return "", "", e
+	hashOf := func(c, kind string) string {
+		if c == "" {
+			return ""
+		}
+		return s.digest(id+kind, c)
 	}
-	_, e = tx.Exec(`INSERT INTO signups(id,phone,purpose,code_hash,code_expires_at,ip,created_at,updated_at,sends) VALUES(?,?,?,?,?,?,?,?,?)`, id, phone, purpose, s.digest(id, code), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1)
+	if _, e = tx.Exec(`UPDATE signups SET code_hash='',email_hash='' WHERE ((phone=?1 AND ?1!='') OR (email=?2 AND ?2!='')) AND verified_at IS NULL`, phone, email); e != nil {
+		return "", shown, e
+	}
+	_, e = tx.Exec(`INSERT INTO signups(id,phone,email,needs,purpose,code_hash,email_hash,code_expires_at,ip,created_at,updated_at,sends) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, phone, email, needs, purpose, hashOf(codes[0], ""), hashOf(codes[1], ":email"), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1)
 	if e != nil {
-		return "", "", e
+		return "", shown, e
 	}
 	if e = tx.Commit(); e != nil {
-		return "", "", e
+		return "", shown, e
 	}
 	if total+1 == cap {
 		s.notifyPlatform(ctx, Brand()+" SMS code limit reached")
 	}
-	if sender == nil {
-		if testing {
-			shown = code
-		} else {
-			s.log.Info("development SMS", "code", code)
+	var tenant int64
+	label := purpose
+	if strings.HasPrefix(purpose, "link") {
+		tenant, _ = strconv.ParseInt(strings.TrimPrefix(purpose, "link"), 10, 64)
+		label = "link"
+	}
+	if purpose == "reset" {
+		s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE (phone=?1 AND ?1!='') OR (email=?2 AND ?2!='')", phone, email).Scan(&tenant)
+	}
+	if bySMS {
+		switch {
+		case sender != nil:
+			if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+codes[0]+". It expires in 10 min. Never share it.")) != nil {
+				return "", shown, bad("We couldn’t send the SMS. Check the number, then try again in a minute.")
+			}
+		case smsTest:
+			shown[0] = codes[0]
+		default:
+			s.log.Info("development SMS", "code", codes[0])
 		}
-	} else {
-		var tenant int64
-		label := purpose
-		if strings.HasPrefix(purpose, "link") {
-			tenant, _ = strconv.ParseInt(strings.TrimPrefix(purpose, "link"), 10, 64)
-			label = "link"
-		}
-		if purpose == "reset" {
-			s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE phone=?", phone).Scan(&tenant)
-		}
-		if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+code+". It expires in 10 min. Never share it.")) != nil {
-			return "", "", bad("We couldn’t send the SMS. Check the number, then try again in a minute.")
+	}
+	if byEmail {
+		switch {
+		case mailer.enabled():
+			body := "Your " + Brand() + " code is " + codes[1] + ".\n\nIt expires in 10 minutes. Never share it: " + Brand() + " will never ask you for it.\n\nIf you didn't ask for this code, you can ignore this email."
+			if s.track(tenant, "email", label+"_otp", mailer.Send(ctx, email, Brand(), "Your "+Brand()+" code: "+codes[1], body)) != nil {
+				return "", shown, bad("We couldn’t send the email. Check the address, then try again in a minute.")
+			}
+		case emailTest:
+			shown[1] = codes[1]
+		default:
+			s.log.Info("development email", "code", codes[1])
 		}
 	}
 	return id, shown, nil
 }
-func (s *Server) verifyCode(ctx context.Context, id, code, purpose string) error {
+
+// verifyCode checks the codes a sign-up, reset or phone link needs: each
+// one it needs must be right. Five wrong tries end it.
+func (s *Server) verifyCode(ctx context.Context, id, code, emailCode, purpose string) error {
 	tx, e := s.control.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
-	var hash, phone string
+	var hash, ehash, phone, email, needs string
 	now := stamp(s.now())
-	e = tx.QueryRow(`SELECT code_hash,phone FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &phone)
-	if e != nil || hash == "" {
+	e = tx.QueryRow(`SELECT code_hash,email_hash,phone,email,needs FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &ehash, &phone, &email, &needs)
+	bySMS, byEmail := strings.Contains(needs, "sms"), strings.Contains(needs, "email")
+	if e != nil || bySMS && hash == "" || byEmail && ehash == "" || !bySMS && !byEmail {
 		return bad("This code has expired or was tried too many times. Ask for a new one below.")
 	}
-	if !hmac.Equal([]byte(hash), []byte(s.digest(id, code))) {
+	right := (!bySMS || hmac.Equal([]byte(hash), []byte(s.digest(id, strings.TrimSpace(code))))) &&
+		(!byEmail || hmac.Equal([]byte(ehash), []byte(s.digest(id+":email", strings.TrimSpace(emailCode)))))
+	if !right {
 		if _, e = tx.Exec(`UPDATE signups SET code_tries=code_tries+1 WHERE id=?`, id); e != nil {
 			return e
 		}
 		if e = tx.Commit(); e != nil {
 			return e
 		}
+		switch {
+		case bySMS && byEmail:
+			return bad("One of the codes isn’t right. Check the SMS and the email, and type each 6-digit code again.")
+		case byEmail:
+			return bad("That code isn’t right. Check the email and type the 6 numbers again.")
+		}
 		return bad("That code isn’t right. Check the SMS and type the 6 numbers again.")
 	}
 	step, data := "hotel", "{}"
 	if purpose == "signup" {
-		tx.QueryRow(`SELECT step,data FROM signups WHERE purpose='signup' AND phone=? AND tenant_id IS NULL AND verified_at IS NOT NULL AND updated_at>? AND step IN ('hotel','owner','plan','location','address','review') ORDER BY updated_at DESC LIMIT 1`, phone, stamp(s.now().Add(-720*time.Hour))).Scan(&step, &data)
-		if _, e = tx.Exec(`UPDATE signups SET step='replaced',data='{}' WHERE purpose='signup' AND phone=? AND verified_at IS NOT NULL AND tenant_id IS NULL`, phone); e != nil {
+		// Carry on with an earlier draft only where the same thing was proved:
+		// a phone that took no code never opens somebody else's draft.
+		match, key := `phone=? AND needs LIKE '%sms%'`, phone
+		if !bySMS {
+			match, key = `email=? AND email!='' AND needs LIKE '%email%'`, email
+		}
+		tx.QueryRow(`SELECT step,data FROM signups WHERE purpose='signup' AND `+match+` AND tenant_id IS NULL AND verified_at IS NOT NULL AND updated_at>? AND step IN ('hotel','owner','plan','location','address','photo','review') ORDER BY updated_at DESC LIMIT 1`, key, stamp(s.now().Add(-720*time.Hour))).Scan(&step, &data)
+		if _, e = tx.Exec(`UPDATE signups SET step='replaced',data='{}' WHERE purpose='signup' AND `+match+` AND verified_at IS NOT NULL AND tenant_id IS NULL`, key); e != nil {
 			return e
 		}
+		var d draft
+		json.Unmarshal([]byte(data), &d)
+		d.PhoneOK, d.EmailOK = bySMS, byEmail
+		if byEmail {
+			d.Email = email
+		}
+		b, _ := json.Marshal(d)
+		data = string(b)
 	} else {
 		step = purpose
 	}
-	_, e = tx.Exec(`UPDATE signups SET code_hash='',step=?,data=?,verified_at=?,updated_at=? WHERE id=?`, step, data, now, now, id)
+	_, e = tx.Exec(`UPDATE signups SET code_hash='',email_hash='',step=?,data=?,verified_at=?,updated_at=? WHERE id=?`, step, data, now, now, id)
 	if e != nil {
 		return e
 	}
@@ -304,8 +372,8 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 		return t, d, e
 	}
 	defer tx.Rollback()
-	var raw, phone, verified string
-	e = tx.QueryRow(`SELECT data,phone,verified_at FROM signups WHERE id=? AND purpose='signup' AND step='review' AND tenant_id IS NULL AND verified_at>?`, id, stamp(s.now().Add(-24*time.Hour))).Scan(&raw, &phone, &verified)
+	var raw, phone, verified, needs string
+	e = tx.QueryRow(`SELECT data,phone,verified_at,needs FROM signups WHERE id=? AND purpose='signup' AND step='review' AND tenant_id IS NULL AND verified_at>?`, id, stamp(s.now().Add(-24*time.Hour))).Scan(&raw, &phone, &verified, &needs)
 	if e != nil || json.Unmarshal([]byte(raw), &d) != nil {
 		return t, d, bad("Verify your number again")
 	}
@@ -315,7 +383,14 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 		return t, d, bad("That web address is taken. Edit the hotel details.")
 	}
 	tid, _ := res.LastInsertId()
-	_, e = tx.Exec(`INSERT INTO owners(tenant_id,phone,phone_verified_at,email,full_name,pass_hash,created_at) VALUES(?,?,?,nullif(?,''),?,?,?)`, tid, phone, verified, d.Email, d.Owner, d.Hash, now)
+	phoneAt, emailAt := verified, verified // proved only by the codes this sign-up took (T116)
+	if !d.PhoneOK && !strings.Contains(needs, "sms") {
+		phoneAt = ""
+	}
+	if !d.EmailOK {
+		emailAt = ""
+	}
+	_, e = tx.Exec(`INSERT INTO owners(tenant_id,phone,phone_verified_at,email,email_verified_at,full_name,pass_hash,created_at) VALUES(?,?,nullif(?,''),nullif(?,''),nullif(?,''),?,?,?)`, tid, phone, phoneAt, d.Email, emailAt, d.Owner, d.Hash, now)
 	if e != nil {
 		return t, d, bad("Phone or email already registered")
 	}
@@ -327,7 +402,7 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 	if _, e = tx.Exec(`INSERT INTO listings(tenant_id) VALUES(?)`, tid); e != nil {
 		return t, d, e
 	}
-	if s.signupTesting() { // T70: hotels that join in test mode are free, no end date
+	if s.testingFor(needs) { // T70: hotels that join in test mode are free, no end date
 		today := lagosDate(s.now())
 		if _, e = tx.Exec(`INSERT INTO subscriptions(tenant_id,due_date,anchor_day,trial,free,updated_at) VALUES(?,?,?,1,1,?)`, tid, today, dayOf(today), now); e != nil {
 			return t, d, e
@@ -343,6 +418,11 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 		return t, d, e
 	}
 	t, e = s.control.TenantByID(ctx, tid)
+	if e == nil && d.Photo != "" { // the cover photo chosen during sign-up; the hotel exists without it
+		if err := s.keepSignupPhoto(ctx, t, d.Photo); err != nil {
+			s.log.Error("sign-up photo", "tenant", t.ID, "err", err)
+		}
+	}
 	return t, d, e
 }
 func (s *Server) signupRoutes(m *http.ServeMux) {
@@ -359,10 +439,12 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 		writeJSON(w, 200, map[string]string{"slug": slug, "address": slug + "." + Brand()})
 	})
 	m.HandleFunc("GET /admin/api/drafts", s.adminMay("support", s.draftList))
+	m.HandleFunc("POST /signup/photo", s.signupPhotoUpload)
+	m.HandleFunc("GET /signup/photo", s.signupPhotoShow)
 	m.HandleFunc("POST /owner/api/phone", s.ownerAuth(s.linkPhone))
 }
 func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
-	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step IN ('hotel','owner','plan','location','address','review') AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=signups.phone) ORDER BY updated_at DESC LIMIT 100`, stamp(s.now().AddDate(0, 0, -30)))
+	rows, e := s.control.db.QueryContext(r.Context(), `SELECT phone,data,step,updated_at FROM signups WHERE tenant_id IS NULL AND purpose='signup' AND verified_at IS NOT NULL AND step IN ('hotel','owner','plan','location','address','photo','review') AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM owners o WHERE o.phone=signups.phone) ORDER BY updated_at DESC LIMIT 100`, stamp(s.now().AddDate(0, 0, -30)))
 	if e != nil {
 		s.writeErr(w, e)
 		return
@@ -387,7 +469,7 @@ func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
 	}
 	kind := fmt.Sprintf("link%d", t.ID)
 	if in.ID == "" {
-		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), s.clientIP(r), kind)
+		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), "", s.clientIP(r), kind)
 		if e != nil {
 			s.writeErr(w, e)
 			return
@@ -395,7 +477,7 @@ func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
 		writeJSON(w, 200, map[string]string{"id": id})
 		return
 	}
-	if e := s.verifyCode(r.Context(), in.ID, in.Code, kind); e != nil {
+	if e := s.verifyCode(r.Context(), in.ID, in.Code, "", kind); e != nil {
 		s.writeErr(w, e)
 		return
 	}
@@ -417,13 +499,13 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/signup/reset") {
 		purpose, path = "reset", "/signup/reset"
 	}
-	var id, phone, raw, verified string
+	var id, phone, email, needs, raw, verified string
 	var d draft
 	step := "phone"
 	cookie := "ah_" + purpose
 	if c, e := r.Cookie(cookie); e == nil {
 		id = c.Value
-		if s.control.db.QueryRowContext(ctx, `SELECT phone,step,data,coalesce(verified_at,'') FROM signups WHERE id=? AND purpose=? AND tenant_id IS NULL AND step NOT IN ('replaced','done') AND (verified_at IS NULL OR verified_at>?)`, id, purpose, stamp(s.now().Add(-24*time.Hour))).Scan(&phone, &step, &raw, &verified) != nil {
+		if s.control.db.QueryRowContext(ctx, `SELECT phone,email,needs,step,data,coalesce(verified_at,'') FROM signups WHERE id=? AND purpose=? AND tenant_id IS NULL AND step NOT IN ('replaced','done') AND (verified_at IS NULL OR verified_at>?)`, id, purpose, stamp(s.now().Add(-24*time.Hour))).Scan(&phone, &email, &needs, &step, &raw, &verified) != nil {
 			step = "phone"
 			id = ""
 		} else {
@@ -436,7 +518,11 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	if step == "reset" && verified <= stamp(s.now().Add(-10*time.Minute)) {
 		step = "phone"
 	}
-	var shownCode, typed string // typed: the phone as entered, kept when it needs fixing
+	var shown [2]string
+	var typed, typedEmail string // as entered, kept when they need fixing
+	if step == "phone" {         // what this sign-up or reset will need, as the admin set it now
+		needs = s.signupChecks(ctx).needs(purpose)
+	}
 	show := func(msg string) {
 		lat, lng := "", ""
 		if d.Lat != 0 || d.Lng != 0 {
@@ -444,7 +530,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.signupTesting(), "ShownCode": shownCode, "Typed": typed, "Title": "Hotel account", "Phone": phone, "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
+			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -466,19 +553,21 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	}
 	if act == "phone" || act == "resend" && step == "code" {
 		if act == "phone" {
-			typed = v("phone")
-			phone = mobile(typed)
+			typed, typedEmail = v("phone"), v("email")
+			phone, email = mobile(typed), typedEmail
+			needs = s.signupChecks(ctx).needs(purpose)
 			if v("consent") != "yes" || v("website") != "" {
-				show("Tick the box to agree to get an SMS code, then try again")
+				show("Tick the box to agree to get a code, then try again")
 				return
 			}
 		}
-		newID, code, e := s.sendCode(ctx, phone, s.clientIP(r), purpose)
+		newID, code, e := s.sendCode(ctx, phone, email, s.clientIP(r), purpose)
 		if e != nil {
 			show(e.Error())
 			return
 		}
-		shownCode = code
+		shown = code
+		s.control.db.QueryRowContext(ctx, `SELECT phone,email,needs FROM signups WHERE id=?`, newID).Scan(&phone, &email, &needs)
 		http.SetCookie(w, &http.Cookie{Name: cookie, Value: newID, Path: "/signup", MaxAge: 2592000, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 		step = "code"
 		show("")
@@ -498,7 +587,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	switch step {
 	case "back":
 	case "code":
-		if e := s.verifyCode(ctx, id, v("code"), purpose); e != nil {
+		if e := s.verifyCode(ctx, id, v("code"), v("ecode"), purpose); e != nil {
 			show(e.Error())
 			return
 		}
@@ -531,7 +620,11 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show("Request a fresh code")
 			return
 		}
-		if _, e = tx.Exec(`UPDATE owners SET pass_hash=?,version=version+1 WHERE phone=?`, hash, phone); e != nil {
+		who, key := "phone=?", phone // the account the code went to (T116)
+		if !strings.Contains(needs, "sms") {
+			who, key = "email=?", email
+		}
+		if _, e = tx.Exec(`UPDATE owners SET pass_hash=?,version=version+1 WHERE `+who+` AND ?!=''`, hash, key, key); e != nil {
 			s.writeErr(w, e)
 			return
 		}
@@ -562,14 +655,23 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 		next = "location"
 	case "owner": // the owner's name, email and password
-		d.Owner, d.Email = strings.TrimSpace(v("owner")), strings.ToLower(strings.TrimSpace(v("email")))
+		d.Owner = strings.TrimSpace(v("owner"))
+		if !d.EmailOK { // a proved email stays as proved
+			d.Email = strings.ToLower(strings.TrimSpace(v("email")))
+		}
 		if d.Owner == "" || len(d.Owner) > 100 {
 			show("Enter the owner's full name")
 			return
 		}
-		if d.Email != "" {
-			if a, e := mail.ParseAddress(d.Email); e != nil || a.Address != d.Email || len(d.Email) > 160 {
+		if d.Email != "" && !d.EmailOK {
+			if _, ok := cleanEmail(d.Email); !ok {
 				show("That email address doesn’t look right. Fix it, or leave it empty.")
+				return
+			}
+			var taken bool
+			s.control.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM owners WHERE email=?)`, d.Email).Scan(&taken)
+			if taken {
+				show("This email already has an account. Use another, or leave it empty.")
 				return
 			}
 		}
@@ -595,6 +697,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show(e.Error())
 			return
 		}
+		next = "photo"
+	case "photo": // the photo itself comes by /signup/photo; this only moves on
 		next = "review"
 	case "review":
 		if v("edit") == "yes" {
@@ -635,11 +739,14 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	show("")
 }
 
+// photoError is what went wrong with an upload, from /signup/photo.
+var photoError = map[string]string{"big": "That photo is too large, or didn’t arrive. Choose one under 10 MB and try again.", "bad": "That file isn’t a photo we can use. Choose a JPEG or PNG."}
+
 // signupSteps is the sign-up, one small thing at a time (T70). A draft saved
 // under an older, bigger step carries on at the matching one.
 var signupSteps = []struct{ step, name string }{
-	{"phone", "Your phone"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
-	{"plan", "Plan"}, {"location", "Map pin"}, {"address", "Address"}, {"review", "Review"},
+	{"phone", "Contact"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
+	{"plan", "Plan"}, {"location", "Map pin"}, {"address", "Address"}, {"photo", "Photo"}, {"review", "Review"},
 }
 
 func stepNum(step string) int {

@@ -71,7 +71,7 @@ func TestSignupTestModeAndFreeHotels(t *testing.T) {
 
 	t.Setenv("HMS_SIGNUP_TEST", "1")
 	c = &wizardClient{t: t, base: ts.URL}
-	if page := getPage(t, ts.URL+"/signup"); !strings.Contains(page, "Test mode.") || !strings.Contains(page, "Step 1 of 8") {
+	if page := getPage(t, ts.URL+"/signup"); !strings.Contains(page, "Test mode.") || !strings.Contains(page, "Step 1 of 9") {
 		t.Fatal("the first step should say test mode is on and show the progress")
 	}
 	_, page := c.form("/signup/step", "phone", url.Values{"phone": {phone}, "consent": {"yes"}})
@@ -83,14 +83,15 @@ func TestSignupTestModeAndFreeHotels(t *testing.T) {
 
 	// One small step at a time, with Back keeping what was saved.
 	c.post("hotel", url.Values{"name": {"Test Mode Hotel"}, "slug": {"testmode"}})
-	if _, page = c.form("/signup/step", "owner", url.Values{"back": {"yes"}}); !strings.Contains(page, "Step 3 of 8") || !strings.Contains(page, `value="Test Mode Hotel"`) {
+	if _, page = c.form("/signup/step", "owner", url.Values{"back": {"yes"}}); !strings.Contains(page, "Step 3 of 9") || !strings.Contains(page, `value="Test Mode Hotel"`) {
 		t.Fatalf("Back from the owner step should return to the hotel step, filled in: %.400s", page)
 	}
 	c.details(url.Values{"owner": {"Test Owner"}, "name": {"Test Mode Hotel"}, "slug": {"testmode"}, "email": {"testmode@example.com"}, "password": {"owner-password"}, "mode": {"cloud"}})
-	if _, page = c.form("/signup/step", "location", url.Values{"lat": {"6.6"}, "lng": {"3.4"}}); !strings.Contains(page, "Step 7 of 8") || !strings.Contains(page, `name="address"`) {
+	if _, page = c.form("/signup/step", "location", url.Values{"lat": {"6.6"}, "lng": {"3.4"}}); !strings.Contains(page, "Step 7 of 9") || !strings.Contains(page, `name="address"`) {
 		t.Fatal("after the pin comes the address, on its own step")
 	}
 	c.post("address", testPin())
+	c.post("photo", url.Values{})
 	if resp := c.post("review", url.Values{"confirm": {"yes"}}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
@@ -227,6 +228,7 @@ func TestSignupResumesAtEveryStep(t *testing.T) {
 		{"plan", url.Values{"mode": {"cloud"}}},
 		{"location", testPin()},
 		{"address", testPin()},
+		{"photo", url.Values{}},
 		{"review", url.Values{"confirm": {"yes"}}},
 	} {
 		next, page := verify()

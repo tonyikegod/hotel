@@ -48,28 +48,42 @@ const blue=getComputedStyle(document.body).getPropertyValue('--blue').trim();
 const tag=text=>{const b=document.createElement('strong');b.textContent=text;return b};
 window.sizeMap=()=>map.invalidateSize();
 if(el('gps')){
- let pin;
- function move(point){
+ let pin,ring,byHand=false,hunt=0;
+ const metres=m=>m<950?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+ function move(point,auto){
   reach([point]);
   if(!pin)pin=L.marker(point,{icon:pinIcon,draggable:true,title:'Your hotel'}).addTo(map).on('dragend',()=>move(pin.getLatLng()));
   pin.setLatLng(point);
   el('lat').value=point.lat.toFixed(6);el('lng').value=point.lng.toFixed(6);
   document.querySelector('[name=link]').value='';
-  el('accuracy').textContent='✓ Pin placed. Drag it if it isn’t on your hotel.';
+  if(!auto){byHand=true;hunt++;ring?.remove();ring=null;el('accuracy').textContent='✓ Pin placed. Drag it if it isn’t on your hotel.'}
  }
  if(el('lat').value&&el('lng').value){const point=L.latLng(+el('lat').value,+el('lng').value);move(point);map.setView(point,16)}
  map.on('click',e=>move(e.latlng));
- const gps=el('gps');
+ const gps=el('gps'),say=t=>el('accuracy').textContent=t;
+ // Where the phone is, as exact as its satellites can make it (T116): the
+ // first answer quickly, then up to five more, each moving the pin closer,
+ // until it is right to about 8 m. A pin they placed by hand is never moved.
+ const shown=c=>{
+  const point=L.latLng(c.latitude,c.longitude),off=c.accuracy;
+  ring?.remove();ring=L.circle(point,{radius:off,color:'#1d4ed8',weight:1,fillOpacity:.1,interactive:false}).addTo(map);
+  if(off>300){reach([point]);map.setView(point,off>3000?11:14);return false}
+  move(point,true);map.setView(point,off>60?16:18);return true;
+ };
  gps.onclick=()=>{
   if(gps.getAttribute('aria-busy'))return;
-  gps.setAttribute('aria-busy','true');el('accuracy').textContent='Finding you…';
-  position({good:30}).then(({coords:c})=>{
-   const point=L.latLng(c.latitude,c.longitude),off=Math.round(c.accuracy);
-   // A rough position is an area, not the hotel: show it, and let them tap.
-   if(off>300){reach([point]);map.setView(point,off>3000?11:14);el('accuracy').textContent='We only know roughly where you are, to within '+(off<950?off+' m':(off/1000).toFixed(1)+' km')+'. Zoom in and tap your hotel on the map.';return}
-   move(point);map.setView(point,17);
-   el('accuracy').textContent='✓ Pin placed, accurate to about '+off+' m. Drag it if it isn’t on your hotel.';
-  }).catch(e=>el('accuracy').textContent=whyNot(e?.why)+' Or zoom in and tap your hotel on the map.').finally(()=>gps.removeAttribute('aria-busy'));
+  gps.setAttribute('aria-busy','true');say('Finding you…');byHand=false;const mine=++hunt;let best;
+  const done=()=>{gps.removeAttribute('aria-busy');if(mine!==hunt||!best)return;const off=best.accuracy;
+   say(off>300?'We only know roughly where you are, to within '+metres(off)+'. Go outside or near a window and try again, or zoom in and tap your hotel on the map.'
+    :'✓ Pin placed, accurate to about '+metres(off)+'.'+(off>25?' Drag it onto your gate if it’s off.':' Drag it if it isn’t on your hotel.'))};
+  const closer=n=>{
+   if(mine!==hunt||byHand||best.accuracy<=8||n>5)return done();
+   say((best.accuracy>300?'Rough position found. ':'Pin placed, accurate to about '+metres(best.accuracy)+'. ')+'Getting more exact…');
+   navigator.geolocation.getCurrentPosition(p=>{if(mine===hunt&&!byHand&&p.coords.accuracy<best.accuracy){best=p.coords;shown(best)}closer(n+1)},
+    ()=>closer(n+2),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  };
+  position({good:30}).then(({coords:c})=>{if(mine!==hunt)return;best=c;shown(c);closer(0)})
+   .catch(e=>{gps.removeAttribute('aria-busy');say(whyNot(e?.why)+' Or zoom in and tap your hotel on the map.')});
  };
 }
 // The visitor and the hotels near them, each marked with how far it is. to(i)
