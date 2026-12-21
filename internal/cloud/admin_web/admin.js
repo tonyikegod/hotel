@@ -399,6 +399,16 @@ function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: n
     await this.act('/delivery/test', { channel: ch, to: ch === 'sms' || ch === 'whatsapp' ? to : '', template: ch === 'whatsapp' ? this.test.template || '' : '' }, 'Sent. Check that it arrived');
   } }; }
 
+// T116: SMS, email or both for a new hotel's codes
+function signupChecks() { return { c: null,
+  async init() { try { this.c = await this.api('GET', '/signup-checks'); } catch (e) { this.toast(e.message, true); } },
+  async save() {
+    const what = this.c.sms && this.c.email ? 'both an SMS code and an email code' : this.c.email ? 'an email code only' : 'an SMS code only';
+    if (!await this.ask('New hotels will need ' + what + '. Change it?', 'It applies to every sign-up from now. Sign-ups already past the code carry on.', 'Change')) return;
+    const r = await this.act('/signup-checks', { sms: this.c.sms, email: this.c.email }, 'Saved. New sign-ups use it now');
+    if (r) this.c = r;
+  } }; }
+
 // ---- admin accounts and my sign-in ----
 function admins() { return { ...feed(() => '/admins'), email_: '', role: 'support', link: null, where: null,
   async add() { const r = await this.act('/admins', { email: this.email_, role: this.role }, 'Account made'); if (r) { this.link = { who: this.email_, ...r }; this.email_ = ''; this.reload(); } },

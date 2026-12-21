@@ -79,6 +79,8 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		{"all", "GET /admin/api/delivery", s.adminDelivery},
 		{"all", "POST /admin/api/delivery", s.sure(s.adminDelivery)},
 		{"all", "POST /admin/api/delivery/test", s.adminDeliveryTest},
+		{"all", "GET /admin/api/signup-checks", s.adminSignupChecks},
+		{"all", "POST /admin/api/signup-checks", s.sure(s.adminSignupChecks)},
 	} {
 		m.HandleFunc(x.route, s.adminMay(x.area, x.h))
 	}

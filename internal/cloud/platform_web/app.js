@@ -114,6 +114,11 @@ el('hotelname')?.addEventListener('input',e=>{
  if(!slugTyped&&e.target.value===value&&r.slug){el('slug').value=r.slug;address(r.slug);el('available').textContent='✓ This address is free'}}catch{}
  },350);
 });
+// The sign-up's photo goes up as soon as it is chosen; too big is said at once.
+{const f=el('photo-file');if(f){const go=el('photo-send');go.hidden=true;f.onchange=()=>{const x=f.files[0];if(!x)return;
+ const say=t=>{let p=document.querySelector('.photo-note');if(!p){p=document.createElement('p');p.className='photo-note';p.setAttribute('role','status');f.closest('label').after(p)}p.textContent=t};
+ if(x.size>f.dataset.max*1048576){f.value='';return say('That photo is over '+f.dataset.max+' MB. Choose a smaller one.')}
+ say('Uploading your photo…');f.closest('label').setAttribute('aria-busy','true');el('photo-up').submit()}}}
 // Remember only that a sign-up was started, so the home page can say "Continue".
 try{
  const step=document.querySelector('.wizard')?.dataset.signup;

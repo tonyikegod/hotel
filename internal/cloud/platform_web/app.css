@@ -333,6 +333,10 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .choice b{font-size:18px}
 .choice span{color:var(--muted);font-size:15px}
 .wizard #gps{margin:4px 0 8px}
+.wizard .proved{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:12px 14px;margin:0 0 16px;background:var(--soft);border-radius:12px}.wizard .proved span{color:#15803d;font-weight:600}
+.wizard .drop{display:grid;gap:4px;place-items:center;padding:28px 16px;margin:4px 0 8px;border:2px dashed var(--blue-line);border-radius:14px;background:var(--blue-soft);text-align:center;cursor:pointer}.wizard .drop input{position:absolute;opacity:0;width:1px;height:1px}.wizard .drop:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.wizard .drop b{color:var(--blue);font-size:17px}.wizard .drop span{font-size:14px;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0}.wizard .drop[aria-busy=true]{opacity:.6}
+.signup-photo{margin:8px 0 12px}.signup-photo img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:14px}.signup-photo figcaption{text-align:right}.signup-thumb{width:160px;height:90px;object-fit:cover;border-radius:8px}
 .wizard #map{margin:8px 0;border-radius:12px}
 .yourpage{background:var(--blue-soft);border-radius:10px;padding:12px 14px}.yourpage span{display:block;color:var(--muted);font-size:15px}.yourpage b{font-size:19px;overflow-wrap:anywhere}.yourpage output{display:block;font-size:15px}
 .exact{margin-top:8px}

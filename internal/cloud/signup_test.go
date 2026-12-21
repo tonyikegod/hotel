@@ -46,7 +46,7 @@ func TestDraftLimitsAndFinalSlug(t *testing.T) {
 	ctx := context.Background()
 	p := "+2348031234567"
 	send := func(phone string, ok bool) string {
-		id, _, e := s.sendCode(ctx, phone, "ip", "signup")
+		id, _, e := s.sendCode(ctx, phone, "", "ip", "signup")
 		if (e == nil) != ok {
 			t.Fatal(phone, ok, e)
 		}
@@ -55,34 +55,34 @@ func TestDraftLimitsAndFinalSlug(t *testing.T) {
 	id := send(p, true)
 	send(p, false)
 	for i := 0; i < 5; i++ {
-		if s.verifyCode(ctx, id, "wrong", "signup") == nil {
+		if s.verifyCode(ctx, id, "wrong", "", "signup") == nil {
 			t.Fatal("bad code")
 		}
 	}
-	if s.verifyCode(ctx, id, c.code, "signup") == nil {
+	if s.verifyCode(ctx, id, c.code, "", "signup") == nil {
 		t.Fatal("attempts")
 	}
 	now = now.Add(time.Minute)
 	id = send(p, true)
 	now = now.Add(10 * time.Minute)
-	if s.verifyCode(ctx, id, c.code, "signup") == nil {
+	if s.verifyCode(ctx, id, c.code, "", "signup") == nil {
 		t.Fatal("expired")
 	}
 	id = send(p, true)
-	if e = s.verifyCode(ctx, id, c.code, "signup"); e != nil {
+	if e = s.verifyCode(ctx, id, c.code, "", "signup"); e != nil {
 		t.Fatal(e)
 	}
 	now = now.Add(time.Minute)
 	send(p, false)
 	id2 := send("+2348031234568", true)
-	if e = s.verifyCode(ctx, id2, c.code, "signup"); e != nil {
+	if e = s.verifyCode(ctx, id2, c.code, "", "signup"); e != nil {
 		t.Fatal(e)
 	}
 	for i := 0; i < 7; i++ {
 		send(fmt.Sprintf("+234808123456%d", i), i < 6)
 	}
 	t.Setenv("HMS_OTP_DAILY_CAP", "10")
-	if _, _, e = s.sendCode(ctx, "+2348081234569", "ip2", "signup"); e == nil {
+	if _, _, e = s.sendCode(ctx, "+2348081234569", "", "ip2", "signup"); e == nil {
 		t.Fatal("daily cap")
 	}
 	for _, table := range []string{"tenants", "subscriptions", "listings", "owners"} {

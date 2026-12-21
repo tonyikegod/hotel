@@ -94,6 +94,7 @@ func (c *wizardClient) details(v url.Values) {
 func (c *wizardClient) place() {
 	c.post("location", testPin())
 	c.post("address", testPin())
+	c.post("photo", url.Values{}) // no photo: "Skip for now"
 }
 
 func TestDirectPostRemoved(t *testing.T) {
