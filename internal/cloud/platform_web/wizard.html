@@ -53,8 +53,10 @@
 {{if eq .Step "hotel"}}<p class="small"><a href="{{.Path}}?restart=1">Start again with another {{if .ByEmail}}{{if .BySMS}}phone or email{{else}}email{{end}}{{else}}phone{{end}}</a></p>{{end}}
 <p class="small muted">Already have a hotel? <a href="/owner/">Log in</a> · <a href="/signup/reset">Reset password</a></p></section>{{template "bottom" .}}
 {{define "pin"}}<p>Guests nearby see the closest hotels first, and the pin gives them directions to your gate. A wrong pin sends them to the wrong place.</p>
+<p><b>At the hotel now?</b> Stand near the entrance and allow precise location on your phone.</p><button type="button" id="gps">{{template "pin-icon"}}<span id="gps-label">Use my current location</span></button><p role="status" id="accuracy" aria-live="polite"></p><button type="button" id="gps-accept" class="ghost" hidden>Use this approximate position</button>
+
+<p><b>Somewhere else?</b> Find the address, then tap or drag the pin onto the hotel entrance.</p>
 <div class="findpin"><label for="place-q">Find it by address</label><div class="findrow"><input id="place-q" value="{{.PlaceQuery}}" autocomplete="off" placeholder="Street, area and town" enterkeyhint="search"><button type="button" id="place-go" class="ghost">Find</button></div><p role="status" id="place-say"></p><ul class="places" id="place-list" hidden></ul></div>
-<p><b>At the hotel now?</b> Use your location. <b>Somewhere else?</b> Zoom in and tap your hotel on the map, or drag the pin.</p><button type="button" id="gps" class="ghost">{{template "pin-icon"}}Use my current location</button><p role="status" id="accuracy"></p>
 {{template "map" .}}
 <details class="exact"><summary>Paste a Google Maps link or type the numbers</summary>
 <label>Google Maps link or position<input name="link" placeholder="Any Google Maps link, or 6.4598, 7.5380" autocapitalize="off" spellcheck="false"><small>Short links (maps.app.goo.gl) work. Or, in Google Maps, press and hold on your hotel and copy the numbers it shows.</small></label>

@@ -48,49 +48,110 @@ const blue=getComputedStyle(document.body).getPropertyValue('--blue').trim();
 const tag=text=>{const b=document.createElement('strong');b.textContent=text;return b};
 window.sizeMap=()=>map.invalidateSize();
 if(el('gps')){
- let pin,ring,byHand=false,hunt=0;
- const metres=m=>m<950?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+ let pin,ring,byHand=false,hunt=0,stopWatch=null;
+ const gps=el('gps'),lat=el('lat'),lng=el('lng'),link=document.querySelector('[name=link]'),say=t=>el('accuracy').textContent=t;
+ const gpsLabel=el('gps-label'),accept=el('gps-accept');
+ const metres=m=>m<950?Math.ceil(m)+' m':(m/1000).toFixed(1)+' km';
+ const hasPin=()=>lat.value!==''&&lng.value!=='';
+ function stopGPS(){
+  hunt++;
+  if(stopWatch){stopWatch();stopWatch=null}
+  gps.removeAttribute('aria-busy');gpsLabel.textContent='Use my current location';
+  accept.hidden=true;
+ }
  function move(point,auto){
   reach([point]);
-  if(!pin)pin=L.marker(point,{icon:pinIcon,draggable:true,title:'Your hotel'}).addTo(map).on('dragend',()=>move(pin.getLatLng()));
+  if(!pin)pin=L.marker(point,{icon:pinIcon,draggable:true,title:'Your hotel'}).addTo(map).on('dragstart',()=>{byHand=true;stopGPS()}).on('dragend',()=>move(pin.getLatLng()));
   pin.setLatLng(point);
-  el('lat').value=point.lat.toFixed(6);el('lng').value=point.lng.toFixed(6);
-  document.querySelector('[name=link]').value='';
-  if(!auto){byHand=true;hunt++;ring?.remove();ring=null;el('accuracy').textContent='✓ Pin placed. Drag it if it isn’t on your hotel.'}
+  lat.value=point.lat.toFixed(6);lng.value=point.lng.toFixed(6);
+  link.value='';
+  if(!auto){byHand=true;stopGPS();ring?.remove();ring=null;say('Pin placed manually. Check that it is on your hotel entrance.')}
  }
- if(el('lat').value&&el('lng').value){const point=L.latLng(+el('lat').value,+el('lng').value);move(point);map.setView(point,16)}
+ if(hasPin()){const point=L.latLng(+lat.value,+lng.value);move(point);map.setView(point,16)}
  map.on('click',e=>move(e.latlng));
- const gps=el('gps'),say=t=>el('accuracy').textContent=t;
- // Where the phone is, as exact as its satellites can make it (T116): the
- // first answer quickly, then up to five more, each moving the pin closer,
- // until it is right to about 8 m. A pin they placed by hand is never moved.
- const shown=c=>{
+ // Typing a position or pasting a map link must also win over late GPS fixes.
+ for(const input of [lat,lng,link])input.addEventListener('input',()=>{
+  byHand=true;stopGPS();ring?.remove();ring=null;say('Using your entered position. Check the numbers or link before continuing.');
+ });
+ // Hotel registration needs a fresh fix, not the visitor-search cached fallback.
+ // Only a fix within 20 m is automatically placed. Rougher fixes stay as a
+ // blue search area until explicitly accepted or the owner taps the entrance.
+ const TARGET=10,GOOD=20,MAX_ACCEPT=100;
+ const showCircle=c=>{
   const point=L.latLng(c.latitude,c.longitude),off=c.accuracy;
-  ring?.remove();ring=L.circle(point,{radius:off,color:'#1d4ed8',weight:1,fillOpacity:.1,interactive:false}).addTo(map);
-  if(off>300){reach([point]);map.setView(point,off>3000?11:14);return false}
-  move(point,true);map.setView(point,off>60?16:18);return true;
+  reach([point]);ring?.remove();
+  ring=L.circle(point,{radius:off,color:'#1d4ed8',weight:1,fillOpacity:.1,interactive:false}).addTo(map);
+  map.setView(point,off>3000?11:off>300?14:off>60?16:18);
+  return point;
  };
  gps.onclick=()=>{
-  if(gps.getAttribute('aria-busy'))return;
-  gps.setAttribute('aria-busy','true');say('Finding you…');byHand=false;const mine=++hunt;let best;
-  const done=()=>{gps.removeAttribute('aria-busy');if(mine!==hunt||!best)return;const off=best.accuracy;
-   say(off>300?'We only know roughly where you are, to within '+metres(off)+'. Go outside or near a window and try again, or zoom in and tap your hotel on the map.'
-    :'✓ Pin placed, accurate to about '+metres(off)+'.'+(off>25?' Drag it onto your gate if it’s off.':' Drag it if it isn’t on your hotel.'))};
-  const closer=n=>{
-   if(mine!==hunt||byHand||best.accuracy<=8||n>5)return done();
-   say((best.accuracy>300?'Rough position found. ':'Pin placed, accurate to about '+metres(best.accuracy)+'. ')+'Getting more exact…');
-   navigator.geolocation.getCurrentPosition(p=>{if(mine===hunt&&!byHand&&p.coords.accuracy<best.accuracy){best=p.coords;shown(best)}closer(n+1)},
-    ()=>closer(n+2),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  if(stopWatch){stopGPS();ring?.remove();ring=null;say('Location search stopped. '+(hasPin()?'Your existing pin was kept.':'Tap your hotel on the map or try again.'));return}
+  stopGPS();ring?.remove();ring=null;
+  if(!window.isSecureContext){say(whyNot('insecure'));return}
+  const geo=navigator.geolocation;
+  if(!geo||typeof geo.watchPosition!=='function'){say(whyNot('missing')+' Tap your hotel on the map instead.');return}
+  byHand=false;const mine=hunt;let best,watchID,timer,why='timeout';
+  const started=Date.now();
+  const active=()=>mine===hunt;
+  gps.setAttribute('aria-busy','true');gpsLabel.textContent='Cancel location search';
+  say('Allow precise location when asked. Finding your hotel entrance…');
+  stopWatch=()=>{clearTimeout(timer);if(watchID!==undefined)geo.clearWatch(watchID)};
+  const finish=()=>{
+   if(!active())return;
+   stopGPS();
+   if(!best){say(whyNot(why)+' Or tap your hotel on the map.');return}
+   const off=best.accuracy;
+   if(off<=GOOD){
+    move(showCircle(best),true);
+    say('Location found · within about '+metres(off)+'. Check that the pin is on your hotel entrance.');
+   }else if(off<=MAX_ACCEPT){
+    const token=hunt;
+    accept.hidden=false;
+    accept.onclick=()=>{
+     if(token!==hunt)return;
+     accept.hidden=true;move(showCircle(best),true);
+     say('Approximate position · within about '+metres(off)+'. Drag the pin onto your hotel entrance if needed.');
+    };
+    say('Location is still approximate (about '+metres(off)+'). '+(hasPin()?'Your existing pin was kept. ':'')+'Try again, tap the hotel entrance, or use this approximate position.');
+   }else{
+    say('Location is too rough (about '+metres(off)+'). '+(hasPin()?'Your existing pin was kept. ':'')+'Turn on Precise location, move outside and try again, or tap your hotel entrance.');
+   }
   };
-  position({good:30}).then(({coords:c})=>{if(mine!==hunt)return;best=c;shown(c);closer(0)})
-   .catch(e=>{gps.removeAttribute('aria-busy');say(whyNot(e?.why)+' Or zoom in and tap your hotel on the map.')});
+  timer=setTimeout(finish,45000);
+  try{
+   watchID=geo.watchPosition(p=>{
+    if(!active())return;
+    const c=p.coords;
+    if(!c||!Number.isFinite(p.timestamp)||p.timestamp<started-5000||p.timestamp>Date.now()+5000||
+      !Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||!Number.isFinite(c.accuracy)||
+      Math.abs(c.latitude)>90||Math.abs(c.longitude)>180||c.accuracy<=0)return;
+    if(best&&c.accuracy>=best.accuracy)return;
+    best=c;showCircle(c);
+    if(c.accuracy<=TARGET){finish();return}
+    say('Getting a more precise position · currently about '+metres(c.accuracy)+'. You can move outside or tap your hotel entrance.');
+   },e=>{
+    if(!active())return;
+    why=e.code===1?'denied':e.code===2?'unavailable':'timeout';
+    if(e.code===1){stopGPS();ring?.remove();ring=null;say(whyNot(why)+' Or tap your hotel on the map.');return}
+    say('Still looking for a precise position. '+whyNot(why));
+   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+   if(!active()&&watchID!==undefined)geo.clearWatch(watchID);
+  }catch{why='unavailable';finish()}
  };
+ window.addEventListener('pagehide',stopGPS);
+ map.on('dragstart',()=>{if(stopWatch){byHand=true;stopGPS();say('Location search stopped. Tap your hotel entrance to place the pin.')}});
+ gps.closest('form')?.addEventListener('submit',e=>{
+  if(e.submitter?.name!=='back'&&stopWatch&&!hasPin()&&!link.value.trim()){
+   e.preventDefault();say('Wait for a precise location, or tap your hotel on the map.');return
+  }
+  stopGPS();
+ });
  // T120: find the hotel from its address, and place the pin there to start.
  const q=el('place-q'),list=el('place-list'),psay=t=>el('place-say').textContent=t;
- const choose=h=>{const p=L.latLng(h.lat,h.lng);hunt++;ring?.remove();ring=null;map.setView(p,h.zoom);
+ const choose=h=>{const p=L.latLng(h.lat,h.lng);stopGPS();ring?.remove();ring=null;reach([p]);map.setView(p,h.zoom);
   if(h.pin){move(p,true);byHand=false;say('✓ '+h.what+'. Zoom in and drag the pin onto your gate if it’s off.')}else say(h.what+'.')};
  const find=async auto=>{
-  const v=q.value.trim();if(!v)return psay('Type your street and town first.');
+  const v=q.value.trim(),requestHunt=hunt;if(!v)return psay('Type your street and town first.');
   psay('Looking…');list.hidden=true;
   try{const r=await fetch('/signup/place?q='+encodeURIComponent(v)),j=await r.json();
    if(!r.ok)return psay(j.error||'The search didn’t work. Tap your hotel on the map instead.');
@@ -99,7 +160,7 @@ if(el('gps')){
    list.replaceChildren(...ps.map(h=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';
     b.append(tag(h.what),document.createTextNode(h.label));b.onclick=()=>choose(h);li.append(b);return li}));
    list.hidden=false;psay(ps.length===1?'One place found.':ps.length+' places found. Choose yours.');
-   if(auto&&ps[0].pin&&!byHand&&!el('lat').value)choose(ps[0]);
+   if(auto&&ps[0].pin&&requestHunt===hunt&&!stopWatch&&!byHand&&!hasPin()&&!link.value.trim())choose(ps[0]);
   }catch{psay('The search didn’t work. Tap your hotel on the map instead.')}};
  if(q){el('place-go').onclick=()=>find(false);q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find(false)}};
   if(!el('lat').value&&q.value)find(true)}
