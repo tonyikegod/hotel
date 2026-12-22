@@ -105,15 +105,19 @@ el('slug')?.addEventListener('input',e=>{
  },350);
 });
 // T65: the web address follows the hotel's name ("First Hotel" → firsthotel)
-// until the owner types their own.
-el('hotelname')?.addEventListener('input',e=>{
- if(slugTyped)return;
- clearTimeout(nameTimer);const value=e.target.value;
- nameTimer=setTimeout(async()=>{
+// until the owner types their own. T119: a few shorter free ones to pick.
+const pickSlug=v=>{const f=el('slug');f.value=v;slugTyped=true;address(v);el('available').textContent='✓ This address is free';
+ document.querySelectorAll('#slug-options button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===v))};
+const slugChoices=list=>{const box=el('slug-options');if(!box)return;box.replaceChildren();
+ for(const v of list||[]){const b=document.createElement('button');b.type='button';b.textContent=v;b.setAttribute('aria-pressed',el('slug').value===v);b.onclick=()=>pickSlug(v);box.append(b)}
+ box.hidden=!box.children.length};
+const nameChanged=async value=>{
  try{const r=await(await fetch('/signup/suggest?name='+encodeURIComponent(value))).json();
- if(!slugTyped&&e.target.value===value&&r.slug){el('slug').value=r.slug;address(r.slug);el('available').textContent='✓ This address is free'}}catch{}
- },350);
-});
+ if(el('hotelname').value!==value)return;
+ if(!slugTyped&&r.slug){el('slug').value=r.slug;address(r.slug);el('available').textContent='✓ This address is free'}
+ slugChoices(r.options)}catch{}};
+el('hotelname')?.addEventListener('input',e=>{clearTimeout(nameTimer);const value=e.target.value;nameTimer=setTimeout(()=>nameChanged(value),350)});
+if(el('hotelname')?.value)nameChanged(el('hotelname').value);
 // The sign-up's photo goes up as soon as it is chosen; too big is said at once.
 {const f=el('photo-file');if(f){const go=el('photo-send');go.hidden=true;f.onchange=()=>{const x=f.files[0];if(!x)return;
  const say=t=>{let p=document.querySelector('.photo-note');if(!p){p=document.createElement('p');p.className='photo-note';p.setAttribute('role','status');f.closest('label').after(p)}p.textContent=t};

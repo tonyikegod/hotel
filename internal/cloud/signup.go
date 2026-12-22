@@ -321,6 +321,18 @@ func (s *Server) verifyCode(ctx context.Context, id, code, emailCode, purpose st
 // Hotel" becomes "firsthotel" (firsthotel.ghms.ng). Letters and digits
 // only, accents dropped, at most 40; a very short name gets "hotel" added.
 func SlugFromName(name string) string {
+	slug := plainSlug(name)
+	if len(slug) > 40 {
+		slug = slug[:40]
+	}
+	if len(slug) < 3 {
+		slug += "hotel"
+	}
+	return slug
+}
+
+// plainSlug is a name in plain letters and digits, accents dropped.
+func plainSlug(name string) string {
 	plain := map[rune]rune{'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
 		'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ù': 'u', 'ú': 'u',
 		'û': 'u', 'ü': 'u', 'ñ': 'n', 'ç': 'c', 'ọ': 'o', 'ẹ': 'e', 'ṣ': 's'}
@@ -333,14 +345,7 @@ func SlugFromName(name string) string {
 			b.WriteRune(c)
 		}
 	}
-	slug := b.String()
-	if len(slug) > 40 {
-		slug = slug[:40]
-	}
-	if len(slug) < 3 {
-		slug += "hotel"
-	}
-	return slug
+	return b.String()
 }
 
 // suggestSlug is the first free address from the name: the name itself,
@@ -360,6 +365,92 @@ func (s *Server) suggestSlug(ctx context.Context, name, city string) string {
 		}
 	}
 	return ""
+}
+
+// slugWords are the words of a name as they go into an address: plain
+// letters and digits, accents dropped.
+func slugWords(name string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '-' || r == '&' || r == '.' || r == ',' || r == '/' }) {
+		if p := plainSlug(w); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// addressWords are words most hotels' names share: an address without them
+// is shorter and still the hotel's.
+var addressWords = map[string]bool{"hotel": true, "hotels": true, "suites": true, "suite": true, "guest": true, "house": true,
+	"guesthouse": true, "lodge": true, "inn": true, "motel": true, "resort": true, "resorts": true, "apartments": true,
+	"the": true, "and": true, "of": true, "ltd": true, "limited": true, "nig": true, "international": true, "intl": true}
+
+// slugOptions are a few free web addresses for a hotel to choose from (T119):
+// the name, the name without "hotel" and the like, its first and last
+// words, initials ("Danny White Hotel" → dwhotel, dw-hotel), the first name
+// shortened ("dannywhite" → danwhite), with the town, or with a hyphen.
+// Only addresses that are free and allowed are given, at most n.
+func (s *Server) slugOptions(ctx context.Context, name, city string, n int) []string {
+	ws := slugWords(name)
+	if len(ws) == 0 {
+		return []string{}
+	}
+	var core []string // without the common words
+	for _, w := range ws {
+		if !addressWords[w] {
+			core = append(core, w)
+		}
+	}
+	if len(core) == 0 {
+		core = ws
+	}
+	join := func(parts ...string) string { return strings.Join(parts, "") }
+	initials := func(list []string) string {
+		var b strings.Builder
+		for _, w := range list {
+			b.WriteByte(w[0])
+		}
+		return b.String()
+	}
+	short := func(w string) string { // "danny" → "dan", "olumide" → "olu"
+		if len(w) > 4 {
+			return w[:3]
+		}
+		return w
+	}
+	var tries []string
+	tries = append(tries, join(ws...), join(core...))
+	if len(core) >= 2 {
+		tries = append(tries,
+			join(short(core[0]), join(core[1:]...)), // danwhite
+			join(core[0], core[len(core)-1]),        // first and last
+			strings.Join(core, "-"),                 // danny-white
+			join(initials(core), "hotel"),           // dwhotel
+			join(core[0], initials(core[1:])),       // dannyw
+			initials(ws),                            // dwh
+		)
+	} else {
+		tries = append(tries, join(core[0], "hotel"), join(short(core[0]), "hotel"), join(core[0], "hotels"))
+	}
+	if c := SlugFromName(city); city != "" && len(c) >= 3 {
+		tries = append(tries, join(join(core...), c), join(core...)+"-"+c)
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, t := range tries {
+		t = trimSlug(strings.Trim(t, "-"))
+		if len(t) < 3 || seen[t] {
+			continue
+		}
+		seen[t] = true
+		if s.available(ctx, t) {
+			out = append(out, t)
+			if len(out) == n {
+				break
+			}
+		}
+	}
+	return out
 }
 
 func trimSlug(s string) string {
@@ -443,8 +534,12 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 	})
 	// T65: the web address made from the hotel's name, free to use.
 	m.HandleFunc("GET /signup/suggest", func(w http.ResponseWriter, r *http.Request) {
-		slug := s.suggestSlug(r.Context(), r.URL.Query().Get("name"), r.URL.Query().Get("city"))
-		writeJSON(w, 200, map[string]string{"slug": slug, "address": slug + "." + Brand()})
+		name, city := r.URL.Query().Get("name"), r.URL.Query().Get("city")
+		if len(name) > 100 {
+			name = name[:100]
+		}
+		slug := s.suggestSlug(r.Context(), name, city)
+		writeJSON(w, 200, map[string]any{"slug": slug, "address": slug + "." + Brand(), "options": s.slugOptions(r.Context(), name, city, 6)})
 	})
 	m.HandleFunc("GET /admin/api/drafts", s.adminMay("support", s.draftList))
 	m.HandleFunc("POST /signup/photo", s.signupPhotoUpload)

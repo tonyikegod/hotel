@@ -20,7 +20,8 @@
 {{else if eq .Step "reset"}}<h1>Reset password</h1><label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><div class="go"><button>Change password</button></div>
 {{else if eq .Step "hotel"}}<h1>Your hotel</h1><p>What guests will see.</p>
 <label>Hotel name<input required id="hotelname" name="name" value="{{.D.Name}}" maxlength="100" autocomplete="organization"></label>
-<label>Web address<input id="slug" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" spellcheck="false"><small>Made from your hotel's name. You can change it.</small></label>
+<label>Web address<input id="slug" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" spellcheck="false"><small>Made from your hotel's name. Type your own, or pick a shorter one below.</small></label>
+<div class="slugs" id="slug-options" role="group" aria-label="Other free addresses" hidden></div>
 <div class="yourpage"><span>Guests will find you at</span><b id="address">{{or .D.Slug "yourhotel"}}.{{brand}}</b><output id="available" data-brand="{{brand}}"></output></div>
 <input type="hidden" name="ref" value="{{or .D.Ref .Ref}}">
 <div class="go"><button>Next →</button></div>
