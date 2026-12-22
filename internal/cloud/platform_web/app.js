@@ -118,11 +118,36 @@ const nameChanged=async value=>{
  slugChoices(r.options)}catch{}};
 el('hotelname')?.addEventListener('input',e=>{clearTimeout(nameTimer);const value=e.target.value;nameTimer=setTimeout(()=>nameChanged(value),350)});
 if(el('hotelname')?.value)nameChanged(el('hotelname').value);
-// The sign-up's photo goes up as soon as it is chosen; too big is said at once.
-{const f=el('photo-file');if(f){const go=el('photo-send');go.hidden=true;f.onchange=()=>{const x=f.files[0];if(!x)return;
+// T121: a photo is made smaller on the phone before it is sent: at most
+// 1600 px on its long side, as a JPEG, so a 6 MB camera photo goes up as a
+// few hundred KB. The server makes the sizes guests see from it.
+async function shrinkPhoto(file){
+ try{
+  const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
+  const k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(bmp,0,0,w,h);bmp.close?.();
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));
+  if(!blob)return file;
+  if(blob.size>=file.size&&/^image\/(jpeg|png|gif)$/.test(file.type))return file;
+  return new File([blob],(file.name||'photo').replace(/\.[^.]*$/,'')+'.jpg',{type:'image/jpeg'});
+ }catch{return file} // a browser that can't read it: the server says if it can't either
+}
+// The sign-up's photos go up as soon as they are chosen.
+{const f=el('photo-file');if(f){const go=el('photo-send');go.hidden=true;
  const say=t=>{let p=document.querySelector('.photo-note');if(!p){p=document.createElement('p');p.className='photo-note';p.setAttribute('role','status');f.closest('label').after(p)}p.textContent=t};
- if(x.size>f.dataset.max*1048576){f.value='';return say('That photo is over '+f.dataset.max+' MB. Choose a smaller one.')}
- say('Uploading your photo…');f.closest('label').setAttribute('aria-busy','true');el('photo-up').submit()}}}
+ f.onchange=async()=>{
+  const all=[...f.files],slots=+f.dataset.slots||6,list=all.slice(0,slots);if(!list.length)return;
+  const label=f.closest('label');label.setAttribute('aria-busy','true');f.disabled=true;
+  const form=new FormData();let before=0,after=0;
+  for(const [i,x] of list.entries()){say('Making photo '+(i+1)+' of '+list.length+' smaller…');const y=await shrinkPhoto(x);before+=x.size;after+=y.size;
+   if(y.size>f.dataset.max*1048576){say(x.name+' is over '+f.dataset.max+' MB even after shrinking. Choose a smaller one.');label.removeAttribute('aria-busy');f.disabled=false;f.value='';return}
+   form.append('photo',y,y.name)}
+  const mb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+  say('Uploading '+(list.length>1?list.length+' photos, ':'')+mb(after)+(after<before*.9?' (from '+mb(before)+')':'')+'…'+(all.length>slots?' Only the first '+slots+' are added.':''));
+  try{const r=await fetch('/signup/photo',{method:'POST',body:form,credentials:'same-origin'});location.assign(r.url||'/signup')}
+  catch{say('The upload didn’t finish. Check your connection and try again.');label.removeAttribute('aria-busy');f.disabled=false;f.value=''}
+ }}}
 // Remember only that a sign-up was started, so the home page can say "Continue".
 try{
  const step=document.querySelector('.wizard')?.dataset.signup;

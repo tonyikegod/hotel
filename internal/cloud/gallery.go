@@ -112,8 +112,13 @@ func slideKey(prefix string, p Photo) string {
 // one from each room type in turn (first photos first), so every kind of
 // room shows early and the 20 places are shared. Room types not sold online
 // have none.
-func hotelGallery(base string, rooms []galleryRoom, photos map[int64][]Photo) *gallery {
+//
+// Photos of the hotel itself (T121) come first, then the rooms'.
+func hotelGallery(base, name string, own []Photo, rooms []galleryRoom, photos map[int64][]Photo) *gallery {
 	var slides []slide
+	for _, p := range own {
+		slides = append(slides, slide{Key: slideKey("h", p), Base: base + "media/", Photo: p, Caption: name})
+	}
 	for round, more := 0, true; more; round++ {
 		more = false
 		for _, r := range rooms {

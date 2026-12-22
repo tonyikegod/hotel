@@ -27,8 +27,9 @@ type codeSender interface {
 type draft struct {
 	Name, Slug, Owner, Email, Mode, Hash, Address, Area, City, State, Ref string
 	Lat, Lng                                                              int64
-	PhoneOK, EmailOK                                                      bool   // proved by a code (T116)
-	Photo                                                                 string // the cover photo waiting in signupPhotos (T116)
+	PhoneOK, EmailOK                                                      bool     // proved by a code (T116)
+	Photo                                                                 string   // the cover photo waiting in signupPhotos (T116)
+	Photos                                                                []string // more photos of the hotel, waiting there too (T121)
 }
 
 var ngMobile = regexp.MustCompile(`^(0|\+?234)([789]\d{9})$`)
@@ -516,10 +517,8 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 		return t, d, e
 	}
 	t, e = s.control.TenantByID(ctx, tid)
-	if e == nil && d.Photo != "" { // the cover photo chosen during sign-up; the hotel exists without it
-		if err := s.keepSignupPhoto(ctx, t, d.Photo); err != nil {
-			s.log.Error("sign-up photo", "tenant", t.ID, "err", err)
-		}
+	if e == nil { // the photos chosen during sign-up; the hotel exists without them
+		s.keepSignupPhotos(ctx, t, d)
 	}
 	return t, d, e
 }
@@ -634,7 +633,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
-			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
+			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "Photos": d.photos(), "PhotoSlots": signupPhotoMax - len(d.photos()), "PhotoTotal": signupPhotoMax, "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -858,7 +857,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 }
 
 // photoError is what went wrong with an upload, from /signup/photo.
-var photoError = map[string]string{"big": "That photo is too large, or didn’t arrive. Choose one under 10 MB and try again.", "bad": "That file isn’t a photo we can use. Choose a JPEG or PNG."}
+var photoError = map[string]string{"big": "A photo was too large, or didn’t arrive. Choose ones under 10 MB and try again.", "bad": "A file wasn’t a photo we can use. Choose JPEG or PNG photos.",
+	"many": "Only the first 6 photos were kept. Add more later in your dashboard."}
 
 // signupSteps is the sign-up, one small thing at a time (T70). A draft saved
 // under an older, bigger step carries on at the matching one.

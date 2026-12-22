@@ -1,6 +1,6 @@
 {{/* T67: sliding room pictures, and a bigger view on tap. No script: see gallery.go. */}}
 {{define "gallery"}}{{if .}}{{$g := .}}{{template "gallerycss"}}
-<section class="gal" id="{{$g.ID}}" aria-label="Room photos">
+<section class="gal" id="{{$g.ID}}" aria-label="Photos">
 <div class="gal-strip"><div class="gal-track{{if not $g.Secs}} still{{end}}" style="--secs:{{$g.Secs}}s">
 {{- range $g.Track}}<a class="gal-item" href="#{{.Key}}"{{if .Copy}} aria-hidden="true" tabindex="-1"{{end}}><img src="{{.Base}}{{.Photo.Small}}" {{with .Photo.Size 400}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="{{if not .Copy}}{{.Caption}}{{with .Sub}}, {{.}}{{end}}, photo {{.Num}} of {{$g.Total}}{{end}}" loading="lazy"><span>{{.Caption}}{{with .Price}} · {{naira .}}{{end}}{{with .Strip}}<b>{{.}}</b>{{end}}</span></a>{{end -}}
 </div></div>

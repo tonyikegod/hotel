@@ -38,6 +38,7 @@ const (
 	MaxPhotoUpload       = 10 << 20
 	MaxPhotosPerRoomType = 6
 	MaxPhotosPerHotel    = 40
+	MaxHotelPhotos       = 12 // of the hotel itself: building, lobby, pool (T121)
 	MaxMediaPerHotel     = 20 << 20
 )
 
@@ -56,7 +57,7 @@ type PublicPage struct {
 // Photo is one uploaded photo.
 type Photo struct {
 	ID         int64  `json:"id"`
-	Kind       string `json:"kind"` // cover | room
+	Kind       string `json:"kind"` // cover | room | hotel
 	RoomTypeID int64  `json:"room_type_id,omitempty"`
 	File       string `json:"file"`
 	Width      int    `json:"width"`
@@ -143,12 +144,12 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 		return p, nil, err
 	}
 	defer tx.Rollback()
-	var count, bytes, sameType int64
+	var count, bytes, sameType, hotelPics int64
 	var oldCover sql.NullString
 	if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(bytes), 0),
-			COALESCE(SUM(kind = 'room' AND room_type_id = ?), 0),
+			COALESCE(SUM(kind = 'room' AND room_type_id = ?), 0), COALESCE(SUM(kind = 'hotel'), 0),
 			(SELECT file FROM photos WHERE tenant_id = ? AND kind = 'cover')
-		FROM photos WHERE tenant_id = ?`, p.RoomTypeID, tenantID, tenantID).Scan(&count, &bytes, &sameType, &oldCover); err != nil {
+		FROM photos WHERE tenant_id = ?`, p.RoomTypeID, tenantID, tenantID).Scan(&count, &bytes, &sameType, &hotelPics, &oldCover); err != nil {
 		return p, nil, err
 	}
 	var oldBytes int64
@@ -159,6 +160,8 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 	switch {
 	case p.Kind == "room" && sameType >= MaxPhotosPerRoomType:
 		return p, nil, bad("a room type can have up to %d photos; delete one first", MaxPhotosPerRoomType)
+	case p.Kind == "hotel" && hotelPics >= MaxHotelPhotos:
+		return p, nil, bad("the hotel can have up to %d photos of itself; delete one first", MaxHotelPhotos)
 	case count >= MaxPhotosPerHotel:
 		return p, nil, bad("this hotel already has %d photos, the most allowed; delete some first", MaxPhotosPerHotel)
 	case bytes-oldBytes+p.Bytes > MaxMediaPerHotel:
@@ -454,6 +457,7 @@ func whatsAppNumber(s string) (string, error) {
 type pageView struct {
 	Page      PublicPage       `json:"page"`
 	Cover     *Photo           `json:"cover"`
+	Hotel     []Photo          `json:"hotel_photos"` // T121
 	RoomTypes []roomTypePhotos `json:"room_types"`
 	Orphans   []Photo          `json:"orphans"` // photos of room types that no longer exist
 	Usage     map[string]int64 `json:"usage"`
@@ -479,7 +483,7 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 	v := pageView{Preview: s.HotelURL(t.Slug), MediaBase: "/h/" + t.Slug + "/media/", RoomTypes: []roomTypePhotos{}, Orphans: []Photo{},
 		HouseRules: hotel.HouseRules, RoomFeatures: hotel.RoomFeatures, BedTypes: hotel.BedTypes, RoomsEditable: t.Mode == "cloud",
 		Limits: map[string]int64{"photos": MaxPhotosPerHotel, "bytes": MaxMediaPerHotel, "per_room_type": MaxPhotosPerRoomType,
-			"upload_bytes": MaxPhotoUpload}}
+			"upload_bytes": MaxPhotoUpload, "hotel_photos": MaxHotelPhotos}, Hotel: []Photo{}}
 	var err error
 	if v.Page, err = s.control.PublicPage(ctx, t.ID); err != nil {
 		return v, err
@@ -508,6 +512,8 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 		case p.Kind == "cover":
 			c := p
 			v.Cover = &c
+		case p.Kind == "hotel":
+			v.Hotel = append(v.Hotel, p)
 		case ok:
 			v.RoomTypes[i].Photos = append(v.RoomTypes[i].Photos, p)
 		default:
@@ -558,7 +564,7 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 	kind := r.URL.Query().Get("kind")
 	roomTypeID, _ := strconv.ParseInt(r.URL.Query().Get("room_type_id"), 10, 64)
 	switch {
-	case kind == "cover":
+	case kind == "cover" || kind == "hotel":
 		roomTypeID = 0
 	case kind == "room" && roomTypeID > 0:
 		h, err := s.hotelDB(t)
@@ -580,7 +586,7 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 			return
 		}
 	default:
-		s.writeErr(w, bad("say whether this is the cover photo or a room type's photo"))
+		s.writeErr(w, bad("say whether this is the cover photo, a photo of the hotel or a room type's photo"))
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoUpload))

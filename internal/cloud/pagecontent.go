@@ -36,6 +36,7 @@ type pageContent struct {
 	WhatsApp    string // wa.me link with a ready-made first message
 	Cover       *Photo
 	RoomPhotos  map[int64][]Photo
+	HotelPhotos []Photo // of the hotel itself (T121)
 }
 
 // houseRule is one line of the booking page's house rules (T63).
@@ -99,6 +100,8 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 		if ph.Kind == "cover" {
 			cp := ph
 			pc.Cover = &cp
+		} else if ph.Kind == "hotel" {
+			pc.HotelPhotos = append(pc.HotelPhotos, ph)
 		} else {
 			pc.RoomPhotos[ph.RoomTypeID] = append(pc.RoomPhotos[ph.RoomTypeID], ph)
 		}

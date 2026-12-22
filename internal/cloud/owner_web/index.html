@@ -405,7 +405,22 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         </figure></template>
         <label class="photo add" :class="uploading==='cover' && 'busy'">
           <span x-text="uploading==='cover' ? 'Uploading…' : (pg.cover ? 'Replace cover' : 'Add cover photo')"></span>
-          <input type="file" accept="image/jpeg,image/png,image/gif" class="sr-only" @change="upload($event, 'cover')" :disabled="!!uploading">
+          <input type="file" accept="image/*" class="sr-only" @change="upload($event, 'cover')" :disabled="!!uploading">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Photos of the hotel</h2>
+      <p class="muted small" x-text="'The building, the reception, the pool, the restaurant: up to ' + pg.limits.hotel_photos + '. They open the photo gallery on your page. Photos are made smaller before they are sent.'"></p>
+      <div class="photo-grid">
+        <template x-for="p in pg.hotel_photos" :key="p.id"><figure class="photo">
+          <a :href="photoURL(p, 1600)" target="_blank" rel="noopener"><img :src="photoURL(p, 400)" alt="Hotel photo" loading="lazy"></a>
+          <button class="btn sm ghost" @click="deletePhoto(p)">Delete</button>
+        </figure></template>
+        <label class="photo add" x-show="pg.hotel_photos.length < pg.limits.hotel_photos" :class="uploading==='hotel' && 'busy'">
+          <span x-text="uploading==='hotel' ? 'Uploading…' : 'Add photos'"></span>
+          <input type="file" accept="image/*" multiple class="sr-only" @change="upload($event, 'hotel')" :disabled="!!uploading">
         </label>
       </div>
     </div>
@@ -436,7 +451,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           </figure></template>
           <label class="photo add" x-show="rt.photos.length < pg.limits.per_room_type" :class="uploading==='room'+rt.id && 'busy'">
             <span x-text="uploading==='room'+rt.id ? 'Uploading…' : 'Add photos'"></span>
-            <input type="file" accept="image/jpeg,image/png,image/gif" multiple class="sr-only" @change="upload($event, 'room', rt.id)" :disabled="!!uploading">
+            <input type="file" accept="image/*" multiple class="sr-only" @change="upload($event, 'room', rt.id)" :disabled="!!uploading">
           </label>
         </div>
       </div></template>

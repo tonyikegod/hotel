@@ -426,6 +426,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = MaxEdgeBody // change-log pushes from hotel PCs
 	case r.URL.Path == "/owner/api/photos":
 		limit = MaxPhotoUpload + 4096 // a photo for the booking page
+	case r.URL.Path == "/signup/photo":
+		limit = signupPhotoMax*MaxPhotoUpload + 64<<10 // photos at sign-up (T121): shrunk by the page, whole without script
 	case r.URL.Path == "/admin/api/site/picture":
 		limit = 8 << 20
 	}
