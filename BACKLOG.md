@@ -157,6 +157,7 @@ apply to every task here.
 | T114 | A calm, clear wait while the phone finds the visitor: the pin gently bounces, the picture shimmers with “Finding hotels near you…”, and the slides stay in view when they come | P2 | S | T113 | [x] |
 | T115 | A tidier home page at every width: 56 px between sections on a computer and 40 on a phone (no empty band above the footer), search across the whole picture on a tablet, four destinations a row from 600 px with equal heights, hotel features on one line, a quieter “Directory listing”, a shorter picture on phones, three footer columns on a tablet. Speed unchanged | P2 | S | T113 | [x] |
 | T116 | Sign-up checks chosen by the platform admin (SMS, email or both); codes by email; password reset by email when SMS is off; a cover photo during sign-up; a map pin made exact by the phone's satellites. **Left for the owner:** set up email in Integrations before choosing email, and send yourself a real sign-up email | P0 | M | T70 | [x] |
+| T117 | Emails that arrive and read well: every email has a text part and a clean HTML part (big sign-up code, a button for links, a table for booking facts, the QR inside), the mail server is greeted by our domain instead of "localhost", and a failure says which step the mail server refused (address, password, sender, recipient) in the log and in the admin's email test. | P0 | S | T116 | [~] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

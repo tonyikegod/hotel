@@ -88,7 +88,7 @@ func (s *Server) tellOwner(t Tenant, subject, text string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := mail.Send(ctx, email, Brand(), t.Name+": "+subject, t.Name+"\n\n"+text); err != nil {
-			s.log.Error("owner email", "hotel", t.Slug, "err", err)
+			s.log.Error("owner email", "hotel", t.Slug, "why", mailWhy(err))
 		}
 	}()
 }

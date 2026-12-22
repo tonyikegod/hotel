@@ -509,7 +509,8 @@ func (s *Server) adminResetOwner(w http.ResponseWriter, r *http.Request, a Admin
 		}
 	}
 	if m := s.emailProvider(); sent == "" && email != "" && m.enabled() {
-		if s.track(t.ID, "email", "password_link", m.Send(ctx, email, Brand(), "Choose a new password", "Open this link within 1 hour to choose a new password for "+t.Name+":\n\n"+link+"\n\nIf you didn't ask for it, leave it alone: your password hasn't changed.")) == nil {
+		if s.track(t.ID, "email", "password_link", m.SendView(ctx, email, Brand(), mailView{Subject: "Choose a new password", Button: "Choose a new password", Preheader: "The link works for 1 hour.",
+			Text: "Open this link within 1 hour to choose a new password for " + t.Name + ".\n\n" + link + "\n\nIf you didn't ask for it, leave it alone: your password hasn't changed."})) == nil {
 			sent = "email to " + email
 		}
 	}

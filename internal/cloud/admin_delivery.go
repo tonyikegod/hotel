@@ -321,10 +321,15 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	} else if in.Channel == "sms" {
 		e = sms.Send(ctx, phone, Brand()+": This is your platform administrator SMS test.")
 	} else {
-		e = m.Send(ctx, a.Email, Brand(), "Email delivery test", "Your "+Brand()+" platform email test reached this inbox.")
+		e = m.Send(ctx, a.Email, Brand(), "Email delivery test", "Your "+Brand()+" email works.\n\nThis test reached your inbox. If it landed in Spam, mark it \"Not spam\" and ask your host to switch on DKIM and DMARC for "+domainOf(m.From)+".\n\nMail server: "+m.Host+"\nFrom: "+m.From)
 	}
 	if s.track(0, in.Channel, "admin_test", e) != nil {
-		s.writeErr(w, bad("test failed, check the provider settings"))
+		why := "test failed, check the provider settings"
+		if in.Channel == "email" {
+			why = "The test email wasn't sent. " + mailWhy(e)
+		}
+		s.log.Warn("delivery test failed", "channel", in.Channel, "why", why)
+		s.writeErr(w, bad("%s", why))
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"accepted": true})

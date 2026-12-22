@@ -176,7 +176,13 @@ func TestFreeYearEndingIsToldEarly(t *testing.T) {
 	told := func() int {
 		mail.mu.Lock()
 		defer mail.mu.Unlock()
-		return strings.Count(strings.Join(mail.mail, "\n"), "Your free time ends on")
+		n := 0 // emails, not mentions: each email has a text and an HTML part
+		for _, m := range mail.mail {
+			if strings.Contains(m, "Your free time ends on") {
+				n++
+			}
+		}
+		return n
 	}
 	run(0)
 	if b := owner.must("GET", "/owner/api/billing", nil); b["days_left"] != float64(365) || b["state"] != "trial" {
