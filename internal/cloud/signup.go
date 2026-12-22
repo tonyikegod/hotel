@@ -44,13 +44,12 @@ func mobile(p string) string {
 var mapPair = regexp.MustCompile(`(?:@|[?&](?:ll|q)=)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,|&|$|/)`)
 
 func parsePin(lat, lng, link string) (int64, int64, error) {
-	if link != "" {
-		u, _ := url.QueryUnescape(link)
-		m := mapPair.FindStringSubmatch(u)
-		if m == nil {
-			return 0, 0, bad("That link doesn’t hold a position. Use your current location, or tap your hotel on the map.")
+	if link = strings.TrimSpace(link); link != "" {
+		a, b, ok := pairIn(link)
+		if !ok {
+			return 0, 0, bad("That link doesn’t hold a position. In Google Maps, press and hold on your hotel, then copy the numbers at the top (like 6.4598, 7.5380) and paste them here. Or use Find, or tap your hotel on the map.")
 		}
-		lat, lng = m[1], m[2]
+		lat, lng = a, b
 	}
 	a, e := strconv.ParseFloat(lat, 64)
 	b, f := strconv.ParseFloat(lng, 64)
@@ -529,6 +528,7 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 		m.HandleFunc("GET "+path, s.wizard)
 		m.HandleFunc("POST "+path+"/step", s.wizard)
 	}
+	m.HandleFunc("GET /signup/place", s.signupPlace) // T120
 	m.HandleFunc("GET /signup/available", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.available(r.Context(), r.URL.Query().Get("slug")))
 	})
@@ -634,7 +634,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
-			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -756,7 +756,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show("Choose a plan")
 			return
 		}
-		next = "location"
+		next = "address" // T120: the address first, so it can place the pin
 	case "owner": // the owner's name, email and password
 		d.Owner = strings.TrimSpace(v("owner"))
 		if !d.EmailOK { // a proved email stays as proved
@@ -790,17 +790,32 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		d.Hash = hash
 		next = "plan"
 	case "location": // the map pin
-		if e := d.pin(r.PostForm); e != nil {
+		form := r.PostForm
+		if link := strings.TrimSpace(form.Get("link")); link != "" { // a Google short link holds no position until opened
+			long, err := longMapLink(ctx, link)
+			if err != nil {
+				show("That short link couldn’t be opened. Open it in Google Maps, press and hold on your hotel, and paste the numbers it shows instead.")
+				return
+			}
+			form.Set("link", long)
+		}
+		if e := d.pin(form); e != nil {
 			show(e.Error())
 			return
 		}
-		next = "address"
+		next = "photo"
+		if d.Address == "" { // a draft from before the address came first
+			next = "address"
+		}
 	case "address":
 		if e := d.address(r.PostForm); e != nil {
 			show(e.Error())
 			return
 		}
-		next = "photo"
+		next = "location"
+		if d.Lat != 0 || d.Lng != 0 { // a draft from before: its pin is in already
+			next = "photo"
+		}
 	case "photo": // the photo itself comes by /signup/photo; this only moves on
 		next = "review"
 	case "review":
@@ -849,7 +864,7 @@ var photoError = map[string]string{"big": "That photo is too large, or didn’t 
 // under an older, bigger step carries on at the matching one.
 var signupSteps = []struct{ step, name string }{
 	{"phone", "Contact"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
-	{"plan", "Plan"}, {"location", "Map pin"}, {"address", "Address"}, {"photo", "Photo"}, {"review", "Review"},
+	{"plan", "Plan"}, {"address", "Address"}, {"location", "Map pin"}, {"photo", "Photo"}, {"review", "Review"},
 }
 
 func stepNum(step string) int {

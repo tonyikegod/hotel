@@ -85,6 +85,24 @@ if(el('gps')){
   position({good:30}).then(({coords:c})=>{if(mine!==hunt)return;best=c;shown(c);closer(0)})
    .catch(e=>{gps.removeAttribute('aria-busy');say(whyNot(e?.why)+' Or zoom in and tap your hotel on the map.')});
  };
+ // T120: find the hotel from its address, and place the pin there to start.
+ const q=el('place-q'),list=el('place-list'),psay=t=>el('place-say').textContent=t;
+ const choose=h=>{const p=L.latLng(h.lat,h.lng);hunt++;ring?.remove();ring=null;map.setView(p,h.zoom);
+  if(h.pin){move(p,true);byHand=false;say('✓ '+h.what+'. Zoom in and drag the pin onto your gate if it’s off.')}else say(h.what+'.')};
+ const find=async auto=>{
+  const v=q.value.trim();if(!v)return psay('Type your street and town first.');
+  psay('Looking…');list.hidden=true;
+  try{const r=await fetch('/signup/place?q='+encodeURIComponent(v)),j=await r.json();
+   if(!r.ok)return psay(j.error||'The search didn’t work. Tap your hotel on the map instead.');
+   const ps=j.places||[];
+   if(!ps.length)return psay('Not found. Try just the street and the town, or tap your hotel on the map.');
+   list.replaceChildren(...ps.map(h=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';
+    b.append(tag(h.what),document.createTextNode(h.label));b.onclick=()=>choose(h);li.append(b);return li}));
+   list.hidden=false;psay(ps.length===1?'One place found.':ps.length+' places found. Choose yours.');
+   if(auto&&ps[0].pin&&!byHand&&!el('lat').value)choose(ps[0]);
+  }catch{psay('The search didn’t work. Tap your hotel on the map instead.')}};
+ if(q){el('place-go').onclick=()=>find(false);q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find(false)}};
+  if(!el('lat').value&&q.value)find(true)}
 }
 // The visitor and the hotels near them, each marked with how far it is. to(i)
 // draws the way to one: a dashed line is straight, and the function it gives

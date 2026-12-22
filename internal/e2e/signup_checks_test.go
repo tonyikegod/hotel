@@ -102,8 +102,8 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 	}
 	c.post("owner", url.Values{"owner": {"Email Owner"}, "email": {"someone-else@x.test"}, "password": {"owner-password"}})
 	c.post("plan", url.Values{"mode": {"cloud"}})
-	c.post("location", testPin())
 	c.post("address", testPin())
+	c.post("location", testPin())
 
 	// The cover photo: anything that isn't a photo is refused; a photo is kept.
 	if res := c.upload(t, []byte("not a picture")); !strings.Contains(res, "photo=bad") {

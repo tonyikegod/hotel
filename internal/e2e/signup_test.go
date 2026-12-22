@@ -90,10 +90,10 @@ func (c *wizardClient) details(v url.Values) {
 	c.post("plan", url.Values{"mode": {v.Get("mode")}})
 }
 
-// place walks the map pin and address steps.
+// place walks the address and map pin steps (the address first, T120).
 func (c *wizardClient) place() {
-	c.post("location", testPin())
 	c.post("address", testPin())
+	c.post("location", testPin())
 	c.post("photo", url.Values{}) // no photo: "Skip for now"
 }
 
