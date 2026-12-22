@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"mime/multipart"
 	"net"
 	"net/http"
@@ -109,7 +110,7 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 	if res := c.upload(t, []byte("not a picture")); !strings.Contains(res, "photo=bad") {
 		t.Fatalf("not a photo: %s", res)
 	}
-	c.upload(t, pngPhoto())
+	c.upload(t, scenePhoto(1))
 	if page = getPageWith(t, c, "/signup"); !strings.Contains(page, `src="/signup/photo?v=`) {
 		t.Fatal("the photo should be shown")
 	}
@@ -119,14 +120,26 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 	if len(big) < 3<<20 {
 		t.Fatalf("the big photo is only %d bytes", len(big))
 	}
-	if res := c.upload(t, big, pngPhoto(), pngPhoto()); strings.Contains(res, "photo=") {
+	if res := c.upload(t, big, scenePhoto(2), scenePhoto(3)); strings.Contains(res, "photo=") {
 		t.Fatalf("several photos: %s", res)
 	}
 	page = getPageWith(t, c, "/signup")
 	if n := strings.Count(page, `src="/signup/photo?v=`); n != 4 || !strings.Contains(page, ">Cover</span>") {
 		t.Fatalf("%d photos shown, want 4 with the first as cover", n)
 	}
-	if res := c.upload(t, pngPhoto(), pngPhoto(), pngPhoto()); !strings.Contains(res, "photo=many") {
+	// T123: the same picture isn't added twice: not again later, and not
+	// twice in one go.
+	if res := c.upload(t, scenePhoto(3)); !strings.Contains(res, "photo=same") {
+		t.Fatalf("the same photo again: %s", res)
+	}
+	res := c.upload(t, scenePhoto(4), scenePhoto(4))
+	if !strings.Contains(res, "photo=same") {
+		t.Fatalf("one photo twice in one go: %s", res)
+	}
+	if page = getPageWith(t, c, res); strings.Count(page, `<li><img src="/signup/photo?v=`) != 5 || !strings.Contains(page, "the same photo twice") {
+		t.Fatal("a repeated photo is added once, and the owner is told")
+	}
+	if res := c.upload(t, scenePhoto(5), scenePhoto(6), scenePhoto(7)); !strings.Contains(res, "photo=many") {
 		t.Fatalf("a seventh photo is refused: %s", res)
 	}
 	page = getPageWith(t, c, "/signup")
@@ -255,6 +268,21 @@ func noisyPhoto(w, h int) []byte {
 		img.Pix[i] = uint8(x)
 		if i%4 == 3 {
 			img.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, img)
+	return b.Bytes()
+}
+
+// scenePhoto is a PNG of one of several different made-up scenes.
+func scenePhoto(kind int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 640, 400))
+	for y := 0; y < 400; y++ {
+		for x := 0; x < 640; x++ {
+			fx, fy := float64(x)/640, float64(y)/400
+			v := 128 + 100*math.Sin(fx*float64(3+kind)*2.1+float64(kind))*math.Cos(fy*float64(2+kind*2)+float64(kind)*0.7)
+			img.Set(x, y, color.RGBA{uint8(v), uint8(255 - v), uint8(fx * 255), 255})
 		}
 	}
 	var b bytes.Buffer
