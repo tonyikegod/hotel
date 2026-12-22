@@ -6,9 +6,9 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hms/internal/qr"
-	"html"
 	"io"
 	"mime"
 	"mime/quotedprintable"
@@ -127,9 +127,15 @@ type Mailer struct {
 
 func (m *Mailer) enabled() bool { return m != nil && m.Host != "" && m.From != "" }
 
+// Send sends a plain-text message, with the same words laid out as clean
+// HTML beside it (T117).
 func (m *Mailer) Send(ctx context.Context, to, fromName, subject, body string) error {
-	return m.send(ctx, to, fromName, subject,
-		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"+crlf(body)+"\r\n")
+	return m.SendView(ctx, to, fromName, mailView{Subject: subject, Text: body, From: fromName})
+}
+
+// SendView sends an email from a mailView: a plain-text part and an HTML part.
+func (m *Mailer) SendView(ctx context.Context, to, fromName string, v mailView) error {
+	return m.SendHTML(ctx, to, fromName, v.Subject, v.Text, mailHTML(v))
 }
 
 // SendHTML sends an email with an HTML part and a plain-text part, so mail
@@ -174,6 +180,8 @@ func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string
 		"Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n" +
 		"Date: " + time.Now().Format(time.RFC1123Z) + "\r\n" +
 		"Message-ID: <" + auth.RandomToken(12) + "@" + domainOf(m.From) + ">\r\n" +
+		// Sent by the system: out-of-office replies and auto-forwards leave it alone.
+		"Auto-Submitted: auto-generated\r\nX-Auto-Response-Suppress: All\r\n" +
 		"MIME-Version: 1.0\r\n" + content
 	var a smtp.Auth
 	if m.User != "" {
@@ -190,7 +198,7 @@ func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string
 		conn, err = dial.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return err
+		return &MailError{"connect", addr, err}
 	}
 	defer conn.Close()
 	deadline := time.Now().Add(30 * time.Second)
@@ -204,40 +212,95 @@ func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string
 	defer stop()
 	c, err := smtp.NewClient(conn, m.Host)
 	if err != nil {
-		return err
+		return &MailError{"connect", addr, err}
 	}
 	defer c.Close()
+	// Introduce ourselves by our domain. Go would say "localhost", which mail
+	// servers and spam filters hold against a sender.
+	if err := c.Hello(m.helloName()); err != nil {
+		return &MailError{"connect", addr, err}
+	}
 	if port != "465" {
 		if offered, _ := c.Extension("STARTTLS"); offered {
 			if err := c.StartTLS(tlsConfig); err != nil {
-				return err
+				return &MailError{"secure", addr, err}
 			}
 		} else if port == "587" {
-			return fmt.Errorf("SMTP submission requires STARTTLS")
+			return &MailError{"secure", addr, fmt.Errorf("the server offers no STARTTLS")}
 		}
 	}
 	if a != nil {
 		if err := c.Auth(a); err != nil {
-			return err
+			return &MailError{"login", m.User, err}
 		}
 	}
 	if err := c.Mail(m.From); err != nil {
-		return err
+		return &MailError{"sender", m.From, err}
 	}
 	if err := c.Rcpt(to); err != nil {
-		return err
+		return &MailError{"recipient", to, err}
 	}
 	w, err := c.Data()
 	if err != nil {
-		return err
+		return &MailError{"message", "", err}
 	}
 	if _, err := w.Write([]byte(msg)); err != nil {
-		return err
+		return &MailError{"message", "", err}
 	}
 	if err := w.Close(); err != nil {
-		return err
+		return &MailError{"message", "", err}
 	}
-	return c.Quit()
+	c.Quit() // the message is accepted; a failed goodbye changes nothing
+	return nil
+}
+
+// helloName is the name we give the mail server: the From address's domain.
+func (m *Mailer) helloName() string {
+	if d := domainOf(m.From); d != "localhost" && d != "" {
+		return d
+	}
+	return "localhost"
+}
+
+// MailError says at which step a mail server refused an email, so an admin
+// can tell a wrong password from a refused address (T117). It never holds the
+// password.
+type MailError struct {
+	Stage, What string // connect, secure, login, sender, recipient, message
+	Err         error
+}
+
+func (e *MailError) Error() string { return "email " + e.Stage + " " + e.What + ": " + e.Err.Error() }
+func (e *MailError) Unwrap() error { return e.Err }
+
+// Why says what went wrong in plain words, with the mail server's own reply.
+func (e *MailError) Why() string {
+	reply := e.Err.Error()
+	if len(reply) > 200 {
+		reply = reply[:200]
+	}
+	switch e.Stage {
+	case "connect":
+		return "Couldn't reach the mail server " + e.What + ". Check the server name and port. (" + reply + ")"
+	case "secure":
+		return "The secure connection to the mail server failed. Try port 465 instead of 587, or the other way round. (" + reply + ")"
+	case "login":
+		return "The mail server refused the user name or password. With Gmail, use an app password, not your normal password. (" + reply + ")"
+	case "sender":
+		return "The mail server refused to send from " + e.What + ". Use the address of the mailbox you signed in with. (" + reply + ")"
+	case "recipient":
+		return "The mail server refused the address " + e.What + ". (" + reply + ")"
+	}
+	return "The mail server refused the email. (" + reply + ")"
+}
+
+// mailWhy is an email failure in plain words, for logs and the admin.
+func mailWhy(err error) string {
+	var me *MailError
+	if errors.As(err, &me) {
+		return me.Why()
+	}
+	return err.Error()
 }
 
 func domainOf(addr string) string {
@@ -247,27 +310,43 @@ func domainOf(addr string) string {
 	return "localhost"
 }
 
-// Embed the QR locally so a guest can show it without loading remote images.
+// sendGuest sends a guest's message. A booking's QR code travels inside the
+// email, so the guest can show it at the desk without loading anything.
 func (m *Mailer) sendGuest(ctx context.Context, j guestJob) error {
+	v := mailView{Subject: j.Subject, Text: j.Mail, From: j.Hotel, Preheader: firstLine(j.Mail)}
 	if j.Code == "" {
-		return m.Send(ctx, j.Email, j.Hotel, j.Subject, j.Mail)
+		return m.SendView(ctx, j.Email, j.Hotel, v)
 	}
 	var png bytes.Buffer
 	if err := qr.PNG(&png, j.Code); err != nil {
-		return m.Send(ctx, j.Email, j.Hotel, j.Subject, j.Mail)
+		return m.SendView(ctx, j.Email, j.Hotel, v)
 	}
-	boundary := "hms-" + auth.RandomToken(12)
+	v.QR = true
+	outer, inner := "hms-"+auth.RandomToken(12), "hms-"+auth.RandomToken(12)
 	var body strings.Builder
-	fmt.Fprintf(&body, "Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", boundary, boundary)
-	body.WriteString(quotedPrintable(strings.ReplaceAll(html.EscapeString(j.Mail), "\n", "<br>\n") + `<img src="cid:booking@hms" alt="Booking QR code">`))
-	fmt.Fprintf(&body, "\r\n--%s\r\nContent-Type: image/png\r\nContent-ID: <booking@hms>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary)
+	fmt.Fprintf(&body, "Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", outer)
+	fmt.Fprintf(&body, "--%s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n%s\r\n", outer, quotedPrintable(j.Mail))
+	fmt.Fprintf(&body, "--%s\r\nContent-Type: multipart/related; boundary=\"%s\"\r\n\r\n", outer, inner)
+	fmt.Fprintf(&body, "--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n%s\r\n", inner, quotedPrintable(mailHTML(v)))
+	fmt.Fprintf(&body, "--%s\r\nContent-Type: image/png\r\nContent-ID: <booking@hms>\r\nContent-Disposition: inline; filename=\"booking.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n", inner)
 	for s := base64.StdEncoding.EncodeToString(png.Bytes()); s != ""; {
 		n := min(len(s), 76)
 		body.WriteString(s[:n] + "\r\n")
 		s = s[n:]
 	}
-	body.WriteString("--" + boundary + "--\r\n")
+	fmt.Fprintf(&body, "--%s--\r\n--%s--\r\n", inner, outer)
 	return m.send(ctx, j.Email, j.Hotel, j.Subject, body.String())
+}
+
+// firstLine is a message's first sentence, for the line mail apps show
+// beside the subject.
+func firstLine(text string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "Dear ") {
+			return l
+		}
+	}
+	return ""
 }
 
 func shortDate(d string) string {

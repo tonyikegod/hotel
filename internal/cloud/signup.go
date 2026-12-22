@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hms/internal/auth"
 	"hms/internal/guide"
@@ -234,9 +235,16 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 	if byEmail {
 		switch {
 		case mailer.enabled():
-			body := "Your " + Brand() + " code is " + codes[1] + ".\n\nIt expires in 10 minutes. Never share it: " + Brand() + " will never ask you for it.\n\nIf you didn't ask for this code, you can ignore this email."
-			if s.track(tenant, "email", label+"_otp", mailer.Send(ctx, email, Brand(), "Your "+Brand()+" code: "+codes[1], body)) != nil {
-				return "", shown, bad("We couldn’t send the email. Check the address, then try again in a minute.")
+			body := "Your " + Brand() + " code is " + codes[1] + ".\n\nType it on the " + Brand() + " page you came from. It expires in 10 minutes.\n\nNever share this code: " + Brand() + " will never ask you for it.\n\nIf you didn't ask for this code, you can ignore this email."
+			v := mailView{Subject: codes[1] + " is your " + Brand() + " code", Preheader: "It expires in 10 minutes.", Text: body, Code: codes[1], From: Brand()}
+			// Sent now, before the page answers: the person is waiting for it.
+			if err := s.track(tenant, "email", label+"_otp", mailer.SendView(ctx, email, Brand(), v)); err != nil {
+				s.log.Warn("sign-up email not sent", "purpose", purpose, "why", mailWhy(err))
+				var me *MailError
+				if errors.As(err, &me) && me.Stage == "recipient" {
+					return "", shown, bad("That email address can’t receive mail. Check it and try again.")
+				}
+				return "", shown, bad("We couldn’t send the email just now. Try again in a minute. If it keeps failing, contact us.")
 			}
 		case emailTest:
 			shown[1] = codes[1]
