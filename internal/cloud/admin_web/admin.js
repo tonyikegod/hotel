@@ -388,11 +388,18 @@ function featured() { return { ...feed(p => '/list/feature?' + query({ q: p.q, p
 
 // ---- integrations ----
 const PROVIDERS = { sms: ['Termii SMS', 'sms'], email: ['Email (SMTP)', 'email'], whatsapp: ['WhatsApp', 'whatsapp'], telegram: ['Telegram alerts', ''] };
-function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: null, edit: null, test: {}, opener: null,
+function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: null, edit: null, test: {}, opener: null, dns: null,
   async start() { try { this.use = (await this.api('GET', '/summary?days=30')).channels; } catch (e) { /* numbers only */ } },
-  open_(ch) { const d = this.d; this.opener = document.activeElement; this.edit = { channel: ch, key: '', password: '', user: '', chat: d.chat, device: d.device, templates: (d.templates || '').split(',').join('\n'), sender: d.sender, route: d.route, host: d.host || (d.hosts || [])[0], port: ['465', '587'].includes(d.port) ? d.port : '587', from: d.from }; },
+  open_(ch) { const d = this.d; this.opener = document.activeElement; this.edit = { channel: ch, key: '', password: '', user: '', chat: d.chat, device: d.device, templates: (d.templates || '').split(',').join('\n'), sender: d.sender, route: d.route, host: d.host || '', port: d.port || '587', from: d.from, kind: ch === 'email' ? d.kind : '' }; if (ch === 'email') { this.edit.user = d.user || ''; this.way_(true); } },
+  // T118: how email is sent, and what each way needs
+  wayOf() { return ((this.d && this.d.ways) || []).find(w => w.id === (this.edit || {}).kind) || { ports: ['587'], login: 'User name', pass: 'Password', note: '' }; },
+  way_(keep) { const w = this.wayOf(), e = this.edit; if (w.host) e.host = w.host; else if ((w.hosts || []).length && !w.hosts.includes(e.host)) e.host = w.hosts[0]; else if (!keep && !(w.hosts || []).length && ['smtp.gmail.com', 'smtp.office365.com', 'smtp.zoho.com'].includes(e.host)) e.host = '';
+    if (!w.ports.includes(e.port)) e.port = w.ports[0]; },
+  keepsPass() { const d = this.d, e = this.edit; return !!(d.email_custom && e.host === d.host && (e.user || '').toLowerCase() === (d.user || '').toLowerCase()); },
+  fromWarning() { const w = this.wayOf(), e = this.edit, at = v => (v || '').split('@')[1] || ''; if (w.from === 'domain' && e.from && (e.user || '').includes('@') && at(e.from).toLowerCase() !== at(e.user).toLowerCase()) return 'The From address must be on ' + at(e.user) + ', or the email can’t be signed.'; return ''; },
+  async dns_() { this.busy = true; try { this.dns = await this.api('GET', '/delivery/dns'); } catch (e) { this.toast(e.message, true); } finally { this.busy = false; } },
   shut() { this.edit = null; backTo(this.opener); },
-  async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; const r = await this.act('/delivery', body, done); if (r) { this.d = r; this.edit = null; } },
+  async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; if (body.channel === 'email' && this.wayOf().from === 'user') body = { ...body, from: body.user }; const r = await this.act('/delivery', body, done); if (r) { this.d = r; this.edit = null; this.dns = null; } },
   async send(ch) {
     const to = this.test[ch] || '', where = ch === 'telegram' ? 'Telegram chat ' + this.d.chat : ch === 'email' ? this.me.email : to;
     if (!await this.ask('Send one real test message?', 'To ' + where + (ch === 'sms' || ch === 'whatsapp' ? '. You pay for it like any other message.' : '.'), 'Send')) return;

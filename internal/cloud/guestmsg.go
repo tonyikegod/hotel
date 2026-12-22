@@ -123,6 +123,10 @@ func (t *Termii) post(ctx context.Context, path string, body []byte) error {
 type Mailer struct {
 	Host, Port, User, Pass string
 	From                   string // bookings@yourdomain.com
+	Kind                   string // how it sends (T118): gmail, workspace, custom…
+	// PublicOnly refuses to connect to a private address: a server an admin
+	// typed in must not reach the VPS's own services.
+	PublicOnly bool
 }
 
 func (m *Mailer) enabled() bool { return m != nil && m.Host != "" && m.From != "" }
@@ -189,6 +193,9 @@ func (m *Mailer) send(ctx context.Context, to, fromName, subject, content string
 	}
 	tlsConfig := &tls.Config{ServerName: m.Host, MinVersion: tls.VersionTLS12}
 	dial := net.Dialer{Timeout: 15 * time.Second}
+	if m.PublicOnly {
+		dial.Control = publicOnly
+	}
 	var conn net.Conn
 	var err error
 	if port == "465" {
