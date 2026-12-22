@@ -1,3 +1,17 @@
+// T121: a photo is made smaller before it is sent: at most 1600 px on its
+// long side, as a JPEG, so a 6 MB camera photo goes up as a few hundred KB.
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+    if (!blob || blob.size >= file.size && /^image\/(jpeg|png|gif)$/.test(file.type)) return file;
+    return new File([blob], (file.name || 'photo').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return file; }
+}
+
 // The owner dashboard's "Booking page" tab (T26): the hotel's description,
 // amenities, house rules and notes (T63), map link, WhatsApp number, photos,
 // and each room type's details. Kept apart from
@@ -84,18 +98,19 @@ function ownerPage() {
     async upload(ev, kind, roomTypeId) {
       const files = [...ev.target.files];
       ev.target.value = '';
-      for (const f of files) {
-        if (f.size > this.pg.limits.upload_bytes) { this.toast(f.name + ' is too large. Choose a photo under ' + mb(this.pg.limits.upload_bytes) + '.', true); continue; }
-        this.uploading = kind === 'cover' ? 'cover' : 'room' + roomTypeId;
+      for (const raw of files) {
+        this.uploading = kind === 'room' ? 'room' + roomTypeId : kind;
+        const f = await shrinkPhoto(raw); // T121: smaller before it is sent
+        if (f.size > this.pg.limits.upload_bytes) { this.toast(raw.name + ' is too large. Choose a photo under ' + mb(this.pg.limits.upload_bytes) + '.', true); this.uploading = ''; continue; }
         try {
-          const q = kind === 'cover' ? 'kind=cover' : 'kind=room&room_type_id=' + roomTypeId;
+          const q = kind === 'room' ? 'kind=room&room_type_id=' + roomTypeId : 'kind=' + kind;
           const res = await fetch('/owner/api/photos?' + q, { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', Authorization: 'Bearer ' + this.token }, body: f });
           const data = await res.json().catch(() => ({}));
           if (res.status === 401) { this.logout(); return; }
           if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
           this.setPage(data);
           this.toast(kind === 'cover' ? 'Cover photo saved' : 'Photo added');
-        } catch (e) { this.toast(f.name + ': ' + e.message, true); break; }
+        } catch (e) { this.toast(raw.name + ': ' + e.message, true); break; }
         finally { this.uploading = ''; }
       }
     },

@@ -231,7 +231,10 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		for i, o := range opts {
 			rooms[i] = galleryRoom{ID: o.ID, Name: o.Name, Rate: o.AvgNightKobo}
 		}
-		data["Gallery"] = hotelGallery(prefix+"/", rooms, content.RoomPhotos) // T67; nil without photos
+		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, rooms, content.RoomPhotos) // T67; nil without photos
+	}
+	if g, _ := data["Gallery"].(*gallery); g == nil && len(content.HotelPhotos) > 0 { // no rooms to show: the hotel's own photos still do
+		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, nil, nil)
 	}
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")

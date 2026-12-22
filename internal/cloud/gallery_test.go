@@ -66,7 +66,7 @@ func TestGalleryHas(t *testing.T) {
 func TestHotelGalleryTakesRoomTypesInTurn(t *testing.T) {
 	rooms := []galleryRoom{{ID: 1, Name: "Standard"}, {ID: 2, Name: "Suite"}, {ID: 3, Name: "Not sold online"}}
 	photos := map[int64][]Photo{1: {{File: "s1"}, {File: "s2"}, {File: "s3"}}, 2: {{File: "u1"}}, 9: {{File: "x1"}}}
-	g := hotelGallery("/h/a/", rooms, photos)
+	g := hotelGallery("/h/a/", "Hotel A", nil, rooms, photos)
 	var got []string
 	for _, s := range g.Slides {
 		got = append(got, s.Photo.File)

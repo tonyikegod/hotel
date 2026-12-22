@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +16,16 @@ import (
 	"hms/internal/imageutil"
 )
 
-// The cover photo during sign-up (T116). The hotel doesn't exist yet, so the
-// photo waits in data/signup-photos as one 1600 px JPEG (made afresh, so
-// nothing from the camera such as where it was taken is kept), then becomes
-// the hotel's cover when it is created. Room photos come later, with the
-// rooms. Photos of sign-ups never finished are removed after two days.
+// The hotel's photos during sign-up (T116, T121). The hotel doesn't exist
+// yet, so each photo waits in data/signup-photos as one 1600 px JPEG (made
+// afresh, so nothing from the camera such as where it was taken is kept).
+// When the hotel is created, the first becomes its cover and the others its
+// hotel photos. The page shrinks photos on the phone before sending them, so
+// they go up fast; photos of sign-ups never finished are removed after two
+// days.
+
+// signupPhotoMax is how many photos a sign-up can add: the cover and five more.
+const signupPhotoMax = 6
 
 var signupPhotoName = regexp.MustCompile(`^[A-Za-z0-9_-]{20,60}\.jpg$`)
 
@@ -59,64 +65,135 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, u, http.StatusSeeOther)
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, MaxPhotoUpload+64<<10)
-	name := ""
-	if r.FormValue("remove") != "yes" {
-		f, _, err := r.FormFile("photo")
-		if err != nil {
-			back("big")
-			return
-		}
-		data, err := io.ReadAll(f)
-		f.Close()
-		if err != nil || len(data) == 0 {
-			back("big")
-			return
-		}
-		select { // one big photo at a time on the small VPS, as in savePhoto
-		case photoSlot <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		}
-		sizes, err := imageutil.Photo(data, 1600)
-		<-photoSlot
-		if err != nil {
-			back("bad")
-			return
-		}
-		if err := os.MkdirAll(s.signupPhotos(), 0o750); err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		name = auth.RandomToken(24) + ".jpg"
-		if err := writeFile(filepath.Join(s.signupPhotos(), name), sizes[0].JPEG); err != nil {
-			s.writeErr(w, err)
-			return
+	have := d.photos()
+	var added []string
+	drop := func() { // nothing saved: the new files go
+		for _, n := range added {
+			s.dropSignupPhoto(n)
 		}
 	}
-	old := d.Photo
-	d.Photo = name
+	mr, err := r.MultipartReader()
+	if err != nil {
+		back("big")
+		return
+	}
+	problem, remove := "", ""
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			drop()
+			back("big")
+			return
+		}
+		switch part.FormName() {
+		case "remove":
+			b, _ := io.ReadAll(io.LimitReader(part, 200))
+			remove = string(b)
+		case "photo":
+			if part.FileName() == "" {
+				continue
+			}
+			if len(have)+len(added) >= signupPhotoMax {
+				problem = "many"
+				io.Copy(io.Discard, part)
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(part, MaxPhotoUpload+1))
+			if err != nil || len(data) > MaxPhotoUpload {
+				problem = "big"
+				continue
+			}
+			if len(data) == 0 {
+				continue
+			}
+			select { // one big photo at a time on the small VPS, as in savePhoto
+			case photoSlot <- struct{}{}:
+			case <-r.Context().Done():
+				drop()
+				return
+			}
+			sizes, err := imageutil.Photo(data, 1600)
+			<-photoSlot
+			if err != nil {
+				problem = "bad"
+				continue
+			}
+			if err := os.MkdirAll(s.signupPhotos(), 0o750); err != nil {
+				drop()
+				s.writeErr(w, err)
+				return
+			}
+			name := auth.RandomToken(24) + ".jpg"
+			if err := writeFile(filepath.Join(s.signupPhotos(), name), sizes[0].JPEG); err != nil {
+				drop()
+				s.writeErr(w, err)
+				return
+			}
+			added = append(added, name)
+		}
+		part.Close()
+	}
+	var gone []string
+	switch {
+	case remove == "yes" || remove == "all": // the older page's "Remove this photo"
+		gone, have = have, nil
+	case remove != "":
+		keep := have[:0:0]
+		for _, n := range have {
+			if n == remove {
+				gone = append(gone, n)
+			} else {
+				keep = append(keep, n)
+			}
+		}
+		have = keep
+	}
+	d.setPhotos(append(have, added...))
 	b, _ := json.Marshal(d)
 	res, err := s.control.db.ExecContext(r.Context(), `UPDATE signups SET data=?,updated_at=? WHERE id=? AND step='photo' AND data=?`, string(b), stamp(s.now()), id, raw)
 	if n, _ := res.RowsAffected(); err != nil || n != 1 { // changed in another tab meanwhile: keep that one
-		s.dropSignupPhoto(name)
+		drop()
 		back("")
 		return
 	}
-	s.dropSignupPhoto(old)
-	back("")
+	for _, n := range gone {
+		s.dropSignupPhoto(n)
+	}
+	back(problem)
+}
+
+// photos are the sign-up's photos, the cover first.
+func (d draft) photos() []string {
+	if d.Photo == "" {
+		return append([]string(nil), d.Photos...)
+	}
+	return append([]string{d.Photo}, d.Photos...)
+}
+
+func (d *draft) setPhotos(list []string) {
+	d.Photo, d.Photos = "", nil
+	if len(list) > 0 {
+		d.Photo, d.Photos = list[0], list[1:]
+	}
 }
 
 // signupPhotoShow shows the waiting photo to the person signing up only.
 func (s *Server) signupPhotoShow(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _, d, ok := s.photoDraft(r)
-	if !ok || !signupPhotoName.MatchString(d.Photo) {
+	name := r.URL.Query().Get("v")
+	if name == "" {
+		name = d.Photo
+	}
+	if !ok || !signupPhotoName.MatchString(name) || !slices.Contains(d.photos(), name) {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	http.ServeFile(w, r, filepath.Join(s.signupPhotos(), d.Photo))
+	http.ServeFile(w, r, filepath.Join(s.signupPhotos(), name))
 }
 
 func (s *Server) dropSignupPhoto(name string) {
@@ -125,8 +202,23 @@ func (s *Server) dropSignupPhoto(name string) {
 	}
 }
 
-// keepSignupPhoto makes the waiting photo the new hotel's cover.
-func (s *Server) keepSignupPhoto(ctx context.Context, t Tenant, name string) error {
+// keepSignupPhotos gives the new hotel its photos: the first its cover, the
+// others its hotel photos. A photo that fails is logged; the hotel exists
+// without it.
+func (s *Server) keepSignupPhotos(ctx context.Context, t Tenant, d draft) {
+	for i, name := range d.photos() {
+		kind := "hotel"
+		if i == 0 {
+			kind = "cover"
+		}
+		if err := s.keepSignupPhoto(ctx, t, name, kind); err != nil {
+			s.log.Error("sign-up photo", "tenant", t.ID, "err", err)
+		}
+	}
+}
+
+// keepSignupPhoto makes one waiting photo the new hotel's.
+func (s *Server) keepSignupPhoto(ctx context.Context, t Tenant, name, kind string) error {
 	if !signupPhotoName.MatchString(name) {
 		return nil
 	}
@@ -135,7 +227,7 @@ func (s *Server) keepSignupPhoto(ctx context.Context, t Tenant, name string) err
 	if err != nil {
 		return err
 	}
-	if _, err = s.savePhoto(ctx, t, "cover", 0, data); err == nil {
+	if _, err = s.savePhoto(ctx, t, kind, 0, data); err == nil {
 		os.Remove(path)
 		s.control.db.ExecContext(ctx, `UPDATE listings SET dirty=dirty+1 WHERE tenant_id=?`, t.ID)
 	}
