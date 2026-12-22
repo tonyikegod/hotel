@@ -334,7 +334,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .choice input{margin:3px 0 0;grid-row:span 2}
 .choice b{font-size:18px}
 .choice span{color:var(--muted);font-size:15px}
-.wizard #gps{margin:4px 0 8px}
+.wizard #gps{margin:4px 0 8px;width:100%}.wizard #gps[aria-busy=true]{pointer-events:auto}.wizard #gps-accept{margin:0 0 12px;width:100%}.wizard #accuracy:empty{display:none}
 .wizard .proved{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:12px 14px;margin:0 0 16px;background:var(--soft);border-radius:12px}.wizard .proved span{color:#15803d;font-weight:600}
 .wizard .drop{display:grid;gap:4px;place-items:center;padding:28px 16px;margin:4px 0 8px;border:2px dashed var(--blue-line);border-radius:14px;background:var(--blue-soft);text-align:center;cursor:pointer}.wizard .drop input{position:absolute;opacity:0;width:1px;height:1px}.wizard .drop:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 .wizard .drop b{color:var(--blue);font-size:17px}.wizard .drop span{font-size:14px;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0}.wizard .drop[aria-busy=true]{opacity:.6}
