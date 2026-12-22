@@ -106,8 +106,11 @@ func TestHotelPageSlideshow(t *testing.T) {
 	if n := strings.Count(page, `class="gal-view"`); n != 20 {
 		t.Fatalf("%d bigger views, want 20 (the strip's limit)", n)
 	}
-	if !strings.Contains(page, `class="gal-track"`) || !strings.Contains(page, "animation:gal-move") {
-		t.Fatal("the photo strip should move on its own")
+	// T124: the photos show as a mosaic (one big, four small) that opens
+	// every bigger view, rather than a strip moving on its own.
+	if strings.Count(page[strings.Index(page, `class="mosaic n5"`):strings.Index(page, `class="gal-view"`)], "<img") != 5 ||
+		!strings.Contains(page, ">See all 20 photos</span>") {
+		t.Fatal("the photos should show as a mosaic of five")
 	}
 	if strings.Contains(page, "<script>") || strings.Contains(page, "onclick") {
 		t.Fatal("public pages run no script")

@@ -256,9 +256,10 @@ func TestBookingPageForHotelWithItsOwnPC(t *testing.T) {
 		return strings.Contains(page, `alt="Sea view, photo 1"`) && strings.Contains(page, "On the beach in Lekki.")
 	})
 	// No cover: the link preview falls back to nothing rather than a broken
-	// picture, and the map link searches for the address.
+	// picture, and the map link searches for the address, the sign-up
+	// address when the hotel's profile has none (T124).
 	_, page := send(t, "GET", ts.URL+"/h/harbourview/", "", "", "", nil)
-	if strings.Contains(page, "og:image") || !strings.Contains(page, "https://www.google.com/maps/search/?api=1&amp;query=Hotel&#43;harbourview%2C&#43;Lagos") {
+	if strings.Contains(page, "og:image") || !strings.Contains(page, "https://www.google.com/maps/search/?api=1&amp;query=Hotel&#43;harbourview%2C&#43;3&#43;Road%2C&#43;Ikeja%2C&#43;Lagos") {
 		t.Fatalf("page without cover: %s", page)
 	}
 	// Booking confirmations stay out of search engines; the hotel page doesn't.
@@ -328,7 +329,7 @@ func TestRoomDetailsAndHouseRules(t *testing.T) {
 	in, out := addDate(t, lagosToday(), 2), addDate(t, lagosToday(), 3)
 	_, page := send(t, "GET", ts.URL+"/h/gardenview/?check_in="+in+"&check_out="+out, "", "", "", nil)
 	for _, want := range []string{"Ground floor, opens onto the garden.", "<li>King bed</li>", "<li>Air conditioning</li>",
-		"<li>Wi-Fi</li>", "<li>Fridge</li>", "<h3>House rules</h3>", "Smoking in rooms: <strong>not allowed</strong>",
+		"<li>Wi-Fi</li>", "<li>Fridge</li>", "<h2>House rules</h2>", "Smoking in rooms: <strong>not allowed</strong>",
 		"Pets: <strong>allowed</strong>", "Please bring a valid ID."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("booking page lacks %q", want)
@@ -357,5 +358,25 @@ func TestOwnerDescribesRoomsWithoutAHotelPC(t *testing.T) {
 	got := owner.must("GET", "/owner/api/page", nil)["room_types"].([]any)[0].(map[string]any)
 	if got["bed"] != "double" || got["description"] != "Cosy room on the first floor." || got["rate_kobo"].(float64) != 2000000 {
 		t.Fatalf("saved room type: %v", got)
+	}
+}
+
+// T124: a hotel that has only signed up still gets a full page: its sign-up
+// address, a clear way to book by phone while rooms are not listed, and no
+// promise of online booking while its PC is offline.
+func TestNewHotelPageWhileOffline(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "newlodge", "edge") // no hotel PC connected yet
+	page := getPage(t, ts.URL+"/h/newlodge/")
+	for _, want := range []string{"<p>3 Road, Ikeja, Lagos</p>", "Ikeja · Lagos</p>", "Online booking is paused",
+		"Rooms and prices are coming soon.", `To book now, call <a href="tel:`, `class="hp-search dates"`, "Share on WhatsApp"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("new hotel's page lacks %q", want)
+		}
+	}
+	for _, never := range []string{"Book directly with the hotel", "✓ Book online", "Book this room", "No rooms are listed yet"} {
+		if strings.Contains(page, never) {
+			t.Errorf("offline hotel's page shows %q", never)
+		}
 	}
 }
