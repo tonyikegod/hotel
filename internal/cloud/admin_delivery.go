@@ -58,6 +58,7 @@ func (s *Server) emailProvider() *Mailer {
 type deliveryInput struct {
 	Device, Templates, Bot, Chat                                  string
 	Channel, Sender, Route, Key, Host, Port, User, Password, From string
+	Kind                                                          string // how email is sent (T118): gmail, workspace, custom…
 	Reset                                                         bool
 }
 
@@ -104,7 +105,8 @@ func (s *Server) applyDelivery(d deliveryInput) {
 			s.delivery.email.Store(nil)
 			return
 		}
-		s.delivery.email.Store(&Mailer{Host: d.Host, Port: d.Port, User: d.User, Pass: d.Password, From: d.From})
+		s.delivery.email.Store(&Mailer{Host: d.Host, Port: d.Port, User: d.User, Pass: d.Password, From: d.From, Kind: d.Kind,
+			PublicOnly: d.Kind == "custom" && !s.operatorHost(d.Host)})
 	}
 }
 
@@ -203,17 +205,19 @@ func (s *Server) saveDelivery(ctx context.Context, a Admin, d deliveryInput) err
 				return err
 			}
 		} else if d.Channel == "email" {
-			ok := false
-			for _, v := range s.mailHosts() {
-				if d.Host == v {
-					ok = true
+			checked, err := s.checkMail(d)
+			if err != nil {
+				return err
+			}
+			if checked.Password == "" { // kept when the server and sign-in stay the same
+				if old := s.delivery.email.Load(); old != nil && old.Host == checked.Host && strings.EqualFold(old.User, checked.User) {
+					checked.Password = old.Pass
 				}
 			}
-			from, e := mail.ParseAddress(d.From)
-			if !ok || e != nil || from.Address != d.From || d.User == "" || d.Password == "" || (d.Port != "465" && d.Port != "587") {
-				return bad("check the SMTP server, port, sender and login")
+			if checked.Password == "" {
+				return bad("enter the password")
 			}
-			d = deliveryInput{Channel: "email", Host: d.Host, Port: d.Port, From: d.From, User: d.User, Password: d.Password}
+			d = deliveryInput{Channel: "email", Kind: checked.Kind, Host: checked.Host, Port: checked.Port, From: checked.From, User: checked.User, Password: checked.Password}
 		} else {
 			d.Sender = strings.TrimSpace(d.Sender)
 			if d.Sender == "" || len(d.Sender) > 32 || strings.TrimSpace(d.Key) == "" || (d.Route != "generic" && d.Route != "dnd") {
@@ -285,9 +289,35 @@ func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) 
 	writeJSON(w, 200, map[string]any{
 		"sms": t.enabled(), "sender": t.Sender, "route": route, "otp": otp, "sms_custom": s.delivery.sms.Load() != nil,
 		"email": m.enabled(), "host": m.Host, "port": port, "from": m.From, "hosts": s.mailHosts(), "email_custom": s.delivery.email.Load() != nil,
+		"kind": mailKind(m), "user": m.User, "ways": mailWays,
 		"whatsapp": len(t.templateNames()) > 0, "whatsapp_custom": s.delivery.wa.Load() != nil, "device": t.WhatsAppDevice, "templates": t.WhatsAppTemplates, "names": t.templateNames(),
 		"paystack": s.cfg.Paystack.enabled(), "telegram": bot.enabled(), "bot": bot.username, "chat": bot.chat, "telegram_custom": s.delivery.bot.Load() != nil,
 	})
+}
+
+// mailKind is how the email in use is sent.
+func mailKind(m *Mailer) string {
+	if m.Kind != "" {
+		return m.Kind
+	}
+	if m.Host == "" {
+		return "gmail"
+	}
+	return guessWay(m.Host, m.User)
+}
+
+// adminMailDNS says whether the From domain has the records Gmail checks.
+func (s *Server) adminMailDNS(w http.ResponseWriter, r *http.Request, a Admin) {
+	m := s.emailProvider()
+	from := r.URL.Query().Get("from")
+	if from == "" {
+		from = m.From
+	}
+	if a, err := mail.ParseAddress(from); err != nil || a.Address != from {
+		s.writeErr(w, bad("enter a From address first"))
+		return
+	}
+	writeJSON(w, 200, checkMailDNS(r.Context(), from))
 }
 
 func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Admin) {
