@@ -52,10 +52,12 @@
 {{if eq .Step "photo"}}<form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-up"></form><form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-off"><input type="hidden" name="remove" value="yes"></form>{{end}}
 {{if eq .Step "hotel"}}<p class="small"><a href="{{.Path}}?restart=1">Start again with another {{if .ByEmail}}{{if .BySMS}}phone or email{{else}}email{{end}}{{else}}phone{{end}}</a></p>{{end}}
 <p class="small muted">Already have a hotel? <a href="/owner/">Log in</a> · <a href="/signup/reset">Reset password</a></p></section>{{template "bottom" .}}
-{{define "pin"}}<p>Guests nearby see the closest hotels first, and the pin gives them directions to your gate. A wrong pin sends them to the wrong place.</p><p><b>At the hotel now?</b> Use your location. <b>Somewhere else?</b> Zoom in and tap your hotel on the map.</p><button type="button" id="gps" class="ghost">{{template "pin-icon"}}Use my current location</button><p role="status" id="accuracy"></p>
+{{define "pin"}}<p>Guests nearby see the closest hotels first, and the pin gives them directions to your gate. A wrong pin sends them to the wrong place.</p>
+<div class="findpin"><label for="place-q">Find it by address</label><div class="findrow"><input id="place-q" value="{{.PlaceQuery}}" autocomplete="off" placeholder="Street, area and town" enterkeyhint="search"><button type="button" id="place-go" class="ghost">Find</button></div><p role="status" id="place-say"></p><ul class="places" id="place-list" hidden></ul></div>
+<p><b>At the hotel now?</b> Use your location. <b>Somewhere else?</b> Zoom in and tap your hotel on the map, or drag the pin.</p><button type="button" id="gps" class="ghost">{{template "pin-icon"}}Use my current location</button><p role="status" id="accuracy"></p>
 {{template "map" .}}
 <details class="exact"><summary>Paste a Google Maps link or type the numbers</summary>
-<label>Google Maps link<input name="link" placeholder="Full link with coordinates"></label>
+<label>Google Maps link or position<input name="link" placeholder="Any Google Maps link, or 6.4598, 7.5380" autocapitalize="off" spellcheck="false"><small>Short links (maps.app.goo.gl) work. Or, in Google Maps, press and hold on your hotel and copy the numbers it shows.</small></label>
 <div class="pair"><label>Latitude<input id="lat" name="lat" value="{{.Lat}}" inputmode="decimal"></label><label>Longitude<input id="lng" name="lng" value="{{.Lng}}" inputmode="decimal"></label></div>
 <label class="tick"><input type="checkbox" name="outside" value="yes">This hotel is outside Nigeria</label></details>{{end}}
 {{define "address"}}<label>Street address<input required name="address" value="{{.D.Address}}" maxlength="200" autocomplete="street-address"></label><label>Area / LGA<input required name="area" value="{{.D.Area}}" maxlength="80"></label>
