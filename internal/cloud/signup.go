@@ -632,7 +632,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Rail": signupRail(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
 			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "Photos": d.photos(), "PhotoSlots": signupPhotoMax - len(d.photos()), "PhotoTotal": signupPhotoMax, "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
@@ -863,8 +863,24 @@ var photoError = map[string]string{"big": "A photo was too large, or didn’t ar
 // signupSteps is the sign-up, one small thing at a time (T70). A draft saved
 // under an older, bigger step carries on at the matching one.
 var signupSteps = []struct{ step, name string }{
-	{"phone", "Contact"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
-	{"plan", "Plan"}, {"address", "Address"}, {"location", "Map pin"}, {"photo", "Photo"}, {"review", "Review"},
+	{"phone", "Phone or email"}, {"code", "Code"}, {"hotel", "Hotel name"}, {"owner", "Your account"},
+	{"plan", "Plan"}, {"address", "Address"}, {"location", "Map pin"}, {"photo", "Photos"}, {"review", "Review"},
+}
+
+// railStep is one line of the step list beside the sign-up (T122).
+type railStep struct {
+	Num        int
+	Name       string
+	Done, Here bool
+}
+
+func signupRail(step string) []railStep {
+	now := stepNum(step)
+	out := make([]railStep, len(signupSteps))
+	for i, x := range signupSteps {
+		out[i] = railStep{Num: i + 1, Name: x.name, Done: i+1 < now, Here: i+1 == now}
+	}
+	return out
 }
 
 func stepNum(step string) int {
