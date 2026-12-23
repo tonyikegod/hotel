@@ -205,6 +205,43 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 	return out, nil
 }
 
+// FreeOfType counts the rooms of a type free online for a stay: as
+// Availability counts them, for one type.
+func (h *Hotel) FreeOfType(ctx context.Context, typeID int64, checkIn, checkOut string) (int, error) {
+	now := ts(h.now())
+	cutoff, tomorrow, err := stillIn(h.db, now, true)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms r
+		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
+		    WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`)`, typeID, checkOut, checkIn, checkOut, cutoff, tomorrow, checkIn, now).Scan(&n)
+	return n, err
+}
+
+// NextFree is the first check-in day after from, within days, on which a
+// room of the type is free online for the same number of nights; "" when
+// there is none (T126: "Free again from Friday" when dates are sold out).
+func (h *Hotel) NextFree(ctx context.Context, typeID int64, from string, nights, days int) (string, error) {
+	d, err := time.Parse("2006-01-02", from)
+	if err != nil {
+		return "", invalid("dates look like 2026-12-24")
+	}
+	for i := 1; i <= days; i++ {
+		in := d.AddDate(0, 0, i)
+		n, err := h.FreeOfType(ctx, typeID, in.Format("2006-01-02"), in.AddDate(0, 0, nights).Format("2006-01-02"))
+		if err != nil {
+			return "", err
+		}
+		if n > 0 {
+			return in.Format("2006-01-02"), nil
+		}
+	}
+	return "", nil
+}
+
 // freeRoomOfType picks a free room of a type for an online booking (Hold,
 // Confirm): a room with an overstaying guest isn't free.
 func freeRoomOfType(tx *sql.Tx, typeID int64, in, out, now string, excludeBooking int64) (int64, error) {

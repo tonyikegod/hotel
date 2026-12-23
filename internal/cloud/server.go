@@ -60,6 +60,10 @@ type Config struct {
 	RPCTimeout time.Duration // default 8 seconds
 	// DeliveryEvery is how often paid bookings are retried for offline hotels.
 	DeliveryEvery time.Duration // default 10 seconds
+	// WaitEvery is how often guests waiting for a room are checked (T126),
+	// and TelegramWait how long one read of the bot's messages waits.
+	WaitEvery    time.Duration // default 5 minutes
+	TelegramWait time.Duration // default 50 seconds
 
 	// Telegram enables owner alerts. TelegramBot is the bot's @username,
 	// shown to owners when they set alerts up.
@@ -188,6 +192,12 @@ func New(cfg Config) (*Server, error) {
 	if cfg.RPCTimeout == 0 {
 		cfg.RPCTimeout = 8 * time.Second
 	}
+	if cfg.WaitEvery == 0 {
+		cfg.WaitEvery = 5 * time.Minute
+	}
+	if cfg.TelegramWait == 0 {
+		cfg.TelegramWait = 50 * time.Second
+	}
 	if cfg.DeliveryEvery == 0 {
 		cfg.DeliveryEvery = 10 * time.Second
 	}
@@ -309,6 +319,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 		Hotel: h, Signer: s.signer, TenantID: id, Log: s.log,
 		LoginFails: s.ipFails, ClientIP: s.clientIP,
 		HotelName: func(ctx context.Context) string { return current(ctx).Name },
+		VerifyURL: func(ctx context.Context, code string) string { return s.HotelURL(current(ctx).Slug) + "v/" + code },
 		Status: func(ctx context.Context) map[string]any {
 			return map[string]any{"mode": "cloud", "paired": true, "online": true,
 				"online_booking_live": current(ctx).BookingEnabled, "slug": current(ctx).Slug}
@@ -389,6 +400,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
+	m.HandleFunc("POST /owner/api/password", s.ownerAuth(s.ownerChangePassword)) // T130
+	m.HandleFunc("GET /owner/api/staff", s.ownerAuth(s.ownerStaffList))
+	m.HandleFunc("POST /owner/api/staff/{id}/password", s.ownerAuth(s.ownerStaffPassword))
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
@@ -397,8 +411,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/announcements", s.ownerAuth(s.ownerAnnouncements)) // T66
 	m.HandleFunc("POST /owner/api/announcements", s.ownerAuth(s.ownerSaveAnnouncement))
 	m.HandleFunc("DELETE /owner/api/announcements/{id}", s.ownerAuth(s.ownerDeleteAnnouncement))
+	m.HandleFunc("POST /owner/api/announcements/{id}/photo", s.ownerAuth(s.ownerPostPhoto)) // T125
+	m.HandleFunc("DELETE /owner/api/announcements/{id}/photo", s.ownerAuth(s.ownerPostPhoto))
 	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
 	m.HandleFunc("DELETE /owner/api/photos/{id}", s.ownerAuth(s.ownerPhotoDelete))
+	m.HandleFunc("POST /owner/api/photos/{id}/label", s.ownerAuth(s.ownerPhotoLabel)) // T127
 	s.mux = m
 }
 
@@ -424,8 +441,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/edge/v1/"):
 		limit = MaxEdgeBody // change-log pushes from hotel PCs
-	case r.URL.Path == "/owner/api/photos":
+	case r.URL.Path == "/owner/api/photos",
+		strings.HasPrefix(r.URL.Path, "/owner/api/announcements/") && strings.HasSuffix(r.URL.Path, "/photo"): // T125: a post's photo
 		limit = MaxPhotoUpload + 4096 // a photo for the booking page
+	case r.URL.Path == "/signup/photo":
+		limit = signupPhotoMax*MaxPhotoUpload + 64<<10 // photos at sign-up (T121): shrunk by the page, whole without script
 	case r.URL.Path == "/admin/api/site/picture":
 		limit = 8 << 20
 	}

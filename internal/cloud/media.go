@@ -38,6 +38,7 @@ const (
 	MaxPhotoUpload       = 10 << 20
 	MaxPhotosPerRoomType = 6
 	MaxPhotosPerHotel    = 40
+	MaxHotelPhotos       = 12 // of the hotel itself: building, lobby, pool (T121)
 	MaxMediaPerHotel     = 20 << 20
 )
 
@@ -56,12 +57,58 @@ type PublicPage struct {
 // Photo is one uploaded photo.
 type Photo struct {
 	ID         int64  `json:"id"`
-	Kind       string `json:"kind"` // cover | room
+	Kind       string `json:"kind"` // cover | room | hotel
 	RoomTypeID int64  `json:"room_type_id,omitempty"`
 	File       string `json:"file"`
 	Width      int    `json:"width"`
 	Height     int    `json:"height"`
 	Bytes      int64  `json:"bytes"`
+	Print      uint64 `json:"-"`     // fingerprint (imageutil.Seen), 0 if not yet known (T123)
+	Label      string `json:"label"` // what it shows (T127), a key of photoLabels or ""
+}
+
+// photoLabels are what a photo of the hotel can be labelled as (T127), in
+// the order the page shows them: the outside first.
+var photoLabels = []struct{ Key, Name string }{
+	{"frontage", "Frontage"}, {"reception", "Reception"}, {"lobby", "Lobby"}, {"room", "Room"}, {"bathroom", "Bathroom"},
+	{"pool", "Pool"}, {"restaurant", "Restaurant"}, {"bar", "Bar"}, {"gym", "Gym"}, {"hall", "Event hall"},
+	{"garden", "Garden"}, {"parking", "Parking"}, {"view", "View"},
+}
+
+// LabelName is the photo's label as the page shows it, "" for none.
+func (p Photo) LabelName() string {
+	for _, l := range photoLabels {
+		if l.Key == p.Label {
+			return l.Name
+		}
+	}
+	return ""
+}
+
+// labelRank orders photos by label: labelled ones in photoLabels' order,
+// then the rest.
+func labelRank(label string) int {
+	for i, l := range photoLabels {
+		if l.Key == label {
+			return i
+		}
+	}
+	return len(photoLabels)
+}
+
+// setPhotoLabel labels one of the hotel's photos ("" clears it).
+func (c *Control) setPhotoLabel(ctx context.Context, tenantID, id int64, label string) error {
+	if label != "" && labelRank(label) == len(photoLabels) {
+		return bad("choose what the photo shows from the list")
+	}
+	res, err := c.db.ExecContext(ctx, `UPDATE photos SET label = ? WHERE id = ? AND tenant_id = ?`, label, id, tenantID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return hotel.ErrNotFound
+	}
+	return nil
 }
 
 // Small, Medium and Large are the photo's file names under media/.
@@ -116,7 +163,7 @@ func (c *Control) SavePublicPage(ctx context.Context, tenantID int64, p PublicPa
 }
 
 func (c *Control) Photos(ctx context.Context, tenantID int64) ([]Photo, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT id, kind, room_type_id, file, width, height, bytes FROM photos
+	rows, err := c.db.QueryContext(ctx, `SELECT id, kind, room_type_id, file, width, height, bytes, label FROM photos
 		WHERE tenant_id = ? ORDER BY kind, room_type_id, id`, tenantID)
 	if err != nil {
 		return nil, err
@@ -125,7 +172,7 @@ func (c *Control) Photos(ctx context.Context, tenantID int64) ([]Photo, error) {
 	out := []Photo{}
 	for rows.Next() {
 		var p Photo
-		if err := rows.Scan(&p.ID, &p.Kind, &p.RoomTypeID, &p.File, &p.Width, &p.Height, &p.Bytes); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.RoomTypeID, &p.File, &p.Width, &p.Height, &p.Bytes, &p.Label); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -143,12 +190,12 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 		return p, nil, err
 	}
 	defer tx.Rollback()
-	var count, bytes, sameType int64
+	var count, bytes, sameType, hotelPics int64
 	var oldCover sql.NullString
 	if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(bytes), 0),
-			COALESCE(SUM(kind = 'room' AND room_type_id = ?), 0),
+			COALESCE(SUM(kind = 'room' AND room_type_id = ?), 0), COALESCE(SUM(kind = 'hotel'), 0),
 			(SELECT file FROM photos WHERE tenant_id = ? AND kind = 'cover')
-		FROM photos WHERE tenant_id = ?`, p.RoomTypeID, tenantID, tenantID).Scan(&count, &bytes, &sameType, &oldCover); err != nil {
+		FROM photos WHERE tenant_id = ?`, p.RoomTypeID, tenantID, tenantID).Scan(&count, &bytes, &sameType, &hotelPics, &oldCover); err != nil {
 		return p, nil, err
 	}
 	var oldBytes int64
@@ -159,10 +206,15 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 	switch {
 	case p.Kind == "room" && sameType >= MaxPhotosPerRoomType:
 		return p, nil, bad("a room type can have up to %d photos; delete one first", MaxPhotosPerRoomType)
+	case p.Kind == "hotel" && hotelPics >= MaxHotelPhotos:
+		return p, nil, bad("the hotel can have up to %d photos of itself; delete one first", MaxHotelPhotos)
 	case count >= MaxPhotosPerHotel:
 		return p, nil, bad("this hotel already has %d photos, the most allowed; delete some first", MaxPhotosPerHotel)
 	case bytes-oldBytes+p.Bytes > MaxMediaPerHotel:
 		return p, nil, bad("this hotel's photos would use more than %d MB; delete some first", MaxMediaPerHotel>>20)
+	}
+	if err := sameInTx(tx, tenantID, p.Print); err != nil {
+		return p, nil, err
 	}
 	var gone []string
 	if p.Kind == "cover" && oldCover.Valid {
@@ -171,8 +223,8 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 		}
 		gone = append(gone, oldCover.String)
 	}
-	res, err := tx.Exec(`INSERT INTO photos (tenant_id, kind, room_type_id, file, width, height, bytes, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, tenantID, p.Kind, p.RoomTypeID, p.File, p.Width, p.Height, p.Bytes, c.ts())
+	res, err := tx.Exec(`INSERT INTO photos (tenant_id, kind, room_type_id, file, width, height, bytes, created_at, print)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, tenantID, p.Kind, p.RoomTypeID, p.File, p.Width, p.Height, p.Bytes, c.ts(), int64(p.Print))
 	if err != nil {
 		return p, nil, err
 	}
@@ -224,7 +276,8 @@ func (c *Control) MediaUsage(ctx context.Context) (map[int64]MediaUse, error) {
 
 // photoFiles is every photo file name kept for a hotel.
 func (c *Control) photoFiles(ctx context.Context, tenantID int64) (map[string]bool, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?`, tenantID)
+	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?
+		UNION SELECT photo FROM announcements WHERE tenant_id = ? AND photo != ''`, tenantID, tenantID) // T125: posts' photos too
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +348,16 @@ func (s *Server) savePhoto(ctx context.Context, t Tenant, kind string, roomTypeI
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return Photo{}, err
 	}
-	p := Photo{Kind: kind, RoomTypeID: roomTypeID, File: newMediaName(), Width: sizes[0].Width, Height: sizes[0].Height}
+	p := Photo{Kind: kind, RoomTypeID: roomTypeID, File: newMediaName(), Width: sizes[0].Width, Height: sizes[0].Height, Print: sizes[0].Print}
+	// The same picture can't go on one hotel twice (T123). Older photos get
+	// their fingerprint first; then the check is made again as the photo is
+	// recorded, so two uploads at once can't both get in.
+	if err := s.fillPrints(ctx, t.ID); err != nil {
+		return Photo{}, err
+	}
+	if err := s.control.samePhoto(ctx, t.ID, p.Print); err != nil {
+		return Photo{}, err
+	}
 	for i, name := range []string{p.Large(), p.Medium(), p.Small()} {
 		p.Bytes += int64(len(sizes[i].JPEG))
 		if err := writeFile(filepath.Join(dir, name), sizes[i].JPEG); err != nil {
@@ -310,6 +372,81 @@ func (s *Server) savePhoto(ctx context.Context, t Tenant, kind string, roomTypeI
 	}
 	s.removePhotoFiles(t.ID, gone...)
 	return p, nil
+}
+
+// samePhoto says, as a plain error, if the hotel already has this picture.
+func (c *Control) samePhoto(_ context.Context, tenantID int64, print uint64) error {
+	return sameInTx(c.db, tenantID, print)
+}
+
+func sameInTx(tx interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, tenantID int64, print uint64) error {
+	if print == 0 {
+		return nil
+	}
+	rows, err := tx.Query(`SELECT kind, print FROM photos WHERE tenant_id = ? AND print != 0`, tenantID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var p int64
+		if err := rows.Scan(&kind, &p); err != nil {
+			return err
+		}
+		if imageutil.SamePicture(print, uint64(p)) {
+			return bad("%s", sameWhere[kind])
+		}
+	}
+	return rows.Err()
+}
+
+var sameWhere = map[string]string{"cover": "This photo is already your cover photo.",
+	"hotel": "This photo is already in Photos of the hotel.", "room": "This photo is already one of your room photos."}
+
+// fillPrints works out the fingerprint of a hotel's photos saved before
+// fingerprints were kept (T123), from their small files. A photo whose file
+// can't be read keeps 0 and is simply not compared.
+func (s *Server) fillPrints(ctx context.Context, tenantID int64) error {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT id, file FROM photos WHERE tenant_id = ? AND print = 0`, tenantID)
+	if err != nil {
+		return err
+	}
+	type todo struct {
+		id   int64
+		file string
+	}
+	var list []todo
+	for rows.Next() {
+		var x todo
+		if err := rows.Scan(&x.id, &x.file); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, x)
+	}
+	rows.Close()
+	for _, x := range list {
+		b, err := os.ReadFile(filepath.Join(s.mediaDir(tenantID), Photo{File: x.file}.Small()))
+		if err != nil {
+			continue
+		}
+		img, err := imageutil.Decode(b)
+		if err != nil {
+			continue
+		}
+		if print, _ := imageutil.Seen(img); print != 0 {
+			s.control.mu.Lock()
+			_, err := s.control.db.ExecContext(ctx, `UPDATE photos SET print = ? WHERE id = ? AND print = 0`, int64(print), x.id)
+			s.control.mu.Unlock()
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // CleanMedia removes files in a hotel's media folder that no photo uses:
@@ -454,6 +591,7 @@ func whatsAppNumber(s string) (string, error) {
 type pageView struct {
 	Page      PublicPage       `json:"page"`
 	Cover     *Photo           `json:"cover"`
+	Hotel     []Photo          `json:"hotel_photos"` // T121
 	RoomTypes []roomTypePhotos `json:"room_types"`
 	Orphans   []Photo          `json:"orphans"` // photos of room types that no longer exist
 	Usage     map[string]int64 `json:"usage"`
@@ -479,7 +617,7 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 	v := pageView{Preview: s.HotelURL(t.Slug), MediaBase: "/h/" + t.Slug + "/media/", RoomTypes: []roomTypePhotos{}, Orphans: []Photo{},
 		HouseRules: hotel.HouseRules, RoomFeatures: hotel.RoomFeatures, BedTypes: hotel.BedTypes, RoomsEditable: t.Mode == "cloud",
 		Limits: map[string]int64{"photos": MaxPhotosPerHotel, "bytes": MaxMediaPerHotel, "per_room_type": MaxPhotosPerRoomType,
-			"upload_bytes": MaxPhotoUpload}}
+			"upload_bytes": MaxPhotoUpload, "hotel_photos": MaxHotelPhotos}, Hotel: []Photo{}}
 	var err error
 	if v.Page, err = s.control.PublicPage(ctx, t.ID); err != nil {
 		return v, err
@@ -508,6 +646,8 @@ func (s *Server) buildPageView(ctx context.Context, t Tenant) (pageView, error) 
 		case p.Kind == "cover":
 			c := p
 			v.Cover = &c
+		case p.Kind == "hotel":
+			v.Hotel = append(v.Hotel, p)
 		case ok:
 			v.RoomTypes[i].Photos = append(v.RoomTypes[i].Photos, p)
 		default:
@@ -558,7 +698,7 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 	kind := r.URL.Query().Get("kind")
 	roomTypeID, _ := strconv.ParseInt(r.URL.Query().Get("room_type_id"), 10, 64)
 	switch {
-	case kind == "cover":
+	case kind == "cover" || kind == "hotel":
 		roomTypeID = 0
 	case kind == "room" && roomTypeID > 0:
 		h, err := s.hotelDB(t)
@@ -580,7 +720,7 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 			return
 		}
 	default:
-		s.writeErr(w, bad("say whether this is the cover photo or a room type's photo"))
+		s.writeErr(w, bad("say whether this is the cover photo, a photo of the hotel or a room type's photo"))
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoUpload))
@@ -593,6 +733,23 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 		return
 	}
 	if _, err := s.savePhoto(r.Context(), t, kind, roomTypeID, data); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.ownerPageGet(w, r, t)
+}
+
+// ownerPhotoLabel sets what a photo shows (T127).
+func (s *Server) ownerPhotoLabel(w http.ResponseWriter, r *http.Request, t Tenant) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in struct {
+		Label string `json:"label"`
+	}
+	if err := readJSON(w, r, &in, 1<<10); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.control.setPhotoLabel(r.Context(), t.ID, id, strings.TrimSpace(in.Label)); err != nil {
 		s.writeErr(w, err)
 		return
 	}

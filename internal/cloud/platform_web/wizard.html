@@ -1,8 +1,9 @@
-{{template "top" .}}<section class="panel wizard"{{if eq .Path "/signup"}} data-signup="{{.Num}}"{{end}}>
-<div class="wtop">{{if and (eq .Path "/signup") (gt .Num 3)}}<button type="submit" form="wizard" class="back" name="back" value="yes" formnovalidate>← Back</button>{{else}}<a class="back" href="{{if eq .Path "/signup/reset"}}/owner/{{else}}/for-hotels{{end}}">← Back</a>{{end}}
-<small>{{brand}} / {{if eq .Path "/signup/reset"}}PASSWORD RESET{{else}}HOTEL SETUP{{end}}</small></div>
-{{if and (eq .Path "/signup") .Num}}<p class="progress"><span>Step {{.Num}} of {{.Steps}}</span> · {{.StepName}}</p><div class="bar" aria-hidden="true"><i style="width:calc({{.Num}} / {{.Steps}} * 100%)"></i></div>{{end}}
-{{if and .Testing (or (eq .Step "phone") (eq .Step "code"))}}<p class="testmode"><b>Test mode.</b> {{if and .BySMS .ByEmail}}SMS or email isn't{{else if .ByEmail}}Email isn't{{else}}SMS isn't{{end}} switched on yet, so your code appears on this screen instead. Hotels that join now use {{brand}} free, with no end date.</p>{{end}}
+{{template "top" .}}<div class="signup{{if not (and (eq .Path "/signup") .Num)}} solo{{end}}">
+{{if and (eq .Path "/signup") .Num}}<aside class="rail" aria-label="Sign-up steps"><p class="rail-title">Set up your hotel</p><ol>{{range .Rail}}<li{{if .Done}} class="done"{{else if .Here}} class="here" aria-current="step"{{end}}><i aria-hidden="true">{{if .Done}}✓{{else}}{{.Num}}{{end}}</i>{{.Name}}{{if .Done}}<span class="vh"> (done)</span>{{end}}</li>{{end}}</ol>
+{{if .D.Name}}<figure class="preview" aria-hidden="true"><div class="pv-pic">{{with .Photos}}<img alt="" src="/signup/photo?v={{index . 0}}" width="320" height="180">{{end}}</div><figcaption><b>{{.D.Name}}</b><span>{{or .D.Slug "yourhotel"}}.{{brand}}</span>{{if .D.City}}<span>{{.D.City}}{{with .D.State}}, {{.}}{{end}}</span>{{end}}</figcaption></figure><p class="pv-note">Your hotel page, so far</p>{{end}}</aside>{{end}}
+<section class="panel wizard"{{if eq .Path "/signup"}} data-signup="{{.Num}}"{{end}}>
+{{if and (eq .Path "/signup") .Num}}<div class="wprog"><p class="progress"><span>Step {{.Num}} of {{.Steps}}</span><span class="pname">{{.StepName}}</span></p><div class="bar" aria-hidden="true"><i style="width:calc({{.Num}} / {{.Steps}} * 100%)"></i></div></div>{{end}}
+{{if and .Testing (eq .Step "phone")}}<p class="testmode"><b>Test mode.</b> {{if and .BySMS .ByEmail}}SMS or email isn't{{else if .ByEmail}}Email isn't{{else}}SMS isn't{{end}} switched on yet, so your code appears on this screen instead. Hotels that join now use {{brand}} free, with no end date.</p>{{end}}
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="{{.Path}}/step?ref={{.Ref}}" id="wizard">
 <input type="hidden" name="step" value="{{.Step}}">
@@ -14,13 +15,14 @@
 <div class="go"><button>{{if and .BySMS .ByEmail}}Send codes{{else}}Send code{{end}} →</button></div>
 {{else if eq .Step "code"}}<h1>{{if or .ShownCode .ShownEmail}}Your code{{else if .ByEmail}}{{if .BySMS}}Check your SMS and email{{else}}Check your email{{end}}{{else}}Check your messages{{end}}</h1><p>{{if .BySMS}}{{if .ShownCode}}For{{else}}Sent to{{end}} {{.Phone}}{{end}}{{if and .BySMS .ByEmail}} and {{end}}{{if .ByEmail}}{{if not .BySMS}}{{if .ShownEmail}}For{{else}}Sent to{{end}} {{end}}{{.Email}}{{end}} · Valid for 10 minutes{{if and .ByEmail (not .ShownEmail)}}. No email? Look in Spam or Promotions{{end}}</p>
 {{with .ShownCode}}<p class="testmode code">Test mode: your code is <b>{{.}}</b>. It's filled in below.</p>{{end}}{{with .ShownEmail}}<p class="testmode code">Test mode: your email code is <b>{{.}}</b>. It's filled in below.</p>{{end}}
-{{if .BySMS}}<label>{{if .ByEmail}}Code from the SMS{{else}}Six-digit code{{end}}<input autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" name="code" required value="{{.ShownCode}}"></label>{{end}}
-{{if .ByEmail}}<label>{{if .BySMS}}Code from the email{{else}}Six-digit code{{end}}<input inputmode="numeric" pattern="[0-9]{6}" maxlength="6" name="ecode" required autocomplete="off" value="{{.ShownEmail}}"></label>{{end}}
+{{if .BySMS}}<label>{{if .ByEmail}}Code from the SMS{{else}}Six-digit code{{end}}<input class="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" name="code" required value="{{.ShownCode}}"></label>{{end}}
+{{if .ByEmail}}<label>{{if .BySMS}}Code from the email{{else}}Six-digit code{{end}}<input class="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" name="ecode" required autocomplete="off" value="{{.ShownEmail}}"></label>{{end}}
 <div class="go"><button>Verify →</button></div>
 {{else if eq .Step "reset"}}<h1>Reset password</h1><label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><div class="go"><button>Change password</button></div>
 {{else if eq .Step "hotel"}}<h1>Your hotel</h1><p>What guests will see.</p>
 <label>Hotel name<input required id="hotelname" name="name" value="{{.D.Name}}" maxlength="100" autocomplete="organization"></label>
-<label>Web address<input id="slug" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" spellcheck="false"><small>Made from your hotel's name. You can change it.</small></label>
+<label>Web address<input id="slug" name="slug" value="{{.D.Slug}}" pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" autocapitalize="none" spellcheck="false"><small>Made from your hotel's name. Type your own, or pick a shorter one below.</small></label>
+<div class="slugs" id="slug-options" role="group" aria-label="Other free addresses" hidden></div>
 <div class="yourpage"><span>Guests will find you at</span><b id="address">{{or .D.Slug "yourhotel"}}.{{brand}}</b><output id="available" data-brand="{{brand}}"></output></div>
 <input type="hidden" name="ref" value="{{or .D.Ref .Ref}}">
 <div class="go"><button>Next →</button></div>
@@ -37,24 +39,33 @@
 <div class="go"><button type="submit" class="ghost" name="back" value="yes" formnovalidate>← Back</button><button>Next →</button></div>
 {{else if eq .Step "address"}}<h1>Your address</h1><p>As guests should write it.</p>{{template "address" .}}
 <div class="go"><button type="submit" class="ghost" name="back" value="yes" formnovalidate>← Back</button><button>Next →</button></div>
-{{else if eq .Step "photo"}}<h1>A photo of your hotel</h1><p>The first thing guests see on your page. The front of the building or your best room works well. You can change it, and add room photos, later in your dashboard.</p>
+{{else if eq .Step "photo"}}<h1>Photos of your hotel</h1><p>The first thing guests see. The front of the building, the reception and your best room work well; the first photo is the cover. You can change them, and add room photos, in your dashboard.</p>
 {{if .PhotoError}}<p role="alert">{{.PhotoError}}</p>{{end}}
-{{if .HasPhoto}}<figure class="signup-photo"><img src="/signup/photo?v={{.D.Photo}}" alt="Your hotel's photo" width="800" height="450"><figcaption><button form="photo-off" class="link">Remove this photo</button></figcaption></figure>{{end}}
-<label class="drop"><input type="file" name="photo" form="photo-up" accept="image/jpeg,image/png,image/gif" required id="photo-file" data-max="{{.PhotoMax}}"><b>{{if .HasPhoto}}Choose another photo{{else}}Choose a photo{{end}}</b><span>JPEG or PNG, up to {{.PhotoMax}} MB. Taken on your phone is fine.</span></label><p class="small"><button form="photo-up" class="ghost" id="photo-send">Upload this photo</button></p>
+{{if .Photos}}<ul class="signup-photos">{{range $i, $p := .Photos}}<li><img src="/signup/photo?v={{$p}}" alt="{{if eq $i 0}}Cover photo{{else}}Photo {{inc $i}}{{end}}" width="320" height="180">{{if eq $i 0}}<span class="cover-tag">Cover</span>{{end}}<button form="photo-off" name="remove" value="{{$p}}" class="link">Remove</button></li>{{end}}</ul>{{end}}
+{{if gt .PhotoSlots 0}}<label class="drop"><input type="file" name="photo" form="photo-up" accept="image/*" multiple required id="photo-file" data-max="{{.PhotoMax}}" data-slots="{{.PhotoSlots}}"><b>{{if .Photos}}Add more photos{{else}}Choose photos{{end}}</b><span>Up to {{.PhotoTotal}} photos{{if .Photos}}, {{.PhotoSlots}} more{{end}}. Straight from your phone is fine: we make them smaller first.</span></label><p class="small"><button form="photo-up" class="ghost" id="photo-send">Upload these photos</button></p>{{end}}
 <div class="go"><button type="submit" class="ghost" name="back" value="yes" formnovalidate>← Back</button><button>{{if .HasPhoto}}Next →{{else}}Skip for now →{{end}}</button></div>
 {{else}}<h1>Check and create</h1>
-<dl class="review"><dt>Hotel</dt><dd>{{.D.Name}}</dd><dt>Web address</dt><dd>{{.D.Slug}}.{{brand}}</dd><dt>Plan</dt><dd>{{if eq .D.Mode "cloud"}}Cloud only{{else}}Offline + online{{end}}</dd>
-<dt>Owner</dt><dd>{{.D.Owner}} · {{.Phone}}{{if .D.PhoneOK}} ✓{{end}}{{with .D.Email}} · {{.}}{{end}}{{if .D.EmailOK}} ✓{{end}}</dd><dt>Address</dt><dd>{{.D.Address}}, {{.D.Area}}, {{.D.City}}, {{.D.State}}</dd><dt>Map pin</dt><dd>{{.Lat}}, {{.Lng}}</dd><dt>Photo</dt><dd>{{if .HasPhoto}}<img class="signup-thumb" src="/signup/photo?v={{.D.Photo}}" alt="" width="160" height="90">{{else}}None yet: add one in your dashboard{{end}}</dd>{{if .Testing}}<dt>Price</dt><dd>Free, with no end date (test mode)</dd>{{end}}</dl>
+<p class="lead">Nothing is public until you create the hotel. Go back to change anything.</p>
+<div class="review">
+<section><h2>Hotel</h2><dl><dt>Name</dt><dd>{{.D.Name}}</dd><dt>Web address</dt><dd>{{.D.Slug}}.{{brand}}</dd><dt>Plan</dt><dd>{{if eq .D.Mode "cloud"}}Cloud only{{else}}Offline + online{{end}}</dd>{{if .Testing}}<dt>Price</dt><dd>Free, with no end date (test mode)</dd>{{end}}</dl></section>
+<section><h2>Owner</h2><dl><dt>Name</dt><dd>{{.D.Owner}}</dd>{{with .Phone}}<dt>Phone</dt><dd>{{.}}{{if $.D.PhoneOK}} <span class="ok">✓ Verified</span>{{end}}</dd>{{end}}{{with .D.Email}}<dt>Email</dt><dd>{{.}}{{if $.D.EmailOK}} <span class="ok">✓ Verified</span>{{end}}</dd>{{end}}</dl></section>
+<section><h2>Location</h2><dl><dt>Address</dt><dd>{{.D.Address}}, {{.D.Area}}, {{.D.City}}, {{.D.State}}</dd><dt>Map pin</dt><dd>{{.Lat}}, {{.Lng}}</dd></dl></section>
+<section><h2>Photos</h2>{{if .Photos}}<div class="strip-photos">{{range .Photos}}<img class="signup-thumb" src="/signup/photo?v={{.}}" alt="" width="160" height="100">{{end}}</div>{{else}}<p class="muted">None yet. You can add them in your dashboard.</p>{{end}}</section>
+</div>
 <div class="go"><button type="submit" class="ghost" name="back" value="yes" formnovalidate>← Back</button><button name="confirm" value="yes">Create hotel</button></div>
 <p class="small"><button type="submit" class="link" name="edit" value="yes" formnovalidate>Edit from the start</button></p>{{end}}</form>
 {{if eq .Step "code"}}<form method="post" action="{{.Path}}/step?ref={{.Ref}}" class="again"><input type="hidden" name="step" value="resend"><button id="resend" class="ghost">Resend after 60 seconds</button></form><p><a href="{{.Path}}?restart=1">{{if and .BySMS .ByEmail}}Change phone or email{{else if .ByEmail}}Change email{{else}}Change phone{{end}}</a></p>{{end}}
-{{if eq .Step "photo"}}<form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-up"></form><form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-off"><input type="hidden" name="remove" value="yes"></form>{{end}}
+{{if eq .Step "photo"}}<form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-up"></form><form method="post" action="/signup/photo" enctype="multipart/form-data" id="photo-off"></form>{{end}}
 {{if eq .Step "hotel"}}<p class="small"><a href="{{.Path}}?restart=1">Start again with another {{if .ByEmail}}{{if .BySMS}}phone or email{{else}}email{{end}}{{else}}phone{{end}}</a></p>{{end}}
-<p class="small muted">Already have a hotel? <a href="/owner/">Log in</a> · <a href="/signup/reset">Reset password</a></p></section>{{template "bottom" .}}
-{{define "pin"}}<p>Guests nearby see the closest hotels first, and the pin gives them directions to your gate. A wrong pin sends them to the wrong place.</p><p><b>At the hotel now?</b> Use your location. <b>Somewhere else?</b> Zoom in and tap your hotel on the map.</p><button type="button" id="gps" class="ghost">{{template "pin-icon"}}Use my current location</button><p role="status" id="accuracy"></p>
+<p class="small muted wfoot">{{if eq .Path "/signup"}}Forgot your password? <a href="/signup/reset">Reset it</a>{{else}}No account yet? <a href="/signup">Set up your hotel</a>{{end}}</p></section></div>{{template "bottom" .}}
+{{define "pin"}}<p>Guests nearby see the closest hotels first, and the pin gives them directions to your gate. A wrong pin sends them to the wrong place.</p>
+<p><b>At the hotel now?</b> Stand near the entrance and allow precise location on your phone.</p><button type="button" id="gps">{{template "pin-icon"}}<span id="gps-label">Use my current location</span></button><p role="status" id="accuracy" aria-live="polite"></p><button type="button" id="gps-accept" class="ghost" hidden>Use this approximate position</button>
+
+<p><b>Somewhere else?</b> Find the address, then tap or drag the pin onto the hotel entrance.</p>
+<div class="findpin"><label for="place-q">Find it by address</label><div class="findrow"><input id="place-q" value="{{.PlaceQuery}}" autocomplete="off" placeholder="Street, area and town" enterkeyhint="search"><button type="button" id="place-go" class="ghost">Find</button></div><p role="status" id="place-say"></p><ul class="places" id="place-list" hidden></ul></div>
 {{template "map" .}}
 <details class="exact"><summary>Paste a Google Maps link or type the numbers</summary>
-<label>Google Maps link<input name="link" placeholder="Full link with coordinates"></label>
+<label>Google Maps link or position<input name="link" placeholder="Any Google Maps link, or 6.4598, 7.5380" autocapitalize="off" spellcheck="false"><small>Short links (maps.app.goo.gl) work. Or, in Google Maps, press and hold on your hotel and copy the numbers it shows.</small></label>
 <div class="pair"><label>Latitude<input id="lat" name="lat" value="{{.Lat}}" inputmode="decimal"></label><label>Longitude<input id="lng" name="lng" value="{{.Lng}}" inputmode="decimal"></label></div>
 <label class="tick"><input type="checkbox" name="outside" value="yes">This hotel is outside Nigeria</label></details>{{end}}
 {{define "address"}}<label>Street address<input required name="address" value="{{.D.Address}}" maxlength="200" autocomplete="street-address"></label><label>Area / LGA<input required name="area" value="{{.D.Area}}" maxlength="80"></label>

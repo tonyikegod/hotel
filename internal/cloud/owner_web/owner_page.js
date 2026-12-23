@@ -1,3 +1,17 @@
+// T121: a photo is made smaller before it is sent: at most 1600 px on its
+// long side, as a JPEG, so a 6 MB camera photo goes up as a few hundred KB.
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+    if (!blob || blob.size >= file.size && /^image\/(jpeg|png|gif)$/.test(file.type)) return file;
+    return new File([blob], (file.name || 'photo').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return file; }
+}
+
 // The owner dashboard's "Booking page" tab (T26): the hotel's description,
 // amenities, house rules and notes (T63), map link, WhatsApp number, photos,
 // and each room type's details. Kept apart from
@@ -10,7 +24,7 @@ const localPhone = n => /^234\d{10}$/.test(n || '') ? '0' + n.slice(3, 6) + ' ' 
 
 function ownerPage() {
   return {
-    ann: null, annForm: { id: 0, title: '', body: '', show_from: '', show_until: '' },
+    ann: null, annFile: null, annForm: { id: 0, title: '', body: '', show_from: '', show_until: '', kind: 'news', urgent: false, photo: '' },
     pg: null, pgForm: { description: '', amenities: '', policies: '', rules: {}, map_url: '', whatsapp: '' }, uploading: '',
     mb,
 
@@ -19,7 +33,8 @@ function ownerPage() {
       this.loadAnnouncements();
     },
     // ---- announcements (T66) ----
-    newAnnouncement() { return { id: 0, title: '', body: '', show_from: '', show_until: '' }; },
+    newAnnouncement() { this.annFile = null; return { id: 0, title: '', body: '', show_from: '', show_until: '', kind: 'news', urgent: false, photo: '' }; },
+    kindName(k) { return { news: 'News', offer: 'Offer', notice: 'Notice' }[k] || 'News'; },
     async loadAnnouncements() {
       try { this.ann = await this.api('GET', '/announcements'); } catch (e) { this.toast(e.message, true); }
     },
@@ -36,19 +51,24 @@ function ownerPage() {
       if (a.show_from) return 'from ' + fmtDay(a.show_from);
       return '';
     },
-    editAnnouncement(a) { this.annForm = { ...a }; },
+    editAnnouncement(a) { this.annFile = null; this.annForm = { ...a }; },
     async saveAnnouncement() {
       this.busy = true;
       try {
-        await this.api('POST', '/announcements', this.annForm);
-        this.toast(this.annForm.id ? 'Announcement saved' : 'Announcement posted');
+        const saved = await this.api('POST', '/announcements', this.annForm);
+        if (this.annFile) { // T125: the post's photo, made smaller first
+          const f = await shrinkPhoto(this.annFile);
+          const res = await fetch('/owner/api/announcements/' + saved.id + '/photo', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', Authorization: 'Bearer ' + this.token }, body: f });
+          if (!res.ok) { const d = await res.json().catch(() => ({})); this.toast('Posted, but the photo: ' + (d.error || 'Error ' + res.status), true); }
+        }
+        this.toast(this.annForm.id ? 'Post saved' : 'Posted on your page');
         this.annForm = this.newAnnouncement();
         await this.loadAnnouncements();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     async deleteAnnouncement(a) {
       if (!confirm('Delete "' + a.title + '" from your booking page?')) return;
-      try { await this.api('DELETE', '/announcements/' + a.id); this.toast('Announcement deleted'); await this.loadAnnouncements(); }
+      try { await this.api('DELETE', '/announcements/' + a.id); this.toast('Post deleted'); await this.loadAnnouncements(); }
       catch (e) { this.toast(e.message, true); }
     },
     setPage(v) {
@@ -78,24 +98,32 @@ function ownerPage() {
         await this.loadPage();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    // T127: what each photo of the hotel shows
+    photoLabels: [['frontage', 'Frontage'], ['reception', 'Reception'], ['lobby', 'Lobby'], ['room', 'Room'], ['bathroom', 'Bathroom'], ['pool', 'Pool'], ['restaurant', 'Restaurant'], ['bar', 'Bar'], ['gym', 'Gym'], ['hall', 'Event hall'], ['garden', 'Garden'], ['parking', 'Parking'], ['view', 'View']],
+    labelName(k) { const l = this.photoLabels.find(x => x[0] === k); return l ? l[1] : ''; },
+    async labelPhoto(p, label) {
+      try { this.setPage(await this.api('POST', '/photos/' + p.id + '/label', { label })); this.toast(label ? 'Labelled ' + this.labelName(label) : 'Label removed'); }
+      catch (e) { this.toast(e.message, true); }
+    },
     photoURL(p, size) { return this.pg.media_base + p.file + '-' + size + '.jpg'; },
     // upload sends the photo itself as the request body. The server shrinks
     // it, so owners can pick photos straight from their phone.
     async upload(ev, kind, roomTypeId) {
       const files = [...ev.target.files];
       ev.target.value = '';
-      for (const f of files) {
-        if (f.size > this.pg.limits.upload_bytes) { this.toast(f.name + ' is too large. Choose a photo under ' + mb(this.pg.limits.upload_bytes) + '.', true); continue; }
-        this.uploading = kind === 'cover' ? 'cover' : 'room' + roomTypeId;
+      for (const raw of files) {
+        this.uploading = kind === 'room' ? 'room' + roomTypeId : kind;
+        const f = await shrinkPhoto(raw); // T121: smaller before it is sent
+        if (f.size > this.pg.limits.upload_bytes) { this.toast(raw.name + ' is too large. Choose a photo under ' + mb(this.pg.limits.upload_bytes) + '.', true); this.uploading = ''; continue; }
         try {
-          const q = kind === 'cover' ? 'kind=cover' : 'kind=room&room_type_id=' + roomTypeId;
+          const q = kind === 'room' ? 'kind=room&room_type_id=' + roomTypeId : 'kind=' + kind;
           const res = await fetch('/owner/api/photos?' + q, { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', Authorization: 'Bearer ' + this.token }, body: f });
           const data = await res.json().catch(() => ({}));
           if (res.status === 401) { this.logout(); return; }
           if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
           this.setPage(data);
           this.toast(kind === 'cover' ? 'Cover photo saved' : 'Photo added');
-        } catch (e) { this.toast(f.name + ': ' + e.message, true); break; }
+        } catch (e) { this.toast(raw.name + ': ' + e.message, true); } // the next photo still goes up (T123: a repeated one is refused alone)
         finally { this.uploading = ''; }
       }
     },

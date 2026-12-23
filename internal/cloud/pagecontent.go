@@ -7,6 +7,7 @@ package cloud
 import (
 	"context"
 	"net/url"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -36,6 +37,7 @@ type pageContent struct {
 	WhatsApp    string // wa.me link with a ready-made first message
 	Cover       *Photo
 	RoomPhotos  map[int64][]Photo
+	HotelPhotos []Photo // of the hotel itself (T121)
 }
 
 // houseRule is one line of the booking page's house rules (T63).
@@ -99,10 +101,17 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 		if ph.Kind == "cover" {
 			cp := ph
 			pc.Cover = &cp
+		} else if ph.Kind == "hotel" {
+			pc.HotelPhotos = append(pc.HotelPhotos, ph)
 		} else {
 			pc.RoomPhotos[ph.RoomTypeID] = append(pc.RoomPhotos[ph.RoomTypeID], ph)
 		}
 	}
+	// T127: the frontage first, then the reception and so on; unlabelled
+	// photos keep the order they were added in, after those.
+	sort.SliceStable(pc.HotelPhotos, func(i, j int) bool {
+		return labelRank(pc.HotelPhotos[i].Label) < labelRank(pc.HotelPhotos[j].Label)
+	})
 	if pc.Cover != nil {
 		meta.Image = base + "media/" + pc.Cover.Large()
 		meta.ImageW, meta.ImageH = pc.Cover.Width, pc.Cover.Height

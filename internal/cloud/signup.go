@@ -27,8 +27,10 @@ type codeSender interface {
 type draft struct {
 	Name, Slug, Owner, Email, Mode, Hash, Address, Area, City, State, Ref string
 	Lat, Lng                                                              int64
-	PhoneOK, EmailOK                                                      bool   // proved by a code (T116)
-	Photo                                                                 string // the cover photo waiting in signupPhotos (T116)
+	PhoneOK, EmailOK                                                      bool              // proved by a code (T116)
+	Photo                                                                 string            // the cover photo waiting in signupPhotos (T116)
+	Photos                                                                []string          // more photos of the hotel, waiting there too (T121)
+	Prints                                                                map[string]uint64 `json:",omitempty"` // each waiting photo's fingerprint, so one isn't added twice (T123)
 }
 
 var ngMobile = regexp.MustCompile(`^(0|\+?234)([789]\d{9})$`)
@@ -44,13 +46,12 @@ func mobile(p string) string {
 var mapPair = regexp.MustCompile(`(?:@|[?&](?:ll|q)=)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,|&|$|/)`)
 
 func parsePin(lat, lng, link string) (int64, int64, error) {
-	if link != "" {
-		u, _ := url.QueryUnescape(link)
-		m := mapPair.FindStringSubmatch(u)
-		if m == nil {
-			return 0, 0, bad("That link doesn’t hold a position. Use your current location, or tap your hotel on the map.")
+	if link = strings.TrimSpace(link); link != "" {
+		a, b, ok := pairIn(link)
+		if !ok {
+			return 0, 0, bad("That link doesn’t hold a position. In Google Maps, press and hold on your hotel, then copy the numbers at the top (like 6.4598, 7.5380) and paste them here. Or use Find, or tap your hotel on the map.")
 		}
-		lat, lng = m[1], m[2]
+		lat, lng = a, b
 	}
 	a, e := strconv.ParseFloat(lat, 64)
 	b, f := strconv.ParseFloat(lng, 64)
@@ -321,6 +322,18 @@ func (s *Server) verifyCode(ctx context.Context, id, code, emailCode, purpose st
 // Hotel" becomes "firsthotel" (firsthotel.ghms.ng). Letters and digits
 // only, accents dropped, at most 40; a very short name gets "hotel" added.
 func SlugFromName(name string) string {
+	slug := plainSlug(name)
+	if len(slug) > 40 {
+		slug = slug[:40]
+	}
+	if len(slug) < 3 {
+		slug += "hotel"
+	}
+	return slug
+}
+
+// plainSlug is a name in plain letters and digits, accents dropped.
+func plainSlug(name string) string {
 	plain := map[rune]rune{'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
 		'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ù': 'u', 'ú': 'u',
 		'û': 'u', 'ü': 'u', 'ñ': 'n', 'ç': 'c', 'ọ': 'o', 'ẹ': 'e', 'ṣ': 's'}
@@ -333,14 +346,7 @@ func SlugFromName(name string) string {
 			b.WriteRune(c)
 		}
 	}
-	slug := b.String()
-	if len(slug) > 40 {
-		slug = slug[:40]
-	}
-	if len(slug) < 3 {
-		slug += "hotel"
-	}
-	return slug
+	return b.String()
 }
 
 // suggestSlug is the first free address from the name: the name itself,
@@ -360,6 +366,92 @@ func (s *Server) suggestSlug(ctx context.Context, name, city string) string {
 		}
 	}
 	return ""
+}
+
+// slugWords are the words of a name as they go into an address: plain
+// letters and digits, accents dropped.
+func slugWords(name string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '-' || r == '&' || r == '.' || r == ',' || r == '/' }) {
+		if p := plainSlug(w); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// addressWords are words most hotels' names share: an address without them
+// is shorter and still the hotel's.
+var addressWords = map[string]bool{"hotel": true, "hotels": true, "suites": true, "suite": true, "guest": true, "house": true,
+	"guesthouse": true, "lodge": true, "inn": true, "motel": true, "resort": true, "resorts": true, "apartments": true,
+	"the": true, "and": true, "of": true, "ltd": true, "limited": true, "nig": true, "international": true, "intl": true}
+
+// slugOptions are a few free web addresses for a hotel to choose from (T119):
+// the name, the name without "hotel" and the like, its first and last
+// words, initials ("Danny White Hotel" → dwhotel, dw-hotel), the first name
+// shortened ("dannywhite" → danwhite), with the town, or with a hyphen.
+// Only addresses that are free and allowed are given, at most n.
+func (s *Server) slugOptions(ctx context.Context, name, city string, n int) []string {
+	ws := slugWords(name)
+	if len(ws) == 0 {
+		return []string{}
+	}
+	var core []string // without the common words
+	for _, w := range ws {
+		if !addressWords[w] {
+			core = append(core, w)
+		}
+	}
+	if len(core) == 0 {
+		core = ws
+	}
+	join := func(parts ...string) string { return strings.Join(parts, "") }
+	initials := func(list []string) string {
+		var b strings.Builder
+		for _, w := range list {
+			b.WriteByte(w[0])
+		}
+		return b.String()
+	}
+	short := func(w string) string { // "danny" → "dan", "olumide" → "olu"
+		if len(w) > 4 {
+			return w[:3]
+		}
+		return w
+	}
+	var tries []string
+	tries = append(tries, join(ws...), join(core...))
+	if len(core) >= 2 {
+		tries = append(tries,
+			join(short(core[0]), join(core[1:]...)), // danwhite
+			join(core[0], core[len(core)-1]),        // first and last
+			strings.Join(core, "-"),                 // danny-white
+			join(initials(core), "hotel"),           // dwhotel
+			join(core[0], initials(core[1:])),       // dannyw
+			initials(ws),                            // dwh
+		)
+	} else {
+		tries = append(tries, join(core[0], "hotel"), join(short(core[0]), "hotel"), join(core[0], "hotels"))
+	}
+	if c := SlugFromName(city); city != "" && len(c) >= 3 {
+		tries = append(tries, join(join(core...), c), join(core...)+"-"+c)
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, t := range tries {
+		t = trimSlug(strings.Trim(t, "-"))
+		if len(t) < 3 || seen[t] {
+			continue
+		}
+		seen[t] = true
+		if s.available(ctx, t) {
+			out = append(out, t)
+			if len(out) == n {
+				break
+			}
+		}
+	}
+	return out
 }
 
 func trimSlug(s string) string {
@@ -426,10 +518,8 @@ func (s *Server) register(ctx context.Context, id string) (Tenant, draft, error)
 		return t, d, e
 	}
 	t, e = s.control.TenantByID(ctx, tid)
-	if e == nil && d.Photo != "" { // the cover photo chosen during sign-up; the hotel exists without it
-		if err := s.keepSignupPhoto(ctx, t, d.Photo); err != nil {
-			s.log.Error("sign-up photo", "tenant", t.ID, "err", err)
-		}
+	if e == nil { // the photos chosen during sign-up; the hotel exists without them
+		s.keepSignupPhotos(ctx, t, d)
 	}
 	return t, d, e
 }
@@ -438,13 +528,18 @@ func (s *Server) signupRoutes(m *http.ServeMux) {
 		m.HandleFunc("GET "+path, s.wizard)
 		m.HandleFunc("POST "+path+"/step", s.wizard)
 	}
+	m.HandleFunc("GET /signup/place", s.signupPlace) // T120
 	m.HandleFunc("GET /signup/available", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.available(r.Context(), r.URL.Query().Get("slug")))
 	})
 	// T65: the web address made from the hotel's name, free to use.
 	m.HandleFunc("GET /signup/suggest", func(w http.ResponseWriter, r *http.Request) {
-		slug := s.suggestSlug(r.Context(), r.URL.Query().Get("name"), r.URL.Query().Get("city"))
-		writeJSON(w, 200, map[string]string{"slug": slug, "address": slug + "." + Brand()})
+		name, city := r.URL.Query().Get("name"), r.URL.Query().Get("city")
+		if len(name) > 100 {
+			name = name[:100]
+		}
+		slug := s.suggestSlug(r.Context(), name, city)
+		writeJSON(w, 200, map[string]any{"slug": slug, "address": slug + "." + Brand(), "options": s.slugOptions(r.Context(), name, city, 6)})
 	})
 	m.HandleFunc("GET /admin/api/drafts", s.adminMay("support", s.draftList))
 	m.HandleFunc("POST /signup/photo", s.signupPhotoUpload)
@@ -538,8 +633,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			lng = fmt.Sprintf("%.6f", float64(d.Lng)/1e6)
 		}
 
-		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
-			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref")}); e != nil {
+		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Rail": signupRail(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
+			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "Photos": d.photos(), "PhotoSlots": signupPhotoMax - len(d.photos()), "PhotoTotal": signupPhotoMax, "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
 	}
@@ -661,7 +756,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 			show("Choose a plan")
 			return
 		}
-		next = "location"
+		next = "address" // T120: the address first, so it can place the pin
 	case "owner": // the owner's name, email and password
 		d.Owner = strings.TrimSpace(v("owner"))
 		if !d.EmailOK { // a proved email stays as proved
@@ -695,17 +790,32 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		d.Hash = hash
 		next = "plan"
 	case "location": // the map pin
-		if e := d.pin(r.PostForm); e != nil {
+		form := r.PostForm
+		if link := strings.TrimSpace(form.Get("link")); link != "" { // a Google short link holds no position until opened
+			long, err := longMapLink(ctx, link)
+			if err != nil {
+				show("That short link couldn’t be opened. Open it in Google Maps, press and hold on your hotel, and paste the numbers it shows instead.")
+				return
+			}
+			form.Set("link", long)
+		}
+		if e := d.pin(form); e != nil {
 			show(e.Error())
 			return
 		}
-		next = "address"
+		next = "photo"
+		if d.Address == "" { // a draft from before the address came first
+			next = "address"
+		}
 	case "address":
 		if e := d.address(r.PostForm); e != nil {
 			show(e.Error())
 			return
 		}
-		next = "photo"
+		next = "location"
+		if d.Lat != 0 || d.Lng != 0 { // a draft from before: its pin is in already
+			next = "photo"
+		}
 	case "photo": // the photo itself comes by /signup/photo; this only moves on
 		next = "review"
 	case "review":
@@ -748,13 +858,31 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 }
 
 // photoError is what went wrong with an upload, from /signup/photo.
-var photoError = map[string]string{"big": "That photo is too large, or didn’t arrive. Choose one under 10 MB and try again.", "bad": "That file isn’t a photo we can use. Choose a JPEG or PNG."}
+var photoError = map[string]string{"big": "A photo was too large, or didn’t arrive. Choose ones under 10 MB and try again.", "bad": "A file wasn’t a photo we can use. Choose JPEG or PNG photos.",
+	"many": "Only the first 6 photos were kept. Add more later in your dashboard.",
+	"same": "You chose the same photo twice, so it was added only once."}
 
 // signupSteps is the sign-up, one small thing at a time (T70). A draft saved
 // under an older, bigger step carries on at the matching one.
 var signupSteps = []struct{ step, name string }{
-	{"phone", "Contact"}, {"code", "Code"}, {"hotel", "Hotel"}, {"owner", "You"},
-	{"plan", "Plan"}, {"location", "Map pin"}, {"address", "Address"}, {"photo", "Photo"}, {"review", "Review"},
+	{"phone", "Phone or email"}, {"code", "Code"}, {"hotel", "Hotel name"}, {"owner", "Your account"},
+	{"plan", "Plan"}, {"address", "Address"}, {"location", "Map pin"}, {"photo", "Photos"}, {"review", "Review"},
+}
+
+// railStep is one line of the step list beside the sign-up (T122).
+type railStep struct {
+	Num        int
+	Name       string
+	Done, Here bool
+}
+
+func signupRail(step string) []railStep {
+	now := stepNum(step)
+	out := make([]railStep, len(signupSteps))
+	for i, x := range signupSteps {
+		out[i] = railStep{Num: i + 1, Name: x.name, Done: i+1 < now, Here: i+1 == now}
+	}
+	return out
 }
 
 func stepNum(step string) int {

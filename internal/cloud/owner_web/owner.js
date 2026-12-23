@@ -11,9 +11,20 @@ const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', pa
 const MAIN_TABS = [['overview', 'Overview'], ['bookings', 'Bookings'], ['transfers', 'Payments'], ['rooms', 'Rooms']];
 const MORE_TABS = [['page', 'Booking page'], ['listing', 'Listing and reviews'], ['payments', 'Paystack payments'], ['shifts', 'Cash shifts'], ['activity', 'Staff activity'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['billing', 'Subscription']];
 
+// T128: the menu, grouped as in the sidebar; the first group is also the
+// phone's tab bar.
+const OWNER_NAV = [
+  { sec: '', items: [['overview', 'Overview', 'home'], ['bookings', 'Bookings', 'calendar'], ['transfers', 'Payments', 'cash'], ['rooms', 'Rooms', 'bed']] },
+  { sec: 'Your page', items: [['page', 'Booking page', 'door'], ['listing', 'Listing and reviews', 'list']] },
+  { sec: 'Money', items: [['payments', 'Paystack payments', 'money'], ['shifts', 'Cash shifts', 'receipt'], ['billing', 'Subscription', 'key']] },
+  { sec: 'Team and settings', items: [['activity', 'Staff activity', 'users'], ['alerts', 'Alerts', 'bell'], ['settings', 'Settings', 'gear']] },
+];
+
 function owner() {
   return {
-    MAIN_TABS, MORE_TABS, inMore() { return MORE_TABS.some(t => t[0] === this.tab); },
+    MAIN_TABS, MORE_TABS, OWNER_NAV, inMore() { return MORE_TABS.some(t => t[0] === this.tab); },
+    tabName() { for (const s of OWNER_NAV) for (const [k, v] of s.items) if (k === this.tab) return v; return 'Overview'; },
+    navCount(k) { return !this.st ? 0 : k === 'transfers' ? (this.st.transfers_to_check || 0) : k === 'bookings' ? (this.st.cancels_to_check || 0) : 0; },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;
@@ -68,6 +79,14 @@ function owner() {
       this.error = '';
       try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
       catch (e) { this.error = e.message; }
+    },
+    // T130: the owner's own password; the answer is a new token, as every
+    // other session ends.
+    async changeOwnPassword(current, next) {
+      const r = await this.api('POST', '/password', { current, new: next });
+      this.token = r.token; localStorage.setItem('hms_owner', r.token);
+      this.toast('Password changed. Other phones and computers are signed out.');
+      return true;
     },
     logout() { this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
     notices: [],

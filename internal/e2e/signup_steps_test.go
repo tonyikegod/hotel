@@ -87,10 +87,10 @@ func TestSignupTestModeAndFreeHotels(t *testing.T) {
 		t.Fatalf("Back from the owner step should return to the hotel step, filled in: %.400s", page)
 	}
 	c.details(url.Values{"owner": {"Test Owner"}, "name": {"Test Mode Hotel"}, "slug": {"testmode"}, "email": {"testmode@example.com"}, "password": {"owner-password"}, "mode": {"cloud"}})
-	if _, page = c.form("/signup/step", "location", url.Values{"lat": {"6.6"}, "lng": {"3.4"}}); !strings.Contains(page, "Step 7 of 9") || !strings.Contains(page, `name="address"`) {
-		t.Fatal("after the pin comes the address, on its own step")
+	if _, page = c.form("/signup/step", "address", testPin()); !strings.Contains(page, "Step 7 of 9") || !strings.Contains(page, `id="place-q" value="3 Road, Ikeja, Lagos, Lagos"`) {
+		t.Fatal("after the address comes the pin, with the address ready to find it")
 	}
-	c.post("address", testPin())
+	c.post("location", url.Values{"link": {"https://www.google.com/maps/place/Hotel/@6.60,3.39,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d6.6012!4d3.4012"}})
 	c.post("photo", url.Values{})
 	if resp := c.post("review", url.Values{"confirm": {"yes"}}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d", resp.StatusCode)
@@ -226,8 +226,8 @@ func TestSignupResumesAtEveryStep(t *testing.T) {
 	}{
 		{"owner", url.Values{"owner": {"Ada"}, "password": {"owner-password"}}},
 		{"plan", url.Values{"mode": {"cloud"}}},
-		{"location", testPin()},
 		{"address", testPin()},
+		{"location", testPin()},
 		{"photo", url.Values{}},
 		{"review", url.Values{"confirm": {"yes"}}},
 	} {

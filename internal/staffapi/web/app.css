@@ -645,3 +645,72 @@ details.fold>summary{color:var(--link)}
 .rrpick .hit{border:1px solid var(--line-2);border-radius:var(--r);padding:12px}
 .rrpick .hit:hover{background:var(--surface-2)}
 .rrpick span{display:flex;flex-direction:column;gap:2px}
+
+/* ==== T128: the premium look, for the staff app and the owner dashboard ====
+   "Night desk": a hotel's front desk after dark. The sidebar is the night
+   (deep navy) on a computer; the work sits on cool white paper; brass, the
+   colour of a room key, marks only what is premium or needs a second look.
+   On a phone the app has an app bar on top and a floating tab bar below. */
+:root{
+  --night:#0c1a36;--night-2:#15284d;--night-3:#22386a;--night-ink:#e8eefc;--night-mute:#93a4c6;
+  --brass:#b9852a;--brass-soft:#fbf3e4;
+  --bg:#f3f5fa;--surface-2:#eef2f8;--line:#e3e8f1;--line-2:#cfd7e6;
+  --text:#0c1a36;--text-2:#55627a;
+  --r-sm:10px;--r:14px;--r-lg:18px;--r-xl:26px;
+  --shadow:0 1px 2px rgba(12,26,54,.04),0 6px 18px -10px rgba(12,26,54,.14);
+  --shadow-lg:0 24px 48px -16px rgba(12,26,54,.28);
+}
+[data-theme=dark]{--night:#070e1f;--night-2:#0f1a33;--night-3:#1b2a4d;--brass:#e0b25c;--brass-soft:#3a2e14}
+body{font-feature-settings:"tnum" 1,"ss01" 1}
+h1{letter-spacing:-.025em}
+/* the sidebar: the night */
+@media screen and (min-width:900px){
+  .shell{background:linear-gradient(to right,var(--night) 260px,transparent 260px);grid-template-columns:260px minmax(0,1fr)}
+  .side{background:var(--night);border-right:0;color:var(--night-ink)}
+  .side .brand{padding:20px 20px 14px;color:#fff}.side .brand small{color:var(--night-mute)}
+  .side .brand img{box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+  .side .place{margin:0 12px 6px;padding:12px 14px;border-radius:var(--r);background:var(--night-2);border:1px solid var(--night-3);color:#fff}
+  .side .place small{color:var(--night-mute)}
+  .side .nav::before{background:linear-gradient(var(--night),transparent)}.side .nav::after{background:linear-gradient(transparent,var(--night))}
+  .side .navsec{color:var(--night-mute);font-weight:500;letter-spacing:0;margin:18px 12px 6px}
+  .side .nav a{color:#d7e0f3;font-weight:500;border-radius:var(--r-sm)}
+  .side .nav a .i{color:var(--night-mute)}
+  .side .nav a:hover{background:var(--night-2);color:#fff}
+  .side .nav a.on{background:#fff;color:var(--night);box-shadow:0 6px 18px -8px rgba(0,0,0,.5)}
+  .side .nav a.on .i{color:var(--brand)}
+  .side .foot{border-top:1px solid var(--night-3)}
+  .side .who{color:#fff}.side .who:hover{background:var(--night-2)}.side .who small{color:var(--night-mute)}
+  .side .who .av{background:var(--night-3);color:#fff}
+  .main{padding:0 40px 64px}
+  .top{margin:0 -40px 28px;padding:12px 40px;background:rgba(255,255,255,.82);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);position:sticky;top:0;z-index:30}
+  [data-theme=dark] .top{background:rgba(18,27,46,.85)}
+}
+/* cards and numbers */
+.card,.stat,.kpi,.tile,.qbtn{border-radius:var(--r-lg);border-color:var(--line);box-shadow:var(--shadow)}
+.card{padding:22px}
+.stat .v,.kpi b{letter-spacing:-.02em}
+.btn{border-radius:12px;font-weight:600}
+.btn:not(.ghost):not(.light):not(.danger){box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 14px -8px rgba(29,78,216,.7)}
+input,select,textarea{border-radius:12px}
+.pill.ok{background:var(--good-bg);border-color:transparent;color:var(--good)}
+.chip.premium,.badge.premium{background:var(--brass-soft);color:var(--brass)}
+/* phones: an app */
+@media screen and (max-width:899px){
+  body{background:var(--bg)}
+  .top{background:rgba(255,255,255,.9);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
+  [data-theme=dark] .top{background:rgba(18,27,46,.9)}
+  .bottombar{inset:auto 10px calc(10px + env(safe-area-inset-bottom)) 10px;padding:6px;border:1px solid var(--line);border-radius:24px;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px);box-shadow:0 18px 40px -14px rgba(12,26,54,.35)}
+  [data-theme=dark] .bottombar{background:rgba(18,27,46,.94)}
+  .bottombar a,.bottombar button{min-height:54px;border-radius:18px;font-size:12.5px}
+  .bottombar .on{background:var(--accent-soft)}
+  .main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  .side.expanded{inset:auto 10px calc(84px + env(safe-area-inset-bottom)) 10px;border-radius:var(--r-xl);background:var(--surface)}
+  .card{padding:18px;border-radius:20px}
+}
+/* the sign-in: the night outside, the desk lamp on */
+.login{background:radial-gradient(60% 50% at 50% 0%,#1f3d82 0%,transparent 70%),var(--night)}
+.login .card{border:0;padding:32px;box-shadow:0 40px 80px -30px rgba(0,0,0,.7)}
+.login .card .btn{min-height:50px;font-size:17px}
+@media (max-width:480px){.login{place-items:end center;padding:0}.login .card{width:100%;border-radius:28px 28px 0 0;padding:28px 22px calc(28px + env(safe-area-inset-bottom))}}
+.login .forgot{margin-top:14px}.login .forgot summary{color:var(--link);font-size:var(--t-small);cursor:pointer}.login .forgot p{margin:8px 0 0}
+.dailyreg{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;border-left:4px solid var(--brass)}.dailyreg h2{margin:0 0 4px}.dailyreg p{margin:0;max-width:62ch}.dailyreg form{align-items:flex-end;gap:10px}.dailyreg label{margin:0}

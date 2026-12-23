@@ -1,4 +1,80 @@
 {{template "pagehead" .Meta}}
+{{/* T124: a hotel's own page, laid out like a hotel's: the banner with what
+     to do first, dates right under it, then photos, rooms and the facts, with
+     the contact card beside them on a computer. No script runs here. */}}
+<style>
+main:has(.hp){max-width:1180px}
+main:has(.hp) .hero-in{max-width:1180px;padding-bottom:64px}
+.hero::after{background:linear-gradient(180deg,rgba(15,27,45,.1) 20%,rgba(15,27,45,.85) 100%)}
+.hp-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 4px;font-size:.95rem;color:#e6edff}
+.hp-top b{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.16);backdrop-filter:blur(6px);font-weight:600;color:#fff}
+.hero h1{margin-bottom:10px}
+.hero .hp-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.hero a.btn{background:rgba(255,255,255,.95);border-color:transparent}
+.hero a.btn.main{background:var(--blue);color:#fff}
+.hero a.btn.wa{background:#16a34a;color:#fff}
+form.hp-search{position:relative;z-index:2;margin:-38px 0 0;display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;padding:18px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 40px rgba(15,27,45,.12)}
+form.hp-search label{min-width:0}
+form.hp-search button{min-height:48px;padding:0 26px}
+.hp-times{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 2px 0;font-size:.9rem;color:var(--muted)}
+.hp{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:36px;align-items:start;margin-top:32px}
+.hp>div>section,.hp>div>.notice,.hp>div>.error{margin:0 0 36px}
+.hp h2{font-size:1.5rem;margin:0 0 14px}
+.hp-side{position:sticky;top:20px;display:grid;gap:16px}
+.hp-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px rgba(15,27,45,.04)}
+.hp-card h3{margin:0 0 12px;font-size:1.1rem}
+.hp-card p{margin:0 0 6px}
+.hp-card .btn{width:100%;margin-top:10px}
+.hp-trust{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:.95rem}
+.hp-trust li{display:flex;gap:10px;align-items:flex-start}
+.hp-trust li::before,.hp-has li::before{content:"✓";flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e8f5ee;color:var(--ok);font-weight:700;font-size:.8rem}
+.mosaic{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:200px 200px;gap:8px;border-radius:16px;overflow:hidden}
+.mosaic a{position:relative;display:block;background:var(--soft)}
+.mosaic a:first-child{grid-row:1/3}
+.mosaic img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .3s}
+.mosaic a:hover img{transform:scale(1.03)}
+.mosaic .more{position:absolute;right:12px;bottom:12px;padding:8px 14px;border-radius:99px;background:#fff;color:var(--ink);font-weight:600;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.mosaic.n1{grid-template-columns:1fr;grid-template-rows:380px}.mosaic.n1 a:first-child{grid-row:auto}
+.mosaic.n2{grid-template-columns:1fr 1fr;grid-template-rows:320px}.mosaic.n2 a:first-child{grid-row:auto}
+.mosaic.n3,.mosaic.n4{grid-template-columns:2fr 1fr}.mosaic.n4 a:nth-child(4){display:none}
+.about p{margin:0 0 12px;font-size:1.05rem;line-height:1.7;color:#2b3647}
+.hp-has{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 20px}
+.hp-has li{display:flex;gap:10px;align-items:center}
+.room{display:grid;grid-template-columns:240px minmax(0,1fr);gap:0;padding:0;overflow:hidden;margin:0 0 18px}
+.room-pic{display:block;background:var(--soft) center/cover;min-height:200px}
+.room-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.room-in{padding:20px 22px;display:flex;flex-direction:column;gap:8px}
+.room h3{margin:0;font-size:1.25rem}
+.room .chips{margin:4px 0 0}
+.room-foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.room-foot .price{font-size:1.45rem}
+.room-left{font-size:.9rem;font-weight:600;color:#b45309}
+.room-left.out{color:var(--err)}
+.room details{grid-column:2;padding:0 22px 20px}.room details[open]{grid-column:1/-1}
+.room summary{display:inline-flex;justify-content:center;min-height:48px;padding:0 24px;border-radius:8px;background:var(--blue);color:#fff;margin:0}
+.room details[open] summary{background:#fff;color:var(--blue);border:1px solid var(--line-2)}
+.room .photos{display:flex;gap:6px;margin:2px 0 0}.room .photos img{width:64px;height:48px;object-fit:cover;border-radius:6px}
+.empty{padding:28px;text-align:center;background:var(--soft);border:1px dashed var(--line-2);border-radius:16px}
+.empty p{margin:6px 0 0}
+.hp-rules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 20px;margin-bottom:12px}
+.hp-rules li{display:flex;gap:6px;align-items:center}.hp-rules strong{font-weight:600}
+.hp-rules li span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:.8rem}
+.hp-rules .yes span{background:var(--ok)}.hp-rules .no span{background:var(--err)}
+.review{margin:0 0 12px}.review .stars{color:#f59e0b;letter-spacing:2px}
+.hp-staff{margin:8px 0 0;font-size:.9rem}
+@media (max-width:960px){.hp{grid-template-columns:1fr;gap:0}.hp-side{position:static;margin-bottom:36px}}
+@media (max-width:640px){
+ form.hp-search{grid-template-columns:1fr 1fr;margin-top:-28px;padding:14px}form.hp-search button{grid-column:1/-1}
+ .hero .hp-go{gap:8px}.hero .hp-go a.btn{flex:1 1 0;min-height:44px;padding:0 10px;font-size:.92rem}
+ .hp-has{grid-template-columns:1fr 1fr;gap:10px 12px}
+ .mosaic{grid-template-columns:1fr 1fr;grid-template-rows:220px 120px}.mosaic a:first-child{grid-column:1/-1;grid-row:auto}.mosaic a:nth-child(n+4){display:none}
+ .mosaic.n1{grid-template-rows:240px}.mosaic.n2{grid-template-rows:240px}.mosaic.n2 a:first-child{grid-column:auto}
+ .room{grid-template-columns:1fr}.room details{grid-column:1}.room-pic{min-height:190px}
+}
+/* T128: an app-like bar on phones */
+.mbar{display:none}
+@media (max-width:700px){body:has(.mbar) main{padding-bottom:100px}.mbar{display:flex;gap:8px;position:fixed;inset:auto 10px calc(10px + env(safe-area-inset-bottom));z-index:50;padding:8px;border-radius:22px;border:1px solid var(--line);background:#fffffff2;backdrop-filter:blur(14px);box-shadow:0 18px 40px -14px #0c1a3659}.mbar a{flex:1;display:grid;place-items:center;min-height:48px;border-radius:16px;font-weight:600;text-decoration:none;color:var(--ink);background:var(--soft)}.mbar .go{flex:1.4;background:var(--blue);color:#fff}}
+</style>
 <header class="hero{{if not .Page.Cover}} plain{{end}}">
 {{- with .Page.Cover}}
 {{/* Phones take the 800 px photo (260 px × 3 = 780): sharp on any phone and
@@ -8,22 +84,28 @@
 {{- end}}
 <div class="hero-in">
   {{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
-  {{with .Tenant.City}}<p class="eyebrow">{{.}}</p>{{end}}
+  {{range .Announcements}}{{if .Urgent}}<style>.hp-alert{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;max-width:640px;margin:0 0 18px;padding:12px 16px;border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.25);border-left:5px solid #dc2626}
+.hp-alert b{font-size:1.05rem}.hp-alert span{color:var(--muted);font-size:.95rem}.hp-alert .until{font-weight:600;color:#b91c1c}</style><p class="hp-alert" role="status"><b>{{.Title}}</b>{{with .Body}}<span>{{.}}</span>{{end}}{{with .ShowUntil}}<span class="until">Until {{date .}}</span>{{end}}</p>{{end}}{{end}}
+  <p class="eyebrow">{{with .Contact.Area}}{{.}} · {{end}}{{.Tenant.City}}{{with .Contact.State}}{{if ne . $.Tenant.City}}, {{.}}{{end}}{{end}}</p>
   <h1>{{.Tenant.Name}}</h1>
-  <span class="rule"></span>
+  {{if or .Rating .Open}}<p class="hp-top">{{with .Rating}}<b>★ {{.}}</b>{{end}}{{if .Open}}<b>✓ Book online</b>{{end}}</p>{{end}}
+  <div class="hp-go">
+    <a class="btn main" href="#rooms">{{if .Options}}See rooms{{else}}Check dates{{end}}</a>
+    {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">WhatsApp</a>{{end}}
+    {{with .Contact.Phone}}<a class="btn" href="tel:{{$.Contact.PhoneLink}}">Call</a>{{end}}
+  </div>
 </div>
 </header>
-<p class="where">{{.Contact.Address}}{{if and .Contact.Address .Contact.Phone}} · {{end}}{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}{{with .Contact.Email}} · <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Contact.Website}} · <a href="{{.}}" rel="noopener">Website</a>{{end}}</p>
-<div class="links">
-  {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
-  {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}}
-  {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
-  <a class="btn" href="{{.Share}}" rel="noopener">Share on WhatsApp</a>
-</div>
 
-{{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>
-{{end}}
-{{with .Gallery}}{{template "gallery" .}}{{end}}
+<form class="hp-search dates" method="get" action="{{.Base}}#rooms" aria-label="Check availability">
+  <label>Check-in <input type="date" name="check_in" value="{{.CheckIn}}" min="{{.Today}}" required></label>
+  <label>Check-out <input type="date" name="check_out" value="{{.CheckOut}}" min="{{.Today}}" required></label>
+  <button>Check availability</button>
+</form>
+<p class="hp-times">{{if or .Contact.CheckInTime .Contact.CheckoutTime}}<span>{{with .Contact.CheckInTime}}Check-in from {{.}}{{end}}{{if and .Contact.CheckInTime .Contact.CheckoutTime}} · check-out by {{else if .Contact.CheckoutTime}}Check-out by {{end}}{{.Contact.CheckoutTime}}</span>{{end}}{{if .Nights}}<span>{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</span>{{end}}</p>
+
+<div class="hp">
+<div>
 {{if not .Open}}
 <div class="notice">
   <strong>{{.ClosedReason}}</strong>
@@ -32,35 +114,85 @@
 </div>
 {{end}}
 
-{{if or .Page.Description .Page.Amenities}}<div class="about">
+{{with .Gallery}}{{template "gallerycss"}}
+<section class="gal" id="{{.ID}}" aria-label="Photos">
+<div class="mosaic n{{if lt .Total 5}}{{.Total}}{{else}}5{{end}}">
+{{- range $i, $s := .Slides}}{{if lt $i 5}}<a href="#{{.Key}}"><img src="{{.Base}}{{if eq $i 0}}{{.Photo.Medium}}{{else}}{{.Photo.Small}}{{end}}" {{with .Photo.Size 400}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="{{.Caption}}, photo {{.Num}} of {{$.Gallery.Total}}" loading="lazy" decoding="async">{{if and (eq $i 4) (gt $.Gallery.Total 5)}}<span class="more">See all {{$.Gallery.Total}} photos</span>{{else if and (eq $i 0) (gt $.Gallery.Total 1) (lt $.Gallery.Total 5)}}<span class="more">See all {{$.Gallery.Total}} photos</span>{{end}}</a>{{end}}{{end -}}
+</div>
+{{template "galviews" .}}
+</section>
+{{end}}
+
+{{if or .Page.Description .Page.Amenities}}<section class="about">
+  <h2>About {{.Tenant.Name}}</h2>
   {{range .Page.Description}}<p>{{.}}</p>{{end}}
-  {{with .Page.Amenities}}<ul class="chips" aria-label="Amenities">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-</div>{{end}}
+  {{with .Page.Amenities}}<h3>What this hotel offers</h3><ul class="hp-has" aria-label="Amenities">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>{{end}}
+
+{{with .Announcements}}<style>/* T125: the hotel's news, and an urgent notice in the banner */
+.news{margin:8px 0 36px}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.post{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#fff}
+.post>img{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;background:var(--soft)}
+.post-in{padding:16px 18px 18px}
+.post-meta{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:.82rem;color:var(--muted)}
+.tag{padding:2px 10px;border-radius:99px;font-weight:600;letter-spacing:.02em;background:var(--blue-soft);color:var(--blue)}
+.tag.k-offer{background:#ecfdf3;color:#15803d}.tag.k-notice{background:#fff7ed;color:#c2410c}
+.post.urgent{border-color:#fca5a5}.post.urgent .tag{background:#fef2f2;color:#b91c1c}
+.post h3{margin:0 0 6px;font-size:1.12rem;line-height:1.3}
+.post-text{margin:0;color:#2b3647;white-space:pre-line}
+.post .until{margin:10px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}</style><section id="news" class="news">
+  <h2>News from the hotel</h2>
+  <div class="posts">{{range .}}<article class="post{{if .Urgent}} urgent{{end}}">
+    {{with .Pic}}<img src="{{$.Base}}media/{{.Medium}}" srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 700px) 100vw, 400px" alt="" loading="lazy" decoding="async">{{end}}
+    <div class="post-in">
+      <p class="post-meta"><span class="tag k-{{.Kind}}">{{.KindName}}</span>{{with .Posted}}<time datetime="{{.}}">{{date .}}</time>{{end}}</p>
+      <h3>{{.Title}}</h3>
+      {{with .Body}}<p class="post-text">{{.}}</p>{{end}}
+      {{with .ShowUntil}}<p class="until">Until {{date .}}</p>{{end}}
+    </div>
+  </article>{{end}}</div>
+</section>{{end}}
 
 {{with .Error}}<div class="error">{{.}}</div>{{end}}
 
-<form class="dates" method="get" action="{{.Base}}">
-  <label>Check-in <input type="date" name="check_in" value="{{.CheckIn}}" min="{{.Today}}" required></label>
-  <label>Check-out <input type="date" name="check_out" value="{{.CheckOut}}" min="{{.Today}}" required></label>
-  <button>Check availability</button>
-</form>
-{{with .Contact.CheckInTime}}<p class="muted small">Check-in from {{.}} · check-out by {{$.Contact.CheckoutTime}}</p>{{end}}
-
+<section id="rooms">
+<h2>Rooms and prices</h2>
+{{if .Wait}}<style>/* T126: sold-out dates: when rooms are free again, and Telegram alerts */
+.full-box{margin:0 0 18px;padding:18px 20px;border-radius:16px;background:#fff7ed;border:1px solid #fed7aa}
+.full-box strong{font-size:1.08rem;color:#9a3412}.full-box p{margin:6px 0 0;color:#7c2d12}
+.full-box a.btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.full-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.soon{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line-2)}
+.soon p{flex:1 1 100%;margin:0;font-size:.95rem}
+a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{background:#1c8cc0;color:#fff}</style>{{end}}
+{{if .AllFull}}<div class="full-box" role="status">
+  <strong>Fully booked for {{date .CheckIn}}{{if gt .Nights 1}} to {{date .CheckOut}}{{end}}.</strong>
+  {{if .Earliest}}<p>The first free night is <b>{{date .Earliest}}</b>{{with .Contact.CheckInTime}}, with check-in from {{.}}{{end}}. Book ahead to be sure of your room.</p>{{else}}<p>No free nights in the next 60 days. Call the hotel to ask about cancellations.</p>{{end}}
+  <div class="full-go">{{if .Earliest}}<a class="btn main" href="{{.Base}}?check_in={{.Earliest}}&amp;check_out={{.EarliestOut}}#rooms">Book from {{date .Earliest}}</a>{{end}}{{with .WaitAny}}<a class="btn tg" href="{{.}}" rel="noopener">Tell me on Telegram when a room is free</a>{{end}}</div>
+</div>{{end}}
 {{if .Options}}
-<p class="muted">{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</p>
-{{range .Options}}{{$room := .Name}}
-<section class="card" id="room-{{.ID}}">
-  <div class="row">
-    <h2>{{.Name}}</h2>
-    <span class="price">{{naira .AvgNightKobo}} <span class="muted">/ night{{if ne .AvgNightKobo .RateKobo}} avg{{end}}</span></span>
+{{range .Options}}{{$room := .Name}}{{$photos := index $.Page.RoomPhotos .ID}}
+<article class="card room" id="room-{{.ID}}">
+  {{with $photos}}{{$p := index . 0}}<a class="room-pic" href="{{if $.Gallery.Has $p}}#{{slidekey $p}}{{else}}{{$.Base}}media/{{$p.Large}}{{end}}"><img src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async" alt="{{$room}}, photo 1"></a>{{else}}<span class="room-pic" aria-hidden="true"></span>{{end}}
+  <div class="room-in">
+    <h3>{{.Name}}</h3>
+    <p class="muted">Sleeps {{.Capacity}}</p>
+    {{with .Description}}<p class="muted">{{.}}</p>{{end}}
+    {{if or .Bed .Features}}<ul class="chips" aria-label="In this room">{{with .Bed}}<li>{{bed .}}</li>{{end}}{{range .Features}}<li>{{feature .}}</li>{{end}}</ul>{{end}}
+    {{with $photos}}{{if gt (len .) 1}}<div class="photos">{{range $i, $p := .}}{{if $i}}<a href="{{if $.Gallery.Has $p}}#{{slidekey $p}}{{else}}{{$.Base}}media/{{$p.Large}}{{end}}"><img
+      src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
+      alt="{{$room}}, photo {{inc $i}}"></a>{{end}}{{end}}</div>{{end}}{{end}}
+    <div class="room-foot">
+      <div><span class="price">{{naira .AvgNightKobo}}</span> <span class="muted">/ night{{if ne .AvgNightKobo .RateKobo}} avg{{end}}</span>
+        <p class="muted small">Total {{naira .GrandKobo}} for {{.Nights}} night{{if ne .Nights 1}}s{{end}}{{if gt .TaxKobo 0}} incl. taxes{{end}}</p></div>
+      {{if gt .Free 0}}{{if le .Free 3}}<span class="room-left">Only {{.Free}} left</span>{{else}}<span class="muted small">{{.Free}} left</span>{{end}}{{else}}<strong class="room-left out">Sold out for these dates</strong>{{end}}
+    </div>
+    {{if eq .Free 0}}<div class="soon">{{$soon := index $.Soon .ID}}
+      {{if $soon}}<p>Free again from <b>{{date $soon}}</b>{{with $.Contact.CheckInTime}}, check-in from {{.}}{{end}}.</p><a class="btn" href="{{$.Base}}?check_in={{$soon}}&amp;check_out={{index $.SoonOut .ID}}#room-{{.ID}}">See those dates</a>{{else}}<p>No free nights for this room in the next 60 days.</p>{{end}}
+      {{with index $.Wait .ID}}<a class="btn tg" href="{{.}}" rel="noopener">Tell me on Telegram</a>{{end}}
+    </div>{{end}}
   </div>
-  {{with index $.Page.RoomPhotos .ID}}<div class="photos">{{range $i, $p := .}}<a href="{{if $.Gallery.Has $p}}#{{slidekey $p}}{{else}}{{$.Base}}media/{{$p.Large}}{{end}}"><img
-    src="{{$.Base}}media/{{$p.Small}}" {{with $p.Size 400}}width="{{index . 0}}" height="{{index . 1}}"{{end}} loading="lazy" decoding="async"
-    alt="{{$room}}, photo {{inc $i}}"></a>{{end}}</div>{{end}}
-  {{with .Description}}<p class="muted">{{.}}</p>{{end}}
-  {{if or .Bed .Features}}<ul class="chips" aria-label="In this room">{{with .Bed}}<li>{{bed .}}</li>{{end}}{{range .Features}}<li>{{feature .}}</li>{{end}}</ul>{{end}}
-  <p class="muted">Sleeps {{.Capacity}} · Total {{naira .GrandKobo}}{{if gt .TaxKobo 0}} incl. taxes{{end}} ·
-    {{if gt .Free 0}}{{.Free}} left{{else}}<strong>Sold out for these dates</strong>{{end}}</p>
   {{if and $.Open (gt .Free 0)}}
   <details>
     <summary>Book this room</summary>
@@ -70,9 +202,9 @@
       <input type="hidden" name="check_in" value="{{$.CheckIn}}">
       <input type="hidden" name="check_out" value="{{$.CheckOut}}">
       <div class="grid">
-        <label>Full name <input name="name" required maxlength="120" value="{{$.Form.Get "name"}}"></label>
-        <label>Phone <input name="phone" type="tel" required maxlength="40" value="{{$.Form.Get "phone"}}"></label>
-        <label>Email{{if not $.PayOnline}} (optional){{end}} <input name="email" type="email" maxlength="160" value="{{$.Form.Get "email"}}"></label>
+        <label>Full name <input name="name" required maxlength="120" autocomplete="name" value="{{$.Form.Get "name"}}"></label>
+        <label>Phone <input name="phone" type="tel" required maxlength="40" autocomplete="tel" value="{{$.Form.Get "phone"}}"></label>
+        <label>Email{{if not $.PayOnline}} (optional){{end}} <input name="email" type="email" maxlength="160" autocomplete="email" value="{{$.Form.Get "email"}}"></label>
       </div>
       {{if or $.PayOnline $.PayTransfer}}
       <p class="muted">{{if $.PayOnline}}Pay now by card, bank transfer or USSD{{if $.PayTransfer}}, send a transfer to the hotel's own account,{{end}}{{else}}Send a bank transfer to the hotel{{end}} or pay at the hotel on arrival.</p>
@@ -88,17 +220,46 @@
     </form>
   </details>
   {{end}}
-</section>
+</article>
 {{end}}
 {{else if not .Error}}
-<p class="muted">No rooms are listed yet.</p>
+<div class="empty"><strong>Rooms and prices are coming soon.</strong>
+<p class="muted">{{if or .Page.WhatsApp .Contact.Phone}}To book now, {{with .Page.WhatsApp}}<a href="{{.}}" rel="noopener">message the hotel on WhatsApp</a>{{if $.Contact.Phone}} or {{end}}{{end}}{{with .Contact.Phone}}call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>{{end}}.{{else}}Please check again soon.{{end}}</p></div>
 {{end}}
+</section>
 
-{{if or .Page.Rules .Page.Policies}}<section class="about">
-  <h3>House rules</h3>
-  {{with .Page.Rules}}<ul class="rules">{{range .}}<li class="{{if .Allowed}}yes{{else}}no{{end}}"><span aria-hidden="true">{{if .Allowed}}✓{{else}}✗{{end}}</span> {{.Label}}: <strong>{{if .Allowed}}allowed{{else}}not allowed{{end}}</strong></li>{{end}}</ul>{{end}}
+{{if or .Page.Rules .Page.Policies}}<section>
+  <h2>House rules</h2>
+  {{with .Page.Rules}}<ul class="hp-rules">{{range .}}<li class="{{if .Allowed}}yes{{else}}no{{end}}"><span aria-hidden="true">{{if .Allowed}}✓{{else}}✗{{end}}</span> {{.Label}}: <strong>{{if .Allowed}}allowed{{else}}not allowed{{end}}</strong></li>{{end}}</ul>{{end}}
   {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
-{{if .Reviews}}<h2>Guest reviews</h2>{{range .Reviews}}<article class="card"><strong>{{.Rating}} / 5</strong><p>{{.Comment}}</p>{{if .Reply}}<p>Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}{{end}}
-<p class="muted"><a href="{{.Base}}login">Hotel staff and owner login</a></p>
+
+{{if .Reviews}}<section><h2>Guest reviews</h2>{{range .Reviews}}<article class="card review"><p class="stars" aria-label="{{.Rating}} out of 5">{{stars .Rating}}</p><p>{{.Comment}}</p>{{if .Reply}}<p class="muted">Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}</section>{{end}}
+</div>
+
+<aside class="hp-side" aria-label="Contact and location">
+  <div class="hp-card">
+    <h3>Contact the hotel</h3>
+    {{with .Contact.Address}}<p>{{.}}</p>{{end}}
+    {{with .Contact.Phone}}<p><a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a></p>{{end}}
+    {{with .Contact.Email}}<p><a href="mailto:{{.}}">{{.}}</a></p>{{end}}
+    {{with .Contact.Website}}<p><a href="{{.}}" rel="noopener">Hotel website</a></p>{{end}}
+    {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
+    {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}}
+    {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
+    <a class="btn" href="{{.Share}}" rel="noopener">Share on WhatsApp</a>
+  </div>
+  {{if .Open}}<div class="hp-card">
+    <h3>Book directly with the hotel</h3>
+    <ul class="hp-trust">
+      <li>Your booking goes straight to {{.Tenant.Name}}</li>
+      {{if .PayOnline}}<li>Pay securely online with Paystack, or at the hotel</li>{{else}}<li>Pay at the hotel on arrival</li>{{end}}
+      {{if .PayTransfer}}<li>Bank transfer to the hotel's own account</li>{{end}}
+      <li>A booking reference right away</li>
+    </ul>
+  </div>{{end}}
+</aside>
+</div>
+<p class="muted hp-staff"><a href="{{.Base}}login">Hotel staff and owner login</a></p>
+{{if or .Contact.Phone .Page.WhatsApp}}<nav class="mbar" aria-label="Contact and book">{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">Call</a>{{end}}{{with .Page.WhatsApp}}<a href="{{.}}" rel="noopener">WhatsApp</a>{{end}}<a class="go" href="#rooms">{{if .Open}}Book a room{{else}}See rooms{{end}}</a></nav>{{end}}
 {{template "foot"}}

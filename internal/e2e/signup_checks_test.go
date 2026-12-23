@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"mime/multipart"
 	"net"
 	"net/http"
@@ -102,16 +103,55 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 	}
 	c.post("owner", url.Values{"owner": {"Email Owner"}, "email": {"someone-else@x.test"}, "password": {"owner-password"}})
 	c.post("plan", url.Values{"mode": {"cloud"}})
-	c.post("location", testPin())
 	c.post("address", testPin())
+	c.post("location", testPin())
 
 	// The cover photo: anything that isn't a photo is refused; a photo is kept.
 	if res := c.upload(t, []byte("not a picture")); !strings.Contains(res, "photo=bad") {
 		t.Fatalf("not a photo: %s", res)
 	}
-	c.upload(t, pngPhoto())
+	c.upload(t, scenePhoto(1))
 	if page = getPageWith(t, c, "/signup"); !strings.Contains(page, `src="/signup/photo?v=`) {
 		t.Fatal("the photo should be shown")
+	}
+	// T121: several at once, and a photo of several MB (once refused as "too
+	// large" before it reached the sign-up: the whole site's 1 MB limit).
+	big := noisyPhoto(1400, 1000)
+	if len(big) < 3<<20 {
+		t.Fatalf("the big photo is only %d bytes", len(big))
+	}
+	if res := c.upload(t, big, scenePhoto(2), scenePhoto(3)); strings.Contains(res, "photo=") {
+		t.Fatalf("several photos: %s", res)
+	}
+	page = getPageWith(t, c, "/signup")
+	if n := strings.Count(page, `<li><img src="/signup/photo?v=`); n != 4 || !strings.Contains(page, ">Cover</span>") {
+		t.Fatalf("%d photos shown, want 4 with the first as cover", n)
+	}
+	// T123: the same picture isn't added twice: not again later, and not
+	// twice in one go.
+	if res := c.upload(t, scenePhoto(3)); !strings.Contains(res, "photo=same") {
+		t.Fatalf("the same photo again: %s", res)
+	}
+	res := c.upload(t, scenePhoto(4), scenePhoto(4))
+	if !strings.Contains(res, "photo=same") {
+		t.Fatalf("one photo twice in one go: %s", res)
+	}
+	if page = getPageWith(t, c, res); strings.Count(page, `<li><img src="/signup/photo?v=`) != 5 || !strings.Contains(page, "the same photo twice") {
+		t.Fatal("a repeated photo is added once, and the owner is told")
+	}
+	if res := c.upload(t, scenePhoto(5), scenePhoto(6), scenePhoto(7)); !strings.Contains(res, "photo=many") {
+		t.Fatalf("a seventh photo is refused: %s", res)
+	}
+	page = getPageWith(t, c, "/signup")
+	if n := strings.Count(page, `<li><img src="/signup/photo?v=`); n != 6 {
+		t.Fatalf("%d photos kept, want 6", n)
+	}
+	// Removing one keeps the others.
+	first := page[strings.Index(page, `name="remove" value="`)+len(`name="remove" value="`):]
+	first = first[:strings.Index(first, `"`)]
+	c.uploadForm(t, map[string]string{"remove": first})
+	if page = getPageWith(t, c, "/signup"); strings.Count(page, `<li><img src="/signup/photo?v=`) != 5 || strings.Contains(page, first) {
+		t.Fatal("the removed photo is gone, the others stay")
 	}
 	if res, _ := send(t, "GET", ts.URL+"/signup/photo", "", "", "", nil); res.StatusCode != 404 {
 		t.Fatal("only the person signing up sees the photo")
@@ -122,8 +162,8 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 	}
 	o := &client{t: t, base: ts.URL}
 	o.token = o.must("POST", "/owner/api/login", map[string]string{"email": "owner@byemail.test", "password": "owner-password"})["token"].(string)
-	if p := o.must("GET", "/owner/api/page", nil); p["cover"] == nil {
-		t.Fatalf("the sign-up photo is the cover: %v", p)
+	if p := o.must("GET", "/owner/api/page", nil); p["cover"] == nil || len(p["hotel_photos"].([]any)) != 4 {
+		t.Fatalf("the first sign-up photo is the cover, the others the hotel's photos: %v", p)
 	}
 
 	// The password reset goes by email while SMS is off.
@@ -179,12 +219,29 @@ func getPageWith(t *testing.T, c *wizardClient, path string) string {
 }
 
 // upload sends a photo the way the sign-up page does, and gives where it led.
-func (c *wizardClient) upload(t *testing.T, data []byte) string {
+func (c *wizardClient) upload(t *testing.T, data []byte, more ...[]byte) string {
+	return c.send(t, nil, data, more...)
+}
+
+// uploadForm sends the photo form with fields only, such as remove.
+func (c *wizardClient) uploadForm(t *testing.T, fields map[string]string) string {
+	return c.send(t, fields, nil)
+}
+
+func (c *wizardClient) send(t *testing.T, fields map[string]string, data []byte, more ...[]byte) string {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	f, _ := w.CreateFormFile("photo", "front.png")
-	f.Write(data)
+	for _, d := range append([][]byte{data}, more...) {
+		if d == nil {
+			continue
+		}
+		f, _ := w.CreateFormFile("photo", "front.png")
+		f.Write(d)
+	}
+	for k, v := range fields {
+		w.WriteField(k, v)
+	}
 	w.Close()
 	req, _ := http.NewRequest("POST", c.base+"/signup/photo", &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
@@ -198,6 +255,39 @@ func (c *wizardClient) upload(t *testing.T, data []byte) string {
 		t.Fatalf("upload: %d", res.StatusCode)
 	}
 	return res.Header.Get("Location")
+}
+
+// noisyPhoto is a PNG that doesn't compress: as big as a phone's photo.
+func noisyPhoto(w, h int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	x := uint32(1)
+	for i := range img.Pix {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		img.Pix[i] = uint8(x)
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, img)
+	return b.Bytes()
+}
+
+// scenePhoto is a PNG of one of several different made-up scenes.
+func scenePhoto(kind int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 640, 400))
+	for y := 0; y < 400; y++ {
+		for x := 0; x < 640; x++ {
+			fx, fy := float64(x)/640, float64(y)/400
+			v := 128 + 100*math.Sin(fx*float64(3+kind)*2.1+float64(kind))*math.Cos(fy*float64(2+kind*2)+float64(kind)*0.7)
+			img.Set(x, y, color.RGBA{uint8(v), uint8(255 - v), uint8(fx * 255), 255})
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, img)
+	return b.Bytes()
 }
 
 func pngPhoto() []byte {

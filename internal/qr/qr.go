@@ -187,3 +187,17 @@ func PNG(w io.Writer, value string) error {
 	}
 	return png.Encode(w, im)
 }
+
+// Matrix is the code's dark modules, row by row (33 by 33, with no quiet
+// zone), for drawing it some other way, such as in a PDF (T132).
+func Matrix(value string) ([][]bool, error) {
+	m, err := encode(value)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]bool, size)
+	for y := range m {
+		out[y] = append([]bool(nil), m[y][:]...)
+	}
+	return out, nil
+}

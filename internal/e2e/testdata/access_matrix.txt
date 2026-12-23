@@ -59,6 +59,7 @@ GET /api/v1/power/schedules  +admin +frontdesk -housekeeping -pos -kitchen -stor
 GET /api/v1/profile  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/quote  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/register  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/register.pdf  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/csv/expenses  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/csv/{name}  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/reports/expenses  +admin -frontdesk -housekeeping -pos -kitchen -store

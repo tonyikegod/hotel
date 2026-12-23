@@ -2,12 +2,14 @@ package cloud
 
 import (
 	"embed"
+	"hms/internal/staffapi"
 	"hms/internal/websec"
 	"io/fs"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hms/internal/auth"
@@ -388,23 +390,28 @@ var ownerScripts embed.FS
 
 func (s *Server) ownerPage(w http.ResponseWriter, r *http.Request) {
 	websec.Set(w, websec.App)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(ownerHTML)
+	ownerFiles().ServeHTTP(w, r)
 }
 
-// ownerJS is the dashboard's script, kept out of the page so the page can
-// forbid inline script.
+// ownerJS is one of the dashboard's scripts, kept out of the page so the
+// page can forbid inline script.
 func (s *Server) ownerJS(w http.ResponseWriter, r *http.Request) {
-	data, err := ownerScripts.ReadFile("owner_web/" + path.Base(r.URL.Path))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(data)
+	ownerFiles().ServeHTTP(w, r)
 }
+
+// ownerFiles serves the dashboard like the staff app (T129): the page asks
+// for each script and style by its fingerprint (owner.js?v=…), so a browser
+// keeps them for a year and asks only for the page, which answers 304 when
+// nothing changed; every file is sent compressed.
+var ownerFiles = sync.OnceValue(func() http.Handler {
+	files := map[string][]byte{"index.html": ownerHTML}
+	names, _ := fs.Glob(ownerScripts, "owner_web/*.js")
+	for _, n := range names {
+		b, _ := ownerScripts.ReadFile(n)
+		files[path.Base(n)] = b
+	}
+	return http.StripPrefix("/owner", staffapi.Bundle(files))
+})
 
 // ownerScriptRoutes serves every script in owner_web/.
 func (s *Server) ownerScriptRoutes(m *http.ServeMux) {

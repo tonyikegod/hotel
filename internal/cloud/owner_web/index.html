@@ -8,6 +8,29 @@
 <link rel="stylesheet" href="assets/app.css">
 <style>
 /* T87: colours come from the staff app's app.css, the same blue */
+/* T128: the app shell */
+.owner-shell .side .place img{width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
+.owner-shell .side .place{display:flex;gap:10px;align-items:center}
+.owner-shell .side .place small{display:block;font-size:13px}
+.owner-shell .side .foot{display:grid;gap:2px}
+.owner-shell .who>span:last-child{min-width:0;overflow:hidden}.owner-shell .who small{display:block}.owner-shell .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.owner-shell .who .av .i{width:18px;height:18px}
+/* T128: today's figures as one night-blue panel, money first */
+.today-panel{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:0;padding:8px;border-radius:22px;background:var(--night);box-shadow:0 24px 48px -24px rgba(12,26,54,.6);margin-bottom:28px}
+.today-panel .stat{background:none;border:0;box-shadow:none;border-radius:16px;padding:18px 20px;color:var(--night-ink)}
+.today-panel .stat+.stat{border-left:1px solid var(--night-3);border-radius:0}
+.today-panel .stat:nth-child(2){order:-1;background:var(--night-2);border-radius:16px;border-left:0}
+.today-panel .stat:nth-child(2)+.stat{border-left:0}
+.today-panel .v{color:#fff;font-size:30px}.today-panel .stat:nth-child(2) .v{font-size:38px}
+.today-panel .l{color:#fff;font-weight:500}.today-panel .s{color:var(--night-mute);font-size:14px}
+@media (max-width:1100px){.today-panel{grid-template-columns:1fr 1fr}.today-panel .stat:nth-child(2){grid-column:1/-1}.today-panel .stat+.stat{border-left:0;border-top:1px solid var(--night-3);border-radius:0}.today-panel .stat:nth-child(2){border-top:0}}
+.pwform{display:grid;gap:12px;max-width:420px}.staffpw{flex-wrap:wrap;gap:10px}.staffpw .it small{display:block;color:var(--text-2)}.staffpw form{flex-basis:100%}
+.navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center}
+.ownertop .ownerhead h1{margin:0;font-size:26px}
+.ownertop .tools{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.monthpick{flex-direction:row!important;align-items:center;gap:8px;margin:0}.monthpick input{min-height:40px;width:auto}
+.bottombar a{position:relative}.bottombar .dot{position:absolute;top:8px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 2px var(--surface)}
+@media screen and (max-width:899px){.ownertop .tools .pill{display:none}.ownertop .tools{margin-left:auto}.monthpick{font-size:0}.monthpick input{font-size:15px}}
 html[data-theme=light] h1,html[data-theme=light] h2{letter-spacing:-.02em}
 .login .card{border:1px solid var(--line)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 10px;color:var(--text-2);text-decoration:none;font-size:15px}
@@ -39,7 +62,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 @media(max-width:600px){.top{position:static}}
 /* T66: announcements */
 .ann-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
-.ann-row .grow{flex:1 1 240px}
+.ann-row .grow{flex:1 1 240px}.ann-pic{width:72px;height:48px;object-fit:cover;border-radius:8px}.chip.warn{background:#fef2f2;color:#b91c1c}.photo-label{width:100%;min-height:36px;margin:6px 0;font-size:14px}
 /* T65: the hotel's logo on the login and in the header */
 .hotel-logo{display:block;box-sizing:content-box;max-width:160px;max-height:72px;object-fit:contain;margin:0 0 12px;padding:6px;background:#fff;border-radius:10px}
 .hotel-logo.sm{max-width:120px;max-height:44px;margin:0;padding:4px}
@@ -62,13 +85,13 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 .stats.four{grid-template-columns:repeat(4,1fr)}@media(max-width:900px){.stats.four{grid-template-columns:repeat(2,1fr)}}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
 </style>
-<script src="assets/pager.js"></script>
-<script src="owner_page.js"></script>
-<script src="owner_alerts.js"></script>
-<script src="owner_reports.js"></script>
-<script src="owner_transfers.js"></script>
-<script src="owner_billing.js"></script>
-<script src="owner.js"></script>
+<script defer src="assets/pager.js"></script>
+<script defer src="owner_page.js"></script>
+<script defer src="owner_alerts.js"></script>
+<script defer src="owner_reports.js"></script>
+<script defer src="owner_transfers.js"></script>
+<script defer src="owner_billing.js"></script>
+<script defer src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 </head>
 <body x-data="owner()">
@@ -100,25 +123,38 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 </template>
 
 <template x-if="st">
-<div class="main" style="max-width:1200px;margin:0 auto">
-  <div class="top flat">
-    <div class="hotel-name">
-      <img class="hotel-logo sm" x-show="st.logo_url" :src="st.logo_url" alt="">
-      <div><h1 x-text="st.tenant.name"></h1>
-      <a class="small" :href="st.hotel_url" target="_blank" rel="noopener">See my booking page</a></div>
+<div class="shell owner-shell" x-data="{drawer:false}">
+  <!-- T128: the owner's dashboard is an app: the night sidebar on a computer,
+       an app bar and a floating tab bar on a phone, like the staff app. -->
+  <aside class="side" id="owner-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu" x-show="!unpaid()">
+    <div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt=""><div>ghms.ng<small>Owner dashboard</small></div></div>
+    <div class="place"><img x-show="st.logo_url" :src="st.logo_url" alt=""><div><b x-text="st.tenant.name"></b><small x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></small></div></div>
+    <nav class="nav" @click="drawer=false">
+      <template x-for="s in OWNER_NAV" :key="s.sec">
+        <div style="display:contents">
+          <div class="navsec" x-show="s.sec" x-text="s.sec"></div>
+          <template x-for="[k, v, icon] in s.items" :key="k">
+            <a href="#" :class="tab===k && 'on'" :aria-current="tab===k ? 'page' : null" @click.prevent="show(k)"><svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#' + icon"/></svg><span x-text="v"></span><span class="navcount" x-show="navCount(k)" x-text="navCount(k)"></span></a>
+          </template>
+        </div>
+      </template>
+    </nav>
+    <div class="foot">
+      <a class="who" :href="st.hotel_url" target="_blank" rel="noopener"><span class="av"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#door"/></svg></span><span>See my booking page<small x-text="st.hotel_url.replace(/^https?:\/\//,'').replace(/\/$/,'')"></small></span></a>
+      <button type="button" class="who" @click="logout()"><span class="av"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#logout"/></svg></span><span>Log out</span></button>
     </div>
-    <div class="row">
-      <span class="pill" :class="pill().cls" x-show="pill().cls!=='ok'"><i></i><span x-text="pill().text"></span></span>
-      <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></span></span>
-      <a href="#" class="small" @click.prevent="logout()">Log out</a>
-    </div>
-  </div>
+  </aside>
+  <div class="menu-scrim" x-show="drawer" x-cloak @click="drawer=false"></div>
 
-  <div class="row tabs" x-show="!unpaid()">
-    <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : k==='bookings' && st.cancels_to_check ? ' (' + st.cancels_to_check + ')' : '')"></button></template>
-    <select class="more" aria-label="More" :class="inMore() && 'on'" @change="$event.target.value && show($event.target.value)" x-effect="$el.value = inMore() ? tab : ''"><option value="">More…</option><template x-for="[k, v] in MORE_TABS" :key="k"><option :value="k" :selected="tab===k" x-text="v"></option></template></select>
-    <span class="grow"></span>
-    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="bkPage = 1; show(tab)"></label>
+<div class="main">
+  <div class="top ownertop">
+    <div class="phonetitle"><img x-show="st.logo_url" :src="st.logo_url" width="36" height="36" alt=""><img x-show="!st.logo_url" src="/platform_web/logo.webp" width="36" height="36" alt=""><div><b x-text="st.tenant.name"></b><small x-text="tabName()"></small></div></div>
+    <div class="deskonly ownerhead"><h1 x-text="tabName()"></h1></div>
+    <div class="tools">
+      <span class="pill" :class="pill().cls" x-show="pill().cls!=='ok'"><i></i><span x-text="pill().text"></span></span>
+      <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking bookings' : 'Booking paused'"></span></span>
+      <label class="row monthpick" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="bkPage = 1; show(tab)"></label>
+    </div>
   </div>
   <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
   <p class="muted small" x-show="!tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
@@ -132,7 +168,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 <template x-if="tab==='overview' && ov"><div class="ov">
     <h2 class="ovh">Today</h2>
-    <div class="stats">
+    <div class="stats today-panel">
       <div class="stat"><div class="v" x-text="naira(ov.today_figures.earned_kobo)"></div><div class="l">Earned today</div><div class="s">Rooms, bar and extras sold today</div></div>
       <div class="stat"><div class="v" x-text="naira(ov.today_figures.received_kobo)"></div><div class="l">Money received today</div><div class="s">Cash, card, transfer and online, less refunds</div></div>
       <div class="stat" x-show="today"><div class="v" x-text="today ? today.in_house + ' / ' + today.rooms : ''"></div><div class="l">Rooms occupied now</div><div class="s" x-text="today ? today.arrivals.length + ' arriving · ' + today.departures.length + ' leaving' : ''"></div></div>
@@ -349,20 +385,25 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <p class="muted" x-show="!pg">Loading…</p>
     <template x-if="pg"><div>
     <div class="card" x-show="ann">
-      <h2>Announcements</h2>
-      <p class="muted small" x-text="'News, offers and notices at the top of your booking page, for example \u201cChristmas: 20% off weekends\u201d or \u201cThe pool is closed until Friday\u201d. Up to ' + (ann ? ann.shown : 3) + ' show at once, newest first. Only your page shows them.'"></p>
+      <h2>News and notices</h2>
+      <p class="muted small" x-text="'Posts on your booking page, for example \u201cChristmas: 20% off weekends\u201d, \u201cOur new pool is open\u201d or \u201cWe are closed on 25 December\u201d. Up to ' + (ann ? ann.shown : 6) + ' show at once, newest first. Tick \u201cShow at the top\u201d for something guests must see before booking.'"></p>
       <template x-for="a in paged('ann', (ann ? ann.announcements : []), 10)" :key="a.id"><div class="ann-row">
-        <div class="grow"><strong x-text="a.title"></strong> <span class="chip" x-text="annState(a)"></span>
+        <img class="ann-pic" x-show="a.photo" :src="a.photo && pg ? photoURL({ file: a.photo }, 400) : ''" alt="">
+        <div class="grow"><strong x-text="a.title"></strong> <span class="chip" x-text="kindName(a.kind)"></span> <span class="chip warn" x-show="a.urgent">At the top</span> <span class="chip" x-text="annState(a)"></span>
           <div class="muted small" x-text="[a.body, annDates(a)].filter(Boolean).join(' · ')"></div></div>
         <button class="btn sm ghost" @click="editAnnouncement(a)">Edit</button>
         <button class="btn sm ghost" @click="deleteAnnouncement(a)">Delete</button>
       </div></template><div class="pager" x-pager="['ann', (ann ? ann.announcements : []), 10]"></div>
       <form class="page-form" @submit.prevent="saveAnnouncement()" style="margin-top:12px">
+        <label>Kind <select x-model="annForm.kind"><option value="news">News</option><option value="offer">Offer</option><option value="notice">Notice</option></select></label>
+        <label class="opt"><input type="checkbox" x-model="annForm.urgent"> <span>Show at the top of the page<br><span class="muted small">For notices like &ldquo;We are closed today&rdquo;</span></span></label>
         <label class="full">Title <input x-model="annForm.title" maxlength="80" required placeholder="Christmas: 20% off weekends"></label>
         <label class="full">Text (optional) <textarea rows="3" maxlength="500" x-model="annForm.body" placeholder="Book any Friday or Saturday night in December and pay 20% less."></textarea>
           <span class="muted small" x-text="(annForm.body || '').length + ' / 500'"></span></label>
         <label>Show from <input type="date" x-model="annForm.show_from"><span class="muted small">Empty: from now</span></label>
         <label>Last day shown <input type="date" x-model="annForm.show_until"><span class="muted small">Empty: until you delete it</span></label>
+        <label class="full">Photo (optional) <input type="file" accept="image/*" @change="annFile = $event.target.files[0] || null">
+          <span class="muted small" x-show="annForm.photo && !annFile">This post has a photo. Choose another to replace it.</span></label>
         <div class="full row"><button class="btn" :disabled="busy" x-text="annForm.id ? 'Save changes' : 'Post announcement'"></button>
           <button type="button" class="btn ghost" x-show="annForm.id" @click="annForm = newAnnouncement()">Cancel</button></div>
       </form>
@@ -405,7 +446,26 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         </figure></template>
         <label class="photo add" :class="uploading==='cover' && 'busy'">
           <span x-text="uploading==='cover' ? 'Uploading…' : (pg.cover ? 'Replace cover' : 'Add cover photo')"></span>
-          <input type="file" accept="image/jpeg,image/png,image/gif" class="sr-only" @change="upload($event, 'cover')" :disabled="!!uploading">
+          <input type="file" accept="image/*" class="sr-only" @change="upload($event, 'cover')" :disabled="!!uploading">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Photos of the hotel</h2>
+      <p class="muted small" x-text="'The building, the reception, the pool, the restaurant: up to ' + pg.limits.hotel_photos + '. They open the photo gallery on your page. Say what each one shows: guests see it as the caption, and the frontage comes first.'"></p>
+      <div class="photo-grid">
+        <template x-for="p in pg.hotel_photos" :key="p.id"><figure class="photo">
+          <a :href="photoURL(p, 1600)" target="_blank" rel="noopener"><img :src="photoURL(p, 400)" :alt="p.label ? labelName(p.label) : 'Hotel photo'" loading="lazy"></a>
+          <select class="photo-label" aria-label="What this photo shows" :value="p.label" @change="labelPhoto(p, $event.target.value)">
+            <option value="">What does it show?</option>
+            <template x-for="l in photoLabels" :key="l[0]"><option :value="l[0]" x-text="l[1]" :selected="p.label === l[0]"></option></template>
+          </select>
+          <button class="btn sm ghost" @click="deletePhoto(p)">Delete</button>
+        </figure></template>
+        <label class="photo add" x-show="pg.hotel_photos.length < pg.limits.hotel_photos" :class="uploading==='hotel' && 'busy'">
+          <span x-text="uploading==='hotel' ? 'Uploading…' : 'Add photos'"></span>
+          <input type="file" accept="image/*" multiple class="sr-only" @change="upload($event, 'hotel')" :disabled="!!uploading">
         </label>
       </div>
     </div>
@@ -436,7 +496,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           </figure></template>
           <label class="photo add" x-show="rt.photos.length < pg.limits.per_room_type" :class="uploading==='room'+rt.id && 'busy'">
             <span x-text="uploading==='room'+rt.id ? 'Uploading…' : 'Add photos'"></span>
-            <input type="file" accept="image/jpeg,image/png,image/gif" multiple class="sr-only" @change="upload($event, 'room', rt.id)" :disabled="!!uploading">
+            <input type="file" accept="image/*" multiple class="sr-only" @change="upload($event, 'room', rt.id)" :disabled="!!uploading">
           </label>
         </div>
       </div></template>
@@ -557,6 +617,37 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 
   <template x-if="tab==='settings'"><div>
+  <!-- T130: passwords -->
+  <div class="card" x-data="{cur:'', nw:'', again:'', err:''}">
+    <h2>Your password</h2>
+    <p class="muted small">Changing it signs you out on every other phone and computer.</p>
+    <form class="pwform" @submit.prevent="err = nw !== again ? 'The new passwords are not the same.' : ''; if (!err) changeOwnPassword(cur, nw).then(ok => { if (ok) { cur = nw = again = ''; } }).catch(e => err = e.message)">
+      <label>Current password <input type="password" x-model="cur" autocomplete="current-password" required></label>
+      <label>New password <input type="password" x-model="nw" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input type="password" x-model="again" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" x-show="err" x-text="err"></div>
+      <button class="btn" :disabled="busy">Change password</button>
+    </form>
+  </div>
+  <div class="card" x-data="{list:null, here:true, who:null, pw:'', mine:'', err:''}" x-init="api('GET','/staff').then(r => { list = r.staff; here = r.here }).catch(e => err = e.message)">
+    <h2>Staff passwords</h2>
+    <template x-if="!here"><p class="muted">Your staff logins are kept on the hotel computer. If someone forgets their password, an admin sets a new one there, under Staff. If no admin can sign in, contact us.</p></template>
+    <template x-if="here"><div>
+      <p class="muted small">Anyone who forgot their password, the managers too: set a temporary one here and tell them. They choose their own when they next sign in. Staff can also change their own password in the staff app, under their name.</p>
+      <template x-for="p in (list || [])" :key="p.id">
+        <div class="item staffpw">
+          <div class="it"><b x-text="p.full_name || p.username"></b><small x-text="p.username + ' · ' + label(p.role) + (p.active ? '' : ' · switched off') + (p.locked_until ? ' · locked' : '')"></small></div>
+          <button class="btn sm ghost" type="button" @click="who = p; pw = ''; mine = ''; err = ''" x-show="!who || who.id !== p.id">Set a new password</button>
+          <form class="pwform" x-show="who && who.id === p.id" @submit.prevent="api('POST','/staff/' + p.id + '/password', {password: pw, mine}).then(r => { toast('New password set for ' + r.username + '. They choose their own when they next sign in.'); who = null }).catch(e => err = e.message)">
+            <label>Temporary password for <span x-text="p.username"></span> <input type="text" x-model="pw" minlength="8" required autocomplete="off"></label>
+            <label>Your own password, to confirm <input type="password" x-model="mine" required autocomplete="current-password"></label>
+            <div class="err" x-show="err" x-text="err"></div>
+            <div class="row"><button class="btn" type="submit">Set password</button><button class="btn ghost" type="button" @click="who = null">Cancel</button></div>
+          </form>
+        </div>
+      </template>
+    </div></template>
+  </div>
   <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
     <div class="card">
       <h2>Booking site calendars</h2>
@@ -643,6 +734,13 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
     </div>
   </div></template>
+</div>
+  <nav class="bottombar noprint" aria-label="Main" x-show="!unpaid()">
+    <template x-for="[k, v, icon] in OWNER_NAV[0].items" :key="k">
+      <a href="#" :class="tab===k && !drawer && 'on'" @click.prevent="drawer=false; show(k)"><svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#' + icon"/></svg><span x-text="v"></span><b class="dot" x-show="navCount(k)"></b></a>
+    </template>
+    <button type="button" :class="(drawer || inMore()) && 'on'" aria-controls="owner-menu" :aria-expanded="drawer" @click="drawer=!drawer"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#menu"/></svg><span x-text="drawer ? 'Close' : 'More'"></span></button>
+  </nav>
 </div>
 </template>
 <div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>

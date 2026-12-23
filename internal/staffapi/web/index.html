@@ -57,6 +57,7 @@
       <div class="err" x-show="error" x-text="error"></div>
       <button class="btn">Log in</button>
     </form>
+    <details class="forgot"><summary>Forgot your password?</summary><p class="muted small">Ask a manager or admin to set a new one for you, in Staff. If no admin can sign in, the hotel's owner can set one from the owner dashboard, under Settings.</p></details>
   </div>
 </div>
 </template>
@@ -1901,7 +1902,17 @@
     <section>
       <div class="pagehead">
         <div><h1>Guest register</h1><p>Guests checked in on these dates, for the police and immigration.</p></div>
-        <button class="btn" @click="printRegister()" :disabled="!registerList.length"><i x-icon="receipt"></i>Print register</button>
+        <div class="row"><button class="btn ghost" @click="printRegister()" :disabled="!registerList.length"><i x-icon="receipt"></i>Print</button>
+        <button class="btn" @click="downloadRegister('from=' + rg.from + '&to=' + rg.to)" :disabled="!registerList.length"><i x-icon="download"></i>PDF of these arrivals</button></div>
+      </div>
+      <!-- T131: the daily list of lodgers for the Police and the DSS -->
+      <div class="card dailyreg">
+        <div><h2>Daily register for the Police and DSS</h2>
+          <p class="muted small">Every guest who stayed in the hotel on a night, with their ID, address and travel details, a full page per guest in the appendix, and a place to sign and stamp. Ready to print or send.</p></div>
+        <form class="row" @submit.prevent="downloadRegister('night=' + (rg.night || today))">
+          <label>Night of <input type="date" x-date x-model="rg.night" :max="today"></label>
+          <button class="btn" :disabled="busy"><i x-icon="download"></i>Download PDF</button>
+        </form>
       </div>
       <div class="card">
         <div class="seg" role="group" aria-label="Dates">

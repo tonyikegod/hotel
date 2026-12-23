@@ -1,10 +1,14 @@
 {{/* T67: sliding room pictures, and a bigger view on tap. No script: see gallery.go. */}}
 {{define "gallery"}}{{if .}}{{$g := .}}{{template "gallerycss"}}
-<section class="gal" id="{{$g.ID}}" aria-label="Room photos">
+<section class="gal" id="{{$g.ID}}" aria-label="Photos">
 <div class="gal-strip"><div class="gal-track{{if not $g.Secs}} still{{end}}" style="--secs:{{$g.Secs}}s">
 {{- range $g.Track}}<a class="gal-item" href="#{{.Key}}"{{if .Copy}} aria-hidden="true" tabindex="-1"{{end}}><img src="{{.Base}}{{.Photo.Small}}" {{with .Photo.Size 400}}width="{{index . 0}}" height="{{index . 1}}" {{end}}alt="{{if not .Copy}}{{.Caption}}{{with .Sub}}, {{.}}{{end}}, photo {{.Num}} of {{$g.Total}}{{end}}" loading="lazy"><span>{{.Caption}}{{with .Price}} · {{naira .}}{{end}}{{with .Strip}}<b>{{.}}</b>{{end}}</span></a>{{end -}}
 </div></div>
-{{- range $g.Slides}}{{$s := .}}
+{{template "galviews" $g}}
+</section>{{end}}{{end}}
+
+{{/* The bigger view of each photo: also used under the hotel page's mosaic (T124). */}}
+{{define "galviews"}}{{$g := .}}{{- range $g.Slides}}{{$s := .}}
 <div class="gal-view" id="{{.Key}}" role="dialog" aria-label="{{.Caption}}, photo {{.Num}} of {{$g.Total}}">
 <div class="gal-bar"><span>{{if gt $g.Total 1}}{{.Num}} of {{$g.Total}}{{end}}</span><a class="gal-x" href="#{{$g.ID}}" aria-label="Close">×</a></div>
 <div class="gal-pic">
@@ -16,8 +20,7 @@
 <div class="gal-cap"><p><strong>{{.Caption}}</strong>{{with .Price}} · {{naira .}} / night{{end}}</p>{{with .Sub}}<p>{{.}}</p>{{end}}{{with .Link}}<a class="gal-go" href="{{.}}">{{$s.LinkTo}}</a>{{end}}</div>
 {{if gt $g.Total 1}}<a class="gal-arrow" href="#{{.Next}}" aria-label="Next photo">›</a>{{end}}</div>
 </div>
-{{- end}}
-</section>{{end}}{{end}}
+{{- end}}{{end}}
 
 {{define "gallerycss"}}<style>
 .gal{margin:18px 0}
