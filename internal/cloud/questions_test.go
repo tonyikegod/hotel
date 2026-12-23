@@ -50,7 +50,7 @@ func TestPriceInWords(t *testing.T) {
 		t.Error("the questions page lacks questions or topics")
 	}
 	set(50000, 1500000) // ₦500 a room, at least ₦15,000
-	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "₦500 a room, each month") || !strings.Contains(b, "at least ₦15,000 a month") || !strings.Contains(b, "20 rooms pays ₦15,000 a month") {
+	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "₦500<small> a room, each month") || !strings.Contains(b, "at least ₦15,000 a month") || !strings.Contains(b, "20 rooms pays ₦15,000 a month") {
 		t.Error("the price, the minimum or the example is wrong")
 	}
 	set(100000, 0)

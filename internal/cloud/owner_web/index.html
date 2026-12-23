@@ -8,6 +8,28 @@
 <link rel="stylesheet" href="assets/app.css">
 <style>
 /* T87: colours come from the staff app's app.css, the same blue */
+/* T128: the app shell */
+.owner-shell .side .place img{width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
+.owner-shell .side .place{display:flex;gap:10px;align-items:center}
+.owner-shell .side .place small{display:block;font-size:13px}
+.owner-shell .side .foot{display:grid;gap:2px}
+.owner-shell .who>span:last-child{min-width:0;overflow:hidden}.owner-shell .who small{display:block}.owner-shell .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.owner-shell .who .av .i{width:18px;height:18px}
+/* T128: today's figures as one night-blue panel, money first */
+.today-panel{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:0;padding:8px;border-radius:22px;background:var(--night);box-shadow:0 24px 48px -24px rgba(12,26,54,.6);margin-bottom:28px}
+.today-panel .stat{background:none;border:0;box-shadow:none;border-radius:16px;padding:18px 20px;color:var(--night-ink)}
+.today-panel .stat+.stat{border-left:1px solid var(--night-3);border-radius:0}
+.today-panel .stat:nth-child(2){order:-1;background:var(--night-2);border-radius:16px;border-left:0}
+.today-panel .stat:nth-child(2)+.stat{border-left:0}
+.today-panel .v{color:#fff;font-size:30px}.today-panel .stat:nth-child(2) .v{font-size:38px}
+.today-panel .l{color:#fff;font-weight:500}.today-panel .s{color:var(--night-mute);font-size:14px}
+@media (max-width:1100px){.today-panel{grid-template-columns:1fr 1fr}.today-panel .stat:nth-child(2){grid-column:1/-1}.today-panel .stat+.stat{border-left:0;border-top:1px solid var(--night-3);border-radius:0}.today-panel .stat:nth-child(2){border-top:0}}
+.navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center}
+.ownertop .ownerhead h1{margin:0;font-size:26px}
+.ownertop .tools{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.monthpick{flex-direction:row!important;align-items:center;gap:8px;margin:0}.monthpick input{min-height:40px;width:auto}
+.bottombar a{position:relative}.bottombar .dot{position:absolute;top:8px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 2px var(--surface)}
+@media screen and (max-width:899px){.ownertop .tools .pill{display:none}.ownertop .tools{margin-left:auto}.monthpick{font-size:0}.monthpick input{font-size:15px}}
 html[data-theme=light] h1,html[data-theme=light] h2{letter-spacing:-.02em}
 .login .card{border:1px solid var(--line)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 10px;color:var(--text-2);text-decoration:none;font-size:15px}
@@ -100,25 +122,38 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 </template>
 
 <template x-if="st">
-<div class="main" style="max-width:1200px;margin:0 auto">
-  <div class="top flat">
-    <div class="hotel-name">
-      <img class="hotel-logo sm" x-show="st.logo_url" :src="st.logo_url" alt="">
-      <div><h1 x-text="st.tenant.name"></h1>
-      <a class="small" :href="st.hotel_url" target="_blank" rel="noopener">See my booking page</a></div>
+<div class="shell owner-shell" x-data="{drawer:false}">
+  <!-- T128: the owner's dashboard is an app: the night sidebar on a computer,
+       an app bar and a floating tab bar on a phone, like the staff app. -->
+  <aside class="side" id="owner-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu" x-show="!unpaid()">
+    <div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt=""><div>ghms.ng<small>Owner dashboard</small></div></div>
+    <div class="place"><img x-show="st.logo_url" :src="st.logo_url" alt=""><div><b x-text="st.tenant.name"></b><small x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></small></div></div>
+    <nav class="nav" @click="drawer=false">
+      <template x-for="s in OWNER_NAV" :key="s.sec">
+        <div style="display:contents">
+          <div class="navsec" x-show="s.sec" x-text="s.sec"></div>
+          <template x-for="[k, v, icon] in s.items" :key="k">
+            <a href="#" :class="tab===k && 'on'" :aria-current="tab===k ? 'page' : null" @click.prevent="show(k)"><svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#' + icon"/></svg><span x-text="v"></span><span class="navcount" x-show="navCount(k)" x-text="navCount(k)"></span></a>
+          </template>
+        </div>
+      </template>
+    </nav>
+    <div class="foot">
+      <a class="who" :href="st.hotel_url" target="_blank" rel="noopener"><span class="av"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#door"/></svg></span><span>See my booking page<small x-text="st.hotel_url.replace(/^https?:\/\//,'').replace(/\/$/,'')"></small></span></a>
+      <button type="button" class="who" @click="logout()"><span class="av"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#logout"/></svg></span><span>Log out</span></button>
     </div>
-    <div class="row">
-      <span class="pill" :class="pill().cls" x-show="pill().cls!=='ok'"><i></i><span x-text="pill().text"></span></span>
-      <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></span></span>
-      <a href="#" class="small" @click.prevent="logout()">Log out</a>
-    </div>
-  </div>
+  </aside>
+  <div class="menu-scrim" x-show="drawer" x-cloak @click="drawer=false"></div>
 
-  <div class="row tabs" x-show="!unpaid()">
-    <template x-for="[k, v] in MAIN_TABS" :key="k"><button class="btn sm" :class="tab!==k && 'ghost'" @click="show(k)" x-text="v + (k==='transfers' && st.transfers_to_check ? ' (' + st.transfers_to_check + ')' : k==='bookings' && st.cancels_to_check ? ' (' + st.cancels_to_check + ')' : '')"></button></template>
-    <select class="more" aria-label="More" :class="inMore() && 'on'" @change="$event.target.value && show($event.target.value)" x-effect="$el.value = inMore() ? tab : ''"><option value="">More…</option><template x-for="[k, v] in MORE_TABS" :key="k"><option :value="k" :selected="tab===k" x-text="v"></option></template></select>
-    <span class="grow"></span>
-    <label class="row" style="flex-direction:row;align-items:center" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="bkPage = 1; show(tab)"></label>
+<div class="main">
+  <div class="top ownertop">
+    <div class="phonetitle"><img x-show="st.logo_url" :src="st.logo_url" width="36" height="36" alt=""><img x-show="!st.logo_url" src="/platform_web/logo.webp" width="36" height="36" alt=""><div><b x-text="st.tenant.name"></b><small x-text="tabName()"></small></div></div>
+    <div class="deskonly ownerhead"><h1 x-text="tabName()"></h1></div>
+    <div class="tools">
+      <span class="pill" :class="pill().cls" x-show="pill().cls!=='ok'"><i></i><span x-text="pill().text"></span></span>
+      <span class="pill" :class="st.booking_open ? 'ok' : 'warn'"><i></i><span x-text="st.booking_open ? 'Taking bookings' : 'Booking paused'"></span></span>
+      <label class="row monthpick" x-show="tab==='bookings'">Month <input type="month" x-model="month" @change="bkPage = 1; show(tab)"></label>
+    </div>
   </div>
   <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
   <p class="muted small" x-show="!tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
@@ -132,7 +167,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 <template x-if="tab==='overview' && ov"><div class="ov">
     <h2 class="ovh">Today</h2>
-    <div class="stats">
+    <div class="stats today-panel">
       <div class="stat"><div class="v" x-text="naira(ov.today_figures.earned_kobo)"></div><div class="l">Earned today</div><div class="s">Rooms, bar and extras sold today</div></div>
       <div class="stat"><div class="v" x-text="naira(ov.today_figures.received_kobo)"></div><div class="l">Money received today</div><div class="s">Cash, card, transfer and online, less refunds</div></div>
       <div class="stat" x-show="today"><div class="v" x-text="today ? today.in_house + ' / ' + today.rooms : ''"></div><div class="l">Rooms occupied now</div><div class="s" x-text="today ? today.arrivals.length + ' arriving · ' + today.departures.length + ' leaving' : ''"></div></div>
@@ -667,6 +702,13 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
     </div>
   </div></template>
+</div>
+  <nav class="bottombar noprint" aria-label="Main" x-show="!unpaid()">
+    <template x-for="[k, v, icon] in OWNER_NAV[0].items" :key="k">
+      <a href="#" :class="tab===k && !drawer && 'on'" @click.prevent="drawer=false; show(k)"><svg class="i" aria-hidden="true"><use :href="'assets/icons.svg#' + icon"/></svg><span x-text="v"></span><b class="dot" x-show="navCount(k)"></b></a>
+    </template>
+    <button type="button" :class="(drawer || inMore()) && 'on'" aria-controls="owner-menu" :aria-expanded="drawer" @click="drawer=!drawer"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#menu"/></svg><span x-text="drawer ? 'Close' : 'More'"></span></button>
+  </nav>
 </div>
 </template>
 <div class="toasts"><template x-for="t in toasts" :key="t.id"><div class="toast" :class="t.bad && 'bad'" x-text="t.msg"></div></template></div>
