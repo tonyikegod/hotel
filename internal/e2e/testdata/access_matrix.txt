@@ -3,6 +3,13 @@ DELETE /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -sto
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/corrections  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/csv/{name}  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/exports  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/exports/{id}/file  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/journal  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/names  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/summary  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/audit  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/availability  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/backup  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -97,6 +104,9 @@ GET /api/v1/taxes  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/today  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/welcome  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/welcome/logo  +admin +frontdesk +housekeeping +pos +kitchen +store
+POST /api/v1/accounts/exports  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/exports/{id}/undo  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/names  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/auth/password  +admin +frontdesk +housekeeping +pos +kitchen +store
 POST /api/v1/auth/pin  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/auth/sign-out-everywhere  +admin +frontdesk +housekeeping +pos +kitchen +store

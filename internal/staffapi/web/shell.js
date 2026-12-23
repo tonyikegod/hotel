@@ -41,6 +41,7 @@ function shellPage() {
     ] },
     { sec: 'Reports', items: [
       { href: 'reports', label: 'Reports', icon: 'chart', show: a => a.has('report.view') },
+      { href: 'accounts', label: 'Accounts', icon: 'list', show: a => a.has('report.view') },
       { href: 'audit', label: 'Activity log', icon: 'list', show: a => a.has('audit.view') },
     ] },
     { sec: 'Setup', items: [
@@ -52,7 +53,7 @@ function shellPage() {
   const HELP = { home: 'start', today: 'desk', new: 'desk', bookings: 'desk', booking: 'desk', calendar: 'desk', groups: 'desk',
     guests: 'desk', guest: 'desk', register: 'desk', parking: 'desk', bills: 'cash', receipts: 'cash', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
     rooms: 'clean', hk: 'clean', maintenance: 'clean', power: 'power', pos: 'food', kitchen: 'food', stock: 'store',
-    reports: 'reports', audit: 'team', setup: 'team', computer: 'backup' };
+    reports: 'reports', accounts: 'reports', audit: 'team', setup: 'team', computer: 'backup' };
   const TITLES = { home: 'Home', booking: 'Booking', guest: 'Guest', group: 'Group' };
 
   return {

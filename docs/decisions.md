@@ -179,3 +179,14 @@ The owner asked for a nationwide directory of hotels that haven't joined, which 
 Owner's decision. New hotels get 365 days instead of 30. Hotels already on a
 free trial keep the date they were given until the owner decides otherwise:
 giving more time can be done later, taking it back can't.
+
+## 20. How the accounts are worked out (23 December 2026)
+
+The owner asked for detailed accounts that export to QuickBooks. Chosen while building, to be confirmed with an accountant:
+
+- **Earned, not received,** as in decision 2: a night is income on its day; what a guest pays ahead or still owes sits in one account, Guest Accounts.
+- **Tax by day.** Each day gets the tax on the bill so far less the tax already counted, so the days add up to the bill's own tax.
+- **Kept from cancelled bookings and no-shows** is income on the arrival day, as in the tax report. Reports → Profit leaves it out, so the accounts can show more income by that amount.
+- **Stock is a cost when bought** (recorded as an expense). Counting stock used as well would count it twice.
+- **Exports are final.** A changed bill is sent as a correction dated the day it is exported, never by sending the day again.
+- **No guests' names** in the QuickBooks files: only the booking code and room.
