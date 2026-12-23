@@ -58,7 +58,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	for _, p := range []string{"/for-hotels", "/questions", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
-	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=2592000"))
+	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=31536000"))
 	m.HandleFunc("GET /map/{version}/{z}/{x}/{y}", s.mapTile) // T75
 	static := http.FileServerFS(platform)
 	// Versioned copies (T72): the address changes with every build, so
