@@ -29,6 +29,7 @@ var actionNames = map[string]string{
 	"pin_cleared":           "Supervisor PIN removed",
 	"staff_created":         "Staff member added",
 	"staff_updated":         "Staff member changed",
+	"staff_password_set":    "Temporary password set by the owner",
 	"staff_permissions":     "Staff member's permissions changed",
 	"role_saved":            "Role saved",
 	"role_deleted":          "Role deleted",

@@ -24,6 +24,7 @@
 .today-panel .v{color:#fff;font-size:30px}.today-panel .stat:nth-child(2) .v{font-size:38px}
 .today-panel .l{color:#fff;font-weight:500}.today-panel .s{color:var(--night-mute);font-size:14px}
 @media (max-width:1100px){.today-panel{grid-template-columns:1fr 1fr}.today-panel .stat:nth-child(2){grid-column:1/-1}.today-panel .stat+.stat{border-left:0;border-top:1px solid var(--night-3);border-radius:0}.today-panel .stat:nth-child(2){border-top:0}}
+.pwform{display:grid;gap:12px;max-width:420px}.staffpw{flex-wrap:wrap;gap:10px}.staffpw .it small{display:block;color:var(--text-2)}.staffpw form{flex-basis:100%}
 .navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center}
 .ownertop .ownerhead h1{margin:0;font-size:26px}
 .ownertop .tools{gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -616,6 +617,37 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 
   <template x-if="tab==='settings'"><div>
+  <!-- T130: passwords -->
+  <div class="card" x-data="{cur:'', nw:'', again:'', err:''}">
+    <h2>Your password</h2>
+    <p class="muted small">Changing it signs you out on every other phone and computer.</p>
+    <form class="pwform" @submit.prevent="err = nw !== again ? 'The new passwords are not the same.' : ''; if (!err) changeOwnPassword(cur, nw).then(ok => { if (ok) { cur = nw = again = ''; } }).catch(e => err = e.message)">
+      <label>Current password <input type="password" x-model="cur" autocomplete="current-password" required></label>
+      <label>New password <input type="password" x-model="nw" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input type="password" x-model="again" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" x-show="err" x-text="err"></div>
+      <button class="btn" :disabled="busy">Change password</button>
+    </form>
+  </div>
+  <div class="card" x-data="{list:null, here:true, who:null, pw:'', mine:'', err:''}" x-init="api('GET','/staff').then(r => { list = r.staff; here = r.here }).catch(e => err = e.message)">
+    <h2>Staff passwords</h2>
+    <template x-if="!here"><p class="muted">Your staff logins are kept on the hotel computer. If someone forgets their password, an admin sets a new one there, under Staff. If no admin can sign in, contact us.</p></template>
+    <template x-if="here"><div>
+      <p class="muted small">Anyone who forgot their password, the managers too: set a temporary one here and tell them. They choose their own when they next sign in. Staff can also change their own password in the staff app, under their name.</p>
+      <template x-for="p in (list || [])" :key="p.id">
+        <div class="item staffpw">
+          <div class="it"><b x-text="p.full_name || p.username"></b><small x-text="p.username + ' · ' + label(p.role) + (p.active ? '' : ' · switched off') + (p.locked_until ? ' · locked' : '')"></small></div>
+          <button class="btn sm ghost" type="button" @click="who = p; pw = ''; mine = ''; err = ''" x-show="!who || who.id !== p.id">Set a new password</button>
+          <form class="pwform" x-show="who && who.id === p.id" @submit.prevent="api('POST','/staff/' + p.id + '/password', {password: pw, mine}).then(r => { toast('New password set for ' + r.username + '. They choose their own when they next sign in.'); who = null }).catch(e => err = e.message)">
+            <label>Temporary password for <span x-text="p.username"></span> <input type="text" x-model="pw" minlength="8" required autocomplete="off"></label>
+            <label>Your own password, to confirm <input type="password" x-model="mine" required autocomplete="current-password"></label>
+            <div class="err" x-show="err" x-text="err"></div>
+            <div class="row"><button class="btn" type="submit">Set password</button><button class="btn ghost" type="button" @click="who = null">Cancel</button></div>
+          </form>
+        </div>
+      </template>
+    </div></template>
+  </div>
   <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
     <div class="card">
       <h2>Booking site calendars</h2>

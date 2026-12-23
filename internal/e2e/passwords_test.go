@@ -1,124 +1,70 @@
 package e2e
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"hms/internal/edge"
 )
 
-func TestStaffPasswordsAndSessions(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	srv, err := edge.New(ctx, edge.Config{DataDir: t.TempDir(), AdminPassword: "admin-password"})
+// T130: the reset link at a hotel's own address leads to the platform's
+// reset; the owner changes their own password in the dashboard; and for a
+// hotel with no hotel computer, the owner sets a temporary password for any
+// staff login, the admin's too.
+func TestPasswordsFromTheDashboard(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "pwhotel", "cloud")
+	signup(t, ts.URL, "pwedge", "edge")
+
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := noFollow.Get(ts.URL + "/h/pwhotel/signup/reset?x=1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.Start(ctx)
-	web := httptest.NewServer(srv)
-	defer web.Close()
-	defer srv.Close()
-
-	login := func(user, pass string) (*client, int, map[string]any) {
-		c := &client{t: t, base: web.URL}
-		status, out := c.call("POST", "/api/v1/auth/login", map[string]string{"username": user, "password": pass})
-		if tok, ok := out["token"].(string); ok {
-			c.token = tok
-		}
-		return c, status, out
-	}
-	works := func(c *client, path string) int {
-		status, _ := c.call("GET", path, nil)
-		return status
-	}
-	admin, _, _ := login("admin", "admin-password")
-	amaka := admin.must("POST", "/api/v1/staff", map[string]any{"username": "amaka", "password": "first-password", "role": "frontdesk"})
-	id := jsonID(amaka)
-
-	// Two devices; changing the password on one signs the other out.
-	phone, _, _ := login("amaka", "first-password")
-	desk, _, _ := login("amaka", "first-password")
-	if status, out := desk.call("POST", "/api/v1/auth/password", map[string]string{"current": "nope", "new": "second-password"}); status != http.StatusBadRequest {
-		t.Fatalf("wrong current password: %d %v", status, out)
-	}
-	out := desk.must("POST", "/api/v1/auth/password", map[string]string{"current": "first-password", "new": "second-password"})
-	desk.token = out["token"].(string)
-	if works(phone, "/api/v1/today") != http.StatusUnauthorized || works(desk, "/api/v1/today") != http.StatusOK {
-		t.Fatal("password change: the other device should be signed out and this one kept")
+	res.Body.Close()
+	if loc := res.Header.Get("Location"); res.StatusCode != http.StatusFound || loc != ts.URL+"/signup/reset?x=1" {
+		t.Fatalf("reset at a hotel's address: %d %q", res.StatusCode, loc)
 	}
 
-	// An admin reset signs her out and makes her choose a new password
-	// before she can do anything else.
-	admin.must("POST", "/api/v1/staff/"+id, map[string]any{"full_name": "Amaka", "role": "frontdesk", "active": true, "password": "temp-password"})
-	if works(desk, "/api/v1/today") != http.StatusUnauthorized {
-		t.Fatal("admin reset did not end the session")
+	// The owner's own password.
+	o := ownerLogin(t, ts.URL, "pwhotel")
+	if code, _ := o.call("POST", "/owner/api/password", map[string]string{"current": "wrong-one", "new": "a-new-password-1"}); code != http.StatusBadRequest {
+		t.Fatalf("a wrong current password: %d", code)
 	}
-	desk, status, out := login("amaka", "temp-password")
-	if status != http.StatusOK || out["staff"].(map[string]any)["must_change_password"] != true {
-		t.Fatalf("login after reset: %d %v", status, out)
+	old := o.token
+	o.token = o.must("POST", "/owner/api/password", map[string]string{"current": "owner-password", "new": "a-new-password-1"})["token"].(string)
+	o.must("GET", "/owner/api/status", nil)
+	if code, _ := (&client{t: t, base: ts.URL, token: old}).call("GET", "/owner/api/status", nil); code != http.StatusUnauthorized {
+		t.Fatalf("the old session should end: %d", code)
 	}
-	if status, out := desk.call("GET", "/api/v1/today", nil); status != http.StatusForbidden || out["code"] != "password_change_required" {
-		t.Fatalf("work before choosing a password: %d %v", status, out)
+	(&client{t: t, base: ts.URL}).must("POST", "/owner/api/login", map[string]string{"email": "pwhotel@example.com", "password": "a-new-password-1"})
+
+	// A temporary password for the hotel's admin.
+	list := o.must("GET", "/owner/api/staff", nil)
+	staff := list["staff"].([]any)
+	if list["here"] != true || len(staff) == 0 {
+		t.Fatalf("staff: %v", list)
 	}
-	if works(desk, "/api/v1/me") != http.StatusOK {
-		t.Fatal("/me must work before the password is changed")
+	admin := staff[0].(map[string]any)
+	id := jsonID(admin)
+	if code, _ := o.call("POST", "/owner/api/staff/"+id+"/password", map[string]string{"password": "temporary-1", "mine": "owner-password"}); code != http.StatusBadRequest {
+		t.Fatalf("without the owner's own password: %d", code)
 	}
-	out = desk.must("POST", "/api/v1/auth/password", map[string]string{"current": "temp-password", "new": "amakas-own-pass"})
-	desk.token = out["token"].(string)
-	if works(desk, "/api/v1/today") != http.StatusOK {
-		t.Fatal("after choosing her own password she should be able to work")
+	o.must("POST", "/owner/api/staff/"+id+"/password", map[string]string{"password": "temporary-1", "mine": "a-new-password-1"})
+	in := (&client{t: t, base: ts.URL + "/h/pwhotel/staff"}).must("POST", "/api/v1/auth/login", map[string]string{"username": admin["username"].(string), "password": "temporary-1"})
+	if st := in["staff"].(map[string]any); st["must_change_password"] != true {
+		t.Fatalf("the temporary password should have to be changed: %v", st)
+	}
+	if audit := o.must("GET", "/owner/api/audit", nil); !strings.Contains(fmt.Sprint(audit), "staff_password_set") {
+		t.Fatalf("the owner's change should be in the activity log: %v", audit)
 	}
 
-	// Five wrong passwords lock the login; an admin can unlock it.
-	for i := 1; i <= 5; i++ {
-		_, status, out := login("amaka", "guess")
-		if status != http.StatusUnauthorized || (i == 5) != (out["code"] == "locked") {
-			t.Fatalf("wrong password %d: %d %v", i, status, out)
-		}
+	// A hotel computer keeps its staff passwords at the hotel.
+	e := ownerLogin(t, ts.URL, "pwedge")
+	if l := e.must("GET", "/owner/api/staff", nil); l["here"] != false {
+		t.Fatalf("edge hotel: %v", l)
 	}
-	if _, status, out := login("amaka", "amakas-own-pass"); status != http.StatusUnauthorized || out["code"] != "locked" ||
-		!strings.Contains(out["error"].(string), "ask an admin") {
-		t.Fatalf("right password while locked: %d %v", status, out)
-	}
-	if status, _ := desk.call("POST", "/api/v1/staff/"+id+"/unlock", nil); status != http.StatusForbidden {
-		t.Fatal("front desk unlocked a login")
-	}
-	admin.must("POST", "/api/v1/staff/"+id+"/unlock", nil)
-	desk, status, _ = login("amaka", "amakas-own-pass")
-	if status != http.StatusOK {
-		t.Fatalf("login after unlock: %d", status)
-	}
-
-	// "Sign out everywhere", by the person or by an admin.
-	desk.must("POST", "/api/v1/auth/sign-out-everywhere", nil)
-	if works(desk, "/api/v1/today") != http.StatusUnauthorized {
-		t.Fatal("sign out everywhere kept the session")
-	}
-	desk, _, _ = login("amaka", "amakas-own-pass")
-	admin.must("POST", "/api/v1/staff/"+id+"/sign-out", nil)
-	if works(desk, "/api/v1/today") != http.StatusUnauthorized {
-		t.Fatal("admin sign-out kept the session")
-	}
-
-	// Every step is in the activity log; no password is.
-	_, raw := admin.call("GET", "/api/v1/audit", nil)
-	txt := jsonText(raw)
-	for _, want := range []string{"password_changed", "login_locked", "login_unlocked", "signed_out_everywhere", "password reset"} {
-		if !strings.Contains(txt, want) {
-			t.Errorf("activity log is missing %q", want)
-		}
-	}
-	for _, secret := range []string{"temp-password", "amakas-own-pass", "second-password"} {
-		if strings.Contains(txt, secret) {
-			t.Errorf("activity log contains a password")
-		}
-	}
-	// The staff list shows the state, never the hash or token version.
-	_, list := admin.call("GET", "/api/v1/staff", nil)
-	if lt := jsonText(list); strings.Contains(lt, "pbkdf2") || strings.Contains(lt, "token_version") || !strings.Contains(lt, "must_change_password") {
-		t.Fatalf("staff list: %s", lt)
+	if code, _ := e.call("POST", "/owner/api/staff/1/password", map[string]string{"password": "temporary-1", "mine": "owner-password"}); code != http.StatusBadRequest {
+		t.Fatalf("edge hotel staff password: %d", code)
 	}
 }

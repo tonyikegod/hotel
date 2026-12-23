@@ -155,6 +155,14 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelLogo(w, r, t)
 	case path == "/login" && r.Method == http.MethodGet:
 		s.hotelLoginPage(w, r, t, prefix)
+	case path == "/signup" || strings.HasPrefix(path, "/signup/"):
+		// T130: the sign-up and the owner's password reset are the
+		// platform's, also when a link was followed at a hotel's address.
+		to := s.cfg.PublicURL + path
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, to, http.StatusFound)
 	case strings.HasPrefix(path, "/media/") && r.Method == http.MethodGet:
 		s.serveMedia(w, r, t, strings.TrimPrefix(path, "/media/"))
 	case path == "/pay/return" && r.Method == http.MethodGet:

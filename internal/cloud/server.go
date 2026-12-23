@@ -399,6 +399,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
+	m.HandleFunc("POST /owner/api/password", s.ownerAuth(s.ownerChangePassword)) // T130
+	m.HandleFunc("GET /owner/api/staff", s.ownerAuth(s.ownerStaffList))
+	m.HandleFunc("POST /owner/api/staff/{id}/password", s.ownerAuth(s.ownerStaffPassword))
 	m.HandleFunc("POST /owner/api/telegram-test", s.ownerAuth(s.ownerTelegramTest))
 	m.HandleFunc("POST /owner/api/room-types", s.ownerAuth(s.ownerSaveRoomType))
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
