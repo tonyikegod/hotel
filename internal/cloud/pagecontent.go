@@ -7,6 +7,7 @@ package cloud
 import (
 	"context"
 	"net/url"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -106,6 +107,11 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 			pc.RoomPhotos[ph.RoomTypeID] = append(pc.RoomPhotos[ph.RoomTypeID], ph)
 		}
 	}
+	// T127: the frontage first, then the reception and so on; unlabelled
+	// photos keep the order they were added in, after those.
+	sort.SliceStable(pc.HotelPhotos, func(i, j int) bool {
+		return labelRank(pc.HotelPhotos[i].Label) < labelRank(pc.HotelPhotos[j].Label)
+	})
 	if pc.Cover != nil {
 		meta.Image = base + "media/" + pc.Cover.Large()
 		meta.ImageW, meta.ImageH = pc.Cover.Width, pc.Cover.Height

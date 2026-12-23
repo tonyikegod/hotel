@@ -236,6 +236,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 	} else {
 		data["Options"] = opts
+		s.whenFree(r.Context(), h, t, data, opts, in) // T126
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
 		}
@@ -262,6 +263,43 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	data["Share"] = shareHotel(t.Name, strings.Trim(address+", "+t.City, ", "), lat/1e6, lng/1e6, s.HotelURL(t.Slug))
 	s.page(w, status, "hotel", data)
+}
+
+// whenFree adds, for dates that are sold out, the first day each room type
+// is free again and the links to be told on Telegram (T126).
+func (s *Server) whenFree(ctx context.Context, h *hotel.Hotel, t Tenant, data map[string]any, opts []hotel.TypeAvailability, in string) {
+	if len(opts) == 0 {
+		return
+	}
+	soon, soonOut, wait := map[int64]string{}, map[int64]string{}, map[int64]string{}
+	full, earliest := true, ""
+	for _, o := range opts {
+		if o.Free > 0 {
+			full = false
+			continue
+		}
+		if d, err := h.NextFree(ctx, o.ID, in, o.Nights, 60); err == nil && d != "" {
+			soon[o.ID] = d
+			if x, err := time.Parse("2006-01-02", d); err == nil {
+				soonOut[o.ID] = x.AddDate(0, 0, o.Nights).Format("2006-01-02")
+			}
+			if earliest == "" || d < earliest {
+				earliest = d
+			}
+		}
+		wait[o.ID] = s.waitLink(t.ID, o.ID, in, o.Nights)
+	}
+	data["Soon"], data["SoonOut"], data["Wait"] = soon, soonOut, wait
+	if full {
+		data["AllFull"] = true
+		data["Earliest"] = earliest
+		data["WaitAny"] = s.waitLink(t.ID, 0, in, opts[0].Nights)
+		if earliest != "" {
+			if d, err := time.Parse("2006-01-02", earliest); err == nil {
+				data["EarliestOut"] = d.AddDate(0, 0, opts[0].Nights).Format("2006-01-02")
+			}
+		}
+	}
 }
 
 // edgePaired says whether a hotel's own computer was ever set up.

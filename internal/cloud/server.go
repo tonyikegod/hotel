@@ -60,6 +60,10 @@ type Config struct {
 	RPCTimeout time.Duration // default 8 seconds
 	// DeliveryEvery is how often paid bookings are retried for offline hotels.
 	DeliveryEvery time.Duration // default 10 seconds
+	// WaitEvery is how often guests waiting for a room are checked (T126),
+	// and TelegramWait how long one read of the bot's messages waits.
+	WaitEvery    time.Duration // default 5 minutes
+	TelegramWait time.Duration // default 50 seconds
 
 	// Telegram enables owner alerts. TelegramBot is the bot's @username,
 	// shown to owners when they set alerts up.
@@ -187,6 +191,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.RPCTimeout == 0 {
 		cfg.RPCTimeout = 8 * time.Second
+	}
+	if cfg.WaitEvery == 0 {
+		cfg.WaitEvery = 5 * time.Minute
+	}
+	if cfg.TelegramWait == 0 {
+		cfg.TelegramWait = 50 * time.Second
 	}
 	if cfg.DeliveryEvery == 0 {
 		cfg.DeliveryEvery = 10 * time.Second
@@ -401,6 +411,7 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /owner/api/announcements/{id}/photo", s.ownerAuth(s.ownerPostPhoto))
 	m.HandleFunc("POST /owner/api/photos", s.ownerAuth(s.ownerPhotoUpload))
 	m.HandleFunc("DELETE /owner/api/photos/{id}", s.ownerAuth(s.ownerPhotoDelete))
+	m.HandleFunc("POST /owner/api/photos/{id}/label", s.ownerAuth(s.ownerPhotoLabel)) // T127
 	s.mux = m
 }
 

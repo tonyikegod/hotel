@@ -98,6 +98,13 @@ function ownerPage() {
         await this.loadPage();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    // T127: what each photo of the hotel shows
+    photoLabels: [['frontage', 'Frontage'], ['reception', 'Reception'], ['lobby', 'Lobby'], ['room', 'Room'], ['bathroom', 'Bathroom'], ['pool', 'Pool'], ['restaurant', 'Restaurant'], ['bar', 'Bar'], ['gym', 'Gym'], ['hall', 'Event hall'], ['garden', 'Garden'], ['parking', 'Parking'], ['view', 'View']],
+    labelName(k) { const l = this.photoLabels.find(x => x[0] === k); return l ? l[1] : ''; },
+    async labelPhoto(p, label) {
+      try { this.setPage(await this.api('POST', '/photos/' + p.id + '/label', { label })); this.toast(label ? 'Labelled ' + this.labelName(label) : 'Label removed'); }
+      catch (e) { this.toast(e.message, true); }
+    },
     photoURL(p, size) { return this.pg.media_base + p.file + '-' + size + '.jpg'; },
     // upload sends the photo itself as the request body. The server shrinks
     // it, so owners can pick photos straight from their phone.
