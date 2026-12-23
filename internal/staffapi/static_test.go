@@ -72,6 +72,12 @@ func TestAppFilesAreVersionedAndSmall(t *testing.T) {
 		t.Errorf("the first visit downloads %d KB of code, the limit is 150", total>>10)
 	}
 	t.Logf("first visit: %d KB of code, compressed", total>>10)
+	// Accounts brings these when it is opened: they must be there, also offline.
+	for _, name := range []string{"accounts.js", "accounts.css"} {
+		if v := refs[0][2]; !strings.Contains(sw, "'"+name+v+"'") || asset(t, "/"+name+v, nil).Code != 200 {
+			t.Errorf("%s is missing", name)
+		}
+	}
 	if strings.Contains(sw, "BUILD") {
 		t.Error("the offline copy has no version")
 	}

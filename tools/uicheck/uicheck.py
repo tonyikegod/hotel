@@ -38,7 +38,7 @@ import argparse, datetime, json, os, pathlib, shutil, socket, subprocess, sys, t
 
 HERE = pathlib.Path(__file__).resolve().parent
 VIEWS = ["home", "today", "new", "bookings", "calendar", "groups", "guests", "register", "parking", "rooms", "hk", "maintenance",
-         "power", "pos", "kitchen", "stock", "shifts", "bills", "receipts", "invoices", "expenses", "close", "reports", "audit", "setup", "computer"]
+         "power", "pos", "kitchen", "stock", "shifts", "bills", "receipts", "invoices", "expenses", "close", "reports", "accounts", "audit", "setup", "computer"]
 USERS = {"admin": "admin-password", "amaka": "pass-amaka-12", "bisi": "pass-bisi-12", "tunde": "pass-tunde-12",
          "kemi": "pass-kemi-12", "musa": "pass-musa-12", "chika": "pass-chika-12"}
 ROLE = {"admin": "admin", "amaka": "frontdesk", "bisi": "housekeeping", "tunde": "pos", "kemi": "kitchen", "musa": "store", "chika": "cashier"}

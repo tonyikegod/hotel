@@ -165,6 +165,20 @@ function app() {
 
     ...groupsPage(), // groups.js: group and multi-room bookings
     ...expensesPage(), // expenses.js: expenses and the profit view
+    // Accounts (T132) brings its own script and styles the first time it is
+    // opened, so staff who never see it don't download them. They carry the
+    // same fingerprint as app.js, so the offline copy has them too.
+    acReady: false,
+    async loadAccounts() {
+      const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
+      const add = (tag, set) => new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), set, { onload: ok, onerror: no }); document.head.append(el); });
+      try {
+        await Promise.all([add('script', { src: 'accounts.js' + v }), add('link', { rel: 'stylesheet', href: 'accounts.css' + v })]);
+      } catch { this.toast('Accounts could not open. Check the connection to the hotel server, then try again.', true); return; }
+      Object.assign(this, accountsPage()); // its own loadAccounts replaces this one
+      this.acReady = true;
+      return this.loadAccounts();
+    },
     ...housekeepingPage(), // housekeeping.js: housekeeping tasks, inspection and supplies (T18)
     ...maintenancePage(), // maintenance.js: maintenance requests (T19)
     ...notificationsPage(), // notifications.js: the bell (T27)
@@ -415,6 +429,7 @@ function app() {
         case 'reports': return this.loadReport();
         case 'shifts': return this.loadShifts();
         case 'expenses': return this.loadExpenses();
+        case 'accounts': return this.loadAccounts();
         case 'hk': return this.loadHK();
         case 'maintenance': return this.loadMaintenance();
         case 'setup': return this.loadSetup();

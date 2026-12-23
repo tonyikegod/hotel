@@ -1375,6 +1375,189 @@
     </div>
     </template>
 
+    <!-- ---------- ACCOUNTS ---------- -->
+    <template x-if="view==='accounts' && acReady">
+    <div>
+      <div class="ac-head">
+        <h1>Accounts</h1>
+        <div class="ac-when" x-show="['summary','journal'].includes(actab)">
+          <template x-if="!rp.custom"><div class="ac-when">
+            <button class="mstep" aria-label="Month before" @click="acStep(-1)"><i x-icon="back"></i></button>
+            <b x-text="periodText()" aria-live="polite"></b>
+            <button class="mstep fwd" aria-label="Month after" :disabled="rp.month >= today.slice(0,7)" @click="acStep(1)"><i x-icon="back"></i></button>
+          </div></template>
+          <template x-if="rp.custom"><div class="ac-when">
+            <input type="date" aria-label="From" x-model="rp.from" @change="loadAccounts()"> to
+            <input type="date" aria-label="To" x-model="rp.to" :min="rp.from" @change="loadAccounts()">
+          </div></template>
+          <button class="btn sm quiet" @click="rp.custom = !rp.custom; loadAccounts()" x-text="rp.custom ? 'Pick a month' : 'Choose dates'"></button>
+        </div>
+      </div>
+      <nav class="ac-tabs" aria-label="Accounts">
+        <button :aria-current="actab==='summary'" @click="showAccounts('summary')">Trial balance</button>
+        <button :aria-current="actab==='journal'" @click="showAccounts('journal')">Journal</button>
+        <button :aria-current="actab==='names'" aria-label="Account names" @click="showAccounts('names')"><span class="full">Account names</span><span class="brief">Names</span></button>
+        <button x-show="has('data.export')" :aria-current="actab==='quickbooks'" @click="showAccounts('quickbooks')">QuickBooks</button>
+      </nav>
+
+      <template x-if="actab==='summary' && acBooks"><div>
+        <section class="ac-state" aria-label="How the period went">
+          <div>
+            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Loss before tax' : 'Profit before tax'"></p>
+            <strong class="big" x-text="naira(Math.abs(acBooks.profit_kobo))"></strong>
+            <dl>
+              <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="naira(acBooks.income_kobo)"></dd></div>
+              <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="naira(acBooks.expenses_kobo)"></dd></div>
+            </dl>
+          </div>
+          <div class="ac-days" x-show="acBooks.days.length">
+            <p class="ac-read" aria-live="polite" x-text="acRead()"></p>
+            <div class="ac-plot" role="group" tabindex="0" :aria-label="'Earned and spent, ' + periodText() + '. Use the left and right arrow keys to read each bar.'" :style="acSplit()"
+              @mouseleave="acAt = -1" @blur="acAt = -1" @keydown.left.prevent="acMove(-1)" @keydown.right.prevent="acMove(1)">
+              <template x-for="(b, i) in acBars()" :key="b.key"><div :class="i === acAt && 'on'" @mouseenter="acAt = i" @click="acAt = i">
+                <div class="up"><span :style="'height:' + b.up + '%'"></span></div>
+                <div class="dn"><span :style="'height:' + b.dn + '%'"></span></div>
+              </div></template>
+            </div>
+            <div class="ac-axis" aria-hidden="true"><span x-text="acEnd(0)"></span><span x-text="acEnd(-1)"></span></div>
+          </div>
+        </section>
+
+        <p class="alert" x-show="acBooks.not_arrived" x-text="acBooks.not_arrived + (acBooks.not_arrived === 1 ? ' booking counts' : ' bookings count') + ' as room income although the guest never checked in. Check them in, or mark them as no-shows, before you export.'"></p>
+
+        <section class="ac-sheet">
+          <header><div><h2>Trial balance</h2><p x-text="'Up to ' + fmtDate(acBooks.upto) + '. Tap an account to see its entries.'"></p></div>
+            <button class="btn sm ghost" x-show="acBooks.accounts.length" @click="accountsCSV('trial-balance')"><i x-icon="download"></i>Download CSV</button></header>
+          <p class="ac-nil" x-show="!acBooks.accounts.length">Nothing was recorded in this period. Bills, bar orders, expenses and cash shifts appear here by themselves.</p>
+          <div class="ac-t" x-show="acBooks.accounts.length">
+            <template x-for="side in [1, -1]" :key="side"><div class="ac-side">
+              <h3 x-text="side > 0 ? 'Debits' : 'Credits'"></h3>
+              <template x-for="g in acSide(side)" :key="g.type"><div>
+                <h4 x-text="acTypes[g.type]"></h4>
+                <template x-for="t in g.list" :key="t.name"><button class="ac-line" @click="openAccount(t.name)">
+                  <span class="no" x-text="t.code"></span><span class="nm" x-text="t.name"></span><span class="am" x-text="exact(Math.abs(t.net_kobo))"></span></button></template>
+              </div></template>
+              <div class="ac-sum"><span style="padding-top:10px">Total</span><b x-text="exact(acTotal(side))"></b></div>
+            </div></template>
+          </div>
+          <p class="ac-nil" x-show="acBooks.accounts.some(t => !t.net_kobo)" x-text="'Used, and back to nothing: ' + acBooks.accounts.filter(t => !t.net_kobo).map(t => t.name).join(', ') + '.'"></p>
+        </section>
+
+        <template x-if="acBooks.checks.length"><details class="ac-agree" :class="acOff() && 'off'" :open="acOff() > 0">
+          <summary><i x-icon="check" x-show="!acOff()"></i><i x-icon="alert" x-show="acOff()"></i>
+            <span x-text="acOff() ? acOff() + ' of ' + acBooks.checks.length + ' figures differ from the reports' : 'All ' + acBooks.checks.length + ' figures agree with the reports'"></span><u>Compare</u></summary>
+          <div class="tablewrap"><table>
+            <tr><th>Figure</th><th class="right">Accounts</th><th class="right">Reports</th><th></th></tr>
+            <template x-for="c in acBooks.checks" :key="c.name"><tr>
+              <td x-text="c.name"></td><td class="right mono" x-text="exact(c.books_kobo)"></td><td class="right mono" x-text="exact(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
+          </table></div>
+        </details></template>
+        <p class="ac-note">These are the period's movements, worked out from bills, bar orders, expenses and cash shifts. Your accountant adds opening balances, transfers between cash and bank, bank and card charges, loans, equipment and stock on hand in QuickBooks.</p>
+      </div></template>
+
+      <template x-if="actab==='journal' && acBooks"><div>
+        <div class="ac-tools">
+          <label>Account <select :value="acAccount" @change="acAccount = $event.target.value; loadJournal()"><option value="">All accounts</option>
+            <template x-for="t in acBooks.accounts" :key="t.name"><option :value="t.name" :selected="t.name === acAccount" x-text="t.name"></option></template></select></label>
+          <label>Kind <select x-model="acKind" @change="loadJournal()"><option value="">All kinds</option>
+            <template x-for="(label, k) in acKinds" :key="k"><option :value="k" x-text="label"></option></template></select></label>
+          <button class="btn sm ghost" x-show="acList.length" @click="accountsCSV('journal')"><i x-icon="download"></i>Download CSV</button>
+        </div>
+        <p class="muted" x-show="!acList.length">No entries match. Choose another account, kind or month.</p>
+        <section class="ac-sheet" x-show="acList.length">
+          <template x-for="(e, i) in acList" :key="e.no"><div>
+            <h3 class="ac-day" x-show="!i || acList[i - 1].date !== e.date" x-text="fmtDate(e.date)"></h3>
+            <button class="ac-entry" :aria-expanded="acOpen === e.no" @click="acOpen = acOpen === e.no ? '' : e.no">
+              <span class="ic" :class="e.kind" x-html="acIcon(e.kind)"></span>
+              <span style="min-width:0"><b x-text="acKinds[e.kind]"></b><small x-text="e.memo"></small></span>
+              <span class="am" x-text="exact(acValue(e))"></span><i x-icon="chev"></i></button>
+            <template x-if="acOpen === e.no"><div class="ac-lines tablewrap"><table>
+              <tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+              <template x-for="(l, n) in e.lines" :key="n"><tr><td><span x-text="l.account"></span><div class="small muted" x-text="l.memo"></div></td>
+                <td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template>
+            </table></div></template>
+          </div></template>
+        </section>
+        <div class="pager" x-pager="far.journal || ['journal', acList]"></div>
+      </div></template>
+
+      <template x-if="actab==='names' && acNames"><div>
+        <p class="ac-note" style="margin:0 0 16px">Already on QuickBooks? Type each name exactly as it is there. Two accounts of the same type may share a name: they then become one.</p>
+        <section class="ac-sheet ac-names">
+          <template x-for="(label, type) in acTypes" :key="type"><div x-show="acNames.some(x => x.type === type)">
+            <h3 x-text="label"></h3>
+            <template x-for="n in acNames.filter(x => x.type === type)" :key="n.key"><div class="ac-name">
+              <template x-if="!acEdit || acEdit.key !== n.key"><div class="ac-name" style="flex:1;padding:0;border:0">
+                <span class="no" x-text="n.code"></span><div class="nm"><span x-text="n.name"></span><small x-text="n.use"></small></div>
+                <button class="btn sm quiet" x-show="has('settings.manage')" :aria-label="'Rename ' + n.name" @click="acEdit = { ...n }">Rename</button></div></template>
+              <template x-if="acEdit && acEdit.key === n.key"><form @submit.prevent="saveAccName()">
+                <label>Name in QuickBooks <input x-model="acEdit.name" maxlength="60" :placeholder="n.default" x-init="$el.focus()"></label>
+                <label>Number <input x-model="acEdit.code" inputmode="numeric" maxlength="7"></label>
+                <button class="btn sm" :disabled="busy">Save account</button><button type="button" class="btn sm ghost" @click="acEdit = null">Cancel</button></form></template>
+            </div></template>
+          </div></template>
+        </section>
+      </div></template>
+
+      <template x-if="actab==='quickbooks' && qb"><div>
+        <section class="ac-sheet ac-fix" x-show="qbFix.length">
+          <header><div><h2>Changed since you exported</h2><p>Bills or expenses on days you already sent are different now. Import this correction and QuickBooks agrees again.</p></div>
+            <button class="btn" :disabled="busy" @click="makeQB(true)">Export the correction</button></header>
+          <div class="ac-pad tablewrap"><table>
+            <tr><th>Day and account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+            <template x-for="l in paged('qbfix', qbFix, 8)" :key="l.key"><tr><td><span x-text="l.account"></span><div class="small muted" x-text="fmtDate(l.date)"></div></td>
+              <td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template>
+          </table><div class="pager" x-pager="['qbfix', qbFix, 8]"></div></div>
+        </section>
+        <div class="ac-qb">
+          <form class="ac-sheet" @submit.prevent="makeQB(false)">
+            <header><div><h2>Send to QuickBooks</h2><p>You get a zip with the files and a note on importing them.</p></div></header>
+            <div class="ac-pad">
+              <fieldset class="ac-pick"><legend>Which QuickBooks?</legend>
+                <label><input type="radio" name="qbf" value="online" x-model="qb.format" @change="qbFormat()">QuickBooks Online<small>In the browser. CSV files</small></label>
+                <label><input type="radio" name="qbf" value="desktop" x-model="qb.format" @change="qbFormat()">QuickBooks Desktop<small>On a computer. One IIF file</small></label></fieldset>
+              <fieldset class="ac-pick"><legend>How much detail?</legend>
+                <label><input type="radio" name="qbd" value="day" x-model="qb.detail">One journal a day<small>Short and tidy books</small></label>
+                <label><input type="radio" name="qbd" value="entry" x-model="qb.detail">Every entry<small>Each bill, payment and expense</small></label></fieldset>
+              <div class="form">
+                <label>From <input type="date" x-date x-model="qb.from" required></label>
+                <label>To <input type="date" x-date x-model="qb.to" :min="qb.from" required></label>
+                <label>Dates written as <select x-model="qb.date_style"><option value="dmy">Day/month/year</option><option value="mdy">Month/day/year</option></select></label>
+              </div>
+              <button class="btn big" style="width:100%;margin-top:20px" :disabled="busy"><i x-icon="download"></i>Export and download</button>
+              <p class="ac-note" style="margin-bottom:0">Try the first one on a test company. Today can be sent once it is over.</p>
+            </div>
+          </form>
+          <section class="ac-sheet">
+            <header><div><h2>Days sent</h2><p x-text="qbSentText()"></p></div></header>
+            <div class="ac-pad"><div class="ac-cal">
+              <template x-for="m in qbMonths()" :key="m.month"><div><b x-text="monthName(m.month + '-01')"></b>
+                <div class="cells" role="img" :aria-label="m.sent + ' of ' + m.days.length + ' days sent, ' + m.fixes + ' changed since'">
+                  <template x-for="d in m.days" :key="d.date"><span :class="d.state" x-text="+d.date.slice(8)"></span></template></div></div></template>
+            </div>
+            <ul class="ac-legend"><li><i class="sent"></i>Sent</li><li><i class="fix"></i>Changed since</li><li><i></i>Not sent</li></ul></div>
+          </section>
+        </div>
+        <form class="ac-sheet ac-pad" x-show="qbUndo" @submit.prevent="undoQB()">
+          <template x-if="qbUndo"><div class="form">
+            <label class="wide"><span x-text="'Why undo ' + qbUndo.what + '? Only undo it if it isn’t in QuickBooks.'"></span> <input x-model="qbUndo.reason" required maxlength="200" placeholder="e.g. never imported"></label>
+            <div class="row"><button class="btn danger" :disabled="busy">Undo export</button><button type="button" class="btn ghost" @click="qbUndo = null">Cancel</button></div>
+          </div></template>
+        </form>
+        <section class="ac-sheet">
+          <header><h2>Exports</h2></header>
+          <p class="ac-nil" x-show="!qbList.length">Nothing has been exported yet. Your first export appears here.</p>
+          <div>
+            <template x-for="x in paged('qblist', qbList)" :key="x.id"><div class="ac-name" style="flex-wrap:wrap">
+              <div class="nm" style="min-width:200px"><span x-text="qbDays(x)"></span><small x-text="(x.undone ? 'Undone: ' + x.undo_reason : (x.format === 'online' ? 'Online' : 'Desktop') + ', ' + x.journals + (x.journals === 1 ? ' journal' : ' journals')) + ', ' + fmtTime(x.created_at) + ' by ' + x.staff_name"></small></div>
+              <span class="mono" x-text="exact(x.total_kobo)" :style="x.undone && 'text-decoration:line-through'"></span>
+              <div class="row" x-show="!x.undone"><button class="btn sm ghost" @click="fileQB(x)">Download</button><button class="btn sm quiet" @click="qbUndo = { id: x.id, what: qbDays(x), reason: '' }">Undo</button></div></div></template>
+          </div><div class="pager" x-pager="['qblist', qbList]"></div>
+        </section>
+      </div></template>
+    </div>
+    </template>
+
     <!-- ---------- REPORTS ---------- -->
     <template x-if="view==='reports'">
     <div>
