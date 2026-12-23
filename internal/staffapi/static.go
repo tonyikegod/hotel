@@ -103,9 +103,19 @@ func Assets() http.Handler { return serve(webFiles) }
 // Bundle serves another page's files the same way: the admin console's. It
 // may ask for assets/… here too, so a change to those changes its fingerprint.
 func Bundle(files map[string][]byte) http.Handler {
-	for _, name := range []string{"alpine.min.js", "pager.js"} {
-		files["shared/"+name] = []byte(webFiles()[name].tag)
+	// Every shared file counts (T129: the dashboard keeps app.css for a
+	// year too, so a new one must change the page's fingerprint).
+	shared := webFiles()
+	names := make([]string, 0, len(shared))
+	for name := range shared {
+		names = append(names, name)
 	}
+	sort.Strings(names)
+	var tags []byte
+	for _, name := range names {
+		tags = append(tags, shared[name].tag...)
+	}
+	files["shared/assets"] = tags
 	packed := pack(files)
 	return serve(func() map[string]webFile { return packed })
 }
@@ -127,7 +137,9 @@ func serve(files func() map[string]webFile) http.Handler {
 		switch {
 		case r.URL.Query().Has("v"):
 			hd.Set("Cache-Control", "public, max-age=31536000, immutable")
-		case path.Ext(name) == ".woff2" || path.Ext(name) == ".png" || path.Ext(name) == ".webp":
+		case path.Ext(name) == ".woff2": // T129: fonts never change; a year
+			hd.Set("Cache-Control", "public, max-age=31536000")
+		case path.Ext(name) == ".png" || path.Ext(name) == ".webp":
 			hd.Set("Cache-Control", "public, max-age=604800")
 		default: // ask each time; an unchanged file answers in a few bytes
 			hd.Set("Cache-Control", "no-cache")
