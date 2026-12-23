@@ -151,7 +151,9 @@ func (s *Server) Start(ctx context.Context) {
 	go s.transferLoop(ctx)  // T73
 	go s.checkLoop(s.life)  // T90
 	go s.locateLoop(s.life) // T111
-	s.workPhotos()          // T89: goes on with a job that was cut off
+	go s.botInbox(ctx)      // T126: guests asking to be told of a free room
+	go s.waitLoop(ctx)
+	s.workPhotos() // T89: goes on with a job that was cut off
 	go func() {
 		tick := time.NewTicker(s.cfg.DeliveryEvery)
 		defer tick.Stop()
