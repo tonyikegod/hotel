@@ -712,3 +712,4 @@ input,select,textarea{border-radius:12px}
 .login .card{border:0;padding:32px;box-shadow:0 40px 80px -30px rgba(0,0,0,.7)}
 .login .card .btn{min-height:50px;font-size:17px}
 @media (max-width:480px){.login{place-items:end center;padding:0}.login .card{width:100%;border-radius:28px 28px 0 0;padding:28px 22px calc(28px + env(safe-area-inset-bottom))}}
+.login .forgot{margin-top:14px}.login .forgot summary{color:var(--link);font-size:var(--t-small);cursor:pointer}.login .forgot p{margin:8px 0 0}

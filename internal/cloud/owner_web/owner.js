@@ -80,6 +80,14 @@ function owner() {
       try { const r = await this.api('POST', '/login', { email: this.email, password: this.password }); this.token = r.token; localStorage.setItem('hms_owner', r.token); this.password = ''; await this.refresh(); }
       catch (e) { this.error = e.message; }
     },
+    // T130: the owner's own password; the answer is a new token, as every
+    // other session ends.
+    async changeOwnPassword(current, next) {
+      const r = await this.api('POST', '/password', { current, new: next });
+      this.token = r.token; localStorage.setItem('hms_owner', r.token);
+      this.toast('Password changed. Other phones and computers are signed out.');
+      return true;
+    },
     logout() { this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
     notices: [],
     // News from ghms.ng. Closing one hides it on this device only.
