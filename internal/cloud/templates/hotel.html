@@ -71,6 +71,9 @@ form.hp-search button{min-height:48px;padding:0 26px}
  .mosaic.n1{grid-template-rows:240px}.mosaic.n2{grid-template-rows:240px}.mosaic.n2 a:first-child{grid-column:auto}
  .room{grid-template-columns:1fr}.room details{grid-column:1}.room-pic{min-height:190px}
 }
+/* T128: an app-like bar on phones */
+.mbar{display:none}
+@media (max-width:700px){body:has(.mbar) main{padding-bottom:100px}.mbar{display:flex;gap:8px;position:fixed;inset:auto 10px calc(10px + env(safe-area-inset-bottom));z-index:50;padding:8px;border-radius:22px;border:1px solid var(--line);background:#fffffff2;backdrop-filter:blur(14px);box-shadow:0 18px 40px -14px #0c1a3659}.mbar a{flex:1;display:grid;place-items:center;min-height:48px;border-radius:16px;font-weight:600;text-decoration:none;color:var(--ink);background:var(--soft)}.mbar .go{flex:1.4;background:var(--blue);color:#fff}}
 </style>
 <header class="hero{{if not .Page.Cover}} plain{{end}}">
 {{- with .Page.Cover}}
@@ -258,4 +261,5 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
 </aside>
 </div>
 <p class="muted hp-staff"><a href="{{.Base}}login">Hotel staff and owner login</a></p>
+{{if or .Contact.Phone .Page.WhatsApp}}<nav class="mbar" aria-label="Contact and book">{{with .Contact.Phone}}<a href="tel:{{$.Contact.PhoneLink}}">Call</a>{{end}}{{with .Page.WhatsApp}}<a href="{{.}}" rel="noopener">WhatsApp</a>{{end}}<a class="go" href="#rooms">{{if .Open}}Book a room{{else}}See rooms{{end}}</a></nav>{{end}}
 {{template "foot"}}

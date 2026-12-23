@@ -1,7 +1,43 @@
 {{template "top" .}}
 {{if eq .Path "/for-hotels"}}
-<section class="hero pitch"><div><h1>Run your hotel, even when the internet is down</h1><p>Bookings, front desk and bills in one simple system, made for hotels in Nigeria.</p><div class="ctas"><a class="btn" href="/signup">List your hotel</a><a class="btn light" href="/demo">See the demo</a></div>{{with .Free}}<p class="free">{{.}}. No card needed.</p>{{end}}</div><figure><img src="{{asset "images/screen-desk.webp"}}" width="540" height="960" alt="The front desk screen on a phone, with big buttons for check in, new booking and payments"></figure></section>
-<h2>Everything your hotel needs</h2><ul class="gets">
+<div class="sales">
+<section class="s-hero" aria-labelledby="s-title">
+  <div class="s-copy">
+    <h1 id="s-title">The internet goes off. Your front desk keeps working.</h1>
+    <p class="s-lead">Bookings, check-in, bills, the bar and your reports in one system made for hotels in Nigeria. Guests book and pay on your own page. Staff work on any phone.</p>
+    <div class="s-ctas"><a class="btn s-go" href="/signup">Start free</a><a class="btn s-ghost" href="/demo">See the demo</a></div>
+    {{with .Free}}<p class="s-free">{{.}}. No card needed.</p>{{end}}
+  </div>
+  <div class="s-stage" aria-hidden="true">
+    <figure class="device back"><img src="{{asset "images/screen-page.webp"}}" width="360" height="640" alt=""></figure>
+    <figure class="device front"><img src="{{asset "images/screen-desk.webp"}}" width="360" height="640" alt="" fetchpriority="high"></figure>
+    <div class="s-status"><span class="s-dot"></span><div><b>Internet off</b><span>Check-ins, bills and receipts carry on</span></div></div>
+    <div class="s-paid"><b>Booking paid</b><span>Paystack · Deluxe room, 2 nights</span></div>
+  </div>
+  <ul class="s-facts">
+    <li>Prices in naira</li><li>Paystack for online payments</li><li>Works on any phone</li><li>Booking texts to guests</li><li>Keeps working offline</li>
+  </ul>
+</section>
+
+<section class="s-tour" aria-label="What you get">
+  <article class="s-row">
+    <figure class="device"><img src="{{asset "images/screen-page.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="A hotel’s own page on a phone, with dates to pick and rooms with prices"></figure>
+    <div><h2>Your own booking page</h2><p>A page at yourhotel.ghms.ng with your photos, rooms and prices. Guests pick dates, see what's free and book without a call.</p>
+      <ul class="s-ticks"><li>Pay online, by bank transfer or at the hotel</li><li>News and offers you post yourself</li><li>Listed on ghms.ng, where guests find hotels</li></ul></div>
+  </article>
+  <article class="s-row flip">
+    <figure class="device"><img src="{{asset "images/screen-desk.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="The front desk home screen on a phone, with buttons for check in, new booking and payments"></figure>
+    <div><h2>A front desk on every phone</h2><p>Check guests in and out, take payments and print receipts in a few taps. Each person logs in as themselves and sees only their work.</p>
+      <ul class="s-ticks"><li>Bills with taxes worked out for you</li><li>Housekeeping, repairs and the bar in the same app</li><li>Keeps working when the internet goes, with a computer at the hotel</li></ul></div>
+  </article>
+  <article class="s-row">
+    <figure class="device"><img src="{{asset "images/screen-owner.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="The owner’s dashboard on a phone, with today’s figures"></figure>
+    <div><h2>Your hotel in your pocket</h2><p>See today's money, who is in, who owes and what needs your attention, from anywhere. Alerts come to your phone on Telegram.</p>
+      <ul class="s-ticks"><li>Money in and money owed, every day</li><li>Cash shifts and staff activity</li><li>Monthly figures compared with last month</li></ul></div>
+  </article>
+</section>
+
+<section class="s-all" aria-labelledby="s-all-h"><h2 id="s-all-h">Everything included</h2><ul class="gets s-gets">
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l18 14M8.5 16a5 5 0 0 1 5-1.3M5 12.5a10 10 0 0 1 4-2.3M19 12.5a10 10 0 0 0-5-2.7M12 20h.01"/></svg><b>Works offline</b>With a computer at the hotel, the front desk carries on when the internet goes.</li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM4 10h16M8 3v4m8-4v4m-7 8l2 2 4-4"/></svg><b>Direct bookings</b>Your own page, where guests see your rooms and book with you.</li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 17a7 7 0 0 1 14 0zM12 10V7m-2 0h4"/></svg><b>Front desk</b>Check in, check out, bills and receipts, in a few taps.</li>
@@ -9,12 +45,25 @@
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V6m0 9h18v4M3 11h11a4 4 0 0 1 4 4M7 8.5h.01"/></svg><b>Rooms and prices</b>Weekend and seasonal prices, and which rooms are free.</li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3l-4 9M7 12h7l3 9H4zM9 21l.5-4m3.5 4l-.5-4"/></svg><b>Cleaning and repairs</b>Staff see which rooms to clean and what to fix.</li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 0 0 0-6m5 15a5 5 0 0 0-4-5"/></svg><b>Staff logins</b>Each person has their own login and sees only their work.</li>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3zm0 8v10"/></svg><b>Bar and restaurant</b>Take orders, track stock and charge them to the room.</li></ul>
-<div class="head"><div><h2>See it for yourself</h2><p>Real screens, with sample data.</p></div><a href="/demo">Open the demo →</a></div>{{template "screens"}}
-<h2>Start in three steps</h2>{{template "steps"}}
-<section class="pricebox" id="pricing"><div><h2>{{if gt .Billing.PricePerRoomKobo 0}}{{naira .Billing.PricePerRoomKobo}} a room, each month{{else}}{{or .Free "Free to start"}}{{end}}</h2><p>{{if and .Free (le .Billing.PricePerRoomKobo 0)}}{{.PriceAfter}}{{else}}{{.PriceWords}}{{end}}{{with .Example}} A hotel with 20 rooms pays {{.}} a month.{{end}} No card needed.</p></div><a class="btn" href="/signup">List your hotel</a></section>
-<section class="ask"><div><h2>Good to know</h2><a class="btn light" href="/questions">See all {{.QuestionCount}} questions</a></div><div class="faq">{{range .Top}}<details><summary>{{.Q}}</summary><p>{{.A}}</p></details>{{end}}</div></section>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3zm0 8v10"/></svg><b>Bar and restaurant</b>Take orders, track stock and charge them to the room.</li></ul></section>
+
+<section class="s-steps" aria-labelledby="s-steps-h"><h2 id="s-steps-h">Start in three steps</h2>{{template "steps"}}</section>
+
+<section class="s-price" id="pricing" aria-labelledby="s-price-h">
+  <div class="s-plan">
+    <p class="s-plan-name">One plan, everything in it</p>
+    <h2 id="s-price-h">{{if gt .Billing.PricePerRoomKobo 0}}{{naira .Billing.PricePerRoomKobo}}<small> a room, each month</small>{{else}}{{or .Free "Free to start"}}{{end}}</h2>
+    <p>{{if and .Free (le .Billing.PricePerRoomKobo 0)}}{{.PriceAfter}}{{else}}{{.PriceWords}}{{end}}{{with .Example}} A hotel with 20 rooms pays {{.}} a month.{{end}} No card needed to start.</p>
+    <a class="btn s-go" href="/signup">Start free</a>
+  </div>
+  <ul class="s-ticks s-incl"><li>Booking page and ghms.ng listing</li><li>Front desk, bills and receipts</li><li>Housekeeping, bar and kitchen</li><li>Owner dashboard and alerts</li><li>Staff logins for everyone</li><li>A copy of your records kept safe online</li></ul>
+</section>
+
+<section class="ask s-ask"><div><h2>Good to know</h2><a class="btn light" href="/questions">See all {{.QuestionCount}} questions</a></div><div class="faq">{{range .Top}}<details><summary>{{.Q}}</summary><p>{{.A}}</p></details>{{end}}</div></section>
+
+<section class="s-end"><h2>Run a calmer hotel from tomorrow</h2><p>Set up takes a few minutes on your phone.</p><div class="s-ctas"><a class="btn s-go" href="/signup">Start free</a><a class="btn s-ghost" href="/contact">Talk to us</a></div></section>
 {{if .Results}}<h2>Featured hotels</h2>{{template "cards" .}}{{end}}
+</div>
 {{else if eq .Path "/questions"}}
 <h1>Questions from hotel owners</h1><nav class="strip" aria-label="Topics">{{range .Questions}}<a href="#{{.ID}}">{{.Name}}</a>{{end}}</nav>
 <div class="faq all">{{range .Questions}}<section aria-labelledby="{{.ID}}"><h2 id="{{.ID}}">{{.Name}}</h2>{{range .List}}<details><summary>{{.Q}}</summary><p>{{.A}}</p></details>{{end}}</section>{{end}}</div>
