@@ -66,6 +66,7 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, u, http.StatusSeeOther)
 	}
 	have := d.photos()
+	prints := s.signupPrints(&d) // fingerprints of the photos already here
 	var added []string
 	drop := func() { // nothing saved: the new files go
 		for _, n := range added {
@@ -121,6 +122,10 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 				problem = "bad"
 				continue
 			}
+			if sameAs(prints, sizes[0].Print) {
+				problem = "same"
+				continue
+			}
 			if err := os.MkdirAll(s.signupPhotos(), 0o750); err != nil {
 				drop()
 				s.writeErr(w, err)
@@ -133,6 +138,9 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			added = append(added, name)
+			if sizes[0].Print != 0 {
+				prints[name] = sizes[0].Print
+			}
 		}
 		part.Close()
 	}
@@ -152,6 +160,12 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 		have = keep
 	}
 	d.setPhotos(append(have, added...))
+	d.Prints = map[string]uint64{}
+	for _, n := range d.photos() {
+		if p := prints[n]; p != 0 {
+			d.Prints[n] = p
+		}
+	}
 	b, _ := json.Marshal(d)
 	res, err := s.control.db.ExecContext(r.Context(), `UPDATE signups SET data=?,updated_at=? WHERE id=? AND step='photo' AND data=?`, string(b), stamp(s.now()), id, raw)
 	if n, _ := res.RowsAffected(); err != nil || n != 1 { // changed in another tab meanwhile: keep that one
@@ -163,6 +177,40 @@ func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
 		s.dropSignupPhoto(n)
 	}
 	back(problem)
+}
+
+// signupPrints gives the fingerprint of each photo the sign-up has, working
+// out any it doesn't know yet (drafts from before T123) from the file.
+func (s *Server) signupPrints(d *draft) map[string]uint64 {
+	out := map[string]uint64{}
+	for _, n := range d.photos() {
+		if p := d.Prints[n]; p != 0 {
+			out[n] = p
+			continue
+		}
+		if !signupPhotoName.MatchString(n) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(s.signupPhotos(), n))
+		if err != nil {
+			continue
+		}
+		if img, err := imageutil.Decode(b); err == nil {
+			if p, _ := imageutil.Seen(img); p != 0 {
+				out[n] = p
+			}
+		}
+	}
+	return out
+}
+
+func sameAs(have map[string]uint64, print uint64) bool {
+	for _, p := range have {
+		if imageutil.SamePicture(p, print) {
+			return true
+		}
+	}
+	return false
 }
 
 // photos are the sign-up's photos, the cover first.

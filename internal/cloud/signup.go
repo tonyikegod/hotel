@@ -27,9 +27,10 @@ type codeSender interface {
 type draft struct {
 	Name, Slug, Owner, Email, Mode, Hash, Address, Area, City, State, Ref string
 	Lat, Lng                                                              int64
-	PhoneOK, EmailOK                                                      bool     // proved by a code (T116)
-	Photo                                                                 string   // the cover photo waiting in signupPhotos (T116)
-	Photos                                                                []string // more photos of the hotel, waiting there too (T121)
+	PhoneOK, EmailOK                                                      bool              // proved by a code (T116)
+	Photo                                                                 string            // the cover photo waiting in signupPhotos (T116)
+	Photos                                                                []string          // more photos of the hotel, waiting there too (T121)
+	Prints                                                                map[string]uint64 `json:",omitempty"` // each waiting photo's fingerprint, so one isn't added twice (T123)
 }
 
 var ngMobile = regexp.MustCompile(`^(0|\+?234)([789]\d{9})$`)
@@ -858,7 +859,8 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 
 // photoError is what went wrong with an upload, from /signup/photo.
 var photoError = map[string]string{"big": "A photo was too large, or didn’t arrive. Choose ones under 10 MB and try again.", "bad": "A file wasn’t a photo we can use. Choose JPEG or PNG photos.",
-	"many": "Only the first 6 photos were kept. Add more later in your dashboard."}
+	"many": "Only the first 6 photos were kept. Add more later in your dashboard.",
+	"same": "You chose the same photo twice, so it was added only once."}
 
 // signupSteps is the sign-up, one small thing at a time (T70). A draft saved
 // under an older, bigger step carries on at the matching one.
