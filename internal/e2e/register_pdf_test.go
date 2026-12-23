@@ -41,6 +41,21 @@ func TestDailyRegisterPDF(t *testing.T) {
 	if !strings.Contains(body, "/Count 2") && !strings.Contains(body, "/Count 3") {
 		t.Fatalf("pages: %s", body[strings.Index(body, "/Count"):][:12])
 	}
+	// T132: the code on the paper checks out at the hotel's address; a code
+	// that was never printed doesn't.
+	code := res.Header.Get("X-Register-Code")
+	page := getPage(t, ts.URL+"/h/lodge/v/"+code)
+	for _, want := range []string{"This register is genuine", "Hotel lodge", "3 guests, 3 bookings", code, "Prepared by"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("check page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Kemi") || strings.Contains(page, "12345678901") {
+		t.Error("the check page must not show guests' details")
+	}
+	if res, body := send(t, "GET", ts.URL+"/h/lodge/v/ABCDEFGHJK", "", "", "", nil); res.StatusCode != 404 || !strings.Contains(body, "can't find this register") {
+		t.Fatalf("an unknown code: %d", res.StatusCode)
+	}
 	if p := os.Getenv("HMS_REGISTER_PDF"); p != "" { // to look at it
 		os.WriteFile(p, []byte(body), 0o644)
 	}

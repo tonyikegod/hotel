@@ -354,6 +354,49 @@ func (h *Hotel) RoomsInUse(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// RegisterPrint is the record of one guest register PDF (T132): enough to
+// say a printed copy is genuine, and nothing about the guests themselves.
+type RegisterPrint struct {
+	Code        string `json:"code"`
+	Kind        string `json:"kind"` // night | arrivals
+	Night       string `json:"night"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Guests      int    `json:"guests"`
+	Bookings    int    `json:"bookings"`
+	Fingerprint string `json:"fingerprint"`
+	PreparedBy  string `json:"prepared_by"`
+	CreatedAt   string `json:"created_at"` // UTC
+}
+
+// RecordRegisterPrint keeps the record of a register PDF; it reaches the VPS
+// with the hotel's other changes. CreatedAt is set here.
+func (h *Hotel) RecordRegisterPrint(ctx context.Context, p RegisterPrint) (RegisterPrint, error) {
+	now := h.now()
+	p.CreatedAt = ts(now)
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`INSERT INTO register_prints(code,kind,night,date_from,date_to,guests,bookings,fingerprint,prepared_by,created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?)`, p.Code, p.Kind, p.Night, p.From, p.To, p.Guests, p.Bookings, p.Fingerprint, p.PreparedBy, p.CreatedAt)
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		return logChange(tx, now, "register_prints", id)
+	})
+	return p, err
+}
+
+// RegisterPrint finds a register PDF's record by the code on it.
+func (h *Hotel) RegisterPrint(ctx context.Context, code string) (RegisterPrint, error) {
+	var p RegisterPrint
+	err := h.db.QueryRowContext(ctx, `SELECT code,kind,night,date_from,date_to,guests,bookings,fingerprint,prepared_by,created_at
+		FROM register_prints WHERE code = ?`, code).Scan(&p.Code, &p.Kind, &p.Night, &p.From, &p.To, &p.Guests, &p.Bookings, &p.Fingerprint, &p.PreparedBy, &p.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
 // naturalLess orders room numbers so that "9" comes before "10".
 func naturalLess(a, b string) bool {
 	if len(a) != len(b) && isDigits(a) && isDigits(b) {

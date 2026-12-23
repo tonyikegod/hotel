@@ -2,6 +2,7 @@ package edge
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"hms/internal/staffapi"
@@ -18,6 +19,17 @@ func (s *Server) routes() {
 				name = "My hotel"
 			}
 			return name
+		},
+		VerifyURL: func(ctx context.Context, code string) string { // T132
+			slug, _ := s.Hotel.Meta(ctx, "tenant_slug")
+			base, _ := s.Hotel.Meta(ctx, "cloud_url")
+			if base == "" {
+				base = s.cfg.CloudURL
+			}
+			if slug == "" || base == "" {
+				return ""
+			}
+			return strings.TrimRight(base, "/") + "/h/" + slug + "/v/" + code
 		},
 		Status:   s.linkStatus,
 		Computer: s.computer,

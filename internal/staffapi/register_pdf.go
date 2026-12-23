@@ -11,10 +11,14 @@ package staffapi
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/jpeg"
 	_ "image/png"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -23,6 +27,7 @@ import (
 
 	"hms/internal/hotel"
 	"hms/internal/pdfdoc"
+	"hms/internal/qr"
 )
 
 var (
@@ -87,10 +92,32 @@ func (a *API) registerPDF(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		}
 	}
 	rooms, _ := h.RoomsInUse(ctx)
+	// T132: the record that lets a printed copy be checked.
+	kind := "night"
+	if night == "" {
+		kind = "arrivals"
+	}
+	people := 0
+	for _, e := range list {
+		people += max(e.Adults, 1) + e.Children
+	}
+	rec, err := h.RecordRegisterPrint(ctx, hotel.RegisterPrint{Code: printCode(), Kind: kind, Night: night, From: from, To: to,
+		Guests: people, Bookings: len(list), Fingerprint: fingerprint(kind, night+from+to, list), PreparedBy: firstNonEmpty(st.FullName, st.Username)})
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	url := ""
+	if a.o.VerifyURL != nil {
+		url = a.o.VerifyURL(ctx, rec.Code)
+	}
+	madeAt, _ := time.Parse(time.RFC3339, rec.CreatedAt)
 	doc := pdfdoc.New(pdfdoc.A4H, pdfdoc.A4W) // landscape
 	doc.Title = title + " - " + name + " - " + tag
 	g := &regDoc{doc: doc, name: name, prof: prof, title: title, when: when, logo: pdfLogo(ctx, h, doc),
-		made: "Prepared " + time.Now().In(h.Location).Format("Mon 2 Jan 2006, 3:04 pm") + " by " + firstNonEmpty(st.FullName, st.Username)}
+		made: "Prepared " + madeAt.In(h.Location).Format("Mon 2 Jan 2006, 3:04 pm") + " by " + rec.PreparedBy,
+		code: rec.Code, fp: rec.Fingerprint, url: url}
+	g.micro = strings.ToUpper("Original GHMS register " + name + " " + tag + " code " + rec.Code + " ")
 	g.summary(list, rooms, arrivals, night != "")
 	g.table(list)
 	g.appendixA(list)
@@ -102,6 +129,7 @@ func (a *API) registerPDF(w http.ResponseWriter, r *http.Request, st hotel.Staff
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.TrimSpace(file)+`.pdf"`)
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Register-Code", rec.Code) // T132: the code printed on it
 	w.Write(doc.Bytes())
 }
 
@@ -112,10 +140,11 @@ type regDoc struct {
 	name, title, when, made string
 	prof                    hotel.Profile
 	logo                    *pdfdoc.Image
+	code, fp, url, micro    string // T132: what lets a copy be checked
 }
 
 func (g *regDoc) right() float64  { return g.doc.W - pMargin }
-func (g *regDoc) bottom() float64 { return g.doc.H - 48 }
+func (g *regDoc) bottom() float64 { return g.doc.H - 104 } // the check band and footer below
 
 // newPage starts a page with the heading every page carries.
 func (g *regDoc) newPage() {
@@ -134,6 +163,7 @@ func (g *regDoc) newPage() {
 	p.TextRight(g.right(), 70, 8, false, pMuted, g.made)
 	p.Rect(pMargin, 80, g.right()-pMargin, 1.6, pNavy)
 	p.Rect(pMargin, 81.6, 60, 1.6, pBrass)
+	g.microLine(pMargin+64, 84.6, g.right(), pNavy)
 	g.y = pTop
 }
 
@@ -400,11 +430,117 @@ func (g *regDoc) finish() {
 	n := g.doc.Pages()
 	for i := 0; i < n; i++ {
 		p := g.doc.Page(i)
+		g.page = p
+		g.checkBand()
 		y := g.doc.H - 24
 		p.Line(pMargin, y-12, g.right(), y-12, 0.4, pLine)
 		p.Text(pMargin, y, 7.5, false, pMuted, "Confidential: for the Nigeria Police Force and the Department of State Services. Made with ghms.ng")
 		p.TextRight(g.right(), y, 7.5, true, pMuted, fmt.Sprintf("Page %d of %d", i+1, n))
 	}
+}
+
+// ---- T132: what makes a copy hard to fake, and easy to check ----
+
+// checkBand is the box at the foot of every page: a fine engraved pattern,
+// a border of micro-text, the QR code and the code and fingerprint in words.
+func (g *regDoc) checkBand() {
+	p := g.page
+	x, y, w, hh := pMargin, g.doc.H-94, g.right()-pMargin, 58.0
+	// An engraved pattern of fine waves, like on a cheque: a photocopy or a
+	// phone photo turns it into a grey smear.
+	p.Rect(x, y, w, hh, pdfdoc.Hex("#fbf8f1"))
+	p.Clip(x, y, w, hh)
+	for k := 0; k < 14; k++ {
+		c := pdfdoc.Hex("#e3cfa2")
+		if k%2 == 1 {
+			c = pdfdoc.Hex("#c7d2e8")
+		}
+		var pts []float64
+		for xx := x; xx <= x+w+3; xx += 2.5 {
+			t := (xx - x) / 38
+			yy := y + hh/2 + 22*math.Sin(t+float64(k)*0.45)*math.Cos(t/3.1+float64(k)*0.2)
+			pts = append(pts, xx, yy)
+		}
+		p.Polyline(pts, 0.22, c)
+	}
+	p.Unclip()
+	// A border of micro-text: readable with a magnifier on the original,
+	// a broken line on a copy.
+	g.microLine(x, y-1.2, x+w, pBrass)
+	g.microLine(x, y+hh+3.2, x+w, pBrass)
+	qrX := g.right() - 62
+	if g.url != "" {
+		if m, err := qr.Matrix(g.url); err == nil {
+			const mod = 1.55
+			side := float64(len(m))*mod + 6
+			p.Rect(qrX-3, y+(hh-side)/2, side, side, pWhite)
+			for r, row := range m {
+				for c, dark := range row {
+					if dark {
+						p.Rect(qrX+float64(c)*mod, y+(hh-side)/2+3+float64(r)*mod, mod+0.05, mod+0.05, pNavy)
+					}
+				}
+			}
+		}
+	}
+	tx := x + 12
+	p.Text(tx, y+14, 9, true, pNavy, "Original document. Check it is genuine")
+	if g.url != "" {
+		p.Text(tx, y+26, 8, false, pInk, "Scan the code with a phone camera, or open "+g.url)
+	} else {
+		p.Text(tx, y+26, 8, false, pInk, "This hotel's computer is not linked to ghms.ng yet, so this copy can't be checked online.")
+	}
+	p.Text(tx, y+38, 8, true, pInk, "Code "+spaced(g.code, 5)+"      Fingerprint "+spaced(g.fp, 4))
+	p.Text(tx, y+50, 7.2, false, pMuted, "The check shows the hotel, the night, when it was made, by whom and how many guests. On a photocopy the fine print and the pattern here break up.")
+}
+
+// microLine fills a line with tiny repeated text from x1 to x2, baseline y.
+func (g *regDoc) microLine(x1, y, x2 float64, c pdfdoc.Color) {
+	const size = 2.4
+	unit := pdfdoc.Width(g.micro, size, false)
+	if unit <= 0 {
+		return
+	}
+	var s strings.Builder
+	for i := 0.0; i < (x2-x1)/unit+1; i++ {
+		s.WriteString(g.micro)
+	}
+	text := []rune(s.String())
+	for len(text) > 0 && pdfdoc.Width(string(text), size, false) > x2-x1 {
+		text = text[:len(text)-1]
+	}
+	g.page.Text(x1, y, size, false, c, string(text))
+}
+
+// printCode is the code printed on a register: ten letters and digits that
+// can't be mistaken for each other, about 50 bits: no one guesses one.
+func printCode() string {
+	const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 10)
+	rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
+}
+
+// fingerprint sums up what the register says, so the check page can show
+// a value to compare with the paper: change a guest and it changes.
+func fingerprint(kind, dates string, list []hotel.RegisterEntry) string {
+	sum := sha256.New()
+	fmt.Fprintf(sum, "%s|%s\n", kind, dates)
+	for _, e := range list {
+		fmt.Fprintf(sum, "%s|%s|%s|%s|%s|%s|%s\n", e.Ref, e.RoomNumber, e.GuestName, e.IDNumber, e.Nationality, e.CheckIn, e.CheckOut)
+	}
+	return strings.ToUpper(hex.EncodeToString(sum.Sum(nil))[:16])
+}
+
+func spaced(s string, n int) string {
+	var out []string
+	for len(s) > n {
+		out, s = append(out, s[:n]), s[n:]
+	}
+	return strings.Join(append(out, s), " ")
 }
 
 // pdfLogo adds the hotel's logo, as a JPEG, or nil.

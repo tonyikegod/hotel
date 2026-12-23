@@ -279,3 +279,23 @@ func Wrap(s string, width, size float64, bold bool) []string {
 	}
 	return lines
 }
+
+// Polyline draws a line through the points (x1, y1, x2, y2, ...).
+func (p *Page) Polyline(pts []float64, width float64, c Color) {
+	if len(pts) < 4 {
+		return
+	}
+	fmt.Fprintf(&p.buf, "%s %s %s RG %s w %s %s m", num(c.R), num(c.G), num(c.B), num(width), num(pts[0]), num(p.d.H-pts[1]))
+	for i := 2; i+1 < len(pts); i += 2 {
+		fmt.Fprintf(&p.buf, " %s %s l", num(pts[i]), num(p.d.H-pts[i+1]))
+	}
+	p.buf.WriteString(" S\n")
+}
+
+// Clip limits what is drawn next to a box, until Unclip.
+func (p *Page) Clip(x, y, w, h float64) {
+	fmt.Fprintf(&p.buf, "q %s %s %s %s re W n\n", num(x), num(p.d.H-y-h), num(w), num(h))
+}
+
+// Unclip ends the last Clip.
+func (p *Page) Unclip() { p.buf.WriteString("Q\n") }

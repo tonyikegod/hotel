@@ -37,6 +37,9 @@ type Options struct {
 	TenantID int64
 	// HotelName for the screens.
 	HotelName func(ctx context.Context) string
+	// VerifyURL is where a printed register's code can be checked on the
+	// platform (T132), or "" when it can't be (a hotel computer not paired).
+	VerifyURL func(ctx context.Context, code string) string
 	// Status adds connection details to /api/v1/status.
 	Status       func(ctx context.Context) map[string]any
 	Computer     func(context.Context) map[string]any
