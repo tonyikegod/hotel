@@ -123,21 +123,21 @@ func TestSignupByEmailSMSOrBoth(t *testing.T) {
 		t.Fatalf("several photos: %s", res)
 	}
 	page = getPageWith(t, c, "/signup")
-	if n := strings.Count(page, `src="/signup/photo?v=`); n != 4 || !strings.Contains(page, ">Cover</span>") {
+	if n := strings.Count(page, `<li><img src="/signup/photo?v=`); n != 4 || !strings.Contains(page, ">Cover</span>") {
 		t.Fatalf("%d photos shown, want 4 with the first as cover", n)
 	}
 	if res := c.upload(t, pngPhoto(), pngPhoto(), pngPhoto()); !strings.Contains(res, "photo=many") {
 		t.Fatalf("a seventh photo is refused: %s", res)
 	}
 	page = getPageWith(t, c, "/signup")
-	if n := strings.Count(page, `src="/signup/photo?v=`); n != 6 {
+	if n := strings.Count(page, `<li><img src="/signup/photo?v=`); n != 6 {
 		t.Fatalf("%d photos kept, want 6", n)
 	}
 	// Removing one keeps the others.
 	first := page[strings.Index(page, `name="remove" value="`)+len(`name="remove" value="`):]
 	first = first[:strings.Index(first, `"`)]
 	c.uploadForm(t, map[string]string{"remove": first})
-	if page = getPageWith(t, c, "/signup"); strings.Count(page, `src="/signup/photo?v=`) != 5 || strings.Contains(page, first) {
+	if page = getPageWith(t, c, "/signup"); strings.Count(page, `<li><img src="/signup/photo?v=`) != 5 || strings.Contains(page, first) {
 		t.Fatal("the removed photo is gone, the others stay")
 	}
 	if res, _ := send(t, "GET", ts.URL+"/signup/photo", "", "", "", nil); res.StatusCode != 404 {
