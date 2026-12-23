@@ -183,6 +183,7 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
 	}
 	db.Exec(`ALTER TABLE bookings DROP COLUMN arrived_at`) // 0037
+	db.Exec(`DROP TABLE IF EXISTS register_prints`)        // 0038
 	db.Close()
 	h, err = Open(path)
 	if err != nil {

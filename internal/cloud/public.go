@@ -155,6 +155,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelLogo(w, r, t)
 	case path == "/login" && r.Method == http.MethodGet:
 		s.hotelLoginPage(w, r, t, prefix)
+	case strings.HasPrefix(path, "/v/") && r.Method == http.MethodGet: // T132: is this printed register genuine?
+		s.verifyPrint(w, r, t, prefix, strings.TrimPrefix(path, "/v/"))
 	case path == "/signup" || strings.HasPrefix(path, "/signup/"):
 		// T130: the sign-up and the owner's password reset are the
 		// platform's, also when a link was followed at a hotel's address.
