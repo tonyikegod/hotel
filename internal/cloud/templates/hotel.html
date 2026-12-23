@@ -62,6 +62,21 @@ form.hp-search button{min-height:48px;padding:0 26px}
 .hp-rules .yes span{background:var(--ok)}.hp-rules .no span{background:var(--err)}
 .review{margin:0 0 12px}.review .stars{color:#f59e0b;letter-spacing:2px}
 .hp-staff{margin:8px 0 0;font-size:.9rem}
+/* T125: the hotel's news, and an urgent notice in the banner */
+.hp-alert{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;max-width:640px;margin:0 0 18px;padding:12px 16px;border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.25);border-left:5px solid #dc2626}
+.hp-alert b{font-size:1.05rem}.hp-alert span{color:var(--muted);font-size:.95rem}.hp-alert .until{font-weight:600;color:#b91c1c}
+.news{margin:8px 0 36px}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.post{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#fff}
+.post>img{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;background:var(--soft)}
+.post-in{padding:16px 18px 18px}
+.post-meta{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:.82rem;color:var(--muted)}
+.tag{padding:2px 10px;border-radius:99px;font-weight:600;letter-spacing:.02em;background:var(--blue-soft);color:var(--blue)}
+.tag.k-offer{background:#ecfdf3;color:#15803d}.tag.k-notice{background:#fff7ed;color:#c2410c}
+.post.urgent{border-color:#fca5a5}.post.urgent .tag{background:#fef2f2;color:#b91c1c}
+.post h3{margin:0 0 6px;font-size:1.12rem;line-height:1.3}
+.post-text{margin:0;color:#2b3647;white-space:pre-line}
+.post .until{margin:10px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}
 @media (max-width:960px){.hp{grid-template-columns:1fr;gap:0}.hp-side{position:static;margin-bottom:36px}}
 @media (max-width:640px){
  form.hp-search{grid-template-columns:1fr 1fr;margin-top:-28px;padding:14px}form.hp-search button{grid-column:1/-1}
@@ -81,6 +96,7 @@ form.hp-search button{min-height:48px;padding:0 26px}
 {{- end}}
 <div class="hero-in">
   {{if .Contact.HasLogo}}<img class="logo" src="{{.Base}}logo" alt="">{{end}}
+  {{range .Announcements}}{{if .Urgent}}<p class="hp-alert" role="status"><b>{{.Title}}</b>{{with .Body}}<span>{{.}}</span>{{end}}{{with .ShowUntil}}<span class="until">Until {{date .}}</span>{{end}}</p>{{end}}{{end}}
   <p class="eyebrow">{{with .Contact.Area}}{{.}} · {{end}}{{.Tenant.City}}{{with .Contact.State}}{{if ne . $.Tenant.City}}, {{.}}{{end}}{{end}}</p>
   <h1>{{.Tenant.Name}}</h1>
   {{if or .Rating .Open}}<p class="hp-top">{{with .Rating}}<b>★ {{.}}</b>{{end}}{{if .Open}}<b>✓ Book online</b>{{end}}</p>{{end}}
@@ -101,8 +117,6 @@ form.hp-search button{min-height:48px;padding:0 26px}
 
 <div class="hp">
 <div>
-{{range .Announcements}}<section class="announce"><h2>{{.Title}}</h2>{{with .Body}}<p>{{.}}</p>{{end}}{{with .ShowUntil}}<p class="muted">Until {{date .}}</p>{{end}}</section>
-{{end}}
 {{if not .Open}}
 <div class="notice">
   <strong>{{.ClosedReason}}</strong>
@@ -124,6 +138,19 @@ form.hp-search button{min-height:48px;padding:0 26px}
   <h2>About {{.Tenant.Name}}</h2>
   {{range .Page.Description}}<p>{{.}}</p>{{end}}
   {{with .Page.Amenities}}<h3>What this hotel offers</h3><ul class="hp-has" aria-label="Amenities">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>{{end}}
+
+{{with .Announcements}}<section id="news" class="news">
+  <h2>News from the hotel</h2>
+  <div class="posts">{{range .}}<article class="post{{if .Urgent}} urgent{{end}}">
+    {{with .Pic}}<img src="{{$.Base}}media/{{.Medium}}" srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 700px) 100vw, 400px" alt="" loading="lazy" decoding="async">{{end}}
+    <div class="post-in">
+      <p class="post-meta"><span class="tag k-{{.Kind}}">{{.KindName}}</span>{{with .Posted}}<time datetime="{{.}}">{{date .}}</time>{{end}}</p>
+      <h3>{{.Title}}</h3>
+      {{with .Body}}<p class="post-text">{{.}}</p>{{end}}
+      {{with .ShowUntil}}<p class="until">Until {{date .}}</p>{{end}}
+    </div>
+  </article>{{end}}</div>
 </section>{{end}}
 
 {{with .Error}}<div class="error">{{.}}</div>{{end}}

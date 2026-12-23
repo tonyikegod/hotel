@@ -227,7 +227,8 @@ func (c *Control) MediaUsage(ctx context.Context) (map[int64]MediaUse, error) {
 
 // photoFiles is every photo file name kept for a hotel.
 func (c *Control) photoFiles(ctx context.Context, tenantID int64) (map[string]bool, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?`, tenantID)
+	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?
+		UNION SELECT photo FROM announcements WHERE tenant_id = ? AND photo != ''`, tenantID, tenantID) // T125: posts' photos too
 	if err != nil {
 		return nil, err
 	}
