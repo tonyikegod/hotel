@@ -21,6 +21,12 @@ import (
 //go:embed templates/*.html
 var templatesFS embed.FS
 
+// stars is a review's rating drawn as ★★★★☆ for 4 out of 5 (T124).
+func stars(n int) string {
+	n = min(max(n, 0), 5)
+	return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
+}
+
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
 		"bookingQR": func(ref string) template.HTML {
@@ -38,6 +44,7 @@ func parseTemplates() *template.Template {
 		"bed":      func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
 		"feature":  func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
 		"slidekey": func(p Photo) string { return slideKey("p", p) },
+		"stars":    stars,
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -195,7 +202,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		return
 	}
 	in, out := r.FormValue("check_in"), r.FormValue("check_out")
-	if in == "" {
+	if in == "" || in < h.Today() { // a link shared on an earlier day starts today
 		in = h.Today()
 	}
 	if out == "" || out <= in {
@@ -204,6 +211,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 	}
 	open, why := s.bookingOpen(t)
+	if !open && t.Mode == "edge" && t.BookingEnabled && !s.edgePaired(r.Context(), t.ID) {
+		// The hotel's own computer isn't set up yet: nothing is "offline",
+		// online booking just hasn't started.
+		why = "Online booking opens soon."
+	}
 	c := s.contactFor(r.Context(), t)
 	content, meta := s.publicContent(r.Context(), t, c)
 	data := map[string]any{
@@ -240,6 +252,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		s.countTap(t.ID, "booking page")
 	}
 	data["Reviews"], _ = s.readReviews(r.Context(), t.ID, 5)
+	data["Rating"] = s.ratingLine(r.Context(), t.ID)
 	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
 	var lat, lng float64
 	var address string
@@ -249,6 +262,13 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	data["Share"] = shareHotel(t.Name, strings.Trim(address+", "+t.City, ", "), lat/1e6, lng/1e6, s.HotelURL(t.Slug))
 	s.page(w, status, "hotel", data)
+}
+
+// edgePaired says whether a hotel's own computer was ever set up.
+func (s *Server) edgePaired(ctx context.Context, id int64) bool {
+	var yes bool
+	s.control.db.QueryRowContext(ctx, `SELECT exists(SELECT 1 FROM edge_devices WHERE tenant_id=?)`, id).Scan(&yes)
+	return yes
 }
 
 // holdRoom asks the hotel's source of truth to hold a room. For hotels with
@@ -395,6 +415,7 @@ func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
 // to what the owner gave at sign-up.
 type hotelContact struct {
 	Address, Phone, Email, Website string
+	Area, City, State              string // where it is, for the banner (T124)
 	CheckInTime, CheckoutTime      string
 	HasLogo                        bool
 }
@@ -413,7 +434,16 @@ func (c hotelContact) PhoneLink() string {
 // contactFor reads the hotel profile from the hotel's database (the VPS copy
 // for hotels with their own PC). Any error falls back to the sign-up details.
 func (s *Server) contactFor(ctx context.Context, t Tenant) hotelContact {
-	c := hotelContact{Address: t.City, Phone: t.Phone}
+	c := hotelContact{Phone: t.Phone, City: t.City}
+	var address string // from sign-up, when the hotel's profile has none (T124)
+	s.control.db.QueryRowContext(ctx, `SELECT address,area,state FROM tenants WHERE id=?`, t.ID).Scan(&address, &c.Area, &c.State)
+	if c.Area == c.City {
+		c.Area = ""
+	}
+	c.Address = strings.Trim(strings.Join([]string{address, c.Area, t.City}, ", "), ", ")
+	for strings.Contains(c.Address, ", ,") {
+		c.Address = strings.ReplaceAll(c.Address, ", ,", ",")
+	}
 	h, err := s.hotelDB(t)
 	if err != nil {
 		return c
@@ -471,4 +501,16 @@ func (s *Server) hotelLoginPage(w http.ResponseWriter, r *http.Request, t Tenant
 		}
 	}
 	s.page(w, http.StatusOK, "login", data)
+}
+
+// ratingLine is the banner's "4.7 · 12 reviews": the average of every guest
+// review still shown. A hotel with fewer than three shows none, so one
+// review can't stand for the hotel (T124).
+func (s *Server) ratingLine(ctx context.Context, tenantID int64) string {
+	var stars float64
+	var many int
+	if s.control.db.QueryRowContext(ctx, `SELECT coalesce(avg(rating),0),count(*) FROM stay_reviews WHERE tenant_id=? AND removed=0 AND rating IS NOT NULL`, tenantID).Scan(&stars, &many) != nil || many < 3 {
+		return ""
+	}
+	return fmt.Sprintf("%.1f · %d reviews", stars, many)
 }
