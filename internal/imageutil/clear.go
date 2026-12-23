@@ -1,6 +1,9 @@
 package imageutil
 
-import "image"
+import (
+	"image"
+	"math/bits"
+)
 
 // Look says two things about a picture, for people deciding whether to show
 // it. blank: one colour all over, as "no photo" pictures often are. clear:
@@ -86,4 +89,12 @@ func Seen(img image.Image) (print uint64, graphic bool) {
 		}
 	}
 	return print, (top[0]+top[1]+top[2]+top[3])*100 >= total*82
+}
+
+// SamePicture says whether two fingerprints from Seen are of one picture:
+// the same photo sent twice, also when one copy was made smaller, saved
+// again at another quality or sent as PNG (T123). Two different photos,
+// even of the same room, differ in far more of the 64 bits.
+func SamePicture(a, b uint64) bool {
+	return a != 0 && b != 0 && bits.OnesCount64(a^b) <= 5
 }

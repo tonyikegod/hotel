@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,10 +21,23 @@ import (
 
 // phonePhoto is a landscape JPEG whose EXIF says "turn right", as phones
 // save portrait photos.
+// phonePhoto is a different picture each time (blocks of random brightness),
+// as T123 refuses the same picture twice on one hotel.
+var phoneSeed int64
+
 func phonePhoto(w, h int, turned bool) []byte {
+	phoneSeed++
+	r := rand.New(rand.NewSource(phoneSeed))
+	var level [72]uint8
+	for i := range level {
+		level[i] = uint8(r.Intn(256))
+	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for i := range img.Pix {
-		img.Pix[i] = byte(i * 13)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			v := level[(y*8/h)*9+x*9/w]
+			img.Set(x, y, color.RGBA{v, v, v ^ uint8(x*13), 255})
+		}
 	}
 	var buf bytes.Buffer
 	jpeg.Encode(&buf, img, &jpeg.Options{Quality: 70})

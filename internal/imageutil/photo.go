@@ -106,6 +106,7 @@ type Sized struct {
 	JPEG          []byte
 	Quality       int // the JPEG quality BestJPEG chose
 	Width, Height int
+	Print         uint64 // the picture's fingerprint (Seen), on the first size only
 }
 
 // sizeLook gives, for a size, how alike (SSIM) the saved photo must be to
@@ -149,6 +150,9 @@ func Photo(data []byte, boxes ...int) ([]Sized, error) {
 		data, q := BestJPEG(cur, look, maxQ)
 		out = append(out, Sized{JPEG: data, Quality: q, Width: cur.Bounds().Dx(), Height: cur.Bounds().Dy()})
 		prev = cur
+	}
+	if prev != nil { // from the smallest size: quick, and the same for any size
+		out[0].Print, _ = Seen(prev)
 	}
 	return out, nil
 }

@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"io"
 	"log/slog"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,6 +27,29 @@ func testJPEG(w, h int) []byte {
 	}
 	var buf bytes.Buffer
 	jpeg.Encode(&buf, img, &jpeg.Options{Quality: 60})
+	return buf.Bytes()
+}
+
+// uniqueJPEG is a small photo unlike any other it made: blocks of random
+// brightness, so each has its own fingerprint.
+var uniqueSeed int64
+
+func uniqueJPEG() []byte {
+	uniqueSeed++
+	r := rand.New(rand.NewSource(uniqueSeed))
+	img := image.NewRGBA(image.Rect(0, 0, 72, 64))
+	for by := 0; by < 8; by++ {
+		for bx := 0; bx < 9; bx++ {
+			v := uint8(r.Intn(256))
+			for y := by * 8; y < by*8+8; y++ {
+				for x := bx * 8; x < bx*8+8; x++ {
+					img.Set(x, y, color.RGBA{v, v, v, 255})
+				}
+			}
+		}
+	}
+	var buf bytes.Buffer
+	jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80})
 	return buf.Bytes()
 }
 
@@ -68,26 +93,26 @@ func isInvalid(err error) bool {
 func TestPhotoLimits(t *testing.T) {
 	ctx := context.Background()
 	s, a, b := mediaServer(t)
-	small := testJPEG(64, 48)
+	small := uniqueJPEG // each a different picture: T123 refuses the same one twice
 
 	for i := 0; i < MaxPhotosPerRoomType; i++ {
-		if _, err := s.savePhoto(ctx, a, "room", 1, small); err != nil {
+		if _, err := s.savePhoto(ctx, a, "room", 1, small()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.savePhoto(ctx, a, "room", 1, small); !isInvalid(err) || !strings.Contains(err.Error(), "up to 6") {
+	if _, err := s.savePhoto(ctx, a, "room", 1, small()); !isInvalid(err) || !strings.Contains(err.Error(), "up to 6") {
 		t.Fatalf("7th photo of a room type: %v", err)
 	}
 	if n := len(mediaFiles(t, s, a.ID)); n != MaxPhotosPerRoomType*3 {
 		t.Fatalf("refused upload left files behind: %d files", n)
 	}
 	// Another hotel has limits of its own.
-	if _, err := s.savePhoto(ctx, b, "room", 1, small); err != nil {
+	if _, err := s.savePhoto(ctx, b, "room", 1, small()); err != nil {
 		t.Fatal(err)
 	}
 
 	// A new cover replaces the old one, files and all.
-	first, err := s.savePhoto(ctx, a, "cover", 0, small)
+	first, err := s.savePhoto(ctx, a, "cover", 0, small())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,25 +133,25 @@ func TestPhotoLimits(t *testing.T) {
 	// Photos per hotel, then disk per hotel.
 	for rt := int64(2); len(photos) < MaxPhotosPerHotel; rt++ {
 		for i := 0; i < MaxPhotosPerRoomType && len(photos) < MaxPhotosPerHotel; i++ {
-			if _, err := s.savePhoto(ctx, a, "room", rt, small); err != nil {
+			if _, err := s.savePhoto(ctx, a, "room", rt, small()); err != nil {
 				t.Fatal(err)
 			}
 			photos, _ = s.control.Photos(ctx, a.ID)
 		}
 	}
-	if _, err := s.savePhoto(ctx, a, "room", 99, small); !isInvalid(err) || !strings.Contains(err.Error(), "40 photos") {
+	if _, err := s.savePhoto(ctx, a, "room", 99, small()); !isInvalid(err) || !strings.Contains(err.Error(), "40 photos") {
 		t.Fatalf("41st photo: %v", err)
 	}
 	// Replacing the cover still works at the photo limit.
-	if _, err := s.savePhoto(ctx, a, "cover", 0, small); err != nil {
+	if _, err := s.savePhoto(ctx, a, "cover", 0, small()); err != nil {
 		t.Fatalf("replacing the cover at the limit: %v", err)
 	}
 	s.control.db.Exec(`UPDATE photos SET bytes = ? WHERE tenant_id = ?`, MaxMediaPerHotel/MaxPhotosPerHotel, b.ID)
 	for i := 0; i < 3; i++ {
-		s.savePhoto(ctx, b, "room", int64(10+i), small)
+		s.savePhoto(ctx, b, "room", int64(10+i), small())
 	}
 	s.control.db.Exec(`UPDATE photos SET bytes = ? WHERE tenant_id = ?`, MaxMediaPerHotel/4, b.ID)
-	if _, err := s.savePhoto(ctx, b, "room", 20, small); !isInvalid(err) || !strings.Contains(err.Error(), "20 MB") {
+	if _, err := s.savePhoto(ctx, b, "room", 20, small()); !isInvalid(err) || !strings.Contains(err.Error(), "20 MB") {
 		t.Fatalf("over the disk limit: %v", err)
 	}
 	use, err := s.control.MediaUsage(ctx)
