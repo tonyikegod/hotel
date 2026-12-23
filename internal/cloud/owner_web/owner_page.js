@@ -123,7 +123,7 @@ function ownerPage() {
           if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
           this.setPage(data);
           this.toast(kind === 'cover' ? 'Cover photo saved' : 'Photo added');
-        } catch (e) { this.toast(raw.name + ': ' + e.message, true); break; }
+        } catch (e) { this.toast(raw.name + ': ' + e.message, true); } // the next photo still goes up (T123: a repeated one is refused alone)
         finally { this.uploading = ''; }
       }
     },

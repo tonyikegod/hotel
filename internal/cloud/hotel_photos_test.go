@@ -1,8 +1,14 @@
 package cloud
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io/fs"
+	"math"
 	"path/filepath"
+	"strings"
 
 	"context"
 	"hms/internal/store"
@@ -13,16 +19,15 @@ import (
 func TestHotelPhotos(t *testing.T) {
 	ctx := context.Background()
 	s, a, _ := mediaServer(t)
-	small := testJPEG(64, 48)
 	for i := 0; i < MaxHotelPhotos; i++ {
-		if _, err := s.savePhoto(ctx, a, "hotel", 0, small); err != nil {
+		if _, err := s.savePhoto(ctx, a, "hotel", 0, uniqueJPEG()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.savePhoto(ctx, a, "hotel", 0, small); !isInvalid(err) {
+	if _, err := s.savePhoto(ctx, a, "hotel", 0, uniqueJPEG()); !isInvalid(err) {
 		t.Fatalf("photo %d of the hotel: %v", MaxHotelPhotos+1, err)
 	}
-	if _, err := s.savePhoto(ctx, a, "cover", 0, small); err != nil {
+	if _, err := s.savePhoto(ctx, a, "cover", 0, uniqueJPEG()); err != nil {
 		t.Fatalf("the cover is counted apart: %v", err)
 	}
 	all, err := s.control.Photos(ctx, a.ID)
@@ -90,7 +95,7 @@ func TestHotelPhotosMigrationKeepsPhotos(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("%d of 2 photos kept", n)
 	}
-	if _, err := db.Exec(`INSERT INTO photos VALUES (10, ?, 'hotel', 0, 'c.jpg', 1, 1, 1, 'x')`, tn.ID); err != nil {
+	if _, err := db.Exec(`INSERT INTO photos (id, tenant_id, kind, room_type_id, file, width, height, bytes, created_at) VALUES (10, ?, 'hotel', 0, 'c.jpg', 1, 1, 1, 'x')`, tn.ID); err != nil {
 		t.Fatal(err)
 	}
 	var things int
@@ -98,4 +103,55 @@ func TestHotelPhotosMigrationKeepsPhotos(t *testing.T) {
 	if things != 3 {
 		t.Fatalf("%d of the index and two triggers", things)
 	}
+}
+
+// T123: the same picture can't go on one hotel twice, also as a smaller or
+// re-saved copy, also when the first copy was saved before fingerprints.
+func TestSamePhotoOnceAHotel(t *testing.T) {
+	ctx := context.Background()
+	s, a, b := mediaServer(t)
+	front, lobby := sceneJPEG(1600, 1000, 1, 90), sceneJPEG(1600, 1000, 4, 90)
+	if _, err := s.savePhoto(ctx, a, "cover", 0, front); err != nil {
+		t.Fatal(err)
+	}
+	again := sceneJPEG(800, 500, 1, 60) // the same front, smaller and saved again
+	if _, err := s.savePhoto(ctx, a, "hotel", 0, again); !isInvalid(err) || !strings.Contains(err.Error(), "already your cover") {
+		t.Fatalf("the cover again: %v", err)
+	}
+	if _, err := s.savePhoto(ctx, a, "hotel", 0, lobby); err != nil {
+		t.Fatalf("another photo: %v", err)
+	}
+	if _, err := s.savePhoto(ctx, a, "room", 3, lobby); !isInvalid(err) || !strings.Contains(err.Error(), "Photos of the hotel") {
+		t.Fatalf("a hotel photo as a room photo: %v", err)
+	}
+	if _, err := s.savePhoto(ctx, b, "cover", 0, front); err != nil {
+		t.Fatalf("another hotel may have the same picture: %v", err)
+	}
+	// Photos saved before T123 have no fingerprint until the next upload.
+	s.control.db.Exec(`UPDATE photos SET print = 0`)
+	if _, err := s.savePhoto(ctx, a, "room", 3, again); !isInvalid(err) {
+		t.Fatalf("an older photo again: %v", err)
+	}
+	var unknown int
+	s.control.db.QueryRow(`SELECT count(*) FROM photos WHERE tenant_id = ? AND print = 0`, a.ID).Scan(&unknown)
+	if unknown != 0 {
+		t.Fatalf("%d older photos still without a fingerprint", unknown)
+	}
+	if n := len(mediaFiles(t, s, a.ID)); n != 6 {
+		t.Fatalf("%d files: a refused photo leaves none behind", n)
+	}
+}
+
+func sceneJPEG(w, h, kind, q int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			fx, fy := float64(x)/float64(w), float64(y)/float64(h)
+			v := 128 + 100*math.Sin(fx*float64(3+kind)*2.1+float64(kind))*math.Cos(fy*float64(2+kind*2)+float64(kind)*0.7)
+			img.Set(x, y, color.RGBA{uint8(v), uint8(255 - v), uint8(fx * 255), 255})
+		}
+	}
+	var b bytes.Buffer
+	jpeg.Encode(&b, img, &jpeg.Options{Quality: q})
+	return b.Bytes()
 }

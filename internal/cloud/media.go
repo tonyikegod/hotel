@@ -63,6 +63,7 @@ type Photo struct {
 	Width      int    `json:"width"`
 	Height     int    `json:"height"`
 	Bytes      int64  `json:"bytes"`
+	Print      uint64 `json:"-"`     // fingerprint (imageutil.Seen), 0 if not yet known (T123)
 	Label      string `json:"label"` // what it shows (T127), a key of photoLabels or ""
 }
 
@@ -212,6 +213,9 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 	case bytes-oldBytes+p.Bytes > MaxMediaPerHotel:
 		return p, nil, bad("this hotel's photos would use more than %d MB; delete some first", MaxMediaPerHotel>>20)
 	}
+	if err := sameInTx(tx, tenantID, p.Print); err != nil {
+		return p, nil, err
+	}
 	var gone []string
 	if p.Kind == "cover" && oldCover.Valid {
 		if _, err := tx.Exec(`DELETE FROM photos WHERE file = ?`, oldCover.String); err != nil {
@@ -219,8 +223,8 @@ func (c *Control) addPhoto(ctx context.Context, tenantID int64, p Photo) (Photo,
 		}
 		gone = append(gone, oldCover.String)
 	}
-	res, err := tx.Exec(`INSERT INTO photos (tenant_id, kind, room_type_id, file, width, height, bytes, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, tenantID, p.Kind, p.RoomTypeID, p.File, p.Width, p.Height, p.Bytes, c.ts())
+	res, err := tx.Exec(`INSERT INTO photos (tenant_id, kind, room_type_id, file, width, height, bytes, created_at, print)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, tenantID, p.Kind, p.RoomTypeID, p.File, p.Width, p.Height, p.Bytes, c.ts(), int64(p.Print))
 	if err != nil {
 		return p, nil, err
 	}
@@ -344,7 +348,16 @@ func (s *Server) savePhoto(ctx context.Context, t Tenant, kind string, roomTypeI
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return Photo{}, err
 	}
-	p := Photo{Kind: kind, RoomTypeID: roomTypeID, File: newMediaName(), Width: sizes[0].Width, Height: sizes[0].Height}
+	p := Photo{Kind: kind, RoomTypeID: roomTypeID, File: newMediaName(), Width: sizes[0].Width, Height: sizes[0].Height, Print: sizes[0].Print}
+	// The same picture can't go on one hotel twice (T123). Older photos get
+	// their fingerprint first; then the check is made again as the photo is
+	// recorded, so two uploads at once can't both get in.
+	if err := s.fillPrints(ctx, t.ID); err != nil {
+		return Photo{}, err
+	}
+	if err := s.control.samePhoto(ctx, t.ID, p.Print); err != nil {
+		return Photo{}, err
+	}
 	for i, name := range []string{p.Large(), p.Medium(), p.Small()} {
 		p.Bytes += int64(len(sizes[i].JPEG))
 		if err := writeFile(filepath.Join(dir, name), sizes[i].JPEG); err != nil {
@@ -359,6 +372,81 @@ func (s *Server) savePhoto(ctx context.Context, t Tenant, kind string, roomTypeI
 	}
 	s.removePhotoFiles(t.ID, gone...)
 	return p, nil
+}
+
+// samePhoto says, as a plain error, if the hotel already has this picture.
+func (c *Control) samePhoto(_ context.Context, tenantID int64, print uint64) error {
+	return sameInTx(c.db, tenantID, print)
+}
+
+func sameInTx(tx interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, tenantID int64, print uint64) error {
+	if print == 0 {
+		return nil
+	}
+	rows, err := tx.Query(`SELECT kind, print FROM photos WHERE tenant_id = ? AND print != 0`, tenantID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var p int64
+		if err := rows.Scan(&kind, &p); err != nil {
+			return err
+		}
+		if imageutil.SamePicture(print, uint64(p)) {
+			return bad("%s", sameWhere[kind])
+		}
+	}
+	return rows.Err()
+}
+
+var sameWhere = map[string]string{"cover": "This photo is already your cover photo.",
+	"hotel": "This photo is already in Photos of the hotel.", "room": "This photo is already one of your room photos."}
+
+// fillPrints works out the fingerprint of a hotel's photos saved before
+// fingerprints were kept (T123), from their small files. A photo whose file
+// can't be read keeps 0 and is simply not compared.
+func (s *Server) fillPrints(ctx context.Context, tenantID int64) error {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT id, file FROM photos WHERE tenant_id = ? AND print = 0`, tenantID)
+	if err != nil {
+		return err
+	}
+	type todo struct {
+		id   int64
+		file string
+	}
+	var list []todo
+	for rows.Next() {
+		var x todo
+		if err := rows.Scan(&x.id, &x.file); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, x)
+	}
+	rows.Close()
+	for _, x := range list {
+		b, err := os.ReadFile(filepath.Join(s.mediaDir(tenantID), Photo{File: x.file}.Small()))
+		if err != nil {
+			continue
+		}
+		img, err := imageutil.Decode(b)
+		if err != nil {
+			continue
+		}
+		if print, _ := imageutil.Seen(img); print != 0 {
+			s.control.mu.Lock()
+			_, err := s.control.db.ExecContext(ctx, `UPDATE photos SET print = ? WHERE id = ? AND print = 0`, int64(print), x.id)
+			s.control.mu.Unlock()
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // CleanMedia removes files in a hotel's media folder that no photo uses:
