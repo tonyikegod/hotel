@@ -1,5 +1,5 @@
 // Accounts (#/accounts): trial balance, journal, account names and the
-// QuickBooks export (T132). app.js fetches this file and accounts.css the first
+// QuickBooks export (T133). app.js fetches this file and accounts.css the first
 // time Accounts is opened, and adds what is here to the app. The month or dates are the ones picked in Reports.
 function accountsPage() {
   return {

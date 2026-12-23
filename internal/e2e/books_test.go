@@ -11,7 +11,7 @@ import (
 )
 
 // The accounts through the API: an expense from yesterday goes to QuickBooks
-// once, as a zip, and is in the activity log (T132).
+// once, as a zip, and is in the activity log (T133).
 func TestQuickBooksThroughTheAPI(t *testing.T) {
 	ts, _ := startCloud(t)
 	signup(t, ts.URL, "ledgers", "cloud")

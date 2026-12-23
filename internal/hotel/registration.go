@@ -314,6 +314,89 @@ func (h *Hotel) Register(ctx context.Context, from, to string) ([]RegisterEntry,
 	return out, rows.Err()
 }
 
+// LodgedOn lists the guests who stayed in the hotel on the night that
+// starts on night (a hotel date): checked in by then and leaving after it.
+// It is the daily list of lodgers the police and the DSS ask hotels for
+// (T131). Ordered by room.
+func (h *Hotel) LodgedOn(ctx context.Context, night string) ([]RegisterEntry, error) {
+	if _, err := time.Parse(dateLayout, night); err != nil {
+		return nil, invalid("dates must look like 2026-01-31")
+	}
+	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, r.number, g.name, g.phone, g.email, b.check_in, b.check_out,
+		b.checked_in_at, b.status, g.id_type, g.id_number, g.nationality, g.address, g.company,
+		b.purpose, b.arriving_from, b.going_to, b.vehicle_plate, b.adults, b.children
+		FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN guests g ON g.id = b.guest_id
+		WHERE b.status IN ('checked_in', 'checked_out') AND b.check_in <= ? AND b.check_out > ?
+		LIMIT 5000`, night, night)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RegisterEntry{}
+	for rows.Next() {
+		var e RegisterEntry
+		if err := rows.Scan(&e.Ref, &e.RoomNumber, &e.GuestName, &e.Phone, &e.Email, &e.CheckIn, &e.CheckOut,
+			&e.CheckedInAt, &e.Status, &e.IDType, &e.IDNumber, &e.Nationality, &e.Address, &e.Company,
+			&e.Purpose, &e.ArrivingFrom, &e.GoingTo, &e.VehiclePlate, &e.Adults, &e.Children); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return naturalLess(out[i].RoomNumber, out[j].RoomNumber) })
+	return out, rows.Err()
+}
+
+// RoomsInUse is how many rooms the hotel sells (active rooms), for the
+// register's summary.
+func (h *Hotel) RoomsInUse(ctx context.Context) (int, error) {
+	var n int
+	err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms WHERE active = 1`).Scan(&n)
+	return n, err
+}
+
+// RegisterPrint is the record of one guest register PDF (T132): enough to
+// say a printed copy is genuine, and nothing about the guests themselves.
+type RegisterPrint struct {
+	Code        string `json:"code"`
+	Kind        string `json:"kind"` // night | arrivals
+	Night       string `json:"night"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Guests      int    `json:"guests"`
+	Bookings    int    `json:"bookings"`
+	Fingerprint string `json:"fingerprint"`
+	PreparedBy  string `json:"prepared_by"`
+	CreatedAt   string `json:"created_at"` // UTC
+}
+
+// RecordRegisterPrint keeps the record of a register PDF; it reaches the VPS
+// with the hotel's other changes. CreatedAt is set here.
+func (h *Hotel) RecordRegisterPrint(ctx context.Context, p RegisterPrint) (RegisterPrint, error) {
+	now := h.now()
+	p.CreatedAt = ts(now)
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`INSERT INTO register_prints(code,kind,night,date_from,date_to,guests,bookings,fingerprint,prepared_by,created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?)`, p.Code, p.Kind, p.Night, p.From, p.To, p.Guests, p.Bookings, p.Fingerprint, p.PreparedBy, p.CreatedAt)
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		return logChange(tx, now, "register_prints", id)
+	})
+	return p, err
+}
+
+// RegisterPrint finds a register PDF's record by the code on it.
+func (h *Hotel) RegisterPrint(ctx context.Context, code string) (RegisterPrint, error) {
+	var p RegisterPrint
+	err := h.db.QueryRowContext(ctx, `SELECT code,kind,night,date_from,date_to,guests,bookings,fingerprint,prepared_by,created_at
+		FROM register_prints WHERE code = ?`, code).Scan(&p.Code, &p.Kind, &p.Night, &p.From, &p.To, &p.Guests, &p.Bookings, &p.Fingerprint, &p.PreparedBy, &p.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
 // naturalLess orders room numbers so that "9" comes before "10".
 func naturalLess(a, b string) bool {
 	if len(a) != len(b) && isDigits(a) && isDigits(b) {

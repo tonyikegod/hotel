@@ -1,6 +1,6 @@
 package hotel
 
-// Files QuickBooks can import (T132).
+// Files QuickBooks can import (T133).
 //
 // QuickBooks Online takes two spreadsheets: the chart of accounts, then the
 // journal entries. It refuses files of 1,000 rows or more, so a long period

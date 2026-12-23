@@ -161,11 +161,11 @@ function app() {
     seasons: [], taxes: [], se: {}, tx: {}, quote: null,
     devices: [], pd: null, importText: '',
     bk: { available: false, status: {} }, bkFolder: '', bkLast: '',
-    rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '' }, registerList: [], printing: null,
+    rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '', night: '' }, registerList: [], printing: null,
 
     ...groupsPage(), // groups.js: group and multi-room bookings
     ...expensesPage(), // expenses.js: expenses and the profit view
-    // Accounts (T132) brings its own script and styles the first time it is
+    // Accounts (T133) brings its own script and styles the first time it is
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
     acReady: false,
@@ -1045,6 +1045,25 @@ function app() {
       if (!this.rg.from) { this.rg.from = this.today; this.rg.to = this.today; }
       await this.loadRegSetup();
       this.registerList = (await this.run(() => this.api('GET', `/register?from=${this.rg.from}&to=${this.rg.to}`))) || [];
+    },
+    // T131: the register as a PDF, made by the hotel server.
+    async downloadRegister(q) {
+      this.busy = true;
+      try {
+        const res = await fetch(BASE + '/register.pdf?' + q, { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null);
+        if (!res || !res.ok) {
+          const d = res ? await res.json().catch(() => ({})) : {};
+          this.toast(d.error || 'The download failed. Check the connection to the hotel server.', true);
+          return;
+        }
+        const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await res.blob());
+        a.download = m ? m[1] : 'Guest register.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        this.toast('Register downloaded');
+      } finally { this.busy = false; }
     },
     registerGuests() { return this.registerList.reduce((n, e) => n + e.adults + e.children, 0); },
     // page: true = A4 landscape, false = A4 portrait, or any @page CSS

@@ -319,6 +319,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 		Hotel: h, Signer: s.signer, TenantID: id, Log: s.log,
 		LoginFails: s.ipFails, ClientIP: s.clientIP,
 		HotelName: func(ctx context.Context) string { return current(ctx).Name },
+		VerifyURL: func(ctx context.Context, code string) string { return s.HotelURL(current(ctx).Slug) + "v/" + code },
 		Status: func(ctx context.Context) map[string]any {
 			return map[string]any{"mode": "cloud", "paired": true, "online": true,
 				"online_booking_live": current(ctx).BookingEnabled, "slug": current(ctx).Slug}

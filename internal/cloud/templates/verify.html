@@ -1,0 +1,32 @@
+{{template "head" .Title}}
+<style>
+.verdict{display:flex;gap:16px;align-items:flex-start;margin:8px 0 24px;padding:22px 24px;border-radius:18px}
+.verdict.ok{background:#ecfdf3;border:1px solid #abefc6}.verdict.no{background:#fef3f2;border:1px solid #fecdca}
+.verdict .mark{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:24px;font-weight:700;color:#fff}
+.verdict.ok .mark{background:#079455}.verdict.no .mark{background:#d92d20}
+.verdict h1{margin:0 0 6px;font-size:1.6rem}.verdict p{margin:0}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:10px 24px;margin:0 0 24px}
+dl.facts dt{color:var(--muted)}dl.facts dd{margin:0;font-weight:600}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em}
+@media (max-width:560px){dl.facts{grid-template-columns:1fr;gap:2px}dl.facts dd{margin-bottom:10px}}
+</style>
+{{if .Found}}
+<div class="verdict ok"><span class="mark" aria-hidden="true">✓</span><div><h1>This register is genuine</h1><p>It was made by {{.Hotel}} with ghms.ng. Check that the paper in front of you says the same as below.</p></div></div>
+<dl class="facts">
+  <dt>Hotel</dt><dd>{{.Hotel}}</dd>
+  <dt>Document</dt><dd>{{.What}}</dd>
+  <dt>Made</dt><dd>{{.Made}}</dd>
+  <dt>Prepared by</dt><dd>{{.By}}</dd>
+  <dt>Guests</dt><dd>{{.Guests}} guests, {{.Bookings}} bookings</dd>
+  <dt>Code</dt><dd class="code">{{.Code}}</dd>
+  <dt>Fingerprint</dt><dd class="code">{{.Fingerprint}}</dd>
+</dl>
+<p class="muted">If the number of guests, the night or the fingerprint on the paper is different, the paper was changed after it was printed. Ask the hotel for a new copy.</p>
+{{else}}
+<div class="verdict no"><span class="mark" aria-hidden="true">!</span><div><h1>We can't find this register</h1><p>{{.Hotel}} has no register with the code <span class="code">{{.Code}}</span>.</p></div></div>
+<p>Check the code on the paper against the address you opened.</p>
+{{if .Edge}}<p class="muted">This hotel works on its own computer. A register printed while the hotel's internet was down reaches ghms.ng when the internet is back: try again later.</p>{{end}}
+<p class="muted">If it still can't be found, the paper may not be genuine. Ask the hotel for a new copy.</p>
+{{end}}
+<p class="muted"><a href="{{.Page}}">{{.Hotel}}</a></p>
+{{template "foot"}}

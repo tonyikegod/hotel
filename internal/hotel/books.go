@@ -1,6 +1,6 @@
 package hotel
 
-// The hotel's books: a double-entry journal (T132).
+// The hotel's books: a double-entry journal (T133).
 //
 // Nothing new is typed in. Every entry is worked out from records the hotel
 // already keeps, and its debits equal its credits to the kobo:
