@@ -713,3 +713,4 @@ input,select,textarea{border-radius:12px}
 .login .card .btn{min-height:50px;font-size:17px}
 @media (max-width:480px){.login{place-items:end center;padding:0}.login .card{width:100%;border-radius:28px 28px 0 0;padding:28px 22px calc(28px + env(safe-area-inset-bottom))}}
 .login .forgot{margin-top:14px}.login .forgot summary{color:var(--link);font-size:var(--t-small);cursor:pointer}.login .forgot p{margin:8px 0 0}
+.dailyreg{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;border-left:4px solid var(--brass)}.dailyreg h2{margin:0 0 4px}.dailyreg p{margin:0;max-width:62ch}.dailyreg form{align-items:flex-end;gap:10px}.dailyreg label{margin:0}

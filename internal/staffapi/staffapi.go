@@ -179,7 +179,8 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/bookings/{ref}/registration", a.with(hotel.PermBookingView, a.getRegistration))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/registration", a.with(hotel.PermBookingManage, a.saveRegistration))
 	m.HandleFunc("GET /api/v1/register", a.with(hotel.PermGuestRegister, a.register))
-	a.groupRoutes(m) // groups.go: group and multi-room bookings
+	m.HandleFunc("GET /api/v1/register.pdf", a.with(hotel.PermGuestRegister, a.registerPDF)) // T131
+	a.groupRoutes(m)                                                                         // groups.go: group and multi-room bookings
 	m.HandleFunc("POST /api/v1/bookings/{ref}/{action}", a.with(hotel.PermBookingManage, a.bookingAction))
 
 	m.HandleFunc("GET /api/v1/outlets", a.with(hotel.PermAny, a.listOutlets))

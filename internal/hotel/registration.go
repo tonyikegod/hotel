@@ -314,6 +314,46 @@ func (h *Hotel) Register(ctx context.Context, from, to string) ([]RegisterEntry,
 	return out, rows.Err()
 }
 
+// LodgedOn lists the guests who stayed in the hotel on the night that
+// starts on night (a hotel date): checked in by then and leaving after it.
+// It is the daily list of lodgers the police and the DSS ask hotels for
+// (T131). Ordered by room.
+func (h *Hotel) LodgedOn(ctx context.Context, night string) ([]RegisterEntry, error) {
+	if _, err := time.Parse(dateLayout, night); err != nil {
+		return nil, invalid("dates must look like 2026-01-31")
+	}
+	rows, err := h.db.QueryContext(ctx, `SELECT b.ref, r.number, g.name, g.phone, g.email, b.check_in, b.check_out,
+		b.checked_in_at, b.status, g.id_type, g.id_number, g.nationality, g.address, g.company,
+		b.purpose, b.arriving_from, b.going_to, b.vehicle_plate, b.adults, b.children
+		FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN guests g ON g.id = b.guest_id
+		WHERE b.status IN ('checked_in', 'checked_out') AND b.check_in <= ? AND b.check_out > ?
+		LIMIT 5000`, night, night)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RegisterEntry{}
+	for rows.Next() {
+		var e RegisterEntry
+		if err := rows.Scan(&e.Ref, &e.RoomNumber, &e.GuestName, &e.Phone, &e.Email, &e.CheckIn, &e.CheckOut,
+			&e.CheckedInAt, &e.Status, &e.IDType, &e.IDNumber, &e.Nationality, &e.Address, &e.Company,
+			&e.Purpose, &e.ArrivingFrom, &e.GoingTo, &e.VehiclePlate, &e.Adults, &e.Children); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return naturalLess(out[i].RoomNumber, out[j].RoomNumber) })
+	return out, rows.Err()
+}
+
+// RoomsInUse is how many rooms the hotel sells (active rooms), for the
+// register's summary.
+func (h *Hotel) RoomsInUse(ctx context.Context) (int, error) {
+	var n int
+	err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms WHERE active = 1`).Scan(&n)
+	return n, err
+}
+
 // naturalLess orders room numbers so that "9" comes before "10".
 func naturalLess(a, b string) bool {
 	if len(a) != len(b) && isDigits(a) && isDigits(b) {
