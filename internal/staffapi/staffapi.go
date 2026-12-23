@@ -235,6 +235,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/sources", a.with(hotel.PermReportView, a.sourcesReport))
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(hotel.PermReportView, a.reportCSV))
 	a.expenseRoutes(m) // expenses.go: expenses and the profit view
+	a.booksRoutes(m)   // books.go: the accounts and QuickBooks
 	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(hotel.PermStaffManage, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(hotel.PermStaffManage, a.createStaff))
@@ -347,7 +348,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden
-	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed",
+	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed", "already_exported",
 		"table_busy", "out_of_stock":
 		status = http.StatusConflict
 	}
