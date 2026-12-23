@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,13 +17,38 @@ import (
 type fakeTelegram struct {
 	mu     sync.Mutex
 	msgs   []string
-	silent []bool // per message: sent without a sound (quiet hours)
+	silent []bool           // per message: sent without a sound (quiet hours)
+	inbox  []map[string]any // messages people send the bot, read by getUpdates (T126)
+	nextID int64
 	srv    *httptest.Server
+}
+
+// say is someone sending the bot a message in a private chat.
+func (f *fakeTelegram) say(chat int64, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.inbox = append(f.inbox, map[string]any{"update_id": f.nextID, "message": map[string]any{"text": text, "chat": map[string]any{"id": chat, "type": "private"}}})
 }
 
 func newFakeTelegram(t *testing.T) *fakeTelegram {
 	f := &fakeTelegram{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/botTOKEN/getUpdates" {
+			var offset int64
+			fmt.Sscan(r.URL.Query().Get("offset"), &offset)
+			time.Sleep(50 * time.Millisecond)
+			f.mu.Lock()
+			out := []map[string]any{}
+			for _, u := range f.inbox {
+				if u["update_id"].(int64) >= offset {
+					out = append(out, u)
+				}
+			}
+			f.mu.Unlock()
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": out})
+			return
+		}
 		if r.URL.Path != "/botTOKEN/sendMessage" {
 			w.Write([]byte(`{"ok":false,"description":"Unauthorized"}`))
 			return

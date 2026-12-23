@@ -117,7 +117,11 @@ func slideKey(prefix string, p Photo) string {
 func hotelGallery(base, name string, own []Photo, rooms []galleryRoom, photos map[int64][]Photo) *gallery {
 	var slides []slide
 	for _, p := range own {
-		slides = append(slides, slide{Key: slideKey("h", p), Base: base + "media/", Photo: p, Caption: name})
+		cap, sub := name, ""
+		if l := p.LabelName(); l != "" { // T127: "Reception", under it the hotel's name
+			cap, sub = l, name
+		}
+		slides = append(slides, slide{Key: slideKey("h", p), Base: base + "media/", Photo: p, Caption: cap, Sub: sub})
 	}
 	for round, more := 0, true; more; round++ {
 		more = false

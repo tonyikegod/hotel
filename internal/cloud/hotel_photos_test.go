@@ -74,7 +74,7 @@ func TestHotelPhotosMigrationKeepsPhotos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	db.Exec(`DELETE FROM schema_migrations WHERE name >= '0031'`)
+	db.Exec(`DELETE FROM schema_migrations WHERE name LIKE '0031%'`)
 	for _, q := range []string{`DROP TABLE photos`, `CREATE TABLE photos (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL REFERENCES tenants(id),
 		kind TEXT NOT NULL CHECK (kind IN ('cover', 'room')), room_type_id INTEGER NOT NULL DEFAULT 0, file TEXT NOT NULL UNIQUE,
 		width INTEGER NOT NULL, height INTEGER NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL)`} {

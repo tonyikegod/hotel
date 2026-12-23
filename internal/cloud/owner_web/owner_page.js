@@ -24,7 +24,7 @@ const localPhone = n => /^234\d{10}$/.test(n || '') ? '0' + n.slice(3, 6) + ' ' 
 
 function ownerPage() {
   return {
-    ann: null, annForm: { id: 0, title: '', body: '', show_from: '', show_until: '' },
+    ann: null, annFile: null, annForm: { id: 0, title: '', body: '', show_from: '', show_until: '', kind: 'news', urgent: false, photo: '' },
     pg: null, pgForm: { description: '', amenities: '', policies: '', rules: {}, map_url: '', whatsapp: '' }, uploading: '',
     mb,
 
@@ -33,7 +33,8 @@ function ownerPage() {
       this.loadAnnouncements();
     },
     // ---- announcements (T66) ----
-    newAnnouncement() { return { id: 0, title: '', body: '', show_from: '', show_until: '' }; },
+    newAnnouncement() { this.annFile = null; return { id: 0, title: '', body: '', show_from: '', show_until: '', kind: 'news', urgent: false, photo: '' }; },
+    kindName(k) { return { news: 'News', offer: 'Offer', notice: 'Notice' }[k] || 'News'; },
     async loadAnnouncements() {
       try { this.ann = await this.api('GET', '/announcements'); } catch (e) { this.toast(e.message, true); }
     },
@@ -50,19 +51,24 @@ function ownerPage() {
       if (a.show_from) return 'from ' + fmtDay(a.show_from);
       return '';
     },
-    editAnnouncement(a) { this.annForm = { ...a }; },
+    editAnnouncement(a) { this.annFile = null; this.annForm = { ...a }; },
     async saveAnnouncement() {
       this.busy = true;
       try {
-        await this.api('POST', '/announcements', this.annForm);
-        this.toast(this.annForm.id ? 'Announcement saved' : 'Announcement posted');
+        const saved = await this.api('POST', '/announcements', this.annForm);
+        if (this.annFile) { // T125: the post's photo, made smaller first
+          const f = await shrinkPhoto(this.annFile);
+          const res = await fetch('/owner/api/announcements/' + saved.id + '/photo', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', Authorization: 'Bearer ' + this.token }, body: f });
+          if (!res.ok) { const d = await res.json().catch(() => ({})); this.toast('Posted, but the photo: ' + (d.error || 'Error ' + res.status), true); }
+        }
+        this.toast(this.annForm.id ? 'Post saved' : 'Posted on your page');
         this.annForm = this.newAnnouncement();
         await this.loadAnnouncements();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     async deleteAnnouncement(a) {
       if (!confirm('Delete "' + a.title + '" from your booking page?')) return;
-      try { await this.api('DELETE', '/announcements/' + a.id); this.toast('Announcement deleted'); await this.loadAnnouncements(); }
+      try { await this.api('DELETE', '/announcements/' + a.id); this.toast('Post deleted'); await this.loadAnnouncements(); }
       catch (e) { this.toast(e.message, true); }
     },
     setPage(v) {
@@ -91,6 +97,13 @@ function ownerPage() {
         this.toast(rt.name + ' saved');
         await this.loadPage();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    // T127: what each photo of the hotel shows
+    photoLabels: [['frontage', 'Frontage'], ['reception', 'Reception'], ['lobby', 'Lobby'], ['room', 'Room'], ['bathroom', 'Bathroom'], ['pool', 'Pool'], ['restaurant', 'Restaurant'], ['bar', 'Bar'], ['gym', 'Gym'], ['hall', 'Event hall'], ['garden', 'Garden'], ['parking', 'Parking'], ['view', 'View']],
+    labelName(k) { const l = this.photoLabels.find(x => x[0] === k); return l ? l[1] : ''; },
+    async labelPhoto(p, label) {
+      try { this.setPage(await this.api('POST', '/photos/' + p.id + '/label', { label })); this.toast(label ? 'Labelled ' + this.labelName(label) : 'Label removed'); }
+      catch (e) { this.toast(e.message, true); }
     },
     photoURL(p, size) { return this.pg.media_base + p.file + '-' + size + '.jpg'; },
     // upload sends the photo itself as the request body. The server shrinks

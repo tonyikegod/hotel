@@ -63,7 +63,52 @@ type Photo struct {
 	Width      int    `json:"width"`
 	Height     int    `json:"height"`
 	Bytes      int64  `json:"bytes"`
-	Print      uint64 `json:"-"` // fingerprint (imageutil.Seen), 0 if not yet known (T123)
+	Print      uint64 `json:"-"`     // fingerprint (imageutil.Seen), 0 if not yet known (T123)
+	Label      string `json:"label"` // what it shows (T127), a key of photoLabels or ""
+}
+
+// photoLabels are what a photo of the hotel can be labelled as (T127), in
+// the order the page shows them: the outside first.
+var photoLabels = []struct{ Key, Name string }{
+	{"frontage", "Frontage"}, {"reception", "Reception"}, {"lobby", "Lobby"}, {"room", "Room"}, {"bathroom", "Bathroom"},
+	{"pool", "Pool"}, {"restaurant", "Restaurant"}, {"bar", "Bar"}, {"gym", "Gym"}, {"hall", "Event hall"},
+	{"garden", "Garden"}, {"parking", "Parking"}, {"view", "View"},
+}
+
+// LabelName is the photo's label as the page shows it, "" for none.
+func (p Photo) LabelName() string {
+	for _, l := range photoLabels {
+		if l.Key == p.Label {
+			return l.Name
+		}
+	}
+	return ""
+}
+
+// labelRank orders photos by label: labelled ones in photoLabels' order,
+// then the rest.
+func labelRank(label string) int {
+	for i, l := range photoLabels {
+		if l.Key == label {
+			return i
+		}
+	}
+	return len(photoLabels)
+}
+
+// setPhotoLabel labels one of the hotel's photos ("" clears it).
+func (c *Control) setPhotoLabel(ctx context.Context, tenantID, id int64, label string) error {
+	if label != "" && labelRank(label) == len(photoLabels) {
+		return bad("choose what the photo shows from the list")
+	}
+	res, err := c.db.ExecContext(ctx, `UPDATE photos SET label = ? WHERE id = ? AND tenant_id = ?`, label, id, tenantID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return hotel.ErrNotFound
+	}
+	return nil
 }
 
 // Small, Medium and Large are the photo's file names under media/.
@@ -118,7 +163,7 @@ func (c *Control) SavePublicPage(ctx context.Context, tenantID int64, p PublicPa
 }
 
 func (c *Control) Photos(ctx context.Context, tenantID int64) ([]Photo, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT id, kind, room_type_id, file, width, height, bytes FROM photos
+	rows, err := c.db.QueryContext(ctx, `SELECT id, kind, room_type_id, file, width, height, bytes, label FROM photos
 		WHERE tenant_id = ? ORDER BY kind, room_type_id, id`, tenantID)
 	if err != nil {
 		return nil, err
@@ -127,7 +172,7 @@ func (c *Control) Photos(ctx context.Context, tenantID int64) ([]Photo, error) {
 	out := []Photo{}
 	for rows.Next() {
 		var p Photo
-		if err := rows.Scan(&p.ID, &p.Kind, &p.RoomTypeID, &p.File, &p.Width, &p.Height, &p.Bytes); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.RoomTypeID, &p.File, &p.Width, &p.Height, &p.Bytes, &p.Label); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -231,7 +276,8 @@ func (c *Control) MediaUsage(ctx context.Context) (map[int64]MediaUse, error) {
 
 // photoFiles is every photo file name kept for a hotel.
 func (c *Control) photoFiles(ctx context.Context, tenantID int64) (map[string]bool, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?`, tenantID)
+	rows, err := c.db.QueryContext(ctx, `SELECT file FROM photos WHERE tenant_id = ?
+		UNION SELECT photo FROM announcements WHERE tenant_id = ? AND photo != ''`, tenantID, tenantID) // T125: posts' photos too
 	if err != nil {
 		return nil, err
 	}
@@ -687,6 +733,23 @@ func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tena
 		return
 	}
 	if _, err := s.savePhoto(r.Context(), t, kind, roomTypeID, data); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.ownerPageGet(w, r, t)
+}
+
+// ownerPhotoLabel sets what a photo shows (T127).
+func (s *Server) ownerPhotoLabel(w http.ResponseWriter, r *http.Request, t Tenant) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in struct {
+		Label string `json:"label"`
+	}
+	if err := readJSON(w, r, &in, 1<<10); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if err := s.control.setPhotoLabel(r.Context(), t.ID, id, strings.TrimSpace(in.Label)); err != nil {
 		s.writeErr(w, err)
 		return
 	}
