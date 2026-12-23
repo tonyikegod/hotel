@@ -117,6 +117,9 @@ var actionNames = map[string]string{
 	// money
 	"expense_added":      "Expense added",
 	"expense_voided":     "Expense removed",
+	"books_exported":     "Accounts exported",
+	"books_undone":       "Accounts export undone",
+	"account_renamed":    "Account renamed",
 	"invoice_created":    "Invoice made",
 	"invoice_paid":       "Invoice marked paid",
 	"invoice_unpaid":     "Invoice marked unpaid",

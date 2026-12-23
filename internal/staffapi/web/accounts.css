@@ -1,0 +1,132 @@
+/* ==== Accounts (T133) ====
+   The page is built on the bookkeeper's own form, the T-account: debits face
+   credits across one rule, and both sides close on a double line. The double
+   line is brass and appears nowhere else.
+   Loaded when Accounts is first opened (accounts.js), so nobody else waits. */
+.ac-head{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin-bottom:18px}
+.ac-head h1{margin:0}
+.ac-when{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ac-when .mstep{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer}
+.ac-when .mstep:hover:not(:disabled){background:var(--surface-2);color:var(--text)}
+.ac-when .mstep:disabled{opacity:.35;cursor:default}
+.ac-when .fwd .i{transform:scaleX(-1)}
+.ac-when b{min-width:9.5em;text-align:center;font-weight:600}
+.ac-when input{min-height:44px}
+.ac-tabs{display:flex;gap:26px;border-bottom:1px solid var(--line-2);margin-bottom:24px;overflow-x:auto;scrollbar-width:none}
+.ac-tabs::-webkit-scrollbar{display:none}
+.ac-tabs button{flex:none;min-height:48px;padding:0 2px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-weight:500;color:var(--text-2);cursor:pointer}
+.ac-tabs .brief{display:none}
+.ac-tabs button:hover{color:var(--text)}
+.ac-tabs button[aria-current=true]{color:var(--text);font-weight:600;border-bottom-color:var(--accent)}
+
+/* the statement: how the period went, day by day */
+.ac-state{--earn:#5b8cf5;--spend:#c08a2c;display:grid;grid-template-columns:minmax(290px,1fr) minmax(0,2fr);gap:20px 56px;padding:32px 36px;margin-bottom:28px;border-radius:var(--r-xl);background:var(--night);color:#fff}
+[data-theme=dark] .ac-state{border:1px solid var(--night-3)}
+.ac-state .big{display:block;font-size:clamp(34px,3.2vw,46px);line-height:1.05;font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:4px 0 20px}
+.ac-state .q{color:var(--night-mute);margin:0}
+.ac-state dl{margin:0;max-width:340px}
+.ac-state dl div{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--night-3)}
+.ac-state dt{flex:1;color:var(--night-ink)}
+.ac-state dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.ac-key{width:10px;height:10px;border-radius:3px;background:var(--earn)}.ac-key.out{background:var(--spend)}
+.ac-days{display:flex;flex-direction:column;min-width:0}
+.ac-read{min-height:24px;margin:0 0 10px;color:var(--night-ink);font-size:var(--t-small);text-align:right;font-variant-numeric:tabular-nums}
+.ac-plot{flex:1;display:flex;min-height:190px;border-radius:8px;outline-offset:6px}
+.ac-plot:focus-visible{outline-color:#8fb4ff}
+.ac-plot>div{flex:1;min-width:0;display:grid;grid-template-rows:var(--up) var(--down);position:relative;cursor:default;border-radius:4px}
+.ac-plot>div.on{background:var(--night-2)}
+.ac-plot .up,.ac-plot .dn{display:flex;justify-content:center;min-height:0}
+.ac-plot .up{align-items:flex-end;border-bottom:1px solid var(--night-mute)}
+.ac-plot span{display:block;width:min(70%,20px)}
+.ac-plot .up span{background:var(--earn);border-radius:4px 4px 0 0}
+.ac-plot .dn{padding-top:2px}
+.ac-plot .dn span{background:var(--spend);border-radius:0 0 4px 4px}
+.ac-axis{display:flex;justify-content:space-between;margin-top:8px;color:var(--night-mute);font-size:var(--t-small)}
+
+/* the T-account */
+.ac-sheet{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:28px;box-shadow:var(--shadow);overflow:clip}
+.ac-sheet>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px 28px 16px;border-bottom:2px solid var(--text)}
+.ac-sheet>header h2{margin:0}.ac-sheet>header p{margin:2px 0 0;color:var(--text-2);font-size:var(--t-small)}
+.ac-t{display:grid;grid-template-columns:1fr 1fr}
+.ac-side{display:flex;flex-direction:column;padding:18px 28px 28px;min-width:0}
+.ac-side+.ac-side{border-left:2px solid var(--text)}
+.ac-side>h3{display:flex;justify-content:space-between;margin:0 0 6px}
+.ac-side h4{margin:16px 0 2px;font-size:var(--t-small);font-weight:500;color:var(--text-2)}
+.ac-line{display:flex;align-items:center;gap:14px;width:calc(100% + 20px);margin:0 -10px;min-height:46px;padding:6px 10px;border:0;border-radius:var(--r-sm);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.ac-line:hover{background:var(--surface-2)}
+.ac-line .no{flex:none;width:2.7em;color:var(--text-2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
+.ac-line .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.ac-line .am{flex:none;font-variant-numeric:tabular-nums;font-weight:500}
+.ac-sum{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding-top:20px;font-weight:600}
+.ac-sum b{position:relative;padding:8px 0 10px;border-top:1px solid var(--text);font-size:var(--t-lead);font-variant-numeric:tabular-nums}
+.ac-sum b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;border:solid var(--brass);border-width:2px 0}
+.ac-nil{margin:0;padding:14px 28px;border-top:1px solid var(--line);color:var(--text-2);font-size:var(--t-small)}
+.ac-agree{margin-bottom:28px;border-radius:var(--r-lg);background:var(--good-bg);color:var(--text)}
+.ac-agree.off{background:var(--bad-bg)}
+.ac-agree summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 28px;cursor:pointer;font-weight:600;list-style:none}
+.ac-agree summary::-webkit-details-marker{display:none}.ac-agree summary::before,.ac-agree summary::after{content:none!important}
+.ac-agree summary .i{color:var(--good)}.ac-agree.off summary .i{color:var(--bad)}
+.ac-agree summary u{margin-left:auto;font-weight:500;font-size:var(--t-small);text-underline-offset:3px}
+.ac-agree .tablewrap{padding:0 18px 18px}
+.ac-note{max-width:78ch;color:var(--text-2);font-size:var(--t-small)}
+
+/* the journal: one running ledger, a day at a time */
+.ac-tools{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.ac-tools label{flex:0 1 230px}.ac-tools .btn{margin-left:auto}
+.ac-day{padding:20px 28px 6px;margin:-1px 0 0;font-size:var(--t-small);font-weight:600;color:var(--text-2);border-top:1px solid var(--line)}
+.ac-entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 28px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.ac-entry:hover{background:var(--surface-2)}
+.ac-entry .ic{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--link)}
+.ac-entry .ic.expense,.ac-entry .ic.refund,.ac-entry .ic.shift{background:var(--brass-soft);color:var(--brass)}
+.ac-entry b{display:block;font-weight:500}.ac-entry small{display:block;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-entry .am{font-weight:600;font-variant-numeric:tabular-nums}
+.ac-entry>.i,.ac-entry>i .i{width:16px;height:16px;color:var(--text-2);transition:transform .15s}
+.ac-entry[aria-expanded=true]>i .i{transform:rotate(90deg)}
+.ac-lines{margin:0 28px 14px 80px;border-left:2px solid var(--line-2);padding-left:16px}
+.ac-lines th,.ac-lines td{padding:8px 6px}
+
+/* account names, and what was sent to QuickBooks */
+.ac-names h3{padding:22px 28px 6px;margin:0}
+.ac-name{display:flex;align-items:center;gap:14px;padding:10px 28px;border-top:1px solid var(--line)}
+.ac-name .no{width:2.7em;flex:none;color:var(--text-2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
+.ac-name .nm{flex:1;min-width:0}.ac-name small{display:block;color:var(--text-2)}
+.ac-name form{flex:1;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.ac-name form label:first-child{flex:1 1 220px}.ac-name form label+label{flex:0 1 110px}
+.ac-qb{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:28px;align-items:start}
+.ac-qb>*{min-width:0}
+.ac-pad{padding:20px 28px 28px}
+.ac-pick{border:0;margin:0 0 20px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ac-pick legend{font-weight:600;margin-bottom:8px;padding:0}
+.ac-pick label{display:block;position:relative;padding:14px 16px;border:1px solid var(--line-2);border-radius:var(--r);cursor:pointer;font-weight:600}
+.ac-pick label small{display:block;font-weight:400;color:var(--text-2);margin-top:2px}
+.ac-pick input{position:absolute;opacity:0;width:100%;height:100%;inset:0;margin:0;cursor:pointer}
+.ac-pick label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.ac-pick label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.ac-cal{display:grid;gap:18px}
+.ac-cal b{display:block;font-weight:500;margin-bottom:6px}
+.ac-cal .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(28px,1fr));gap:4px}
+.ac-cal .cells span{display:grid;place-items:center;height:30px;border-radius:6px;border:1px solid var(--line-2);color:var(--text-2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
+.ac-cal .sent,.ac-legend .sent{background:var(--accent);border-color:var(--accent)!important;color:#fff!important}
+.ac-cal .fix,.ac-legend .fix{background:var(--brass-soft);border:2px solid var(--brass)!important;color:var(--text)!important;font-weight:600}
+.ac-cal .later{border-style:dashed!important}
+.ac-legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin:18px 0 0;padding:0;list-style:none;color:var(--text-2);font-size:var(--t-small)}
+.ac-legend li{display:flex;align-items:center;gap:8px}.ac-legend i{width:14px;height:14px;border-radius:4px;border:1px solid var(--line-2)}
+.ac-fix{border-color:var(--brass)}
+@media (max-width:1100px){.ac-qb{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:899px){
+  .ac-state{grid-template-columns:minmax(0,1fr);padding:24px 20px;border-radius:var(--r-xl)}
+  .ac-state dl{max-width:none}.ac-read{text-align:left}.ac-plot{min-height:160px}
+  .ac-t{grid-template-columns:minmax(0,1fr)}
+  .ac-side{padding:16px 20px 22px}.ac-side+.ac-side{border-left:0;border-top:2px solid var(--text)}
+  .ac-sheet>header{padding:18px 20px 14px}.ac-nil,.ac-agree summary{padding-left:20px;padding-right:20px}
+  .ac-agree .tablewrap{padding:0 10px 14px}
+  .ac-day,.ac-entry,.ac-name{padding-left:20px;padding-right:20px}.ac-names h3{padding-left:20px}
+  .ac-entry{gap:12px}.ac-lines{margin:0 20px 14px;padding-left:12px}
+  .ac-pad{padding:18px 20px 22px}
+  .ac-sheet td,.ac-sheet th{padding:10px 4px}.ac-sheet td.mono{font-size:15px}
+  .ac-entry small{white-space:normal}
+  .ac-tabs{gap:20px}.ac-tabs .full{display:none}.ac-tabs .brief{display:inline}
+  .ac-tools label{flex:1 1 140px}.ac-tools .btn{margin-left:0}
+}
+@media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
+@media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}

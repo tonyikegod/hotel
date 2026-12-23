@@ -72,6 +72,12 @@ func TestAppFilesAreVersionedAndSmall(t *testing.T) {
 		t.Errorf("the first visit downloads %d KB of code, the limit is 150", total>>10)
 	}
 	t.Logf("first visit: %d KB of code, compressed", total>>10)
+	// Accounts brings these when it is opened: they must be there, also offline.
+	for _, name := range []string{"accounts.js", "accounts.css"} {
+		if v := refs[0][2]; !strings.Contains(sw, "'"+name+v+"'") || asset(t, "/"+name+v, nil).Code != 200 {
+			t.Errorf("%s is missing", name)
+		}
+	}
 	if strings.Contains(sw, "BUILD") {
 		t.Error("the offline copy has no version")
 	}
@@ -94,6 +100,31 @@ func TestListsHavePagers(t *testing.T) {
 	for _, m := range loops {
 		if !strings.Contains(html, "["+m[1]+", "+m[2]+"]") {
 			t.Errorf("list %s (%s) has no pager with the same list and size", m[1], m[2])
+		}
+	}
+}
+
+// Dark mode keeps its own colours. The premium look (T128) set the light ones
+// again further down the sheet, where they won over the dark ones: dark ink on
+// dark cards. Any colour a :root block sets must be set for dark after it.
+func TestDarkModeComesLast(t *testing.T) {
+	b, err := webFS.ReadFile("web/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	last := func(block, name string) int {
+		at := -1
+		for _, m := range regexp.MustCompile(`(?s)(?:^|\n)`+block+`\{(.*?)\n?\}`).FindAllStringSubmatchIndex(css, -1) {
+			if regexp.MustCompile(`(?:^|[;\s])` + name + `:`).MatchString(css[m[2]:m[3]]) {
+				at = m[0]
+			}
+		}
+		return at
+	}
+	for _, name := range []string{"--bg", "--surface", "--surface-2", "--line", "--line-2", "--text", "--text-2", "--shadow", "--night", "--brass"} {
+		if light, dark := last(`:root`, name), last(`\[data-theme=dark\]`, name); dark < light {
+			t.Errorf("%s: the light colour comes after the dark one, so dark mode loses it", name)
 		}
 	}
 }

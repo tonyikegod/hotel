@@ -74,6 +74,9 @@ var replicated = map[string][]string{
 	"events": {"id", "kind", "subject", "details", "created_at"},
 	"expenses": {"id", "date", "category", "description", "amount_kobo", "method", "paid_by", "receipt_ref", "voided",
 		"void_reason", "staff_id", "staff_name", "created_at", "updated_at"},
+	"ledger_accounts": {"id", "key", "name", "code", "updated_at"},
+	"accounting_exports": {"id", "from_date", "to_date", "format", "detail", "date_style", "correction", "journals", "total_kobo",
+		"snapshot", "staff_name", "undone", "undo_reason", "created_at", "updated_at"},
 	"hk_tasks": {"id", "date", "room_id", "staff_id", "staff_name", "status", "assigned_by", "started_at", "done_at", "note",
 		"inspected_at", "inspected_by", "inspect_note", "sent_back", "created_at", "updated_at"},
 	"amenity_standards": {"id", "room_type_id", "stock_item_id", "qty", "updated_at"},
@@ -85,7 +88,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts",
+	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks", "register_prints"}
 
 // Change is one entry of the change log.
