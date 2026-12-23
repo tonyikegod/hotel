@@ -368,7 +368,7 @@ func TestNewHotelPageWhileOffline(t *testing.T) {
 	ts, _ := startCloud(t)
 	signup(t, ts.URL, "newlodge", "edge") // no hotel PC connected yet
 	page := getPage(t, ts.URL+"/h/newlodge/")
-	for _, want := range []string{"<p>3 Road, Ikeja, Lagos</p>", "Ikeja · Lagos</p>", "Online booking is paused",
+	for _, want := range []string{"<p>3 Road, Ikeja, Lagos</p>", "Ikeja · Lagos</p>", "Online booking opens soon.",
 		"Rooms and prices are coming soon.", `To book now, call <a href="tel:`, `class="hp-search dates"`, "Share on WhatsApp"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("new hotel's page lacks %q", want)
@@ -378,5 +378,15 @@ func TestNewHotelPageWhileOffline(t *testing.T) {
 		if strings.Contains(page, never) {
 			t.Errorf("offline hotel's page shows %q", never)
 		}
+	}
+}
+
+// A link shared on an earlier day opens on today's dates, with no error.
+func TestOldLinkStartsToday(t *testing.T) {
+	ts, _ := startCloud(t)
+	signup(t, ts.URL, "oldlink", "cloud")
+	page := getPage(t, ts.URL+"/h/oldlink/?check_in=2020-01-01&check_out=2020-01-02")
+	if strings.Contains(page, "cannot be in the past") || strings.Contains(page, `value="2020-01-01"`) {
+		t.Fatal("an old link should start today, with no error")
 	}
 }

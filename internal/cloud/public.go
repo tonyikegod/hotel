@@ -202,7 +202,7 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		return
 	}
 	in, out := r.FormValue("check_in"), r.FormValue("check_out")
-	if in == "" {
+	if in == "" || in < h.Today() { // a link shared on an earlier day starts today
 		in = h.Today()
 	}
 	if out == "" || out <= in {
@@ -211,6 +211,11 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 	}
 	open, why := s.bookingOpen(t)
+	if !open && t.Mode == "edge" && t.BookingEnabled && !s.edgePaired(r.Context(), t.ID) {
+		// The hotel's own computer isn't set up yet: nothing is "offline",
+		// online booking just hasn't started.
+		why = "Online booking opens soon."
+	}
 	c := s.contactFor(r.Context(), t)
 	content, meta := s.publicContent(r.Context(), t, c)
 	data := map[string]any{
@@ -257,6 +262,13 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	data["Share"] = shareHotel(t.Name, strings.Trim(address+", "+t.City, ", "), lat/1e6, lng/1e6, s.HotelURL(t.Slug))
 	s.page(w, status, "hotel", data)
+}
+
+// edgePaired says whether a hotel's own computer was ever set up.
+func (s *Server) edgePaired(ctx context.Context, id int64) bool {
+	var yes bool
+	s.control.db.QueryRowContext(ctx, `SELECT exists(SELECT 1 FROM edge_devices WHERE tenant_id=?)`, id).Scan(&yes)
+	return yes
 }
 
 // holdRoom asks the hotel's source of truth to hold a room. For hotels with
