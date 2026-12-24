@@ -405,7 +405,10 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
 	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "User-agent: *\nAllow: /\nDisallow: /claim/\nDisallow: /stop/\nDisallow: /owner/\nDisallow: /admin/\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
+		// Claim and stop pages carry noindex, so search engines may read them
+		// and see it; blocking them here would hide the noindex and leave them
+		// listed as "Blocked by robots.txt" (T136).
+		fmt.Fprintln(w, "User-agent: *\nAllow: /\nDisallow: /owner/\nDisallow: /admin/\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
 	})
 	m.HandleFunc("GET /sitemap.xml", s.sitemapMain)
 	m.HandleFunc("GET /sitemap-pages.xml", s.sitemapPages)

@@ -258,6 +258,7 @@ func New(cfg Config) (*Server, error) {
 	s.hotels = newHotelPool(filepath.Join(cfg.DataDir, "tenants"), cfg.OpenHotels, cfg.HotelIdle, s.kickEvents)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
+	guideStore.OfferAll = s.offerAll // site maps follow the admin console setting (T136)
 	if err := s.loadSite(context.Background()); err != nil {
 		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
 	}

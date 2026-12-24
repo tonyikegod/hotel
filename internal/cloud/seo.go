@@ -335,6 +335,11 @@ func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	m.send(w)
 }
 
+// offerAll says every published hotel in the guide goes to search engines,
+// also one we know only by name and town (T136). A super admin can keep
+// those back in the admin console (Google and adverts).
+func (s *Server) offerAll() bool { return !s.site().KeepBare }
+
 // ---- telling search engines at once (IndexNow) ----
 
 // indexNowURL passes each address to every engine that takes part: Bing (and

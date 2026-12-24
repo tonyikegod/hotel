@@ -126,10 +126,17 @@ func TestHotelPagesSayOnlyWhatWeKnow(t *testing.T) {
 	if strings.Contains(b, "photos and") {
 		t.Error("the page promises photos it doesn't have")
 	}
-	// Only a name and a town: people can open it, search engines skip it.
+	// Only a name and a town: offered to search engines too (T136), so a
+	// search for the hotel's name can find it...
 	bare := get(s, "/directory/hotel/7/lekki-stay-13")
-	if bare.Code != 200 || !strings.Contains(bare.Body.String(), "noindex") {
+	if b := bare.Body.String(); bare.Code != 200 || strings.Contains(b, "noindex") || !strings.Contains(b, `rel="canonical" href="https://ghms.ng/directory/hotel/7/lekki-stay-13"`) {
 		t.Errorf("a bare record: %d", bare.Code)
+	}
+	// ...unless a super admin keeps such hotels back.
+	s.siteNow.Store(&SiteSettings{KeepBare: true})
+	bare = get(s, "/directory/hotel/7/lekki-stay-13")
+	if bare.Code != 200 || !strings.Contains(bare.Body.String(), "noindex") {
+		t.Errorf("a bare record kept back: %d", bare.Code)
 	}
 }
 
@@ -168,10 +175,13 @@ func TestSiteMaps(t *testing.T) {
 			t.Errorf("the site map lacks %s", want)
 		}
 	}
-	for _, never := range []string{"Ikeja", "Kano", "lekki-stay-13", "secret"} {
+	for _, never := range []string{"Ikeja", "Kano", "secret"} {
 		if strings.Contains(text, never) {
 			t.Errorf("the site map offers %s", never)
 		}
+	}
+	if !strings.Contains(text, "lekki-stay-13") { // a hotel known only by name and town (T136)
+		t.Error("every published hotel should be in the site map")
 	}
 	// Everything offered opens, can be indexed, and is its own address.
 	seen := map[string]bool{}
@@ -192,6 +202,45 @@ func TestSiteMaps(t *testing.T) {
 			t.Errorf("%s shares its title: %s", l, title)
 		}
 		seen[title] = true
+	}
+	// Kept back in the admin console: the bare hotel leaves the site map.
+	s.siteNow.Store(&SiteSettings{KeepBare: true})
+	var kept []string
+	for _, m := range maps {
+		kept = append(kept, read(strings.TrimPrefix(m, "https://ghms.ng")).Loc...)
+	}
+	if strings.Contains(strings.Join(kept, " "), "lekki-stay-13") {
+		t.Error("a bare hotel kept back is still in the site map")
+	}
+}
+
+// TestRobotsLetSearchEnginesSeeNoindex: pages that carry noindex aren't
+// blocked, or search engines can't see it and list them as "Blocked by
+// robots.txt"; claim links aren't followed; a hotel's own address has a
+// robots.txt that points to the site map (T136).
+func TestRobotsLetSearchEnginesSeeNoindex(t *testing.T) {
+	s := bigGuide(t)
+	b := get(s, "/robots.txt").Body.String()
+	for _, never := range []string{"/claim/", "/stop/"} {
+		if strings.Contains(b, never) {
+			t.Errorf("robots.txt blocks %s, whose pages say noindex", never)
+		}
+	}
+	if !strings.Contains(b, "Disallow: /owner/") || !strings.Contains(b, "Sitemap: https://ghms.ng/sitemap.xml") {
+		t.Errorf("robots.txt: %s", b)
+	}
+	if c := get(s, "/claim/1").Body.String(); !strings.Contains(c, "noindex") {
+		t.Error("a claim page must say noindex")
+	}
+	// A registered hotel's own address answers robots.txt itself.
+	if _, err := s.control.CreateTenant(context.Background(), SignupInput{Name: "Robots Inn", Slug: "robotsinn", Email: "r@robots.ng", Password: "long-password", Mode: "cloud"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := get(s, "/h/robotsinn/robots.txt"); w.Code != 200 || !strings.Contains(w.Body.String(), "Allow: /") || !strings.Contains(w.Body.String(), "Sitemap: https://ghms.ng/sitemap.xml") {
+		t.Errorf("a hotel's robots.txt: %d %s", w.Code, w.Body.String())
+	}
+	if h := get(s, "/directory/hotel/1/palm-court-hotel").Body.String(); strings.Contains(h, `href="/claim/1"`) && !strings.Contains(h, `href="/claim/1" rel="nofollow"`) {
+		t.Error("claim links should not be followed")
 	}
 }
 
@@ -242,11 +291,12 @@ func TestSearchEnginesAreToldOfChanges(t *testing.T) {
 	again()
 	status = 200
 	again() // the first try failed, so the same pages go again
-	if len(got) != 2 || len(got[0].URLList) != 4 || len(got[1].URLList) != 4 || got[1].Host != "ghms.ng" {
+	// Every published hotel, also those known only by name and town (T136).
+	if len(got) != 2 || len(got[0].URLList) != 6 || len(got[1].URLList) != 6 || got[1].Host != "ghms.ng" {
 		t.Fatalf("told: %+v", got)
 	}
-	if text := strings.Join(got[1].URLList, " "); strings.Contains(text, "secret") || strings.Contains(text, "stay-13") {
-		t.Error("a draft or a bare record was sent out")
+	if text := strings.Join(got[1].URLList, " "); strings.Contains(text, "secret") || !strings.Contains(text, "stay-13") {
+		t.Error("a draft was sent out, or a bare record wasn't")
 	}
 	u, _ := url.Parse(got[1].KeyLocation)
 	if w := get(s, u.Path); w.Body.String() != got[1].Key || strings.Contains(s.cfg.Secret, got[1].Key) {

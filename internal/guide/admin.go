@@ -67,6 +67,9 @@ func (g *Store) Overview(ctx context.Context) (Row, error) {
 	for k, v := range g.lookKept {
 		out[k] = v
 	}
+	if g.offerAll() { // every published hotel is in the site map (T136)
+		out["searchable"], out["too_bare"] = out["published"], 0
+	}
 	states := []Row{} // a copy: the console adds to these
 	for _, s := range g.lookKept["states"].([]Row) {
 		c := Row{}

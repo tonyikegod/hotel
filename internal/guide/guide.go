@@ -31,6 +31,9 @@ type Store struct {
 	DB  *sql.DB
 	Dir string
 	Now func() time.Time
+	// OfferAll, when set and true, offers every published hotel to search
+	// engines, also those with only a name and town (T136).
+	OfferAll func() bool
 
 	trial bool                      // a throwaway copy (tryOut)
 	tell  func(at, total int) error // where a trial run has come to

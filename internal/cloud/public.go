@@ -157,6 +157,11 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelLoginPage(w, r, t, prefix)
 	case strings.HasPrefix(path, "/v/") && r.Method == http.MethodGet: // T132: is this printed register genuine?
 		s.verifyPrint(w, r, t, prefix, strings.TrimPrefix(path, "/v/"))
+	case path == "/robots.txt" && r.Method == http.MethodGet:
+		// A hotel's own address is open to search engines; the site map at
+		// ghms.ng lists its page (T136).
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintln(w, "User-agent: *\nAllow: /\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml")
 	case path == "/signup" || strings.HasPrefix(path, "/signup/"):
 		// T130: the sign-up and the owner's password reset are the
 		// platform's, also when a link was followed at a hotel's address.

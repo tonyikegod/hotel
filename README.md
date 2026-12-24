@@ -1919,6 +1919,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 
+**Every hotel offered to Google (T136).** Every published hotel in the guide is in the site map, also those we know only by name and town; a super admin can keep those back (admin console, Google and adverts). Claim and stop pages are no longer blocked in robots.txt, so Google sees their noindex; each hotel's own address answers robots.txt. What each Search Console reason means: [docs/seo.md](docs/seo.md).
+
 **Finding a hotel (T83).** The home page is search, hotels near you, hotels to book, popular places, states, then what this phone viewed lately. Directory lists have numbered pages of 24 and filters for facilities, and cards have save, call and directions. In the admin console, Hotel guide has a page to approve photos together, an Undo for each import and the first-year goal. See `docs/hotel-guide.md`.
 
 **The platform console (T88).** `/admin/` was rebuilt: one design, numbers that open their lists, server pages everywhere, photo and import centres, a follow-up list for hotels that haven't joined, roles, sign-ins that can be ended, and server measurements. The server's updater now waits while an import runs. See [docs/platform-console.md](docs/platform-console.md).

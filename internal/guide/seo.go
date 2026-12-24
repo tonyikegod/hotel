@@ -90,7 +90,19 @@ type Link struct {
 	Photos              []string // every approved one, for the image part of the map
 }
 
-const linkCols = `SELECT ` + cardCols + `,updated_at FROM hotels WHERE ` + live + ` AND thin<15`
+// OfferAll says whether hotels with only a name and town go to search
+// engines too (T136). Nil means no, as before.
+func (g *Store) offerAll() bool { return g.OfferAll != nil && g.OfferAll() }
+
+// linkCols picks the hotels a site map offers: every published one, or only
+// those with something more than a name (thin<15).
+func (g *Store) linkCols() string {
+	q := `SELECT ` + cardCols + `,updated_at FROM hotels WHERE ` + live
+	if !g.offerAll() {
+		q += ` AND thin<15`
+	}
+	return q
+}
 
 func (g *Store) links(ctx context.Context, query string, args ...any) ([]Link, error) {
 	rows, err := g.DB.QueryContext(ctx, query, args...)
@@ -121,7 +133,7 @@ func (a also) Scan(v ...any) error { return a.r.Scan(append(v, a.last)...) }
 
 // Links are hotels' pages for the site map, 5,000 records at a time.
 func (g *Store) Links(ctx context.Context, part int) ([]Link, error) {
-	list, err := g.links(ctx, linkCols+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
+	list, err := g.links(ctx, g.linkCols()+` AND id>? AND id<=? ORDER BY id`, part*5000, (part+1)*5000)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +168,7 @@ func (g *Store) Parts(ctx context.Context) (n int) {
 // Changed is the hotels' pages that changed after a point, oldest first, so
 // search engines can be told. after is the last time and id already told.
 func (g *Store) Changed(ctx context.Context, after string, id int64, limit int) ([]Link, error) {
-	return g.links(ctx, linkCols+` AND (updated_at,id)>(?,?) ORDER BY updated_at,id LIMIT ?`, after, id, limit)
+	return g.links(ctx, g.linkCols()+` AND (updated_at,id)>(?,?) ORDER BY updated_at,id LIMIT ?`, after, id, limit)
 }
 
 // Others is a few more hotels for the foot of a hotel's page: the closest

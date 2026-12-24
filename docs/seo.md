@@ -36,16 +36,29 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 | Home, search, For hotels, Demo, Contact | Yes | |
 | A state, and its further pages | Yes, if it has a hotel | |
 | A town, such as `/directory/Lagos/Lekki` | Yes, from 3 hotels | One or two hotels are already on the state's page |
-| A listed hotel | Yes, if we hold a phone, street, photo, map position or kinds of room | Thousands of bare names would make the whole site look poor |
+| A listed hotel | Yes, every published one (T136), so a search for its name can find ghms.ng | A super admin can keep back those we know only by name and town (Google and adverts → "Keep back hotels we know only by name and town"), if Search Console shows many "Crawled, currently not indexed" |
 | A hotel that takes bookings | Yes, at its own address | |
 | `/hotels/…` for a place the directory covers | Points to the directory's page | Two pages about one place compete |
-| Search results, saved hotels, claims, empty places | No | |
+| Search results, saved hotels, claims, empty places | No | They say noindex. robots.txt blocks only `/owner/` and `/admin/`, so search engines can read the noindex instead of listing the pages as "Blocked by robots.txt". Claim links are `nofollow` |
+| A hotel's own address, `robots.txt` | Allows everything and names the site map at ghms.ng | |
 
 - Titles, descriptions and the line under each heading are made from what we hold. No page promises a photo or phone it doesn't have.
 - Data for search engines (schema.org): the site and company, the path to each page, lists, and each hotel's name, address, phone, position and photos. Listed hotels never get a price, rating or amenities there, because nobody checked them.
 - Links shared on WhatsApp, Facebook and X show a title, a sentence and a picture: the hotel's photo, or ours.
 - The site map gives the true date of each hotel's last change, and its photo.
 - The admin console (Overview) counts the hotels offered to Google and those kept back.
+
+## Reading Search Console's "why pages aren't indexed"
+
+| Reason | What it is here | Do anything? |
+|---|---|---|
+| Excluded by 'noindex' tag | Searches with words or filters, saved hotels, receipts, register checks, claims, reviews, sign-in pages; and, if you tick "Keep back…", hotels known only by name and town | No, these are kept out on purpose |
+| Blocked by robots.txt | The owner dashboard and the admin console | No |
+| Page with redirect | `www.ghms.ng` and `http://` going to `https://ghms.ng`; an old address of a hotel whose name changed; a listed hotel that joined, sent to its own page | No: Google indexes the page they lead to |
+| Crawled, currently not indexed | Google read it and chose not to show it yet. Most likely for hotels with only a name | Add a phone, street or photo; if thousands, consider "Keep back…" |
+| Not found (404) | An address that never existed, or a hotel taken down | Only if it is a page that should exist |
+
+Open the report, click a reason, and look at the example addresses: they tell you which row it is.
 
 ## Telling Bing (IndexNow)
 

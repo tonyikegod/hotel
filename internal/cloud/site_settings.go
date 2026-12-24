@@ -46,8 +46,11 @@ type SiteSettings struct {
 	Track    map[string]string    `json:"track"`
 	Social   map[string]string    `json:"social"`
 	IndexNow bool                 `json:"indexnow"`
-	Picture  string               `json:"picture"` // part of its address; "" is ours
-	Updated  string               `json:"updated"`
+	// KeepBare keeps hotels we know only by name and town out of search
+	// engines, as before T136. Off (the default) offers every hotel.
+	KeepBare bool   `json:"keep_bare"`
+	Picture  string `json:"picture"` // part of its address; "" is ours
+	Updated  string `json:"updated"`
 }
 
 // wordPages are the pages whose words can be set, in the order shown.
@@ -93,7 +96,7 @@ func words(s string, most int, what string) (string, error) {
 // checked is the settings with every value tidied, or why one can't be used.
 // Anything we don't know is refused, not kept.
 func (in SiteSettings) checked() (SiteSettings, error) {
-	out := SiteSettings{Pages: map[string]PageWords{}, Verify: map[string]string{}, Track: map[string]string{}, Social: map[string]string{}, IndexNow: in.IndexNow, Picture: in.Picture, Updated: in.Updated}
+	out := SiteSettings{Pages: map[string]PageWords{}, Verify: map[string]string{}, Track: map[string]string{}, Social: map[string]string{}, IndexNow: in.IndexNow, KeepBare: in.KeepBare, Picture: in.Picture, Updated: in.Updated}
 	known := map[string]string{}
 	for _, p := range wordPages {
 		known[p[0]] = p[1]
@@ -407,7 +410,7 @@ func (s *Server) adminSaveSite(w http.ResponseWriter, r *http.Request, a Admin) 
 	if trackers == "" {
 		trackers = "none"
 	}
-	s.control.RecordAdmin(r.Context(), a, "site_settings", 0, fmt.Sprintf("trackers: %s; pages with own words: %d; IndexNow: %t", trackers, len(v.Pages), v.IndexNow))
+	s.control.RecordAdmin(r.Context(), a, "site_settings", 0, fmt.Sprintf("trackers: %s; pages with own words: %d; IndexNow: %t; name-only hotels kept from search engines: %t", trackers, len(v.Pages), v.IndexNow, v.KeepBare))
 	s.adminSite(w, r, a)
 }
 
