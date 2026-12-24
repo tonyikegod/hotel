@@ -157,6 +157,10 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelLoginPage(w, r, t, prefix)
 	case strings.HasPrefix(path, "/v/") && r.Method == http.MethodGet: // T132: is this printed register genuine?
 		s.verifyPrint(w, r, t, prefix, strings.TrimPrefix(path, "/v/"))
+	case path == "/indexnow-"+s.indexNowKey()+".txt" && r.Method == http.MethodGet:
+		// IndexNow checks the key on the address it is told about (T136).
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, s.indexNowKey())
 	case path == "/robots.txt" && r.Method == http.MethodGet:
 		// A hotel's own address is open to search engines; the site map at
 		// ghms.ng lists its page (T136).

@@ -41,6 +41,7 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 | `/hotels/…` for a place the directory covers | Points to the directory's page | Two pages about one place compete |
 | Search results, saved hotels, claims, empty places | No | They say noindex. robots.txt blocks only `/owner/` and `/admin/`, so search engines can read the noindex instead of listing the pages as "Blocked by robots.txt". Claim links are `nofollow` |
 | A hotel's own address, `robots.txt` | Allows everything and names the site map at ghms.ng | |
+| A registered hotel's own page (e.g. `dannywhite.ghms.ng`) | Yes, from the day it signs up, also before it has rooms or prices; in the site map with the date it last changed | Suspended, held and hidden hotels are left out. With IndexNow on, Bing and others are told within about 10 minutes of sign-up, and again when the page changes (at most once a day). Google reads the site map instead: it needs ghms.ng added in Search Console as a **Domain** property, which covers every hotel's address |
 
 - Titles, descriptions and the line under each heading are made from what we hold. No page promises a photo or phone it doesn't have.
 - Data for search engines (schema.org): the site and company, the path to each page, lists, and each hotel's name, address, phone, position and photos. Listed hotels never get a price, rating or amenities there, because nobody checked them.

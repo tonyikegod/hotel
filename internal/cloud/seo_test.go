@@ -307,3 +307,63 @@ func TestSearchEnginesAreToldOfChanges(t *testing.T) {
 		t.Error("nothing changed, so nothing should be sent")
 	}
 }
+
+// TestNewHotelsAreOfferedAtOnce: a hotel that has just signed up, with no
+// rooms yet, is in the site map at its own address and search engines are
+// told about it once, from its own host, which serves the key (T136).
+func TestNewHotelsAreOfferedAtOnce(t *testing.T) {
+	var got []struct {
+		Host, Key, KeyLocation string
+		URLList                []string
+	}
+	f := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, struct {
+			Host, Key, KeyLocation string
+			URLList                []string
+		}{})
+		json.Unmarshal(b, &got[len(got)-1])
+	}))
+	defer f.Close()
+	s := bigGuide(t)
+	s.cfg.IndexNowURL = f.URL
+	ctx := context.Background()
+	for _, slug := range []string{"newinn", "goneinn"} {
+		if _, err := s.control.CreateTenant(ctx, SignupInput{Name: slug, Slug: slug, Email: slug + "@example.com", Password: "long-password", Mode: "cloud"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.control.db.Exec(`UPDATE tenants SET suspended=1 WHERE slug='goneinn'`)
+
+	sm := get(s, "/sitemap-pages.xml").Body.String()
+	if !strings.Contains(sm, "<loc>https://newinn.ghms.ng/</loc><lastmod>") || strings.Contains(sm, "goneinn") {
+		t.Errorf("site map: %s", sm)
+	}
+
+	t.Setenv("HMS_INDEXNOW", "1")
+	again := func() { s.indexNow.next.Store(0); s.tellSearch(ctx) }
+	again()
+	var hotel []string
+	for _, g := range got {
+		if g.Host == "newinn.ghms.ng" {
+			hotel = append(hotel, g.URLList...)
+			if g.KeyLocation != "https://newinn.ghms.ng/indexnow-"+g.Key+".txt" {
+				t.Errorf("key location %s", g.KeyLocation)
+			}
+		}
+		if strings.Contains(strings.Join(g.URLList, " "), "goneinn") {
+			t.Error("a suspended hotel was offered")
+		}
+	}
+	if len(hotel) != 1 || hotel[0] != "https://newinn.ghms.ng/" {
+		t.Fatalf("told: %+v", got)
+	}
+	if w := get(s, "/h/newinn/indexnow-"+s.indexNowKey()+".txt"); w.Code != 200 || w.Body.String() != s.indexNowKey() {
+		t.Errorf("the hotel's address must serve the key: %d", w.Code)
+	}
+	n := len(got)
+	again()
+	if len(got) != n {
+		t.Error("nothing changed, so nothing should be sent again")
+	}
+}

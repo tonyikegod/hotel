@@ -319,6 +319,24 @@ func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	list := s.directory.list
 	s.directory.RUnlock()
 	seen := map[string]bool{}
+	listed := map[string]bool{}
+	for _, h := range list {
+		listed[h.Link] = true
+	}
+	// Every registered hotel's own page, also one not yet in the directory
+	// (no rooms or prices yet), so a new hotel is found early (T136).
+	if rows, err := s.control.db.QueryContext(r.Context(), `SELECT t.slug,max(t.created_at,coalesce(l.refreshed_at,'')) FROM tenants t LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+publicHotel+` ORDER BY t.id`); err == nil {
+		for rows.Next() {
+			var slug, mod string
+			if rows.Scan(&slug, &mod) == nil && !listed[s.HotelURL(slug)] {
+				if _, err := time.Parse(time.RFC3339, mod); err != nil {
+					mod = ""
+				}
+				m.add(s.HotelURL(slug), mod, "")
+			}
+		}
+		rows.Close()
+	}
 	for _, h := range list {
 		m.add(h.Link, "", s.cfg.PublicURL+h.CoverBig)
 		for _, city := range []string{"", h.City} {
@@ -374,6 +392,12 @@ func (s *Server) tellSearch(ctx context.Context) {
 	}
 	defer s.indexNow.busy.Store(false)
 	s.indexNow.next.Store(s.now().Add(10 * time.Minute).Unix())
+	s.tellHotels(ctx)
+	s.tellGuide(ctx)
+}
+
+// tellGuide sends the guide pages that changed since last time.
+func (s *Server) tellGuide(ctx context.Context) {
 	rev := s.guide.Rev(ctx)
 	if rev == s.indexNow.rev.Load() {
 		return
@@ -392,8 +416,65 @@ func (s *Server) tellSearch(ctx context.Context) {
 	for i, l := range list {
 		links[i] = s.cfg.PublicURL + l.URL
 	}
-	home, _ := url.Parse(s.cfg.PublicURL)
-	body, _ := json.Marshal(map[string]any{"host": home.Host, "key": s.indexNowKey(), "keyLocation": s.cfg.PublicURL + "/indexnow-" + s.indexNowKey() + ".txt", "urlList": links})
+	if !s.sendIndexNow(ctx, links) {
+		return // the same pages are sent again next time
+	}
+	last := list[len(list)-1]
+	if err := s.guide.SetTold(ctx, last.Updated, last.ID); err != nil {
+		s.log.Error("IndexNow", "err", err)
+	}
+}
+
+// tellHotels tells search engines about registered hotels' own pages (such
+// as dannywhite.ghms.ng) that are new, or changed since they were last told
+// (at most once a day each), so a new hotel is found within minutes (T136).
+func (s *Server) tellHotels(ctx context.Context) {
+	dayAgo := s.now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
+	rows, err := s.control.db.QueryContext(ctx, `SELECT t.id,t.slug FROM tenants t LEFT JOIN listings l ON l.tenant_id=t.id
+ WHERE `+publicHotel+` AND (t.search_told_at='' OR (coalesce(l.refreshed_at,'')>t.search_told_at AND t.search_told_at<?))
+ ORDER BY t.search_told_at, t.id LIMIT 100`, dayAgo)
+	if err != nil {
+		s.log.Error("hotels to tell search engines about", "err", err)
+		return
+	}
+	var ids []int64
+	byHost := map[string][]string{}
+	for rows.Next() {
+		var id int64
+		var slug string
+		if rows.Scan(&id, &slug) == nil {
+			ids = append(ids, id)
+			l := s.HotelURL(slug)
+			if u, err := url.Parse(l); err == nil {
+				byHost[u.Host] = append(byHost[u.Host], l)
+			}
+		}
+	}
+	rows.Close()
+	for _, links := range byHost {
+		if !s.sendIndexNow(ctx, links) {
+			return // all of them go again next time
+		}
+	}
+	now := s.now().UTC().Format(time.RFC3339)
+	for _, id := range ids {
+		s.control.db.ExecContext(ctx, `UPDATE tenants SET search_told_at=? WHERE id=?`, now, id)
+	}
+}
+
+// publicHotel picks registered hotels whose page anyone may open and that a
+// search engine may be offered: not suspended, held or hidden.
+const publicHotel = `t.suspended=0 AND t.ownership_hold='' AND t.billing_state!='suspended' AND coalesce(l.hidden_reason,'')=''`
+
+// sendIndexNow sends one host's pages. IndexNow wants the key file on that
+// same host, so a hotel's own address serves it too.
+func (s *Server) sendIndexNow(ctx context.Context, links []string) bool {
+	u, err := url.Parse(links[0])
+	if err != nil {
+		return true
+	}
+	base := u.Scheme + "://" + u.Host
+	body, _ := json.Marshal(map[string]any{"host": u.Host, "key": s.indexNowKey(), "keyLocation": base + "/indexnow-" + s.indexNowKey() + ".txt", "urlList": links})
 	to := s.cfg.IndexNowURL
 	if to == "" {
 		to = indexNowURL
@@ -402,21 +483,18 @@ func (s *Server) tellSearch(ctx context.Context) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", to, bytes.NewReader(body))
 	if err != nil {
-		return
+		return false
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		s.log.Warn("IndexNow", "err", err)
-		return
+		return false
 	}
 	res.Body.Close()
-	if res.StatusCode != 200 && res.StatusCode != 202 { // the same pages are sent again next time
-		s.log.Warn("IndexNow", "status", res.StatusCode)
-		return
+	if res.StatusCode != 200 && res.StatusCode != 202 {
+		s.log.Warn("IndexNow", "status", res.StatusCode, "host", u.Host)
+		return false
 	}
-	last := list[len(list)-1]
-	if err := s.guide.SetTold(ctx, last.Updated, last.ID); err != nil {
-		s.log.Error("IndexNow", "err", err)
-	}
+	return true
 }
