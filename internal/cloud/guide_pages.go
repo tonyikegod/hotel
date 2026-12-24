@@ -441,7 +441,7 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 		ld["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": h.Lat, "longitude": h.Lng}
 		ld["hasMap"] = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%v,%v", h.Lat, h.Lng)
 	}
-	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Place": h.Name, "NoIndex": h.Bare(), "Reasons": guide.Reasons}
+	d := map[string]any{"View": "hotel", "H": h, "Canonical": s.cfg.PublicURL + h.URL, "Place": h.Name, "NoIndex": h.Bare() && !s.offerAll(), "Reasons": guide.Reasons}
 	if len(h.Photos) > 0 {
 		var all []string
 		for _, p := range h.Photos {

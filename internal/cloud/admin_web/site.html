@@ -25,6 +25,10 @@
 <section class="card"><h2>Your social pages</h2><p>Full links. They help Google know these pages are yours.</p>
 <div class="pairs"><template x-for="x in SOCIAL" :key="x[0]"><label><span x-text="x[1]"></span><input type="url" autocomplete="off" x-model="f.social[x[0]]" :placeholder="x[2]"></label></template></div></section>
 
+<section class="card"><h2>Hotels offered to Google</h2>
+<p>Every hotel in the guide has its own page in the site map, so a search for its name can find ghms.ng. That includes hotels we know only by name and town.</p>
+<label class="tick"><input type="checkbox" x-model="f.keep_bare" @change="dirty=true">Keep back hotels we know only by name and town</label>
+<p><small>Tick this if Search Console says many pages are “Crawled, currently not indexed”. Google can judge a page with only a name too thin, and that can pull down the rest of the site. Adding a phone, street or photo to a hotel offers it again either way.</small></p></section>
 <section class="card"><h2>Tell Bing and others at once</h2>
 <label class="tick"><input type="checkbox" x-model="f.indexnow" @change="dirty=true">Tell them when a hotel’s page changes</label>
 <p><small x-text="server?'This is also switched on in the server’s settings, so it stays on.':!guide?'It starts working when the hotel directory is public.':'Google doesn’t take part. It reads your site map.'"></small></p>

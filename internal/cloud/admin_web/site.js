@@ -15,7 +15,7 @@ function siteConsole() {
       // Words kept for a page that isn't shown now are sent back as they are.
       const pages = { ...s.pages };
       for (const p of r.pages) pages[p.path] = { title: '', desc: '', ...s.pages[p.path] };
-      this.f = { pages, verify: all(VERIFY, s.verify), track: all(TRACK, s.track), social: all(SOCIAL, s.social), indexnow: s.indexnow };
+      this.f = { pages, verify: all(VERIFY, s.verify), track: all(TRACK, s.track), social: all(SOCIAL, s.social), indexnow: s.indexnow, keep_bare: !!s.keep_bare };
       this.dirty = false; this.err = '';
     },
     title(p) { return this.f.pages[p.path].title.trim() || p.own.title; },
