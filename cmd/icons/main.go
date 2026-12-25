@@ -1,36 +1,142 @@
-// Run go run ./cmd/icons from the project root.
+// Command icons draws the ghms.ng logo in every size the pages use.
+// Run go run ./cmd/icons from the project root after changing it here.
+//
+// The mark is a G with a lit doorway inside it, on a 512 × 512 square: a ring
+// open at the upper right, and a bar from the ring's right side to the door.
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 )
 
-func main() {
-	for _, n := range []int{192, 512} {
-		for _, prefix := range []string{"", "mask-"} {
-			im := image.NewRGBA(image.Rect(0, 0, n, n))
-			for y := 0; y < n; y++ {
-				for x := 0; x < n; x++ {
-					u, v := x*100/n, y*100/n
-					c := color.RGBA{9, 62, 53, 255}
-					if v >= 24 && v < 76 && (u >= 24 && u < 36 || u >= 64 && u < 76 || v >= 44 && v < 56 && u >= 32 && u < 68) {
-						c = color.RGBA{217, 247, 154, 255}
+const (
+	mid    = 256.0 // the centre of the square and the ring
+	ring   = 144.0 // from there to the middle of the G's line
+	half   = 28.0  // half the width of that line
+	mouth  = 36.5  // degrees above the bar where the G begins
+	door   = 44.0  // half the door's width
+	floor  = 330.0
+	corner = 116.0 // of the square
+)
+
+type rgb [3]float64
+
+var (
+	night = rgb{18, 39, 90}
+	brass = rgb{240, 182, 74}
+	white = rgb{255, 255, 255}
+)
+
+func (c rgb) hex() string { return fmt.Sprintf("#%02x%02x%02x", int(c[0]), int(c[1]), int(c[2])) }
+
+// tip is where the G's line begins.
+func tip() (x, y float64) {
+	a := mouth * math.Pi / 180
+	return mid + ring*math.Cos(a), mid - ring*math.Sin(a)
+}
+
+// inG says whether a point is on the G.
+func inG(x, y float64) bool {
+	tx, ty := tip()
+	if math.Hypot(x-tx, y-ty) <= half || math.Hypot(x-mid-ring, y-mid) <= half {
+		return true // its round ends
+	}
+	if math.Abs(y-mid) <= half && x >= mid+door && x <= mid+ring {
+		return true // the bar
+	}
+	up := math.Atan2(mid-y, x-mid) * 180 / math.Pi
+	return math.Abs(math.Hypot(x-mid, y-mid)-ring) <= half && (up <= 0 || up >= mouth)
+}
+
+// inDoor says whether a point is in the arched door.
+func inDoor(x, y float64) bool {
+	return y <= floor && math.Abs(x-mid) <= door && (y >= mid || math.Hypot(x-mid, y-mid) <= door)
+}
+
+// rounded says whether a point is in the square with round corners.
+func rounded(x, y float64) bool {
+	dx, dy := max(math.Abs(x-mid)-(mid-corner), 0), max(math.Abs(y-mid)-(mid-corner), 0)
+	return math.Hypot(dx, dy) <= corner
+}
+
+// at is the colour of a point. bleed fills the whole square, for phones that
+// cut their own shape, and draws the mark smaller so that none of it is cut.
+func at(x, y float64, bleed bool) (rgb, bool) {
+	if bleed {
+		x, y = mid+(x-mid)/.9, mid+(y-mid)/.9
+	} else if !rounded(x, y) {
+		return night, false
+	}
+	switch {
+	case inDoor(x, y):
+		return brass, true
+	case inG(x, y):
+		return white, true
+	}
+	return night, true
+}
+
+func draw(size int, bleed bool) []byte {
+	const n = 8 // samples a side for each pixel
+	im := image.NewNRGBA(image.Rect(0, 0, size, size))
+	step := 512 / float64(size*n)
+	for py := range size {
+		for px := range size {
+			var sum rgb
+			in := 0.0
+			for i := range n * n {
+				c, ok := at((float64(px*n+i%n)+.5)*step, (float64(py*n+i/n)+.5)*step, bleed)
+				if ok {
+					in++
+					for k := range sum {
+						sum[k] += c[k]
 					}
-					im.Set(x, y, c)
 				}
 			}
-			f, e := os.Create(fmt.Sprintf("internal/cloud/platform_web/%s%d.png", prefix, n))
-			if e != nil {
-				panic(e)
+			if in > 0 {
+				im.SetNRGBA(px, py, color.NRGBA{uint8(sum[0]/in + .5), uint8(sum[1]/in + .5), uint8(sum[2]/in + .5), uint8(255*in/(n*n) + .5)})
 			}
-			if e = png.Encode(f, im); e != nil {
-				panic(e)
-			}
-			f.Close()
+		}
+	}
+	var b bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&b, im); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
+// svg is the same drawing in lines, sharp at any size.
+func svg() []byte {
+	x, y := tip()
+	return []byte(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="%g" fill="%s"/>`+
+		`<path d="M%.1f %.1fA%g %g 0 1 0 %g %gH%g" fill="none" stroke="#fff" stroke-width="%g" stroke-linecap="round" stroke-linejoin="round"/>`+
+		`<path d="M%g %gV%ga%g %g 0 0 1 %g 0V%gz" fill="%s"/></svg>`+"\n",
+		corner, night.hex(), x, y, ring, ring, mid+ring, mid, mid+door, 2*half, mid-door, floor, mid, door, door, 2*door, floor, brass.hex()))
+}
+
+// files is every logo file, by its path from the project root.
+func files() map[string][]byte {
+	const cloud, staff = "internal/cloud/platform_web/", "internal/staffapi/web/"
+	out := map[string][]byte{cloud + "favicon.png": draw(48, false), cloud + "mask-192.png": draw(192, true)}
+	mark, small, big, apple, mask := svg(), draw(192, false), draw(512, false), draw(180, true), draw(512, true)
+	for _, dir := range []string{cloud, staff} {
+		out[dir+"logo.svg"], out[dir+"192.png"], out[dir+"512.png"], out[dir+"apple.png"] = mark, small, big, apple
+		out[dir+"mask-512.png"] = mask
+	}
+	return out
+}
+
+func main() {
+	for name, b := range files() {
+		if err := os.WriteFile(name, b, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
 	}
 }

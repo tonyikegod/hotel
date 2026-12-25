@@ -7,7 +7,7 @@ const files = [
   './', 'app.css', 'app.js', 'install.js', 'alpine.min.js', 'dash.js', 'roomready.js', 'pager.js', 'expenses.js', 'accounts.js', 'accounts.css', 'groups.js',
   'housekeeping.js', 'maintenance.js', 'notifications.js', 'pos_extras.js', 'power2.js',
   'help/', 'help/guide.css', 'help/today.png', 'help/stock.png', 'help/kitchen.png',
-  'roles.js', 'shifts.js', 'shell.js', 'icons.svg', 'manifest.webmanifest', '192.png', '512.png', 'logo.webp',
+  'roles.js', 'shifts.js', 'shell.js', 'icons.svg', 'manifest.webmanifest', '192.png', '512.png', 'logo.svg',
   'fonts/outfit-latin-400-normal.woff2', 'fonts/outfit-latin-500-normal.woff2', 'fonts/outfit-latin-600-normal.woff2'
 ].map(name => new URL(name,scope).href);
 self.addEventListener('install', event => {
