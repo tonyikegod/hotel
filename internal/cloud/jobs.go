@@ -440,7 +440,15 @@ func (s *Server) jobShow(w http.ResponseWriter, r *http.Request, msg string, sen
 			s.writeErr(w, err)
 			return
 		}
-		s.jobsRender(w, r, http.StatusNotFound, "Job not found", map[string]any{"View": "gone"})
+		// A job that was posted and has closed is gone for good (410), so
+		// search engines drop it quickly; one that never was is not found.
+		status := http.StatusNotFound
+		var n int
+		s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM job_ads WHERE id=?`, id).Scan(&n)
+		if n > 0 {
+			status = http.StatusGone
+		}
+		s.jobsRender(w, r, status, "Job not found", map[string]any{"View": "gone"})
 		return
 	}
 	if r.Method == http.MethodGet && r.PathValue("words") != urlWords(a.Title+" "+a.Town) {

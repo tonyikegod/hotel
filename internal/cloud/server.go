@@ -31,11 +31,12 @@ import (
 
 // Config for the VPS server.
 type Config struct {
-	ReleaseSource  string       // public signed release directory on the VPS only
-	CalendarClient *http.Client // injectable calendar transport
-	IndexNowURL    string       // for tests; empty is the real IndexNow
-	AIURL          string       // for tests; empty is the real service of the hotel checker
-	DataDir        string
+	ReleaseSource     string       // public signed release directory on the VPS only
+	CalendarClient    *http.Client // injectable calendar transport
+	IndexNowURL       string       // for tests; empty is the real IndexNow
+	GoogleIndexingURL string       // for tests; empty is Google's Indexing API (T138)
+	AIURL             string       // for tests; empty is the real service of the hotel checker
+	DataDir           string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
 	// also the platform's name in pages, SMS and emails (Brand).
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.

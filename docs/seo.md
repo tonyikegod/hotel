@@ -61,6 +61,19 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 
 Open the report, click a reason, and look at the example addresses: they tell you which row it is.
 
+## Jobs in Google's job search (T137, T138)
+
+Each job page (`/jobs/{id}/…`) carries `JobPosting` data (title, hotel, town and state, type, pay if given, the date posted and the last day), and is in `sitemap-pages.xml`. Google's job search reads that.
+
+To have Google read a new job within minutes rather than days, connect Google's **Indexing API**, which Google offers for job pages:
+
+1. In Google Cloud (console.cloud.google.com), make a project and switch on the **Web Search Indexing API**.
+2. IAM and admin → Service accounts → add one → Keys → Add key → JSON. A file downloads.
+3. In Search Console, the ghms.ng property → Settings → Users and permissions → add the service account's email as an **Owner**.
+4. Admin console → Integrations → Google job search → paste the whole file → Connect.
+
+Then each new or changed job is sent as `URL_UPDATED`, and each closed, ended or taken-down job as `URL_DELETED`, within about a minute, up to 180 a day (Google allows 200). If Google refuses, the card says why (most often step 3 is missing) and the job is tried again. A closed job's page answers **410 Gone**, so Google drops it. With IndexNow on, Bing and others are told about the same jobs.
+
 ## Telling Bing (IndexNow)
 
 Changed hotel pages go out 500 at a time, at most every ten minutes, so 12,000 take about four hours. A failed try is repeated. The key file at `/indexnow-….txt` is public by design and doesn't reveal the server's secret.
