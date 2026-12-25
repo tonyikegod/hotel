@@ -379,6 +379,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/{$}", s.ownerPage)
 	s.ownerScriptRoutes(m) // owner.js, owner_page.js, owner_alerts.js, ...
 	s.ownerAlertRoutes(m)
+	s.jobOwnerRoutes(m) // T137
+	s.jobRoutes(m)
 	s.ownerReportRoutes(m) // T30
 	s.ownerBillingRoutes(m)
 	m.HandleFunc("GET /owner", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/owner/", http.StatusFound) })

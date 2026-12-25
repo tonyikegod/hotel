@@ -21,6 +21,10 @@ var plainLists = map[string]plainList{
 		`v.removed=0 AND v.rating IS NOT NULL`, `v.submitted_at DESC,v.id DESC`, `t.name||' '||coalesce(v.comment,'')`},
 	"audit": {"all", `a.id,a.admin_email,a.action,a.tenant_id,coalesce(t.name,'') tenant_name,a.details,a.created_at`, `admin_audit a LEFT JOIN tenants t ON t.id=a.tenant_id`,
 		`1`, `a.id DESC`, `a.admin_email||' '||a.action||' '||replace(a.action,'_',' ')||' '||coalesce(t.name,'')||' '||a.details`},
+	"jobs": {"support", `a.id,a.tenant_id hotel,t.name hotel_name,a.title,a.role,a.state,a.town,a.details,a.phone,a.open,a.closes_on,a.created_at at,(SELECT count(*) FROM job_applications p WHERE p.job_id=a.id) apps`, `job_ads a JOIN tenants t ON t.id=a.tenant_id`,
+		`a.removed_by=''`, `a.id DESC`, `t.name||' '||a.title||' '||a.town||' '||a.state||' '||a.details`},
+	"job_people": {"support", `p.id,p.name,p.phone,p.role,p.state,p.town,p.details,p.expires_on,p.updated_at at`, `job_seekers p`,
+		`p.removed_by='' AND p.name!=''`, `p.updated_at DESC`, `p.name||' '||p.phone||' '||p.town||' '||p.state||' '||p.details`},
 	"feature": {"marketing", `f.id,f.tenant_id hotel,t.name,f.state,f.source,f.starts_at,f.ends_at,f.status,f.amount_kobo`, `featured f JOIN tenants t ON t.id=f.tenant_id`, `1`, `f.id DESC`, `t.name||' '||f.state`},
 }
 

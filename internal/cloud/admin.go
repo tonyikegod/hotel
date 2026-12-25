@@ -74,6 +74,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		{"support", "POST /admin/api/tasks", s.adminTasks},
 		{"", "GET /admin/api/list/{what}", s.adminPlainList}, // checks the area of each list itself
 		{"support", "POST /admin/api/enquiries/{id}", s.answerEnquiry},
+		{"support", "POST /admin/api/jobs/remove", s.adminRemoveJobPost}, // T137: like removing a review
 		{"money", "GET /admin/api/payments", s.adminPayments},
 		{"money", "GET /admin/api/ledger", s.adminLedger},
 		{"all", "GET /admin/api/delivery", s.adminDelivery},

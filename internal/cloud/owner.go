@@ -121,6 +121,7 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cancels_to_check":   len(asks),
 		"transfers_to_check": toCheck,
+		"job_apps_new":       s.newJobApps(r.Context(), t.ID), // T137
 		"tenant":             t,
 		"hotel_url":          s.HotelURL(t.Slug),
 		"logo_url":           logo,

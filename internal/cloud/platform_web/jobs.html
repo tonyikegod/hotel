@@ -1,0 +1,87 @@
+{{template "top" .}}
+{{if eq .View "jobs" "people"}}
+<div class="jobs-head"><div><h1>{{if eq .View "jobs"}}{{.Title}}{{else}}People looking for hotel work{{end}}</h1>
+<p class="lead">{{if eq .View "jobs"}}Jobs at hotels on {{brand}}. Apply here or call the hotel.{{else}}Hotels on {{brand}} can call them from their dashboard.{{end}}</p></div>
+<div class="ctas">{{if eq .View "jobs"}}<a class="btn light" href="/jobs/post">I’m looking for work</a>{{else}}<a class="btn" href="/jobs/post">Post the work you want</a>{{end}}</div></div>
+<nav class="strip jobtabs" aria-label="Jobs"><a href="/jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs at hotels</a><a href="/jobs/people"{{if eq .View "people"}} aria-current="page"{{end}}>People looking for work</a></nav>
+<form class="jobfind" method="get" action="{{if eq .View "jobs"}}/jobs{{else}}/jobs/people{{end}}" role="search">
+<label>State<select name="state"><option value="">All states</option>{{range .States}}<option value="{{.}}"{{if eq . $.F.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
+<label>Town<input name="town" maxlength="60" value="{{.F.Town}}" placeholder="Any town" autocomplete="address-level2"></label>
+<label>Work<select name="role"><option value="">All kinds of work</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.F.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+<button>{{if eq .View "jobs"}}Show jobs{{else}}Show people{{end}}</button></form>
+<div id="results">
+{{if eq .View "jobs"}}
+{{if .Jobs}}<p class="range">{{with .Pager}}{{if eq .Total 1}}1 job{{else}}{{num .Total}} jobs{{end}}{{end}}</p>
+<ul class="joblist">{{range .Jobs}}<li class="job"><div><h2><a href="{{.URL}}">{{.Title}}</a></h2><p class="at"><b>{{.Hotel}}</b>, {{.Where}}</p>
+<p class="chips"><span class="chip blue">{{.KindName}}</span><span class="chip">{{.RoleName}}</span>{{with .Pay}}<span class="chip ok">{{.}}</span>{{end}}</p>
+<p class="muted small">Posted {{day .CreatedAt}}. Apply by {{day .ClosesOn}}.</p></div>
+<p class="jobdo"><a class="btn" href="{{.URL}}#apply">View and apply</a>{{with .Phone}}<a class="btn light" href="tel:{{.}}">Call</a>{{end}}</p></li>{{end}}</ul>
+{{template "pager" .Pager}}
+{{else}}<article class="none"><h2>No jobs here yet</h2><p>{{if or .F.State .F.Town .F.Role}}Try another place or kind of work.{{else}}Hotels on {{brand}} post their jobs here. Check back soon.{{end}}</p><p class="ctas">{{if or .F.State .F.Town .F.Role}}<a class="btn light" href="/jobs">See all jobs</a>{{end}}<a class="btn light" href="/jobs/post">Post the work you want</a></p></article>{{end}}
+{{else}}
+{{if .People}}<p class="range">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}</p>
+<ul class="joblist">{{range .People}}<li class="job"><div><h2>{{.Name}}</h2><p class="at">{{.RoleName}}, {{.Where}}</p>{{with .Details}}<p class="jobtext">{{.}}</p>{{end}}<p class="muted small">Posted {{day .UpdatedAt}}.</p></div></li>{{end}}</ul>
+{{template "pager" .Pager}}
+{{else}}<article class="none"><h2>Nobody here yet</h2><p>{{if or .F.State .F.Town .F.Role}}Try another place or kind of work.{{else}}Be the first: post the hotel work you want.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></article>{{end}}
+{{end}}
+</div>
+<section class="own jobhire"><div><h2>{{if eq .View "jobs"}}Hiring for your hotel?{{else}}Need staff?{{end}}</h2><p>{{if eq .View "jobs"}}Hotels on {{brand}} post jobs free from their owner dashboard, under Jobs, and see who applied.{{else}}Hotels on {{brand}} see these phone numbers in their owner dashboard, under Jobs, then Find staff.{{end}}</p></div><div class="ctas"><a class="btn light" href="/for-hotels">List your hotel</a><a class="btn" href="/owner/">Owner login</a></div></section>
+
+{{else if eq .View "job"}}
+<p class="crumbs"><a href="/jobs">Hotel jobs</a> › <a href="/jobs?state={{.J.State}}">{{place .J.State}}</a></p>
+<div class="jobpage"><div>
+<h1>{{.J.Title}}</h1><p class="lead"><a href="{{.J.HotelURL}}">{{.J.Hotel}}</a>, {{.J.Where}}</p>
+<dl class="jobfacts"><div><dt>Type</dt><dd>{{.J.KindName}}</dd></div><div><dt>Work</dt><dd>{{.J.RoleName}}</dd></div>{{with .J.Pay}}<div><dt>Pay</dt><dd>{{.}}</dd></div>{{end}}<div><dt>Where</dt><dd>{{.J.Where}}</dd></div><div><dt>Apply by</dt><dd>{{day .J.ClosesOn}}</dd></div></dl>
+{{with .J.Details}}<h2>About the job</h2><p class="jobtext">{{.}}</p>{{end}}
+<p class="safety"><b>Stay safe.</b> Never pay money to get a job or to be interviewed. If a hotel asks you to, <a href="/contact">tell us</a>.</p>
+</div>
+<aside class="panel applybox" id="apply">
+{{if .Sent}}<h2>Application sent</h2><p>{{.J.Hotel}} can now see your name and phone number. If they want to meet, they’ll call you.</p><p><a class="btn light" href="/jobs">See more jobs</a></p>
+{{else}}<h2>Apply for this job</h2>
+{{with .J.Phone}}<p>Call the hotel on <a href="tel:{{.}}"><b>{{$.J.Dial}}</b></a>, or send your details:</p>{{else}}<p>Send your details to the hotel:</p>{{end}}
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="{{.J.URL}}#apply" class="contact-form"><label>Your full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.Name}}"></label>
+<label>Your phone<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.Phone}}"></label>
+<label>Where you live<input name="town" maxlength="60" autocomplete="address-level2" placeholder="Town or area" value="{{.Town}}"></label>
+<label>Your experience <small>(optional)</small><textarea name="note" rows="4" maxlength="1000" placeholder="Where you have worked, and for how long">{{.Note}}</textarea></label>
+<label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+<button class="wide">Send my application</button></form>
+<p class="muted small">Only {{.J.Hotel}} sees what you send. It is deleted after six months.</p>{{end}}
+{{with .J.Phone}}<a class="btn light wide jobcall" href="tel:{{.}}">Call {{$.J.Dial}}</a>{{end}}
+</aside></div>
+
+{{else if eq .View "post"}}
+<div class="panel"><p class="crumbs"><a href="/jobs/people">People looking for work</a></p><h1>Post the hotel work you want</h1>
+<p>Hotels on {{brand}} can find you and call you. Your post shows for 60 days.</p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{if .CanSMS}}<form method="post" action="/jobs/post" class="contact-form">
+<label>Your full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.P.Name}}"></label>
+<label>Your mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.P.Phone}}"><small>We text you a code to check it. Only hotels on {{brand}} see it.</small></label>
+<label>Work you want<select name="role" required><option value="">Choose</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+<label>State<select name="state" required><option value="">Choose</option>{{range .States}}<option value="{{.}}"{{if eq . $.P.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
+<label>Town<input name="town" required maxlength="60" autocomplete="address-level2" placeholder="Where you can work" value="{{.P.Town}}"></label>
+<label>About you <small>(optional)</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
+<label class="tick"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work. My first name, the work and my town show on this site.</label>
+<button class="wide">Text me a code</button></form>
+{{else}}<p class="error" role="alert">SMS codes aren’t available right now, so posts can’t be checked. Please try again later.</p>{{end}}
+<p class="muted small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same number replaces it.</p></div>
+
+{{else if eq .View "code"}}
+<div class="panel"><h1>Type the code we sent</h1><p>We texted a 6-digit code to</p><p class="masked">{{.Masked}}</p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/jobs/code" class="contact-form"><input type="hidden" name="token" value="{{.Token}}"><label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="wide">{{if eq .Purpose "remove"}}Remove my post{{else}}Post it{{end}}</button></form>
+<p class="muted small">No SMS after a minute? <a href="{{if eq .Purpose "remove"}}/jobs/remove{{else}}/jobs/post{{end}}">Start again</a>.</p></div>
+
+{{else if eq .View "remove"}}
+<div class="panel"><h1>Remove your post</h1><p>Type the number you posted with. We text you a code, then your post and number are deleted.</p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/jobs/remove" class="contact-form"><label>Your mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="wide">Text me a code</button></form></div>
+
+{{else if eq .View "done"}}
+<div class="panel">{{if .Posted}}<h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
+{{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn light" href="/jobs">Hotel jobs</a></p>{{end}}</div>
+
+{{else}}
+<div class="panel"><h1>This job is no longer open</h1><p>The hotel has filled it or closed it.</p><p><a class="btn" href="/jobs">See open jobs</a></p></div>
+{{end}}
+{{template "bottom" .}}
