@@ -1260,9 +1260,9 @@ Pricing, List your hotel, Owner login, Contact, Privacy and Terms. On phones
 there is no footer: those links are in the ☰ menu in the top bar, and the tab
 bar stays at the bottom. A hotel's page opens with its cover photo across the
 full width and the hotel's name over it; without a cover it's a blue banner.
-Printed pages come out black on white. The logo is a blue square with three
-white building bars (`platform_web/192.png`, `512.png` and the maskable
-versions).
+Printed pages come out black on white. The logo is a white G on a
+navy square, with a lit brass doorway inside it. `cmd/icons` draws every size of it: change
+it there and run `go run ./cmd/icons`, never by hand.
 
 **Privacy policy and terms** are at `/privacy` and `/terms`. They name the
 company from `HMS_CONTACT_COMPANY` and the email from `HMS_CONTACT_EMAIL`.

@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#ffffff">
 <title>Platform admin · ghms.ng</title>
-<link rel="icon" type="image/png" href="/platform_web/favicon.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/platform_web/favicon.png">
+<link rel="icon" type="image/svg+xml" href="/platform_web/logo.svg">
 <link rel="stylesheet" href="console.css">
 <script defer src="assets/pager.js"></script>
 <script defer src="admin.js"></script>
@@ -49,7 +50,7 @@
 </defs></svg>
 
 <template x-if="!me"><main class="signin"><div class="card">
-<div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<div class="brand"><img src="/platform_web/logo.svg" width="40" height="40" alt=""><div>ghms.ng<small>Platform console</small></div></div>
 <h1>Platform admin</h1><p x-text="checking?'Checking your sign-in…':'Sign in to manage ghms.ng.'"></p>
 <form x-show="!checking" @submit.prevent="login()">
 <label>Admin email<input type="email" x-model="email" required autocomplete="username"></label>
@@ -62,7 +63,7 @@
 <a class="skip" href="#main" @click.prevent="document.getElementById('main').focus()">Skip to the page</a>
 <div class="shade" @click="open=false"></div>
 <aside aria-label="Menu">
-<div class="brand"><img src="/platform_web/logo.webp" width="36" height="36" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<div class="brand"><img src="/platform_web/logo.svg" width="36" height="36" alt=""><div>ghms.ng<small>Platform console</small></div></div>
 <div class="find"><input type="search" x-model="hunt" aria-label="Find a screen" placeholder="Find a screen" @keydown.enter.prevent="const m=menu()[0]; if(m)go(m[1][0][0])"></div>
 <nav aria-label="Screens"><template x-if="views.length&&!hunt.trim()"><div><h2>Saved lists</h2><template x-for="v in views" :key="v.id"><div class="kept"><a :href="v.route" :aria-current="route===v.route?'page':null" :title="slim?v.name:null" @click="open=false"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg><span x-text="v.name"></span></a><button class="notslim" :aria-label="'Remove '+v.name" @click="dropView(v)">×</button></div></template></div></template><template x-for="g in menu()" :key="g[0]"><div><hr><h2 x-text="g[0]"></h2>
 <template x-for="s in g[1]" :key="s[0]"><a :href="to(s[0])" :aria-current="tab===s[0]?'page':null" :title="slim?s[1]:null" @click="open=false"><svg class="ico" aria-hidden="true"><use :href="'#i-'+s[3]"/></svg><span x-text="s[5]||s[1]"></span><em x-show="badges[s[0]]" x-text="s[0]==='imports'?'Running':number(badges[s[0]])"></em></a></template></div></template>
@@ -72,7 +73,7 @@
 <button @click="logout()" :title="slim?'Sign out':null"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg><span>Sign out</span></button></div>
 </aside>
 <header>
-<div class="brand onlyphone-flex"><img src="/platform_web/logo.webp" width="34" height="34" alt=""><div>ghms.ng<small>Platform console</small></div></div>
+<div class="brand onlyphone-flex"><img src="/platform_web/logo.svg" width="34" height="34" alt=""><div>ghms.ng<small>Platform console</small></div></div>
 <div class="crumb"><span>Platform administration / </span><b x-text="screen()[5]||screen()[1]"></b></div>
 <form role="search" @submit.prevent="seek()"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="term" aria-label="Search everything" placeholder="Search everything"></form>
 <span class="crumb day" x-text="new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'})+' · WAT'"></span>

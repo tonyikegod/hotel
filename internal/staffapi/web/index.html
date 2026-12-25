@@ -6,8 +6,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Hotel staff · ghms.ng</title>
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="192.png">
-<link rel="apple-touch-icon" href="192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="192.png">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="apple-touch-icon" href="apple.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="install.js"></script>
 <link rel="stylesheet" href="app.css">
@@ -50,7 +51,7 @@
 <div class="login">
   <div class="card">
     <img class="login-logo" x-show="welcome.logo" :src="welcome.logo ? BASE + '/welcome/logo' : ''" alt="">
-    <div class="brand" style="padding:0 0 16px"><img x-show="!welcome.logo" src="logo.webp" width="44" height="44" alt=""><div><h1 style="font-size:inherit;margin:0" x-text="welcome.hotel || 'Staff login'">Staff login</h1><small x-text="welcome.hotel ? 'Staff login' : 'Hotel management system'">Hotel management system</small></div></div>
+    <div class="brand" style="padding:0 0 16px"><img x-show="!welcome.logo" src="logo.svg" width="44" height="44" alt=""><div><h1 style="font-size:inherit;margin:0" x-text="welcome.hotel || 'Staff login'">Staff login</h1><small x-text="welcome.hotel ? 'Staff login' : 'Hotel management system'">Hotel management system</small></div></div>
     <form @submit.prevent="doLogin()">
       <label>Username <input x-model="login.username" autocomplete="username" required autofocus></label>
       <label>Password <input type="password" x-model="login.password" autocomplete="current-password" required></label>
@@ -88,7 +89,7 @@
   <button type="button" class="skip" @click="$refs.main.focus()">Skip to the page</button>
   <div class="menu-scrim noprint" x-show="drawer" @click="drawer=false"></div>
   <aside class="side" id="staff-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu">
-    <div class="brand"><img src="logo.webp" width="40" height="40" alt=""><div>ghms.ng<small x-text="myRole()"></small></div></div>
+    <div class="brand"><img src="logo.svg" width="40" height="40" alt=""><div>ghms.ng<small x-text="myRole()"></small></div></div>
     <div class="place"><img x-show="profile && profile.logo" :src="profile && profile.logo" alt=""><div><b x-text="hotel"></b><small x-text="fmtDate(today)"></small></div></div>
     <nav class="nav" x-scrollfade @click="drawer=false">
       <template x-for="s in navMenu()" :key="s.sec">
@@ -119,7 +120,7 @@
       <button class="btn sm ghost" @click="refreshStatus()">Try again</button></div>
     <div class="top" :class="find.phone && 'searching'">
       <div class="printonly"><h1 x-text="hotel"></h1></div>
-      <div class="phonetitle" :class="find.phone && 'closed'"><img src="logo.webp" width="36" height="36" alt=""><div><b>ghms.ng</b><small x-text="myRole()"></small></div></div>
+      <div class="phonetitle" :class="find.phone && 'closed'"><img src="logo.svg" width="36" height="36" alt=""><div><b>ghms.ng</b><small x-text="myRole()"></small></div></div>
       <div class="crumb"><template x-if="myRole()!==title()"><span x-text="myRole() + ' /'"></span></template><b x-text="title()"></b></div>
       <div class="find rel" x-show="canFind()" :class="!find.phone && 'closed'" @click.outside="find.open=false">
         <label class="search"><span class="sr">Search</span><i x-icon="search"></i>
