@@ -414,6 +414,9 @@ func (r LocateReport) String() string {
 	}
 	fmt.Fprintf(&b, "%s candidate positions: %d high-confidence hotel matches, %d streets, %d areas, %d conflicts (%d positions to choose from). %d not found.\n",
 		verb, r.Added[ClassHigh], r.Added[ClassStreet], r.Added[ClassArea], r.Added["conflict_hotels"], r.Added[ClassConflict], r.Unmatched)
+	if r.Added[ClassWeak] > 0 {
+		fmt.Fprintf(&b, "%s for a closer look: %d hotels with thin proof (%d positions).\n", verb, r.Added["weak_hotels"], r.Added[ClassWeak])
+	}
 	keys := make([]string, 0, len(r.Skipped))
 	for k := range r.Skipped {
 		keys = append(keys, k)
@@ -514,7 +517,7 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 				rep.Skipped["the name or address changed since it was looked for"]++
 				continue
 			}
-			if r.class == ClassConflict {
+			if r.class == ClassConflict || r.class == ClassWeak && r.lat == 0 {
 				var others []MapSpot
 				if json.Unmarshal([]byte(r.others), &others) != nil || len(others) == 0 {
 					rep.Skipped["a conflict without positions"]++
@@ -522,17 +525,21 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 				}
 				any := false
 				for _, o := range others[:min(4, len(others))] {
-					ok, err := add(r, o.Lat, o.Lng, ClassConflict, "unknown", "Conflicting evidence: "+r.why+". This one: "+o.Label+" "+o.URL, r.score)
+					lead := "Conflicting evidence: "
+					if r.class == ClassWeak {
+						lead = ""
+					}
+					ok, err := add(r, o.Lat, o.Lng, r.class, "unknown", lead+r.why+". This one: "+o.Label+" "+o.URL, r.score)
 					if err != nil {
 						return err
 					}
 					if ok {
-						rep.Added[ClassConflict]++
+						rep.Added[r.class]++
 						any = true
 					}
 				}
 				if any {
-					rep.Added["conflict_hotels"]++
+					rep.Added[r.class+"_hotels"]++
 				}
 				continue
 			}
@@ -542,6 +549,9 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 			}
 			if ok {
 				rep.Added[r.class]++
+				if r.class == ClassWeak {
+					rep.Added["weak_hotels"]++
+				}
 			}
 		}
 		if dry {
@@ -704,10 +714,10 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 		case l.Status != "done" && l.Status != "failed":
 			bad["unknown status"]++
 			continue
-		case l.Status == "done" && !strings.Contains(" high street area unmatched conflict ", " "+l.Class+" "):
+		case l.Status == "done" && !strings.Contains(" high street area unmatched conflict weak ", " "+l.Class+" "):
 			bad["unknown class"]++
 			continue
-		case (l.Class == ClassHigh || l.Class == ClassStreet || l.Class == ClassArea) && !InNigeria(l.Lat, l.Lng):
+		case (l.Class == ClassHigh || l.Class == ClassStreet || l.Class == ClassArea || l.Class == ClassWeak && l.Lat != 0) && !InNigeria(l.Lat, l.Lng):
 			bad["a position outside Nigeria"]++
 			continue
 		}
@@ -785,14 +795,14 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0)}
+	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0), ClassWeak: int64(0)}
 	for _, p := range pins {
 		waiting[p["class"].(string)] = p["n"]
 	}
 	out["waiting_review"] = waiting
 	runs, err := g.rows(ctx, `SELECT r.id,r.label,r.map,r.source,r.status,r.workers,r.from_file,r.backup,r.note,r.asked_by,r.created_at,r.started_at,r.finished_at,r.applied_by,r.applied_at,r.undone_by,r.undone_at,
 	 count(i.hotel_id) total,coalesce(sum(i.status='waiting'),0) waiting,coalesce(sum(i.status='working'),0) working,coalesce(sum(i.status='done'),0) done,coalesce(sum(i.status='failed'),0) failed,
-	 coalesce(sum(i.class='high'),0) high,coalesce(sum(i.class='street'),0) street,coalesce(sum(i.class='area'),0) area,coalesce(sum(i.class='conflict'),0) conflict,coalesce(sum(i.class='unmatched'),0) unmatched
+	 coalesce(sum(i.class='high'),0) high,coalesce(sum(i.class='street'),0) street,coalesce(sum(i.class='area'),0) area,coalesce(sum(i.class='conflict'),0) conflict,coalesce(sum(i.class='weak'),0) weak,coalesce(sum(i.class='unmatched'),0) unmatched
 	 FROM locate_runs r LEFT JOIN locate_items i ON i.run_id=r.id GROUP BY r.id ORDER BY r.id DESC LIMIT 10`)
 	if err != nil {
 		return nil, err
@@ -831,6 +841,7 @@ func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='street')),0) street,
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='area')),0) area,
 	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='conflict')),0) conflict,
+	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='weak')),0) weak,
 	 coalesce(sum(EXISTS(SELECT 1 FROM locate_items i WHERE i.hotel_id=h.id AND i.class='unmatched' AND i.run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))),0) unmatched
 	 FROM hotels h WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`)
 }
@@ -854,7 +865,7 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 	}
 	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,
 	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND q.status='candidate') positions
-	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'conflict' THEN 2 ELSE 3 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
+	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err

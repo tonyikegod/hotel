@@ -42,11 +42,12 @@ func TestOvertureRun(t *testing.T) {
 		t.Fatal("proposed before it was applied")
 	}
 	done, err := g.ApplyLocate(ctx, "a", 2, false)
-	if err != nil || done.Added[ClassHigh] != 2 || done.Unmatched != 2 {
+	if err != nil || done.Added[ClassHigh] != 2 || done.Added[ClassWeak] != 1 || done.Unmatched != 1 {
 		t.Fatalf("%+v %v", done, err)
 	}
-	if snapshot(t, g) != before || count(t, g, `SELECT count(*) FROM pins WHERE hotel_id IN (?,?) AND source='Overture Places'`, quiet, nowhere) != 0 {
-		t.Fatal("more than the good ones was proposed, or a record changed")
+	if snapshot(t, g) != before || count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND source='Overture Places'`, nowhere) != 0 ||
+		count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND class='weak' AND precision='unknown' AND evidence LIKE '%Only the name is the same%'`, quiet) != 1 {
+		t.Fatal("not the expected proposals, or a record changed")
 	}
 	if count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND run_id=2 AND source='Overture Places' AND precision='unknown' AND class='high' AND evidence LIKE '%number is 15 in our address and 5 in theirs%' AND evidence LIKE '%same place%' AND evidence LIKE '%id a1%'`, exc) != 1 {
 		t.Fatal("the evidence is not complete")
@@ -82,13 +83,49 @@ func TestOvertureRun(t *testing.T) {
 	}
 	// Taking one source back leaves the other and what a person decided.
 	mine := count(t, g, `SELECT count(*) FROM pins WHERE run_id=1`)
-	if removed, kept, err := g.UndoLocate(ctx, "a", 2); err != nil || removed != 0 || kept != 2 || count(t, g, `SELECT count(*) FROM pins WHERE run_id=1`) != mine {
+	if removed, kept, err := g.UndoLocate(ctx, "a", 2); err != nil || removed != 1 || kept != 2 || count(t, g, `SELECT count(*) FROM pins WHERE run_id=1`) != mine {
 		t.Fatal(removed, kept, err)
 	}
 	// The source travels with the results.
 	var out bytes.Buffer
 	if _, err := g.ExportLocate(ctx, 1, &out); err != nil || !strings.Contains(out.String(), `"source":"OpenStreetMap"`) {
 		t.Fatal(err)
+	}
+}
+
+// Fits with thin proof wait apart from the good ones (T143).
+func TestOvertureCloserLook(t *testing.T) {
+	warri(t)
+	g := open(t)
+	twin := hotel(t, g, "Twin Hotel", "Delta", "Warri", "Warri")                 // two places have the name
+	quiet := hotel(t, g, "Quiet Hotel", "Delta", "Warri", "GRA")                 // one, and our own map has it there too
+	rest := hotel(t, g, "Resting Hotel", "Delta", "Warri", "4 Deco Road")        // closed for now: still left out
+	shared := hotel(t, g, "Shared Hotel", "Delta", "Warri", "10 Unknown Street") // one, and our own map has its street
+	g.DB.Exec(`INSERT INTO locate_runs(id,label,status,asked_by,created_at) VALUES(1,'x','done','x','x')`)
+	g.DB.Exec(`INSERT INTO locate_items(run_id,hotel_id,status,class,lat_e6,lng_e6) VALUES(1,?,'done','high',5540100,5760100),(1,?,'done','street',5535000,5705000)`, quiet, shared)
+	file, _ := os.ReadFile("testdata/overture.geojsonseq")
+	rep, err := g.LocateOverture(ctx, nil, "a", LocateScope{}, "o", bytes.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := g.ApplyLocate(ctx, "a", rep.Run, false)
+	if err != nil || done.Added[ClassHigh] != 1 || done.Added[ClassWeak] != 3 || done.Added["weak_hotels"] != 2 || done.Unmatched != 1 || !strings.Contains(done.String(), "2 hotels with thin proof") {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND class='weak'`, twin) != 2 || count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND class='high' AND score=80`, quiet) != 1 ||
+		count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=?`, rest) != 0 || count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND class='weak' AND score=50`, shared) != 1 {
+		t.Fatal("not the expected classes")
+	}
+	list, err := g.LocateCandidates(ctx, ClassWeak, "", 1, 50)
+	if err != nil || list["total"] != int64(3) || list["rows"].([]Row)[0]["hotel_id"] != shared {
+		t.Fatal(list, err)
+	}
+	id := list["rows"].([]Row)[0]["id"].(int64)
+	if n, probs, _ := g.DecidePins(ctx, "r", []int64{id}, true, "", "Called the hotel today"); n != 0 || len(probs) != 1 {
+		t.Fatal("approved without saying what was seen")
+	}
+	if n, _, err := g.DecidePins(ctx, "r", []int64{id}, true, "building", "Called the hotel today"); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 }
 

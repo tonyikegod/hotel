@@ -200,6 +200,7 @@ const (
 type fit struct {
 	class, why string
 	p          *place
+	all        []*place // FitSeveral: every place that fits, the likeliest first
 }
 
 // second finds the place that fits a hotel.
@@ -259,21 +260,21 @@ func second(h Seeking, own string, phones map[string]bool, words map[string][]*p
 	best := pick[0]
 	for _, p := range pick[1:] {
 		if Km(best.lat, best.lng, p.lat, p.lng) > sameKm {
-			return fit{FitSeveral, fmt.Sprintf("%d places fit, not all at one point", len(pick)), best}
+			return fit{FitSeveral, fmt.Sprintf("%d places fit, not all at one point", len(pick)), best, pick}
 		}
 	}
-	out := fit{class, "the name is the same", best}
+	out := fit{class, "the name is the same", best, nil}
 	if why[best] != "" {
 		out.why = "the name and " + why[best]
 	}
 	at := geoindex.Feature{Lat: best.lat, Lng: best.lng}
 	switch {
 	case best.same >= stacked:
-		return fit{FitDoubt, fmt.Sprintf("%d places in the file have this very point, so it is probably the middle of a street or town", best.same), best}
+		return fit{FitDoubt, fmt.Sprintf("%d places in the file have this very point, so it is probably the middle of a street or town", best.same), best, nil}
 	case home.far(at):
-		return fit{FitDoubt, fmt.Sprintf("it is %.1f km from %s", home.away(at), h.City), best}
+		return fit{FitDoubt, fmt.Sprintf("it is %.1f km from %s", home.away(at), h.City), best, nil}
 	case best.closed:
-		return fit{FitDoubt, "the source says it is closed for now", best}
+		return fit{FitDoubt, "the source says it is closed for now", best, nil}
 	}
 	return out
 }
@@ -506,14 +507,15 @@ type SecondReport struct {
 
 func (r *SecondReport) String() string {
 	return fmt.Sprintf("%s: %d places in Nigeria, %d of them places to stay.\nRun %d, %d hotels: good %d, name only %d, several %d, doubtful %d, not found %d.\nOf the good ones, our own map agrees with %d and puts %d somewhere else.\n"+
-		"Only the good ones can be proposed. Nothing is proposed until the run is applied.\n",
+		"The good ones, and those with only the name or several places as \"needs a closer look\", can be proposed. Nothing is proposed until the run is applied.\n",
 		overtureSource, r.Read, r.Lodging, r.Run, r.Hotels, r.Fits[FitGood], r.Fits[FitName], r.Fits[FitSeveral], r.Fits[FitDoubt], r.Fits[FitNone], r.Agree, r.Against)
 }
 
 // LocateOverture looks for hotels in an Overture Places file and keeps the
 // answers as a finished run of its own (T141). From there it is like any run:
 // it can be tried, applied as positions for a person to check, and taken back.
-// Only good fits are kept as positions. How exact they are is left open,
+// Good fits are kept as positions, and those with thin proof as a class of
+// their own (T143). How exact they are is left open,
 // because the source often works its points out from an address.
 func (g *Store) LocateOverture(ctx context.Context, x *geoindex.Index, who string, sc LocateScope, file string, in io.Reader) (*SecondReport, error) {
 	places, all, err := readOverture(in)
@@ -593,8 +595,11 @@ func (f fit) located(own part, ours *Located, rep *SecondReport) Located {
 		entry += ", " + p.address
 	}
 	from := fmt.Sprintf(" (from %s, id %s)", p.sources, p.id)
-	if f.class != FitGood {
-		return Located{Class: ClassUnmatched, Evidence: overtureSource + " has " + entry + ", but " + map[string]string{FitName: "only the name is the same", FitSeveral: f.why, FitDoubt: f.why}[f.class] + from}
+	switch f.class {
+	case FitDoubt:
+		return Located{Class: ClassUnmatched, Evidence: overtureSource + " has " + entry + ", but " + f.why + from}
+	case FitName, FitSeveral:
+		return f.closerLook(ours, rep)
 	}
 	score := 60
 	why := []string{overtureSource + " has " + entry + ": " + f.why + " agree"}
@@ -628,6 +633,48 @@ func (f fit) located(own part, ours *Located, rep *SecondReport) Located {
 	}
 	return Located{Class: ClassHigh, Lat: p.lat, Lng: p.lng, Precision: "unknown", Score: min(score, 100),
 		Evidence: strings.Join(why, "; ") + ". Look whether the point is the building or only the street" + from}
+}
+
+// closerLook is a fit with thin proof: a person has to find out more before
+// it can be approved. Only when our own map has the hotel itself at the same
+// place, two sources that don't know each other agree, and that is good.
+func (f fit) closerLook(ours *Located, rep *SecondReport) Located {
+	places := f.all
+	if f.class == FitName {
+		places = []*place{f.p}
+	}
+	var spots []MapSpot
+	for _, p := range places {
+		label := "“" + p.name + "”"
+		if p.address != "" {
+			label += ", " + p.address
+		}
+		label += fmt.Sprintf(" (from %s, id %s)", p.sources, p.id)
+		if ours != nil && ours.Class == ClassHigh && Km(ours.Lat, ours.Lng, p.lat, p.lng) <= sameKm {
+			rep.Agree++
+			return Located{Class: ClassHigh, Lat: p.lat, Lng: p.lng, Precision: "unknown", Score: 80,
+				Evidence: overtureSource + " has " + label + ": the name is the same, and our own map has the hotel at the same place. Look whether the point is the building"}
+		}
+		seen := false
+		for _, s := range spots {
+			seen = seen || Km(s.Lat, s.Lng, p.lat, p.lng) <= sameKm
+		}
+		if !seen {
+			spots = append(spots, MapSpot{Lat: p.lat, Lng: p.lng, Label: label})
+		}
+	}
+	if f.class == FitSeveral {
+		return Located{Class: ClassWeak, Score: 20, Evidence: fmt.Sprintf("%s has %d places that could be it", overtureSource, len(spots)), Others: spots[:min(4, len(spots))]}
+	}
+	score, why := 30, "Only the name is the same: check the address or call before you approve it"
+	if ours != nil {
+		if km := Km(ours.Lat, ours.Lng, f.p.lat, f.p.lng); ours.Class == ClassStreet && km <= 1.5 {
+			score, why = 50, "The name is the same, and our own map has the hotel's street close by"
+		} else if km > sameKm {
+			score, why = 15, fmt.Sprintf("Only the name is the same, and our own map puts the hotel or its street %.1f km away", km)
+		}
+	}
+	return Located{Class: ClassWeak, Lat: f.p.lat, Lng: f.p.lng, Precision: "unknown", Score: score, Evidence: overtureSource + " has " + spots[0].Label + ". " + why}
 }
 
 // osmFound is what the newest finished run on our own map found for each
