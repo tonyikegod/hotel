@@ -28,6 +28,9 @@ type providers struct {
 	wa    atomic.Pointer[deliveryInput]
 	sms   atomic.Pointer[Termii]
 	email atomic.Pointer[Mailer]
+	// google tells Google's Indexing API about job pages (T138).
+	google   atomic.Pointer[googleIndexer]
+	jobsBusy atomic.Bool // one round of job notices at a time
 }
 
 func (s *Server) smsProvider() *Termii {
@@ -73,6 +76,14 @@ func providerCipher(secret string) (cipher.AEAD, error) {
 }
 
 func (s *Server) applyDelivery(d deliveryInput) {
+	if d.Channel == "google" {
+		if k, err := parseGoogleKey(d.Key); d.Reset || err != nil {
+			s.delivery.google.Store(nil)
+		} else {
+			s.delivery.google.Store(&googleIndexer{k: k})
+		}
+		return
+	}
 	if d.Channel == "telegram" {
 		if d.Reset {
 			s.delivery.bot.Store(nil)
@@ -194,11 +205,16 @@ func (s *Server) mailHosts() []string {
 
 func (s *Server) saveDelivery(ctx context.Context, a Admin, d deliveryInput) error {
 	chat := d.Channel == "whatsapp" || d.Channel == "telegram"
-	if !chat && d.Channel != "sms" && d.Channel != "email" {
+	if !chat && d.Channel != "sms" && d.Channel != "email" && d.Channel != "google" {
 		return bad("choose a supported provider")
 	}
 	if !d.Reset {
-		if chat {
+		if d.Channel == "google" {
+			if _, err := parseGoogleKey(d.Key); err != nil {
+				return err
+			}
+			d = deliveryInput{Channel: "google", Key: strings.TrimSpace(d.Key)}
+		} else if chat {
 			var err error
 			d, err = s.chatInput(ctx, d)
 			if err != nil {
@@ -260,7 +276,7 @@ func (s *Server) saveDelivery(ctx context.Context, a Admin, d deliveryInput) err
 func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) {
 	if r.Method == "POST" {
 		var d deliveryInput
-		if e := readJSON(w, r, &d, 12<<10); e != nil {
+		if e := readJSON(w, r, &d, 24<<10); e != nil { // a Google JSON key is about 2.4 KB
 			s.writeErr(w, bad("invalid provider settings"))
 			return
 		}
@@ -286,13 +302,17 @@ func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) 
 	if s.cfg.OTP != nil {
 		otp = "custom"
 	}
-	writeJSON(w, 200, map[string]any{
+	out := map[string]any{
 		"sms": t.enabled(), "sender": t.Sender, "route": route, "otp": otp, "sms_custom": s.delivery.sms.Load() != nil,
 		"email": m.enabled(), "host": m.Host, "port": port, "from": m.From, "hosts": s.mailHosts(), "email_custom": s.delivery.email.Load() != nil,
 		"kind": mailKind(m), "user": m.User, "ways": mailWays,
 		"whatsapp": len(t.templateNames()) > 0, "whatsapp_custom": s.delivery.wa.Load() != nil, "device": t.WhatsAppDevice, "templates": t.WhatsAppTemplates, "names": t.templateNames(),
 		"paystack": s.cfg.Paystack.enabled(), "telegram": bot.enabled(), "bot": bot.username, "chat": bot.chat, "telegram_custom": s.delivery.bot.Load() != nil,
-	})
+	}
+	for k, v := range s.googleStatus(r.Context()) { // T138: job notices to Google
+		out[k] = v
+	}
+	writeJSON(w, 200, out)
 }
 
 // mailKind is how the email in use is sent.
