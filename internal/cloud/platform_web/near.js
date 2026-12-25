@@ -172,7 +172,7 @@ async function show(){
 // who gets them and presses send. Nothing passes through this site.
 const whatsapp=text=>'https://wa.me/?text='+encodeURIComponent(text);
 const spot=(lat,lng)=>'https://www.google.com/maps/search/?api=1&query='+lat.toFixed(6)+','+lng.toFixed(6);
-const shared=h=>whatsapp('*'+h.name.replaceAll('*','')+'*\n'+h.where+(h.lat?'\nMap: '+spot(h.lat,h.lng):'')+'\nMore: '+new URL(h.url.split('?')[0],location.origin));
+const shared=h=>whatsapp('*'+h.name.replaceAll('*','')+'*\n'+h.where+(h.lat&&!h.roughly?'\nMap: '+spot(h.lat,h.lng):'')+'\nMore: '+new URL(h.url.split('?')[0],location.origin));
 for(const b of document.querySelectorAll('.n-send')){
  const label=b.textContent;b.hidden=false;
  b.onclick=async()=>{
@@ -286,6 +286,9 @@ function sum(r){
   b.removeAttribute('aria-busy');
  };
 }
+// A position right only to the street is no place to be led to: Google then
+// looks for the hotel by its name.
+const wayTo=h=>'https://www.google.com/maps/'+(h.roughly?'search/?api=1&query='+encodeURIComponent(h.name+', '+h.where+', Nigeria'):'dir/?api=1&destination='+h.lat+','+h.lng);
 const farOf=h=>(h.roughly||me.accuracy>1000?'about ':'')+away(h.m);
 function top(h){
  const q=s=>box.querySelector(s),card=q('.stay'),photo=q('.n-photo');
@@ -300,7 +303,7 @@ function top(h){
  q('.n-tag').hidden=!h.featured;q('.n-paused').hidden=!h.book||!!h.open;
  const go=q('.n-rooms');go.href=h.url;go.textContent=!h.book?'See details':h.open?'Check availability':'View rooms';go.classList.toggle('light',!h.book&&!!h.phone);
  q('.n-call').hidden=h.book||!h.phone;q('.n-call').href='tel:'+h.phone;
- q('.n-go').href='https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng;
+ q('.n-go').href=wayTo(h);
  q('.n-share').href=shared(h);
  for(const a of [q('.n-call'),q('.n-go')])if(h.book)delete a.dataset.g;else a.dataset.g=h.id;
 }
@@ -320,7 +323,7 @@ function row(h,i){
  if(h.phone)act('call','tel:'+h.phone,'Call');
  const tell=make('p',null,'n-do');
  if(h.lat){
-  act('map','https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng,'Directions to');
+  act('map',wayTo(h),'Directions to');
   const b=make('button','Show on the map','n-show');b.type='button';b.append(make('span',': '+h.name,'vh'));b.onclick=()=>{pick(i);box.querySelector('.nearest-map').scrollIntoView({block:'center',behavior:'smooth'})};tell.append(b);
  }else act('map','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(h.name+', '+h.where+', Nigeria'),'Look on Google Maps for');
  const w=link('Share on WhatsApp',shared(h),'n-show');w.setAttribute('aria-label','Share on WhatsApp: '+h.name);tell.append(w);
@@ -350,7 +353,7 @@ async function pick(i){
  chosen=i;if(!view)return draw();
  const h=list[i],mine=view,line=view.to(i),note=box.querySelector('.n-trip');
  const straight=h.name+': '+farOf(h)+' in a straight line.';note.textContent=straight;
- if(box.dataset.routing!=='true'||me.accuracy>1000)return;
+ if(box.dataset.routing!=='true'||me.accuracy>1000||h.roughly)return;
  try{
   const res=await post('/api/route',{...at(),...(h.slug?{slug:h.slug}:{id:h.id})});if(!res.ok)return;
   const road=await res.json(),text=away(road.meters)+' by road, about '+Math.max(1,Math.round(road.seconds/60))+' min by car';

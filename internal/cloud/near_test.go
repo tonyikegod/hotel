@@ -214,6 +214,46 @@ func TestRoadToDirectoryHotels(t *testing.T) {
 	}
 }
 
+// A position right only to the street may say "about 2 km", but nobody is led
+// to it as if it were the gate (T140).
+func TestStreetOnlyPositionIsNotAPlaceToGoTo(t *testing.T) {
+	s, _ := guideServer(t)
+	page := func() string {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", s.mustURL(t, 1), nil))
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		return w.Body.String()
+	}
+	if p := page(); !strings.Contains(p, "maps/dir/") || !strings.Contains(p, "GeoCoordinates") {
+		t.Fatal("an exact position gives directions")
+	}
+	if _, err := s.guide.DB.Exec(`UPDATE hotels SET pin_precision='street' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	p := page()
+	if strings.Contains(p, "GeoCoordinates") || !strings.Contains(p, "not the exact building") || !strings.Contains(p, "Find on Google Maps") || strings.Contains(p, "destination=6.601200,3.351200") || strings.Contains(p, "query%3D6.6") {
+		t.Error("a street's position is shown as the hotel's own")
+	}
+	if a := nearTo(t, s, 6.6, 3.35, 1); len(a.Hotels) == 0 || !a.Hotels[0].Roughly {
+		t.Errorf("it is still found nearby, as about there: %+v", a.Hotels)
+	}
+	t.Setenv("HMS_ROUTE_URL", "http://127.0.0.1:1")
+	if w := post(s, "/api/route", url.Values{"lat": {"6.6"}, "lng": {"3.35"}, "id": {"1"}}); w.Code != 404 {
+		t.Error("a road to the middle of a street:", w.Code)
+	}
+}
+
+func (s *Server) mustURL(t *testing.T, id int64) string {
+	t.Helper()
+	c, err := s.guide.CardsAt(context.Background(), []guide.Measured{{ID: id}})
+	if err != nil || len(c) != 1 {
+		t.Fatal(c, err)
+	}
+	return c[0].URL
+}
+
 // Without this header no browser may even ask for a position. A page that
 // depends on the visitor is never kept by a cache others use.
 func TestPagesMayAskForAPosition(t *testing.T) {

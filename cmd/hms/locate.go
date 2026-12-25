@@ -37,6 +37,8 @@ On either server, against a directory folder (-data):
   pause | resume | stop
   sample  -run N [-n 25] -out sample.csv                results to check by hand, a few of each class
   accuracy -file sample.csv                             how many of the checked results were right
+  compare -run N -file overture.geojsonseq -out compare.csv
+          look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
   copy    -out guide-copy.db                            a copy of the directory, to match on the other server
   export  -run N -out results.jsonl                     carry results to the other server
   import  -file results.jsonl                           bring them in as a finished run
@@ -170,6 +172,11 @@ func runLocate(args []string) error {
 			return errors.New("give -run and -out")
 		}
 		return sample(ctx, g, *run, *n, *out)
+	case "compare":
+		if *run == 0 || *file == "" || *out == "" {
+			return errors.New("give -run, -file and -out")
+		}
+		return compare(ctx, g, *run, *file, *index, filepath.Join(*data, "guide", "osm-index.db"), *out)
 	case "copy":
 		if *out == "" {
 			return errors.New("give -out")
@@ -304,6 +311,39 @@ func sample(ctx context.Context, g *guide.Store, run int64, n int, out string) e
 	}
 	fmt.Printf("%d results in %s. Check each against the satellite view, write yes, no or unsure in the last column, then: hms locate accuracy -file %s\n", count, out, out)
 	return rows.Err()
+}
+
+func compare(ctx context.Context, g *guide.Store, run int64, file, index, usual, out string) error {
+	in, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if index == "" {
+		index = usual
+	}
+	x, err := geoindex.Open(index)
+	if err != nil {
+		fmt.Println("Without the map index, a hotel's part of town is not checked:", err)
+		x = nil
+	} else {
+		defer x.Close()
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	rep, err := g.CompareOverture(ctx, x, run, in, f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(out)
+		return err
+	}
+	fmt.Print(rep)
+	fmt.Printf("Both answers are side by side in %s.\n", out)
+	return nil
 }
 
 // cell keeps a spreadsheet from reading a name as a formula.
