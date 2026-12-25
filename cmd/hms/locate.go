@@ -39,6 +39,8 @@ On either server, against a directory folder (-data):
   accuracy -file sample.csv                             how many of the checked results were right
   compare -run N -file overture.geojsonseq -out compare.csv
           look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
+  overture -file overture.geojsonseq [-pilot | -state S] [-limit N]
+          look in Overture Places instead of our map, as a finished run to try and apply
   copy    -out guide-copy.db                            a copy of the directory, to match on the other server
   export  -run N -out results.jsonl                     carry results to the other server
   import  -file results.jsonl                           bring them in as a finished run
@@ -172,6 +174,22 @@ func runLocate(args []string) error {
 			return errors.New("give -run and -out")
 		}
 		return sample(ctx, g, *run, *n, *out)
+	case "overture":
+		f, err := os.Open(*file)
+		if err != nil {
+			return errors.New("give -file, the Overture Places file (docs/locate.md)")
+		}
+		defer f.Close()
+		x := indexIfAny(*index, filepath.Join(*data, "guide", "osm-index.db"))
+		if x != nil {
+			defer x.Close()
+		}
+		rep, err := g.LocateOverture(ctx, x, who, guide.LocateScope{Pilot: *pilot, State: *state, Limit: *limit}, filepath.Base(*file), f)
+		if err != nil {
+			return err
+		}
+		fmt.Print(rep)
+		fmt.Printf("Try it first: hms locate apply -data %s -run %d -dry-run\n", *data, rep.Run)
 	case "compare":
 		if *run == 0 || *file == "" || *out == "" {
 			return errors.New("give -run, -file and -out")
@@ -313,20 +331,27 @@ func sample(ctx context.Context, g *guide.Store, run int64, n int, out string) e
 	return rows.Err()
 }
 
-func compare(ctx context.Context, g *guide.Store, run int64, file, index, usual, out string) error {
-	in, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
+// indexIfAny opens the map index, or says what is missed without it.
+func indexIfAny(index, usual string) *geoindex.Index {
 	if index == "" {
 		index = usual
 	}
 	x, err := geoindex.Open(index)
 	if err != nil {
 		fmt.Println("Without the map index, a hotel's part of town is not checked:", err)
-		x = nil
-	} else {
+		return nil
+	}
+	return x
+}
+
+func compare(ctx context.Context, g *guide.Store, run int64, file, index, usual, out string) error {
+	in, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	x := indexIfAny(index, usual)
+	if x != nil {
 		defer x.Close()
 	}
 	f, err := os.Create(out)

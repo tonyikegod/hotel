@@ -72,7 +72,7 @@ func TestPositionFinderInTheConsole(t *testing.T) {
 	pin := rows[0].(map[string]any)["id"]
 	_, r = call(s, boss, "GET", "/guide/locate", nil)
 	before := r["verified"].(float64)
-	if code, r := call(s, rev, "POST", "/guide/locate/decide", map[string]any{"ids": []any{pin}, "approve": true, "evidence": "Matched the satellite view and the hotel's sign"}); code != 200 || r["done"] != float64(1) {
+	if code, r := call(s, rev, "POST", "/guide/locate/decide", map[string]any{"ids": []any{pin}, "approve": true, "exact": "building", "evidence": "Matched the satellite view and the hotel's sign"}); code != 200 || r["done"] != float64(1) {
 		t.Fatal(code, r)
 	}
 	if _, r := call(s, boss, "GET", "/guide/locate", nil); r["verified"] != before+1 {
