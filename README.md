@@ -1905,7 +1905,7 @@ Every remaining task, with its priority and what counts as done, is in
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
 6. **Capacity beyond 1,000 hotels:** run `tools/loadtest/run.sh` on a staging VPS of the target size, and let the VPS let go of idle hotel copies ([docs/capacity-2026-12-20.md](docs/capacity-2026-12-20.md)).
-7. **Hotel positions pilot (T111):** copy the map index to the VPS, run the 200-hotel pilot, check a sample by hand with `hms locate accuracy`, and record false matches, speed, CPU and memory before running all hotels.
+7. **Hotel positions pilot (T111, T139):** the map index is on the VPS and a first pilot ran on 25 December; once T139 is live, run the 200-hotel pilot again (the index doesn't need rebuilding), check a sample by hand with `hms locate accuracy`, and record false matches, speed, CPU and memory before running all hotels.
 
 ## ghms.ng
 

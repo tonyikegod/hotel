@@ -151,6 +151,99 @@ func TestLocateClasses(t *testing.T) {
 	}
 }
 
+// What the first real pilot got wrong (25 December 2026, T139).
+func TestLocatePilotMistakes(t *testing.T) {
+	warri(t)
+	x := pilotMap(t)
+	for _, c := range []struct {
+		name, address, city, state string
+		class                      string
+		lat, lng                   float64
+		says                       string
+	}{
+		// "Abuja" at the end of an address is not Suleja, which the map says was once called Abuja.
+		{"Siman Suites Hotel", "Plot 2163 Area 11, Malumfashi Close, Garki, Abuja, Nigeria", "Garki", "FCT", ClassArea, 9.0300, 7.4900, "Garki"},
+		{"Cozy Residence", "3 Ibrahim Bukar Crescent, Abuja, Nigeria", "Katampe", "FCT", ClassUnmatched, 0, 0, ""},
+		{"Capital Rest", "Abuja, FCT, Nigeria", "Abuja", "FCT", ClassUnmatched, 0, 0, ""},
+		// the only Sanyaolu Street on the map is in another part of Lagos
+		{"Number Eleven Hotels", "11 Sanyaolu Street Oregun , Ikeja Lagos, Nigeria", "Oregun", "Lagos", ClassConflict, 0, 0, "km from Oregun"},
+		{"Bariga Rest", "11 Sanyaolu Street, Lagos, Nigeria", "Nowhere Town", "Lagos", ClassStreet, 6.5328, 3.3950, "could not check that it is in Nowhere Town"},
+		// two streets of the name: the one in the hotel's part of town
+		{"Unity Hotel", "4 Unity Close, Oregun, Lagos", "Oregun", "Lagos", ClassStreet, 6.6058, 3.3710, "Unity Close"},
+		// its own street is not on the map; the second street only says where about
+		{"Jolie Suites", "3, Kunle Ogunade close behind Conoil filling station, International airport road, Lagos, Nigeria", "Ikeja", "Lagos", ClassArea, 6.5638, 3.3210, "own street is not on the map"},
+		// a hotel of the same name in another part of the city
+		{"Harmony Hotel", "Lagos", "Oregun", "Lagos", ClassConflict, 0, 0, "may be another one"},
+		// streets that were missed
+		{"Golden Garden Hotel", "Address: 63 Ken Saro Wiwa Road By Mummy B Junction, Port Harcourt", "Port Harcourt", "Rivers", ClassStreet, 4.8208, 7.0100, "Ken Saro-Wiwa Road"},
+		{"Old Name Hotel", "63 Stadium Road, Port Harcourt", "Port Harcourt", "Rivers", ClassStreet, 4.8208, 7.0100, "Ken Saro-Wiwa Road"},
+		{"Hotel De Marpat", "4 NTA-Apara Link Road, Port Harcourt", "Port Harcourt", "Rivers", ClassStreet, 4.8508, 6.9700, "NTA - Apara Link Road"},
+		{"Da-Amigo Hotel", "Asaba-Agbor Hwy, Nigeria, Delta", "Asaba", "Delta", ClassStreet, 6.2208, 6.7000, "Asaba-Agbor Expressway"},
+	} {
+		f, err := Locate(ctx, x, Seeking{ID: 1, Name: c.name, Address: c.address, City: c.city, State: c.state}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Class != c.class || math.Abs(f.Lat-c.lat) > 1e-4 || math.Abs(f.Lng-c.lng) > 1e-4 || !strings.Contains(f.Evidence, c.says) {
+			t.Errorf("%s: %s at %.4f,%.4f (%s), want %s at %.4f,%.4f saying %q", c.name, f.Class, f.Lat, f.Lng, f.Evidence, c.class, c.lat, c.lng, c.says)
+		}
+	}
+}
+
+// pilotMap is the places and streets of the pilot's mistakes.
+func pilotMap(t *testing.T) *geoindex.Index {
+	t.Helper()
+	dir := t.TempDir()
+	pbf := filepath.Join(dir, "pilot.osm.pbf")
+	f, err := os.Create(pbf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := osmpbf.NewWriter(f)
+	id := int64(0)
+	node := func(lat, lng float64, kv ...string) int64 {
+		id++
+		w.Node(osmpbf.Node{ID: id, Lat: lat, Lng: lng, Tags: tags(kv...)})
+		return id
+	}
+	var ways []osmpbf.Way
+	street := func(lat, lng float64, kv ...string) { // its place is lat+0.0008
+		var refs []int64
+		for i := 0; i < 3; i++ {
+			refs = append(refs, node(lat+float64(i)*0.0008, lng))
+		}
+		ways = append(ways, osmpbf.Way{ID: int64(1000 + len(ways)), Refs: refs, Tags: append(tags("highway", "residential"), tags(kv...)...)})
+	}
+	node(9.175833, 7.180833, "place", "village", "name", "Suleja", "old_name", "Abuja")
+	node(9.0300, 7.4900, "place", "suburb", "name", "Garki")
+	node(6.6030, 3.3700, "place", "suburb", "name", "Oregun")
+	node(6.5000, 3.3500, "tourism", "hotel", "name", "Harmony Hotel")
+	street(6.5320, 3.3950, "name", "Sanyaolu Street")
+	street(6.6050, 3.3710, "name", "Unity Close")
+	street(6.5000, 3.3600, "name", "Unity Close")
+	street(6.5630, 3.3210, "name", "International Airport Road")
+	street(4.8200, 7.0100, "name", "Ken Saro-Wiwa Road", "old_name", "Stadium Road")
+	street(4.8500, 6.9700, "name", "NTA - Apara Link Road")
+	street(6.2200, 6.7000, "name", "Asaba-Agbor Expressway")
+	for _, x := range ways {
+		w.Way(x)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	out := filepath.Join(dir, "osm-index.db")
+	if _, err := geoindex.Build(context.Background(), pbf, out, 2, nil); err != nil {
+		t.Fatal(err)
+	}
+	x, err := geoindex.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { x.Close() })
+	return x
+}
+
 func TestAddressParts(t *testing.T) {
 	ps := parts("No 5, Okumagba Avenue, off Airport Rd, opposite First Bank, GRA")
 	if ps[0].street != "okumagba avenue" || ps[0].number != "5" || ps[0].near {
@@ -165,6 +258,25 @@ func TestAddressParts(t *testing.T) {
 	}
 	if p := parts("12B Ikwerre Rd beside Total filling station")[0]; p.street != "ikwerre road" || p.number != "12b" {
 		t.Fatalf("%+v", p)
+	}
+}
+
+func TestStreetOfAPart(t *testing.T) {
+	for in, want := range map[string]string{
+		"Address: 63 Ken Saro Wiwa Road":       "ken saro wiwa road|63",
+		"Along Sapele/Agbor Expressway":        "sapele agbor expressway|",
+		"Block 21 Fatai Idowu Arobieke Street": "fatai idowu arobieke street|",
+		"4 NTA-Apara Link Road":                "nta apara link road|4",
+		"KM 2 DSC Expressway":                  "dsc expressway|",
+		"4th Avenue":                           "4th avenue|",
+		"6921 Road":                            "|6921",
+		"No. 82 Ralph Shodeinde Street":        "ralph shodeinde street|82",
+		"Road":                                 "|",
+	} {
+		p := readPart(strings.Join(geoindex.Words(in), " "), false)
+		if got := p.street + "|" + p.number; got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -39,11 +39,25 @@ hotel. A hotel the map can't place stays without one.
 | **High-confidence hotel match** | The map has a place to stay with this name (or an alternative name) in this town, and nothing points elsewhere. If the name is only nearly the same, the map's street or the web check must also agree. | building | yes, after a look |
 | **Approximate: the street** | The hotel's street is on the map in this town, in one place. When the house number is on the map too, the position is that address. | street | yes, as "right street" |
 | **Approximate: the area** | Only a part of town named in the address (a suburb, a quarter), or a street the address says the hotel is near. | area | **no**. Open the record and find the exact place. |
-| **Conflicting evidence** | Two or more places fit: two hotels of that name far apart, two streets of that name, the map's street differs from ours, or the web check found it far away. Each place is proposed so a person can choose. | unknown | after choosing one, in the record |
+| **Conflicting evidence** | Two or more places fit: two hotels of that name far apart, a street or hotel of that name too far from the hotel's part of town, a street in several separate places, the map's street differs from ours, or the web check found it far away. Each place is proposed so a person can choose. | unknown | after choosing one, in the record |
 | **Unmatched** | Neither the name nor a street of the address is on the map in this town. Names that are only partly alike are listed in the evidence for a person, never proposed. | — | — |
 
 Each result keeps its evidence: the map element (an
 `openstreetmap.org/node/…` link), why it fits, and what agrees with it.
+
+### How a place name is read (T139)
+
+- **States and known towns are never a part of town.** "Abuja" at the end of
+  an address used to match Suleja, whose old name it is.
+- **The hotel's part of town is a check.** When its town field is a suburb,
+  village or town the map has in one place, a street or a hotel of the same
+  name must be within 5 km of it (12 km of a town, 20 km of a city). Further
+  away is a conflict, with the distance. When the map doesn't have that place,
+  a street match says so and scores 30 instead of 40.
+- **Only the first street is the hotel's own.** If it isn't on the map,
+  another street in the address gives the area, never the street.
+- **Streets are also looked for** as road, expressway or highway ("Asaba-Agbor
+  Hwy" and "Asaba-Agbor Expressway"), and by the map's other and old names.
 
 ## Where the data comes from
 
@@ -206,6 +220,12 @@ real extract. So these numbers come from made-up maps:
   a trial run, applying (records unchanged), review and taking a run back,
   and moving results between servers.
 
-**Not measured yet:** the real Nigeria extract, real accuracy, and CPU and
-memory on the VPS. The pilot above is how to measure them. Until it has been
+**Measured on the servers (25 December 2026):** the Nigeria extract (704 MB)
+was indexed in 57 s with at most 95 MB of memory: 2,269 places to stay, 29,239
+street pieces, 5,419 addresses. The first pilot, before T139: high 8, street
+37, area 48, conflict 15, not found 92 of 200. In its sample of 98, 18 of the
+25 "area" results were the Suleja mistake.
+
+**Not measured yet:** the pilot again with T139, real accuracy (nobody has
+checked the sample on a map), and CPU and memory of a run on the VPS. The pilot above is how to measure them. Until it has been
 run and checked by hand, treat every class as unproven.

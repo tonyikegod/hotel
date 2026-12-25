@@ -175,33 +175,59 @@ func houseNumber(ws []string) string {
 
 var shortStreet = map[string]string{"st": "street", "str": "street", "rd": "road", "ave": "avenue", "av": "avenue", "cres": "crescent", "cl": "close", "dr": "drive", "ln": "lane", "blvd": "boulevard", "expy": "expressway", "hwy": "highway"}
 
+// lead are words written before a street that are not its name.
+var lead = map[string]bool{"address": true, "along": true, "at": true, "on": true, "in": true}
+
 // readPart finds the street in one part, and the house number before it.
 func readPart(p string, near bool) part {
 	pt := part{near: near, words: strings.TrimSpace(p)}
 	ws := strings.Fields(p)
-	for j, w := range ws {
+	for len(ws) > 1 && lead[ws[0]] {
+		ws = ws[1:]
+	}
+	ending := func(j int) bool {
+		w := ws[j]
 		if long, ok := shortStreet[w]; ok {
 			w = long
 		}
-		if !geoindex.Streets[w] || j == 0 {
+		return geoindex.Streets[w]
+	}
+	for j := 1; j < len(ws); j++ {
+		if !ending(j) {
 			continue
 		}
-		pt.street = geoindex.StreetKey(strings.Join(ws[:j+1], " "))
+		for j+1 < len(ws) && ending(j+1) { // "NTA-Apara Link Road", not "NTA-Apara Link"
+			j++
+		}
+		// "Block 21 Fatai Arobieke Street": the name starts after the number
+		from := 0
+		for k := 0; k < j-1; k++ {
+			if plainNumber(ws[k]) && !ending(k+1) {
+				from = k + 1
+			}
+		}
+		pt.street = geoindex.StreetKey(strings.Join(ws[from:j+1], " "))
 		for _, n := range ws[:j] {
 			if n == "no" || n == "plot" || n == "number" {
 				continue
 			}
-			if n[0] >= '0' && n[0] <= '9' {
+			if plainNumber(n) {
 				pt.number = n
 			}
 			break
 		}
-		if strings.Fields(pt.street) == nil || len(strings.Fields(pt.street)) < 2 {
+		if len(strings.Fields(pt.street)) < 2 {
 			pt.street = "" // "road" alone names nothing
 		}
 		break
 	}
 	return pt
+}
+
+// plainNumber is "12" or "12b", not "4th".
+func plainNumber(w string) bool {
+	d := strings.TrimRight(w, "abcdefghijklmnopqrstuvwxyz")
+	return d != "" && len(w)-len(d) <= 1 && strings.Trim(d, "0123456789") == ""
 }
 
 func startsNear(p string) bool { return firstNear(p) != "" }
@@ -291,6 +317,124 @@ func clusters(fs []geoindex.Feature, km float64) []cluster {
 	return out
 }
 
+// townName says whether a name is a state or one of the towns we know. Those
+// are never a part of town. "Abuja" matters most: it ends every address in
+// the FCT, and the map has it as an old name of Suleja, 45 km away.
+func townName(state, name string) bool {
+	key := geoindex.NameKey(name)
+	if State(key) != "" {
+		return true
+	}
+	for _, p := range Places {
+		if p.State == state && geoindex.NameKey(p.City) == key {
+			return true
+		}
+	}
+	return false
+}
+
+// quarter is where the map has the hotel's own town or part of town, when it
+// isn't one of the towns we know the middle of.
+type quarter struct {
+	geoindex.Feature
+	km float64 // a street further away than this is not in it
+}
+
+func (q *quarter) far(f geoindex.Feature) bool { return q != nil && q.away(f) > q.km }
+
+func (q *quarter) away(f geoindex.Feature) float64 { return Km(q.Lat, q.Lng, f.Lat, f.Lng) }
+
+// partOfTown is true when the hotel's "town" is only a part of one, so its
+// place on the map is worth showing as the area.
+func (q *quarter) partOfTown() bool {
+	return q != nil && (q.Type == "suburb" || q.Type == "neighbourhood" || q.Type == "quarter")
+}
+
+func findQuarter(ctx context.Context, x *geoindex.Index, h Seeking, box geoindex.Box, fits func(geoindex.Feature) bool) (*quarter, error) {
+	if h.City == "" || townName(h.State, h.City) {
+		return nil, nil
+	}
+	f, err := called(ctx, x, []string{"area", "town"}, geoindex.NameKey(h.City), box, fits)
+	if f == nil || err != nil {
+		return nil, err
+	}
+	km := 5.0
+	switch f.Type {
+	case "town":
+		km = 12
+	case "city":
+		km = 20
+	}
+	return &quarter{*f, km}, nil
+}
+
+// called finds the one place of these kinds with this name. The name it has
+// now counts before its other and old names. Two places of the name, or none:
+// nil.
+func called(ctx context.Context, x *geoindex.Index, kinds []string, key string, box geoindex.Box, fits func(geoindex.Feature) bool) (*geoindex.Feature, error) {
+	if len(key) < 3 {
+		return nil, nil
+	}
+	cands, err := x.Named(ctx, kinds, strings.Fields(key), box, 400)
+	if err != nil {
+		return nil, err
+	}
+	var now, other []geoindex.Feature
+	for _, c := range cands {
+		if !fits(c) {
+			continue
+		}
+		for i, n := range c.Names() {
+			if geoindex.NameKey(n) == key {
+				if i == 0 {
+					now = append(now, c)
+				} else {
+					other = append(other, c)
+				}
+				break
+			}
+		}
+	}
+	if len(now) == 0 {
+		now = other
+	}
+	if gs := clusters(now, 1); len(gs) == 1 {
+		f := gs[0].nearest()
+		return &f, nil
+	}
+	return nil, nil
+}
+
+// mainRoad are endings people use for the same long road: the map's
+// "Asaba-Agbor Expressway" is an address's "Asaba-Agbor Road".
+var mainRoad = []string{"road", "expressway", "highway"}
+
+// streetPieces finds a street on the map: by its name, else as a main road
+// written with another ending, else by another name the map gives it.
+func streetPieces(ctx context.Context, x *geoindex.Index, key string, box geoindex.Box, fits func(geoindex.Feature) bool) ([]geoindex.Feature, error) {
+	keys := []string{key}
+	for _, w := range mainRoad {
+		if stem, ok := strings.CutSuffix(key, " "+w); ok {
+			for _, o := range mainRoad {
+				if o != w {
+					keys = append(keys, stem+" "+o)
+				}
+			}
+		}
+	}
+	for _, k := range keys {
+		all, err := x.Street(ctx, k, box, 400)
+		if err != nil {
+			return nil, err
+		}
+		if on := filter(all, fits); len(on) > 0 {
+			return on, nil
+		}
+	}
+	all, err := x.OtherStreet(ctx, key, box)
+	return filter(all, fits), err
+}
+
 func mapSpotOf(f geoindex.Feature, what string) MapSpot {
 	return MapSpot{Lat: f.Lat, Lng: f.Lng, Label: what, URL: f.URL()}
 }
@@ -315,6 +459,11 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 			own = p.street
 			break
 		}
+	}
+
+	home, err := findQuarter(ctx, x, h, box, fits)
+	if err != nil {
+		return Located{}, err
 	}
 
 	// 1. The hotel itself, by its name.
@@ -388,6 +537,9 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 				disagree = fmt.Sprintf("The web check found it %.1f km away", d)
 			}
 		}
+		if !agree && disagree == "" && home.far(f) {
+			disagree = fmt.Sprintf("The map's hotel of this name is %.1f km from %s, so it may be another one", home.away(f), h.City)
+		}
 		if agree {
 			score += 30
 		}
@@ -419,19 +571,27 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 	if err != nil {
 		return Located{}, err
 	}
+	if area != nil && home.far(geoindex.Feature{Lat: area.Lat, Lng: area.Lng}) {
+		area = nil // a place of that name in another town
+	}
+	first := true
 	for _, p := range ps {
-		if p.street == "" || p.near && street != nil {
+		if p.street == "" {
 			continue
 		}
-		pieces, err := x.Street(ctx, p.street, box, 400)
+		// Only the first street is the hotel's. Another one after it, "3 Kunle
+		// Close, Airport Road", says no more than "near".
+		also := !p.near && !first
+		if !p.near {
+			first = false
+		}
+		p.near = p.near || also
+		if p.near && street != nil {
+			continue
+		}
+		on, err := streetPieces(ctx, x, p.street, box, fits)
 		if err != nil {
 			return Located{}, err
-		}
-		var on []geoindex.Feature
-		for _, s := range pieces {
-			if fits(s) {
-				on = append(on, s)
-			}
 		}
 		if len(on) == 0 {
 			continue
@@ -440,13 +600,41 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 		if p.number != "" && !p.near {
 			if at, err := x.Addresses(ctx, p.street, p.number, box, 20); err != nil {
 				return Located{}, err
-			} else if g := clusters(filter(at, fits), 0.1); len(g) == 1 {
+			} else if g := clusters(filter(at, func(f geoindex.Feature) bool { return fits(f) && !home.far(f) }), 0.1); len(g) == 1 {
 				f := g[0].nearest()
 				street = &Located{Class: ClassStreet, Lat: f.Lat, Lng: f.Lng, Precision: "street", Score: 55, Evidence: "Number " + p.number + " " + name + " is on the map here, but the map doesn't say the hotel is. " + f.URL()}
 				break
 			}
 		}
 		gs := clusters(on, 1.5)
+		if home != nil {
+			var here []cluster
+			off := math.Inf(1)
+			for _, g := range gs {
+				d := math.Inf(1)
+				for _, f := range g.at {
+					d = math.Min(d, home.away(f))
+				}
+				if d <= home.km {
+					here = append(here, g)
+				}
+				off = math.Min(off, d)
+			}
+			if len(here) == 0 {
+				if p.near {
+					continue
+				}
+				if stay == nil {
+					var others []MapSpot
+					for _, g := range gs[:min(3, len(gs))] {
+						others = append(others, mapSpotOf(g.nearest(), name+" on the map"))
+					}
+					return Located{Class: ClassConflict, Evidence: fmt.Sprintf("The map's %s is %.1f km from %s, so it may be another street of that name", name, off, h.City), Others: others}, nil
+				}
+				break
+			}
+			gs = here
+		}
 		if len(gs) > 1 && area != nil {
 			var close []cluster
 			for _, g := range gs {
@@ -470,14 +658,21 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 				others = append(others, mapSpotOf(g.nearest(), name+" on the map"))
 			}
 			if stay == nil {
-				return Located{Class: ClassConflict, Evidence: fmt.Sprintf("There are %d streets called %s in %s. Choose the right one, if any", len(gs), name, placeName(h)), Others: others}, nil
+				return Located{Class: ClassConflict, Evidence: fmt.Sprintf("%s is on the map in %d separate places in %s: streets of the same name, or parts of one long road. Choose the right one, if any", name, len(gs), placeName(h)), Others: others}, nil
 			}
 			break
 		}
 		f := gs[0].nearest()
 		what, score := "The hotel's street, "+name+", is here on the map. The hotel's own place on it is not known", 40
+		if home == nil && h.City != "" && !townName(h.State, h.City) {
+			what, score = what+". We could not check that it is in "+h.City+", which the map doesn't have in one place", 30
+		}
 		if p.near {
-			what, score = "The address says the hotel is near "+name+", which is here on the map. Only the area is known", 25
+			says := "The address says the hotel is near "
+			if also {
+				says = "The hotel's own street is not on the map. The address also names "
+			}
+			what, score = says+name+", which is here on the map. Only the area is known", 25
 			if area == nil {
 				area = &Located{Class: ClassArea, Lat: f.Lat, Lng: f.Lng, Precision: "area", Score: score, Evidence: what + ". " + f.URL()}
 			}
@@ -485,6 +680,10 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 		}
 		street = &Located{Class: ClassStreet, Lat: f.Lat, Lng: f.Lng, Precision: "street", Score: score, Evidence: what + ". " + f.URL()}
 		break
+	}
+
+	if area == nil && home.partOfTown() {
+		area = &Located{Class: ClassArea, Lat: home.Lat, Lng: home.Lng, Precision: "area", Score: 15, Evidence: "Its part of town, " + home.Name + " (" + home.Type + "), is here on the map. Only the area is known. " + home.URL()}
 	}
 
 	// 3. What to say.
@@ -513,24 +712,14 @@ func findArea(ctx context.Context, x *geoindex.Index, h Seeking, ps []part, box 
 	town := geoindex.NameKey(h.City)
 	for _, p := range ps {
 		key := geoindex.NameKey(p.words)
-		if key == "" || key == town || p.street != "" || len(key) < 3 {
+		if key == "" || key == town || p.street != "" || townName(h.State, key) {
 			continue
 		}
-		cands, err := x.Named(ctx, []string{"area"}, strings.Fields(key), box, 100)
+		f, err := called(ctx, x, []string{"area"}, key, box, fits)
 		if err != nil {
 			return nil, err
 		}
-		var same []geoindex.Feature
-		for _, c := range cands {
-			for _, n := range c.Names() {
-				if geoindex.NameKey(n) == key && geoindex.NameKey(n) != town && fits(c) {
-					same = append(same, c)
-					break
-				}
-			}
-		}
-		if gs := clusters(same, 1); len(gs) == 1 {
-			f := gs[0].nearest()
+		if f != nil {
 			return &Located{Class: ClassArea, Lat: f.Lat, Lng: f.Lng, Precision: "area", Score: 20, Evidence: "The address names " + f.Name + " (" + f.Type + "), which is here on the map. Only the area is known. " + f.URL()}, nil
 		}
 	}
