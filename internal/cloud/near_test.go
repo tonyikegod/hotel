@@ -254,6 +254,39 @@ func (s *Server) mustURL(t *testing.T, id int64) string {
 	return c[0].URL
 }
 
+// The map shows every public hotel, as a number where its place is not known.
+func TestMapCountsAreas(t *testing.T) {
+	s, _ := guideServer(t)
+	for path, want := range map[string]string{"/directory": `data-start="6"`, "/directory/Lagos": `data-state="Lagos"`} {
+		w := get(s, path)
+		if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, want) || !strings.Contains(b, `id="g-map"`) || !strings.Contains(b, "It is not the place of a hotel") || strings.Contains(b, "no value") {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	if b := get(s, "/directory?q=zzzz").Body.String(); strings.Contains(b, `id="g-map"`) {
+		t.Error("a search has no map")
+	}
+	var v guide.AreaView
+	w := get(s, "/api/directory/areas?w=2&s=4&e=15&n=14&z=6")
+	if err := json.Unmarshal(w.Body.Bytes(), &v); w.Code != 200 || err != nil {
+		t.Fatal(w.Code, err)
+	}
+	n, all := 0, 0
+	for _, m := range v.Marks {
+		n += m.N
+	}
+	count, _ := s.guide.Count(context.Background())
+	for _, c := range count {
+		all += c
+	}
+	if n != all || n == 0 {
+		t.Errorf("%d of %d hotels are on the map", n, all)
+	}
+	if w := get(s, "/api/directory/areas?w=2&s=4&e=x&n=14&z=6"); w.Code != 400 {
+		t.Error(w.Code)
+	}
+}
+
 // Without this header no browser may even ask for a position. A page that
 // depends on the visitor is never kept by a cache others use.
 func TestPagesMayAskForAPosition(t *testing.T) {

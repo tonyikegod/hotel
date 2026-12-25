@@ -153,6 +153,24 @@ func (x *Index) Named(ctx context.Context, kinds, words []string, in Box, limit 
 	return scan(rows)
 }
 
+// Keyed finds features of the kinds by their whole name now (NameKey). It
+// uses the index on names, so it is quick also for names of common words.
+func (x *Index) Keyed(ctx context.Context, kinds []string, key string, in Box, limit int) ([]Feature, error) {
+	if key == "" || len(kinds) == 0 {
+		return nil, nil
+	}
+	args := []any{}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	box, more := in.where()
+	rows, err := x.db.QueryContext(ctx, `SELECT `+cols+` FROM features f WHERE f.kind IN (`+list(len(kinds))+`) AND f.key=?`+box+` LIMIT ?`, append(append(append(args, key), more...), limit)...)
+	if err != nil {
+		return nil, err
+	}
+	return scan(rows)
+}
+
 // Street finds the pieces of streets with this StreetKey.
 func (x *Index) Street(ctx context.Context, key string, in Box, limit int) ([]Feature, error) {
 	if key == "" {

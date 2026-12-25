@@ -76,17 +76,31 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		return s.guide.List(r.Context(), guide.Find{State: state, City: q.Get("city"), Q: clip(q.Get("q"), 100), After: q.Get("after"), Before: q.Get("before"), Limit: n})
 	})))
 	m.HandleFunc("GET /api/directory/states", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) { return s.guide.Count(r.Context()) })))
-	m.HandleFunc("GET /api/directory/pins", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
-		var v [4]float64
+	view := func(r *http.Request) (v [4]float64, zoom int, err error) {
 		for i, k := range []string{"w", "s", "e", "n"} {
 			f, err := strconv.ParseFloat(r.URL.Query().Get(k), 64)
 			if err != nil || !(f >= -180 && f <= 180) {
-				return nil, bad("that isn't a map view")
+				return v, 0, bad("that isn't a map view")
 			}
 			v[i] = f
 		}
-		z, _ := strconv.Atoi(r.URL.Query().Get("z"))
+		zoom, _ = strconv.Atoi(r.URL.Query().Get("z"))
+		return v, zoom, nil
+	}
+	m.HandleFunc("GET /api/directory/pins", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
+		v, z, err := view(r)
+		if err != nil {
+			return nil, err
+		}
 		return s.guide.Pins(r.Context(), v[0], v[1], v[2], v[3], z)
+	})))
+	m.HandleFunc("GET /api/directory/areas", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
+		v, z, err := view(r)
+		if err != nil {
+			return nil, err
+		}
+		x, _ := s.locateMap() // without it only the towns we know are placed
+		return s.guide.Areas(r.Context(), x, guide.State(r.URL.Query().Get("state")), v[0], v[1], v[2], v[3], z)
 	})))
 	m.HandleFunc("POST /directory/report/{id}", on(guideOn, s.reportHotel))
 	m.HandleFunc("GET /sitemap-directory/{part}", on(guideOn, s.guideSitemap))
@@ -218,13 +232,13 @@ func (s *Server) guideStates(w http.ResponseWriter, r *http.Request) {
 		total += count[n]
 		rows = append(rows, stateRow{place(n), "/directory/" + url.PathEscape(n), count[n]})
 	}
-	d := map[string]any{"View": "states", "Total": total, "Q": q}
+	d := map[string]any{"View": "states", "Total": total, "Q": q, "Map": total > 0, "MapZoom": 6}
 	if q != "" { // a hotel's or town's name: look in every state
 		list, ok := s.guideLines(w, r, d, "/directory", guide.Find{Q: q})
 		if !ok {
 			return
 		}
-		d["View"], d["NoIndex"] = "list", true
+		d["View"], d["NoIndex"], d["Map"] = "list", true, false
 		d["Place"] = "Hotels matching “" + q + "”"
 		if r.URL.Query().Get("page") == "" {
 			s.searched(r, q, "", hits(d, list), len(hits(d, list)))
@@ -332,7 +346,7 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, path, http.StatusMovedPermanently)
 		return
 	}
-	d := map[string]any{"View": "list", "State": state, "City": town, "Here": path, "Q": q.Get("q"), "Towns": here.Towns[:min(40, len(here.Towns))], "Place": "Hotels in " + where, "Canonical": s.cfg.PublicURL + path, "Pins": at.Pins > 0}
+	d := map[string]any{"View": "list", "State": state, "City": town, "Here": path, "Q": q.Get("q"), "Towns": here.Towns[:min(40, len(here.Towns))], "Place": "Hotels in " + where, "Canonical": s.cfg.PublicURL + path, "Map": at.N > 0, "MapState": state}
 	list, ok := s.guideLines(w, r, d, path, guide.Find{State: state, City: town, Q: clip(q.Get("q"), 100), Known: at.N})
 	if !ok {
 		return
@@ -352,6 +366,12 @@ func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 			if d["CenterLat"] == nil || strings.EqualFold(c.City, town) {
 				d["CenterLat"], d["CenterLng"] = c.Lat, c.Lng
 			}
+		}
+	}
+	if town != "" {
+		x, _ := s.locateMap()
+		if lat, lng, ok := s.guide.TownSpot(r.Context(), x, state, town); ok {
+			d["CenterLat"], d["CenterLng"], d["MapZoom"] = lat, lng, 13
 		}
 	}
 	// Search engines get the plain list and its pages, not every search, and

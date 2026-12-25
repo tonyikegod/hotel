@@ -617,7 +617,7 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 			t.Errorf("page 2 lacks %s", want)
 		}
 	}
-	for _, no := range []string{"all them directly", "Show map", "tel:"} {
+	for _, no := range []string{"all them directly", "maps/dir/", "tel:"} {
 		if strings.Contains(p2, no) {
 			t.Errorf("no hotel here has a number or a position, but the page says %q", no)
 		}
