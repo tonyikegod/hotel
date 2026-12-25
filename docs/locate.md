@@ -54,6 +54,10 @@ Each result keeps its evidence: the map element (an
   name must be within 5 km of it (12 km of a town, 20 km of a city). Further
   away is a conflict, with the distance. When the map doesn't have that place,
   a street match says so and scores 30 instead of 40.
+  This holds even when the street's name agrees: other parts of town can have
+  a street of that name too.
+- **A branch is not the main hotel.** "Annex", or a number at the end of a
+  name, must agree too, or the match is a conflict.
 - **Only the first street is the hotel's own.** If it isn't on the map,
   another street in the address gives the area, never the street.
 - **Streets are also looked for** as road, expressway or highway ("Asaba-Agbor

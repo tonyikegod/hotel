@@ -120,6 +120,33 @@ func alike(a, b string) float64 {
 	return float64(same) / float64(union)
 }
 
+// branch is what makes a name one of several hotels of a family: "annex", or
+// the number at its end ("Royal Hotel 2", "Royal Hotel II"). A place after a
+// comma or in brackets ("Chelsea Hotel (Wuse 2)") is not one.
+func branch(name string) string {
+	if i := strings.IndexAny(name, "(,"); i > 0 {
+		name = name[:i]
+	}
+	ws := geoindex.Words(name)
+	out := ""
+	for i, w := range ws {
+		switch w {
+		case "annex", "annexe":
+			out = "annex " + out
+		case "ii":
+			w = "2"
+		case "iii":
+			w = "3"
+		case "iv":
+			w = "4"
+		}
+		if i > 0 && i == len(ws)-1 && strings.Trim(w, "0123456789") == "" {
+			out += w
+		}
+	}
+	return strings.TrimSpace(out)
+}
+
 // part of an address: a street (with its house number) or other words.
 type part struct {
 	street, number string // street is a StreetKey
@@ -475,11 +502,16 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 	}
 	var strong []geoindex.Feature
 	sims := map[string]float64{}
+	branches := map[string]string{}
+	mine := branch(h.Name)
 	for _, c := range cands {
-		best := 0.0
+		best, which := 0.0, ""
 		for _, n := range c.Names() {
-			best = math.Max(best, alike(h.Name, n))
+			if a, b := alike(h.Name, n), branch(n); a > best || a == best && b == mine {
+				best, which = a, b
+			}
 		}
+		branches[c.OSM] = which
 		if best < 0.6 || !fits(c) {
 			continue
 		}
@@ -489,6 +521,10 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 		} else {
 			maybe = append(maybe, mapSpotOf(c, "“"+c.Name+"” on the map: the name is only partly the same"))
 		}
+	}
+	// "Royal Hotel Annex" is the annex when the map has both.
+	if same := filter(strong, func(f geoindex.Feature) bool { return branches[f.OSM] == mine }); len(same) > 0 {
+		strong = same
 	}
 	if gs := clusters(strong, 0.3); len(gs) > 1 {
 		var others []MapSpot
@@ -537,8 +573,11 @@ func Locate(ctx context.Context, x *geoindex.Index, h Seeking, web []MapSpot) (L
 				disagree = fmt.Sprintf("The web check found it %.1f km away", d)
 			}
 		}
-		if !agree && disagree == "" && home.far(f) {
+		if disagree == "" && home.far(f) { // even on a street of the same name: other parts of town have one too
 			disagree = fmt.Sprintf("The map's hotel of this name is %.1f km from %s, so it may be another one", home.away(f), h.City)
+		}
+		if disagree == "" && branch(h.Name) != branches[f.OSM] {
+			disagree = "The map has “" + f.Name + "”, which may be another branch or the main hotel, not " + h.Name
 		}
 		if agree {
 			score += 30

@@ -174,6 +174,14 @@ func TestLocatePilotMistakes(t *testing.T) {
 		{"Jolie Suites", "3, Kunle Ogunade close behind Conoil filling station, International airport road, Lagos, Nigeria", "Ikeja", "Lagos", ClassArea, 6.5638, 3.3210, "own street is not on the map"},
 		// a hotel of the same name in another part of the city
 		{"Harmony Hotel", "Lagos", "Oregun", "Lagos", ClassConflict, 0, 0, "may be another one"},
+		// the same name on a street of the same name, in another part of the city
+		{"Peace Hotel", "2 Unity Close, Oregun", "Oregun", "Lagos", ClassConflict, 0, 0, "may be another one"},
+		// a main hotel is not its annex, and the annex is found when the map has both
+		{"Crystal Hotel Annex", "Port Harcourt", "Port Harcourt", "Rivers", ClassConflict, 0, 0, "another branch"},
+		{"Crystal Hotel 2", "Port Harcourt", "Port Harcourt", "Rivers", ClassUnmatched, 0, 0, ""},
+		{"Crystal Hotel", "Port Harcourt", "Port Harcourt", "Rivers", ClassHigh, 4.8300, 7.0300, "Crystal Hotel"},
+		{"Topaz Hotel Annexe", "Port Harcourt", "Port Harcourt", "Rivers", ClassHigh, 4.8400, 7.0400, "Topaz Hotel Annex"},
+		{"Topaz Hotel", "Port Harcourt", "Port Harcourt", "Rivers", ClassHigh, 4.8000, 7.0400, "Topaz Hotel"},
 		// streets that were missed
 		{"Golden Garden Hotel", "Address: 63 Ken Saro Wiwa Road By Mummy B Junction, Port Harcourt", "Port Harcourt", "Rivers", ClassStreet, 4.8208, 7.0100, "Ken Saro-Wiwa Road"},
 		{"Old Name Hotel", "63 Stadium Road, Port Harcourt", "Port Harcourt", "Rivers", ClassStreet, 4.8208, 7.0100, "Ken Saro-Wiwa Road"},
@@ -218,6 +226,10 @@ func pilotMap(t *testing.T) *geoindex.Index {
 	node(9.0300, 7.4900, "place", "suburb", "name", "Garki")
 	node(6.6030, 3.3700, "place", "suburb", "name", "Oregun")
 	node(6.5000, 3.3500, "tourism", "hotel", "name", "Harmony Hotel")
+	node(6.5008, 3.3602, "tourism", "hotel", "name", "Peace Hotel", "addr:street", "Unity Close")
+	node(4.8300, 7.0300, "tourism", "hotel", "name", "Crystal Hotel")
+	node(4.8000, 7.0400, "tourism", "hotel", "name", "Topaz Hotel")
+	node(4.8400, 7.0400, "tourism", "hotel", "name", "Topaz Hotel Annex")
 	street(6.5320, 3.3950, "name", "Sanyaolu Street")
 	street(6.6050, 3.3710, "name", "Unity Close")
 	street(6.5000, 3.3600, "name", "Unity Close")
@@ -258,6 +270,15 @@ func TestAddressParts(t *testing.T) {
 	}
 	if p := parts("12B Ikwerre Rd beside Total filling station")[0]; p.street != "ikwerre road" || p.number != "12b" {
 		t.Fatalf("%+v", p)
+	}
+}
+
+func TestBranch(t *testing.T) {
+	for in, want := range map[string]string{"Royal Hotel": "", "Royal Hotel Annexe": "annex", "Royal Hotel II": "2", "Royal Hotel 2": "2",
+		"Royal Annex 2": "annex 2", "Chelsea Hotel (Wuse 2)": "", "Mayfair Hotels, Wuse 2": "", "4 Seasons Hotel": ""} {
+		if got := branch(in); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
 	}
 }
 
