@@ -795,7 +795,7 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0), ClassWeak: int64(0)}
+	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0), ClassWeak: int64(0), ClassOwner: int64(0)}
 	for _, p := range pins {
 		waiting[p["class"].(string)] = p["n"]
 	}
@@ -865,7 +865,7 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 	}
 	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,
 	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND q.status='candidate') positions
-	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
+	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'owner' THEN -1 WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err

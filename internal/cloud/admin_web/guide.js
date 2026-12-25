@@ -73,7 +73,9 @@ function directory() { return { ...feed(p => p.rec ? null : '/guide/hotels?' + q
   } }; }
 
 // one directory record
-function record() { return { ...feed(p => p.rec ? '/guide/hotels/' + p.rec : null), KINDS, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' }, basis: '', invite: '', allow: '', big: null,
+function record() { return { ...feed(p => p.rec ? '/guide/hotels/' + p.rec : null), KINDS, edit: {}, pin: { precision: 'building' }, contact: { kind: 'phone' }, basis: '', invite: '', allow: '', big: null, place: null,
+  async placeLink() { const r = await this.act('/guide/hotels/' + this.d.id + '/place-link', {}, 'Link ready'); if (r) this.place = { of: this.d.id, ...r }; },
+  async copyPlace() { try { await navigator.clipboard.writeText(this.place.text); this.toast('Copied'); } catch (e) { this.toast('Press and hold the message to copy it', true); } },
   got(r) {
     this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type, keep: false };
     r.contacts.forEach(c => { c.how = c.note; c.note2 = ''; }); r.pins.forEach(x => { x.exact = x.precision === 'unknown' ? 'building' : x.precision; x.how = x.evidence; });

@@ -68,6 +68,7 @@ if(el('gps')){
   if(!auto){byHand=true;stopGPS();ring?.remove();ring=null;say('Pin placed manually. Check that it is on your hotel entrance.')}
  }
  if(hasPin()){const point=L.latLng(+lat.value,+lng.value);move(point);map.setView(point,16)}
+ else if(mapNode.dataset.start)map.setView([+mapNode.dataset.lat,+mapNode.dataset.lng],+mapNode.dataset.start); // the hotel's town (T144)
  map.on('click',e=>move(e.latlng));
  // Typing a position or pasting a map link must also win over late GPS fixes.
  for(const input of [lat,lng,link])input.addEventListener('input',()=>{

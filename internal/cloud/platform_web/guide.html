@@ -56,6 +56,19 @@
 {{else if eq .Status "approved"}}<p class="note"><strong>Approved.</strong> Sign up with the same phone number to set up your hotel.</p><p><a class="btn" href="/signup">Set up my hotel</a></p>
 {{else if eq .Status "rejected"}}<p class="note"><strong>We couldn’t approve this claim.</strong> {{.Reason}}</p><p><a class="btn" href="/contact">Contact us</a></p>
 {{else}}<p class="note"><strong>This hotel is on hold.</strong> Please contact us.</p><p><a class="btn" href="/contact">Contact us</a></p>{{end}}{{end}}
+{{else if eq .View "place"}}<section class="panel wizard place"><h1>Where is {{.P.Name}}?</h1><p class="at">{{.P.Where}}</p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<p>Show guests the way to your gate. It takes one minute and is free.</p>
+<form method="post"><p><b>Stand at the hotel’s entrance</b> with this phone, and allow precise location when asked.</p>
+<button type="button" id="gps">{{template "pin-icon"}}<span id="gps-label">Use my current location</span></button><p role="status" id="accuracy" aria-live="polite"></p><button type="button" id="gps-accept" class="ghost" hidden>Use this approximate position</button>
+<p>Check that the pin is on your gate. If not, drag it, or tap the right spot.</p>
+<link rel="stylesheet" href="{{asset "leaflet.css"}}"><div id="map" style="height:340px" data-base="{{asset ""}}" data-lat="{{.CenterLat}}" data-lng="{{.CenterLng}}"{{with .MapZoom}} data-start="{{.}}"{{end}} data-tiles="{{.Tile}}" data-credit="{{.Credit}}"{{with .Own}} data-own="/map/{{.Version}}/" data-bounds="{{.Bounds}}" data-zoom="{{.MaxZoom}}"{{end}}></div>
+<input type="hidden" id="lat" name="lat" value="{{.Lat}}"><input type="hidden" id="lng" name="lng" value="{{.Lng}}">
+<details class="exact"><summary>Not at the hotel? Paste a map position</summary><label>Google Maps link or position<input name="link" placeholder="6.4598, 7.5380" autocapitalize="off" spellcheck="false"><small>In Google Maps, press and hold on your own hotel, then copy the numbers it shows.</small></label></details>
+<label>Your full name<input name="name" value="{{.Name}}" required minlength="3" maxlength="100" autocomplete="name"></label><label>What you do at the hotel<input name="role" value="{{.Role}}" required maxlength="80" placeholder="Owner, manager, front desk…"></label><label>Street address, if you want to correct it<input name="address" value="{{.Addr}}" maxlength="160" autocomplete="street-address"></label>
+<button>Send to {{brand}}</button><p class="muted small">We keep the position, your name and what you do at the hotel, so a person here can check it before guests see it. The position goes on our public map. Your name does not. <a href="/privacy">Privacy</a></p></form></section>
+<script defer src="{{if .Own}}{{asset "map-own.js"}}{{else}}{{asset "map-outside.js"}}{{end}}"></script>
+{{else if eq .View "placed"}}<h1>Thank you</h1><p class="note"><strong>We have the place of {{.P.Name}}.</strong> A person here checks it, and then guests can find your gate on the map.</p>{{if .CanClaim}}<p>Do you run this hotel? Claim it free to add photos, rooms and prices, and take bookings.</p><p><a class="btn" rel="nofollow" href="/claim/{{.P.Hotel}}">Claim this hotel</a></p>{{end}}
 {{else if eq .View "stop"}}<h1>Stop messages</h1>{{if .Done}}<p>Done. We won’t send any more invitations to this number.</p>{{else}}<p>Stop {{brand}} from sending invitations to your number?</p><form method="post"><button>Stop messages</button></form>{{end}}
 {{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn" href="/directory">See all states</a></p>{{end}}
 <script defer src="{{asset "near.js"}}"></script><script defer src="{{asset "guide.js"}}"></script>

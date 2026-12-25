@@ -130,6 +130,22 @@ sudo -u hms hms locate undo -data /var/lib/hms -run N               # takes back
 say "about", and directions, the shared link and the data for search engines
 leave the point out. Google Maps then looks for the hotel by name.
 
+## The hotel sends its own place (T144)
+
+In a directory record, **Map position → Ask the hotel → Make a link**. You get
+a message to copy, or to open in WhatsApp when the hotel has an approved mobile
+number. **You send it yourself**: nothing goes out from the server.
+
+- The hotel opens `/place/…` at its gate, taps "Use my current location",
+  checks the pin, and gives a name and role. The link works once, for 14 days,
+  and a new one ends the old one. Only a fingerprint of it is kept.
+- What it sends waits under **Positions to check → Sent by the hotel**, first in
+  the list. A person approves it. It is evidence, not proof: whoever has the
+  link can send a position, and it never gives anyone the hotel.
+- No link is made for a number that asked not to be messaged. Send it only to
+  numbers you know are the hotel's, and don't send the same message to a long
+  list: that is spam, and WhatsApp blocks numbers for it.
+
 ## Hotels without a position on the public map (T142)
 
 The map in the directory (`/directory`, a state's or a town's page, "Show

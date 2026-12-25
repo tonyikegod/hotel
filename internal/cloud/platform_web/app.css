@@ -389,6 +389,7 @@ main>.card{overflow-wrap:anywhere;padding:16px 24px;margin:16px 0;border-radius:
 .crumbs{margin:0 0 4px;font-size:15px}.crumbs a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
 .g-title{position:relative;display:flex;align-items:flex-start;gap:12px}.g-title h1{flex:1;min-width:0;overflow-wrap:anywhere}.g-title .save{position:static;flex:none}
 .g-area b{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#fffffff0;color:var(--ink);border:2px dashed var(--blue);font-size:14px}.g-behind ul{margin:6px 0 0;padding-left:18px}.g-behind p{margin:4px 0!important}
+.place{max-width:620px;margin:0 auto}.place #map{border-radius:12px;margin:8px 0 16px}
 .g-maps{margin:12px 0}.g-maps #map{height:min(60vh,440px);border-radius:14px}.g-maps.one #map{height:280px}
 .screens{display:flex;gap:24px;overflow-x:auto;scroll-snap-type:x proximity;margin:28px 0 12px;padding:4px 4px 10px}
 @media(min-width:861px){.screens{justify-content:center;gap:56px;padding:32px;background:var(--soft);border-radius:20px;margin-top:0}}

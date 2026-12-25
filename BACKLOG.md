@@ -184,6 +184,7 @@ apply to every task here.
 | T141 | Overture Places as a second source of proposed positions (`hms locate overture`): a run of its own, tried, applied and taken back like the others; only fits by name and street or phone; the person approving says whether they saw the building or only the street. **Left for the owner:** check the pilot's 17 on the satellite view, then all hotels; the licences (docs/locate.md) | P1 | M | T140 | [~] |
 | T142 | Every public directory hotel on the map (owner's request, 25 Dec): far out a number on each state with all its hotels, closer in a number on each town or part of town with those that have no checked position, each opening its list. Never a pin for a place nobody checked; hotels whose town our map doesn't have are counted on their state and said so. The review screen no longer says "Approved" when a position was refused | P1 | S | T141 | [~] |
 | T143 | "Needs a closer look": hotels Overture Places has only by name, or at several places, as proposals in a list of their own, checked one by one (25 Dec: 1,185 and 214 of 10,935) | P1 | S | T141 | [~] |
+| T144 | A link a listed hotel opens at its gate to send its exact place: made in the record, sent by a person (WhatsApp or copied), works once for 14 days, and waits for approval as "Sent by the hotel" | P1 | S | T143 | [~] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
