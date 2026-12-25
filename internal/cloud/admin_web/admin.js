@@ -36,6 +36,7 @@ const MENU = [
     ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
     ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
     ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support'],
+    ['jobs', 'Hotel jobs', 'Job adverts and people looking for work: take down what breaks the rules', 'users', 'support'],
     ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels']]],
   ['Money', [
     ['money', 'Subscriptions', 'What hotels owe and pay ghms.ng', 'bill', 'money'],

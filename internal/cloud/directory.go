@@ -64,8 +64,12 @@ func (s *Server) directoryLoop(ctx context.Context) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	first := true
-	last := time.Time{}
+	last, swept := time.Time{}, time.Time{}
 	for {
+		if time.Since(swept) > time.Hour { // T137: old job posts, applications and codes
+			s.sweepJobs(ctx)
+			swept = time.Now()
+		}
 		if time.Since(last) > time.Minute {
 			s.flushMetrics(ctx)
 			s.saveVisits(ctx)
@@ -466,7 +470,7 @@ type pageLink struct {
 
 // listKeys are the search settings kept from page to page, so a link to any
 // page shows the same list to whoever opens it.
-var listKeys = []string{"q", "has", "state", "city", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+var listKeys = []string{"q", "has", "state", "city", "town", "role", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
 
 // pageURL is the address of one page of a list. Page 1 has no page number,
 // so it has a single address.

@@ -21,7 +21,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "statename": stateName, "sharehotel": shareHotel}).
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "statename": stateName, "sharehotel": shareHotel, "day": day}).
 	ParseFS(platform, "platform_web/*.html")).ParseFS(templatesFS, "templates/gallery.html")) // T67: the hotel pages' slideshow
 
 // brandName is the platform's name as people see it: its domain (T65).
@@ -238,6 +238,9 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Path == "/" {
+		var open int // T137: the jobs band's count
+		s.jobRow(r.Context(), `SELECT count(*) FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob, vals{"today": s.today()}).Scan(&open)
+		d["JobsOpen"] = open
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {
 			s.writeErr(w, e)

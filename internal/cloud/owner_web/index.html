@@ -91,6 +91,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <script defer src="owner_reports.js"></script>
 <script defer src="owner_transfers.js"></script>
 <script defer src="owner_billing.js"></script>
+<script defer src="owner_jobs.js"></script>
 <script defer src="owner.js"></script>
 <script defer src="assets/alpine.min.js"></script>
 </head>
@@ -300,6 +301,82 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
     </div></template><div class="pager" x-pager="['board', board, 24]"></div>
   </div></template>
+
+  <!-- T137: jobs on ghms.ng/jobs -->
+  <template x-if="tab==='jobs'"><div><template x-if="jb"><div>
+    <div class="row" style="margin-bottom:14px" role="tablist">
+      <button type="button" class="btn sm" role="tab" :aria-selected="jbView==='mine'" :class="jbView!=='mine' && 'ghost'" @click="jbView='mine'">Your jobs</button>
+      <button type="button" class="btn sm" role="tab" :aria-selected="jbView==='apps'" :class="jbView!=='apps' && 'ghost'" @click="jbShowApps(0)" x-text="st.job_apps_new ? 'Applications (' + st.job_apps_new + ' new)' : 'Applications'"></button>
+      <button type="button" class="btn sm" role="tab" :aria-selected="jbView==='people'" :class="jbView!=='people' && 'ghost'" @click="jbView='people'; jbPeoplePage=1; loadJobPeople()">Find staff</button>
+    </div>
+
+    <div x-show="jbView==='mine'">
+      <div class="card row" x-show="!jbForm"><div style="flex:1 1 260px"><h2 style="margin:0">Hiring?</h2><p class="muted small" style="margin:4px 0 0">Post a job on ghms.ng/jobs. People apply there or call you. It’s free.</p></div><button class="btn" @click="jbNew()">Post a job</button></div>
+      <form class="card form" x-show="jbForm" @submit.prevent="jbSave()"><template x-if="jbForm"><div>
+        <h2 style="margin-top:0" x-text="jbForm.id ? 'Change this job' : 'Post a job'"></h2>
+        <label>Job title <input x-model="jbForm.title" required minlength="3" maxlength="80" placeholder="Receptionist"></label>
+        <div class="grid2">
+          <label>Kind of work <select x-model="jbForm.role" required><option value="">Choose</option><template x-for="r in jb.roles" :key="r[0]"><option :value="r[0]" :selected="r[0]===jbForm.role" x-text="r[1]"></option></template></select></label>
+          <label>Type <select x-model="jbForm.kind"><template x-for="k in jb.kinds" :key="k[0]"><option :value="k[0]" :selected="k[0]===jbForm.kind" x-text="k[1]"></option></template></select></label>
+          <label>State <select x-model="jbForm.state" required><option value="">Choose</option><template x-for="x in jb.states" :key="x"><option :value="x" :selected="x===jbForm.state" x-text="x==='FCT' ? 'Abuja (FCT)' : x"></option></template></select></label>
+          <label>Town <input x-model="jbForm.town" required maxlength="60"></label>
+          <label>Area <small class="muted">(optional)</small><input x-model="jbForm.area" maxlength="60"></label>
+          <label>Number to call <small class="muted">(optional)</small><input x-model="jbForm.phone" type="tel" inputmode="tel" placeholder="0803 123 4567"></label>
+          <label>Pay a month, from (₦) <small class="muted">(optional)</small><input x-model="jbForm.pay_min" inputmode="numeric" placeholder="40000"></label>
+          <label>Pay a month, up to (₦) <small class="muted">(optional)</small><input x-model="jbForm.pay_max" inputmode="numeric" placeholder="60000"></label>
+        </div>
+        <label>About the job <small class="muted">(optional)</small><textarea x-model="jbForm.details" rows="5" maxlength="2000" placeholder="What the work is, hours, what you need, when to start"></textarea></label>
+        <label>Last day it shows <input type="date" x-model="jbForm.closes_on" :min="jb.today" required></label>
+        <p class="muted small">It shows on ghms.ng/jobs with your hotel’s name, and in Google’s job search. Up to <span x-text="jb.max_days"></span> days.</p>
+        <div class="row"><button class="btn" :disabled="busy" x-text="jbForm.id ? 'Save' : 'Post the job'"></button><button type="button" class="btn ghost" @click="jbForm=null">Cancel</button></div>
+      </div></template></form>
+      <p class="muted" x-show="!jb.jobs.length && !jbForm">No jobs yet.</p>
+      <template x-for="x in paged('jobs', jb.jobs, 10)" :key="x.job.id"><div class="card">
+        <div class="row"><strong x-text="x.job.title"></strong><span class="chip" :class="x.state==='open' ? 'ok' : (x.state==='removed' ? 'hold' : '')" x-text="jbState(x)"></span></div>
+        <p class="muted small" style="margin:4px 0" x-text="[x.kind_name, x.role_name, x.where, x.pay].filter(Boolean).join(' · ')"></p>
+        <p class="muted small" style="margin:4px 0" x-show="x.state==='open'" x-text="'Shows until ' + fmtDay(x.job.closes_on)"></p>
+        <p class="small" x-show="x.state==='removed'" x-text="'Reason: ' + x.job.removed_reason"></p>
+        <div class="row">
+          <button class="btn ghost sm" @click="jbShowApps(x.job.id)" x-text="x.job.applications === 1 ? '1 application' : x.job.applications + ' applications'"></button>
+          <span class="chip ok" x-show="x.job.new_applications" x-text="x.job.new_applications + ' new'"></span>
+          <a class="btn ghost sm" x-show="x.state==='open'" :href="x.url" target="_blank" rel="noopener">See it</a>
+          <button class="btn ghost sm" x-show="x.state!=='removed'" @click="jbEdit(x)" x-text="x.state==='open' ? 'Change' : 'Post again'"></button>
+          <button class="btn ghost sm" x-show="x.state==='open'" @click="jbClose(x)">Close</button>
+        </div>
+      </div></template><div class="pager" x-pager="['jobs', jb.jobs, 10]"></div>
+    </div>
+
+    <div x-show="jbView==='apps'"><template x-if="jbApps"><div>
+      <div class="row"><h2 style="margin:0;flex:1" x-text="jbAppsTitle()"></h2><button class="btn ghost sm" x-show="jbAppsFor" @click="jbShowApps(0)">All applications</button></div>
+      <p class="muted" x-show="!jbApps.total">Nobody has applied yet. People who apply on ghms.ng/jobs show here.</p>
+      <template x-for="a in jbApps.rows" :key="a.id"><div class="card" @click="jbSeen(a)">
+        <div class="row"><strong x-text="a.name"></strong><span class="chip ok" x-show="!a.seen">New</span><span class="muted small" style="margin-left:auto" x-text="fmtTime(a.at)"></span></div>
+        <p class="muted small" style="margin:4px 0" x-text="'For ' + a.title + (a.town ? ' · lives in ' + a.town : '')"></p>
+        <p style="white-space:pre-line;margin:6px 0" x-show="a.note" x-text="a.note"></p>
+        <div class="row"><a class="btn sm" :href="jbTel(a.phone)" x-text="'Call ' + a.phone.replace('+234','0')"></a><a class="btn ghost sm" :href="jbWa(a.phone, a.name)" target="_blank" rel="noopener">WhatsApp</a></div>
+      </div></template><div class="pager" x-pager="jbApps"></div>
+      <p class="muted small">Applications are deleted after six months.</p>
+    </div></template></div>
+
+    <div x-show="jbView==='people'">
+      <form class="card form" @submit.prevent="jbPeoplePage=1; loadJobPeople()"><div class="grid2">
+        <label>State <select x-model="jbFind.state"><option value="">All states</option><template x-for="x in jb.states" :key="x"><option :value="x" x-text="x==='FCT' ? 'Abuja (FCT)' : x"></option></template></select></label>
+        <label>Town <input x-model="jbFind.town" maxlength="60" placeholder="Any town"></label>
+        <label>Work <select x-model="jbFind.role"><option value="">All kinds of work</option><template x-for="r in jb.roles" :key="r[0]"><option :value="r[0]" x-text="r[1]"></option></template></select></label>
+        <div style="align-self:end"><button class="btn">Find staff</button></div>
+      </div></form>
+      <template x-if="jbPeople"><div>
+        <p class="muted" x-show="!jbPeople.total">Nobody matches yet. People post the work they want on ghms.ng/jobs.</p>
+        <template x-for="p in jbPeople.items" :key="p.id"><div class="card">
+          <div class="row"><strong x-text="p.name"></strong><span class="chip" x-text="jbRole(p.role)"></span></div>
+          <p class="muted small" style="margin:4px 0" x-text="p.town + ', ' + (p.state==='FCT' ? 'Abuja (FCT)' : p.state) + ' · posted ' + fmtDay(p.updated_at.slice(0,10))"></p>
+          <p style="white-space:pre-line;margin:6px 0" x-show="p.details" x-text="p.details"></p>
+          <div class="row"><a class="btn sm" :href="jbTel(p.phone)" x-text="'Call ' + p.phone"></a><a class="btn ghost sm" :href="jbWa(p.phone, p.name.split(' ')[0])" target="_blank" rel="noopener">WhatsApp</a></div>
+        </div></template><div class="pager" x-pager="jbPeople"></div>
+        <p class="muted small">These people agreed that hotels on ghms.ng may call them about work. Please don’t share their numbers.</p>
+      </div></template>
+    </div>
+  </div></template></div></template>
 
   <template x-if="tab==='transfers'"><div><template x-if="tr"><div>
     <p class="muted" x-show="tr.account.account_number && !trOpen().length">Nothing to check. Guests who pay by bank transfer show here.</p>
