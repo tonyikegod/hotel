@@ -1,87 +1,119 @@
 {{template "top" .}}
 {{if eq .View "jobs" "people"}}
-<div class="jobs-head"><div><h1>{{if eq .View "jobs"}}{{.Title}}{{else}}People looking for hotel work{{end}}</h1>
-<p class="lead">{{if eq .View "jobs"}}Jobs at hotels on {{brand}}. Apply here or call the hotel.{{else}}Hotels on {{brand}} can call them from their dashboard.{{end}}</p></div>
-<div class="ctas">{{if eq .View "jobs"}}<a class="btn light" href="/jobs/post">I’m looking for work</a>{{else}}<a class="btn" href="/jobs/post">Post the work you want</a>{{end}}</div></div>
-<nav class="strip jobtabs" aria-label="Jobs"><a href="/jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs at hotels</a><a href="/jobs/people"{{if eq .View "people"}} aria-current="page"{{end}}>People looking for work</a></nav>
-<form class="jobfind" method="get" action="{{if eq .View "jobs"}}/jobs{{else}}/jobs/people{{end}}" role="search">
-<label>State<select name="state"><option value="">All states</option>{{range .States}}<option value="{{.}}"{{if eq . $.F.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
-<label>Town<input name="town" maxlength="60" value="{{.F.Town}}" placeholder="Any town" autocomplete="address-level2"></label>
-<label>Work<select name="role"><option value="">All kinds of work</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.F.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
-<button>{{if eq .View "jobs"}}Show jobs{{else}}Show people{{end}}</button></form>
-<div id="results">
+<section class="jx-hero">
+<div class="jx-hero-in">
+<h1>{{if eq .View "jobs"}}{{if or .F.State .F.Role}}{{.Title}}{{else}}Work in Nigeria’s hotels{{end}}{{else}}People ready to work in hotels{{end}}</h1>
+<p class="jx-lead">{{if eq .View "jobs"}}Reception, housekeeping, kitchen, bar, security and more, posted by the hotels themselves. Apply in a minute, or call the hotel.{{else}}Receptionists, cooks, housekeepers and more who want hotel work. Hotels on {{brand}} see their numbers and call them.{{end}}</p>
+<nav class="jx-seg" aria-label="Jobs"><a href="/jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs at hotels</a><a href="/jobs/people"{{if eq .View "people"}} aria-current="page"{{end}}>People looking for work</a></nav>
+<form class="jx-search" method="get" action="{{if eq .View "jobs"}}/jobs{{else}}/jobs/people{{end}}" role="search">
+<label><span>Work</span><select name="role"><option value="">Any kind of work</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.F.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+<label><span>State</span><select name="state"><option value="">All of Nigeria</option>{{range .States}}<option value="{{.}}"{{if eq . $.F.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
+<label><span>Town</span><input name="town" maxlength="60" value="{{.F.Town}}" placeholder="Any town" autocomplete="address-level2"></label>
+<button>{{template "jx-find"}}{{if eq .View "jobs"}}Find jobs{{else}}Find people{{end}}</button></form>
+{{with .Stats}}<ul class="jx-facts"><li><b>{{num .Jobs}}</b> open job{{if ne .Jobs 1}}s{{end}}</li><li><b>{{num .Hotels}}</b> hotel{{if ne .Hotels 1}}s{{end}} hiring</li><li><b>{{num .People}}</b> {{if eq .People 1}}person{{else}}people{{end}} looking for work</li></ul>{{end}}
+</div></section>
+
+<div class="jx-body">
+<div id="results" class="jx-main">
 {{if eq .View "jobs"}}
-{{if .Jobs}}<p class="range">{{with .Pager}}{{if eq .Total 1}}1 job{{else}}{{num .Total}} jobs{{end}}{{end}}</p>
-<ul class="joblist">{{range .Jobs}}<li class="job"><div><h2><a href="{{.URL}}">{{.Title}}</a></h2><p class="at"><b>{{.Hotel}}</b>, {{.Where}}</p>
-<p class="chips"><span class="chip blue">{{.KindName}}</span><span class="chip">{{.RoleName}}</span>{{with .Pay}}<span class="chip ok">{{.}}</span>{{end}}</p>
-<p class="muted small">Posted {{day .CreatedAt}}. Apply by {{day .ClosesOn}}.</p></div>
-<p class="jobdo"><a class="btn" href="{{.URL}}#apply">View and apply</a>{{with .Phone}}<a class="btn light" href="tel:{{.}}">Call</a>{{end}}</p></li>{{end}}</ul>
+{{if .Jobs}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 job{{else}}{{num .Total}} jobs{{end}}{{end}}{{if or .F.State .F.Role .F.Town}} matching{{end}}, newest first</p>
+<ul class="jx-list">{{range .Jobs}}<li class="jx-job">
+<span class="jx-mark" aria-hidden="true">{{.Initials}}</span>
+<div class="jx-what"><p class="jx-tags">{{if .Fresh}}<span class="jx-new">New</span>{{end}}<span>{{.KindName}}</span>{{if le .LeftDays 5}}<span class="jx-soon">{{if eq .LeftDays 0}}Closes today{{else if eq .LeftDays 1}}Closes tomorrow{{else}}Closes in {{.LeftDays}} days{{end}}</span>{{end}}</p>
+<h2><a href="{{.URL}}">{{.Title}}</a></h2>
+<p class="jx-at"><b>{{.Hotel}}</b><span>{{template "jx-pin"}}{{.Where}}</span></p></div>
+<div class="jx-side">{{with .Pay}}<p class="jx-pay">{{.}}</p>{{else}}<p class="jx-pay jx-nopay">Pay on request</p>{{end}}<p class="jx-do"><a class="btn jx-apply" href="{{.URL}}#apply">Apply</a>{{with .Phone}}<a class="btn light jx-call" href="tel:{{.}}" aria-label="Call {{$.Title}}">{{template "jx-phone"}}</a>{{end}}</p></div>
+</li>{{end}}</ul>
 {{template "pager" .Pager}}
-{{else}}<article class="none"><h2>No jobs here yet</h2><p>{{if or .F.State .F.Town .F.Role}}Try another place or kind of work.{{else}}Hotels on {{brand}} post their jobs here. Check back soon.{{end}}</p><p class="ctas">{{if or .F.State .F.Town .F.Role}}<a class="btn light" href="/jobs">See all jobs</a>{{end}}<a class="btn light" href="/jobs/post">Post the work you want</a></p></article>{{end}}
+{{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h2>{{if or .F.State .F.Town .F.Role}}No jobs match that yet{{else}}The first jobs are on their way{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Hotels on {{brand}} post their jobs here. Post the work you want, and hotels can call you first.{{end}}</p><p class="ctas">{{if or .F.State .F.Town .F.Role}}<a class="btn light" href="/jobs">See all jobs</a>{{end}}<a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
 {{else}}
-{{if .People}}<p class="range">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}</p>
-<ul class="joblist">{{range .People}}<li class="job"><div><h2>{{.Name}}</h2><p class="at">{{.RoleName}}, {{.Where}}</p>{{with .Details}}<p class="jobtext">{{.}}</p>{{end}}<p class="muted small">Posted {{day .UpdatedAt}}.</p></div></li>{{end}}</ul>
+{{if .People}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}, most recent first</p>
+<ul class="jx-list jx-people">{{range .People}}<li class="jx-job jx-person">
+<span class="jx-mark jx-round" aria-hidden="true">{{.Initials}}</span>
+<div class="jx-what"><p class="jx-tags"><span>{{.RoleName}}</span></p><h2>{{.Name}}</h2><p class="jx-at"><span>{{template "jx-pin"}}{{.Where}}</span><span>Posted {{day .UpdatedAt}}</span></p>{{with .Details}}<p class="jx-text">{{.}}</p>{{end}}</div>
+</li>{{end}}</ul>
 {{template "pager" .Pager}}
-{{else}}<article class="none"><h2>Nobody here yet</h2><p>{{if or .F.State .F.Town .F.Role}}Try another place or kind of work.{{else}}Be the first: post the hotel work you want.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></article>{{end}}
+{{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-user"}}</span><h2>{{if or .F.State .F.Town .F.Role}}Nobody matches that yet{{else}}Be the first on the list{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Post the hotel work you want. It takes two minutes and a code by SMS.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
 {{end}}
 </div>
-<section class="own jobhire"><div><h2>{{if eq .View "jobs"}}Hiring for your hotel?{{else}}Need staff?{{end}}</h2><p>{{if eq .View "jobs"}}Hotels on {{brand}} post jobs free from their owner dashboard, under Jobs, and see who applied.{{else}}Hotels on {{brand}} see these phone numbers in their owner dashboard, under Jobs, then Find staff.{{end}}</p></div><div class="ctas"><a class="btn light" href="/for-hotels">List your hotel</a><a class="btn" href="/owner/">Owner login</a></div></section>
+<aside class="jx-aside">
+<div class="jx-card jx-dark"><h2>Looking for hotel work?</h2><p>Post the job you want and where. Hotels on {{brand}} can find you and call you.</p><a class="btn jx-brass" href="/jobs/post">Post the work you want</a><p class="jx-small">Free. Your number is shown only to registered hotels.</p></div>
+<div class="jx-card"><h2>Hiring for your hotel?</h2><p>Hotels on {{brand}} post jobs free from the owner dashboard, see who applied, and call people looking for work.</p><p class="jx-links"><a class="btn" href="/owner/">Owner login</a><a class="btn light" href="/for-hotels">List your hotel</a></p></div>
+<div class="jx-card jx-safe">{{template "jx-shield"}}<div><b>Never pay to get a job</b><p>A real hotel won’t ask for money to interview or hire you. If one does, <a href="/contact">tell us</a>.</p></div></div>
+</aside>
+</div>
 
 {{else if eq .View "job"}}
-<p class="crumbs"><a href="/jobs">Hotel jobs</a> › <a href="/jobs?state={{.J.State}}">{{place .J.State}}</a></p>
-<div class="jobpage"><div>
-<h1>{{.J.Title}}</h1><p class="lead"><a href="{{.J.HotelURL}}">{{.J.Hotel}}</a>, {{.J.Where}}</p>
-<dl class="jobfacts"><div><dt>Type</dt><dd>{{.J.KindName}}</dd></div><div><dt>Work</dt><dd>{{.J.RoleName}}</dd></div>{{with .J.Pay}}<div><dt>Pay</dt><dd>{{.}}</dd></div>{{end}}<div><dt>Where</dt><dd>{{.J.Where}}</dd></div><div><dt>Apply by</dt><dd>{{day .J.ClosesOn}}</dd></div></dl>
-{{with .J.Details}}<h2>About the job</h2><p class="jobtext">{{.}}</p>{{end}}
-<p class="safety"><b>Stay safe.</b> Never pay money to get a job or to be interviewed. If a hotel asks you to, <a href="/contact">tell us</a>.</p>
+<section class="jx-hero jx-hero-job"><div class="jx-hero-in">
+<p class="jx-crumbs"><a href="/jobs">Hotel jobs</a><span aria-hidden="true">/</span><a href="/jobs?state={{.J.State}}">{{place .J.State}}</a></p>
+<div class="jx-jobhead"><span class="jx-mark jx-mark-big" aria-hidden="true">{{.J.Initials}}</span><div>
+<p class="jx-tags">{{if .J.Fresh}}<span class="jx-new">New</span>{{end}}<span>{{.J.KindName}}</span><span>{{.J.RoleName}}</span></p>
+<h1>{{.J.Title}}</h1><p class="jx-at"><a href="{{.J.HotelURL}}">{{.J.Hotel}}</a><span>{{template "jx-pin"}}{{.J.Where}}</span></p></div></div>
+<a class="btn jx-brass jx-jump" href="#apply">Apply now</a>
+</div></section>
+<div class="jx-body jx-jobbody"><div class="jx-main">
+<dl class="jx-facts2"><div><dt>Pay</dt><dd>{{with .J.Pay}}{{.}}{{else}}Ask the hotel{{end}}</dd></div><div><dt>Type</dt><dd>{{.J.KindName}}</dd></div><div><dt>Where</dt><dd>{{.J.Where}}</dd></div><div><dt>Apply by</dt><dd>{{day .J.ClosesOn}}{{if le .J.LeftDays 5}} <small>{{if eq .J.LeftDays 0}}today{{else if eq .J.LeftDays 1}}tomorrow{{else}}in {{.J.LeftDays}} days{{end}}</small>{{end}}</dd></div></dl>
+<h2>About the job</h2>{{with .J.Details}}<p class="jx-text">{{.}}</p>{{else}}<p class="jx-text">{{.J.Title}} ({{.J.KindName}}) at {{.J.Hotel}}, {{.J.Where}}. Call the hotel or apply here to hear more.</p>{{end}}
+<h2>The hotel</h2><a class="jx-hotel" href="{{.J.HotelURL}}"><span class="jx-mark" aria-hidden="true">{{.J.Initials}}</span><span><b>{{.J.Hotel}}</b><small>{{.J.Where}} · see its page on {{brand}}</small></span></a>
+<div class="jx-card jx-safe">{{template "jx-shield"}}<div><b>Never pay to get a job</b><p>A real hotel won’t ask for money to interview or hire you. If this one does, <a href="/contact">tell us</a>.</p></div></div>
 </div>
-<aside class="panel applybox" id="apply">
-{{if .Sent}}<h2>Application sent</h2><p>{{.J.Hotel}} can now see your name and phone number. If they want to meet, they’ll call you.</p><p><a class="btn light" href="/jobs">See more jobs</a></p>
-{{else}}<h2>Apply for this job</h2>
-{{with .J.Phone}}<p>Call the hotel on <a href="tel:{{.}}"><b>{{$.J.Dial}}</b></a>, or send your details:</p>{{else}}<p>Send your details to the hotel:</p>{{end}}
+<aside class="jx-apply-card" id="apply">
+{{if .Sent}}<span class="jx-ok" aria-hidden="true">✓</span><h2>Application sent</h2><p>{{.J.Hotel}} can now see your name and phone number. If they want to meet you, they’ll call.</p><a class="btn light jx-wide" href="/jobs">See more jobs</a>
+{{else}}<h2>Apply for this job</h2><p class="jx-small">Takes a minute. No CV needed.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<form method="post" action="{{.J.URL}}#apply" class="contact-form"><label>Your full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.Name}}"></label>
-<label>Your phone<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.Phone}}"></label>
+<form method="post" action="{{.J.URL}}#apply" class="contact-form"><label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.Name}}"></label>
+<label>Phone<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.Phone}}"></label>
 <label>Where you live<input name="town" maxlength="60" autocomplete="address-level2" placeholder="Town or area" value="{{.Town}}"></label>
-<label>Your experience <small>(optional)</small><textarea name="note" rows="4" maxlength="1000" placeholder="Where you have worked, and for how long">{{.Note}}</textarea></label>
+<label>Your experience <small>Optional</small><textarea name="note" rows="4" maxlength="1000" placeholder="Where you have worked, and for how long">{{.Note}}</textarea></label>
 <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
-<button class="wide">Send my application</button></form>
-<p class="muted small">Only {{.J.Hotel}} sees what you send. It is deleted after six months.</p>{{end}}
-{{with .J.Phone}}<a class="btn light wide jobcall" href="tel:{{.}}">Call {{$.J.Dial}}</a>{{end}}
+<button class="jx-wide">Send my application</button></form>
+<p class="jx-small">Only {{.J.Hotel}} sees what you send. It’s deleted after six months.</p>{{end}}
+{{with .J.Phone}}<div class="jx-or"><span>or</span></div><a class="btn light jx-wide" href="tel:{{.}}">{{template "jx-phone"}}Call {{$.J.Dial}}</a>{{end}}
 </aside></div>
 
 {{else if eq .View "post"}}
-<div class="panel"><p class="crumbs"><a href="/jobs/people">People looking for work</a></p><h1>Post the hotel work you want</h1>
-<p>Hotels on {{brand}} can find you and call you. Your post shows for 60 days.</p>
+<div class="jx-split">
+<section class="jx-how"><p class="jx-crumbs"><a href="/jobs">Hotel jobs</a><span aria-hidden="true">/</span><a href="/jobs/people">People looking for work</a></p>
+<h1>Let hotels find you</h1><p class="jx-lead">Post the hotel work you want and where. Hotels on {{brand}} can see it and call you.</p>
+<ol class="jx-steps"><li><b>Say what you want</b><span>The kind of work, your state and your town.</span></li><li><b>Confirm your phone</b><span>We text you a 6-digit code.</span></li><li><b>Hotels call you</b><span>Your post shows for 60 days. Post again to keep it up.</span></li></ol>
+<p class="jx-small">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
+<div class="jx-formcard">
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{if .CanSMS}}<form method="post" action="/jobs/post" class="contact-form">
-<label>Your full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.P.Name}}"></label>
-<label>Your mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.P.Phone}}"><small>We text you a code to check it. Only hotels on {{brand}} see it.</small></label>
+<label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.P.Name}}"></label>
+<label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.P.Phone}}"><small class="jx-hint">We text you a code to check it.</small></label>
 <label>Work you want<select name="role" required><option value="">Choose</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
-<label>State<select name="state" required><option value="">Choose</option>{{range .States}}<option value="{{.}}"{{if eq . $.P.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
-<label>Town<input name="town" required maxlength="60" autocomplete="address-level2" placeholder="Where you can work" value="{{.P.Town}}"></label>
-<label>About you <small>(optional)</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
-<label class="tick"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work. My first name, the work and my town show on this site.</label>
-<button class="wide">Text me a code</button></form>
+<div class="jx-two"><label>State<select name="state" required><option value="">Choose</option>{{range .States}}<option value="{{.}}"{{if eq . $.P.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
+<label>Town<input name="town" required maxlength="60" autocomplete="address-level2" placeholder="Where you can work" value="{{.P.Town}}"></label></div>
+<label>About you <small>Optional</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
+<label class="tick jx-agree"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work.</label>
+<button class="jx-wide">Text me a code</button></form>
 {{else}}<p class="error" role="alert">SMS codes aren’t available right now, so posts can’t be checked. Please try again later.</p>{{end}}
-<p class="muted small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same number replaces it.</p></div>
+<p class="jx-small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same number replaces it.</p></div>
+</div>
 
 {{else if eq .View "code"}}
-<div class="panel"><h1>Type the code we sent</h1><p>We texted a 6-digit code to</p><p class="masked">{{.Masked}}</p>
+<div class="jx-narrow"><div class="jx-formcard"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-phone"}}</span><h1>Type the code we sent</h1><p>We texted a 6-digit code to <b>{{.Masked}}</b>.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<form method="post" action="/jobs/code" class="contact-form"><input type="hidden" name="token" value="{{.Token}}"><label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="wide">{{if eq .Purpose "remove"}}Remove my post{{else}}Post it{{end}}</button></form>
-<p class="muted small">No SMS after a minute? <a href="{{if eq .Purpose "remove"}}/jobs/remove{{else}}/jobs/post{{end}}">Start again</a>.</p></div>
+<form method="post" action="/jobs/code" class="contact-form"><input type="hidden" name="token" value="{{.Token}}"><label>Code<input class="jx-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="jx-wide">{{if eq .Purpose "remove"}}Remove my post{{else}}Post it{{end}}</button></form>
+<p class="jx-small">No SMS after a minute? <a href="{{if eq .Purpose "remove"}}/jobs/remove{{else}}/jobs/post{{end}}">Start again</a>.</p></div></div>
 
 {{else if eq .View "remove"}}
-<div class="panel"><h1>Remove your post</h1><p>Type the number you posted with. We text you a code, then your post and number are deleted.</p>
+<div class="jx-narrow"><div class="jx-formcard"><h1>Remove your post</h1><p>Type the number you posted with. We text you a code, then your post and number are deleted.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<form method="post" action="/jobs/remove" class="contact-form"><label>Your mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="wide">Text me a code</button></form></div>
+<form method="post" action="/jobs/remove" class="contact-form"><label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="jx-wide">Text me a code</button></form></div></div>
 
 {{else if eq .View "done"}}
-<div class="panel">{{if .Posted}}<h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
-{{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn light" href="/jobs">Hotel jobs</a></p>{{end}}</div>
+<div class="jx-narrow"><div class="jx-formcard">{{if .Posted}}<span class="jx-ok" aria-hidden="true">✓</span><h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
+{{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn light" href="/jobs">Hotel jobs</a></p>{{end}}</div></div>
 
 {{else}}
-<div class="panel"><h1>This job is no longer open</h1><p>The hotel has filled it or closed it.</p><p><a class="btn" href="/jobs">See open jobs</a></p></div>
+<div class="jx-narrow"><div class="jx-formcard"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h1>This job is no longer open</h1><p>The hotel has filled it or closed it.</p><p><a class="btn" href="/jobs">See open jobs</a></p></div></div>
 {{end}}
 {{template "bottom" .}}
+{{define "jx-pin"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.5 7-12A7 7 0 0 0 5 9c0 5.5 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/></svg>{{end}}
+{{define "jx-phone"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg>{{end}}
+{{define "jx-find"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg>{{end}}
+{{define "jx-bag"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg>{{end}}
+{{define "jx-user"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0"/></svg>{{end}}
+{{define "jx-shield"}}<svg class="jx-i jx-shield" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4"/></svg>{{end}}

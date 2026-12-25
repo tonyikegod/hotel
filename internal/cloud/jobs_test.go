@@ -85,7 +85,7 @@ func TestHotelJobs(t *testing.T) {
 		t.Error("the home page should have the jobs band with the count")
 	}
 	page := get(s, link).Body.String()
-	for _, want := range []string{`"@type":"JobPosting"`, `"employmentType":"FULL_TIME"`, `"addressLocality":"Ikeja"`, `"currency":"NGN"`, "Never pay money", `name="phone"`, `rel="canonical" href="https://ghms.ng` + link} {
+	for _, want := range []string{`"@type":"JobPosting"`, `"employmentType":"FULL_TIME"`, `"addressLocality":"Ikeja"`, `"currency":"NGN"`, "Never pay to get a job", `name="phone"`, `rel="canonical" href="https://ghms.ng` + link} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the job page should have %q", want)
 		}

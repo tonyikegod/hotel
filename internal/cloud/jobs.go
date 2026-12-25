@@ -111,6 +111,8 @@ type JobAd struct {
 	HotelURL string `json:"hotel_url,omitempty"`
 	Apps     int    `json:"applications"`
 	NewApps  int    `json:"new_applications"`
+	Fresh    bool   `json:"-"` // posted in the last three days
+	LeftDays int    `json:"-"` // days until the last day, 0 = today
 }
 
 func (a JobAd) RoleName() string { return roleName(a.Role) }
@@ -141,6 +143,20 @@ func (a JobAd) Pay() string {
 		return "Up to " + Naira(a.PayMax) + " a month"
 	}
 	return ""
+}
+
+// Initials are the hotel's, for the mark beside each job: "PC".
+func (a JobAd) Initials() string { return initials(a.Hotel) }
+
+func initials(name string) string {
+	var out []rune
+	for _, w := range strings.Fields(name) {
+		r := []rune(w)
+		if len(out) < 2 && unicode.IsLetter(r[0]) {
+			out = append(out, unicode.ToUpper(r[0]))
+		}
+	}
+	return string(out)
 }
 
 // Dial is the phone as people type it: 0803…
@@ -200,6 +216,13 @@ func (s *Server) scanJob(sc interface{ Scan(...any) error }) (JobAd, error) {
 	var slug string
 	err := sc.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug)
 	a.HotelURL = s.HotelURL(slug)
+	if t, e := time.Parse(time.RFC3339, a.CreatedAt); e == nil {
+		a.Fresh = s.now().Sub(t) < 72*time.Hour
+	}
+	if last, e := time.Parse("2006-01-02", a.ClosesOn); e == nil {
+		today, _ := time.Parse("2006-01-02", s.today())
+		a.LeftDays = int(last.Sub(today).Hours() / 24)
+	}
 	return a, err
 }
 
@@ -571,6 +594,9 @@ func (p Seeker) Short() string {
 
 func (p Seeker) Where() string { return p.Town + ", " + place(p.State) }
 
+// Initials are for the round mark beside a person: "AO" from "Ada O.".
+func (p Seeker) Initials() string { return initials(p.Name) }
+
 func seekerFilter(q url.Values) (jobFilters, string, vals) {
 	f, where, v := jobFilter(q)
 	return f, strings.ReplaceAll(where, "a.", "p."), v
@@ -806,11 +832,24 @@ func (s *Server) jobRemoveStart(w http.ResponseWriter, r *http.Request) {
 	s.jobsRender(w, r, http.StatusOK, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": guide.Masked(phone), "Purpose": "remove", "Private": true})
 }
 
+// jobStats are the real counts the jobs pages show at the top.
+type jobStats struct{ Jobs, Hotels, People int }
+
+func (s *Server) jobStats(ctx context.Context) jobStats {
+	var st jobStats
+	s.jobRow(ctx, `SELECT count(*),count(DISTINCT a.tenant_id) FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob, vals{"today": s.today()}).Scan(&st.Jobs, &st.Hotels)
+	s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM job_seekers WHERE removed_reason='' AND expires_on>=?`, s.today()).Scan(&st.People)
+	return st
+}
+
 // jobsRender shows a jobs page in the platform's look.
 func (s *Server) jobsRender(w http.ResponseWriter, r *http.Request, status int, title string, d map[string]any) {
 	d["Tile"] = platformPolicy(w) // the platform's own script (menu, install) may run, as on every ghms.ng page
 	d["Title"], d["Path"] = title, r.URL.Path
 	d["Roles"], d["Kinds"], d["States"] = jobRoles, jobKinds, guide.States
+	if v := d["View"]; v == "jobs" || v == "people" || v == "post" {
+		d["Stats"] = s.jobStats(r.Context())
+	}
 	if d["Desc"] == nil {
 		d["Desc"] = "Hotel jobs across Nigeria, and people looking for hotel work."
 	}
