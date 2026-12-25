@@ -1,19 +1,20 @@
 {{template "top" .}}
 {{if eq .View "states"}}
 <h1>Find hotels by state</h1><p class="lead">All 36 states and Abuja (FCT){{if .Total}}: {{num .Total}} hotel{{if ne .Total 1}}s{{end}} so far{{end}}.</p>
+<div class="ctas go"><button type="button" id="near" class="light wide">{{template "pin-icon"}}Hotels near me</button>{{if .Map}}<button type="button" id="g-map" class="light wide" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p>
+{{if .Map}}<div id="g-maps" class="g-maps" data-state="{{.MapState}}"{{with .MapZoom}} data-start="{{.}}"{{end}} hidden>{{template "mapbox" .}}<p class="muted small" id="g-key">A number is how many hotels are in that area. It is not the place of a hotel. A blue pin is a hotel whose place we have checked.</p><p class="muted small" id="g-left" role="status"></p></div>{{end}}
 <div class="statebox" id="results">{{template "guide-search" .}}<ul class="states all">{{range .States}}<li><a href="{{.URL}}"><b>{{.Name}}</b>{{if $.Total}}<span>{{if eq .N 1}}1 hotel{{else if .N}}{{num .N}} hotels{{else}}None yet{{end}}</span>{{end}}</a></li>{{end}}</ul>
 {{template "pager" .Pager}}</div>
-<div class="ctas go"><button type="button" id="near" class="light wide">{{template "pin-icon"}}Hotels near me</button></div><p id="hint" role="status"></p>
 <p class="muted">A guide to hotels we know of. It isn’t a full list of every hotel in Nigeria.</p>
 {{else if eq .View "list"}}
 <p class="crumbs"><a href="/directory">All states</a>{{if .City}} › <a href="{{stateurl .State}}">{{place .State}}</a>{{end}}</p><h1>{{.Place}}</h1>
 {{with .Intro}}<p class="lead">{{.}}</p>{{end}}
 {{template "guide-search" .}}
 {{with .Towns}}<div class="strip towns"><a href="{{stateurl $.State}}"{{if not $.City}} aria-current="true"{{end}}>All</a>{{range .}}<a href="{{townurl $.State .Name}}"{{if eq .Name $.City}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>{{end}}
-<div class="ctas tools"><a class="btn light to-side" href="#filters">Filters{{with .HasOn}} <b class="count-on">{{.}}</b>{{end}}</a><button type="button" id="near" class="light">{{template "pin-icon"}}Near me</button>{{if .Pins}}<button type="button" id="g-map" class="light" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p>
+<div class="ctas tools"><a class="btn light to-side" href="#filters">Filters{{with .HasOn}} <b class="count-on">{{.}}</b>{{end}}</a><button type="button" id="near" class="light">{{template "pin-icon"}}Near me</button>{{if .Map}}<button type="button" id="g-map" class="light" aria-expanded="false" aria-controls="g-maps">Show map</button>{{end}}</div><p id="hint" role="status"></p>
 <div class="beside"><aside class="side" id="filters" tabindex="-1" aria-labelledby="filters-title"><div class="side-top"><h2 id="filters-title">Filters</h2><a class="x" href="#results" aria-label="Close the filters">×</a></div>
 <h3 id="f-has">Facilities</h3><div role="group" aria-labelledby="f-has">{{range .Facilities}}<label class="tick"><input form="f" type="checkbox" name="has" value="{{.Key}}"{{if .On}} checked{{end}}>{{.Name}}</label>{{end}}</div><p class="muted small">From other listings. Please confirm with the hotel.</p><div class="side-go"><button form="f">Show hotels</button>{{if .HasOn}}<a class="plain" href="{{or .Here "/directory"}}{{with .Q}}?q={{.}}{{end}}">Clear</a>{{end}}</div></aside>
-<div>{{if .Pins}}<div id="g-maps" class="g-maps" hidden>{{template "mapbox" .}}</div>{{end}}
+<div>{{if .Map}}<div id="g-maps" class="g-maps" data-state="{{.MapState}}"{{with .MapZoom}} data-start="{{.}}"{{end}} hidden>{{template "mapbox" .}}<p class="muted small" id="g-key">A number is how many hotels are in that area. It is not the place of a hotel. A blue pin is a hotel whose place we have checked.</p><p class="muted small" id="g-left" role="status"></p></div>{{end}}
 {{if .Results}}<h2 class="first">Book online</h2>{{template "cards" .}}{{with .MoreJoined}}<p class="after"><a class="btn light" href="{{.}}">See all hotels you can book</a></p>{{end}}{{if .Hotels}}<h2>More hotels</h2>{{end}}{{end}}
 <div id="results">{{if .Meant}}<p class="note" role="status">Nothing is spelt that way. Showing <strong>{{.Meant}}</strong>.</p>{{else if .Close}}<p class="note" role="status">No hotel matches all of that. These are the closest.</p>{{end}}{{if .Hotels}}<p class="range"><strong>{{with .Pager}}{{if eq .Total 1}}1 hotel{{else if eq .Pages 1}}{{.Total}} hotels{{else}}{{num .From}}–{{num .To}} of {{num .Total}} hotels{{end}}{{end}}</strong> · not bookable online here{{if .Calls}}, call them directly{{end}}</p><ul class="guide">{{range .Hotels}}{{template "guide-card" .}}{{end}}</ul>
 {{template "pager" .Pager}}

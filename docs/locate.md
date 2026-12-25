@@ -125,6 +125,21 @@ sudo -u hms hms locate undo -data /var/lib/hms -run N               # takes back
 say "about", and directions, the shared link and the data for search engines
 leave the point out. Google Maps then looks for the hotel by name.
 
+## Hotels without a position on the public map (T142)
+
+The map in the directory (`/directory`, a state's or a town's page, "Show
+map") counts every public hotel, whether or not its place is known:
+
+- **Far out** (up to zoom 7): one number for each state, with all its hotels.
+- **Closer in:** one number for each town or part of town, with its hotels
+  that have no approved position. Approved ones are pins and leave the number.
+- **The number is not a hotel's place,** and the page says so. It opens the
+  list. No position is made up or saved: `internal/guide/areas.go` only finds
+  the town in the map index, and remembers it while the server runs.
+- A town the map doesn't have, or has twice, gets no number. The state's page
+  says how many hotels that leaves out; the state's own number has them.
+- Only published hotels count, as everywhere in the directory.
+
 ## Where the data comes from
 
 - **OpenStreetMap**, Nigeria extract (for example Geofabrik's

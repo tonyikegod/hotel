@@ -30,6 +30,6 @@ function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + qu
   link(x) { const a = x.lat_e6 / 1e6, b = x.lng_e6 / 1e6; return 'https://www.openstreetmap.org/?mlat=' + a + '&mlon=' + b + '#map=18/' + a + '/' + b; },
   async decide(approve) {
     if (approve && !await this.ask('Approve ' + plural(this.picked.length, 'position') + '?', 'Each becomes the hotel’s place on the public map. Only approve what you have looked at.', 'Approve')) return;
-    const r = await this.act('/guide/locate/decide', { ids: this.picked, approve, exact: approve ? this.exact : '', evidence: this.how }, approve ? 'Approved' : 'Rejected');
-    if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.reload(); }
+    const r = await this.act('/guide/locate/decide', { ids: this.picked, approve, exact: approve ? this.exact : '', evidence: this.how }, 'Checked');
+    if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.exact = ''; this.reload(); }
   } }; }
