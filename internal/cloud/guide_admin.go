@@ -152,6 +152,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	do(false, "/pins/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecidePin(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "precision"), str(in, "evidence"))
 	})
+	s.pinDeskRoutes(do)
 	s.photoRoutes(m, get, do)
 	get("/photo-counts", func(r *http.Request) (any, error) { return s.guide.PhotoCounts(r.Context()) })
 	do(false, "/photo-category", func(r *http.Request, a Admin, in map[string]any) (any, error) {
