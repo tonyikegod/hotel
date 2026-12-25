@@ -401,10 +401,10 @@ func TestLocateRunAppliesSafelyAndUndoes(t *testing.T) {
 	var high, area int64
 	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND class='high'`, exc).Scan(&high)
 	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND class='area'`, quiet).Scan(&area)
-	if _, _, err := g.DecidePins(ctx, "reviewer", []int64{high}, true, "ok"); err == nil {
+	if _, _, err := g.DecidePins(ctx, "reviewer", []int64{high}, true, "", "ok"); err == nil {
 		t.Fatal("approved without saying how it was checked")
 	}
-	done, probs, err := g.DecidePins(ctx, "reviewer", []int64{high, area}, true, "Compared with the satellite view and the hotel's website")
+	done, probs, err := g.DecidePins(ctx, "reviewer", []int64{high, area}, true, "", "Compared with the satellite view and the hotel's website")
 	if err != nil || done != 1 || len(probs) != 1 {
 		t.Fatal(done, probs, err)
 	}

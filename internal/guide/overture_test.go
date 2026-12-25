@@ -9,8 +9,103 @@ import (
 	"testing"
 )
 
-// The file is made with the official overturemaps tool's own writer (2.2.0)
-// from made-up places.
+// testdata/overture.geojsonseq is made with the official overturemaps tool's
+// own writer (2.2.0) from made-up places.
+
+func TestOvertureRun(t *testing.T) {
+	warri(t)
+	x, g := testMap(t), open(t)
+	exc := hotel(t, g, "Hotel Excellence & Suites", "Delta", "Warri", "No 15 Okumagba Avenue") // on both; the number differs
+	blue := hotel(t, g, "Blue Moon Hotel", "Delta", "Warri", "3 Airport Rd")
+	quiet := hotel(t, g, "Quiet Hotel", "Delta", "Warri", "GRA") // the name alone
+	nowhere := hotel(t, g, "Nowhere Hotel", "Delta", "Warri", "")
+	file, err := os.ReadFile("testdata/overture.geojsonseq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := g.StartLocate(ctx, "a", LocateScope{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.LocateOverture(ctx, x, "a", LocateScope{}, "o", bytes.NewReader(file)); err == nil {
+		t.Fatal("two runs at once")
+	}
+	runAll(t, g, x)
+	if _, err := g.ApplyLocate(ctx, "a", 1, false); err != nil { // our own map's proposals wait: the other source looks all the same
+		t.Fatal(err)
+	}
+	before := snapshot(t, g)
+	rep, err := g.LocateOverture(ctx, x, "a", LocateScope{}, "o.geojsonseq", bytes.NewReader(file))
+	if err != nil || rep.Run != 2 || rep.Hotels != 4 || rep.Fits[FitGood] != 2 || rep.Fits[FitName] != 1 || rep.Agree != 2 || rep.Against != 0 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE source='Overture Places'`) != 0 {
+		t.Fatal("proposed before it was applied")
+	}
+	done, err := g.ApplyLocate(ctx, "a", 2, false)
+	if err != nil || done.Added[ClassHigh] != 2 || done.Unmatched != 2 {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if snapshot(t, g) != before || count(t, g, `SELECT count(*) FROM pins WHERE hotel_id IN (?,?) AND source='Overture Places'`, quiet, nowhere) != 0 {
+		t.Fatal("more than the good ones was proposed, or a record changed")
+	}
+	if count(t, g, `SELECT count(*) FROM pins WHERE hotel_id=? AND run_id=2 AND source='Overture Places' AND precision='unknown' AND class='high' AND evidence LIKE '%number is 15 in our address and 5 in theirs%' AND evidence LIKE '%same place%' AND evidence LIKE '%id a1%'`, exc) != 1 {
+		t.Fatal("the evidence is not complete")
+	}
+
+	// A person must say what they saw; then the other proposals stop waiting.
+	var a, b int64
+	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND run_id=2`, exc).Scan(&a)
+	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND run_id=2`, blue).Scan(&b)
+	if n, probs, err := g.DecidePins(ctx, "r", []int64{a}, true, "", "Compared with the satellite view"); err != nil || n != 0 || len(probs) != 1 {
+		t.Fatal("approved without saying how exact it is:", n, probs, err)
+	}
+	if _, _, err := g.DecidePins(ctx, "r", []int64{a}, true, "area", "Compared with the satellite view"); err == nil {
+		t.Fatal("an area was accepted")
+	}
+	if n, probs, err := g.DecidePins(ctx, "r", []int64{a}, true, "building", "Compared with the satellite view"); err != nil || n != 1 {
+		t.Fatal(n, probs, err)
+	}
+	if n, _, err := g.DecidePins(ctx, "r", []int64{b}, true, "street", "Compared with the satellite view"); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND pin_precision='building'`, exc) != 1 || count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND pin_precision='street'`, blue) != 1 {
+		t.Fatal("how exact they are was not kept")
+	}
+	list, err := g.LocateCandidates(ctx, "", "", 1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range list["rows"].([]Row) {
+		if r["hotel_id"] == exc || r["hotel_id"] == blue {
+			t.Error("still waits though a person approved a position:", r)
+		}
+	}
+	// Taking one source back leaves the other and what a person decided.
+	mine := count(t, g, `SELECT count(*) FROM pins WHERE run_id=1`)
+	if removed, kept, err := g.UndoLocate(ctx, "a", 2); err != nil || removed != 0 || kept != 2 || count(t, g, `SELECT count(*) FROM pins WHERE run_id=1`) != mine {
+		t.Fatal(removed, kept, err)
+	}
+	// The source travels with the results.
+	var out bytes.Buffer
+	if _, err := g.ExportLocate(ctx, 1, &out); err != nil || !strings.Contains(out.String(), `"source":"OpenStreetMap"`) {
+		t.Fatal(err)
+	}
+}
+
+// Where our own map puts the hotel somewhere else, a person has to choose.
+func TestOvertureAgainstOurMap(t *testing.T) {
+	warri(t)
+	g := open(t)
+	id := hotel(t, g, "Blue Moon Hotel", "Delta", "Warri", "3 Airport Rd")
+	g.DB.Exec(`INSERT INTO locate_runs(id,label,status,asked_by,created_at) VALUES(1,'x','done','x','x')`)
+	g.DB.Exec(`INSERT INTO locate_items(run_id,hotel_id,status,class,lat_e6,lng_e6) VALUES(1,?,'done','high',5600000,5700000)`, id)
+	file, _ := os.ReadFile("testdata/overture.geojsonseq")
+	rep, err := g.LocateOverture(ctx, nil, "a", LocateScope{}, "o", bytes.NewReader(file))
+	if err != nil || rep.Against != 1 || count(t, g, `SELECT count(*) FROM locate_items WHERE run_id=2 AND class='conflict' AND lat_e6 IS NULL AND others LIKE '%Overture Places%'`) != 1 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+}
+
 func TestCompareOverture(t *testing.T) {
 	warri(t)
 	x, g := testMap(t), open(t)

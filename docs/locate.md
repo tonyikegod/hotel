@@ -96,11 +96,30 @@ cd /tmp && sudo -u hms hms locate compare -data /var/lib/hms -run N -file /tmp/n
 - Its "confidence" says whether a place exists, not whether its point is right.
   Overture says most points in such lists are worked out from an address, so
   "good" can still be only the right street. Check on the satellite view.
-- **To go further:** at least 10 more confirmed hotels in the 200 of the pilot
-  (suggested, for the owner to decide). Proposing its positions would then need
-  its own source name on each pin, and a decision on the licences: CDLA
-  Permissive 2.0, Apache 2.0 (Foursquare) and CC0, and joined with
-  OpenStreetMap data possibly the ODbL.
+
+### Its positions as proposals (T141)
+
+On the pilot's 200 hotels (25 December 2026) it had 19 good fits, 17 of them
+hotels our own map did not have as "high". So it can also be a run of its own:
+
+```bash
+sudo -u hms hms locate overture -data /var/lib/hms -pilot -file /tmp/nigeria-places.geojsonseq   # or -state Lagos, or nothing for all
+sudo -u hms hms locate apply -data /var/lib/hms -run N -dry-run     # then without -dry-run
+sudo -u hms hms locate undo -data /var/lib/hms -run N               # takes back what nobody decided yet
+```
+
+- Only **good** fits are proposed, as "high", with the source "Overture Places",
+  its record's id and the lists it came from. The others are kept as "not
+  found", with the reason.
+- Where our own map has the hotel or its street too, agreement raises the score
+  and disagreement makes a conflict. A house number that differs, or a place
+  the source is unsure of, lowers it.
+- **The person who approves says what they saw:** the hotel's building, or only
+  the right street. Without that it can't be approved. After one approval, the
+  hotel's other proposals no longer wait.
+- **For the owner, before many are published:** the licences are CDLA
+  Permissive 2.0, Apache 2.0 (Foursquare, with its notice) and CC0. Joined with
+  OpenStreetMap data the ODbL may apply. Credits: overturemaps.org.
 
 **A position right only to the street** is never a place to go to: distances
 say "about", and directions, the shared link and the data for search engines

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -18,15 +19,15 @@ import (
 )
 
 // Comparing a finished run with a second source of places, Overture Places
-// (T140). It only reads the directory and writes a file for a person: nothing
-// here proposes or changes a position. Whether the source is worth more than
-// that is what the comparison is for.
+// (T140), which only writes a file for a person, and looking for hotels in it
+// as a run of its own (T141).
 
 // place is one place to stay in the Overture file.
 type place struct {
 	id, name, address, sources string
 	names                      []string
 	streets                    []string // StreetKeys of its address
+	number                     string   // its house number there
 	phones                     []string
 	lat, lng, confidence       float64
 	closed                     bool // for now, says the source
@@ -121,6 +122,9 @@ func readOverture(in io.Reader) (places []*place, all int, err error) {
 					for _, x := range parts(a.Freeform) {
 						if x.street != "" && !x.near {
 							at.streets = append(at.streets, x.street)
+							if at.number == "" {
+								at.number = x.number
+							}
 							break
 						}
 					}
@@ -183,14 +187,14 @@ func otherNames(raw json.RawMessage) (out []string) {
 
 // How well a place of the second source fits a hotel of ours.
 const (
-	FitGood    = "good"      // the name, and the phone or street too, in one place
-	FitName    = "name only" // the name alone, in one place
-	FitSeveral = "several"   // more than one place fits
-	FitDoubt   = "doubtful"  // it fits, but something speaks against its point
-	FitNone    = "not found" //
-	stacked    = 5           // a point this many places share is a street's or town's middle, not a hotel
-	sameKm     = 0.3         // two points this close are one place
-	secondName = "Overture Places"
+	FitGood        = "good"      // the name, and the phone or street too, in one place
+	FitName        = "name only" // the name alone, in one place
+	FitSeveral     = "several"   // more than one place fits
+	FitDoubt       = "doubtful"  // it fits, but something speaks against its point
+	FitNone        = "not found" //
+	stacked        = 5           // a point this many places share is a street's or town's middle, not a hotel
+	sameKm         = 0.3         // two points this close are one place
+	overtureSource = "Overture Places"
 )
 
 type fit struct {
@@ -274,6 +278,56 @@ func second(h Seeking, own string, phones map[string]bool, words map[string][]*p
 	return out
 }
 
+// matcher looks for hotels among the places of the second source.
+type matcher struct {
+	x              *geoindex.Index // may be nil
+	words, byPhone map[string][]*place
+	phones         map[int64]map[string]bool
+}
+
+func (g *Store) newMatcher(ctx context.Context, x *geoindex.Index, places []*place) (*matcher, error) {
+	words, byPhone := map[string][]*place{}, map[string][]*place{}
+	for _, p := range places {
+		seen := map[string]bool{}
+		for _, n := range p.names {
+			for _, w := range geoindex.Telling(n) {
+				if !seen[w] {
+					seen[w] = true
+					words[w] = append(words[w], p)
+				}
+			}
+		}
+		for _, t := range p.phones {
+			if !seen[t] {
+				seen[t] = true
+				byPhone[t] = append(byPhone[t], p)
+			}
+		}
+	}
+	phones, err := g.ownPhones(ctx)
+	return &matcher{x, words, byPhone, phones}, err
+}
+
+// find is the place that fits a hotel, and the hotel's own street and number
+// as we read them.
+func (m *matcher) find(ctx context.Context, h Seeking) (f fit, own part, err error) {
+	var home *quarter
+	if box, ok := scope(h.State, h.City); ok && m.x != nil {
+		if home, err = findQuarter(ctx, m.x, h, box, func(f geoindex.Feature) bool {
+			return inPlace(h.State, h.City, f.Lat, f.Lng) && CheckPin(h.State, f.Lat, f.Lng) == ""
+		}); err != nil {
+			return f, own, err
+		}
+	}
+	for _, p := range parts(h.Address) {
+		if p.street != "" && !p.near {
+			own = p
+			break
+		}
+	}
+	return second(h, own.street, m.phones[h.ID], m.words, m.byPhone, home), own, nil
+}
+
 // Compared counts what a comparison found, for a state or for all.
 type Compared struct {
 	Hotels, First, Good, New, Agree, Differ int
@@ -305,25 +359,7 @@ func (g *Store) CompareOverture(ctx context.Context, x *geoindex.Index, run int6
 	if len(places) == 0 {
 		return nil, errors.New("the file has no places to stay in Nigeria")
 	}
-	words, byPhone := map[string][]*place{}, map[string][]*place{}
-	for _, p := range places {
-		seen := map[string]bool{}
-		for _, n := range p.names {
-			for _, w := range geoindex.Telling(n) {
-				if !seen[w] {
-					seen[w] = true
-					words[w] = append(words[w], p)
-				}
-			}
-		}
-		for _, t := range p.phones {
-			if !seen[t] {
-				seen[t] = true
-				byPhone[t] = append(byPhone[t], p)
-			}
-		}
-	}
-	phones, err := g.ownPhones(ctx)
+	m, err := g.newMatcher(ctx, x, places)
 	if err != nil {
 		return nil, err
 	}
@@ -342,22 +378,10 @@ func (g *Store) CompareOverture(ctx context.Context, x *geoindex.Index, run int6
 		}
 		h := Seeking{ID: r["id"].(int64), Name: r["name"].(string), Address: r["address"].(string), City: r["city"].(string), State: r["state"].(string)}
 		class, la, lo := r["class"].(string), float64(r["la"].(int64))/1e6, float64(r["lo"].(int64))/1e6
-		var home *quarter
-		if box, ok := scope(h.State, h.City); ok && x != nil {
-			if home, err = findQuarter(ctx, x, h, box, func(f geoindex.Feature) bool {
-				return inPlace(h.State, h.City, f.Lat, f.Lng) && CheckPin(h.State, f.Lat, f.Lng) == ""
-			}); err != nil {
-				return nil, err
-			}
+		f, _, err := m.find(ctx, h)
+		if err != nil {
+			return nil, err
 		}
-		own := ""
-		for _, p := range parts(h.Address) {
-			if p.street != "" && !p.near {
-				own = p.street
-				break
-			}
-		}
-		f := second(h, own, phones[h.ID], words, byPhone, home)
 		st := rep.States[h.State]
 		if st == nil {
 			st = &Compared{}
@@ -453,7 +477,7 @@ func sheetCell(s string) string {
 
 func (r *CompareReport) String() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: %d places in Nigeria, %d of them places to stay.\n", secondName, r.Read, r.Lodging)
+	fmt.Fprintf(&b, "%s: %d places in Nigeria, %d of them places to stay.\n", overtureSource, r.Read, r.Lodging)
 	fmt.Fprintf(&b, "%d hotels: good %d, name only %d, several %d, doubtful %d, not found %d\n", r.Total.Hotels, r.Fits[FitGood], r.Fits[FitName], r.Fits[FitSeveral], r.Fits[FitDoubt], r.Fits[FitNone])
 	line := func(name string, c *Compared) {
 		fmt.Fprintf(&b, "%-14s %4d hotels · high on our map %d · good in the second source %d, %d of them not high on our map · the two agree %d, differ %d\n", name, c.Hotels, c.First, c.Good, c.New, c.Agree, c.Differ)
@@ -469,4 +493,156 @@ func (r *CompareReport) String() string {
 	line("All", &r.Total)
 	b.WriteString("Nothing was changed. None of these is a confirmed place: many of the source's points are worked out from an address, so check each on the satellite view.\n")
 	return b.String()
+}
+
+// SecondReport is what a run in the second source found.
+type SecondReport struct {
+	Run            int64
+	Read, Lodging  int
+	Hotels         int
+	Fits           map[string]int
+	Agree, Against int // with what our own map found
+}
+
+func (r *SecondReport) String() string {
+	return fmt.Sprintf("%s: %d places in Nigeria, %d of them places to stay.\nRun %d, %d hotels: good %d, name only %d, several %d, doubtful %d, not found %d.\nOf the good ones, our own map agrees with %d and puts %d somewhere else.\n"+
+		"Only the good ones can be proposed. Nothing is proposed until the run is applied.\n",
+		overtureSource, r.Read, r.Lodging, r.Run, r.Hotels, r.Fits[FitGood], r.Fits[FitName], r.Fits[FitSeveral], r.Fits[FitDoubt], r.Fits[FitNone], r.Agree, r.Against)
+}
+
+// LocateOverture looks for hotels in an Overture Places file and keeps the
+// answers as a finished run of its own (T141). From there it is like any run:
+// it can be tried, applied as positions for a person to check, and taken back.
+// Only good fits are kept as positions. How exact they are is left open,
+// because the source often works its points out from an address.
+func (g *Store) LocateOverture(ctx context.Context, x *geoindex.Index, who string, sc LocateScope, file string, in io.Reader) (*SecondReport, error) {
+	places, all, err := readOverture(in)
+	if err != nil {
+		return nil, err
+	}
+	if len(places) == 0 {
+		return nil, problem("the file has no places to stay in Nigeria")
+	}
+	picked, label, err := g.pickHotels(ctx, sc, overtureSource)
+	if err != nil {
+		return nil, err
+	}
+	m, err := g.newMatcher(ctx, x, places)
+	if err != nil {
+		return nil, err
+	}
+	ours, err := g.osmFound(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rep := &SecondReport{Read: all, Lodging: len(places), Hotels: len(picked), Fits: map[string]int{}}
+	started := g.ts()
+	found := make([]Located, len(picked))
+	for i, h := range picked {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		f, own, err := m.find(ctx, h)
+		if err != nil {
+			return nil, err
+		}
+		rep.Fits[f.class]++
+		found[i] = f.located(own, ours[h.ID], rep)
+	}
+	err = g.tx(ctx, false, func(tx *sql.Tx) error {
+		if err := noOpenRun(tx); err != nil {
+			return err
+		}
+		res, err := tx.Exec(`INSERT INTO locate_runs(label,map,status,source,asked_by,created_at,started_at,finished_at) VALUES(?,?,'done',?,?,?,?,?)`,
+			overtureSource+": "+label, clean(file, 200)+", "+strconv.Itoa(len(places))+" places to stay", overtureSource, who, started, started, g.ts())
+		if err != nil {
+			return err
+		}
+		if rep.Run, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		st, err := tx.Prepare(`INSERT INTO locate_items(run_id,hotel_id,status,tries,asked,class,lat_e6,lng_e6,precision,score,evidence,others,done_at) VALUES(?,?,'done',1,?,?,?,?,?,?,?,?,?)`)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		for i, h := range picked {
+			f := found[i]
+			others, _ := json.Marshal(f.Others)
+			if f.Others == nil {
+				others = []byte("[]")
+			}
+			if _, err := st.Exec(rep.Run, h.ID, h.Asked(), f.Class, e6(f.Lat), e6(f.Lng), f.Precision, f.Score, clean(f.Evidence, 600), string(others), g.ts()); err != nil {
+				return err
+			}
+		}
+		return g.log(tx, who, "locate_started", 0, fmt.Sprintf("run %d: %s, %d hotels", rep.Run, overtureSource, len(picked)))
+	})
+	return rep, err
+}
+
+// located is a fit as a result of a run, weighed against what our own map
+// found for the hotel.
+func (f fit) located(own part, ours *Located, rep *SecondReport) Located {
+	if f.p == nil {
+		return Located{Class: ClassUnmatched, Evidence: "Not in " + overtureSource}
+	}
+	p := f.p
+	entry := "“" + p.name + "”"
+	if p.address != "" {
+		entry += ", " + p.address
+	}
+	from := fmt.Sprintf(" (from %s, id %s)", p.sources, p.id)
+	if f.class != FitGood {
+		return Located{Class: ClassUnmatched, Evidence: overtureSource + " has " + entry + ", but " + map[string]string{FitName: "only the name is the same", FitSeveral: f.why, FitDoubt: f.why}[f.class] + from}
+	}
+	score := 60
+	why := []string{overtureSource + " has " + entry + ": " + f.why + " agree"}
+	if own.number != "" && p.number != "" && own.number != p.number {
+		score -= 15
+		why = append(why, "but the number is "+own.number+" in our address and "+p.number+" in theirs")
+	}
+	if p.confidence < 0.5 {
+		score -= 15
+		why = append(why, "the source is not sure it exists")
+	}
+	if ours != nil {
+		km := Km(ours.Lat, ours.Lng, p.lat, p.lng)
+		near := sameKm
+		if ours.Class == ClassStreet {
+			near = 1.5
+		}
+		if km > near {
+			rep.Against++
+			return Located{Class: ClassConflict, Score: score / 2, Evidence: fmt.Sprintf("Our own map puts the hotel or its street %.1f km from where %s has it", km, overtureSource),
+				Others: []MapSpot{{Lat: p.lat, Lng: p.lng, Label: overtureSource + ", " + entry + from}}}
+		}
+		rep.Agree++
+		if ours.Class == ClassHigh {
+			score += 35
+			why = append(why, "our own map has the hotel at the same place")
+		} else {
+			score += 15
+			why = append(why, "our own map has the street close by")
+		}
+	}
+	return Located{Class: ClassHigh, Lat: p.lat, Lng: p.lng, Precision: "unknown", Score: min(score, 100),
+		Evidence: strings.Join(why, "; ") + ". Look whether the point is the building or only the street" + from}
+}
+
+// osmFound is what the newest finished run on our own map found for each
+// hotel: the hotel itself or its street.
+func (g *Store) osmFound(ctx context.Context) (map[int64]*Located, error) {
+	rows, err := g.rows(ctx, `SELECT i.hotel_id id,i.class,i.lat_e6 la,i.lng_e6 lo FROM locate_items i JOIN locate_runs r ON r.id=i.run_id
+	 WHERE r.source=? AND r.status IN ('done','applied') AND i.status='done' AND i.lat_e6 IS NOT NULL
+	 AND i.class IN ('high','street') AND NOT EXISTS (SELECT 1 FROM locate_items j JOIN locate_runs q ON q.id=j.run_id
+	  WHERE j.hotel_id=i.hotel_id AND j.status='done' AND q.source=r.source AND q.status IN ('done','applied') AND q.id>r.id)`, osmSource)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]*Located{}
+	for _, r := range rows {
+		out[r["id"].(int64)] = &Located{Class: r["class"].(string), Lat: float64(r["la"].(int64)) / 1e6, Lng: float64(r["lo"].(int64)) / 1e6}
+	}
+	return out, nil
 }
