@@ -437,7 +437,7 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 	if h.Phone != "" {
 		ld["telephone"] = h.Phone
 	}
-	if h.Lat != 0 {
+	if h.Lat != 0 && !h.Roughly { // a street is not where the hotel is
 		ld["geo"] = map[string]any{"@type": "GeoCoordinates", "latitude": h.Lat, "longitude": h.Lng}
 		ld["hasMap"] = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%v,%v", h.Lat, h.Lng)
 	}

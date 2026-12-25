@@ -57,6 +57,7 @@ func TestLocateCommands(t *testing.T) {
 		{"status", "-data", scraper},
 		{"status", "-data", scraper, "-json"},
 		{"sample", "-data", scraper, "-run", "1", "-out", filepath.Join(dir, "sample.csv")},
+		{"compare", "-data", scraper, "-run", "1", "-index", index, "-file", "../../internal/guide/testdata/overture.geojsonseq", "-out", filepath.Join(dir, "compare.csv")},
 		{"export", "-data", scraper, "-run", "1", "-out", filepath.Join(dir, "results.jsonl")},
 		{"import", "-data", vps, "-file", filepath.Join(dir, "results.jsonl")},
 		{"apply", "-data", vps, "-run", "1", "-dry-run"},

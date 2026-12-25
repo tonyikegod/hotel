@@ -63,6 +63,49 @@ Each result keeps its evidence: the map element (an
 - **Streets are also looked for** as road, expressway or highway ("Asaba-Agbor
   Hwy" and "Asaba-Agbor Expressway"), and by the map's other and old names.
 
+## A second source: Overture Places (T140)
+
+Overture Places is a free list of places that contains no OpenStreetMap data,
+so a hotel both have is better evidence. `hms locate compare` puts it beside a
+finished run. **It changes nothing**: no candidate, no position, only a file
+for a person. On the scraper VPS (the tool needs Python; it is not part of
+hms and nothing of it goes on the main VPS):
+
+```bash
+python3 -m venv /root/overture && /root/overture/bin/pip install overturemaps
+cd /root && /root/overture/bin/overturemaps download --bbox=2.6,4.2,14.7,13.9 -f geojsonseq --type=place -o nigeria-places.geojsonseq
+scp nigeria-places.geojsonseq root@107.174.37.20:/tmp/
+```
+
+On the main VPS, with the number of the finished run:
+
+```bash
+cd /tmp && sudo -u hms hms locate compare -data /var/lib/hms -run N -file /tmp/nigeria-places.geojsonseq -out /tmp/compare.csv
+```
+
+| Second source | Meaning |
+|---|---|
+| **good** | One place, with the hotel's name and also its phone or street |
+| **name only** | One place with the name, nothing else agrees |
+| **several** | More than one place fits |
+| **doubtful** | It fits, but its point is shared by five or more places, or is far from the hotel's part of town, or it is closed for now |
+| **not found** | None |
+
+- Phones that several hotels or places give don't count. Places closed for
+  good, abroad, or of another kind are left out.
+- Its "confidence" says whether a place exists, not whether its point is right.
+  Overture says most points in such lists are worked out from an address, so
+  "good" can still be only the right street. Check on the satellite view.
+- **To go further:** at least 10 more confirmed hotels in the 200 of the pilot
+  (suggested, for the owner to decide). Proposing its positions would then need
+  its own source name on each pin, and a decision on the licences: CDLA
+  Permissive 2.0, Apache 2.0 (Foursquare) and CC0, and joined with
+  OpenStreetMap data possibly the ODbL.
+
+**A position right only to the street** is never a place to go to: distances
+say "about", and directions, the shared link and the data for search engines
+leave the point out. Google Maps then looks for the hotel by name.
+
 ## Where the data comes from
 
 - **OpenStreetMap**, Nigeria extract (for example Geofabrik's
