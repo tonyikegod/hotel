@@ -74,6 +74,26 @@
 <template x-if="x.status==='done'"><div class="row"><button class="btn ghost" x-show="x.found.address&&x.found.address.value&&x.found.compare.address==='different'" :disabled="busy" @click="useAddress(x)">Use this address</button><a class="btn ghost" :href="to('directory',{rec:x.hotel_id})">Open the record</a><button class="btn" x-show="!x.seen_at" :disabled="busy" @click="seen(x)">Done with it</button><small x-show="x.seen_at" x-text="'Dealt with by '+x.seen_by"></small></div></template></article></template>
 <div class="empty" x-show="d&&!d.total"><b>Nothing here.</b><p>Look some hotels up, or choose another list.</p></div><div class="pager" x-pager="nums()"></div></section></div></template>
 
+<!-- ==== the Pin desk (T145) ==== -->
+<template x-if="tab==='pindesk'"><div x-data="pinDesk()">
+<template x-if="n"><div class="kpis"><template x-for="k in [['Still to place',n.left_,'With a street address and no position'],['Placed by you today',n.mine_today,'Approved at once'],['Put aside',n.set_aside,'They come back after two months'],['No street address',n.no_address,'Can’t be placed until the record has one']]" :key="k[0]"><div class="kpi"><span x-text="k[0]"></span><strong x-text="number(k[1])"></strong><small x-text="k[2]"></small></div></template></div></template>
+<div class="filters"><select aria-label="State" @change="set({state:$event.target.value})"><option value="">All states, big towns first</option><template x-for="x in STATES" :key="x"><option :selected="state===x" x-text="x"></option></template></select></div>
+<p class="err" role="alert" x-show="err" x-text="err"></p>
+<div class="empty" x-show="ready&&!h&&!err"><b>No hotel is left to place here.</b><p>Choose another state.</p></div>
+<template x-if="h"><div class="pindesk"><section class="card"><h2 x-text="h.name"></h2><p x-text="[h.address,h.city,h.state].filter(Boolean).join(', ')"></p>
+<div class="row"><template x-for="c in h.phones" :key="c.value"><a class="btn ghost" :href="'tel:'+c.value" x-text="'Call '+c.value+(c.status==='approved'?'':' (not checked)')"></a></template><a class="btn ghost" target="_blank" rel="noopener noreferrer" :href="web()">Search the web</a><a class="btn ghost" :href="to('directory',{rec:h.id})">Open the record</a></div>
+<template x-if="h.points.length"><div><h3>Suggestions</h3><template x-for="(x,i) in h.points" :key="x.id"><div class="line"><span><b x-text="(i+1)+'. '+x.source"></b><small x-text="x.evidence"></small></span><button type="button" @click="use(x)">Use this spot</button></div></template></div></template>
+<h3>Find a street or place</h3><form class="row" @submit.prevent="find()"><input aria-label="Street, area or landmark" x-model="q" maxlength="160" style="flex:1"><button class="btn ghost" :disabled="busy">Find</button></form>
+<template x-for="(x,i) in found||[]" :key="i"><div class="line"><span><b x-text="x.what"></b><small x-text="x.label"></small></span><button type="button" @click="go(x)">Show</button></div></template><p x-show="found&&!found.length">Nothing found. Try only the street and the town.</p>
+<form @submit.prevent="place()"><h3>Put it on the map</h3><p x-text="spot?'Spot: '+spot.lat+', '+spot.lng+'. Drag the pin to move it.':(m?'Tap the hotel on the map, or use a suggestion.':'Our own map is not on this server, so paste the position below.')"></p>
+<label>Or paste a position<input x-model="link" placeholder="6.4598, 7.5380"></label>
+<label>What is at this spot?<select x-model="exact"><option value="building">The hotel’s building</option><option value="street">Only the right street</option></select></label>
+<label>How do you know?<input x-model="how" list="desk-how" required minlength="10" maxlength="300" placeholder="Called the hotel: opposite First Bank"></label><datalist id="desk-how"><template x-for="x in HOW" :key="x"><option :value="x"></option></template></datalist>
+<button class="btn" :disabled="busy||!(spot||link.trim())">Save and next</button><p><small>Guests see it at once. Never copy a position from Google Maps: its terms don’t allow keeping it. Use it only to compare.</small></p></form>
+<form class="row" @submit.prevent="leave()"><select aria-label="Why you leave it" x-model="why" required><option value="">Can’t place it?</option><template x-for="(v,k) in LEAVE" :key="k"><option :value="k" x-text="v"></option></template></select><button class="btn ghost" :disabled="busy||!why">Put aside</button></form></section>
+<section class="card deskmap" x-show="m"><div x-ref="map" role="application" aria-label="Map: tap where the hotel is"></div></section></div></template>
+</div></template>
+
 <!-- ==== hotel positions ==== -->
 <template x-if="tab==='positions'"><div x-data="positions()">
 <template x-if="c"><div><div class="kpis"><template x-for="k in [['Can be found by distance',c.all.eligible,'Public, with an approved position','pinned'],['Approved positions',c.all.verified,'Of '+number(c.all.records)+' records','pinned'],['Proposed, not approved',c.all.candidate,number(c.all.strong)+' where the street agrees too','pins'],['Street address only',c.all.address,'No position from any source yet','no_pin']]" :key="k[0]"><a class="kpi" :href="to('directory',{queue:k[3]})"><span x-text="k[0]"></span><strong x-text="number(k[1])"></strong><small x-text="k[2]"></small></a></template></div>

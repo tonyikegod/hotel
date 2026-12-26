@@ -146,6 +146,25 @@ number. **You send it yourself**: nothing goes out from the server.
   numbers you know are the hotel's, and don't send the same message to a long
   list: that is spam, and WhatsApp blocks numbers for it.
 
+## The Pin desk (T145)
+
+**Console → Pin desk** gives one hotel at a time beside our own map, for
+hotels with a street address and no position. Published ones and big towns
+come first; choose a state to stay in it.
+
+- Two people never get the same hotel: it is kept for one person for 20
+  minutes, then goes back in line.
+- Tap the spot, use a suggestion, find a street, or paste a position. Say
+  whether it is the building or only the street, and how you know.
+- **It is approved at once,** because a person has just checked it. It is in
+  the history under their name, and a record's position can be rejected later.
+- "Put aside" (can't find it, wrong address, closed) hides it for two months.
+  It changes nothing in the record.
+- A hotel without a street address can't be placed until the record has one.
+- Don't copy positions from Google Maps: its terms don't allow keeping them.
+  "Find" asks our own map first, then the address search (`HMS_GEOCODER_URL`),
+  one search for each press.
+
 ## Hotels without a position on the public map (T142)
 
 The map in the directory (`/directory`, a state's or a town's page, "Show
