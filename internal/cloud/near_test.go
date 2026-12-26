@@ -380,7 +380,7 @@ func TestHomePictureWaitsForTheVisitor(t *testing.T) {
 	b := get(s, "/").Body.String()
 	_, fig, _ := strings.Cut(b, `<figure class="near-show">`)
 	fig, _, _ = strings.Cut(fig, "</figure>")
-	if fig != `<img src="`+asset("images/hotel.svg")+`" width="840" height="560" alt="" fetchpriority="high">` {
+	if fig != `<img src="`+asset("images/hotel-night.svg")+`" width="840" height="560" alt="" fetchpriority="high">` {
 		t.Error("the home picture shows a hotel before we know where the visitor is:", fig)
 	}
 }

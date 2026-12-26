@@ -1983,6 +1983,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
 
+**The home page (T150).** The hotel at night (`images/hotel-night.svg`, made from the day drawing by `docs/design/night.py`) with the search in front, and the number of listed hotels and states from the directory itself. Styles are still written into the page, which stays under 50 KB.
+
 **Where every hotel stands, and safe review (T148, T149).** Hotel checker → Map positions gives each directory hotel one outcome, by state, with its list and the way left to 4,000 buildings. An approved position changes only from the hotel's record, with a reason; a decision made on an old screen is refused. See [docs/locate.md](docs/locate.md).
 
 **Every hotel on the map (T142).** The directory's map shows a number on each state, and closer in on each town, for the hotels whose exact place nobody has checked; only approved positions are pins. It needs `osm-index.db` for more than the 40 biggest towns. See [docs/locate.md](docs/locate.md).

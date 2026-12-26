@@ -159,6 +159,10 @@ func TestHomeLeadsWithTheGuide(t *testing.T) {
 			t.Errorf("the home page lacks %q", want)
 		}
 	}
+	// T150: the size of the directory is in the hero, the real number.
+	if !strings.Contains(b, `<ul class="reach"><li><b>2</b> hotels listed</li>`) || strings.Index(b, `id="list"`) > strings.Index(b, `id="jobs-title"`) {
+		t.Error("the hero lacks the directory's size, or owners come after the jobs")
+	}
 	if strings.Contains(b, "Hill View Inn</a>") {
 		t.Error("a hotel with no photo or rooms shouldn't be picked for the home page")
 	}
