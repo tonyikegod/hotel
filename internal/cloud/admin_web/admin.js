@@ -139,8 +139,10 @@ function admin() {
     // ---- talking to the server ----
     async api(method, path, body, opt = {}) {
       let res;
+      // A screen that gets no answer says so after 45 seconds, and never waits for ever.
+      const wait = method === 'GET' && AbortSignal.any ? AbortSignal.any([AbortSignal.timeout(45000), ...(opt.signal ? [opt.signal] : [])]) : opt.signal;
       try {
-        res = await fetch('/admin/api' + path, { method, signal: opt.signal, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + this.token }, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
+        res = await fetch('/admin/api' + path, { method, signal: wait, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + this.token }, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
       } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(navigator.onLine ? 'The server did not answer. Try again in a moment.' : 'You are offline. Nothing was changed.'); }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { this.leave(); throw new Error('Please sign in again'); }
