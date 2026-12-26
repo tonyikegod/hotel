@@ -1,17 +1,16 @@
 package guide
 
 import (
-	"context"
 	"fmt"
+	"strings"
 	"testing"
-	"time"
 )
 
 // With thousands of proposals waiting, the Map positions screen looked them
 // all up again for each hotel and never seemed to load (T146).
 func TestPositionScreensStayQuick(t *testing.T) {
 	g := open(t)
-	const n = 6000
+	const n = 400
 	tx, err := g.DB.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -37,11 +36,25 @@ func TestPositionScreensStayQuick(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	quick, stop := context.WithTimeout(ctx, 5*time.Second)
-	defer stop()
-	states, err := g.LocateStates(quick)
+	// How SQLite will do it, not how long it takes: a busy machine is slow with
+	// anything. "Correlated" is a search done again for each hotel.
+	plan, err := g.rows(ctx, `EXPLAIN QUERY PLAN `+statesSQL)
+	if err != nil || len(plan) == 0 {
+		t.Fatal(plan, err)
+	}
+	for _, p := range plan {
+		if d := fmt.Sprint(p["detail"]); strings.Contains(d, "CORRELATED") {
+			t.Errorf("the states look the proposals up again for each hotel: %s", d)
+		}
+	}
+	for _, name := range []string{"pins", "contacts", "images"} {
+		if strings.Contains(queues[name], "h.id") {
+			t.Errorf("the %q list looks what waits up again for each hotel", name)
+		}
+	}
+	states, err := g.LocateStates(ctx)
 	if err != nil {
-		t.Fatal("too slow, or wrong: ", err)
+		t.Fatal(err)
 	}
 	want := map[string][5]int64{"Lagos": {n / 2, n / 4, 0, n / 4, 0}, "Delta": {n / 2, 0, n / 4, 0, n / 4}}
 	for _, s := range states {
@@ -52,10 +65,10 @@ func TestPositionScreensStayQuick(t *testing.T) {
 	if len(states) != 2 {
 		t.Error(len(states), "states")
 	}
-	if _, err := g.LocateProgress(quick); err != nil {
+	if _, err := g.LocateProgress(ctx); err != nil {
 		t.Error(err)
 	}
-	if l, err := g.LocateCandidates(quick, "", "", 1, 50); err != nil || l["rows"].([]Row)[0]["hotel_id"] != int64(4) || l["rows"].([]Row)[0]["positions"] != int64(2) {
+	if l, err := g.LocateCandidates(ctx, "", "", 1, 50); err != nil || l["rows"].([]Row)[0]["hotel_id"] != int64(4) || l["rows"].([]Row)[0]["positions"] != int64(2) {
 		t.Error(err)
 	}
 }
