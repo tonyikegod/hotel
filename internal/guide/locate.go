@@ -867,7 +867,7 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 	}
 	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,
 	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND +q.status='candidate') positions
-	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'conflict' THEN 2 ELSE 3 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
+	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err
