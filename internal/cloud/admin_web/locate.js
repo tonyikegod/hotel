@@ -1,6 +1,6 @@
 // Positions from our own map, in the hotel checker (T111). A run only
 // proposes; a person approves each position.
-const PCLASS = { high: ['High-confidence hotel match', 'good'], street: ['Approximate: the street', 'blue'], area: ['Approximate: the area', 'warn'], conflict: ['Conflicting evidence', 'bad'] };
+const PCLASS = { high: ['High-confidence hotel match', 'good'], street: ['Approximate: the street', 'blue'], area: ['Approximate: the area', 'warn'], weak: ['Needs a closer look', 'warn'], conflict: ['Conflicting evidence', 'bad'] };
 const RUN = { waiting: 'In line', working: 'Working', paused: 'Paused', done: 'Finished, not applied', applied: 'Applied', undone: 'Taken back' };
 
 function locator() { let beat = null; return { ...feed(() => '/guide/locate'), PCLASS, RUN, f: { pilot: true, state: '', limit: '', workers: 2 }, tried: null,
@@ -8,7 +8,7 @@ function locator() { let beat = null; return { ...feed(() => '/guide/locate'), P
   destroy() { clearInterval(beat); this.leaveFeed(); },
   last() { return this.d && this.d.runs && this.d.runs[0]; },
   open() { const r = this.last(); return !!r && ['waiting', 'working', 'paused'].includes(r.status); },
-  waiting() { const w = (this.d || {}).waiting_review || {}; return (w.high || 0) + (w.street || 0) + (w.area || 0) + (w.conflict || 0); },
+  waiting() { const w = (this.d || {}).waiting_review || {}; return (w.high || 0) + (w.street || 0) + (w.area || 0) + (w.conflict || 0) + (w.weak || 0); },
   pct(n, all) { return all ? Math.round(n * 1000 / all) / 10 + '%' : '0%'; },
   async begin() {
     const what = this.f.pilot ? 'the pilot: 50 hotels each from Delta, FCT, Lagos and Rivers' : (this.f.state ? 'hotels in ' + this.f.state : 'every hotel without a position') + (Number(this.f.limit) ? ', at most ' + number(this.f.limit) : '');
@@ -26,7 +26,7 @@ function locator() { let beat = null; return { ...feed(() => '/guide/locate'), P
   } }; }
 
 function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + query({ class: p.class || 'high', state: p.state, page: p.page, size: 20 }), { main: false }), PCLASS, picked: [], how: '', exact: '',
-  all() { const ids = (this.d ? this.d.rows : []).filter(x => x.class === 'high' || x.class === 'street').map(x => x.id); this.picked = this.picked.length === ids.length ? [] : ids; },
+  all() { const ids = (this.d ? this.d.rows : []).filter(x => ['high', 'street', 'weak'].includes(x.class)).map(x => x.id); this.picked = this.picked.length === ids.length ? [] : ids; },
   link(x) { const a = x.lat_e6 / 1e6, b = x.lng_e6 / 1e6; return 'https://www.openstreetmap.org/?mlat=' + a + '&mlon=' + b + '#map=18/' + a + '/' + b; },
   async decide(approve) {
     if (approve && !await this.ask('Approve ' + plural(this.picked.length, 'position') + '?', 'Each becomes the hotel’s place on the public map. Only approve what you have looked at.', 'Approve')) return;

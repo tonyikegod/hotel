@@ -24,6 +24,7 @@ const (
 	ClassArea      = "area"      // only the area of town
 	ClassUnmatched = "unmatched" // nothing we can trust
 	ClassConflict  = "conflict"  // the evidence points to more than one place
+	ClassWeak      = "weak"      // a second source has the name, and little else speaks for it (T143)
 )
 
 // Seeking is a hotel as we have it.

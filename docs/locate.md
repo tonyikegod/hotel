@@ -108,9 +108,14 @@ sudo -u hms hms locate apply -data /var/lib/hms -run N -dry-run     # then witho
 sudo -u hms hms locate undo -data /var/lib/hms -run N               # takes back what nobody decided yet
 ```
 
-- Only **good** fits are proposed, as "high", with the source "Overture Places",
-  its record's id and the lists it came from. The others are kept as "not
-  found", with the reason.
+- **Good** fits are proposed as "high", with the source "Overture Places", its
+  record's id and the lists it came from.
+- **Needs a closer look** (`weak`, T143): a hotel with only the name, or with
+  several places of the name. They have a list of their own and must be checked
+  one by one, by address or a call. When our own map has the hotel at the same
+  place, it is "high" instead. Doubtful ones stay out, with the reason.
+- Running it again looks only for hotels without an approved or waiting
+  Overture position, so an earlier applied run stays as it is.
 - Where our own map has the hotel or its street too, agreement raises the score
   and disagreement makes a conflict. A house number that differs, or a place
   the source is unsure of, lowers it.
