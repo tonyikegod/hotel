@@ -199,6 +199,23 @@ neither. What each source proposes is a table of its own, because one hotel
 can be in several. Each number opens its list. The rules are in one place,
 `outcomesSQL` in `internal/guide/coverage.go`.
 
+## What a review can and can't do (T149)
+
+These hold on every way to decide a position: the lists, the record and the
+Pin desk. They are in `decidePin` in `internal/guide/review.go`.
+
+- The checks and the change are one step. Of two people deciding at the same
+  moment, one is told it was already done.
+- A decision names the version the person saw. When the position, or the
+  hotel's name, address or place, changed since then, it is refused.
+- For each hotel the person says what they saw: the building, or only the
+  street. Two positions of one hotel can't be approved together.
+- A hotel with an approved position keeps it. Another takes its place, or it
+  leaves the map, only from its record, as a correction with a reason. The
+  history says what was there.
+- What the source said stays in `evidence` and `proposed_precision`. The
+  reviewer's words are in `review_note`. Before T149 they were written over it.
+
 ## Where the data comes from
 
 - **OpenStreetMap**, Nigeria extract (for example Geofabrik's
@@ -240,7 +257,8 @@ can be in several. Each number opens its list. The rules are in one place,
    (`audit`) records who did what, with the numbers.
 4. **Review** is in the console: Hotel checker → Map positions → Positions
    to check. Choose a class and a state, open each on the map, tick the right
-   ones, write how you checked them and approve. Each is decided exactly as if
+   ones, say for each whether you saw the building or the street, write how
+   you checked them and approve. Each is decided exactly as if
    it were done alone (`DecidePin`): the hotel needs a street address, and
    only a building or street position can be approved.
 

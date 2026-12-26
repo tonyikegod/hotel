@@ -169,16 +169,16 @@ func TestPositionsWhereTheStreetAgreesToo(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	id := func(hotel int64) int64 { return int64(count(t, g, `SELECT id FROM pins WHERE hotel_id=?`, hotel)) }
-	if _, err := g.ApprovePins(ctx, "Ada", []int64{id(c)}); err == nil {
+	if _, err := g.ApprovePins(ctx, "Ada", []PinChoice{{ID: id(c)}}); err == nil {
 		t.Error("the name alone is not enough for the list")
 	}
-	if n, err := g.ApprovePins(ctx, "Ada", []int64{id(a)}); n != 1 || err != nil {
+	if n, err := g.ApprovePins(ctx, "Ada", []PinChoice{{ID: id(a)}}); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	if count(t, g, `SELECT count(*) FROM hotels WHERE lat_e6 IS NOT NULL`) != 1 || count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND lat_e6=6605000 AND pin_precision='street'`, a) != 1 || count(t, g, `SELECT count(*) FROM pins WHERE decided_by='Ada' AND status='approved'`) != 1 {
 		t.Error("only what a person ticked, and no more exact than it is")
 	}
-	if _, err := g.ApprovePins(ctx, "Ada", []int64{id(a)}); err == nil {
+	if _, err := g.ApprovePins(ctx, "Ada", []PinChoice{{ID: id(a)}}); err == nil {
 		t.Error("approved already")
 	}
 	for _, x := range []struct {

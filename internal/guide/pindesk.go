@@ -99,8 +99,7 @@ func (g *Store) DeskPlace(ctx context.Context, who string, hotel int64, lat, lng
 	case len(how) < 10:
 		return problem("write how you know it is there, for example: called the hotel, it is opposite First Bank")
 	}
-	var pin int64
-	err := g.tx(ctx, false, func(tx *sql.Tx) error {
+	return g.tx(ctx, true, func(tx *sql.Tx) error {
 		state, err := g.mine(tx, who, hotel)
 		if err != nil {
 			return err
@@ -112,16 +111,17 @@ func (g *Store) DeskPlace(ctx context.Context, who string, hotel int64, lat, lng
 		if err := g.addPin(tx, hotel, state, lat, lng, deskFrom, how, exact); err != nil {
 			return err
 		}
-		return tx.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND lat_e6=? AND lng_e6=? AND source=?`, hotel, la, lo, deskFrom).Scan(&pin)
+		var pin int64
+		if err := tx.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND lat_e6=? AND lng_e6=? AND source=?`, hotel, la, lo, deskFrom).Scan(&pin); err != nil {
+			return err
+		}
+		// In the same step as the check that the hotel is still theirs (T149).
+		if err := g.decidePin(tx, who, PinChoice{ID: pin, Exact: exact}, true, how, false); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM pin_desk WHERE hotel_id=?`, hotel)
+		return err
 	})
-	if err != nil {
-		return err
-	}
-	if err := g.DecidePin(ctx, who, pin, true, exact, how); err != nil {
-		return err
-	}
-	_, err = g.DB.ExecContext(ctx, `DELETE FROM pin_desk WHERE hotel_id=?`, hotel)
-	return err
 }
 
 // DeskLeave puts a hotel aside for two months, with the reason. Why it was
