@@ -821,12 +821,10 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	return out, nil
 }
 
-// LocateStates is how much of each state has a position: approved, waiting
-// for a person by class, and not found by the last run.
-func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
-	// The proposals are gone through once and joined, not looked up again for
-	// each hotel: with 3,000 of them and 10,935 hotels that took over 10 s (T146).
-	return g.rows(ctx, `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='street') street,max(class='area') area,max(class='conflict') conflict
+// statesSQL goes through the proposals once and joins them. Looking them up
+// again for each hotel took over 10 s with 3,000 of them and 10,935 hotels
+// (T146); a test keeps it from coming back.
+const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='street') street,max(class='area') area,max(class='conflict') conflict
 	  FROM pins WHERE status='candidate' AND class!='' GROUP BY hotel_id),
 	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
 	 SELECT h.state, count(*) hotels,
@@ -835,7 +833,12 @@ func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,
 	 count(u.hotel_id) unmatched
 	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id LEFT JOIN u ON u.hotel_id=h.id
-	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`)
+	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`
+
+// LocateStates is how much of each state has a position: approved, waiting
+// for a person by class, and not found by the last run.
+func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
+	return g.rows(ctx, statesSQL)
 }
 
 // LocateCandidates lists positions the finder proposed that wait for a
