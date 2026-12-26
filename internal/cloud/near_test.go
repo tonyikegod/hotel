@@ -313,6 +313,19 @@ func TestPagesMayAskForAPosition(t *testing.T) {
 			t.Errorf("the script must not use %s", no)
 		}
 	}
+	// A refresh shows the answer it had (T147), kept in the tab only, and the
+	// page says so.
+	for _, need := range []string{"sessionStorage.setItem('nearby'", "sessionStorage.removeItem('nearby')", "Only this browser tab remembers it"} {
+		if !strings.Contains(js, need) {
+			t.Errorf("the script lacks %s", need)
+		}
+	}
+	if b := get(s, "/").Body.String(); !strings.Contains(b, "only this browser tab does") {
+		t.Error("the home page must say where the position stays")
+	}
+	if b := get(s, "/privacy").Body.String(); !strings.Contains(b, "Your browser tab remembers it") {
+		t.Error("so must the privacy page")
+	}
 }
 
 func TestPositionsInTheConsole(t *testing.T) {
