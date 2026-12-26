@@ -180,6 +180,25 @@ map") counts every public hotel, whether or not its place is known:
   says how many hotels that leaves out; the state's own number has them.
 - Only published hotels count, as everywhere in the directory.
 
+## Where every hotel stands (T148)
+
+Hotel checker → Map positions → **Where every hotel stands** gives each hotel
+exactly one outcome, the first that fits:
+
+| Outcome | Meaning |
+|---|---|
+| Needs an audit | The stored position and the approval or address don't agree |
+| Building, street approved | A person approved it, and how exact |
+| No street address | No position can be approved until it has one |
+| Waiting for a person | An address and at least one proposed position |
+| Nothing proposed | An address, and no source has it |
+
+So a row adds up to its hotels. "Public hotels" are what guests see in the
+directory; "Not public yet" are the other records. Registered hotels are in
+neither. What each source proposes is a table of its own, because one hotel
+can be in several. Each number opens its list. The rules are in one place,
+`outcomesSQL` in `internal/guide/coverage.go`.
+
 ## Where the data comes from
 
 - **OpenStreetMap**, Nigeria extract (for example Geofabrik's

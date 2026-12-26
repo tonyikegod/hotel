@@ -8,7 +8,7 @@ function locator() { let beat = null; return { ...feed(() => '/guide/locate'), P
   destroy() { clearInterval(beat); this.leaveFeed(); },
   last() { return this.d && this.d.runs && this.d.runs[0]; },
   open() { const r = this.last(); return !!r && ['waiting', 'working', 'paused'].includes(r.status); },
-  waiting() { const w = (this.d || {}).waiting_review || {}; return (w.high || 0) + (w.street || 0) + (w.area || 0) + (w.conflict || 0) + (w.weak || 0) + (w.owner || 0); },
+  waiting() { return (this.d || {}).waiting_hotels || 0; }, // hotels: one can wait in several classes
   pct(n, all) { return all ? Math.round(n * 1000 / all) / 10 + '%' : '0%'; },
   async begin() {
     const what = this.f.pilot ? 'the pilot: 50 hotels each from Delta, FCT, Lagos and Rivers' : (this.f.state ? 'hotels in ' + this.f.state : 'every hotel without a position') + (Number(this.f.limit) ? ', at most ' + number(this.f.limit) : '');
@@ -33,3 +33,13 @@ function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + qu
     const r = await this.act('/guide/locate/decide', { ids: this.picked, approve, exact: approve ? this.exact : '', evidence: this.how }, 'Checked');
     if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.exact = ''; this.reload(); }
   } }; }
+
+// Where every hotel stands, each counted once (T148).
+const OUTCOME = { building: 'Building approved', street: 'Street approved', review: 'Waiting for a person', address: 'No street address', none: 'Nothing proposed', audit: 'Needs an audit' };
+
+function coverage() { return { ...feed(p => '/guide/coverage?' + query({ scope: p.scope }), { main: false }), OUTCOME,
+  total() { return this.d ? [{ state: 'Nigeria', all: true, ...this.d.all }, ...this.d.states] : []; },
+  part(n, all) { return all ? Math.round(n * 1000 / all) / 10 + '%' : '0%'; } }; }
+
+function coverageHotels() { return { ...feed(p => p.outcome ? '/guide/coverage/hotels?' + query({ scope: p.scope, outcome: p.outcome, state: p.in, page: p.cpage }) : null, { main: false }), OUTCOME,
+  steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ cpage: n }) }; } }; }
