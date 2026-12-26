@@ -188,6 +188,7 @@ apply to every task here.
 | T145 | Pin desk: one hotel at a time beside our own map, big towns first, never the same one for two people; the person taps the spot, says how they know, and it is on the map; what can't be placed is put aside for two months | P1 | M | T144 | [~] |
 | T146 | The Map positions screen seemed to load for ever once 3,000 positions waited: one query looked them all up again for each of 10,935 hotels (11 s here, more on the VPS). Now 0.04 s. The same for the records list's "waiting" filters. A console screen without an answer says so after 45 seconds | P0 | S | T111 | [~] |
 | T147 | The home page keeps the hotels it found near the visitor, in that browser tab only: a refresh shows them at once and looks again only when the device has moved more than half a kilometre (and more than its position can be wrong). After 10 minutes prices are fetched again without a sign of it | P1 | S | T109 | [~] |
+| T148 | One outcome for every hotel on its way to the map: approved to the building or street, waiting for a person, no street address, nothing proposed, or needing an audit. The numbers add up for the country and each state (hotels without a state have a row), each opens its list, and the way left to 4,000 buildings is shown. The Map positions screen had counted a hotel once for each class it waited in, and approved hotels still waited in their state | P1 | S | T145 | [~] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

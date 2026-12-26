@@ -791,7 +791,14 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 		return nil, err
 	}
 	out := all[0]
-	pins, err := g.rows(ctx, `SELECT p.class,count(DISTINCT p.hotel_id) n FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.class!='' AND h.lat_e6 IS NULL AND h.lifecycle!='archived' GROUP BY p.class`)
+	const waits = ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.class!='' AND h.lat_e6 IS NULL AND h.lifecycle!='archived' AND h.tenant_id IS NULL`
+	// A hotel can wait in several classes, so they don't add up to the hotels.
+	var hotels int64
+	if err := g.DB.QueryRowContext(ctx, `SELECT count(DISTINCT p.hotel_id)`+waits).Scan(&hotels); err != nil {
+		return nil, err
+	}
+	out["waiting_hotels"] = hotels
+	pins, err := g.rows(ctx, `SELECT p.class,count(DISTINCT p.hotel_id) n`+waits+` GROUP BY p.class`)
 	if err != nil {
 		return nil, err
 	}
@@ -837,13 +844,13 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='street') street,max(class='area') area,max(class='conflict') conflict,max(class='weak') weak
 	  FROM pins WHERE status='candidate' AND class!='' GROUP BY hotel_id),
 	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
-	 SELECT h.state, count(*) hotels,
+	 SELECT CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END state, count(*) hotels,
 	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
 	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
 	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,coalesce(sum(w.weak),0) weak,
 	 count(u.hotel_id) unmatched
-	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id LEFT JOIN u ON u.hotel_id=h.id
-	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`
+	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id AND h.lat_e6 IS NULL LEFT JOIN u ON u.hotel_id=h.id
+	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL GROUP BY 1 ORDER BY 1`
 
 // LocateStates is how much of each state has a position: approved, waiting
 // for a person by class, and not found by the last run.
@@ -857,11 +864,14 @@ func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 func (g *Store) LocateCandidates(ctx context.Context, class, state string, page, size int) (Row, error) {
 	size = min(max(size, 1), 50)
 	page = max(page, 1)
-	where, args := `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND h.lat_e6 IS NULL`, []any{}
+	where, args := `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.lat_e6 IS NULL`, []any{}
 	if class != "" {
 		where, args = where+` AND p.class=?`, append(args, class)
 	}
 	if state != "" {
+		if state == NoState {
+			state = ""
+		}
 		where, args = where+` AND h.state=?`, append(args, state)
 	}
 	var total int64

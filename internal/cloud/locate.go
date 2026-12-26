@@ -139,6 +139,16 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		size, _ := strconv.Atoi(q.Get("size"))
 		return s.guide.LocateCandidates(r.Context(), q.Get("class"), q.Get("state"), page, size)
 	})
+	// Where every hotel stands, each counted once, and the hotels behind a
+	// number (T148).
+	on("guide", "GET /admin/api/guide/coverage", func(r *http.Request, a Admin) (any, error) {
+		return s.guide.Coverage(r.Context(), r.URL.Query().Get("scope"))
+	})
+	on("guide", "GET /admin/api/guide/coverage/hotels", func(r *http.Request, a Admin) (any, error) {
+		q := r.URL.Query()
+		page, _ := strconv.Atoi(q.Get("page"))
+		return s.guide.CoverageHotels(r.Context(), q.Get("scope"), q.Get("outcome"), q.Get("state"), page, 20)
+	})
 	on("guide", "POST /admin/api/guide/locate/decide", func(r *http.Request, a Admin) (any, error) {
 		in, err := body(r)
 		if err != nil {
