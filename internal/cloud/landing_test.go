@@ -259,6 +259,10 @@ func TestLandingShowsBothActions(t *testing.T) {
 	if strings.Contains(b, "leaflet.js") || strings.Contains(b, "map-o") || strings.Contains(b, `rel="stylesheet"`) {
 		t.Error("the map and a second style file must not be part of the first load")
 	}
+	// T150: the hero's picture is asked for before the styles are read.
+	if !strings.Contains(b, `<link rel="preload" href="`+asset("images/hotel-night.svg")+`" as="image"`) || strings.Contains(get(s, "/demo").Body.String(), "hotel-night.svg") {
+		t.Error("only the home page should load its picture early")
+	}
 	if strings.Contains(b, `class="reach"`) {
 		t.Error("the hero counts a directory that is switched off")
 	}

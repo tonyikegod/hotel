@@ -2,6 +2,9 @@
    platform pages: home, find, cities, for hotels, sign-up, contact, legal. */
 @font-face{font-family:Outfit;src:url(/fonts/outfit-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Outfit;src:url(/fonts/outfit-latin-600-normal.woff2) format("woff2");font-weight:600 900;font-display:swap}
+/* until Outfit is here: the phone's own font, as wide as Outfit, so nothing moves (T150) */
+@font-face{font-family:OutfitF;src:local("Arial"),local("Roboto"),local("Liberation Sans");size-adjust:98.3%;font-weight:400}
+@font-face{font-family:OutfitF;src:local("Arial Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Liberation Sans Bold");size-adjust:94.5%;font-weight:600 900}
 :root{color-scheme:light}
 body{
   /* design tokens (T86). Colour: one blue, four greys. Green means "you can book". */
@@ -17,7 +20,7 @@ body{
   --panel:#fff;--panel-2:#eff4fb;--gold:#1d4ed8;--gold-hi:#1d4ed8;--gold-ink:#fff;
   /* full-width bands keep their text in line with the page: measured from the screen width */
   --wrap:1280px;--gap:32px;--pad:max(var(--gap),calc((100vw - var(--wrap)) / 2 + var(--gap)));
-  margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Outfit,OutfitF,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   overflow-x:hidden;-webkit-font-smoothing:antialiased;padding-bottom:env(safe-area-inset-bottom)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -82,7 +85,7 @@ label input,label select,label textarea{margin-top:6px;font-weight:400}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(56% 90% at 80% 40%,#24458f 0%,transparent 72%),radial-gradient(40% 60% at 0% 100%,#132a57 0%,transparent 70%)}
 .hero:has(.sug){z-index:901}
 .hero>div{padding:64px 0 56px}
-.hero h1{color:#fff;font-size:clamp(40px,5vw,66px);line-height:1.02;letter-spacing:-.04em;margin:0 0 18px;max-width:11ch}
+.hero h1{color:#fff;font-size:clamp(40px,5vw,66px);line-height:1.02;letter-spacing:-.04em;margin:0 0 18px;max-width:8.8em}
 .hero p{font-size:19px;line-height:1.5;color:#c9d5ee;margin:0;max-width:44ch}
 .hero .row{max-width:none;margin:30px 0 14px;padding:8px;border:0;border-radius:18px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6)}
 .hero .row input{min-height:54px;font-size:17px}.hero .row button{min-height:54px;border-radius:12px}
@@ -220,7 +223,6 @@ a.plain,a.more{display:inline-flex;align-items:center;min-height:44px;font-weigh
 #nearest.waiting .nearest{min-height:420px}
 #nearest.waiting .nearest>*{visibility:hidden}
 #nearest.waiting .nearest,.near-show.looking:after{background:linear-gradient(100deg,#0000 30%,#fff9 50%,#0000 70%) 0/300% var(--soft);border-radius:14px}
-.near-show.looking:after{content:"";position:absolute;inset:0;background-color:#fff6}.near-show.looking:before{content:"Finding hotels near you…";position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 16px;border-radius:99px;background:#fff;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px #0002}
 .after{margin-top:20px}
 .offbar{background:#fff8e6;border:1px solid #f5d68b;border-radius:10px;padding:12px 14px;margin:0 0 16px;color:#5c4400}
 
