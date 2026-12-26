@@ -47,8 +47,8 @@ func TestPositionScreensStayQuick(t *testing.T) {
 			t.Errorf("the states look the proposals up again for each hotel: %s", d)
 		}
 	}
-	for name, where := range queues {
-		if strings.Contains(where, "h.id AND status") {
+	for _, name := range []string{"pins", "contacts", "images"} {
+		if strings.Contains(queues[name], "h.id") {
 			t.Errorf("the %q list looks what waits up again for each hotel", name)
 		}
 	}
