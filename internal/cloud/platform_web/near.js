@@ -70,13 +70,13 @@ const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<995
 const naira=k=>'₦'+Math.floor(k/100).toLocaleString('en-NG');
 const hotels=n=>n===1?'1 hotel':n.toLocaleString('en-NG')+' hotels';
 const FAR=50000; // metres: past this, "near you" would not be true
-let help,me,list=[],page=1,busy=false,view,chosen=0;
+let help,me,list=[],page=1,busy=false,view,chosen=0,hush=false; // hush: look again without a sign of it
 
 const say=(...x)=>hint.replaceChildren(...x);
 // asked: somebody tapped. While it looks by itself the button stays as it is,
 // and a tap then only means: tell me how it goes.
 let asked=false;
-const work=text=>{busy=!!text;document.querySelector('.near-show')?.classList.toggle('looking',busy&&(asked||!box?.hidden));if(!asked&&text)return;if(text&&home&&near.lastChild.offsetParent===null)say(text);near.lastChild.textContent=text||words;text?near.setAttribute('aria-busy','true'):near.removeAttribute('aria-busy')};
+const work=text=>{busy=!!text;document.querySelector('.near-show')?.classList.toggle('looking',busy&&!hush&&(asked||!box?.hidden));if(!asked&&text)return;if(text&&home&&near.lastChild.offsetParent===null)say(text);near.lastChild.textContent=text||words;text?near.setAttribute('aria-busy','true'):near.removeAttribute('aria-busy')};
 
 // ---- when it didn't work: say why, try again, or choose a place
 const STATES='Abia,Adamawa,Akwa Ibom,Anambra,Bauchi,Bayelsa,Benue,Borno,Cross River,Delta,Ebonyi,Edo,Ekiti,Enugu,FCT,Gombe,Imo,Jigawa,Kaduna,Kano,Katsina,Kebbi,Kogi,Kwara,Lagos,Nasarawa,Niger,Ogun,Ondo,Osun,Oyo,Plateau,Rivers,Sokoto,Taraba,Yobe,Zamfara'.split(',');
@@ -99,12 +99,12 @@ async function locate(tapped){
  asked=tapped||busy&&asked;
  if(busy){if(tapped)work('Finding you…');return}
  work('Finding you…');help?.remove();help=null;
- if(tapped&&(await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. We use it once and don’t keep it.');
+ if(tapped&&(await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. Only this browser tab remembers it.');
  else if(tapped)say('');
  try{me=(await position({good:tapped?300:3000})).coords;sharper()}
  catch(e){
   work();if(home)box.hidden=true;
-  if(e.why==='denied')remember(false);
+  if(e.why==='denied'){remember(false);forget()}
   if(!asked)return say(...said); // nobody asked, so there is nothing to explain
   trouble(whyNot(e.why));
   if(e.why==='denied')permission().then(p=>{if(p)p.onchange=()=>{if(p.state==='granted'&&help)locate(true)}});
@@ -140,7 +140,6 @@ function sharper(){
  setTimeout(()=>once(0),300);
 }
 // again, but without moving the page or saying anything new
-let hush=false;
 async function quietly(f){const was=asked;hush=true;asked=false;try{await f()}finally{asked=was;hush=false}}
 const at=()=>({lat:me.latitude.toFixed(5),lng:me.longitude.toFixed(5)});
 async function ask(n){
@@ -164,9 +163,39 @@ async function show(){
   return trouble(!navigator.onLine?'We found you, but you’re offline. Connect to the internet, then try again.':e?.busy?'That was a lot of tries. Wait a minute, then try again.':'We found you, but the hotels didn’t load. Your connection may be slow.',()=>{asked=true;show()});
  }
  work();
- if(r.abroad){box.hidden=true;return asked?trouble('You seem to be outside Nigeria, and all our hotels are in Nigeria.'):say(...said)}
- fill(r);
+ if(r.abroad){forget();box.hidden=true;return asked?trouble('You seem to be outside Nigeria, and all our hotels are in Nigeria.'):say(...said)}
+ fill(r);keep(r);
 }
+
+// ---- the answer stays (T147): a refresh, or coming back to the page, shows
+// it at once instead of looking all over again. It is in this tab's own
+// memory only, and gone when the tab is closed. A new look is taken only when
+// the device says it has moved.
+const KEEP=12*36e5,OLD=10*6e4;let looked=0;
+function keep(r){try{sessionStorage.setItem('nearby',JSON.stringify({p:[me.latitude,me.longitude,me.accuracy],at:Date.now(),r}))}catch{}}
+function forget(){try{sessionStorage.removeItem('nearby')}catch{}}
+function kept(){
+ try{
+  const k=JSON.parse(sessionStorage.getItem('nearby')),age=Date.now()-k.at;
+  if(age>=0&&age<KEEP&&k.p.every(Number.isFinite)&&Array.isArray(k.r.hotels))return k;
+ }catch{}
+ forget();
+}
+const between=(a,b)=>Math.hypot((a.latitude-b.latitude)*111320,(a.longitude-b.longitude)*111320*Math.cos(b.latitude*Math.PI/180));
+// Where is the device now? Nothing on the page shows this question. It has
+// moved when it is further away than half a kilometre and than both positions
+// can be wrong; a much more exact position than a rough one counts too.
+function moved(){
+ looked=Date.now();
+ navigator.geolocation?.getCurrentPosition(async p=>{
+  const c=p.coords,was=me;if(busy||!was)return;
+  if(between(c,was)<=Math.max(500,c.accuracy+was.accuracy)&&!(was.accuracy>1000&&c.accuracy<was.accuracy/3))return;
+  me=c;const before=list;await quietly(show);
+  if(list===before)me=was;else sharper(); // it didn't load: what they see is still for the old place
+ },()=>{},{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
+}
+// Back on this page after a while, perhaps on the road.
+document.addEventListener('visibilitychange',()=>{if(home&&!document.hidden&&me&&!box.hidden&&Date.now()-looked>3e5)permission().then(p=>p?.state==='granted'&&moved())});
 
 // ---- to WhatsApp (T110). It opens with the words ready; the visitor chooses
 // who gets them and presses send. Nothing passes through this site.
@@ -367,8 +396,17 @@ if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
 if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
+const had=kept();
+if(had){me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2]};fill(had.r)}
 // By itself only after an earlier yes. Anyone else sees the page as it is.
-permission().then(p=>{
+permission().then(async p=>{
+ if(had){
+  if(p?.state==='denied'){forget();remember(false);me=null;list=[];box.hidden=true;return showcase({hotels:[]})}
+  // the same place, but prices and free rooms may have changed
+  if(Date.now()-had.at>OLD&&!busy)await quietly(show);
+  if(p?.state==='granted')moved();
+  return;
+ }
  if(p?.state!=='granted'){box.hidden=true;remember(false);return}
  box.classList.add('waiting');box.hidden=false;locate(false);
 });
