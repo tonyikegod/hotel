@@ -834,16 +834,18 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 // LocateStates is how much of each state has a position: approved, waiting
 // for a person by class, and not found by the last run.
 func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
-	return g.rows(ctx, `SELECT h.state, count(*) hotels,
+	// The proposals are gone through once and joined, not looked up again for
+	// each hotel: with 3,000 of them and 10,935 hotels that took over 10 s (T146).
+	return g.rows(ctx, `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='street') street,max(class='area') area,max(class='conflict') conflict,max(class='weak') weak
+	  FROM pins WHERE status='candidate' AND class!='' GROUP BY hotel_id),
+	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
+	 SELECT h.state, count(*) hotels,
 	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
 	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='high')),0) high,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='street')),0) street,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='area')),0) area,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='conflict')),0) conflict,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='weak')),0) weak,
-	 coalesce(sum(EXISTS(SELECT 1 FROM locate_items i WHERE i.hotel_id=h.id AND i.class='unmatched' AND i.run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))),0) unmatched
-	 FROM hotels h WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`)
+	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,coalesce(sum(w.weak),0) weak,
+	 count(u.hotel_id) unmatched
+	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id LEFT JOIN u ON u.hotel_id=h.id
+	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`)
 }
 
 // LocateCandidates lists positions the finder proposed that wait for a
@@ -864,7 +866,7 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 		return nil, err
 	}
 	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,
-	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND q.status='candidate') positions
+	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND +q.status='candidate') positions
 	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'owner' THEN -1 WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
