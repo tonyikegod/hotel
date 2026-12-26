@@ -253,6 +253,14 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 		return
 	}
+	if ev.Event == "charge.success" && ev.Data.Status == "success" && strings.HasPrefix(ev.Data.Reference, boostRef) { // T152
+		if err := s.boostPaid(r.Context(), ev.Data.Reference, ev.Data.Amount); err != nil {
+			http.Error(w, "Retry later", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	w.WriteHeader(http.StatusOK) // acknowledge quickly; work continues below
 	if ev.Event != "charge.success" {
 		return

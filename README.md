@@ -1983,6 +1983,13 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
 
+**Looking after the jobs pages (T152).** Console → Hotel jobs.
+- **To look at:** posts people reported, posts held back for their words, and posts the first look wasn't sure about. "It's fine" shows a post and closes its reports; taking it down is for good. The menu counts them.
+- **First look:** plain rules in `internal/cloud/jobs_scan.go`. Asking for a fee, for bank secrets or anything sexual holds a post back until a person decides. Links, travel abroad, very high pay and the like only list it.
+- **Reports:** anyone can report a post, and hotels can report a person from Find staff. One address or hotel counts once. After three serious reports (a setting) the post is hidden until a person decides. Alerts go to the platform's Telegram chat and to the email set there.
+- **Promotions:** off until switched on under Settings, and only with Paystack. The price and days are settings. A payment that can't start (the post was taken down, or the amount is wrong) waits under Promotions for a refund, which is made in Paystack.
+- **Settings:** close the jobs pages, stop people or hotels posting, or stop codes by SMS or email. Removing one's own post always works.
+
 **Before SMS is ready (T151).** With a mail server set up and no SMS, job seekers confirm their email instead of their phone; hotels are told the number wasn't checked. Once SMS works, codes go to the phone again by themselves. A phone checked by SMS takes over a post with its number; an email never can. Limits a day: 300 sign-up texts (`HMS_OTP_DAILY_CAP`), 1,000 sign-up emails (`HMS_OTP_EMAIL_DAILY_CAP`; keep it under what your mail service allows), and for one internet address 40 texts or 150 emails, because phone networks put many people behind one.
 
 **The home page (T150).** The hotel at night (`images/hotel-night.svg`, made from the day drawing by `docs/design/night.py`) with the search in front, and the number of listed hotels and states from the directory itself. Styles are still written into the page, which stays under 50 KB.

@@ -88,23 +88,26 @@ const (
 
 // JobAd is one advert.
 type JobAd struct {
-	ID        int64  `json:"id"`
-	TenantID  int64  `json:"-"`
-	Title     string `json:"title"`
-	Role      string `json:"role"`
-	Kind      string `json:"kind"`
-	State     string `json:"state"`
-	Town      string `json:"town"`
-	Area      string `json:"area"`
-	PayMin    int64  `json:"pay_min_kobo"`
-	PayMax    int64  `json:"pay_max_kobo"`
-	Details   string `json:"details"`
-	Phone     string `json:"phone"`
-	ClosesOn  string `json:"closes_on"`
-	Open      bool   `json:"open"`
-	Removed   string `json:"removed_reason,omitempty"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	ID           int64  `json:"id"`
+	TenantID     int64  `json:"-"`
+	Title        string `json:"title"`
+	Role         string `json:"role"`
+	Kind         string `json:"kind"`
+	State        string `json:"state"`
+	Town         string `json:"town"`
+	Area         string `json:"area"`
+	PayMin       int64  `json:"pay_min_kobo"`
+	PayMax       int64  `json:"pay_max_kobo"`
+	Details      string `json:"details"`
+	Phone        string `json:"phone"`
+	ClosesOn     string `json:"closes_on"`
+	Open         bool   `json:"open"`
+	Removed      string `json:"removed_reason,omitempty"`
+	Hold         string `json:"hold,omitempty"` // T152: "scan" or "reports" while a person must look
+	BoostedUntil string `json:"boosted_until,omitempty"`
+	Promoted     bool   `json:"promoted"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
 	// For pages and the dashboard.
 	Hotel    string `json:"hotel,omitempty"`
 	HotelURL string `json:"hotel_url,omitempty"`
@@ -208,13 +211,14 @@ func (s *Server) today() string { return s.now().In(lagos()).Format("2006-01-02"
 
 // ---- saving and reading adverts ----
 
-const jobCols = `a.id,a.tenant_id,a.title,a.role,a.kind,a.state,a.town,a.area,a.pay_min_kobo,a.pay_max_kobo,a.details,a.phone,a.closes_on,a.open,a.removed_reason,a.created_at,a.updated_at,t.name,t.slug`
+const jobCols = `a.id,a.tenant_id,a.title,a.role,a.kind,a.state,a.town,a.area,a.pay_min_kobo,a.pay_max_kobo,a.details,a.phone,a.closes_on,a.open,a.removed_reason,a.hold,a.boosted_until,a.created_at,a.updated_at,t.name,t.slug`
 
 func (s *Server) scanJob(sc interface{ Scan(...any) error }) (JobAd, error) {
 	var a JobAd
 	var slug string
-	err := sc.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug)
+	err := sc.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.Hold, &a.BoostedUntil, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug)
 	a.HotelURL = s.HotelURL(slug)
+	a.Promoted = a.BoostedUntil > stamp(s.now())
 	if t, e := time.Parse(time.RFC3339, a.CreatedAt); e == nil {
 		a.Fresh = s.now().Sub(t) < 72*time.Hour
 	}
@@ -226,8 +230,8 @@ func (s *Server) scanJob(sc interface{ Scan(...any) error }) (JobAd, error) {
 }
 
 // liveJob picks adverts anyone may see: open, not past their last day, not
-// taken down, from a hotel whose page is public.
-const liveJob = `a.open=1 AND a.removed_reason='' AND a.closes_on>=@today AND ` + publicHotel
+// taken down or waiting for a person (T152), from a hotel whose page is public.
+const liveJob = `a.open=1 AND a.removed_reason='' AND a.hold='' AND a.closes_on>=@today AND ` + publicHotel
 
 // saveJob adds an advert or changes one of the hotel's own.
 func (s *Server) saveJob(ctx context.Context, t Tenant, in JobAd) (JobAd, error) {
@@ -259,6 +263,9 @@ func (s *Server) saveJob(ctx context.Context, t Tenant, in JobAd) (JobAd, error)
 		phone = mobile(t.Phone)
 	}
 	in.Phone = phone
+	if c := s.jobSettings(ctx); !c.Show || !c.Ads {
+		return in, bad("Posting jobs is paused by %s for now. Jobs you have already posted are not changed", Brand())
+	}
 	today := s.today()
 	if in.ClosesOn == "" {
 		in.ClosesOn = s.now().In(lagos()).AddDate(0, 0, jobDaysDefault).Format("2006-01-02")
@@ -272,21 +279,26 @@ func (s *Server) saveJob(ctx context.Context, t Tenant, in JobAd) (JobAd, error)
 	}
 	now := stamp(s.now())
 	db := s.control.db
+	look, held, why := s.scanArgs(in.Title, in.Details, max(in.PayMin, in.PayMax), in.Role == "manager" || in.Role == "accounts") // T152
 	if in.ID == 0 {
 		var open int
 		db.QueryRowContext(ctx, `SELECT count(*) FROM job_ads WHERE tenant_id=? AND open=1 AND closes_on>=?`, t.ID, today).Scan(&open)
 		if open >= maxOpenJobs {
 			return in, bad("You have %d open jobs. Close one first", open)
 		}
-		res, err := db.ExecContext(ctx, `INSERT INTO job_ads(tenant_id,title,role,kind,state,town,area,pay_min_kobo,pay_max_kobo,details,phone,closes_on,open,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
-			t.ID, in.Title, in.Role, in.Kind, in.State, in.Town, in.Area, in.PayMin, in.PayMax, in.Details, in.Phone, in.ClosesOn, now, now)
+		hold := ""
+		if held {
+			hold = "scan"
+		}
+		res, err := db.ExecContext(ctx, `INSERT INTO job_ads(tenant_id,title,role,kind,state,town,area,pay_min_kobo,pay_max_kobo,details,phone,closes_on,open,created_at,updated_at,scan,scan_why,hold) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)`,
+			t.ID, in.Title, in.Role, in.Kind, in.State, in.Town, in.Area, in.PayMin, in.PayMax, in.Details, in.Phone, in.ClosesOn, now, now, look[0], why, hold)
 		if err != nil {
 			return in, err
 		}
 		in.ID, _ = res.LastInsertId()
 	} else {
-		res, err := db.ExecContext(ctx, `UPDATE job_ads SET title=?,role=?,kind=?,state=?,town=?,area=?,pay_min_kobo=?,pay_max_kobo=?,details=?,phone=?,closes_on=?,open=1,updated_at=? WHERE id=? AND tenant_id=? AND removed_reason=''`,
-			in.Title, in.Role, in.Kind, in.State, in.Town, in.Area, in.PayMin, in.PayMax, in.Details, in.Phone, in.ClosesOn, now, in.ID, t.ID)
+		res, err := db.ExecContext(ctx, `UPDATE job_ads SET title=?,role=?,kind=?,state=?,town=?,area=?,pay_min_kobo=?,pay_max_kobo=?,details=?,phone=?,closes_on=?,open=1,updated_at=?,`+scanSQL+` WHERE id=? AND tenant_id=? AND removed_reason=''`,
+			append(append([]any{in.Title, in.Role, in.Kind, in.State, in.Town, in.Area, in.PayMin, in.PayMax, in.Details, in.Phone, in.ClosesOn, now}, look...), in.ID, t.ID)...)
 		if err != nil {
 			return in, err
 		}
@@ -294,7 +306,11 @@ func (s *Server) saveJob(ctx context.Context, t Tenant, in JobAd) (JobAd, error)
 			return in, hotel.ErrNotFound
 		}
 	}
-	return s.hotelJob(ctx, t.ID, in.ID)
+	saved, err := s.hotelJob(ctx, t.ID, in.ID)
+	if err == nil && saved.Hold == "scan" {
+		s.jobAlert(ctx, "A job advert waits for you", saved.Title+" at "+t.Name+"\n"+why+"\nIt is hidden until you decide.")
+	}
+	return saved, err
 }
 
 // phoneLike finds a phone number typed into words anyone can read.
@@ -328,12 +344,15 @@ func (s *Server) hotelJob(ctx context.Context, tenant, id int64) (JobAd, error) 
 // ---- public pages ----
 
 func (s *Server) jobRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /jobs", s.jobsPage)
-	m.HandleFunc("GET /jobs/{id}/{words}", s.jobPage)
-	m.HandleFunc("POST /jobs/{id}/{words}", s.jobApply)
-	m.HandleFunc("GET /jobs/people", s.jobPeople)
-	m.HandleFunc("GET /jobs/post", s.jobPostForm)
-	m.HandleFunc("POST /jobs/post", s.jobPostStart)
+	m.HandleFunc("GET /jobs", s.jobsClosed(s.jobsPage))
+	m.HandleFunc("GET /jobs/{id}/{words}", s.jobsClosed(s.jobPage))
+	m.HandleFunc("POST /jobs/{id}/{words}", s.jobsClosed(s.jobApply))
+	m.HandleFunc("GET /jobs/people", s.jobsClosed(s.jobPeople))
+	m.HandleFunc("GET /jobs/post", s.jobsClosed(s.jobPostForm))
+	m.HandleFunc("POST /jobs/post", s.jobsClosed(s.jobPostStart))
+	m.HandleFunc("POST /jobs/report", s.jobsClosed(s.jobReport)) // T152
+	m.HandleFunc("POST /jobs/boost", s.jobsClosed(s.jobBoostStart))
+	m.HandleFunc("GET /jobs/paid", s.jobPaidPage)
 	m.HandleFunc("POST /jobs/code", s.jobCodeCheck)
 	m.HandleFunc("GET /jobs/remove", s.jobRemoveForm)
 	m.HandleFunc("POST /jobs/remove", s.jobRemoveStart)
@@ -358,7 +377,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, pageURL("/jobs", q, 1), http.StatusSeeOther)
 		return
 	}
-	rows, err := s.jobRows(r.Context(), `SELECT `+jobCols+` FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob+where+` ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, v, jobsPerPage, (n-1)*jobsPerPage)
+	rows, err := s.jobRows(r.Context(), `SELECT `+jobCols+` FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob+where+` ORDER BY a.boosted_until>@now DESC, a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, v.with("now", stamp(s.now())), jobsPerPage, (n-1)*jobsPerPage)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -574,6 +593,7 @@ type Seeker struct {
 	Details   string `json:"details"`
 	ExpiresOn string `json:"expires_on"`
 	UpdatedAt string `json:"updated_at"`
+	Promoted  bool   `json:"promoted"`
 }
 
 func (p Seeker) RoleName() string { return roleName(p.Role) }
@@ -604,12 +624,12 @@ func seekerFilter(q url.Values) (jobFilters, string, vals) {
 
 func (s *Server) seekers(ctx context.Context, where string, v vals, n int, withPhone bool) ([]Seeker, int, error) {
 	v = v.with("today", s.today())
-	live := `p.removed_reason='' AND p.expires_on>=@today`
+	live := `p.removed_reason='' AND p.hold='' AND p.expires_on>=@today`
 	var total int
 	if err := s.jobRow(ctx, `SELECT count(*) FROM job_seekers p WHERE `+live+where, v).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.jobRows(ctx, `SELECT id,name,phone,email='',role,state,town,details,expires_on,updated_at FROM job_seekers p WHERE `+live+where+` ORDER BY p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?`, v, jobsPerPage, (n-1)*jobsPerPage)
+	rows, err := s.jobRows(ctx, `SELECT id,name,phone,email='',role,state,town,details,expires_on,updated_at,boosted_until>@now FROM job_seekers p WHERE `+live+where+` ORDER BY p.boosted_until>@now DESC, p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?`, v.with("now", stamp(s.now())), jobsPerPage, (n-1)*jobsPerPage)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -617,7 +637,7 @@ func (s *Server) seekers(ctx context.Context, where string, v vals, n int, withP
 	var out []Seeker
 	for rows.Next() {
 		var p Seeker
-		if rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Checked, &p.Role, &p.State, &p.Town, &p.Details, &p.ExpiresOn, &p.UpdatedAt) == nil {
+		if rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Checked, &p.Role, &p.State, &p.Town, &p.Details, &p.ExpiresOn, &p.UpdatedAt, &p.Promoted) == nil {
 			if !withPhone {
 				p.Phone, p.Name = "", p.Short()
 			}
@@ -633,7 +653,22 @@ type seekerPost struct{ Name, Phone, Email, Role, State, Town, Details string }
 
 // jobBy is how a job seeker proves who they are: a code by SMS, by email
 // while SMS isn't set up (T151), or "" when neither works.
+// The admin can switch either off, or posting as a whole (T152).
 func (s *Server) jobBy() string {
+	c := s.jobSettings(context.Background())
+	switch {
+	case !c.Show || !c.People:
+		return ""
+	case c.SMS && s.otpVia() != nil:
+		return "sms"
+	case c.Email && s.emailProvider().enabled():
+		return "email"
+	}
+	return ""
+}
+
+// removeBy is the same for taking one's own post down, which no switch stops.
+func (s *Server) removeBy() string {
 	switch {
 	case s.otpVia() != nil:
 		return "sms"
@@ -674,6 +709,10 @@ func (s *Server) jobPostStart(w http.ResponseWriter, r *http.Request) {
 		Town: clip(oneLine(r.PostForm.Get("town")), 60), Details: noNumbers(clip(strings.TrimSpace(r.PostForm.Get("details")), 600))}
 	again := func(msg string) {
 		s.jobsRender(w, r, http.StatusBadRequest, "Post the hotel work you want", map[string]any{"View": "post", "P": p, "Error": msg, "By": s.jobBy(), "Private": true})
+	}
+	if s.jobBy() == "" {
+		again("Posting is paused for now. Please come back later.")
+		return
 	}
 	if r.PostForm.Get("agree") == "" {
 		again("Tick the box to say hotels may call you.")
@@ -831,7 +870,11 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 		var p seekerPost
 		json.Unmarshal([]byte(payload), &p)
 		until := s.now().In(lagos()).AddDate(0, 0, seekerDays).Format("2006-01-02")
-		why, err := s.saveSeeker(ctx, p, phone, email, until, now)
+		if c := s.jobSettings(ctx); !c.Show || !c.People { // switched off while they looked for the code
+			s.jobsRender(w, r, http.StatusForbidden, "Posting is paused", map[string]any{"View": "done", "Text": "Posting is paused for now. Please come back later.", "Private": true})
+			return
+		}
+		id, held, why, err := s.saveSeeker(ctx, p, phone, email, until, now)
 		if err != nil {
 			s.writeErr(w, err)
 			return
@@ -841,7 +884,8 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.did(r, "Posted work wanted", roleName(p.Role), 0)
-		s.jobsRender(w, r, http.StatusOK, "Your post is up", map[string]any{"View": "done", "Posted": true, "Until": until, "P": p, "RoleName": strings.ToLower(roleName(p.Role)), "Private": true})
+		s.jobsRender(w, r, http.StatusOK, "Your post is up", map[string]any{"View": "done", "Posted": true, "Held": held, "Until": until, "P": p, "RoleName": strings.ToLower(roleName(p.Role)), "Private": true,
+			"Offer": s.jobOffer(s.jobSettings(ctx)), "Token": s.boostToken(id)})
 	case "remove":
 		// Whoever has the phone may remove its post, however it was made; whoever
 		// has the email, only the post made with it.
@@ -860,34 +904,58 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 // SMS is its owner's, so it takes over any post with that number. A post made
 // by email has a number nobody checked: it can't touch a post of someone else
 // with the same number (T151). One post for each phone and each email.
-func (s *Server) saveSeeker(ctx context.Context, p seekerPost, phone, email, until, now string) (why string, err error) {
+func (s *Server) saveSeeker(ctx context.Context, p seekerPost, phone, email, until, now string) (id int64, held bool, why string, err error) {
+	look, _, whyHeld := s.scanArgs("", p.Details, 0, false)
 	tx, err := s.control.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return 0, false, "", err
 	}
 	defer tx.Rollback()
 	var down, others int
 	if err := tx.QueryRowContext(ctx, `SELECT count(case when removed_by!='' then 1 end),count(case when phone=?1 AND email!=?2 then 1 end) FROM job_seekers WHERE phone=?1 OR (email=?2 AND ?2!='')`, phone, email).Scan(&down, &others); err != nil {
-		return "", err
+		return 0, false, "", err
 	}
 	switch {
 	case down > 0: // taken down by an admin: it stays down
-		return "A post with this phone or email was taken down. If you think this is a mistake, contact us.", nil
+		return 0, false, "A post with this phone or email was taken down. If you think this is a mistake, contact us.", nil
 	case email != "" && others > 0:
-		return "There is already a post with this phone number, made another way. If the number is yours, contact us.", nil
+		return 0, false, "There is already a post with this phone number, made another way. If the number is yours, contact us.", nil
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM job_seekers WHERE phone=?1 OR (email=?2 AND ?2!='')`, phone, email); err != nil {
-		return "", err
+	// The person's own post keeps its number, and with it any reports and any
+	// promotion they paid for. One made by somebody else with this phone goes.
+	err = tx.QueryRowContext(ctx, `SELECT id FROM job_seekers WHERE phone=?1 AND email=?2 OR email=?2 AND ?2!='' LIMIT 1`, phone, email).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO job_seekers(name,phone,email,role,state,town,details,expires_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, phone, email, p.Role, p.State, p.Town, p.Details, until, now, now); err != nil {
-		return "", err
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job_seekers WHERE (phone=?1 OR (email=?2 AND ?2!='')) AND id!=?3`, phone, email, id); err != nil {
+		return 0, false, "", err
 	}
-	return "", tx.Commit()
+	if id == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO job_seekers(name,phone,email,role,state,town,expires_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, p.Name, phone, email, p.Role, p.State, p.Town, until, now, now)
+		if err != nil {
+			return 0, false, "", err
+		}
+		id, _ = res.LastInsertId()
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE job_seekers SET name=?,phone=?,role=?,state=?,town=?,details=?,expires_on=?,updated_at=?,`+scanSQL+` WHERE id=?`,
+		append(append([]any{p.Name, phone, p.Role, p.State, p.Town, p.Details, until, now}, look...), id)...); err != nil {
+		return 0, false, "", err
+	}
+	var hold string
+	if err := tx.QueryRowContext(ctx, `SELECT hold FROM job_seekers WHERE id=?`, id).Scan(&hold); err != nil {
+		return 0, false, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, "", err
+	}
+	if hold == "scan" {
+		s.jobAlert(ctx, "A job seeker's post waits for you", p.Name+", "+p.Town+"\n"+whyHeld+"\nIt is hidden until you decide.")
+	}
+	return id, hold != "", "", nil
 }
 
 func (s *Server) jobRemoveForm(w http.ResponseWriter, r *http.Request) {
-	s.jobsRender(w, r, http.StatusOK, "Remove your post", map[string]any{"View": "remove", "By": s.jobBy(), "NoIndex": true})
+	s.jobsRender(w, r, http.StatusOK, "Remove your post", map[string]any{"View": "remove", "By": s.removeBy(), "NoIndex": true})
 }
 
 func (s *Server) jobRemoveStart(w http.ResponseWriter, r *http.Request) {
@@ -897,11 +965,11 @@ func (s *Server) jobRemoveStart(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	r.ParseForm()
 	again := func(msg string) {
-		s.jobsRender(w, r, http.StatusBadRequest, "Remove your post", map[string]any{"View": "remove", "By": s.jobBy(), "Error": msg, "Private": true})
+		s.jobsRender(w, r, http.StatusBadRequest, "Remove your post", map[string]any{"View": "remove", "By": s.removeBy(), "Error": msg, "Private": true})
 	}
 	var phone, email, none string
 	var n int
-	if s.jobBy() == "email" {
+	if s.removeBy() == "email" {
 		var ok bool
 		if email, ok = cleanEmail(r.PostForm.Get("email")); !ok {
 			again("Enter the email you posted with.")
@@ -933,7 +1001,7 @@ type jobStats struct{ Jobs, Hotels, People int }
 func (s *Server) jobStats(ctx context.Context) jobStats {
 	var st jobStats
 	s.jobRow(ctx, `SELECT count(*),count(DISTINCT a.tenant_id) FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob, vals{"today": s.today()}).Scan(&st.Jobs, &st.Hotels)
-	s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM job_seekers WHERE removed_reason='' AND expires_on>=?`, s.today()).Scan(&st.People)
+	s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM job_seekers WHERE removed_reason='' AND hold='' AND expires_on>=?`, s.today()).Scan(&st.People)
 	return st
 }
 
@@ -941,7 +1009,8 @@ func (s *Server) jobStats(ctx context.Context) jobStats {
 func (s *Server) jobsRender(w http.ResponseWriter, r *http.Request, status int, title string, d map[string]any) {
 	d["Tile"] = platformPolicy(w) // the platform's own script (menu, install) may run, as on every ghms.ng page
 	d["Title"], d["Path"] = title, r.URL.Path
-	d["Roles"], d["Kinds"], d["States"] = jobRoles, jobKinds, guide.States
+	d["Roles"], d["Kinds"], d["States"], d["Reasons"] = jobRoles, jobKinds, guide.States, jobReasons
+	d["Set"] = s.jobSettings(r.Context())
 	if v := d["View"]; v == "jobs" || v == "people" || v == "post" {
 		d["Stats"] = s.jobStats(r.Context())
 	}
@@ -980,8 +1049,11 @@ func (s *Server) jobsRender(w http.ResponseWriter, r *http.Request, status int, 
 // runs with the hourly jobs.
 func (s *Server) sweepJobs(ctx context.Context) {
 	db := s.control.db
+	s.scanOld(ctx)
 	today := s.today()
 	db.ExecContext(ctx, `DELETE FROM job_seekers WHERE expires_on<? AND removed_by=''`, today)
 	db.ExecContext(ctx, `DELETE FROM job_applications WHERE created_at<?`, stamp(s.now().AddDate(0, 0, -keepAppsDays)))
+	db.ExecContext(ctx, `DELETE FROM job_boosts WHERE status='pending' AND created_at<?`, stamp(s.now().AddDate(0, 0, -30))) // never paid
+	db.ExecContext(ctx, `DELETE FROM job_reports WHERE created_at<?`, stamp(s.now().AddDate(-1, 0, 0)))
 	db.ExecContext(ctx, `DELETE FROM job_codes WHERE created_at<?`, stamp(s.now().Add(-48*time.Hour)))
 }

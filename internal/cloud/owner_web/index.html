@@ -312,7 +312,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </div>
 
     <div x-show="jbView==='mine'">
-      <div class="card row" x-show="!jbForm"><div style="flex:1 1 260px"><h2 style="margin:0">Hiring?</h2><p class="muted small" style="margin:4px 0 0">Post a job on ghms.ng/jobs. People apply there or call you. It’s free.</p></div><button class="btn" @click="jbNew()">Post a job</button></div>
+      <div class="card row" x-show="!jbForm"><div style="flex:1 1 260px"><h2 style="margin:0">Hiring?</h2><p class="muted small" style="margin:4px 0 0">Post a job on ghms.ng/jobs. People apply there or call you. It’s free.</p></div><button class="btn" @click="jbNew()" :disabled="jb.paused">Post a job</button></div>
+      <p class="muted" x-show="jb.paused">Posting jobs is paused by ghms.ng for now. Jobs you have already posted are not changed.</p>
       <form class="card form" x-show="jbForm" @submit.prevent="jbSave()"><template x-if="jbForm"><div>
         <h2 style="margin-top:0" x-text="jbForm.id ? 'Change this job' : 'Post a job'"></h2>
         <label>Job title <input x-model="jbForm.title" required minlength="3" maxlength="80" placeholder="Receptionist"></label>
@@ -335,14 +336,16 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <template x-for="x in paged('jobs', jb.jobs, 10)" :key="x.job.id"><div class="card">
         <div class="row"><strong x-text="x.job.title"></strong><span class="chip" :class="x.state==='open' ? 'ok' : (x.state==='removed' ? 'hold' : '')" x-text="jbState(x)"></span></div>
         <p class="muted small" style="margin:4px 0" x-text="[x.kind_name, x.role_name, x.where, x.pay].filter(Boolean).join(' · ')"></p>
-        <p class="muted small" style="margin:4px 0" x-show="x.state==='open'" x-text="'Shows until ' + fmtDay(x.job.closes_on)"></p>
+        <p class="muted small" style="margin:4px 0" x-show="x.state==='open'" x-text="'Shows until ' + fmtDay(x.job.closes_on) + (x.job.promoted ? ' · Promoted until ' + fmtDay(x.job.boosted_until.slice(0,10)) : '')"></p>
+        <p class="small" x-show="x.state==='checking'">A person at ghms.ng checks this job before it shows. Jobs may not ask people for money, bank details or anything sexual. You can change the words.</p>
         <p class="small" x-show="x.state==='removed'" x-text="'Reason: ' + x.job.removed_reason"></p>
         <div class="row">
           <button class="btn ghost sm" @click="jbShowApps(x.job.id)" x-text="x.job.applications === 1 ? '1 application' : x.job.applications + ' applications'"></button>
           <span class="chip ok" x-show="x.job.new_applications" x-text="x.job.new_applications + ' new'"></span>
           <a class="btn ghost sm" x-show="x.state==='open'" :href="x.url" target="_blank" rel="noopener">See it</a>
           <button class="btn ghost sm" x-show="x.state!=='removed'" @click="jbEdit(x)" x-text="x.state==='open' ? 'Change' : 'Post again'"></button>
-          <button class="btn ghost sm" x-show="x.state==='open'" @click="jbClose(x)">Close</button>
+          <button class="btn sm" x-show="x.state==='open' && jb.offer" @click="jbPromote(x)" x-text="jb.offer ? (x.job.promoted ? 'Promote longer: ' : 'Show it first: ') + jb.offer.price : ''"></button>
+          <button class="btn ghost sm" x-show="x.state==='open' || x.state==='checking'" @click="jbClose(x)">Close</button>
         </div>
       </div></template><div class="pager" x-pager="['jobs', jb.jobs, 10]"></div>
     </div>
@@ -373,7 +376,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <p class="muted small" style="margin:4px 0" x-text="p.town + ', ' + (p.state==='FCT' ? 'Abuja (FCT)' : p.state) + ' · posted ' + fmtDay(p.updated_at.slice(0,10))"></p>
           <p style="white-space:pre-line;margin:6px 0" x-show="p.details" x-text="p.details"></p>
           <p class="muted small" style="margin:4px 0" x-show="!p.phone_checked">We checked this person’s email, not this number. Ask their name when you call.</p>
-          <div class="row"><a class="btn sm" :href="jbTel(p.phone)" x-text="'Call ' + p.phone"></a><a class="btn ghost sm" :href="jbWa(p.phone, p.name.split(' ')[0])" target="_blank" rel="noopener">WhatsApp</a></div>
+          <div class="row"><a class="btn sm" :href="jbTel(p.phone)" x-text="'Call ' + p.phone"></a><a class="btn ghost sm" :href="jbWa(p.phone, p.name.split(' ')[0])" target="_blank" rel="noopener">WhatsApp</a><button class="btn ghost sm" @click="jbReport = { id: p.id, name: p.name, why: '', note: '' }">Report</button></div>
+          <template x-if="jbReport && jbReport.id===p.id"><form class="form" style="margin-top:10px" @submit.prevent="jbSendReport()"><label>What is wrong? <select x-model="jbReport.why" required><option value="">Choose</option><template x-for="r in jb.reasons" :key="r[0]"><option :value="r[0]" x-text="r[1]"></option></template></select></label><label>Tell us more <small class="muted">(optional)</small><input x-model="jbReport.note" maxlength="500"></label><div class="row"><button class="btn sm" :disabled="busy">Send report</button><button type="button" class="btn ghost sm" @click="jbReport=null">Cancel</button></div></form></template>
         </div></template><div class="pager" x-pager="jbPeople"></div>
         <p class="muted small">These people agreed that hotels on ghms.ng may call them about work. Please don’t share their numbers.</p>
       </div></template>

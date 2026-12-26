@@ -620,6 +620,7 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
 .jx-mark-empty{background:var(--blue-soft);color:var(--blue)}.jx-mark-empty .jx-i{width:26px;height:26px}
 .jx-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
 .jx-tags span{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border-radius:7px;background:#f1f5f9;color:var(--muted);font-size:13px;font-weight:600}
+.jx-tags .jx-up{background:#fdf3dc;color:#7a5410}.jx-report{border:0;padding:6px 0 0;font-size:15px}.jx-report>summary{color:var(--muted);font-weight:500}.jx-report fieldset{border:0;margin:0;padding:0}.jx-report legend{font-weight:600;padding:0}.jx-report .tick{margin:0}.jx-boost{margin-top:24px;padding:20px;border:1px solid #ecd9ab;border-radius:16px;background:#fffbf1}.jx-boost h2{font-size:21px;margin:0 0 8px}
 .jx-tags .jx-new{background:var(--ok-soft);color:var(--ok)}.jx-tags .jx-soon{background:#fff7ed;color:#9a3412}
 .jx-job h2{margin:0;font-size:20px;line-height:1.25;letter-spacing:-.02em}
 .jx-job h2 a{color:var(--ink)}.jx-job h2 a::after{content:"";position:absolute;inset:0}.jx-job h2 a:hover{text-decoration:none;color:var(--blue)}

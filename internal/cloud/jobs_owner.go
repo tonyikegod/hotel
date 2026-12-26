@@ -19,6 +19,8 @@ func (s *Server) jobOwnerRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /owner/api/jobs/applications", s.ownerAuth(s.ownerJobApps))
 	m.HandleFunc("POST /owner/api/jobs/applications/{id}/seen", s.ownerAuth(s.ownerJobAppSeen))
 	m.HandleFunc("GET /owner/api/jobs/people", s.ownerAuth(s.ownerJobPeople))
+	m.HandleFunc("POST /owner/api/jobs/people/{id}/report", s.ownerAuth(s.ownerReportPerson)) // T152
+	m.HandleFunc("POST /owner/api/jobs/{id}/promote", s.ownerAuth(s.ownerPromoteJob))
 }
 
 // ownerJobs lists the hotel's adverts with how many applied, and what a new
@@ -36,7 +38,7 @@ func (s *Server) ownerJobs(w http.ResponseWriter, r *http.Request, t Tenant) {
 	for rows.Next() {
 		var a JobAd
 		var slug string
-		if err := rows.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug, &a.Apps, &a.NewApps); err != nil {
+		if err := rows.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.Hold, &a.BoostedUntil, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug, &a.Apps, &a.NewApps); err != nil {
 			s.writeErr(w, err)
 			return
 		}
@@ -46,17 +48,23 @@ func (s *Server) ownerJobs(w http.ResponseWriter, r *http.Request, t Tenant) {
 			state = "removed"
 		case !a.Open:
 			state = "closed"
+		case a.Hold != "":
+			state = "checking"
 		case a.ClosesOn < today:
 			state = "ended"
 		}
-		a.Phone = localNumber(a.Phone)
+		a.Phone, a.Promoted = localNumber(a.Phone), a.BoostedUntil > stamp(s.now())
 		list = append(list, map[string]any{"job": a, "state": state, "url": s.cfg.PublicURL + a.URL(), "role_name": a.RoleName(), "kind_name": a.KindName(), "pay": a.Pay(), "where": a.Where()})
+	}
+	set, reasons := s.jobSettings(r.Context()), [][2]string{}
+	for _, x := range jobReasons {
+		reasons = append(reasons, [2]string{x.Key, x.Text})
 	}
 	var st, town, area string
 	s.control.db.QueryRowContext(r.Context(), `SELECT state,city,area FROM tenants WHERE id=?`, t.ID).Scan(&st, &town, &area)
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": list, "roles": jobRoles, "kinds": jobKinds, "states": guide.States,
 		"defaults": map[string]any{"state": st, "town": town, "area": area, "phone": localNumber(mobile(t.Phone))},
-		"days":     jobDaysDefault, "max_days": jobDaysMax, "max_open": maxOpenJobs, "today": today})
+		"days":     jobDaysDefault, "max_days": jobDaysMax, "max_open": maxOpenJobs, "today": today, "offer": s.jobOffer(set), "paused": !set.Show || !set.Ads, "reasons": reasons})
 }
 
 func (s *Server) ownerSaveJob(w http.ResponseWriter, r *http.Request, t Tenant) {
@@ -170,6 +178,11 @@ func (s *Server) adminRemoveJobPost(w http.ResponseWriter, r *http.Request, a Ad
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "it was already taken down"})
 		return
 	}
+	kind := "ad"
+	if table == "job_seekers" {
+		kind = "person"
+	}
+	s.control.db.ExecContext(r.Context(), `UPDATE job_reports SET status='removed',decided_by=?,decided_at=? WHERE kind=? AND post_id=? AND status='open'`, a.Email, stamp(s.now()), kind, in.ID)
 	var tenant int64
 	if table == "job_ads" {
 		s.control.db.QueryRowContext(r.Context(), `SELECT tenant_id FROM job_ads WHERE id=?`, in.ID).Scan(&tenant)

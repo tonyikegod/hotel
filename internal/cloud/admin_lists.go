@@ -25,7 +25,8 @@ var plainLists = map[string]plainList{
 		`a.removed_by=''`, `a.id DESC`, `t.name||' '||a.title||' '||a.town||' '||a.state||' '||a.details`},
 	"job_people": {"support", `p.id,p.name,p.phone,p.email,p.role,p.state,p.town,p.details,p.expires_on,p.updated_at at`, `job_seekers p`,
 		`p.removed_by='' AND p.name!=''`, `p.updated_at DESC`, `p.name||' '||p.phone||' '||p.email||' '||p.town||' '||p.state||' '||p.details`},
-	"feature": {"marketing", `f.id,f.tenant_id hotel,t.name,f.state,f.source,f.starts_at,f.ends_at,f.status,f.amount_kobo`, `featured f JOIN tenants t ON t.id=f.tenant_id`, `1`, `f.id DESC`, `t.name||' '||f.state`},
+	"job_boosts": {"money", `b.id,b.kind,b.what,b.amount_kobo,b.paid_kobo,b.days,b.status,b.why,b.paid_at at,b.ends_at,b.ref`, `job_boosts b`, `b.status!='pending'`, `b.status='review' DESC,b.id DESC`, `b.what||' '||b.ref`},
+	"feature":    {"marketing", `f.id,f.tenant_id hotel,t.name,f.state,f.source,f.starts_at,f.ends_at,f.status,f.amount_kobo`, `featured f JOIN tenants t ON t.id=f.tenant_id`, `1`, `f.id DESC`, `t.name||' '||f.state`},
 }
 
 func (s *Server) adminPlainList(w http.ResponseWriter, r *http.Request, a Admin) {

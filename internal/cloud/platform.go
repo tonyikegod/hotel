@@ -240,7 +240,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" {
 		var open int // T137: the jobs band's count
 		s.jobRow(r.Context(), `SELECT count(*) FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob, vals{"today": s.today()}).Scan(&open)
-		d["JobsOpen"] = open
+		d["JobsOpen"], d["JobsOff"] = open, !s.jobSettings(r.Context()).Show
 		b, e := s.control.BillingSettings(r.Context())
 		if e != nil {
 			s.writeErr(w, e)
