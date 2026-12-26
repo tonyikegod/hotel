@@ -2,8 +2,11 @@ package guide
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -213,48 +216,123 @@ func (g *Store) AddPin(ctx context.Context, who string, hotel int64, lat, lng fl
 	})
 }
 
-// DecidePin approves or rejects a position. Only a checked street or building
-// position of a hotel with a street address can go on the map.
-func (g *Store) DecidePin(ctx context.Context, who string, id int64, approve bool, precision, evidence string) error {
-	evidence = clean(evidence, 400)
-	return g.tx(ctx, true, func(tx *sql.Tx) error {
-		var hotel, lat, lng int64
-		var warning, state string
-		var addressOK bool
-		if err := tx.QueryRow(`SELECT p.hotel_id,p.lat_e6,p.lng_e6,h.state,h.address_ok FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=?`, id).Scan(&hotel, &lat, &lng, &state, &addressOK); err != nil {
-			return missing(err)
+// PinChoice is one position a person decides.
+type PinChoice struct {
+	ID      int64
+	Version string // what the screen showed (pinVersion); "" when nothing was shown before
+	Exact   string // what the person saw there: "building" or "street"
+}
+
+// versionSQL is everything a reviewer judges a position by. If any of it is
+// different when the decision arrives, they looked at something else.
+const versionSQL = `(p.status||'|'||p.lat_e6||'|'||p.lng_e6||'|'||p.precision||'|'||p.source||'|'||p.evidence||'|'||h.name||'|'||h.address||'|'||h.city||'|'||h.state||'|'||h.lifecycle||'|'||coalesce(h.lat_e6,'')||'|'||coalesce(h.lng_e6,'')||'|'||h.pin_precision) version`
+
+func pinVersion(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
+}
+
+// shortVersions replaces what versionSQL gave by its fingerprint.
+func shortVersions(rows []Row) []Row {
+	for _, r := range rows {
+		r["version"] = pinVersion(r["version"].(string))
+	}
+	return rows
+}
+
+// DecidePin approves or rejects a proposed position. Only a checked street or
+// building position of a hotel with a street address can go on the map. A
+// hotel that has an approved position keeps it: CorrectPin changes that.
+func (g *Store) DecidePin(ctx context.Context, who string, id int64, approve bool, precision, note string) error {
+	return g.DecideSeen(ctx, who, PinChoice{ID: id, Exact: precision}, approve, note)
+}
+
+// DecideSeen is DecidePin for a position a person has on a screen.
+func (g *Store) DecideSeen(ctx context.Context, who string, c PinChoice, approve bool, note string) error {
+	return g.tx(ctx, true, func(tx *sql.Tx) error { return g.decidePin(tx, who, c, approve, note, false) })
+}
+
+// CorrectPin changes a position a person approved before: another one takes
+// its place, or it leaves the map. It is never part of ordinary review, needs
+// a reason, and the history keeps what was there.
+func (g *Store) CorrectPin(ctx context.Context, who string, c PinChoice, approve bool, reason string) error {
+	return g.tx(ctx, true, func(tx *sql.Tx) error { return g.decidePin(tx, who, c, approve, reason, true) })
+}
+
+// decidePin does all the checks and the change in one transaction, so two
+// people can't both decide.
+func (g *Store) decidePin(tx *sql.Tx, who string, c PinChoice, approve bool, note string, correct bool) error {
+	note = clean(note, 400)
+	var hotel, lat, lng, tenant int64
+	var state, life, status, version, exact string
+	var addressOK, placed bool
+	var wasLat, wasLng int64
+	if err := tx.QueryRow(`SELECT p.hotel_id,p.lat_e6,p.lng_e6,p.status,h.state,h.address_ok,h.lifecycle,coalesce(h.tenant_id,0),h.lat_e6 IS NOT NULL,coalesce(h.lat_e6,0),coalesce(h.lng_e6,0),h.pin_precision,`+versionSQL+`
+	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=?`, c.ID).Scan(&hotel, &lat, &lng, &status, &state, &addressOK, &life, &tenant, &placed, &wasLat, &wasLng, &exact, &version); err != nil {
+		return missing(err)
+	}
+	if c.Version != "" && c.Version != pinVersion(version) {
+		return problem("this position or its hotel changed since you opened the list. Refresh it and look again")
+	}
+	was := ""
+	if placed {
+		was = fmt.Sprintf("was %.6f, %.6f (%s). ", float64(wasLat)/1e6, float64(wasLng)/1e6, exact)
+	}
+	if correct && len(note) < 10 {
+		return problem("write why the approved position changes")
+	}
+	action := "pin_approved"
+	if approve {
+		warning := CheckPin(state, float64(lat)/1e6, float64(lng)/1e6)
+		switch {
+		case life == "archived":
+			return problem("this record is archived")
+		case tenant != 0:
+			return problem("this hotel is registered and sets its own position")
+		case !addressOK:
+			return problem("add the hotel's street address first. A position without one isn't shown")
+		case warning != "":
+			return problem("this position can't be used: %s", warning)
+		case c.Exact != "street" && c.Exact != "building":
+			return problem("only a position exact to the street or the building can be shown")
+		case placed && !correct:
+			return problem("this hotel already has an approved position. Open its record to correct it")
+		case len(note) < 10:
+			return problem("write how you checked the position")
 		}
-		status := "rejected"
-		if approve {
-			status = "approved"
-			warning = CheckPin(state, float64(lat)/1e6, float64(lng)/1e6)
-			switch {
-			case !addressOK:
-				return problem("add the hotel's street address first. A position without one isn't shown")
-			case warning != "":
-				return problem("this position can't be used: %s", warning)
-			case precision != "street" && precision != "building":
-				return problem("only a position exact to the street or the building can be shown")
-			case len(evidence) < 10:
-				return problem("write how you checked the position")
-			}
-			if _, err := tx.Exec(`UPDATE pins SET status='candidate' WHERE hotel_id=? AND status='approved'`, hotel); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,updated_at=? WHERE id=?`, lat, lng, precision, g.ts(), hotel); err != nil {
-				return err
-			}
-		} else {
-			precision = "unknown"
-			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='' WHERE id=? AND EXISTS(SELECT 1 FROM pins WHERE id=? AND status='approved')`, hotel, id); err != nil {
-				return err
-			}
-		}
-		if err := one(tx.Exec(`UPDATE pins SET status=?,precision=?,evidence=?,decided_by=?,decided_at=? WHERE id=?`, status, precision, evidence, who, g.ts(), id)); err != nil {
+		if _, err := tx.Exec(`UPDATE pins SET status='candidate' WHERE hotel_id=? AND status='approved'`, hotel); err != nil {
 			return err
 		}
-		return g.log(tx, who, "pin_"+status, hotel, evidence)
-	})
+		if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,updated_at=? WHERE id=?`, lat, lng, c.Exact, g.ts(), hotel); err != nil {
+			return err
+		}
+		if placed {
+			action = "pin_corrected"
+		}
+	} else {
+		action = "pin_rejected"
+		if status == "approved" {
+			if !correct {
+				return problem("this position is already approved. Open the hotel's record to take it off the map")
+			}
+			action = "pin_revoked"
+			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='',updated_at=? WHERE id=?`, g.ts(), hotel); err != nil {
+				return err
+			}
+		}
+	}
+	// What the source said is never written over: the note is kept beside it.
+	to, prec := "rejected", ""
+	if approve {
+		to, prec = "approved", c.Exact
+	}
+	if err := one(tx.Exec(`UPDATE pins SET status=?1,proposed_precision=CASE proposed_precision WHEN '' THEN precision ELSE proposed_precision END,precision=CASE ?2 WHEN '' THEN precision ELSE ?2 END,review_note=?3,decided_by=?4,decided_at=?5 WHERE id=?6`, to, prec, note, who, g.ts(), c.ID)); err != nil {
+		return err
+	}
+	if action != "pin_corrected" && action != "pin_revoked" {
+		was = ""
+	}
+	return g.log(tx, who, action, hotel, was+note)
 }
 
 // DecideDuplicate says whether two records are one hotel. For the same hotel

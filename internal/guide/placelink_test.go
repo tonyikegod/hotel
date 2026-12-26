@@ -55,14 +55,14 @@ func TestHotelSendsItsPlace(t *testing.T) {
 	}
 	// Rejected, then sent again from the same gate: it waits again.
 	pin := r["id"].(int64)
-	if n, _, err := g.DecidePins(ctx, "r", []int64{pin}, false, "", ""); err != nil || n != 1 {
+	if n, _, err := g.DecidePins(ctx, "r", []PinChoice{{ID: pin}}, false, ""); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	l, _ = g.MakePlaceLink(ctx, "ada@ghms.ng", id)
 	if _, err := g.SendPlace(ctx, l.Token, "Ada Eze", "Owner", "", 5.5508, 5.7802); err != nil {
 		t.Fatal(err)
 	}
-	if n, probs, err := g.DecidePins(ctx, "r", []int64{pin}, true, "", "Called the hotel, and the satellite view fits"); err != nil || n != 1 {
+	if n, probs, err := g.DecidePins(ctx, "r", []PinChoice{{ID: pin, Exact: "building"}}, true, "Called the hotel, and the satellite view fits"); err != nil || n != 1 {
 		t.Fatal(n, probs, err)
 	}
 	if count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND pin_precision='building' AND lat_e6=5550800`, id) != 1 {

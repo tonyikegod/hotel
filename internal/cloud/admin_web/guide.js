@@ -78,10 +78,16 @@ function record() { return { ...feed(p => p.rec ? '/guide/hotels/' + p.rec : nul
   async copyPlace() { try { await navigator.clipboard.writeText(this.place.text); this.toast('Copied'); } catch (e) { this.toast('Press and hold the message to copy it', true); } },
   got(r) {
     this.edit = { name: r.name, state: r.state, city: r.city, lga: r.lga, address: r.address, property_type: r.property_type, keep: false };
-    r.contacts.forEach(c => { c.how = c.note; c.note2 = ''; }); r.pins.forEach(x => { x.exact = x.precision === 'unknown' ? 'building' : x.precision; x.how = x.evidence; });
+    r.contacts.forEach(c => { c.how = c.note; c.note2 = ''; }); r.pins.forEach(x => { x.exact = x.precision === 'unknown' ? 'building' : x.precision; x.how = ''; });
   },
   async change(path, body, done) { if (await this.act('/guide' + path, body, done)) { await this.reload(); this.count(); } },
   async block(c) { if (await this.ask('Block ' + c.value + ' for every hotel?', 'For booking agencies and numbers that belong to nobody’s hotel.', 'Block', true)) await this.change('/block', { value: c.value, reason: c.how || 'Booking agency' }, 'Blocked'); },
+  // What a person approved changes only on purpose, with the reason.
+  async pinDecide(x, approve) {
+    const placed = this.d.pins.some(y => y.status === 'approved'), correct = placed && (approve || x.status === 'approved');
+    if (correct && !await this.ask(approve ? 'Change the approved position?' : 'Take this hotel off the map?', approve ? 'A person approved the one it has now. The new one takes its place at once, and your reason stays in the history.' : 'Guests no longer see where it is. Your reason stays in the history.', approve ? 'Change it' : 'Take it off', true)) return;
+    await this.change('/pins/' + x.id, { approve, precision: x.exact, evidence: x.how, version: x.version, correct }, approve ? 'Approved' : 'Rejected');
+  },
   keeps() { const f = (this.d.fixed || '').split(',').filter(Boolean); return f.length ? 'Set by a person, so imports leave these alone: ' + f.map(x => ({ lga: 'LGA', city: 'town', type: 'kind' })[x] || x).join(', ') + '.' : 'What you change here, imports leave alone.'; } }; }
 
 // ---- photos ----

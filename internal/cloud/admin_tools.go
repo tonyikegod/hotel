@@ -131,7 +131,11 @@ func (s *Server) toolRoutes(m *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		n, err := s.guide.ApprovePins(r.Context(), a.Email, idList(in))
+		pins, err := pinChoices(in)
+		if err != nil {
+			return nil, err
+		}
+		n, err := s.guide.ApprovePins(r.Context(), a.Email, pins)
 		return map[string]int{"approved": n}, err
 	})
 	on("guide", "POST /admin/api/guide/pins-from-map", func(r *http.Request, a Admin) (any, error) {

@@ -25,13 +25,15 @@ function locator() { let beat = null; return { ...feed(() => '/guide/locate'), P
     const x = await this.act('/guide/locate/' + r.id + '/undo', {}, 'Taken back'); if (x) { this.toast(plural(x.removed, 'position') + ' removed, ' + number(x.kept) + ' decided by a person kept'); this.reload(); }
   } }; }
 
-function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + query({ class: p.class || 'high', state: p.state, page: p.page, size: 20 }), { main: false }), PCLASS, picked: [], how: '', exact: '',
+function locateReview() { return { ...feed(p => '/guide/locate/candidates?' + query({ class: p.class || 'high', state: p.state, page: p.page, size: 20 }), { main: false }), PCLASS, picked: [], how: '',
+  got(d) { this.picked = this.picked.filter(id => d.rows.some(x => x.id === id)); d.rows.forEach(x => { x.exact = ''; }); }, // only what is on the screen can be decided
   all() { const ids = (this.d ? this.d.rows : []).filter(x => ['owner', 'high', 'street', 'weak'].includes(x.class)).map(x => x.id); this.picked = this.picked.length === ids.length ? [] : ids; },
   link(x) { const a = x.lat_e6 / 1e6, b = x.lng_e6 / 1e6; return 'https://www.openstreetmap.org/?mlat=' + a + '&mlon=' + b + '#map=18/' + a + '/' + b; },
   async decide(approve) {
     if (approve && !await this.ask('Approve ' + plural(this.picked.length, 'position') + '?', 'Each becomes the hotel’s place on the public map. Only approve what you have looked at.', 'Approve')) return;
-    const r = await this.act('/guide/locate/decide', { ids: this.picked, approve, exact: approve ? this.exact : '', evidence: this.how }, 'Checked');
-    if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.exact = ''; this.reload(); }
+    const pins = (this.d ? this.d.rows : []).filter(x => this.picked.includes(x.id)).map(x => ({ id: x.id, version: x.version, exact: approve ? x.exact || '' : '' }));
+    const r = await this.act('/guide/locate/decide', { pins, approve, evidence: this.how }, 'Checked');
+    if (r) { if (r.problems.length) this.toast(plural(r.problems.length, 'position') + ' not changed: ' + r.problems.slice(0, 2).join(' · '), true); else this.toast(plural(r.done, 'position') + (approve ? ' approved' : ' rejected')); this.picked = []; this.reload(); }
   } }; }
 
 // Where every hotel stands, each counted once (T148).
