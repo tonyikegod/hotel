@@ -259,6 +259,9 @@ func TestLandingShowsBothActions(t *testing.T) {
 	if strings.Contains(b, "leaflet.js") || strings.Contains(b, "map-o") || strings.Contains(b, `rel="stylesheet"`) {
 		t.Error("the map and a second style file must not be part of the first load")
 	}
+	if strings.Contains(b, `class="reach"`) {
+		t.Error("the hero counts a directory that is switched off")
+	}
 	if len(b) > 50000 {
 		t.Errorf("home is %d bytes", len(b))
 	}

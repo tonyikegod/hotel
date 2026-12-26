@@ -18,3 +18,8 @@
 .n-pin.on b{background:var(--blue);color:#fff}
 .n-pin::after{content:"";position:absolute;left:50%;top:26px;border:6px solid transparent;border-top:8px solid var(--blue);border-bottom:0;transform:translateX(-50%)}
 .n-name-tag{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+/* T150: the nearest hotel, drawn by near.js */
+.n-photo{display:block;width:100%;height:auto;aspect-ratio:400/210;object-fit:cover;background:var(--panel-2)}
+.n-far,.n-road{font-weight:600;font-size:19px}.n-road:empty,.n-trip:empty{display:none}.n-trip{margin:8px 0 0;font-size:15px}
+.n-sum{margin:20px 0 12px}.n-around h3{margin:28px 0 4px;font-size:21px}.n-around .guide{margin-top:14px}
+.g-card .n-do{display:flex;align-items:center;flex-wrap:wrap;gap:0 22px;margin:4px 0 -10px}.n-show{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:var(--blue);font-size:15px;font-weight:600}
