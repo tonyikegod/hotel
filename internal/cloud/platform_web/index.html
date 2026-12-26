@@ -47,7 +47,7 @@
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 0 0 0-6m5 15a5 5 0 0 0-4-5"/></svg><b>Staff logins</b>Each person has their own login and sees only their work.</li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3zm0 8v10"/></svg><b>Bar and restaurant</b>Take orders, track stock and charge them to the room.</li></ul></section>
 
-<section class="s-steps" aria-labelledby="s-steps-h"><h2 id="s-steps-h">Start in three steps</h2>{{template "steps"}}</section>
+<section class="s-steps" aria-labelledby="s-steps-h"><h2 id="s-steps-h">Start in three steps</h2>{{template "steps" .}}</section>
 
 <section class="s-price" id="pricing" aria-labelledby="s-price-h">
   <div class="s-plan">
@@ -71,7 +71,7 @@
 {{else if eq .Path "/demo"}}
 <h1>See how it works</h1><p class="lead">Real screens from {{brand}}, filled with sample data.</p>
 {{template "screens"}}
-<h2>How to get listed</h2>{{template "steps"}}
+<h2>How to get listed</h2>{{template "steps" .}}
 <p class="ctas go"><a class="btn" href="/signup">List your hotel</a><a class="plain" href="/questions">Read common questions</a></p>
 <h2 id="talk">Want us to show you?</h2><form method="post" action="/demo" class="panel contact-form"><label>Your name<input name="name" required maxlength="100" autocomplete="name"></label><label>Mobile number<input type="tel" name="phone" required autocomplete="tel"></label><label>City<input name="city" required maxlength="60"></label><label>Number of rooms<input name="rooms" type="number" inputmode="numeric" min="1" required></label><button>Ask for a call</button></form>
 {{else if eq .Path "/saved"}}<h1>Saved hotels</h1><p class="muted">Kept on this phone or computer only.</p><div id="saved" data-empty="No saved hotels yet. Tap the heart on a hotel to keep it here."></div><h2>Recently viewed</h2><div id="seen" data-empty="Hotels you open will show here."></div><h2>Recent searches</h2><div id="recent" data-empty="Your searches will show here."></div><p><a class="btn" href="/find">Find a hotel</a></p>
@@ -160,7 +160,7 @@
 {{define "pager"}}{{if gt .Pages 1}}<nav class="pages" aria-label="Pages of hotels">{{if .Prev}}<a class="btn light" rel="prev" href="{{.Prev}}#results">← Previous</a>{{else}}<span class="btn light off">← Previous</span>{{end}}<span class="nums">{{range .Links}}{{if not .Num}}<span>…</span>{{else if .Here}}<a aria-current="page" href="{{.URL}}#results">{{.Num}}</a>{{else}}<a href="{{.URL}}#results" aria-label="Page {{.Num}}">{{.Num}}</a>{{end}}{{end}}</span><span class="now">Page {{.Num}} of {{.Pages}}</span>{{if .Next}}<a class="btn light" rel="next" href="{{.Next}}#results">Next →</a>{{else}}<span class="btn light off">Next →</span>{{end}}</nav>{{end}}{{end}}
 {{define "pin-icon"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.5 7-12A7 7 0 0 0 5 9c0 5.5 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/></svg>{{end}}
 {{define "mapbox"}}<div id="map" data-base="{{asset ""}}" data-lat="{{.CenterLat}}" data-lng="{{.CenterLng}}" data-tiles="{{.Tile}}" data-credit="{{.Credit}}"{{with .Own}} data-own="/map/{{.Version}}/" data-bounds="{{.Bounds}}" data-zoom="{{.MaxZoom}}"{{end}}></div>{{end}}
-{{define "steps"}}<ol class="steps"><li><b>Confirm your phone</b>We text you a code. No email needed.</li><li><b>Name your hotel and pin it on the map</b>The pin is how nearby guests find you.</li><li><b>Add rooms, prices and a photo</b>Your hotel then shows in search, and guests can book.</li></ol>{{end}}
+{{define "steps"}}<ol class="steps"><li>{{if .Checks.Email}}{{if .Checks.SMS}}<b>Confirm your phone and email</b>We send a code to each.{{else}}<b>Confirm your email</b>We send you a code. Have your phone number ready too.{{end}}{{else}}<b>Confirm your phone</b>We text you a code. No email needed.{{end}}</li><li><b>Name your hotel and pin it on the map</b>The pin is how nearby guests find you.</li><li><b>Add rooms, prices and a photo</b>Your hotel then shows in search, and guests can book.</li></ol>{{end}}
 {{define "screens"}}<div class="screens" tabindex="0" role="group" aria-label="Screens from the app">
 <figure><img src="{{asset "images/screen-page.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="A hotel’s own page on a phone, with dates to pick and rooms with prices"><figcaption>Your hotel page, where guests book</figcaption></figure>
 <figure><img src="{{asset "images/screen-desk.webp"}}" width="360" height="640" loading="lazy" decoding="async" alt="The front desk home screen on a phone, with buttons for check in, new booking and payments"><figcaption>The front desk, for your staff</figcaption></figure>

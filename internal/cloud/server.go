@@ -123,6 +123,7 @@ type Server struct {
 	signer       *auth.Signer
 	tmpl         *template.Template
 	limiter      *rateLimiter
+	formLimit    *rateLimiter // many people behind one phone network share an address (T151)
 	// Wrong passwords: per address, shared by staff, owner and admin logins
 	// (so guesses can't be spread over hotels or login pages), and per
 	// owner or admin email. Staff usernames are locked in each hotel's own
@@ -250,6 +251,7 @@ func New(cfg Config) (*Server, error) {
 		signer:       signer,
 		tmpl:         parseTemplates(),
 		limiter:      newRateLimiter(8, time.Minute),
+		formLimit:    newRateLimiter(60, time.Minute), // sign-up steps and job codes
 		ipFails:      auth.NewThrottle(LoginFailsPerIP, LoginWindow),
 		accountFails: auth.NewThrottle(LoginFailsPerAccount, LoginWindow),
 		errs:         &keptErrors{},

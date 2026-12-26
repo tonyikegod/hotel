@@ -168,14 +168,23 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 	}
 	var total, addr, hour, recent int
 	who := `((phone=?1 AND ?1!='') OR (email=?2 AND ?2!=''))`
-	e = tx.QueryRow(`SELECT count(*),count(case when ip=?3 then 1 end),count(case when `+who+` and created_at>?4 then 1 end),count(case when `+who+` and created_at>?5 then 1 end) FROM signups WHERE created_at>?6`,
-		phone, email, ip, stamp(now.Add(-time.Hour)), stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour))).Scan(&total, &addr, &hour, &recent)
+	e = tx.QueryRow(`SELECT count(case when (needs LIKE '%sms%')=?7 then 1 end),count(case when ip=?3 AND (needs LIKE '%sms%')=?7 then 1 end),count(case when `+who+` and created_at>?4 then 1 end),count(case when `+who+` and created_at>?5 then 1 end) FROM signups WHERE created_at>?6`,
+		phone, email, ip, stamp(now.Add(-time.Hour)), stamp(now.Add(-time.Minute)), stamp(now.Add(-24*time.Hour)), bySMS).Scan(&total, &addr, &hour, &recent)
 	if e != nil {
 		return "", shown, e
 	}
-	cap := otpLimit()
-	if total >= cap || addr >= 10 || hour >= 3 {
+	// Texts cost money and emails don't. Phone networks put many people behind
+	// one address, so an address isn't one person (T151).
+	cap, perIP := otpLimit(), smsCodesPerIP
+	if !bySMS {
+		cap, perIP = emailCodeLimit(), emailCodesPerIP
+	}
+	if hour >= 3 {
 		return "", shown, bad("Too many codes were asked for. Wait an hour, then try again.")
+	}
+	if total >= cap || addr >= perIP {
+		s.log.Warn("sign-up codes at their daily limit", "today", total, "address_today", addr)
+		return "", shown, bad("Very many people are signing up right now. Try again later today, or contact us and we will help you.")
 	}
 	if recent > 0 {
 		return "", shown, bad("Please wait 60 seconds before asking for another code")
@@ -210,7 +219,7 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 		return "", shown, e
 	}
 	if total+1 == cap {
-		s.notifyPlatform(ctx, Brand()+" SMS code limit reached")
+		s.notifyPlatform(ctx, Brand()+" sign-up code limit reached for today")
 	}
 	var tenant int64
 	label := purpose
@@ -649,7 +658,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	v := r.PostForm.Get
 	act := v("step")
 	act0 := act
-	if !s.limiter.allow("wizard|" + step + "|" + s.clientIP(r)) {
+	if !s.formLimit.allow("wizard|" + step + "|" + s.clientIP(r)) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		show("Too many tries. Wait one minute, then try again. Your details are saved.")
 		return

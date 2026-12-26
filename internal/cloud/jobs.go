@@ -2,7 +2,7 @@ package cloud
 
 // Hospitality jobs (T137). Registered hotels advertise jobs from the owner
 // dashboard; anyone can apply with a short form or call the hotel. People
-// looking for work post what they want after an SMS code; the public sees
+// looking for work post what they want after a code (T151: by email while SMS isn't set up); the public sees
 // their first name, the work and the place, and only registered hotels see
 // their phone. Nothing here is a file upload: no CVs are kept.
 
@@ -80,8 +80,7 @@ const (
 	jobDaysMax      = 90
 	seekerDays      = 60  // a job seeker's post shows this long; posting again renews it
 	keepAppsDays    = 180 // applications are deleted after this
-	jobCodesPerDay  = 3   // SMS codes a phone may get a day
-	jobCodesPerIP   = 10  // and an address
+	jobCodesPerDay  = 3   // codes a phone or an email may get a day
 	jobCodeTries    = 5
 	jobsPerPage     = 20
 	jobCodeLifetime = 10 * time.Minute
@@ -568,6 +567,7 @@ type Seeker struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	Phone     string `json:"phone,omitempty"`
+	Checked   bool   `json:"phone_checked"` // by SMS; false when only an email was confirmed
 	Role      string `json:"role"`
 	State     string `json:"state"`
 	Town      string `json:"town"`
@@ -609,7 +609,7 @@ func (s *Server) seekers(ctx context.Context, where string, v vals, n int, withP
 	if err := s.jobRow(ctx, `SELECT count(*) FROM job_seekers p WHERE `+live+where, v).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.jobRows(ctx, `SELECT id,name,phone,role,state,town,details,expires_on,updated_at FROM job_seekers p WHERE `+live+where+` ORDER BY p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?`, v, jobsPerPage, (n-1)*jobsPerPage)
+	rows, err := s.jobRows(ctx, `SELECT id,name,phone,email='',role,state,town,details,expires_on,updated_at FROM job_seekers p WHERE `+live+where+` ORDER BY p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?`, v, jobsPerPage, (n-1)*jobsPerPage)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -617,7 +617,7 @@ func (s *Server) seekers(ctx context.Context, where string, v vals, n int, withP
 	var out []Seeker
 	for rows.Next() {
 		var p Seeker
-		if rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Role, &p.State, &p.Town, &p.Details, &p.ExpiresOn, &p.UpdatedAt) == nil {
+		if rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Checked, &p.Role, &p.State, &p.Town, &p.Details, &p.ExpiresOn, &p.UpdatedAt) == nil {
 			if !withPhone {
 				p.Phone, p.Name = "", p.Short()
 			}
@@ -627,12 +627,40 @@ func (s *Server) seekers(ctx context.Context, where string, v vals, n int, withP
 	return out, total, rows.Err()
 }
 
-// ---- a job seeker posts, after an SMS code ----
+// ---- a job seeker posts, after a code ----
 
-type seekerPost struct{ Name, Phone, Role, State, Town, Details string }
+type seekerPost struct{ Name, Phone, Email, Role, State, Town, Details string }
+
+// jobBy is how a job seeker proves who they are: a code by SMS, by email
+// while SMS isn't set up (T151), or "" when neither works.
+func (s *Server) jobBy() string {
+	switch {
+	case s.otpVia() != nil:
+		return "sms"
+	case s.emailProvider().enabled():
+		return "email"
+	}
+	return ""
+}
+
+// maskedEmail is enough to recognise one's own address: "ch•••@gmail.com".
+func maskedEmail(e string) string {
+	name, at, ok := strings.Cut(e, "@")
+	if !ok || name == "" {
+		return ""
+	}
+	return name[:min(2, len(name))] + "•••@" + at
+}
+
+func jobMasked(phone, email string) string {
+	if email != "" {
+		return maskedEmail(email)
+	}
+	return guide.Masked(phone)
+}
 
 func (s *Server) jobPostForm(w http.ResponseWriter, r *http.Request) {
-	s.jobsRender(w, r, http.StatusOK, "Post the hotel work you want", map[string]any{"View": "post", "P": seekerPost{State: r.URL.Query().Get("state")}, "CanSMS": s.otpVia() != nil,
+	s.jobsRender(w, r, http.StatusOK, "Post the hotel work you want", map[string]any{"View": "post", "P": seekerPost{State: r.URL.Query().Get("state")}, "By": s.jobBy(),
 		"Desc": "Looking for work in a hotel? Post the job you want and where. Hotels on " + Brand() + " can call you."})
 }
 
@@ -642,10 +670,10 @@ func (s *Server) jobPostStart(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	r.ParseForm()
-	p := seekerPost{Name: clip(oneLine(r.PostForm.Get("name")), 80), Phone: r.PostForm.Get("phone"), Role: r.PostForm.Get("role"), State: r.PostForm.Get("state"),
+	p := seekerPost{Name: clip(oneLine(r.PostForm.Get("name")), 80), Phone: r.PostForm.Get("phone"), Email: clip(r.PostForm.Get("email"), 160), Role: r.PostForm.Get("role"), State: r.PostForm.Get("state"),
 		Town: clip(oneLine(r.PostForm.Get("town")), 60), Details: noNumbers(clip(strings.TrimSpace(r.PostForm.Get("details")), 600))}
 	again := func(msg string) {
-		s.jobsRender(w, r, http.StatusBadRequest, "Post the hotel work you want", map[string]any{"View": "post", "P": p, "Error": msg, "CanSMS": s.otpVia() != nil, "Private": true})
+		s.jobsRender(w, r, http.StatusBadRequest, "Post the hotel work you want", map[string]any{"View": "post", "P": p, "Error": msg, "By": s.jobBy(), "Private": true})
 	}
 	if r.PostForm.Get("agree") == "" {
 		again("Tick the box to say hotels may call you.")
@@ -669,37 +697,49 @@ func (s *Server) jobPostStart(w http.ResponseWriter, r *http.Request) {
 		again("Write your town.")
 		return
 	}
-	p.Phone = phone
+	email := ""
+	if s.jobBy() == "email" {
+		var ok bool
+		if email, ok = cleanEmail(p.Email); !ok {
+			again("That email address doesn’t look right. Check it and try again.")
+			return
+		}
+	}
+	p.Phone, p.Email = phone, email
 	payload, _ := json.Marshal(p)
-	token, err := s.sendJobCode(r, phone, "post", string(payload))
+	token, err := s.sendJobCode(r, phone, email, "post", string(payload))
 	if err != nil {
 		again(err.Error())
 		return
 	}
-	s.jobsRender(w, r, http.StatusOK, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": guide.Masked(phone), "Purpose": "post", "Private": true})
+	s.jobsRender(w, r, http.StatusOK, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": jobMasked(phone, email), "ByEmail": email != "", "Purpose": "post", "Private": true})
 }
 
 // sendJobCode makes a code, keeps its hash with what waits for it, and
-// texts it. The token names the waiting row and is signed, so it can't be
+// sends it to the email, or without one texts the phone. The token names the waiting row and is signed, so it can't be
 // guessed.
-func (s *Server) sendJobCode(r *http.Request, phone, purpose, payload string) (string, error) {
+func (s *Server) sendJobCode(r *http.Request, phone, email, purpose, payload string) (string, error) {
 	ctx := r.Context()
-	via := s.otpVia()
-	if via == nil {
-		return "", errors.New("SMS codes aren't available right now. Please try again later.")
+	via, mailer := s.otpVia(), s.emailProvider()
+	perIP := smsCodesPerIP
+	if email != "" {
+		perIP = emailCodesPerIP
+	}
+	if email == "" && via == nil || email != "" && !mailer.enabled() {
+		return "", errors.New("Codes can't be sent right now. Please try again later.")
 	}
 	ip := s.clientIP(r)
 	since := stamp(s.now().Add(-24 * time.Hour))
-	var byPhone, byIP int
-	s.control.db.QueryRowContext(ctx, `SELECT count(case when phone=? then 1 end),count(case when ip=? then 1 end) FROM job_codes WHERE created_at>?`, phone, ip, since).Scan(&byPhone, &byIP)
-	if byPhone >= jobCodesPerDay || byIP >= jobCodesPerIP || !s.limiter.allow("jobcode|"+ip) {
+	var byWho, byIP int
+	s.control.db.QueryRowContext(ctx, `SELECT count(case when phone=?1 AND ?1!='' OR email=?2 AND ?2!='' then 1 end),count(case when ip=?3 then 1 end) FROM job_codes WHERE created_at>?4`, phone, email, ip, since).Scan(&byWho, &byIP)
+	if byWho >= jobCodesPerDay || byIP >= perIP || !s.formLimit.allow("jobcode|"+ip) {
 		return "", errors.New("Too many codes today. Please try again tomorrow.")
 	}
 	n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	code := fmt.Sprintf("%06d", n.Int64())
 	now := s.now()
-	res, err := s.control.db.ExecContext(ctx, `INSERT INTO job_codes(phone,purpose,code_hash,payload,ip,created_at,expires_at) VALUES(?,?,?,?,?,?,?)`,
-		phone, purpose, s.jobHash(code), payload, ip, stamp(now), stamp(now.Add(jobCodeLifetime)))
+	res, err := s.control.db.ExecContext(ctx, `INSERT INTO job_codes(phone,email,purpose,code_hash,payload,ip,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)`,
+		phone, email, purpose, s.jobHash(code), payload, ip, stamp(now), stamp(now.Add(jobCodeLifetime)))
 	if err != nil {
 		return "", err
 	}
@@ -707,6 +747,19 @@ func (s *Server) sendJobCode(r *http.Request, phone, purpose, payload string) (s
 	what := "to post the work you want"
 	if purpose == "remove" {
 		what = "to remove your post"
+	}
+	if email != "" {
+		body := "Your " + Brand() + " code is " + code + ", " + what + ".\n\nType it on the " + Brand() + " page you came from. It expires in 10 minutes.\n\nIf you didn't ask for this code, you can ignore this email."
+		v := mailView{Subject: code + " is your " + Brand() + " code", Preheader: "It expires in 10 minutes.", Text: body, Code: code, From: Brand()}
+		if err := s.track(0, "email", "job_otp", mailer.SendView(ctx, email, Brand(), v)); err != nil {
+			s.log.Warn("job code email not sent", "why", mailWhy(err))
+			var me *MailError
+			if errors.As(err, &me) && me.Stage == "recipient" {
+				return "", errors.New("That email address can’t receive mail. Check it and try again.")
+			}
+			return "", errors.New("We couldn't send the email. Please try again in a minute.")
+		}
+		return s.jobToken(id), nil
 	}
 	if s.track(0, "sms", "job_otp", via.Send(ctx, phone[1:], Brand()+" code: "+code+" "+what+". It expires in 10 min. If you didn't ask for it, ignore this.")) != nil {
 		return "", errors.New("We couldn't send the SMS. Please try again in a minute.")
@@ -733,8 +786,9 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	r.ParseForm()
 	token, code := r.PostForm.Get("token"), strings.TrimSpace(r.PostForm.Get("code"))
+	var email string
 	back := func(msg string, purpose string, masked string) {
-		s.jobsRender(w, r, http.StatusBadRequest, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": masked, "Purpose": purpose, "Error": msg, "Private": true})
+		s.jobsRender(w, r, http.StatusBadRequest, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": masked, "ByEmail": email != "", "Purpose": purpose, "Error": msg, "Private": true})
 	}
 	n, sig, _ := strings.Cut(token, ".")
 	id, _ := strconv.ParseInt(n, 10, 64)
@@ -746,11 +800,11 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 	var phone, purpose, hash, payload, expires string
 	var tries int
 	var used bool
-	if err := s.control.db.QueryRowContext(ctx, `SELECT phone,purpose,code_hash,payload,tries,used,expires_at FROM job_codes WHERE id=?`, id).Scan(&phone, &purpose, &hash, &payload, &tries, &used, &expires); err != nil {
+	if err := s.control.db.QueryRowContext(ctx, `SELECT phone,email,purpose,code_hash,payload,tries,used,expires_at FROM job_codes WHERE id=?`, id).Scan(&phone, &email, &purpose, &hash, &payload, &tries, &used, &expires); err != nil {
 		http.Redirect(w, r, "/jobs/post", http.StatusSeeOther)
 		return
 	}
-	masked := guide.Masked(phone)
+	masked := jobMasked(phone, email)
 	switch {
 	case used:
 		back("That code was already used. Start again.", purpose, masked)
@@ -761,7 +815,7 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	if !hmac.Equal([]byte(hash), []byte(s.jobHash(code))) {
 		s.control.db.ExecContext(ctx, `UPDATE job_codes SET tries=tries+1 WHERE id=?`, id)
-		back("That code isn't right. Check the SMS and try again.", purpose, masked)
+		back("That code isn't right. Check the message and try again.", purpose, masked)
 		return
 	}
 	if res, err := s.control.db.ExecContext(ctx, `UPDATE job_codes SET used=1 WHERE id=? AND used=0`, id); err != nil {
@@ -777,31 +831,63 @@ func (s *Server) jobCodeCheck(w http.ResponseWriter, r *http.Request) {
 		var p seekerPost
 		json.Unmarshal([]byte(payload), &p)
 		until := s.now().In(lagos()).AddDate(0, 0, seekerDays).Format("2006-01-02")
-		_, err := s.control.db.ExecContext(ctx, `INSERT INTO job_seekers(name,phone,role,state,town,details,expires_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
- ON CONFLICT(phone) DO UPDATE SET name=excluded.name,role=excluded.role,state=excluded.state,town=excluded.town,details=excluded.details,expires_on=excluded.expires_on,updated_at=excluded.updated_at
- WHERE job_seekers.removed_by=''`, p.Name, phone, p.Role, p.State, p.Town, p.Details, until, now, now)
+		why, err := s.saveSeeker(ctx, p, phone, email, until, now)
 		if err != nil {
 			s.writeErr(w, err)
 			return
 		}
-		var removedBy string
-		s.control.db.QueryRowContext(ctx, `SELECT removed_by FROM job_seekers WHERE phone=?`, phone).Scan(&removedBy)
-		if removedBy != "" { // taken down by an admin: it stays down
-			s.jobsRender(w, r, http.StatusForbidden, "Your post can't be shown", map[string]any{"View": "done", "Text": "A post from this phone was taken down. If you think this is a mistake, contact us.", "Private": true})
+		if why != "" {
+			s.jobsRender(w, r, http.StatusForbidden, "Your post can't be shown", map[string]any{"View": "done", "Text": why, "Private": true})
 			return
 		}
 		s.did(r, "Posted work wanted", roleName(p.Role), 0)
 		s.jobsRender(w, r, http.StatusOK, "Your post is up", map[string]any{"View": "done", "Posted": true, "Until": until, "P": p, "RoleName": strings.ToLower(roleName(p.Role)), "Private": true})
 	case "remove":
-		s.control.db.ExecContext(ctx, `DELETE FROM job_seekers WHERE phone=? AND removed_by=''`, phone)
-		// One taken down by an admin keeps only its phone, so it can't come back.
-		s.control.db.ExecContext(ctx, `UPDATE job_seekers SET name='',details='' WHERE phone=?`, phone)
+		// Whoever has the phone may remove its post, however it was made; whoever
+		// has the email, only the post made with it.
+		mine, who := "phone=?", phone
+		if email != "" {
+			mine, who = "email=?", email
+		}
+		s.control.db.ExecContext(ctx, `DELETE FROM job_seekers WHERE `+mine+` AND removed_by=''`, who)
+		// One taken down by an admin keeps only its phone and email, so it can't come back.
+		s.control.db.ExecContext(ctx, `UPDATE job_seekers SET name='',details='' WHERE `+mine, who)
 		s.jobsRender(w, r, http.StatusOK, "Your post is removed", map[string]any{"View": "done", "Text": "Your post and phone number are gone from " + Brand() + ".", "Private": true})
 	}
 }
 
+// saveSeeker puts up a post, or says why it can't be shown. A phone checked by
+// SMS is its owner's, so it takes over any post with that number. A post made
+// by email has a number nobody checked: it can't touch a post of someone else
+// with the same number (T151). One post for each phone and each email.
+func (s *Server) saveSeeker(ctx context.Context, p seekerPost, phone, email, until, now string) (why string, err error) {
+	tx, err := s.control.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var down, others int
+	if err := tx.QueryRowContext(ctx, `SELECT count(case when removed_by!='' then 1 end),count(case when phone=?1 AND email!=?2 then 1 end) FROM job_seekers WHERE phone=?1 OR (email=?2 AND ?2!='')`, phone, email).Scan(&down, &others); err != nil {
+		return "", err
+	}
+	switch {
+	case down > 0: // taken down by an admin: it stays down
+		return "A post with this phone or email was taken down. If you think this is a mistake, contact us.", nil
+	case email != "" && others > 0:
+		return "There is already a post with this phone number, made another way. If the number is yours, contact us.", nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job_seekers WHERE phone=?1 OR (email=?2 AND ?2!='')`, phone, email); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO job_seekers(name,phone,email,role,state,town,details,expires_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, phone, email, p.Role, p.State, p.Town, p.Details, until, now, now); err != nil {
+		return "", err
+	}
+	return "", tx.Commit()
+}
+
 func (s *Server) jobRemoveForm(w http.ResponseWriter, r *http.Request) {
-	s.jobsRender(w, r, http.StatusOK, "Remove your post", map[string]any{"View": "remove", "NoIndex": true})
+	s.jobsRender(w, r, http.StatusOK, "Remove your post", map[string]any{"View": "remove", "By": s.jobBy(), "NoIndex": true})
 }
 
 func (s *Server) jobRemoveStart(w http.ResponseWriter, r *http.Request) {
@@ -810,26 +896,35 @@ func (s *Server) jobRemoveStart(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	r.ParseForm()
-	phone := mobile(r.PostForm.Get("phone"))
 	again := func(msg string) {
-		s.jobsRender(w, r, http.StatusBadRequest, "Remove your post", map[string]any{"View": "remove", "Error": msg, "Private": true})
+		s.jobsRender(w, r, http.StatusBadRequest, "Remove your post", map[string]any{"View": "remove", "By": s.jobBy(), "Error": msg, "Private": true})
 	}
-	if phone == "" {
+	var phone, email, none string
+	var n int
+	if s.jobBy() == "email" {
+		var ok bool
+		if email, ok = cleanEmail(r.PostForm.Get("email")); !ok {
+			again("Enter the email you posted with.")
+			return
+		}
+		none = "There is no post with that email."
+	} else if phone = mobile(r.PostForm.Get("phone")); phone == "" {
 		again("Enter the mobile number you posted with.")
 		return
+	} else {
+		none = "There is no post with that number."
 	}
-	var n int
-	s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM job_seekers WHERE phone=?`, phone).Scan(&n)
+	s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM job_seekers WHERE phone=?1 AND ?1!='' OR email=?2 AND ?2!=''`, phone, email).Scan(&n)
 	if n == 0 {
-		again("There is no post with that number.")
+		again(none)
 		return
 	}
-	token, err := s.sendJobCode(r, phone, "remove", "")
+	token, err := s.sendJobCode(r, phone, email, "remove", "")
 	if err != nil {
 		again(err.Error())
 		return
 	}
-	s.jobsRender(w, r, http.StatusOK, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": guide.Masked(phone), "Purpose": "remove", "Private": true})
+	s.jobsRender(w, r, http.StatusOK, "Type the code we sent", map[string]any{"View": "code", "Token": token, "Masked": jobMasked(phone, email), "ByEmail": email != "", "Purpose": "remove", "Private": true})
 }
 
 // jobStats are the real counts the jobs pages show at the top.

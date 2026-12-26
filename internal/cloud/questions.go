@@ -70,7 +70,16 @@ func examplePrice(b BillingSettings) string {
 	return Naira(max(20*b.PricePerRoomKobo, b.MinimumKobo))
 }
 
-func questions(b BillingSettings) []QuestionGroup {
+func questions(b BillingSettings, c signupChecks) []QuestionGroup {
+	// What a new hotel confirms is the platform's choice (T116), so the
+	// answers follow it (T151).
+	confirm, email := "Confirm your phone with a code", "No. Your Nigerian mobile number is enough to register and sign in."
+	if c.Email {
+		confirm, email = "Confirm your email with a code", "Yes, for now. We send your code there. You sign in with it, and also give us your Nigerian mobile number."
+		if c.SMS {
+			confirm, email = "Confirm your phone and email with a code", "Yes. We send a code to your phone and one to your email. You can sign in with either."
+		}
+	}
 	late := "We remind you first. "
 	if b.GraceDays > 0 {
 		late += fmt.Sprintf("If it is still unpaid %d days after it was due, online", b.GraceDays)
@@ -80,8 +89,8 @@ func questions(b BillingSettings) []QuestionGroup {
 	late += " booking, guest messages and your dashboard pause until you pay. The front desk keeps working and nothing is deleted."
 	return []QuestionGroup{
 		{"start", "Getting started", []Question{
-			{"How do I list my hotel?", "Confirm your phone with a code, pin your hotel on the map, then add your rooms, prices and a photo.", false},
-			{"Do I need an email address?", "No. Your Nigerian mobile number is enough to register and sign in.", false},
+			{"How do I list my hotel?", confirm + ", pin your hotel on the map, then add your rooms, prices and a photo.", false},
+			{"Do I need an email address?", email, false},
 			{"What do I need to begin?", "A phone or computer with internet. To keep working when the internet is down, you also need a Windows computer at the hotel.", true},
 			{"Is it right for a small guest house?", "Yes. Use only what you need. The bar, kitchen, stock and room power parts can wait, or stay unused.", false},
 			{"Can I look at it first?", "Yes. The demo page shows real screens with sample data, and you can ask us to call you and show you round.", false},
@@ -137,7 +146,7 @@ func (s *Server) addQuestions(r *http.Request, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	groups := questions(b)
+	groups := questions(b, s.signupChecks(r.Context()))
 	d["Free"], d["Billing"], d["PriceWords"], d["PriceAfter"], d["Example"], d["Contact"] = freeWords(b.TrialDays), b, priceWords(b), priceAfter(b), examplePrice(b), contactDetails()
 	if r.URL.Path == "/questions" {
 		d["Questions"] = groups

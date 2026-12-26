@@ -9,7 +9,7 @@ import (
 
 func TestQuestionsStayShort(t *testing.T) {
 	seen, n, top := map[string]bool{}, 0, 0
-	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}) {
+	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}, signupChecks{SMS: true}) {
 		if len(g.List) != 5 {
 			t.Errorf("%s has %d questions, not 5", g.Name, len(g.List))
 		}

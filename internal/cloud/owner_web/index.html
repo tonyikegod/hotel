@@ -372,6 +372,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <div class="row"><strong x-text="p.name"></strong><span class="chip" x-text="jbRole(p.role)"></span></div>
           <p class="muted small" style="margin:4px 0" x-text="p.town + ', ' + (p.state==='FCT' ? 'Abuja (FCT)' : p.state) + ' · posted ' + fmtDay(p.updated_at.slice(0,10))"></p>
           <p style="white-space:pre-line;margin:6px 0" x-show="p.details" x-text="p.details"></p>
+          <p class="muted small" style="margin:4px 0" x-show="!p.phone_checked">We checked this person’s email, not this number. Ask their name when you call.</p>
           <div class="row"><a class="btn sm" :href="jbTel(p.phone)" x-text="'Call ' + p.phone"></a><a class="btn ghost sm" :href="jbWa(p.phone, p.name.split(' ')[0])" target="_blank" rel="noopener">WhatsApp</a></div>
         </div></template><div class="pager" x-pager="jbPeople"></div>
         <p class="muted small">These people agreed that hotels on ghms.ng may call them about work. Please don’t share their numbers.</p>

@@ -365,6 +365,20 @@ func (s *Server) adminDeliveryTest(w http.ResponseWriter, r *http.Request, a Adm
 	writeJSON(w, 200, map[string]bool{"accepted": true})
 }
 
+// Codes one internet address may ask for in a day.
+const (
+	smsCodesPerIP   = 40
+	emailCodesPerIP = 150
+)
+
+// emailCodeLimit is how many sign-up emails may go out in a day.
+func emailCodeLimit() int {
+	if n, e := strconv.Atoi(os.Getenv("HMS_OTP_EMAIL_DAILY_CAP")); e == nil && n >= 0 {
+		return n
+	}
+	return 1000
+}
+
 func otpLimit() int {
 	if n, e := strconv.Atoi(os.Getenv("HMS_OTP_DAILY_CAP")); e == nil && n >= 0 {
 		return n
