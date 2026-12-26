@@ -123,6 +123,8 @@ type Work struct {
 	Sort                         string // name, newest or fullest
 }
 
+// What waits is found once (IN), not looked up again for each hotel: that took
+// seconds once thousands of positions waited (T146).
 var queues = map[string]string{
 	"":           "1",
 	"draft":      "lifecycle='draft'",
@@ -131,8 +133,8 @@ var queues = map[string]string{
 	"archived":   "lifecycle='archived'",
 	"no_address": "address_ok=0 AND lifecycle!='archived'",
 	"no_state":   "state='' AND lifecycle!='archived'",
-	"contacts":   "EXISTS(SELECT 1 FROM contacts WHERE hotel_id=h.id AND status='candidate')",
-	"pins":       "EXISTS(SELECT 1 FROM pins WHERE hotel_id=h.id AND status='candidate')",
+	"contacts":   "id IN (SELECT hotel_id FROM contacts WHERE status='candidate')",
+	"pins":       "id IN (SELECT hotel_id FROM pins WHERE status='candidate')",
 	"no_photos":  noPhoto,
 	"doubles":    "lifecycle!='archived' AND id IN " + doubles,
 	// The lists behind the numbers on the overview: the same conditions.
@@ -142,7 +144,7 @@ var queues = map[string]string{
 	"pictured":  "cover!=''",
 	"claimed":   "claim_state='approved'",
 	"joined":    "tenant_id IS NOT NULL",
-	"images":    "EXISTS(SELECT 1 FROM images WHERE hotel_id=h.id AND status='staged')",
+	"images":    "id IN (SELECT hotel_id FROM images WHERE status='staged')",
 }
 
 func (w Work) where() (string, []any, error) {
