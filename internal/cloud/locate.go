@@ -154,7 +154,11 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		done, problems, err := s.guide.DecidePins(r.Context(), a.Email, idList(in), in["approve"] == true, str(in, "exact"), str(in, "evidence"))
+		pins, err := pinChoices(in)
+		if err != nil {
+			return nil, err
+		}
+		done, problems, err := s.guide.DecidePins(r.Context(), a.Email, pins, in["approve"] == true, str(in, "evidence"))
 		if problems == nil {
 			problems = []string{}
 		}

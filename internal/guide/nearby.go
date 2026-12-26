@@ -257,23 +257,31 @@ func (g *Store) PinsReady(ctx context.Context, state string, page, size int) (ma
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+ready+` AND (?1='' OR h.state=?1)`, state).Scan(&total); err != nil {
 		return nil, err
 	}
-	list, err := g.rows(ctx, `SELECT p.id,p.hotel_id,p.lat_e6,p.lng_e6,p.evidence,h.name,h.address,h.city,h.state`+ready+` AND (?1='' OR h.state=?1) ORDER BY h.state,h.name_key,p.id LIMIT ?2 OFFSET ?3`, state, size, (max(page, 1)-1)*size)
-	return map[string]any{"rows": list, "total": total, "page": max(page, 1), "size": size}, err
+	list, err := g.rows(ctx, `SELECT p.id,p.hotel_id,p.lat_e6,p.lng_e6,p.evidence,h.name,h.address,h.city,h.state,`+versionSQL+ready+` AND (?1='' OR h.state=?1) ORDER BY h.state,h.name_key,p.id LIMIT ?2 OFFSET ?3`, state, size, (max(page, 1)-1)*size)
+	return map[string]any{"rows": shortVersions(list), "total": total, "page": max(page, 1), "size": size}, err
 }
 
 // ApprovePins approves the positions a person ticked in that list. Any other
 // position has to be approved on the hotel's own record.
-func (g *Store) ApprovePins(ctx context.Context, who string, ids []int64) (n int, err error) {
-	if len(ids) == 0 || len(ids) > 50 {
+func (g *Store) ApprovePins(ctx context.Context, who string, list []PinChoice) (n int, err error) {
+	if len(list) == 0 || len(list) > 50 {
 		return 0, problem("tick between 1 and 50 positions")
 	}
-	for _, id := range ids {
-		var evidence string
-		if err := g.DB.QueryRowContext(ctx, `SELECT p.evidence`+ready+` AND p.id=?`, id).Scan(&evidence); err != nil {
+	hotels := map[int64]bool{}
+	for _, c := range list {
+		var hotel int64
+		if err := g.DB.QueryRowContext(ctx, `SELECT p.hotel_id`+ready+` AND p.id=?`, c.ID).Scan(&hotel); err != nil {
 			return n, problem("one of these is no longer waiting. Look at the list again")
 		}
+		if hotels[hotel] {
+			return 0, problem("two of these are for the same hotel. Choose only one")
+		}
+		hotels[hotel] = true
+	}
+	for _, c := range list {
 		// The road is certain and the building is not, so it is kept as "street".
-		if err := g.DecidePin(ctx, who, id, true, "street", "Looked at by a person in the list. "+evidence); err != nil {
+		c.Exact = "street"
+		if err := g.DecideSeen(ctx, who, c, true, "Looked at by a person in the list"); err != nil {
 			return n, err
 		}
 		n++

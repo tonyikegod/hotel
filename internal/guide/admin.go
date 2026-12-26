@@ -233,7 +233,7 @@ func (g *Store) Record(ctx context.Context, id int64) (Row, error) {
 	r := list[0]
 	for k, q := range map[string]string{
 		"contacts": `SELECT c.id,kind,raw,value,source,source_url,status,note,decided_by,decided_at,(SELECT count(DISTINCT hotel_id) FROM contacts x WHERE x.kind=c.kind AND x.value=c.value AND x.hotel_id!=c.hotel_id AND x.status!='rejected') shared FROM contacts c WHERE hotel_id=? ORDER BY id LIMIT 50`,
-		"pins":     `SELECT id,lat_e6,lng_e6,source,evidence,precision,warning,status,decided_by FROM pins WHERE hotel_id=? ORDER BY id LIMIT 20`,
+		"pins":     `SELECT p.id,p.lat_e6,p.lng_e6,p.source,p.evidence,p.precision,p.warning,p.status,p.decided_by,p.review_note,` + versionSQL + ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.hotel_id=? ORDER BY p.status='approved' DESC,p.id LIMIT 20`,
 		"images":   `SELECT id,room,licence,note,width,height,bytes,status,source_url,clear,category,main,broken,sha256=(SELECT cover FROM hotels WHERE id=hotel_id) cover,(SELECT count(DISTINCT x.hotel_id) FROM images x WHERE x.sha256=images.sha256 AND x.hotel_id!=images.hotel_id AND x.status!='rejected') shared FROM images WHERE hotel_id=? ORDER BY id LIMIT 40`,
 		"rooms":    `SELECT name,rate_kobo,seen_at FROM observed_rooms WHERE hotel_id=? ORDER BY id LIMIT 40`,
 		"audit":    `SELECT who,action,details,created_at FROM audit WHERE hotel_id=? ORDER BY id DESC LIMIT 50`,
@@ -242,6 +242,7 @@ func (g *Store) Record(ctx context.Context, id int64) (Row, error) {
 			return nil, err
 		}
 	}
+	shortVersions(r["pins"].([]Row))
 	return r, nil
 }
 

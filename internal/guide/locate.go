@@ -878,50 +878,77 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, err
 	}
-	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,
+	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,`+versionSQL+`,
 	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND +q.status='candidate') positions
 	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'owner' THEN -1 WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err
 	}
-	return Row{"rows": rows, "total": total, "page": page, "size": size}, nil
+	return Row{"rows": shortVersions(rows), "total": total, "page": page, "size": size}, nil
 }
 
 // DecidePins approves or rejects many proposed positions at once. Each is
-// checked as if decided alone (DecidePin): only a hotel with a street
-// address, and only a building or street position, can be approved. exact is
-// what the person saw there, "building" or "street"; "" keeps what was
-// proposed, which a source that doesn't know (Overture) leaves open.
-func (g *Store) DecidePins(ctx context.Context, who string, ids []int64, approve bool, exact, evidence string) (done int, problems []string, err error) {
-	if len(ids) == 0 || len(ids) > 100 {
+// checked as if decided alone (DecidePin). For each approval the person says
+// what they saw there, the building or only the street: it is never taken
+// from the source. Two positions of one hotel can't both be right, so when a
+// hotel is ticked twice neither is approved.
+func (g *Store) DecidePins(ctx context.Context, who string, list []PinChoice, approve bool, note string) (done int, problems []string, err error) {
+	if len(list) == 0 || len(list) > 100 {
 		return 0, nil, problem("choose between 1 and 100 positions")
 	}
-	if evidence = clean(evidence, 400); approve && len(evidence) < 10 {
+	if note = clean(note, 400); approve && len(note) < 10 {
 		return 0, nil, problem("write how you checked these positions")
 	}
-	if exact != "" && exact != "building" && exact != "street" {
-		return 0, nil, problem("say whether you saw the building, or only the right street")
+	type item struct {
+		PinChoice
+		hotel       int64
+		class, name string
 	}
-	for _, id := range ids {
-		var prec, class, name string
-		if err := g.DB.QueryRowContext(ctx, `SELECT p.precision,p.class,h.name FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=? AND p.status='candidate'`, id).Scan(&prec, &class, &name); err != nil {
-			problems = append(problems, fmt.Sprintf("position %d: already decided or gone", id))
+	var items []item
+	times, ids := map[int64]int{}, map[int64]bool{}
+	for _, c := range list {
+		if c.Exact != "" && c.Exact != "building" && c.Exact != "street" {
+			return 0, nil, problem("say whether you saw the building, or only the right street")
+		}
+		if ids[c.ID] {
 			continue
 		}
-		if exact != "" && class != ClassArea {
-			prec = exact
-		}
-		if approve && prec == "unknown" {
-			problems = append(problems, name+": say whether you saw the building, or only the right street")
+		ids[c.ID] = true
+		x := item{PinChoice: c}
+		if err := g.DB.QueryRowContext(ctx, `SELECT p.hotel_id,p.class,h.name FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=? AND p.status='candidate'`, c.ID).Scan(&x.hotel, &x.class, &x.name); err != nil {
+			problems = append(problems, fmt.Sprintf("position %d: already decided or gone", c.ID))
 			continue
 		}
-		if err := g.DecidePin(ctx, who, id, approve, prec, evidence); err != nil {
+		times[x.hotel]++
+		items = append(items, x)
+	}
+	told := map[int64]bool{}
+	for _, x := range items {
+		why := ""
+		switch {
+		case !approve:
+		case times[x.hotel] > 1:
+			if told[x.hotel] {
+				continue
+			}
+			told[x.hotel] = true
+			why = "choose only one of its positions"
+		case x.class == ClassArea:
+			why = "only the area is known, so it can't be approved"
+		case x.Exact == "":
+			why = "say whether you saw the building, or only the right street"
+		}
+		if why != "" {
+			problems = append(problems, x.name+": "+why)
+			continue
+		}
+		if err := g.DecideSeen(ctx, who, x.PinChoice, approve, note); err != nil {
 			var p Problem
-			if !errors.As(err, &p) {
+			if !errors.As(err, &p) && !errors.Is(err, ErrNotFound) {
 				return done, problems, err
 			}
-			problems = append(problems, name+": "+err.Error())
+			problems = append(problems, x.name+": "+err.Error())
 			continue
 		}
 		done++

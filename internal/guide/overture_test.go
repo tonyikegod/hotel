@@ -57,16 +57,16 @@ func TestOvertureRun(t *testing.T) {
 	var a, b int64
 	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND run_id=2`, exc).Scan(&a)
 	g.DB.QueryRow(`SELECT id FROM pins WHERE hotel_id=? AND run_id=2`, blue).Scan(&b)
-	if n, probs, err := g.DecidePins(ctx, "r", []int64{a}, true, "", "Compared with the satellite view"); err != nil || n != 0 || len(probs) != 1 {
+	if n, probs, err := g.DecidePins(ctx, "r", []PinChoice{{ID: a}}, true, "Compared with the satellite view"); err != nil || n != 0 || len(probs) != 1 {
 		t.Fatal("approved without saying how exact it is:", n, probs, err)
 	}
-	if _, _, err := g.DecidePins(ctx, "r", []int64{a}, true, "area", "Compared with the satellite view"); err == nil {
+	if _, _, err := g.DecidePins(ctx, "r", []PinChoice{{ID: a, Exact: "area"}}, true, "Compared with the satellite view"); err == nil {
 		t.Fatal("an area was accepted")
 	}
-	if n, probs, err := g.DecidePins(ctx, "r", []int64{a}, true, "building", "Compared with the satellite view"); err != nil || n != 1 {
+	if n, probs, err := g.DecidePins(ctx, "r", []PinChoice{{ID: a, Exact: "building"}}, true, "Compared with the satellite view"); err != nil || n != 1 {
 		t.Fatal(n, probs, err)
 	}
-	if n, _, err := g.DecidePins(ctx, "r", []int64{b}, true, "street", "Compared with the satellite view"); err != nil || n != 1 {
+	if n, _, err := g.DecidePins(ctx, "r", []PinChoice{{ID: b, Exact: "street"}}, true, "Compared with the satellite view"); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	if count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND pin_precision='building'`, exc) != 1 || count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND pin_precision='street'`, blue) != 1 {
@@ -121,10 +121,10 @@ func TestOvertureCloserLook(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	id := list["rows"].([]Row)[0]["id"].(int64)
-	if n, probs, _ := g.DecidePins(ctx, "r", []int64{id}, true, "", "Called the hotel today"); n != 0 || len(probs) != 1 {
+	if n, probs, _ := g.DecidePins(ctx, "r", []PinChoice{{ID: id}}, true, "Called the hotel today"); n != 0 || len(probs) != 1 {
 		t.Fatal("approved without saying what was seen")
 	}
-	if n, _, err := g.DecidePins(ctx, "r", []int64{id}, true, "building", "Called the hotel today"); err != nil || n != 1 {
+	if n, _, err := g.DecidePins(ctx, "r", []PinChoice{{ID: id, Exact: "building"}}, true, "Called the hotel today"); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }

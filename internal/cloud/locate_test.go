@@ -69,10 +69,13 @@ func TestPositionFinderInTheConsole(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatal(list)
 	}
-	pin := rows[0].(map[string]any)["id"]
+	pin := rows[0].(map[string]any)
+	if code, _ := call(s, rev, "POST", "/guide/locate/decide", map[string]any{"ids": []any{pin["id"]}, "approve": true, "exact": "building", "evidence": "From a page opened before the update"}); code != 400 {
+		t.Fatal("a decision that doesn't say what the person saw:", code)
+	}
 	_, r = call(s, boss, "GET", "/guide/locate", nil)
 	before := r["verified"].(float64)
-	if code, r := call(s, rev, "POST", "/guide/locate/decide", map[string]any{"ids": []any{pin}, "approve": true, "exact": "building", "evidence": "Matched the satellite view and the hotel's sign"}); code != 200 || r["done"] != float64(1) {
+	if code, r := call(s, rev, "POST", "/guide/locate/decide", map[string]any{"pins": []any{map[string]any{"id": pin["id"], "version": pin["version"], "exact": "building"}}, "approve": true, "evidence": "Matched the satellite view and the hotel's sign"}); code != 200 || r["done"] != float64(1) {
 		t.Fatal(code, r)
 	}
 	if _, r := call(s, boss, "GET", "/guide/locate", nil); r["verified"] != before+1 {
