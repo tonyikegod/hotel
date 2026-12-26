@@ -148,6 +148,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		}
 		return nil, s.guide.AddPin(r.Context(), a.Email, id(r), float64(la)/1e6, float64(lo)/1e6, str(in, "source"), str(in, "evidence"), str(in, "precision"))
 	})
+	do(false, "/hotels/{id}/place-link", func(r *http.Request, a Admin, in map[string]any) (any, error) { return s.placeLink(r, a, id(r)) })
 	do(false, "/pins/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.DecidePin(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "precision"), str(in, "evidence"))
 	})

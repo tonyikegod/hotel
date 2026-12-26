@@ -110,6 +110,8 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /claim/mine", on(claimsOn, s.claimMine))
 	m.HandleFunc("POST /claim/code", on(claimsOn, s.claimCode))
 	m.HandleFunc("POST /claim/document", on(claimsOn, s.claimDocument))
+	m.HandleFunc("GET /place/{token}", on(guideOn, s.placePage))
+	m.HandleFunc("POST /place/{token}", on(guideOn, s.placeSent))
 	// Works whatever the switches say: a wish not to be messaged always counts.
 	m.HandleFunc("GET /stop/{code}", func(w http.ResponseWriter, r *http.Request) { s.stopPage(w, r, false) })
 	m.HandleFunc("POST /stop/{code}", func(w http.ResponseWriter, r *http.Request) { s.stopPage(w, r, true) })
