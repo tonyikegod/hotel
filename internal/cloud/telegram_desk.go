@@ -107,7 +107,7 @@ func (s *Server) hotelCommand(ctx context.Context, bot botSettings, chat string,
 		n, _ := res.RowsAffected()
 		reply(fmt.Sprintf("Disconnected reports for %d hotel(s). Booking alerts are managed separately in Settings.", n), nil)
 	case "/today", "/daily", "/weekly", "/reports":
-		t, err := s.reportHotel(ctx, key, chat, arg)
+		t, err := s.telegramReportHotel(ctx, key, chat, arg)
 		if err != nil {
 			reply("Use /link in this chat and enter the code in Owner → Settings. For multiple hotels, add the hotel address name, e.g. /daily firsthotel.",
 				deskButtons(deskButton{"Owner settings", owner + "?desk=settings"}))
@@ -126,7 +126,7 @@ func (s *Server) hotelCommand(ctx context.Context, bot botSettings, chat string,
 		var t Tenant
 		var err error
 		if arg == "" {
-			t, err = s.reportHotel(ctx, key, chat, "")
+			t, err = s.telegramReportHotel(ctx, key, chat, "")
 		} else {
 			t, err = s.control.TenantBySlug(ctx, arg)
 		}

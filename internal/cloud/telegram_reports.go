@@ -164,7 +164,7 @@ func (s *Server) telegramAuthorized(ctx context.Context, key, chat string, id in
 
 // Only a linked chat can resolve a hotel for a report. Require the slug
 // when the owner has linked multiple hotels to the same private chat.
-func (s *Server) reportHotel(ctx context.Context, key, chat, slug string) (Tenant, error) {
+func (s *Server) telegramReportHotel(ctx context.Context, key, chat, slug string) (Tenant, error) {
 	rows, err := s.control.db.QueryContext(ctx, `SELECT r.tenant_id`+telegramAccess+`AND r.chat=?
  AND (?='' OR r.tenant_id=(SELECT id FROM tenants WHERE slug=?)) LIMIT 2`, key, chat, slug, slug)
 	if err != nil {
