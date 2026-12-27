@@ -31,11 +31,12 @@ import (
 
 // Config for the VPS server.
 type Config struct {
-	ReleaseSource  string       // public signed release directory on the VPS only
-	CalendarClient *http.Client // injectable calendar transport
-	IndexNowURL    string       // for tests; empty is the real IndexNow
-	AIURL          string       // for tests; empty is the real service of the hotel checker
-	DataDir        string
+	ReleaseSource     string       // public signed release directory on the VPS only
+	CalendarClient    *http.Client // injectable calendar transport
+	IndexNowURL       string       // for tests; empty is the real IndexNow
+	GoogleIndexingURL string       // for tests; empty is Google's Indexing API (T154)
+	AIURL             string       // for tests; empty is the real service of the hotel checker
+	DataDir           string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
 	// also the platform's name in pages, SMS and emails (Brand).
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
@@ -145,6 +146,8 @@ type Server struct {
 	slow         requestTimes // how long answers take (admin_system.go)
 	guide        *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit   *rateLimiter
+	crawlerLimit *rateLimiter // confirmed search engines (crawlers.go)
+	crawlers     crawlerCheck // which addresses really are search engines
 	suggestLimit *rateLimiter
 	errs         *keptErrors  // for the admin console (health.go)
 	billedAt     atomic.Int64 // when subscriptions were last checked
@@ -240,6 +243,7 @@ func New(cfg Config) (*Server, error) {
 		checkNow:     make(chan struct{}, 1),
 		locateNow:    make(chan struct{}, 1),
 		guideLimit:   newRateLimiter(90, time.Minute),
+		crawlerLimit: newRateLimiter(crawlerAllowance, time.Minute),
 		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
 		startedAt:    time.Now(),
 		told:         map[string]time.Time{},
