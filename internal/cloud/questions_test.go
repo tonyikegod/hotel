@@ -9,7 +9,7 @@ import (
 
 func TestQuestionsStayShort(t *testing.T) {
 	seen, n, top := map[string]bool{}, 0, 0
-	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}) {
+	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}, signupChecks{SMS: true}) {
 		if len(g.List) != 10 {
 			t.Errorf("%s has %d questions, not 10", g.Name, len(g.List))
 		}
@@ -23,7 +23,7 @@ func TestQuestionsStayShort(t *testing.T) {
 			seen[q.Q] = true
 		}
 	}
-	if n != 120 || top != 5 || len(questions(BillingSettings{})) != 12 {
+	if n != 120 || top != 5 || len(questions(BillingSettings{}, signupChecks{})) != 12 {
 		t.Errorf("%d questions, %d on the main page", n, top)
 	}
 }

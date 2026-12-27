@@ -168,7 +168,7 @@ func TestJobSeekers(t *testing.T) {
 	if strings.Contains(get(s, "/jobs/people").Body.String(), "Chidi") {
 		t.Fatal("nothing shows before the code")
 	}
-	if code, body := form(s, "/jobs/code", url.Values{"token": {token}, "code": {"000000"}}); code != 400 || !strings.Contains(body, "Check the SMS and try again") {
+	if code, body := form(s, "/jobs/code", url.Values{"token": {token}, "code": {"000000"}}); code != 400 || !strings.Contains(body, "Check the message and try again") {
 		t.Errorf("a wrong code: %d", code)
 	}
 	if code, _ := form(s, "/jobs/code", url.Values{"token": {strings.Split(token, ".")[0] + ".forged"}, "code": {"000000"}}); code != 303 {
