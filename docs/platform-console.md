@@ -132,3 +132,24 @@ Copies from just before each update are in `/var/lib/hms/backups/before-update-â
 - SMS companies don't tell us whether a message arrived, so failures are those
   the company refused.
 - Real Termii, SMTP, Paystack and Telegram accounts: tested with stand-ins only.
+
+## Pages and speed (T155)
+
+Every list the server sends a page at a time shows how many rows there are,
+takes 10, 25 or 50 rows (kept in that browser) and, when long, opens at a page
+number. The next page is fetched while this one is read, unless the device asks
+to save data. A page whose rows were all decided gives the last one there is.
+
+Measured on a made-up copy: 11,000 directory hotels, 60,000 photos, 4,600
+proposed positions, 80,000 lines of history, 50,000 payments, the SQLite of the
+test build. Before, "Positions to check" took 3.7 s for each page; every other
+screen took under 0.1 s, except System health, which waited 0.3 s on purpose.
+Now the positions take 2 ms and health 0.1 s the first time.
+
+- **Why it was slow.** SQLite had never been told how many rows share a value,
+  so it took "not registered" for a few hotels. `store.Count` (`ANALYZE`, at
+  most about 1,000 rows of each index, 0.03 s) now runs when the server starts
+  and once a day, for the platform's and the directory's databases.
+- **Tried and left out, for they gave nothing.** More memory and more open
+  connections for the two databases (2.7 s against 2.6 s for the same work, six
+  at once), and indexes on the dates of the two histories (35 ms against 38).

@@ -3,11 +3,14 @@ package cloud
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
+
+	"hms/internal/store"
 )
 
 // Hotel subscriptions (T04).
@@ -102,12 +105,26 @@ func nextDue(inv Invoice, sub Subscription, today string, graceDays int) (string
 
 // ---- the loop ----
 
+// countRows keeps what SQLite plans its searches with up to date (T155).
+func (s *Server) countRows(ctx context.Context) {
+	for name, db := range map[string]*sql.DB{"control": s.control.db, "directory": s.guide.DB} {
+		if err := store.Count(ctx, db); err != nil && ctx.Err() == nil {
+			s.log.Warn("counting rows for faster searches", "database", name, "err", err)
+		}
+	}
+}
+
 func (s *Server) billingLoop(ctx context.Context) {
 	every := s.cfg.BillingEvery
 	if every == 0 {
 		every = time.Hour
 	}
+	counted := ""
 	for {
+		if day := lagosDate(s.now()); day != counted { // at the start, then once a day
+			counted = day
+			s.countRows(ctx)
+		}
 		s.purgeDrafts(ctx)
 		if err := s.RunBilling(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("billing run", "err", err)

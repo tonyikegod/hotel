@@ -76,6 +76,11 @@ func TestTelegramHotelDesk(t *testing.T) {
 	wait("To add a colleague", 1)
 	say("private", "/register")
 	wait("Register a hotel", 1)
+	say("private", "/schedule both")
+	wait("Report schedule saved", 1)
+	if owner.must("GET", path, nil)["weekly"] != true {
+		t.Fatal("chat schedule not applied")
+	}
 	say("private", "/unlink")
 	wait("Disconnected reports", 1)
 	if owner.must("GET", path, nil)["chat"] != "" {

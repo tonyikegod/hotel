@@ -114,10 +114,10 @@ func (t *Telegram) updates(ctx context.Context, offset int64, wait time.Duration
 	return out.Result, nil
 }
 
-// botInbox reads the bot's messages for as long as the server runs: a
-// guest's /start with a wait code records the wait; /stop ends their waits.
+// botInbox is the single consumer for guest room waits and the private hotel desk.
 func (s *Server) botInbox(ctx context.Context) {
 	var offset int64
+	var previous *Telegram
 	pause := 30 * time.Second
 	for ctx.Err() == nil {
 		bot := s.bot()
@@ -125,6 +125,10 @@ func (s *Server) botInbox(ctx context.Context) {
 			sleep(ctx, time.Minute)
 			continue
 		}
+		if previous != nil && previous.Token != bot.Token {
+			offset = 0
+		}
+		previous = bot.Telegram
 		list, err := bot.Telegram.updates(ctx, offset, s.cfg.TelegramWait)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -136,6 +140,9 @@ func (s *Server) botInbox(ctx context.Context) {
 		}
 		pause = 30 * time.Second
 		for _, u := range list {
+			if current := s.bot(); !current.enabled() || current.Token != bot.Token {
+				break
+			}
 			offset = u.UpdateID + 1
 			if u.Message == nil || u.Message.Chat.Type != "private" || u.Message.Chat.ID <= 0 || u.Message.From.Bot || len(u.Message.Forward) != 0 {
 				continue

@@ -37,7 +37,8 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 		return s.guide.Photos(r.Context(), ask)
 	})
 	get("/permissions", func(r *http.Request) (any, error) {
-		return s.guide.Permissions(r.Context(), r.URL.Query().Get("q"), r.URL.Query().Get("ended") != "", page(r), 20)
+		page, size := paging(r.URL.Query(), 20)
+		return s.guide.Permissions(r.Context(), r.URL.Query().Get("q"), r.URL.Query().Get("ended") != "", page, size)
 	})
 	m.HandleFunc("GET /admin/api/guide/permissions/{id}/file", s.reviewerAuth(func(w http.ResponseWriter, r *http.Request, a Admin) {
 		path, mime, err := s.guide.PermissionFile(r.Context(), id(r))
@@ -98,7 +99,10 @@ func (s *Server) photoRoutes(m *http.ServeMux, get guideGet, do guideDo) {
 	do(false, "/photo-check", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return s.guide.Check(r.Context(), choice(in))
 	})
-	get("/photo-jobs", func(r *http.Request) (any, error) { return s.guide.PhotoJobs(r.Context(), page(r), 15) })
+	get("/photo-jobs", func(r *http.Request) (any, error) {
+		page, size := paging(r.URL.Query(), 15)
+		return s.guide.PhotoJobs(r.Context(), page, size)
+	})
 	get("/photo-jobs/{id}", func(r *http.Request) (any, error) { return s.guide.PhotoJob(r.Context(), id(r), page(r)) })
 	// began gives the worker its job, and the answer a moment later: a few
 	// photos are done before the person looks up.

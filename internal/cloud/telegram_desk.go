@@ -46,14 +46,19 @@ func (b botSettings) privateReply(ctx context.Context, chat, text string, markup
 
 func (s *Server) hotelCommand(ctx context.Context, bot botSettings, chat string, u tgUpdate) bool {
 	m := u.Message
+	if m == nil || m.Chat.Type != "private" || m.Chat.ID <= 0 || m.From.ID != m.Chat.ID || m.From.Bot || len(m.Forward) != 0 {
+		return true
+	}
 	cmd, arg, _ := strings.Cut(strings.TrimSpace(m.Text), " ")
 	cmd, _, _ = strings.Cut(strings.ToLower(cmd), "@")
 	arg = strings.ToLower(strings.TrimSpace(arg))
 	if cmd == "/stop" || cmd == "/start" && waitCode.MatchString(arg) {
 		return false // the guest's existing room wait
 	}
-	if !s.limiter.allow("telegram-desk|" + chat) {
-		return true
+	if cmd != "/unlink" {
+		if !s.limiter.allow("telegram-desk|" + chat) {
+			return true
+		}
 	}
 	reply := func(msg string, markup any) {
 		if err := bot.privateReply(ctx, chat, msg, markup); err != nil {
@@ -74,7 +79,52 @@ func (s *Server) hotelCommand(ctx context.Context, bot botSettings, chat string,
 	if cmd == "/start" && (arg == "code" || arg == "link" || arg == "register") {
 		cmd, arg = "/"+arg, ""
 	}
+	if cmd == "/start" && strings.HasPrefix(arg, "staff_") {
+		cmd, arg = "/desk", strings.TrimPrefix(arg, "staff_")
+	}
 	switch cmd {
+	case "/admin":
+		if bot.chat == chat {
+			reply("Sign in to the platform console. Your Telegram chat grants no admin permissions.", deskButtons(deskButton{"Admin sign-in", s.cfg.PublicURL + "/admin/"}))
+		} else {
+			reply("For your hotel's dashboard use /owner.", nil)
+		}
+	case "/invite":
+		t, err := s.telegramReportHotel(ctx, key, chat, arg)
+		name := strings.TrimPrefix(bot.username, "@")
+		if err != nil || name == "" {
+			reply("Use /link first. For multiple hotels send /invite and the hotel address name.", nil)
+			break
+		}
+		if t.Mode != "cloud" {
+			reply("Set up and sign in staff on the hotel computer.", nil)
+			break
+		}
+		link := "https://t.me/" + name + "?start=staff_" + t.Slug
+		share := "https://t.me/share/url?url=" + url.QueryEscape(link) + "&text=" + url.QueryEscape("Open the staff sign-in for "+t.Name)
+		button := map[string]string{"text": "Share staff sign-in", "url": share}
+		reply("Create the account with /staff first. This link opens staff sign-in and contains no password or access token.\n"+link, map[string]any{"inline_keyboard": [][]any{{button}}})
+	case "/schedule":
+		mode, slug, _ := strings.Cut(arg, " ")
+		if mode != "daily" && mode != "weekly" && mode != "both" && mode != "off" {
+			reply("Use /schedule daily, /schedule weekly, /schedule both or /schedule off. For multiple hotels add the address name, e.g. /schedule both firsthotel.", nil)
+			break
+		}
+		t, err := s.telegramReportHotel(ctx, key, chat, strings.TrimSpace(slug))
+		if err != nil {
+			reply("Link your reports with /link first. For multiple hotels add the address name.", nil)
+			break
+		}
+		res, err := s.control.db.ExecContext(ctx, `UPDATE telegram_reports SET daily=?,weekly=? WHERE tenant_id=? AND chat=? AND bot_key=?
+ AND EXISTS(SELECT 1 FROM owners WHERE id=owner_id AND tenant_id=telegram_reports.tenant_id AND version=owner_version)`,
+			mode == "daily" || mode == "both", mode == "weekly" || mode == "both", t.ID, chat, key)
+		if err != nil {
+			reply("Could not change the schedule. Check Owner → Settings.", nil)
+		} else if n, _ := res.RowsAffected(); n == 1 {
+			reply(t.Name+" · Report schedule saved · "+mode+". Delivery starts at 7 am Lagos time.", nil)
+		} else {
+			reply("Use /link to reconnect reports.", nil)
+		}
 	case "/register":
 		reply("Register a hotel on "+Brand()+". Have your phone, address and map pin ready. Follow the verification steps on screen. Never send passwords in chat.",
 			deskButtons(deskButton{"Register hotel", signup}))
@@ -162,7 +212,7 @@ func (s *Server) hotelCommand(ctx context.Context, bot botSettings, chat string,
 			deskButton{"Payments", owner + "?desk=transfers"}, deskButton{"Activity", owner + "?desk=activity"}, deskButton{"Alerts", owner + "?desk=alerts"},
 			deskButton{"Subscription", owner + "?desk=billing"}))
 	default:
-		reply(Brand()+" hotel desk\n\n/register · new hotel\n/code · registration code\n/owner · bookings, payments, jobs and settings\n/staff firsthotel · add staff and set roles\n/desk firsthotel · all staff tools\n\n/link · connect private reports\n/today · live figures\n/daily · yesterday\n/weekly · last week\n/unlink · stop all reports in this chat\n/id · booking alert chat ID\n/stop · stop room availability alerts\n\nKeep passwords and verification codes out of chat.",
+		reply(Brand()+" hotel desk\n\n/register · new hotel\n/code · registration code\n/owner · bookings, payments, jobs and settings\n/staff firsthotel · add staff and set roles\n/invite · share staff sign-in\n/desk firsthotel · all staff tools\n\n/link · connect private reports\n/today · live figures\n/daily · yesterday\n/weekly · last week\n/schedule · set delivery\n/unlink · stop all reports in this chat\n/id · booking alert chat ID\n/stop · stop room availability alerts\n\nKeep passwords and verification codes out of chat.",
 			deskButtons(deskButton{"Register hotel", signup}, deskButton{"Owner dashboard", owner}, deskButton{"Report settings", owner + "?desk=settings"}, deskButton{"Find a hotel", s.cfg.PublicURL + "/"}))
 	}
 	return true
