@@ -35,9 +35,15 @@ func (f *freeRooms) mark(id int64) {
 	f.mu.Unlock()
 }
 
+// get is what is known of a hotel's rooms. A hotel that changed since it
+// was last read, or whose last read failed, is not known: until it is read
+// again a room it has just sold could still look free (T166).
 func (f *freeRooms) get(id int64) (hotel.OpenNights, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
+	if f.stale[id] {
+		return hotel.OpenNights{}, false
+	}
 	o, ok := f.all[id]
 	return o, ok
 }

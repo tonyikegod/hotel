@@ -811,6 +811,9 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["CityCenter"] = true
 	}
 	d["Find"] = find
+	if find && e == nil && len(every) == 0 {
+		s.noBookingsHere(d, path, asked)
+	}
 	if find {
 		d["On"] = filtersOn(r.URL.EscapedPath(), asked)
 		d["Facilities"], d["Has"] = guide.Facilities, ","+q.Get("has")+","
@@ -860,4 +863,33 @@ func (s *Server) hasTestBooking(ctx context.Context, id int64) bool {
 
 func (s *Server) recordTestBooking(id int64) {
 	s.control.db.Exec("UPDATE listings SET test_booking=1 WHERE tenant_id=? AND test_booking=0", id)
+}
+
+// bookingKeys are the filters only a hotel that takes bookings here can meet.
+var bookingKeys = []string{"open", "free", "cancel", "pay"}
+
+// noBookingsHere says so plainly when nothing was found only because no
+// hotel here takes bookings, or has a room on the dates, right now: the
+// guest's spelling was fine, and hotels they can call may still be listed
+// (T166). It offers the same search without those filters.
+func (s *Server) noBookingsHere(d map[string]any, path string, asked url.Values) {
+	used, dates := false, false
+	for _, k := range bookingKeys {
+		if asked.Get(k) != "" {
+			used = true
+			dates = dates || k == "free" || k == "cancel"
+		}
+	}
+	if !used {
+		return
+	}
+	plain := url.Values{}
+	for k, v := range asked {
+		plain[k] = v
+	}
+	for _, k := range bookingKeys {
+		plain.Del(k)
+	}
+	plain.Del("page")
+	d["NoBooking"], d["NoBookingDates"], d["Instead"] = true, dates, pageURL(path, plain, 1)
 }

@@ -119,7 +119,7 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 			{"Can I change prices for weekends and holidays?", "Yes. Set weekend prices, and higher or lower prices for any dates, such as Christmas.", false},
 			{"Does it work with Booking.com and Airbnb?", "You can link their calendars, room by room. Those sites update slowly, so a room can still sell twice. It is safer to keep some rooms on one site only.", false},
 			{"Can I handle a walk-in guest?", "Yes. Staff can make a booking at the front desk and assign a room.", false},
-			{"Can my desk book several rooms together?", "Yes. The staff app supports group bookings. The public booking page offers the choices shown for that hotel.", false},
+			{"Can my desk book several rooms together?", "Yes. The staff app supports group bookings. Guests can also book 2 to 5 rooms for the same dates online, with one total, one code and one payment. Bank transfer is not offered for several rooms.", false},
 			{"Can I block a room from sale?", "Yes. Staff can manage calendar blocks and room availability in the hotel system.", false},
 			{"Can guests see room photos?", "Yes, when the hotel has uploaded photos for its rooms.", false},
 			{"Can guests search for family stays?", "Yes. They can choose adults and children; a hotel room must have enough capacity for the party.", false},
@@ -186,7 +186,7 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 		}},
 		{"guests", "Guest reservations and stays", []Question{
 			{"Do I need an account to book a room?", "The guest booking form asks for your details; follow the instructions shown on the hotel's page.", false},
-			{"How do I check room availability?", "Open a registered hotel's page, select your dates and party size, then check the room options.", false},
+			{"How do I check room availability?", "Search with your dates, guests and number of rooms. Hotels that take bookings here say if they have a room free and the price of the whole stay. Or open a hotel's page and pick your dates.", false},
 			{"What if my selected room is sold out?", "Choose another room or check the alternative dates shown, when available.", false},
 			{"Can I pay when I arrive?", "Yes, when the hotel offers Pay at hotel. Check the payment choices before confirming.", false},
 			{"Is my final booking price shown first?", "The booking form shows the room charge, applicable taxes and total, before you choose how to pay.", false},
