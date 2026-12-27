@@ -52,6 +52,10 @@ type Booking struct {
 // HoldRequest is an online booking attempt. RequestID makes it idempotent:
 // sending the same request twice returns the same hold.
 type HoldRequest struct {
+	Adults   int `json:"adults,omitempty"`
+	Children int `json:"children,omitempty"`
+	// A submitted total can only reject a stale quote. It never sets a rate.
+	QuotedKobo *int64 `json:"quoted_kobo,omitempty"`
 	RequestID  string `json:"request_id"`
 	RoomTypeID int64  `json:"room_type_id"`
 	CheckIn    string `json:"check_in"`
@@ -335,14 +339,27 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 	if _, err := h.stay(req.CheckIn, req.CheckOut, true); err != nil {
 		return Booking{}, err
 	}
+	if req.Adults == 0 {
+		req.Adults = 1
+	} // earlier clients
+	if req.Adults < 1 || req.Adults > 20 || req.Children < 0 || req.Children > 20 {
+		return Booking{}, invalid("adults must be 1 to 20 and children 0 to 20")
+	}
 	transfer := req.TransferMinutes > 0
 	if transfer {
 		ttl = time.Duration(min(req.TransferMinutes, MaxTransferMinutes)) * time.Minute
 	}
 	var id int64
 	err = h.write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT id FROM bookings WHERE request_id = ?`, req.RequestID).Scan(&id)
+		var same bool
+		err := tx.QueryRow(`SELECT b.id, r.room_type_id=? AND b.check_in=? AND b.check_out=?
+ AND b.adults=? AND b.children=? AND g.name=? AND g.phone=? AND g.email=?
+ FROM bookings b JOIN rooms r ON b.room_id=r.id JOIN guests g ON b.guest_id=g.id
+ WHERE b.request_id=?`, req.RoomTypeID, req.CheckIn, req.CheckOut, req.Adults, req.Children, guest.Name, guest.Phone, guest.Email, req.RequestID).Scan(&id, &same)
 		if err == nil {
+			if !same {
+				return &Error{Code: "conflict", Msg: "This request was used for a different stay. Check the original booking before trying again."}
+			}
 			if !transfer {
 				return nil // already handled: return the same hold
 			}
@@ -363,16 +380,29 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 			return err
 		}
 		var sellOnline bool
-		err = tx.QueryRow(`SELECT sell_online FROM room_types WHERE id = ?`, req.RoomTypeID).Scan(&sellOnline)
+		var capacity int
+		err = tx.QueryRow(`SELECT sell_online, capacity FROM room_types WHERE id = ?`, req.RoomTypeID).Scan(&sellOnline, &capacity)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !sellOnline) {
 			return invalid("that room type cannot be booked online")
 		}
 		if err != nil {
 			return err
 		}
+		if req.Adults+req.Children > capacity {
+			return invalid("This room sleeps up to %d guests. Choose a larger room or change the guest count.", capacity)
+		}
 		_, total, err := priceStay(tx, req.RoomTypeID, req.CheckIn, req.CheckOut)
 		if err != nil {
 			return err
+		}
+		if req.QuotedKobo != nil {
+			_, tax, e := computeTaxes(tx, req.CheckIn, total, 0, 0, 0)
+			if e != nil {
+				return e
+			}
+			if *req.QuotedKobo != total+tax {
+				return &Error{Code: "conflict", Msg: "The price has changed. Review the new total before booking."}
+			}
 		}
 		now := h.now()
 		roomID, err := freeRoomOfType(tx, req.RoomTypeID, req.CheckIn, req.CheckOut, ts(now), 0)
@@ -395,10 +425,10 @@ func (h *Hotel) Hold(ctx context.Context, req HoldRequest, ttl time.Duration) (B
 			payRef = TransferRef(ref)
 		}
 		res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
-			hold_expires_at, total_kobo, request_id, payment_ref, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?, ?)`,
+			hold_expires_at, total_kobo, request_id, payment_ref, adults, children, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?, ?, ?, ?)`,
 			ref, roomID, guestID, req.CheckIn, req.CheckOut, ts(now.Add(ttl)),
-			total, req.RequestID, payRef, ts(now), ts(now))
+			total, req.RequestID, payRef, req.Adults, req.Children, ts(now), ts(now))
 		if err != nil {
 			return err
 		}

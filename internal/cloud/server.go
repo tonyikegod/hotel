@@ -471,7 +471,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case p == "/owner":
 			http.Redirect(w, r, "/owner/", http.StatusFound)
 			return
-		case strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
+		case p == asset("hotel.css") || strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
 			s.mux.ServeHTTP(w, r)
 			return
 		}

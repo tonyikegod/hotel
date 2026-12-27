@@ -181,7 +181,7 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 	book := func(name string) (int, map[string]any) {
 		return public.call("POST", "/api/book", map[string]any{
 			"room_type_id": rt["id"], "check_in": in, "check_out": out,
-			"guest": map[string]string{"name": name, "phone": "+2348022222222"},
+			"guest": map[string]string{"name": name, "phone": "+2348022222222"}, "adults": 1, "children": 1,
 		})
 	}
 
@@ -189,6 +189,10 @@ func TestEdgeHotelOnlineOfflineBooking(t *testing.T) {
 	status, b := book("Guest One")
 	if status != http.StatusOK || b["status"] != "confirmed" || b["source"] != "online" || b["total_kobo"] != float64(9000000) {
 		t.Fatalf("online booking: %d %v", status, b)
+	}
+	party := desk.must("GET", "/api/v1/bookings/"+b["ref"].(string)+"/registration", nil)
+	if party["children"] != float64(1) {
+		t.Fatal("the hotel PC did not record the child")
 	}
 	onDesk := desk.must("GET", "/api/v1/bookings/"+b["ref"].(string), nil)["booking"].(map[string]any)
 	if onDesk["status"] != "confirmed" {
