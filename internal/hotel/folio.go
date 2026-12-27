@@ -301,21 +301,21 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 	if f.Changes, err = stayChanges(h.db, b.ID); err != nil {
 		return f, err
 	}
+	// Read the lock date in the same SQLite snapshot as the lines. Asking
+	// the pool again with open rows can deadlock concurrent cashiers.
 	rows, err := h.db.QueryContext(ctx, `SELECT id, kind, description, amount_kobo, method, reference, staff_name,
-		voided, void_reason, created_at FROM folio_lines WHERE booking_id = ? ORDER BY id`, b.ID)
+		voided, void_reason, created_at, (`+lastClosedDaySQL+`)
+		FROM folio_lines WHERE booking_id = ? ORDER BY id`, b.ID)
 	if err != nil {
 		return f, err
 	}
 	defer rows.Close()
-	last, err := lastClosedDay(h.db)
-	if err != nil {
-		return f, err
-	}
 	f.Lines = []FolioLine{}
 	for rows.Next() {
 		var l FolioLine
+		var last string
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Description, &l.AmountKobo, &l.Method, &l.Reference, &l.StaffName,
-			&l.Voided, &l.VoidReason, &l.CreatedAt); err != nil {
+			&l.Voided, &l.VoidReason, &l.CreatedAt, &last); err != nil {
 			return f, err
 		}
 		l.Locked = last != "" && h.localDate(l.CreatedAt) <= last
@@ -324,9 +324,11 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 	return f, rows.Err()
 }
 
+const lastClosedDaySQL = `SELECT COALESCE(MAX(date), '') FROM day_closes`
+
 // lastClosedDay is the latest closed day ("" if none has been closed).
 func lastClosedDay(q queryer) (string, error) {
 	var last string
-	err := q.QueryRow(`SELECT COALESCE(MAX(date), '') FROM day_closes`).Scan(&last)
+	err := q.QueryRow(lastClosedDaySQL).Scan(&last)
 	return last, err
 }

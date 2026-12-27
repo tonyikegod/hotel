@@ -85,6 +85,16 @@ GOMAXPROCS=2 go test -run '^$' -bench '^BenchmarkNearby400$' -benchmem -benchtim
 
 Allocation volume fell about 73%. Regression tests and builds competed for CPU, so elapsed time is noisy. This measures neither end-to-end latency nor a competitor. Repeat in isolation on the target VPS before setting a latency budget.
 
+### Cashier concurrency incident
+
+One run of TestTwoCashiersReconcileToTheKobo timed out at the 20-minute package deadline even though other runs had passed. Eight readers each held an open bill cursor and requested a second connection for the last closed day. That exhausted the hotel's eight-connection pool. The original code also failed the new TestFolioWithOneConnection with a context deadline after two seconds.
+
+In internal/hotel/folio.go the bill line query now includes the last closed date in the same SQLite statement. This keeps the lines and date in one snapshot and removes the nested connection request. The pool size, ledger calculations, day-close rules and data remain unchanged. Both the new one-connection test in internal/hotel/hotel_test.go and the existing two-cashier test passed five consecutive repetitions after the change.
+
+```sh
+go test -count=5 -timeout 90s -run '^TestFolioWithOneConnection$|^TestTwoCashiersReconcileToTheKobo$' ./internal/hotel ./internal/e2e
+```
+
 ### Regression checks
 
 - Go formatting and vet are clean after T157 integration. Module tidy and verification, syntax checks for changed JavaScript and all 11 Node tests passed during the work. Linux amd64, Linux arm64 and Windows amd64 built without cgo. Cross-compilation does not test native installation.
