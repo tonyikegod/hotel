@@ -2065,6 +2065,12 @@ search or scan its code. If a guest pays after the hold ran out and any room has
 gone, no room is booked and the payment shows as owed back, as for one room.
 A hotel PC must be on this release or later: older ones refuse with a clear
 message and hold nothing. Bank transfer to the hotel is not offered here.
+**Destination photos (T161).** The "Popular destinations" tiles show a real
+landmark of the state, from Wikimedia Commons. Photographers are credited on
+the terms page (`/terms#photos`), as their licences require: keep that list.
+To add a state, follow the note at the top of `internal/cloud/landmarks.go`; a
+state without a photo shows our own drawing. Use only photos marked public
+domain, CC BY or CC BY-SA, never one copied from a search page.
 
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 

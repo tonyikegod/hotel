@@ -199,6 +199,7 @@ apply to every task here.
 | T158 | Help centre at `/help`: six short guides for guests, hotels and people looking for hotel work, a picture of the real screen with a ring at every step, print or save as PDF, linked from the foot of every page. `tools/uicheck/handbook.py` takes the pictures again | P1 | M | T137, T116 | [x] |
 | T159 | [Guest checkout, party size, search choices and reliable owner figures](docs/ghms-engineering-2026-12-27.md) — cashier concurrency fixed, pilot pending | P0 | M | T09 for live checks | [ ] |
 | T160 | [Several rooms in one online booking](docs/ghms-phase2-sprint1.md): 2 to 5 rooms of any kinds, guests set for each, one total, one code (`GR-…`) and one payment; the hotel's own system holds all the rooms or none. An older hotel PC refuses in plain words until it is updated. Bank transfer is not offered for several rooms yet | P0 | L | T64, T159 | [x] |
+| T161 | Real landmark photos on the "Popular destinations" tiles in place of drawings: ten states so far (Lagos, FCT, Rivers, Oyo, Delta, Ogun, Kano, Enugu, Cross River, Niger), photographers credited under Terms; places with a photo are shown first. The other states keep a drawing until they have a photo | P2 | S | T150 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
