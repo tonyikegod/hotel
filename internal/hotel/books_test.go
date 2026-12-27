@@ -153,7 +153,7 @@ func TestBooksAgreeWithEveryBill(t *testing.T) {
 	}
 }
 
-func randomMonth(t *testing.T, seedNo int64) {
+func randomMonth(t *testing.T, seedNo int64) (*Hotel, *clock) {
 	ctx := context.Background()
 	r := rand.New(rand.NewSource(seedNo))
 	c := &clock{time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)}
@@ -273,6 +273,7 @@ func randomMonth(t *testing.T, seedNo int64) {
 	if month.Entries != len(list) {
 		t.Errorf("%d entries, listed %d", month.Entries, len(list))
 	}
+	return h, c
 }
 
 func unzip(t *testing.T, data []byte) map[string]string {

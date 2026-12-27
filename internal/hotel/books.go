@@ -51,7 +51,12 @@ type LedgerAccount struct {
 	Name    string `json:"name"`
 	Default string `json:"default"` // its name until the hotel gives it one
 	Type    string `json:"type"`
-	Use     string `json:"use"` // what goes in it, in plain words
+	Use     string `json:"use"`    // what goes in it, in plain words
+	Active  bool   `json:"active"` // offered when a journal is written
+	Custom  bool   `json:"custom"` // made by the hotel
+	Auto    bool   `json:"auto"`   // daily work fills it by itself
+
+	usual string // its kind until the hotel files it elsewhere
 }
 
 // JournalLine is one side of an entry: more than 0 is a debit, less than 0 a
@@ -61,13 +66,15 @@ type JournalLine struct {
 	Account string `json:"account"`
 	Kobo    int64  `json:"kobo"`
 	Memo    string `json:"memo"`
+
+	guest string // the booking a line on the guest accounts belongs to
 }
 
 // JournalEntry is one balanced entry.
 type JournalEntry struct {
 	No    string        `json:"no"` // 261203-0007: the day, and its place in it
 	Date  string        `json:"date"`
-	Kind  string        `json:"kind"` // stay | payment | refund | sale | expense | shift
+	Kind  string        `json:"kind"` // stay | payment | refund | sale | expense | shift | journal | held
 	Ref   string        `json:"ref"`
 	Memo  string        `json:"memo"`
 	Lines []JournalLine `json:"lines"`
@@ -75,11 +82,17 @@ type JournalEntry struct {
 	id int64
 }
 
-var entryRank = map[string]int{"stay": 1, "sale": 2, "payment": 3, "refund": 4, "expense": 5, "shift": 6}
+var entryRank = map[string]int{"stay": 1, "sale": 2, "payment": 3, "refund": 4, "expense": 5, "shift": 6, "journal": 7, "held": 8}
 
 func (e *JournalEntry) add(key string, kobo int64, memo string) {
 	if kobo != 0 {
 		e.Lines = append(e.Lines, JournalLine{Key: key, Kobo: kobo, Memo: memo})
+	}
+}
+
+func (e *JournalEntry) guest(kobo int64, memo, booking string) {
+	if kobo != 0 {
+		e.Lines = append(e.Lines, JournalLine{Key: "guests", Kobo: kobo, Memo: memo, guest: booking})
 	}
 }
 
@@ -168,16 +181,34 @@ func chart(q queryer) ([]LedgerAccount, error) {
 			continue
 		}
 		seen[k] = true
-		out = append(out, LedgerAccount{Key: k, Code: strconv.Itoa(6000 + len(seen) - 1), Default: name, Type: AccExpense, Use: "Expenses recorded as " + name})
+		code := strconv.Itoa(6000 + len(seen) - 1)
+		if std, ok := stdByKey[k]; ok {
+			code = std.code
+		}
+		out = append(out, LedgerAccount{Key: k, Code: code, Default: name, Type: AccExpense, Use: "Expenses recorded as " + name})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
 
-	type given struct{ name, code string }
+	auto := map[string]bool{}
+	for i := range out {
+		out[i].Active, out[i].Auto = true, true
+		auto[out[i].Key] = true
+	}
+	for _, std := range stdAccounts {
+		if !auto[std.key] {
+			out = append(out, std.account())
+		}
+	}
+
+	type given struct {
+		name, code, typ string
+		active          bool
+	}
 	names := map[string]given{}
-	nrows, err := q.Query(`SELECT key, name, code FROM ledger_accounts`)
+	nrows, err := q.Query(`SELECT key, name, code, type, active, custom FROM ledger_accounts ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -185,10 +216,14 @@ func chart(q queryer) ([]LedgerAccount, error) {
 	for nrows.Next() {
 		var k string
 		var g given
-		if err := nrows.Scan(&k, &g.name, &g.code); err != nil {
+		var custom bool
+		if err := nrows.Scan(&k, &g.name, &g.code, &g.typ, &g.active, &custom); err != nil {
 			return nil, err
 		}
 		names[k] = g
+		if custom {
+			out = append(out, LedgerAccount{Key: k, Default: g.name, Type: g.typ, Use: "Added by the hotel", Custom: true})
+		}
 	}
 	if err := nrows.Err(); err != nil {
 		return nil, err
@@ -201,16 +236,29 @@ func chart(q queryer) ([]LedgerAccount, error) {
 	kind := map[string]string{}
 	for i := range out {
 		a := &out[i]
-		a.Default = accountName(a.Default)
+		a.Default, a.usual = accountName(a.Default), a.Type
 		if g, ok := names[a.Key]; ok {
-			a.Name = g.name
+			a.Name, a.Active = g.name, g.active
 			if g.code != "" {
 				a.Code = g.code
+			}
+			if g.typ != "" {
+				a.Type = g.typ
 			}
 			kind[strings.ToLower(a.Name)] = a.Type
 		}
 	}
-	for i := range out {
+	// Accounts with entries keep the names they had before the ready-made
+	// ones came: those give way.
+	order := make([]int, 0, len(out))
+	for _, first := range []bool{true, false} {
+		for i := range out {
+			if out[i].Auto == first {
+				order = append(order, i)
+			}
+		}
+	}
+	for _, i := range order {
 		a := &out[i]
 		if a.Name != "" {
 			continue
@@ -221,13 +269,15 @@ func chart(q queryer) ([]LedgerAccount, error) {
 			if !taken || t == a.Type {
 				break
 			}
-			a.Name = a.Default + " (" + a.Type + ")"
+			label := strings.ReplaceAll(a.Type, "_", " ")
+			a.Name = a.Default + " (" + label + ")"
 			if n > 1 {
-				a.Name = fmt.Sprintf("%s (%s %d)", a.Default, a.Type, n)
+				a.Name = fmt.Sprintf("%s (%s %d)", a.Default, label, n)
 			}
 		}
 		kind[strings.ToLower(a.Name)] = a.Type
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Code < out[j].Code })
 	return out, nil
 }
 
@@ -246,7 +296,23 @@ func (h *Hotel) LedgerAccounts(ctx context.Context) ([]LedgerAccount, error) {
 // SaveLedgerAccount gives an account the name and number it has in the
 // hotel's QuickBooks. An empty name puts the usual one back.
 func (h *Hotel) SaveLedgerAccount(ctx context.Context, key, name, code string) ([]LedgerAccount, error) {
-	name, code = strings.TrimSpace(name), strings.TrimSpace(code)
+	return h.ChangeLedgerAccount(ctx, AccountChange{Key: key, Name: name, Code: code})
+}
+
+// AccountChange is what a hotel says about one of its accounts. An empty Key
+// adds an account. An empty Type leaves its kind as it is.
+type AccountChange struct {
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Code   string `json:"code"`
+	Type   string `json:"type"`
+	Active *bool  `json:"active"`
+}
+
+// ChangeLedgerAccount renames, renumbers, files elsewhere, switches off or
+// adds an account. Accounts are never deleted: past entries need them.
+func (h *Hotel) ChangeLedgerAccount(ctx context.Context, c AccountChange) ([]LedgerAccount, error) {
+	name, code := strings.TrimSpace(c.Name), strings.TrimSpace(c.Code)
 	if len([]rune(name)) > 60 || len(code) > 7 {
 		return nil, invalid("the name can have 60 letters and the number 7 digits")
 	}
@@ -256,14 +322,35 @@ func (h *Hotel) SaveLedgerAccount(ctx context.Context, key, name, code string) (
 	if strings.Trim(code, "0123456789") != "" {
 		return nil, invalid("the account number can only have digits")
 	}
+	if c.Type != "" && !accTypes[c.Type] {
+		return nil, invalid("choose what kind of account it is")
+	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		all, err := chart(tx)
 		if err != nil {
 			return err
 		}
 		var acc *LedgerAccount
+		if c.Key == "" {
+			if name == "" || code == "" || c.Type == "" {
+				return invalid("a new account needs a name, a number and a kind")
+			}
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM ledger_accounts WHERE custom = 1`).Scan(&n); err != nil {
+				return err
+			}
+			if n >= 500 {
+				return invalid("there are already 500 accounts of your own")
+			}
+			acc = &LedgerAccount{Key: "own:" + strconv.Itoa(n+1), Type: c.Type, usual: c.Type, Active: true, Custom: true}
+			for _, o := range all {
+				if strings.EqualFold(o.Name, name) {
+					return invalid("there is already an account called %s", o.Name)
+				}
+			}
+		}
 		for i := range all {
-			if all[i].Key == key {
+			if all[i].Key == c.Key {
 				acc = &all[i]
 			}
 		}
@@ -273,17 +360,45 @@ func (h *Hotel) SaveLedgerAccount(ctx context.Context, key, name, code string) (
 		if name == "" {
 			name = acc.Default
 		}
+		typ := acc.Type
+		if c.Type != "" {
+			typ = c.Type
+		}
+		if !canBecome(acc.usual, typ) {
+			return invalid("%s can't be moved to that part of the books", acc.Name)
+		}
+		if typ != acc.Type && (moneyKey(acc.Key) == acc.Key || acc.Key == "guests" || strings.HasPrefix(acc.Key, "std:") && !acc.Custom) {
+			return invalid("%s stays where it is: the statements depend on it", acc.Name)
+		}
+		active := acc.Active
+		if c.Active != nil {
+			active = *c.Active
+		}
+		if !active && acc.Auto {
+			return invalid("%s is filled by daily work, so it can't be switched off", acc.Name)
+		}
 		for _, o := range all {
-			if o.Key != key && strings.EqualFold(o.Name, name) && o.Type != acc.Type {
+			if o.Key == acc.Key {
+				continue
+			}
+			if strings.EqualFold(o.Name, name) && o.Type != typ {
 				return invalid("%s is already the name of another kind of account", o.Name)
 			}
+			if code != "" && o.Code == code && code != acc.Code && !strings.EqualFold(o.Name, name) {
+				return invalid("%s already has the number %s", o.Name, code)
+			}
+		}
+		stored := "" // the usual kind isn't stored, so a later release can better it
+		if acc.Custom || typ != acc.usual {
+			stored = typ
 		}
 		now := h.now()
 		var id int64
-		err = tx.QueryRow(`SELECT id FROM ledger_accounts WHERE key = ?`, key).Scan(&id)
+		err = tx.QueryRow(`SELECT id FROM ledger_accounts WHERE key = ?`, acc.Key).Scan(&id)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			res, err := tx.Exec(`INSERT INTO ledger_accounts (key, name, code, updated_at) VALUES (?, ?, ?, ?)`, key, name, code, ts(now))
+			res, err := tx.Exec(`INSERT INTO ledger_accounts (key, name, code, type, active, custom, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				acc.Key, name, code, stored, active, acc.Custom, ts(now))
 			if err != nil {
 				return err
 			}
@@ -291,7 +406,8 @@ func (h *Hotel) SaveLedgerAccount(ctx context.Context, key, name, code string) (
 		case err != nil:
 			return err
 		default:
-			if _, err := tx.Exec(`UPDATE ledger_accounts SET name = ?, code = ?, updated_at = ? WHERE id = ?`, name, code, ts(now), id); err != nil {
+			if _, err := tx.Exec(`UPDATE ledger_accounts SET name = ?, code = ?, type = ?, active = ?, updated_at = ? WHERE id = ?`,
+				name, code, stored, active, ts(now), id); err != nil {
 				return err
 			}
 		}
@@ -327,8 +443,24 @@ func (s *stayBooks) day(d string) *stayDay {
 	return s.days[d]
 }
 
-// books is the journal for the hotel days [from, to), never past today.
+// books is the journal for the hotel days [from, to), never past today: the
+// one source of every figure in Accounts. In a closed month it agrees with
+// what was closed; anything that changed there since is held back by an entry
+// of its own until it is brought into an open month (periods.go).
 func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
+	out, err := h.worked(q, from, to)
+	if err != nil {
+		return nil, err
+	}
+	held, err := heldBack(q, out, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return numbered(append(out, held...))
+}
+
+// worked is the journal as the records stand now, whatever was closed.
+func (h *Hotel) worked(q queryer, from, to string) ([]JournalEntry, error) {
 	if _, _, err := h.period(from, to); err != nil {
 		return nil, err
 	}
@@ -346,7 +478,7 @@ func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
 		return nil, err
 	}
 	for _, f := range []func(queryer, []taxRule, string, string, string, string) ([]JournalEntry, error){
-		h.stayEntries, h.guestMoney, h.saleEntries, h.expenseEntries, h.shiftEntries,
+		h.stayEntries, h.guestMoney, h.saleEntries, h.expenseEntries, h.shiftEntries, h.postedEntries,
 	} {
 		list, err := f(q, rules, from, to, fromUTC, toUTC)
 		if err != nil {
@@ -354,6 +486,12 @@ func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
 		}
 		out = append(out, list...)
 	}
+	return out, nil
+}
+
+// numbered puts entries in order, checks that each balances and gives it its
+// number.
+func numbered(out []JournalEntry) ([]JournalEntry, error) {
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := &out[i], &out[j]
 		if a.Date != b.Date {
@@ -502,7 +640,7 @@ func (h *Hotel) stayEntries(q queryer, rules []taxRule, from, to, fromUTC, toUTC
 				e.add(k, counted[k]-now[k], name+", "+where)
 			}
 			counted = now
-			e.add("guests", -e.sum(), "Bill of "+where)
+			e.guest(-e.sum(), "Bill of "+where, s.ref)
 			if date >= from && date < to && len(e.Lines) > 0 {
 				out = append(out, e)
 			}
@@ -549,7 +687,7 @@ func (h *Hotel) guestMoney(q queryer, _ []taxRule, _, _, fromUTC, toUTC string) 
 			amount = -amount
 		}
 		e.add(moneyKey(method), amount, e.Memo)
-		e.add("guests", -amount, e.Memo)
+		e.guest(-amount, e.Memo, e.Ref)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -621,7 +759,7 @@ func (h *Hotel) saleEntries(q queryer, rules []taxRule, _, _, fromUTC, toUTC str
 			left -= p.kobo
 		}
 		e.add("other", left, e.Memo+", payment not recorded")
-		e.add("guests", charged, e.Memo+", charged to "+booking)
+		e.guest(charged, e.Memo+", charged to "+booking, booking)
 		e.add("bardiscounts", subtotal-total, e.Memo+", discount "+why)
 		tax := map[string]int64{}
 		add := func(k string, v int64) { tax[k] += v }
@@ -871,9 +1009,9 @@ func (h *Hotel) Books(ctx context.Context, from, to string) (Books, error) {
 		b.DebitKobo += t.DebitKobo
 		b.CreditKobo += t.CreditKobo
 		switch t.Type {
-		case AccIncome:
+		case AccIncome, AccOtherIncome:
 			b.IncomeKobo -= t.NetKobo
-		case AccExpense:
+		case AccExpense, AccCost, AccOtherExpense:
 			b.ExpensesKobo += t.NetKobo
 		}
 	}
@@ -889,9 +1027,9 @@ func (h *Hotel) Books(ctx context.Context, from, to string) (Books, error) {
 		d := &b.Days[daysBetween(from, e.Date)]
 		for _, l := range e.Lines {
 			switch types[l.Key] {
-			case AccIncome:
+			case AccIncome, AccOtherIncome:
 				d.IncomeKobo -= l.Kobo
-			case AccExpense:
+			case AccExpense, AccCost, AccOtherExpense:
 				d.ExpensesKobo += l.Kobo
 			}
 		}
@@ -908,6 +1046,9 @@ func (h *Hotel) Books(ctx context.Context, from, to string) (Books, error) {
 	}
 	var rooms, bar, other, spent, money, orders int64
 	for _, e := range list {
+		if e.Kind == "journal" || e.Kind == "held" {
+			continue // the reports know nothing of these
+		}
 		if e.Kind == "sale" {
 			orders++
 		}

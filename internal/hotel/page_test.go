@@ -186,6 +186,10 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	db.Exec(`DROP TABLE IF EXISTS register_prints`)        // 0038
 	db.Exec(`DROP TABLE ledger_accounts`)                  // 0039
 	db.Exec(`DROP TABLE accounting_exports`)
+	for _, n := range []string{"journal_lines", "journals", "ledger_settings", "ledger_closes"} { // 0040
+		db.Exec(`DROP TRIGGER IF EXISTS ` + n + `_stay`)
+		db.Exec(`DROP TABLE ` + n)
+	}
 	db.Close()
 	h, err = Open(path)
 	if err != nil {

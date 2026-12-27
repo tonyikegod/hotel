@@ -1,0 +1,395 @@
+<div>
+  <div class="ac-head">
+    <h1>Accounts</h1>
+    <div class="ac-when" x-show="['overview','statements','accounts','journal'].includes(actab)">
+      <template x-if="!rp.custom"><div class="ac-when">
+        <button class="mstep" aria-label="Month before" @click="acStep(-1)"><i x-icon="back"></i></button>
+        <b x-text="periodText()" aria-live="polite"></b>
+        <button class="mstep fwd" aria-label="Month after" :disabled="rp.month >= today.slice(0,7)" @click="acStep(1)"><i x-icon="back"></i></button>
+      </div></template>
+      <template x-if="rp.custom"><div class="ac-when">
+        <input type="date" aria-label="From" x-model="rp.from" @change="loadAccounts()"> to
+        <input type="date" aria-label="To" x-model="rp.to" :min="rp.from" @change="loadAccounts()">
+      </div></template>
+      <button class="btn sm quiet" @click="rp.custom = !rp.custom; loadAccounts()" x-text="rp.custom ? 'Pick a month' : 'Choose dates'"></button>
+    </div>
+  </div>
+  <nav class="ac-tabs" aria-label="Accounts">
+    <template x-for="t in acTabs()" :key="t[0]"><button :aria-current="actab===t[0]" @click="showAccounts(t[0])"><span x-text="t[1]"></span><em x-show="t[0]==='journals' && jvWaiting" x-text="jvWaiting"></em></button></template>
+  </nav>
+
+  <!-- ==== Overview ==== -->
+  <template x-if="actab==='overview' && acBooks && acS"><div>
+        <section class="ac-state" aria-label="How the period went">
+          <div>
+            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Loss before tax' : 'Profit before tax'"></p>
+            <strong class="big" x-text="naira(Math.abs(acBooks.profit_kobo))"></strong>
+            <dl>
+              <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="naira(acBooks.income_kobo)"></dd></div>
+              <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="naira(acBooks.expenses_kobo)"></dd></div>
+            </dl>
+          </div>
+          <div class="ac-days" x-show="acBooks.days.length">
+            <p class="ac-read" aria-live="polite" x-text="acRead()"></p>
+            <div class="ac-plot" role="group" tabindex="0" :aria-label="'Earned and spent, ' + periodText() + '. Use the left and right arrow keys to read each bar.'" :style="acSplit()"
+              @mouseleave="acAt = -1" @blur="acAt = -1" @keydown.left.prevent="acMove(-1)" @keydown.right.prevent="acMove(1)">
+              <template x-for="(b, i) in acBars()" :key="b.key"><div :class="i === acAt && 'on'" @mouseenter="acAt = i" @click="acAt = i">
+                <div class="up"><span :style="'height:' + b.up + '%'"></span></div>
+                <div class="dn"><span :style="'height:' + b.dn + '%'"></span></div>
+              </div></template>
+            </div>
+            <div class="ac-axis" aria-hidden="true"><span x-text="acEnd(0)"></span><span x-text="acEnd(-1)"></span></div>
+          </div>
+        </section>
+
+
+    <section class="ac-sheet ac-eq">
+      <header><div><h2>What the hotel has and owes</h2><p x-text="'On ' + fmtDate(acS.upto) + '. Everything it has was paid for by what it owes and what the owner put in or earned.'"></p></div>
+        <button class="btn sm ghost" @click="acShow='balance'; showAccounts('statements')">Balance sheet</button></header>
+      <div class="ac-scales">
+        <template x-for="b in acScales()" :key="b.name"><div class="ac-beam">
+          <div class="spread"><b x-text="b.name"></b><strong class="mono" x-text="signed(b.total)"></strong></div>
+          <div class="beam" aria-hidden="true"><template x-for="p in b.parts" :key="p.key"><span :class="p.key" :style="'flex-grow:' + p.share"></span></template></div>
+          <ul><template x-for="p in b.parts" :key="p.key"><li><i :class="p.key"></i><span x-text="p.name"></span><b class="mono" x-text="signed(p.kobo)"></b></li></template></ul>
+        </div></template>
+      </div>
+    </section>
+
+    <div class="ac-two">
+      <section class="ac-sheet">
+        <header><h2>Money in hand and at the bank</h2></header>
+        <template x-for="l in acS.balance[0].lines.filter(l => l.kobo)" :key="l.key"><button class="ac-row" @click="openLedger(l.key)">
+          <span class="nm" x-text="l.name"></span><span class="mono" :class="l.kobo < 0 && 'neg'" x-text="signed(l.kobo)"></span></button></template>
+        <p class="ac-nil" x-show="!acS.balance[0].lines.some(l => l.kobo)">No money has been recorded yet.</p>
+        <div class="ac-row sum"><span class="nm">Together</span><b class="mono" x-text="signed(acS.cash_closing_kobo)"></b></div>
+      </section>
+      <section class="ac-sheet">
+        <header><h2 x-text="acS.has_opening ? 'What these figures leave out' : 'Finish setting up'"></h2></header>
+        <template x-if="!acS.has_opening"><div class="ac-pad ac-setup">
+          <p>The books only know what happened in this system. Tell them once what the hotel had and owed before, and the balance sheet is right from that day on.</p>
+          <button class="btn" x-show="has('ledger.write')" @click="jvOpening()">Enter opening balances</button>
+          <p class="small muted" x-show="!has('ledger.write')">Ask a manager or your accountant to enter them.</p>
+        </div></template>
+        <ul class="ac-notes"><template x-for="n in acS.notes.slice(acS.has_opening ? 0 : 1)" :key="n"><li x-text="n"></li></template></ul>
+        <p class="ac-nil" x-show="acS.has_opening && !acS.notes.length">Nothing is missing that we know of.</p>
+      </section>
+    </div>
+        <p class="alert" x-show="acBooks.not_arrived" x-text="acBooks.not_arrived + (acBooks.not_arrived === 1 ? ' booking counts' : ' bookings count') + ' as room income although the guest never checked in. Check them in, or mark them as no-shows, before you export.'"></p>
+
+        <template x-if="acBooks.checks.length"><details class="ac-agree" :class="acOff() && 'off'" :open="acOff() > 0">
+          <summary><i x-icon="check" x-show="!acOff()"></i><i x-icon="alert" x-show="acOff()"></i>
+            <span x-text="acOff() ? acOff() + ' of ' + acBooks.checks.length + ' figures differ from the reports' : 'All ' + acBooks.checks.length + ' figures agree with the reports'"></span><u>Compare</u></summary>
+          <div class="tablewrap"><table>
+            <tr><th>Figure</th><th class="right">Accounts</th><th class="right">Reports</th><th></th></tr>
+            <template x-for="c in acBooks.checks" :key="c.name"><tr>
+              <td x-text="c.name"></td><td class="right mono" x-text="exact(c.books_kobo)"></td><td class="right mono" x-text="exact(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
+          </table></div>
+        </details></template>
+  </div></template>
+
+  <!-- ==== Statements ==== -->
+  <template x-if="actab==='statements' && acS"><div>
+    <div class="ac-tools">
+      <div class="ac-seg" role="group" aria-label="Statement">
+        <template x-for="x in acKindsOf" :key="x[0]"><button :aria-pressed="acShow===x[0]" @click="acShow=x[0]" x-text="x[1]"></button></template></div>
+      <span class="ac-act"><button class="btn sm ghost" @click="accountsCSV(acCsv[acShow])"><i x-icon="download"></i>CSV</button>
+      <button class="btn sm" @click="statementsPDF()"><i x-icon="download"></i>PDF of all</button></span>
+    </div>
+    <template x-if="acShow!=='trial'"><section class="ac-sheet ac-paper">
+      <header><div><h2 x-text="acTitle()"></h2><p x-text="acStateText()"></p></div></header>
+      <table>
+        <thead><tr><th><span class="sr">Line</span></th><th class="right" x-text="acCols()[0]"></th><th class="right then" x-show="acCols()[1]" x-text="acCols()[1]"></th></tr></thead>
+        <tbody><template x-for="(r, i) in acPaper()" :key="acShow + i"><tr :class="r.cls">
+          <td><button x-show="r.key" @click="openLedger(r.key)" x-text="r.name"></button><span x-show="!r.key" x-text="r.name"></span></td>
+          <td class="right mono" :class="r.kobo < 0 && 'neg'"><b x-text="r.cls === 'head' ? '' : signed(r.kobo)"></b></td>
+          <td class="right mono then" x-show="acCols()[1]" x-text="r.cls === 'head' ? '' : signed(r.before)"></td></tr></template></tbody>
+      </table>
+    </section></template>
+    <template x-if="acShow==='trial'"><section class="ac-sheet">
+      <header><div><h2>Trial balance</h2><p>Debits and credits are equal in every column, or the books would be wrong.</p></div></header>
+      <div class="ac-pad tablewrap"><table class="ac-trial">
+        <thead><tr><th>Account</th><th class="right">At the start</th><th class="right">Debits</th><th class="right">Credits</th><th class="right">At the end</th></tr></thead>
+        <tbody><template x-for="t in acS.trial" :key="t.key"><tr><td><button class="lnk" @click="openLedger(t.key)" x-text="t.name"></button><small x-text="t.code"></small></td>
+          <td class="right mono" x-text="side(t.opening_kobo)"></td><td class="right mono" x-text="t.debit_kobo ? exact(t.debit_kobo) : ''"></td>
+          <td class="right mono" x-text="t.credit_kobo ? exact(t.credit_kobo) : ''"></td><td class="right mono" x-text="side(t.closing_kobo)"></td></tr></template></tbody>
+        <tfoot><tr><td>Debits, all accounts</td><td class="right mono" x-text="exact(acSum('opening_kobo'))"></td><td class="right mono" x-text="exact(acSum('debit_kobo'))"></td>
+          <td class="right mono" x-text="exact(acSum('credit_kobo'))"></td><td class="right mono" x-text="exact(acSum('closing_kobo'))"></td></tr></tfoot>
+      </table></div>
+      <p class="ac-nil" x-show="!acS.trial.length">Nothing was recorded in this period.</p>
+    </section></template>
+    <ul class="ac-notes out" x-show="acS.notes.length"><template x-for="n in acS.notes" :key="n"><li x-text="n"></li></template></ul>
+  </div></template>
+
+  <!-- ==== Accounts: the list, and one account's page ==== -->
+  <template x-if="actab==='accounts' && acNames && !acL"><div>
+    <div class="ac-tools">
+      <label class="find">Find an account <input type="search" x-model="acFind" placeholder="Name or number"></label>
+      <label class="tick"><input type="checkbox" x-model="acAll"> Show unused accounts</label>
+      <button class="btn sm" x-show="has('ledger.accounts')" @click="acEdit = { key: '', name: '', code: '', type: 'expense', active: true, custom: true }">Add an account</button>
+    </div>
+    <template x-if="acEdit"><form class="ac-sheet ac-pad" @submit.prevent="saveAcc()">
+      <h2 x-text="acEdit.key ? 'Change ' + acEdit.was : 'Add an account'"></h2>
+      <div class="form">
+        <label>Name <input x-model="acEdit.name" maxlength="60" :placeholder="acEdit.default || 'e.g. Rooftop bar equipment'" x-init="$el.focus()"></label>
+        <label>Number <input x-model="acEdit.code" maxlength="7" inputmode="numeric" pattern="[0-9]*"></label>
+        <label x-show="has('ledger.accounts')">Part of the books <select x-model="acEdit.type"><template x-for="(label, k) in acTypes" :key="k"><option :value="k" x-text="label" :selected="k === acEdit.type"></option></template></select></label>
+      </div>
+      <p class="ac-note" x-show="acEdit.key">On QuickBooks already? Type the name exactly as it is there. Past entries follow the account, whatever it is called.</p>
+      <div class="row"><button class="btn" :disabled="busy">Save account</button><button type="button" class="btn ghost" @click="acEdit = null">Cancel</button></div>
+    </form></template>
+    <section class="ac-sheet ac-names">
+      <template x-for="g in acGroups()" :key="g.type"><div>
+        <h3 x-text="acTypes[g.type]"></h3>
+        <template x-for="n in g.list" :key="n.key"><button class="ac-row" :class="!n.active && 'off'" @click="openLedger(n.key)">
+          <span class="no" x-text="n.code"></span><span class="nm"><span x-text="n.name"></span><small x-text="n.active ? n.use : 'Switched off'"></small></span>
+          <span class="mono" x-text="acBal[n.key] ? side(acBal[n.key]) : ''"></span></button></template>
+      </div></template>
+      <p class="ac-nil" x-show="!acGroups().length" x-text="acFind ? 'No account matches. Tick “Show unused accounts” to look in all of them.' : 'No account has anything in it yet. Tick “Show unused accounts” to see the ones ready for you.'"></p>
+    </section>
+  </div></template>
+
+  <template x-if="actab==='accounts' && acL"><div>
+    <button class="btn sm quiet ac-back" @click="acL = null; acLKey = ''"><i x-icon="back"></i>All accounts</button>
+    <section class="ac-sheet">
+      <header><div><h2 x-text="acL.account.name"></h2><p x-text="acL.account.code + ', ' + acTypes[acL.account.type].toLowerCase() + '. ' + acL.account.use + '.'"></p></div>
+        <div class="row"><button class="btn sm ghost" @click="accountsCSV('ledger')"><i x-icon="download"></i>CSV</button>
+          <button class="btn sm ghost" x-show="has('settings.manage')" @click="editAcc(acL.account)">Change</button>
+          <button class="btn sm ghost" x-show="has('ledger.accounts') && !acL.account.auto" @click="switchAcc(acL.account)" x-text="acL.account.active ? 'Switch off' : 'Switch on'"></button></div></header>
+      <dl class="ac-four">
+        <div><dt>At the start</dt><dd class="mono" x-text="side(acL.opening_kobo)"></dd></div><div><dt>Debits</dt><dd class="mono" x-text="exact(acL.debit_kobo)"></dd></div>
+        <div><dt>Credits</dt><dd class="mono" x-text="exact(acL.credit_kobo)"></dd></div><div><dt>At the end</dt><dd class="mono" x-text="side(acL.closing_kobo)"></dd></div></dl>
+      <div class="ac-pad"><label class="find">Find in this account <input type="search" x-model="acLFind" @input.debounce.400ms="loadLedger()" placeholder="Booking code, order, words"></label></div>
+      <template x-for="(r, i) in acLRows" :key="r.no + i"><div>
+        <h3 class="ac-day" x-show="!i || (acLRows[i - 1] || {}).date !== r.date" x-text="fmtDate(r.date)"></h3>
+        <button class="ac-lrow" @click="acSource(r)" :aria-label="acKinds[r.kind] + ' ' + r.memo + '. Open it'">
+          <span class="nm"><b x-text="r.memo"></b><small x-text="acKinds[r.kind] + (r.against.length ? ', with ' + r.against.join(', ') : '')"></small></span>
+          <span class="mono am" :class="r.kobo < 0 ? 'cr' : 'dr'" x-text="(r.kobo < 0 ? '−' : '+') + exact(Math.abs(r.kobo))"></span>
+          <span class="mono bal" x-text="side(r.balance_kobo)"></span></button></div></template>
+      <p class="ac-nil" x-show="!acLRows.length" x-text="acLFind ? 'Nothing matches.' : 'Nothing moved in this period.'"></p>
+    </section>
+    <div class="pager" x-pager="far.ledger || ['ledger', acLRows]"></div>
+  </div></template>
+
+  <!-- ==== Daily entries ==== -->
+      <template x-if="actab==='journal' && acBooks"><div>
+        <div class="ac-tools">
+          <label>Account <select :value="acAccount" @change="acAccount = $event.target.value; loadJournal()"><option value="">All accounts</option>
+            <template x-for="t in acBooks.accounts" :key="t.name"><option :value="t.name" :selected="t.name === acAccount" x-text="t.name"></option></template></select></label>
+          <label>Kind <select x-model="acKind" @change="loadJournal()"><option value="">All kinds</option>
+            <template x-for="(label, k) in acKinds" :key="k"><option :value="k" x-text="label"></option></template></select></label>
+          <button class="btn sm ghost" x-show="acList.length" @click="accountsCSV('journal')"><i x-icon="download"></i>Download CSV</button>
+        </div>
+        <p class="muted" x-show="!acList.length">No entries match. Choose another account, kind or month.</p>
+        <section class="ac-sheet" x-show="acList.length">
+          <template x-for="(e, i) in acList" :key="e.no"><div>
+            <h3 class="ac-day" x-show="!i || (acList[i - 1] || {}).date !== e.date" x-text="fmtDate(e.date)"></h3>
+            <button class="ac-entry" :aria-expanded="acOpen === e.no" @click="acOpen = acOpen === e.no ? '' : e.no">
+              <span class="ic" :class="e.kind" x-html="acIcon(e.kind)"></span>
+              <span style="min-width:0"><b x-text="acKinds[e.kind]"></b><small x-text="e.memo"></small></span>
+              <span class="am" x-text="exact(acValue(e))"></span><i x-icon="chev"></i></button>
+            <template x-if="acOpen === e.no"><div class="ac-lines tablewrap"><table>
+              <tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+              <template x-for="(l, n) in e.lines" :key="n"><tr><td><span x-text="l.account"></span><div class="small muted" x-text="l.memo"></div></td>
+                <td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template>
+            </table></div></template>
+          </div></template>
+        </section>
+        <div class="pager" x-pager="far.journal || ['journal', acList]"></div>
+      </div></template>
+
+
+  <!-- ==== Journals ==== -->
+  <template x-if="actab==='journals'"><div>
+    <template x-if="!jvOn && !jvSeen"><div>
+      <section class="ac-sheet" x-show="has('ledger.write')">
+        <header><div><h2>Record something the hotel can't see by itself</h2><p>Bills, orders, expenses and cash shifts are already in the books. Never write those here.</p></div></header>
+        <div class="ac-does">
+          <template x-for="k in jvDoes" :key="k.id"><button @click="jvStart(k)"><b x-text="k.name"></b><small x-text="k.hint"></small></button></template>
+        </div>
+      </section>
+      <section class="ac-sheet">
+        <header><h2>Journals</h2></header>
+        <p class="ac-nil" x-show="!jvList.length">No journal has been written yet.</p>
+        <template x-for="j in jvList" :key="j.id"><button class="ac-row jv" @click="jvOpen(j.id)">
+          <span class="nm"><span x-text="j.memo"></span><small x-text="j.number + ', ' + fmtDate(j.date) + ', by ' + j.created_name"></small></span>
+          <span class="chip" :class="jvChip(j)" x-text="jvState(j)"></span><span class="mono am" x-text="exact(j.total_kobo)"></span></button></template>
+      </section>
+      <div class="pager" x-pager="far.written || ['written', jvList]"></div>
+    </div></template>
+
+    <template x-if="jvOn"><form class="ac-sheet ac-write" @submit.prevent="jvSave(true)">
+      <header><div><h2 x-text="jv.id ? 'Change ' + jv.number : jv.do.name"></h2><p x-text="jv.do.hint"></p></div></header>
+      <div class="ac-pad">
+        <div class="form">
+          <label><span x-text="jv.kind === 'opening' ? 'The books start on' : 'Date'"></span> <input type="date" x-model="jv.date" :max="today" required @change="jv.kind === 'opening' && jvHint()"></label>
+          <label class="wide">What it is for <input x-model="jv.memo" maxlength="200" required :placeholder="jv.do.eg || ''"></label>
+          <template x-for="f in jv.do.fields || []" :key="f.id"><label><span x-text="f.name"></span>
+            <template x-if="f.from"><select x-model="jv.f[f.id]" required><option value="">Choose</option>
+              <template x-for="a in jvPick(f.from)" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === jv.f[f.id]"></option></template></select></template>
+            <template x-if="!f.from"><input inputmode="decimal" x-model="jv.f[f.id]" :required="!f.free" placeholder="₦"></template></label></template>
+        </div>
+
+        <template x-if="jv.kind === 'opening'"><div class="ac-bring">
+          <p>Enter what the hotel had and owed when that day began. If your old books are in QuickBooks, Sage or Excel, save the trial balance as CSV and bring it in here.</p>
+          <label class="btn sm ghost">Bring in a CSV file<input type="file" accept=".csv,.txt,text/csv" @change="jvFile($event)" hidden></label>
+          <p class="small" x-show="jvHintKobo" x-text="'This system says guests owed ' + signed(jvHintKobo) + ' in all when that day began (less what others had paid ahead). Compare it with your old books.'"></p>
+        </div></template>
+
+        <template x-if="!jv.do.fields"><div class="ac-grid">
+          <div class="gh"><span>Account</span><span>Debit</span><span>Credit</span><span></span></div>
+          <template x-for="(l, i) in jv.lines" :key="l.id"><div class="gr" :class="l.problem && 'bad'">
+            <label><span class="sr">Account</span><select x-model="l.key" @change="l.problem = ''"><option value="" x-text="l.text ? l.text + ': choose an account' : 'Choose an account'"></option>
+              <template x-for="g in jvAccounts()" :key="g.type"><optgroup :label="acTypes[g.type]"><template x-for="a in g.list" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === l.key"></option></template></optgroup></template></select></label>
+            <label><span class="sr">Debit</span><input inputmode="decimal" x-model="l.debit" @input="l.credit = ''" placeholder="Debit"></label>
+            <label><span class="sr">Credit</span><input inputmode="decimal" x-model="l.credit" @input="l.debit = ''" placeholder="Credit"></label>
+            <button type="button" class="btn sm quiet" :aria-label="'Remove line ' + (i + 1)" @click="jv.lines.splice(i, 1)"><i x-icon="x"></i></button>
+            <small x-show="l.problem" x-text="l.problem"></small></div></template>
+          <button type="button" class="btn sm ghost" @click="jvLine()">Add a line</button>
+        </div></template>
+
+        <template x-if="jv.do.fields && jvLines().length"><div class="ac-pre"><h3>What goes in the books</h3>
+          <table><tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+            <template x-for="(l, i) in jvLines()" :key="i"><tr><td x-text="acName(l.key)"></td><td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template></table></div></template>
+
+        <p class="ac-diff" :class="jvDiff() ? 'off' : 'on'" x-show="!jv.do.fields" aria-live="polite" x-text="jvDiffText()"></p>
+        <div class="row">
+          <button class="btn" :disabled="busy || !jvReady()" x-text="jvMayPost() ? 'Put it in the books' : 'Send for approval'"></button>
+          <button type="button" class="btn ghost" :disabled="busy || !jvReady()" @click="jvSave(false)">Save as a draft</button>
+          <button type="button" class="btn quiet" @click="jvOn = false">Cancel</button>
+        </div>
+        <p class="ac-note" x-show="has('ledger.post') && !jvMayPost()">Someone else has to approve what you write. You can change that under Closing.</p>
+      </div>
+    </form></template>
+
+    <template x-if="jvSeen"><div>
+      <button class="btn sm quiet ac-back" @click="jvSeen = false; loadAccounts()"><i x-icon="back"></i>All journals</button>
+      <section class="ac-sheet">
+        <header><div><h2 x-text="jvOne.memo"></h2><p x-text="jvOne.number + ', dated ' + fmtDate(jvOne.date)"></p></div><span class="chip" :class="jvChip(jvOne)" x-text="jvState(jvOne)"></span></header>
+        <div class="ac-pad">
+          <div class="tablewrap"><table><tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+            <template x-for="(l, i) in jvOne.lines" :key="i"><tr><td><button class="lnk" @click="openLedger(l.key)" x-text="l.account"></button><div class="small muted" x-text="l.memo"></div></td>
+              <td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template>
+            <tr class="total"><td>Total</td><td class="right mono" x-text="exact(jvOne.total_kobo)"></td><td class="right mono" x-text="exact(jvOne.total_kobo)"></td></tr></table></div>
+          <p class="ac-note" x-text="'Written by ' + jvOne.created_name + ' ' + fmtTime(jvOne.created_at) + (jvOne.posted_name ? '. Approved by ' + jvOne.posted_name + ' ' + fmtTime(jvOne.posted_at) : '') + '.' + (jvOne.note ? ' Note: ' + jvOne.note : '')"></p>
+          <div class="row" x-show="!jvAsk">
+            <button class="btn" x-show="['draft','waiting'].includes(jvOne.status) && jvMayPost(jvOne)" :disabled="busy" @click="jvDo('post')">Approve</button>
+            <button class="btn ghost" x-show="['draft','waiting'].includes(jvOne.status) && has('ledger.write')" @click="jvEdit(jvOne)">Change</button>
+            <button class="btn ghost" x-show="jvOne.status === 'waiting' && has('ledger.post')" @click="jvAsk = { what: 'back', name: 'Send back', ask: 'What should be put right?', reason: '' }">Send back</button>
+            <button class="btn quiet" x-show="['draft','waiting'].includes(jvOne.status) && has('ledger.write')" @click="jvAsk = { what: 'discard', name: 'Discard', ask: 'Why is it not needed?', reason: '' }">Discard</button>
+            <button class="btn ghost" x-show="jvOne.status === 'posted' && !jvOne.reversed_by && !jvOne.reversal_of && has('ledger.post')" @click="jvAsk = { what: 'reverse', name: 'Reverse it', ask: 'Why? An opposite journal is posted today, and both stay in the books.', reason: '' }">Reverse</button>
+          </div>
+          <template x-if="jvAsk"><form class="form" @submit.prevent="jvDo(jvAsk.what, { reason: jvAsk.reason })">
+            <label class="wide"><span x-text="jvAsk.ask"></span> <input x-model="jvAsk.reason" maxlength="150" :required="jvAsk.what !== 'discard'" x-init="$el.focus()"></label>
+            <div class="row"><button class="btn" :disabled="busy" x-text="jvAsk.name"></button><button type="button" class="btn ghost" @click="jvAsk = null">Cancel</button></div></form></template>
+        </div>
+      </section>
+    </div></template>
+  </div></template>
+
+  <!-- ==== Closing ==== -->
+  <template x-if="actab==='closing' && cl"><div>
+    <div class="ac-qb">
+      <div>
+        <section class="ac-sheet">
+          <header><div><h2 x-text="cl.to ? 'Close ' + clName(cl) : 'Nothing to close yet'"></h2>
+            <p x-text="cl.to ? 'Its figures are kept as they are. The desk goes on working as before.' : 'A month can be closed once it is over.'"></p></div></header>
+          <template x-for="c in cl.checks" :key="c.name"><div class="ac-check" :class="c.state">
+            <i x-icon="check" x-show="c.state === 'ok'"></i><i x-icon="alert" x-show="c.state !== 'ok'"></i>
+            <span class="nm"><b x-text="c.name"></b><small x-text="c.detail"></small></span>
+            <button class="btn sm ghost" x-show="c.go" :aria-label="'Put right: ' + c.name" @click="clGo(c.go)">Put right</button></div></template>
+          <div class="ac-pad" x-show="cl.to && has('ledger.close')">
+            <label>Note <input x-model="clNote" maxlength="300" placeholder="e.g. bank statement checked by Ngozi"></label>
+            <button class="btn big" style="margin-top:16px" :disabled="busy || !cl.can_go" @click="closeMonth()" x-text="'Close ' + clName(cl)"></button>
+            <p class="ac-note" x-show="!cl.can_go">Put right what is marked in red first. The rest you can decide on yourself.</p>
+          </div>
+        </section>
+        <section class="ac-sheet ac-fix" x-show="cl.late.length">
+          <header><div><h2>Changed after closing</h2><p>Something at the desk changed a closed month. The closed figures stay as they were; bring the difference into this month with one journal.</p></div>
+            <button class="btn" x-show="has('ledger.close')" :disabled="busy" @click="bringLate()">Bring it in</button></header>
+          <div class="ac-pad tablewrap"><table><tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+            <template x-for="l in cl.late" :key="l.key"><tr><td x-text="l.account"></td><td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template></table></div>
+        </section>
+      </div>
+      <div>
+        <section class="ac-sheet">
+          <header><h2>Closed so far</h2></header>
+          <p class="ac-nil" x-show="!cl.closes.length">No month has been closed yet.</p>
+          <template x-for="(c, i) in cl.closes" :key="c.id"><div class="ac-check" :class="c.reopened && 'was'">
+            <span class="nm"><b x-text="clName(c)"></b><small x-text="c.reopened ? 'Reopened by ' + c.reopened_name + ': ' + c.reopen_reason : 'By ' + c.closed_name + ', ' + fmtTime(c.created_at) + (c.note ? '. ' + c.note : '')"></small></span>
+            <span class="mono" :class="c.profit_kobo < 0 && 'neg'" x-text="signed(c.profit_kobo)"></span>
+            <button class="btn sm quiet" x-show="!c.reopened && c.id === clLast() && has('ledger.close')" @click="clOpen = { id: c.id, name: clName(c), reason: '' }">Reopen</button></div></template>
+          <template x-if="clOpen"><form class="ac-pad" @submit.prevent="reopenMonth()">
+            <label><span x-text="'Why reopen ' + clOpen.name + '?'"></span> <input x-model="clOpen.reason" required maxlength="200" x-init="$el.focus()"></label>
+            <div class="row" style="margin-top:12px"><button class="btn danger" :disabled="busy">Reopen</button><button type="button" class="btn ghost" @click="clOpen = null">Cancel</button></div></form></template>
+        </section>
+        <section class="ac-sheet" x-show="acRules">
+          <header><h2>Rules</h2></header>
+          <template x-if="acRules"><form class="ac-pad" @submit.prevent="saveRules()">
+            <label>The financial year starts in <select x-model.number="acRules.year_month" :disabled="!has('settings.manage')">
+              <template x-for="m in 12" :key="m"><option :value="m" :selected="m === acRules.year_month" x-text="new Date(2026, m - 1, 1).toLocaleString('en-NG', { month: 'long' })"></option></template></select></label>
+            <label class="tick" style="margin:16px 0"><input type="checkbox" x-model="acRules.two_people" :disabled="!has('settings.manage')"> A second person must approve every journal</label>
+            <button class="btn sm" x-show="has('settings.manage')" :disabled="busy">Save rules</button>
+          </form></template>
+        </section>
+      </div>
+    </div>
+  </div></template>
+
+  <!-- ==== QuickBooks ==== -->
+      <template x-if="actab==='quickbooks' && qb"><div>
+        <section class="ac-sheet ac-fix" x-show="qbFix.length">
+          <header><div><h2>Changed since you exported</h2><p>Bills or expenses on days you already sent are different now. Import this correction and QuickBooks agrees again.</p></div>
+            <button class="btn" :disabled="busy" @click="makeQB(true)">Export the correction</button></header>
+          <div class="ac-pad tablewrap"><table>
+            <tr><th>Day and account</th><th class="right">Debit</th><th class="right">Credit</th></tr>
+            <template x-for="l in paged('qbfix', qbFix, 8)" :key="l.key"><tr><td><span x-text="l.account"></span><div class="small muted" x-text="fmtDate(l.date)"></div></td>
+              <td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template>
+          </table><div class="pager" x-pager="['qbfix', qbFix, 8]"></div></div>
+        </section>
+        <div class="ac-qb">
+          <form class="ac-sheet" @submit.prevent="makeQB(false)">
+            <header><div><h2>Send to QuickBooks</h2><p>You get a zip with the files and a note on importing them.</p></div></header>
+            <div class="ac-pad">
+              <fieldset class="ac-pick"><legend>Which QuickBooks?</legend>
+                <label><input type="radio" name="qbf" value="online" x-model="qb.format" @change="qbFormat()">QuickBooks Online<small>In the browser. CSV files</small></label>
+                <label><input type="radio" name="qbf" value="desktop" x-model="qb.format" @change="qbFormat()">QuickBooks Desktop<small>On a computer. One IIF file</small></label></fieldset>
+              <fieldset class="ac-pick"><legend>How much detail?</legend>
+                <label><input type="radio" name="qbd" value="day" x-model="qb.detail">One journal a day<small>Short and tidy books</small></label>
+                <label><input type="radio" name="qbd" value="entry" x-model="qb.detail">Every entry<small>Each bill, payment and expense</small></label></fieldset>
+              <div class="form">
+                <label>From <input type="date" x-date x-model="qb.from" required></label>
+                <label>To <input type="date" x-date x-model="qb.to" :min="qb.from" required></label>
+                <label>Dates written as <select x-model="qb.date_style"><option value="dmy">Day/month/year</option><option value="mdy">Month/day/year</option></select></label>
+              </div>
+              <button class="btn big" style="width:100%;margin-top:20px" :disabled="busy"><i x-icon="download"></i>Export and download</button>
+              <p class="ac-note" style="margin-bottom:0">Try the first one on a test company. Today can be sent once it is over.</p>
+            </div>
+          </form>
+          <section class="ac-sheet">
+            <header><div><h2>Days sent</h2><p x-text="qbSentText()"></p></div></header>
+            <div class="ac-pad"><div class="ac-cal">
+              <template x-for="m in qbMonths()" :key="m.month"><div><b x-text="monthName(m.month + '-01')"></b>
+                <div class="cells" role="img" :aria-label="m.sent + ' of ' + m.days.length + ' days sent, ' + m.fixes + ' changed since'">
+                  <template x-for="d in m.days" :key="d.date"><span :class="d.state" x-text="+d.date.slice(8)"></span></template></div></div></template>
+            </div>
+            <ul class="ac-legend"><li><i class="sent"></i>Sent</li><li><i class="fix"></i>Changed since</li><li><i></i>Not sent</li></ul></div>
+          </section>
+        </div>
+        <form class="ac-sheet ac-pad" x-show="qbUndo" @submit.prevent="undoQB()">
+          <template x-if="qbUndo"><div class="form">
+            <label class="wide"><span x-text="'Why undo ' + qbUndo.what + '? Only undo it if it isn’t in QuickBooks.'"></span> <input x-model="qbUndo.reason" required maxlength="200" placeholder="e.g. never imported"></label>
+            <div class="row"><button class="btn danger" :disabled="busy">Undo export</button><button type="button" class="btn ghost" @click="qbUndo = null">Cancel</button></div>
+          </div></template>
+        </form>
+        <section class="ac-sheet">
+          <header><h2>Exports</h2></header>
+          <p class="ac-nil" x-show="!qbList.length">Nothing has been exported yet. Your first export appears here.</p>
+          <div>
+            <template x-for="x in paged('qblist', qbList)" :key="x.id"><div class="ac-name" style="flex-wrap:wrap">
+              <div class="nm" style="min-width:200px"><span x-text="qbDays(x)"></span><small x-text="(x.undone ? 'Undone: ' + x.undo_reason : (x.format === 'online' ? 'Online' : 'Desktop') + ', ' + x.journals + (x.journals === 1 ? ' journal' : ' journals')) + ', ' + fmtTime(x.created_at) + ' by ' + x.staff_name"></small></div>
+              <span class="mono" x-text="exact(x.total_kobo)" :style="x.undone && 'text-decoration:line-through'"></span>
+              <div class="row" x-show="!x.undone"><button class="btn sm ghost" @click="fileQB(x)">Download</button><button class="btn sm quiet" @click="qbUndo = { id: x.id, what: qbDays(x), reason: '' }">Undo</button></div></div></template>
+          </div><div class="pager" x-pager="['qblist', qbList]"></div>
+        </section>
+      </div></template>
+</div>

@@ -73,7 +73,7 @@ func TestAppFilesAreVersionedAndSmall(t *testing.T) {
 	}
 	t.Logf("first visit: %d KB of code, compressed", total>>10)
 	// Accounts brings these when it is opened: they must be there, also offline.
-	for _, name := range []string{"accounts.js", "accounts.css"} {
+	for _, name := range []string{"accounts.js", "accounts.css", "accounts.html"} {
 		if v := refs[0][2]; !strings.Contains(sw, "'"+name+v+"'") || asset(t, "/"+name+v, nil).Code != 200 {
 			t.Errorf("%s is missing", name)
 		}
@@ -92,7 +92,11 @@ func TestListsHavePagers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	html := string(b)
+	more, err := webFS.ReadFile("web/accounts.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(b) + string(more)
 	loops := regexp.MustCompile(`in paged\(('\w+'(?: \+ [\w.\[\]]+)?), ([^"]+)\)"`).FindAllStringSubmatch(html, -1)
 	if len(loops) < 50 {
 		t.Fatalf("only %d lists with pages", len(loops))

@@ -168,12 +168,13 @@ function app() {
     // Accounts (T133) brings its own script and styles the first time it is
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
-    acReady: false,
+    acReady: false, acPage: '',
     async loadAccounts() {
       const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
       const add = (tag, set) => new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), set, { onload: ok, onerror: no }); document.head.append(el); });
       try {
-        await Promise.all([add('script', { src: 'accounts.js' + v }), add('link', { rel: 'stylesheet', href: 'accounts.css' + v })]);
+        await Promise.all([add('script', { src: 'accounts.js' + v }), add('link', { rel: 'stylesheet', href: 'accounts.css' + v }),
+          fetch('accounts.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.acPage = t; })]);
       } catch { this.toast('Accounts could not open. Check the connection to the hotel server, then try again.', true); return; }
       Object.assign(this, accountsPage()); // its own loadAccounts replaces this one
       this.acReady = true;
