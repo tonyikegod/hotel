@@ -57,3 +57,34 @@ func TestBytesIsAWellFormedPDF(t *testing.T) {
 		}
 	}
 }
+
+// The fonts inside a branded document have what hotels here write, digits of
+// one width, and text that can be copied out again.
+func TestBrandFonts(t *testing.T) {
+	fonts := brand()
+	for _, f := range fonts[:2] {
+		for _, r := range "₦0123456789ẹọṣẸỌṢńǹịụṅéà–’“”•→−()%,." {
+			if f.glyph[r] == 0 {
+				t.Errorf("%s has no %c", f.name, r)
+			}
+		}
+		for _, r := range "0123456789" {
+			if f.width[f.at(r)] != f.width[f.at('0')] {
+				t.Errorf("%s: %c is not as wide as 0", f.name, r)
+			}
+		}
+	}
+	d := New(A4W, A4H)
+	d.Brand()
+	d.AddPage().Write(50, 50, 12, Regular, Hex("#000000"), "Ọláyẹmí ₦5")
+	d.AddPage().Round(10, 10, 50, 20, 6, Hex("#ffffff"))
+	b := d.Bytes()
+	for _, want := range []string{"/Identity-H", "/FontFile2", "/ToUnicode", "/Count 2"} {
+		if !bytes.Contains(b, []byte(want)) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if len(b) > 150<<10 {
+		t.Errorf("%d KB for two pages", len(b)>>10)
+	}
+}

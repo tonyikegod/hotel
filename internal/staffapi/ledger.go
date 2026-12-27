@@ -9,12 +9,10 @@ package staffapi
 import (
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"hms/internal/hotel"
-	"hms/internal/pdfdoc"
 )
 
 func (a *API) ledgerRoutes(m *routeMux) {
@@ -261,14 +259,15 @@ func (a *API) bringLate(w http.ResponseWriter, r *http.Request, st hotel.Staff) 
 
 // stRow is one line of a printed statement.
 type stRow struct {
-	name       string
-	now, then  int64
-	head, sum  bool
-	last, once bool // last: the closing total; once: only one column
+	name      string
+	now, then int64
+	head, sum bool
+	last      bool // the closing total
 }
 
 type stTable struct {
 	title, now, then string
+	change           bool // print the difference too
 	rows             []stRow
 }
 
@@ -295,14 +294,27 @@ func statementTables(s hotel.Statements) map[string]stTable {
 	}
 	span := func(from, last string) string { // 1 to 27 Dec 2026
 		a, b := day(from), day(last)
+		next, _ := time.Parse("2006-01-02", last)
+		if next = next.AddDate(0, 0, 1); from[8:] == "01" && next.Day() == 1 { // whole months
+			a, b = strings.TrimPrefix(a, "1 "), next.AddDate(0, 0, -1).Format("Jan 2006")
+			if a == b {
+				return a
+			}
+			if from[:4] == last[:4] {
+				a = a[:3]
+			}
+			return a + " to " + b
+		}
 		if from[:7] == last[:7] {
 			a, _, _ = strings.Cut(a, " ")
+		} else if from[:4] == last[:4] {
+			a = a[:len(a)-5]
 		}
 		return a + " to " + b
 	}
 	period := span(s.From, s.Upto)
 
-	pl := stTable{title: "Profit and loss", now: period, then: span(s.BeforeFrom, back(s.BeforeTo))}
+	pl := stTable{title: "Profit and loss", change: true, now: period, then: span(s.BeforeFrom, back(s.BeforeTo))}
 	part(&pl, s.Profit[0], "Total income")
 	part(&pl, s.Profit[1], "Total cost of sales")
 	if len(s.Profit[1].Lines) > 0 {
@@ -422,144 +434,4 @@ func (a *API) statementCSV(w http.ResponseWriter, r *http.Request, name, from, t
 	}
 	writeCSV(w, t.title+" "+period+".csv", head, rows)
 	return true
-}
-
-// statementsPDF is every statement in one document, made here so the hotel
-// computer makes it without the internet.
-func (a *API) statementsPDF(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
-	ctx, h := r.Context(), a.o.Hotel
-	from, to := monthRange(h, r)
-	s, err := h.Statements(ctx, from, to)
-	if err != nil {
-		a.fail(w, err)
-		return
-	}
-	prof, _ := h.GetProfile(ctx)
-	name := "Hotel"
-	if a.o.HotelName != nil {
-		if n := a.o.HotelName(ctx); n != "" {
-			name = n
-		}
-	}
-	doc := pdfdoc.New(pdfdoc.A4W, pdfdoc.A4H)
-	doc.Title = "Financial statements - " + name + " - " + periodName(from, to)
-	logo := pdfLogo(ctx, h, doc)
-	state := map[string]string{"closed": "These accounts are closed.", "open": "These accounts are not closed yet and may still change.",
-		"running": "The period isn't over yet: these are the figures so far."}[s.State]
-	made := "Prepared " + h.Now().In(h.Location).Format("2 Jan 2006, 3:04 pm") + " by " + firstNonEmpty(st.FullName, st.Username) + ". Not audited."
-
-	const left, foot = 48.0, 70.0
-	right := doc.W - left
-	var page *pdfdoc.Page
-	var y float64
-	begin := func(t stTable) {
-		page = doc.AddPage()
-		x := left
-		if logo != nil {
-			page.Picture(logo, left, 36, 40, 40)
-			x += 52
-		}
-		page.Text(x, 53, 15, true, pNavy, name)
-		page.Text(x, 68, 8.5, false, pMuted, strings.Join(nonEmpty(prof.Address, prof.Phone, prof.Email), "   "))
-		page.Text(left, 116, 20, true, pNavy, t.title)
-		page.Text(left, 132, 9, false, pMuted, state+" Amounts are in naira.")
-		y = 158
-		if t.then != "" {
-			page.TextRight(right-112, y, 8.5, true, pInk, t.now)
-			page.TextRight(right, y, 8.5, false, pMuted, t.then)
-		} else {
-			page.TextRight(right, y, 8.5, true, pInk, t.now)
-		}
-		y += 7
-		page.Line(left, y, right, y, 1.2, pNavy)
-		y += 6
-	}
-	amount := func(k int64) string {
-		s := nairaPlain(max(k, -k))
-		dot := strings.IndexByte(s, '.')
-		for i := dot - 3; i > 0; i -= 3 {
-			s = s[:i] + "," + s[i:]
-		}
-		if k < 0 {
-			return "(" + s + ")"
-		}
-		return s
-	}
-	all := statementTables(s)
-	for _, key := range []string{"profit-and-loss", "balance-sheet", "cash-flow", "owners-money"} {
-		t := all[key]
-		begin(t)
-		for i, x := range t.rows {
-			step := 17.0
-			if x.head {
-				step = 24
-			}
-			keep := step
-			if x.head && i+1 < len(t.rows) {
-				keep += 34 // a heading never ends a page
-			}
-			if y+keep > doc.H-foot {
-				begin(t)
-			}
-			y += step
-			if x.head {
-				page.Text(left, y-5, 10, true, pNavy, x.name)
-				continue
-			}
-			indent, size := 12.0, 9.5
-			if x.sum {
-				indent = 0
-				page.Line(right-218, y-14, right, y-14, 0.6, pInk)
-			}
-			c := pInk
-			label := pdfdoc.Wrap(x.name, right-left-240, size, x.sum)[0]
-			page.Text(left+indent, y-3, size, x.sum, c, label)
-			if t.then != "" {
-				page.TextRight(right-112, y-3, size, x.sum, c, amount(x.now))
-				page.TextRight(right, y-3, size, false, pMuted, amount(x.then))
-			} else {
-				page.TextRight(right, y-3, size, x.sum, c, amount(x.now))
-			}
-			if x.last {
-				page.Line(right-218, y+2, right, y+2, 0.9, pBrass)
-				page.Line(right-218, y+4.4, right, y+4.4, 0.9, pBrass)
-				y += 6
-			}
-		}
-	}
-	if len(s.Notes) > 0 {
-		var lines [][]string
-		h := 30.0
-		for _, n := range s.Notes {
-			l := pdfdoc.Wrap(n, right-left-14, 9, false)
-			lines, h = append(lines, l), h+float64(len(l))*12+5
-		}
-		if y+h > doc.H-foot {
-			begin(stTable{title: "What these figures leave out"})
-		} else {
-			y += 34
-			page.Text(left, y, 11, true, pNavy, "What these figures leave out")
-			y += 6
-		}
-		for _, l := range lines {
-			y += 5
-			page.Rect(left, y+5, 3, 3, pBrass)
-			for _, t := range l {
-				y += 12
-				page.Text(left+14, y-2, 9, false, pInk, t)
-			}
-		}
-	}
-	for i := 0; i < doc.Pages(); i++ {
-		p := doc.Page(i)
-		p.Line(left, doc.H-46, right, doc.H-46, 0.5, pLine)
-		p.Text(left, doc.H-32, 8, false, pMuted, made)
-		p.TextRight(right, doc.H-32, 8, false, pMuted, "Page "+strconv.Itoa(i+1)+" of "+strconv.Itoa(doc.Pages()))
-	}
-	a.record(r, st, "statements_printed", periodName(from, to), "PDF")
-	file := regexp.MustCompile(`[^A-Za-z0-9 ._-]+`).ReplaceAllString("Financial statements "+name+" "+periodName(from, to), "")
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.TrimSpace(file)+`.pdf"`)
-	w.Header().Set("Cache-Control", "no-store")
-	w.Write(doc.Bytes())
 }

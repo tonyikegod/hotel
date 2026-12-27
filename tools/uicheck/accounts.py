@@ -36,6 +36,7 @@ try:
     today = datetime.date.fromisoformat(api("admin", "GET", "/me")["today"])
     first = today.replace(day=1); last = (first - datetime.timedelta(days=1)).replace(day=1); start = (last - datetime.timedelta(days=1)).replace(day=1)
 
+    api("admin", "POST", "/profile", {"address": "14 Ọba Adéṣidà Road, Akure", "phone": "0803 000 0000", "email": "stay@example.com"})
     # Three months of trading, written straight into the demo hotel's file.
     db = next(os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.endswith(".db")); random.seed(7)
     c = sqlite3.connect(db, timeout=20); n = 0
@@ -59,6 +60,7 @@ try:
             if day.day % every == 0: c.execute("INSERT INTO expenses (date, category, description, amount_kobo, method, created_at, updated_at) VALUES (?,?,'',?,?,?,?)",
                                               (str(day), cat, random.randint(lo, hi) * 100000, "transfer" if hi > 100 else "cash", at, at))
         day += datetime.timedelta(days=1)
+    c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('tenant_name', 'Demo Hotel Ọláyẹmí')")
     c.commit(); c.close()
 
     with sync_playwright() as p:
