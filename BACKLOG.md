@@ -199,6 +199,7 @@ apply to every task here.
 | T158 | Help centre at `/help`: six short guides for guests, hotels and people looking for hotel work, a picture of the real screen with a ring at every step, print or save as PDF, linked from the foot of every page. `tools/uicheck/handbook.py` takes the pictures again | P1 | M | T137, T116 | [x] |
 | T159 | [Guest checkout, party size, search choices and reliable owner figures](docs/ghms-engineering-2026-12-27.md) — cashier concurrency fixed, pilot pending | P0 | M | T09 for live checks | [ ] |
 | T161 | Real landmark photos on the "Popular destinations" tiles in place of drawings: ten states so far (Lagos, FCT, Rivers, Oyo, Delta, Ogun, Kano, Enugu, Cross River, Niger), photographers credited under Terms; places with a photo are shown first. The other states keep a drawing until they have a photo | P2 | S | T150 | [x] |
+| T160 | Search suggestions float right under the box on the home page and every search, above the dates and guests, never taller than the screen left above a phone's keyboard; on a phone the box moves near the top when tapped so the suggestions show; a state and a town of one name read differently ("Enugu State · Whole state", "Town in Enugu State") | P0 | S | – | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
