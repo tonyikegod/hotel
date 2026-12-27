@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hms/internal/guide"
+	"hms/internal/hotel"
 )
 
 type listing struct {
@@ -49,6 +50,8 @@ type listing struct {
 	Label         string  `json:"label,omitempty"`
 	edge, enabled bool
 	windows       []window
+	// Fit is what it has for the dates searched for (T162).
+	Fit hotel.StayFit `json:"fit,omitzero"`
 }
 type catalogue struct {
 	sync.RWMutex
@@ -85,6 +88,7 @@ func (s *Server) directoryLoop(ctx context.Context) {
 			first = true
 		} else {
 			first = false
+			s.refreshFreeRooms(ctx) // T162
 		}
 		select {
 		case <-ctx.Done():
@@ -395,6 +399,8 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	}
 	state, city := q.Get("state"), q.Get("city")
 	open, verified := q.Get("open") != "", q.Get("verified") != ""
+	stay, dated := s.stayWanted(q)
+	free := dated && q.Get("free") != "" // only hotels with a room
 	// current returns a private snapshot. Compact it in place instead of
 	// copying each listing into several growing slices on every search.
 	list := s.current()
@@ -402,6 +408,15 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	for _, h := range list {
 		if open && !h.Open || verified && !h.Verified || state != "" && state != h.State || city != "" && !strings.EqualFold(city, h.City) {
 			continue
+		}
+		if dated { // T162
+			h.Fit = s.fitOf(h, stay)
+			if h.Fit.State == hotel.StaySmall || free && h.Fit.State != hotel.StayFree {
+				continue
+			}
+			if h.Fit.State == hotel.StayFree { // the price of a room they can have
+				h.Price = h.Fit.RateKobo
+			}
 		}
 		if (maxPrice > 0 && (h.Price <= 0 || h.Price > maxPrice)) || h.Price < minPrice || h.Rating < rating || !hasWords(h, words) {
 			continue
@@ -447,6 +462,9 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	// Featured placement only affects the default order. A guest choice wins.
 	// Featured hotels keep their label whichever order the guest selects.
 	if explicit || near && !q.Has("centre") {
+		if dated {
+			out = freeFirst(out)
+		}
 		return out, nil
 	}
 	promoted, rest := []listing{}, make([]listing, 0, len(out))
@@ -457,7 +475,11 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 			rest = append(rest, h)
 		}
 	}
-	return append(promoted, rest...), nil
+	out = append(promoted, rest...)
+	if dated {
+		out = freeFirst(out)
+	}
+	return out, nil
 }
 
 func (s *Server) directoryRoutes(m *http.ServeMux) {
@@ -541,7 +563,7 @@ type pageLink struct {
 
 // listKeys are the search settings kept from page to page, so a link to any
 // page shows the same list to whoever opens it.
-var listKeys = []string{"q", "has", "state", "city", "town", "role", "min", "rating", "max", "adults", "children", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+var listKeys = []string{"q", "has", "state", "city", "town", "role", "min", "rating", "max", "adults", "children", "rooms", "free", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
 
 // pageURL is the address of one page of a list. Page 1 has no page number,
 // so it has a single address.
@@ -683,6 +705,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		}
 	}
 	find := path != "/" && path != "/for-hotels"
+	every := list
 	d["Total"] = len(list)
 	switch {
 	case find:
@@ -717,8 +740,11 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	case len(list) > 6:
 		list = list[:6]
 	}
+	if stay, dated := s.stayWanted(q); find && dated && len(list) > 0 {
+		s.staySays(d, stay, every, list)
+	}
 	dates := url.Values{}
-	for _, k := range []string{"check_in", "check_out", "adults", "children"} {
+	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms"} {
 		if q.Get(k) != "" {
 			dates.Set(k, q.Get(k))
 		}
@@ -732,7 +758,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Image"] = s.cfg.PublicURL + list[0].CoverBig
 	}
 	filters := 0
-	for _, k := range []string{"state", "city", "min", "max", "rating", "check_in", "check_out", "open", "verified"} {
+	for _, k := range []string{"state", "city", "min", "max", "rating", "check_in", "check_out", "open", "verified", "free"} {
 		if asked.Get(k) != "" {
 			filters++
 		}

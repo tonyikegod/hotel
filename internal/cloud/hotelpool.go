@@ -67,6 +67,8 @@ type hotelPool struct {
 	read    time.Duration // the same for one that was only read
 	busy    time.Duration
 	onEvent func(tenantID int64)
+	// onChange, if set, hears of every hotel whose data changed (T162).
+	onChange func(tenantID int64)
 
 	mu     sync.Mutex
 	all    map[int64]*openHotel
@@ -121,6 +123,9 @@ func (p *hotelPool) get(id int64) (*hotel.Hotel, error) {
 		return nil, err // the next request tries again
 	}
 	h.OnEvent = func() { p.onEvent(id) } // cloud-only hotels record events here
+	if p.onChange != nil {
+		h.OnChange = func() { p.onChange(id) }
+	}
 	e.h = h
 	if n := p.opened.Add(1); n%64 == 0 && !p.sweeping.Load() { // many opening at once: don't wait for the next round
 		go p.sweep(time.Now())

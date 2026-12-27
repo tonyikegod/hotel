@@ -330,12 +330,16 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			}
 		}
 		if open && free > 1 {
-			if adults+children > largest {
-				if picks := splitParty(adults, children, largest); len(picks) > 0 && len(picks) <= free {
+			data["RoomsURL"] = roomsLink(prefix+"/", in, out, nil)
+			asked, _ := strconv.Atoi(r.FormValue("rooms")) // from a search for several (T162)
+			tooMany := adults+children > largest
+			if asked > 1 || tooMany {
+				data["TooMany"] = tooMany
+				if picks := splitParty(adults, children, largest, asked); len(picks) > 0 && len(picks) <= free {
 					data["SplitRooms"], data["RoomsURL"] = len(picks), roomsLink(prefix+"/", in, out, picks)
+				} else if tooMany {
+					delete(data, "RoomsURL")
 				}
-			} else {
-				data["RoomsURL"] = roomsLink(prefix+"/", in, out, nil)
 			}
 		}
 		rooms := make([]galleryRoom, len(opts))

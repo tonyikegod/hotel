@@ -2066,6 +2066,19 @@ gone, no room is booked and the payment shows as owed back, as for one room.
 A hotel PC must be on this release or later: older ones refuse with a clear
 message and hold nothing. Bank transfer to the hotel is not offered here.
 
+**Search by dates (T162).** When a guest gives dates, `/find` says which hotels
+have a room free for them, for how many guests and rooms, and from what nightly
+rate. Free hotels come first; sold out ones come last, with the next day the
+same stay fits; hotels whose rooms can't sleep the party are left out. "Only
+hotels free on my dates" hides the rest. The VPS keeps a small summary of each
+listed hotel's booked nights in memory and reads it again only after a change at
+that hotel, so searching opens no hotel's database. After a restart it takes a
+moment to read every hotel; until then a hotel shows as before, with no claim
+about the dates. A hotel whose PC is offline is never said to have a room. The
+summary only helps guests choose: the hotel's own system checks again when they
+book. Rates shown are the usual nightly rate; weekends, seasons and taxes can
+change the total, which the hotel's page shows.
+
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 
 **Search, reports and health (T84).** The search box offers places and hotels while typing (`/api/suggest`, 300 requests a minute for each address) and forgives spelling (`internal/guide/search.go`); the page says when it shows something other than what was typed. Guests can report a listing, and ask to cancel from their receipt: the hotel is told and decides, nothing is cancelled by itself. Admin has System health (backups, disk, messages, payments, errors, features) and answers for reports and messages. Owners of a paid plan hear a month before their free time ends. What was checked for safety, and what wasn't: `docs/security.md`.

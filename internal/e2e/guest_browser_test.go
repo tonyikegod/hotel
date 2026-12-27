@@ -59,3 +59,33 @@ func TestSeveralRoomsBrowser(t *testing.T) {
 		t.Fatalf("browser check: %v\n%s", err, output)
 	}
 }
+
+// TestFreeRoomsBrowser searches by dates (T162): one hotel is free, one full.
+func TestFreeRoomsBrowser(t *testing.T) {
+	ts, _ := startCloudWith(t, t.TempDir(), func(*cloud.Config) {})
+	in, out := stayIn(4)
+	for _, slug := range []string{"garden", "palms"} {
+		owner, staff, rt := cloudHotel(t, ts, slug)
+		uploadPhoto(t, owner, "kind=cover", phonePhoto(100, 100, false))
+		if slug == "garden" {
+			suite := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Family Suite", "rate_kobo": 7500000, "sell_online": true, "capacity": 4})
+			staff.must("POST", "/api/v1/rooms", map[string]any{"number": "202", "room_type_id": suite["id"], "active": true})
+			continue
+		}
+		(&client{t: t, base: ts.URL + "/h/" + slug}).must("POST", "/api/book", map[string]any{"room_type_id": rt["id"], "check_in": in, "check_out": out,
+			"guest": map[string]string{"name": "Example Guest", "phone": "08030000000"}})
+	}
+	eventually(t, "the hotels in search, with who is free", func() bool {
+		p := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out)
+		return strings.Contains(p, "Sold out on your dates") && strings.Contains(p, "Free on your dates")
+	})
+	args := []string{"../../tools/uicheck/free_rooms.py", ts.URL, in, out}
+	if dir := os.Getenv("HMS_SHOTS"); dir != "" {
+		args = append(args, dir)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, "python3", args...).CombinedOutput(); err != nil {
+		t.Fatalf("browser check: %v\n%s", err, output)
+	}
+}

@@ -245,7 +245,7 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
      if(s.kind==='book'||((s.kind==='town'||s.kind==='state')&&new FormData(form).get('check_in'))) {
       if(s.kind!=='book')a.href='/find?q='+encodeURIComponent(s.name);
       const dest=new URL(a.href);
-      for(const key of ['check_in','check_out','adults','children']) {
+      for(const key of ['check_in','check_out','adults','children','rooms']) {
        const value=form.elements.namedItem(key)?.value;
        if(value)dest.searchParams.set(key,value);
       }

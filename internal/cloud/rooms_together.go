@@ -72,10 +72,10 @@ func roomPicks(f url.Values, whole bool) ([]roomPick, error) {
 	return out, nil
 }
 
-// splitParty shares a party over as few rooms (two or more) as can sleep it,
-// each with an adult. Nothing if no number of rooms allowed online can.
-func splitParty(adults, children, largest int) []roomPick {
-	for n := 2; n <= hotel.MaxOnlineRooms && n <= adults; n++ {
+// splitParty shares a party over as few rooms (two or more, and no fewer than
+// asked for) as can sleep it, each with an adult. Nothing if no number of rooms allowed online can.
+func splitParty(adults, children, largest, asked int) []roomPick {
+	for n := max(2, asked); n <= hotel.MaxOnlineRooms && n <= adults; n++ {
 		if (adults+children+n-1)/n > largest {
 			continue
 		}

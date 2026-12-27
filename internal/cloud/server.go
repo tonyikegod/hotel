@@ -118,6 +118,7 @@ type Server struct {
 	releaseSlots chan struct{}          // limits simultaneous release downloads
 	metrics      activity
 	directory    catalogue
+	freeRooms    freeRooms // T162
 	cfg          Config
 	control      *Control
 	hub          *Hub
@@ -260,6 +261,8 @@ func New(cfg Config) (*Server, error) {
 		staff:        map[int64]*staffapi.API{},
 	}
 	s.hotels = newHotelPool(filepath.Join(cfg.DataDir, "tenants"), cfg.OpenHotels, cfg.HotelIdle, s.kickEvents)
+	s.freeRooms = freeRooms{all: map[int64]hotel.OpenNights{}, stale: map[int64]bool{}} // T162
+	s.hotels.onChange = s.freeRooms.mark
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
 	guideStore.OfferAll = s.offerAll // site maps follow the admin console setting (T136)
