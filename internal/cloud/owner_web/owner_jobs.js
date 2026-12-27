@@ -4,7 +4,7 @@
 function ownerJobs() {
   return {
     jb: null, jbView: 'mine', jbForm: null, jbApps: null, jbAppsPage: 1, jbAppsFor: 0,
-    jbPeople: null, jbPeoplePage: 1, jbFind: { state: '', town: '', role: '' },
+    jbPeople: null, jbPeoplePage: 1, jbReport: null, jbFind: { state: '', town: '', role: '' },
     async loadJobs() {
       this.jb = await this.api('GET', '/jobs');
       if (this.jbView === 'apps') await this.loadJobApps();
@@ -19,7 +19,7 @@ function ownerJobs() {
       const j = x.job;
       this.jbForm = { id: j.id, title: j.title, role: j.role, kind: j.kind, state: j.state, town: j.town, area: j.area,
         pay_min: j.pay_min_kobo ? String(j.pay_min_kobo / 100) : '', pay_max: j.pay_max_kobo ? String(j.pay_max_kobo / 100) : '',
-        details: j.details, phone: j.phone, closes_on: x.state === 'open' ? j.closes_on : new Date(Date.now() + this.jb.days * 864e5).toISOString().slice(0, 10) };
+        details: j.details, phone: j.phone, closes_on: x.state === 'open' || x.state === 'checking' ? j.closes_on : new Date(Date.now() + this.jb.days * 864e5).toISOString().slice(0, 10) };
     },
     jbKobo(v) { const n = Math.round(parseFloat(String(v || '').replace(/[, ₦]/g, '')) * 100); return isFinite(n) && n > 0 ? n : 0; },
     async jbSave() {
@@ -33,11 +33,23 @@ function ownerJobs() {
         this.jbForm = null; await this.loadJobs();
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    // T152: paid, and only if the owner wants it. Posting stays free.
+    async jbPromote(x) {
+      const o = this.jb.offer;
+      if (!confirm('Show “' + x.job.title + '” above other jobs for ' + o.days + ' days? It costs ' + o.price + ', once. You pay on Paystack’s page.')) return;
+      this.busy = true;
+      try { const r = await this.api('POST', '/jobs/' + x.job.id + '/promote', { amount_kobo: o.price_kobo }); window.location.href = r.url; } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async jbSendReport() {
+      const f = this.jbReport;
+      this.busy = true;
+      try { await this.api('POST', '/jobs/people/' + f.id + '/report', { why: f.why, note: f.note }); this.jbReport = null; this.toast('Thank you. A person will look at it.'); } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
     async jbClose(x) {
       if (!confirm('Close “' + x.job.title + '”? It stops showing, and nobody else can apply.')) return;
       try { await this.api('POST', '/jobs/' + x.job.id + '/close', {}); this.toast('Job closed'); await this.loadJobs(); } catch (e) { this.toast(e.message, true); }
     },
-    jbState(x) { return { open: 'Open', closed: 'Closed', ended: 'Ended', removed: 'Taken down by ghms.ng' }[x.state] || x.state; },
+    jbState(x) { return { open: 'Open', closed: 'Closed', ended: 'Ended', checking: 'Being checked', removed: 'Taken down by ghms.ng' }[x.state] || x.state; },
     async jbShowApps(job) { this.jbView = 'apps'; this.jbAppsFor = job || 0; this.jbAppsPage = 1; await this.loadJobApps(); },
     async loadJobApps() {
       const q = 'page=' + this.jbAppsPage + '&size=' + this.pageSize() + (this.jbAppsFor ? '&job=' + this.jbAppsFor : '');

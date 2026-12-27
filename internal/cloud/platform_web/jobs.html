@@ -16,10 +16,10 @@
 <div class="jx-body">
 <div id="results" class="jx-main">
 {{if eq .View "jobs"}}
-{{if .Jobs}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 job{{else}}{{num .Total}} jobs{{end}}{{end}}{{if or .F.State .F.Role .F.Town}} matching{{end}}, newest first</p>
+{{if .Jobs}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 job{{else}}{{num .Total}} jobs{{end}}{{end}}{{if or .F.State .F.Role .F.Town}} matching{{end}}, promoted first, then newest</p>
 <ul class="jx-list">{{range .Jobs}}<li class="jx-job">
 <span class="jx-mark" aria-hidden="true">{{.Initials}}</span>
-<div class="jx-what"><p class="jx-tags">{{if .Fresh}}<span class="jx-new">New</span>{{end}}<span>{{.KindName}}</span>{{if le .LeftDays 5}}<span class="jx-soon">{{if eq .LeftDays 0}}Closes today{{else if eq .LeftDays 1}}Closes tomorrow{{else}}Closes in {{.LeftDays}} days{{end}}</span>{{end}}</p>
+<div class="jx-what"><p class="jx-tags">{{if .Promoted}}<span class="jx-up">Promoted</span>{{end}}{{if .Fresh}}<span class="jx-new">New</span>{{end}}<span>{{.KindName}}</span>{{if le .LeftDays 5}}<span class="jx-soon">{{if eq .LeftDays 0}}Closes today{{else if eq .LeftDays 1}}Closes tomorrow{{else}}Closes in {{.LeftDays}} days{{end}}</span>{{end}}</p>
 <h2><a href="{{.URL}}">{{.Title}}</a></h2>
 <p class="jx-at"><b>{{.Hotel}}</b><span>{{template "jx-pin"}}{{.Where}}</span></p></div>
 <div class="jx-side">{{with .Pay}}<p class="jx-pay">{{.}}</p>{{else}}<p class="jx-pay jx-nopay">Pay on request</p>{{end}}<p class="jx-do"><a class="btn jx-apply" href="{{.URL}}#apply">Apply</a>{{with .Phone}}<a class="btn light jx-call" href="tel:{{.}}" aria-label="Call {{$.Title}}">{{template "jx-phone"}}</a>{{end}}</p></div>
@@ -27,10 +27,11 @@
 {{template "pager" .Pager}}
 {{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h2>{{if or .F.State .F.Town .F.Role}}No jobs match that yet{{else}}The first jobs are on their way{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Hotels on {{brand}} post their jobs here. Post the work you want, and hotels can call you first.{{end}}</p><p class="ctas">{{if or .F.State .F.Town .F.Role}}<a class="btn light" href="/jobs">See all jobs</a>{{end}}<a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
 {{else}}
-{{if .People}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}, most recent first</p>
+{{if .People}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}, promoted first, then most recent</p>
 <ul class="jx-list jx-people">{{range .People}}<li class="jx-job jx-person">
 <span class="jx-mark jx-round" aria-hidden="true">{{.Initials}}</span>
-<div class="jx-what"><p class="jx-tags"><span>{{.RoleName}}</span></p><h2>{{.Name}}</h2><p class="jx-at"><span>{{template "jx-pin"}}{{.Where}}</span><span>Posted {{day .UpdatedAt}}</span></p>{{with .Details}}<p class="jx-text">{{.}}</p>{{end}}</div>
+<div class="jx-what"><p class="jx-tags">{{if .Promoted}}<span class="jx-up">Promoted</span>{{end}}<span>{{.RoleName}}</span></p><h2>{{.Name}}</h2><p class="jx-at"><span>{{template "jx-pin"}}{{.Where}}</span><span>Posted {{day .UpdatedAt}}</span></p>{{with .Details}}<p class="jx-text">{{.}}</p>{{end}}
+<details class="jx-report"><summary>Report this post</summary><form method="post" action="/jobs/report"><input type="hidden" name="kind" value="person"><input type="hidden" name="id" value="{{.ID}}">{{template "jx-reasons" $.Reasons}}</form></details></div>
 </li>{{end}}</ul>
 {{template "pager" .Pager}}
 {{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-user"}}</span><h2>{{if or .F.State .F.Town .F.Role}}Nobody matches that yet{{else}}Be the first on the list{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Post the hotel work you want. It takes two minutes and a code to confirm it’s you.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
@@ -55,7 +56,7 @@
 <dl class="jx-facts2"><div><dt>Pay</dt><dd>{{with .J.Pay}}{{.}}{{else}}Ask the hotel{{end}}</dd></div><div><dt>Type</dt><dd>{{.J.KindName}}</dd></div><div><dt>Where</dt><dd>{{.J.Where}}</dd></div><div><dt>Apply by</dt><dd>{{day .J.ClosesOn}}{{if le .J.LeftDays 5}} <small>{{if eq .J.LeftDays 0}}today{{else if eq .J.LeftDays 1}}tomorrow{{else}}in {{.J.LeftDays}} days{{end}}</small>{{end}}</dd></div></dl>
 <h2>About the job</h2>{{with .J.Details}}<p class="jx-text">{{.}}</p>{{else}}<p class="jx-text">{{.J.Title}} ({{.J.KindName}}) at {{.J.Hotel}}, {{.J.Where}}. Call the hotel or apply here to hear more.</p>{{end}}
 <h2>The hotel</h2><a class="jx-hotel" href="{{.J.HotelURL}}"><span class="jx-mark" aria-hidden="true">{{.J.Initials}}</span><span><b>{{.J.Hotel}}</b><small>{{.J.Where}} · see its page on {{brand}}</small></span></a>
-<div class="jx-card jx-safe">{{template "jx-shield"}}<div><b>Never pay to get a job</b><p>A real hotel won’t ask for money to interview or hire you. If this one does, <a href="/contact">tell us</a>.</p></div></div>
+<div class="jx-card jx-safe">{{template "jx-shield"}}<div><b>Never pay to get a job</b><p>A real hotel won’t ask for money to interview or hire you. If this one does, report it here.</p><details class="jx-report"><summary>Report this job</summary><form method="post" action="/jobs/report"><input type="hidden" name="kind" value="ad"><input type="hidden" name="id" value="{{.J.ID}}">{{template "jx-reasons" .Reasons}}</form></details></div></div>
 </div>
 <aside class="jx-apply-card" id="apply">
 {{if .Sent}}<span class="jx-ok" aria-hidden="true">✓</span><h2>Application sent</h2><p>{{.J.Hotel}} can now see your name and phone number. If they want to meet you, they’ll call.</p><a class="btn light jx-wide" href="/jobs">See more jobs</a>
@@ -89,7 +90,7 @@
 <label>About you <small>Optional</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
 <label class="tick jx-agree"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work.</label>
 <button class="jx-wide">{{if eq .By "email"}}Email me a code{{else}}Text me a code{{end}}</button></form>
-{{else}}<p class="error" role="alert">Codes can’t be sent right now, so posts can’t be checked. Please try again later.</p>{{end}}
+{{else if not .Set.People}}<p class="error" role="alert">Posting is paused for now. Posts that are up still show. Please come back later.</p>{{else}}<p class="error" role="alert">Codes can’t be sent right now, so posts can’t be checked. Please try again later.</p>{{end}}
 <p class="jx-small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same {{if eq .By "email"}}email{{else}}number{{end}} replaces it.</p></div>
 </div>
 
@@ -105,13 +106,19 @@
 <form method="post" action="/jobs/remove" class="contact-form">{{if eq .By "email"}}<label>Email<input name="email" type="email" required maxlength="160" autocomplete="email" placeholder="you@example.com"></label><button class="jx-wide">Email me a code</button>{{else}}<label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="jx-wide">Text me a code</button>{{end}}</form></div></div>
 
 {{else if eq .View "done"}}
-<div class="jx-narrow"><div class="jx-formcard">{{if .Posted}}<span class="jx-ok" aria-hidden="true">✓</span><h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
-{{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p><a class="btn light" href="/jobs">Hotel jobs</a></p>{{end}}</div></div>
+<div class="jx-narrow"><div class="jx-formcard">{{if and .Posted .Held}}<h1>A person checks your post first</h1><p>Something in your words needs a person’s look, {{.P.Name}}. If all is well it shows on the list by itself. You don’t need to do anything.</p><p class="jx-small">Tip: don’t write about fees, bank details or links. You can <a href="/jobs/post">post again</a> with other words.</p><p><a class="btn light" href="/jobs">See jobs at hotels</a></p>
+{{else if .Posted}}<span class="jx-ok" aria-hidden="true">✓</span><h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
+{{with .Offer}}<div class="jx-boost"><h2>Want to be seen first?</h2><p>Your post is free and stays up. For <b>{{.price}}</b> it shows above the others, marked “Promoted”, for {{.days}} days.</p><form method="post" action="/jobs/boost"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="amount" value="{{.price_kobo}}"><button class="light">Promote my post</button></form><p class="jx-small">You don’t have to pay. Paying gets you seen first. It doesn’t promise a job, and no hotel may ask you for it.</p></div>{{end}}
+{{else}}<h1>{{.Title}}</h1><p>{{.Text}}</p><p>{{if .Back}}<a class="btn" href="/owner/#jobs">Back to your dashboard</a>{{else if .Set.Show}}<a class="btn light" href="/jobs">Hotel jobs</a>{{else}}<a class="btn light" href="/">Find a hotel</a>{{end}}</p>{{end}}</div></div>
+
+{{else if eq .View "pay"}}
+<div class="jx-narrow"><div class="jx-formcard"><h1>Pay to be seen first</h1>{{with .Offer}}<p><b>{{.price}}</b> once, for {{.days}} days at the top of the list. It doesn’t renew by itself.</p>{{end}}<p><a class="btn jx-wide" href="{{.PayURL}}" rel="noopener">Pay with Paystack</a></p><p class="jx-small">You pay {{brand}}, on Paystack’s own page. Changed your mind? Close this page: your post stays up, free.</p></div></div>
 
 {{else}}
 <div class="jx-narrow"><div class="jx-formcard"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h1>This job is no longer open</h1><p>The hotel has filled it or closed it.</p><p><a class="btn" href="/jobs">See open jobs</a></p></div></div>
 {{end}}
 {{template "bottom" .}}
+{{define "jx-reasons"}}<fieldset><legend>What is wrong?</legend>{{range .}}<label class="tick"><input type="radio" name="why" value="{{.Key}}" required>{{.Text}}</label>{{end}}</fieldset><label>Tell us more, if you can<textarea name="note" maxlength="500" rows="2"></textarea></label><button class="light">Send report</button><p class="jx-small">A person looks at every report. We don’t tell the poster who reported.</p>{{end}}
 {{define "jx-pin"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.5 7-12A7 7 0 0 0 5 9c0 5.5 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/></svg>{{end}}
 {{define "jx-phone"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg>{{end}}
 {{define "jx-find"}}<svg class="jx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg>{{end}}

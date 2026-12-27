@@ -164,7 +164,7 @@ func (s *Server) summary(ctx context.Context, q hotelAsk) (map[string]any, error
 		return nil, err
 	}
 	return map[string]any{"counts": counts, "money": money, "daily": daily, "platform": platform, "purpose": purpose, "channels": channels, "stages": stages,
-		"start": since, "used": used, "cap": otpLimit(), "tasks": tasks, "tasks_late": late, "enquiries": enquiries, "today": q.today, "from": q.from, "at": stamp(q.now)}, nil
+		"start": since, "used": used, "cap": otpLimit(), "tasks": tasks, "tasks_late": late, "enquiries": enquiries, "jobs": s.jobsToLookAt(ctx), "today": q.today, "from": q.from, "at": stamp(q.now)}, nil
 }
 
 // signupStages counts a phone once at its most advanced active step. The

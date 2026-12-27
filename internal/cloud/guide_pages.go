@@ -820,6 +820,10 @@ func (s *Server) reportHotel(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.writeErr(w, err)
 	default:
+		// T152: the ones that can hurt a guest are told at once; all are in the queue.
+		if why := r.PostFormValue("why"); why == "fake" || why == "mine" {
+			s.jobAlertTo(r.Context(), "A hotel in the directory was reported", map[string]string{"fake": "A visitor says it is not a real hotel.", "mine": "Somebody who works there wants it corrected or removed."}[why]+"\n"+clip(r.PostFormValue("note"), 300), "/admin/#/review?view=reports")
+		}
 		s.guidePage(w, r, http.StatusOK, "Thank you", d)
 	}
 }

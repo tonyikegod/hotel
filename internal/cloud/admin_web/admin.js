@@ -36,7 +36,7 @@ const MENU = [
     ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
     ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
     ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support'],
-    ['jobs', 'Hotel jobs', 'Job adverts and people looking for work: take down what breaks the rules', 'users', 'support'],
+    ['jobs', 'Hotel jobs', 'Reports, job adverts, people looking for work, promotions and settings', 'users', 'support'],
     ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels']]],
   ['Money', [
     ['money', 'Subscriptions', 'What hotels owe and pay ghms.ng', 'bill', 'money'],
@@ -215,7 +215,7 @@ function admin() {
           if (g) keep('/guide/overview', g);
         }
         g = g || {}; s = s || {};
-        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
+        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, jobs: this.can('support') ? s.jobs || 0 : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
       } catch (e) { /* only badges */ }
     },
     // ---- where we are ----
@@ -331,7 +331,7 @@ function overview() {
         if (s.money) m.push(['Subscriptions this month', naira(s.money.subscriptions_month_kobo), this.to('money', { kind: 'paid' })], ['Guest payments this month', naira(s.money.payments_month_kobo), this.to('payments')]);
         out.push(['Subscriptions and money', m]);
         const sum = k => s.daily.reduce((n, x) => n + x[k], 0), t = [['SMS sent', sum('SMS'), this.to('messages', { days: this.p.days })], ['Emails sent', sum('Email'), this.to('messages', { days: this.p.days })], ['WhatsApp sent', sum('WA'), this.to('messages', { days: this.p.days })], ['Failed messages', sum('Failed'), this.to('messages', { filter: 'failed', days: this.p.days })]];
-        if (this.can('support')) t.push(['Open follow-ups', s.tasks, this.to('tasks')], ['Enquiries waiting', s.enquiries, this.to('enquiries')]);
+        if (this.can('support')) t.push(['Open follow-ups', s.tasks, this.to('tasks')], ['Enquiries waiting', s.enquiries, this.to('enquiries')], ['Job posts to look at', s.jobs || 0, this.to('jobs')]);
         if (this.v) t.push(['Visitors, 30 days', this.v.now.visitor, this.to('visits')], ['Searches, 30 days', this.v.now.Searched, this.to('visits')]);
         out.push(['Messages, support and visits', t]);
       }
@@ -466,3 +466,17 @@ document.addEventListener('alpine:init', () => {
     cleanup(() => { if (el.open) el.close(); });
   });
 });
+
+// ---- hotel jobs (T152) ----
+function jobQueue() { return { ...feed(p => '/jobs/queue?' + query({ page: p.page })),
+  async after(ok) { if (ok) { await this.reload(); this.count(); } },
+  async fine(x) { this.after(await this.act('/jobs/fine', { kind: x.kind, id: x.id }, 'It shows, and its reports are closed')); },
+  async down(x, reason) { if (await this.ask('Take down “' + x.title + '”?', 'It stops showing at once and can’t come back with the same phone or email.', 'Take down', true)) this.after(await this.act('/jobs/remove', { kind: x.kind, id: x.id, reason }, 'Taken down')); } }; }
+
+function jobSwitches() { return { d: null, c: null, price: 0,
+  got(r) { this.d = r; this.c = { ...r.set }; this.price = r.set.price_kobo / 100; },
+  async init() { try { this.got(await this.api('GET', '/jobs/settings')); } catch (e) { this.toast(e.message, true); } },
+  async save() {
+    if (!this.c.show && this.d.set.show && !await this.ask('Close the jobs pages?', 'Nobody sees jobs or people until you open them again.', 'Close them', true)) return;
+    const r = await this.act('/jobs/settings', { ...this.c, price_kobo: Math.round(this.price * 100) }, 'Saved. It works from now'); if (r) this.got(r);
+  } }; }

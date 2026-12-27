@@ -204,7 +204,7 @@ func (s *Server) tellJobs(ctx context.Context) {
 				for rows.Next() {
 					var a JobAd
 					var slug, want, told string
-					if rows.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug, &want, &told) == nil {
+					if rows.Scan(&a.ID, &a.TenantID, &a.Title, &a.Role, &a.Kind, &a.State, &a.Town, &a.Area, &a.PayMin, &a.PayMax, &a.Details, &a.Phone, &a.ClosesOn, &a.Open, &a.Removed, &a.Hold, &a.BoostedUntil, &a.CreatedAt, &a.UpdatedAt, &a.Hotel, &slug, &want, &told) == nil {
 						list = append(list, item{a, want, told})
 					}
 				}
