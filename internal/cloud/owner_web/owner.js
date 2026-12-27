@@ -1,4 +1,4 @@
-const naira = k => '₦' + ((k || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 });
+const naira = k => Number.isSafeInteger(k) ? '₦' + (k / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 }) : 'Unavailable';
 const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 const fmtTime = s => s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 // The month in Lagos as YYYY-MM: just after midnight on the 1st it is still
@@ -38,6 +38,7 @@ function owner() {
     },
     token: localStorage.getItem('hms_owner') || '', email: '', password: '', error: '',
     brand: { platform: '', hotel: '', logo: '' }, // T65: whose login this is
+    viewRequest: 0, loadingView: false, viewKeys: {},
     ov: null, st: null, stErr: '', stAt: '', tabErr: '', tabAt: {}, tab: 'overview', month: '', today: null, report: null, bookings: [], board: [], payments: [], audit: [], shifts: [],
     code: '', sub: '', chat: '', busy: false, toasts: [],
     naira, fmtDate, fmtTime, label, method: m => METHODS[m] || label(m),
@@ -59,10 +60,13 @@ function owner() {
       if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000);
     },
     async api(method, path, body) {
+      const session = this.token;
       const res = await fetch('/owner/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: body ? JSON.stringify(body) : undefined });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => undefined);
+      if (session !== this.token) throw new Error('Session changed');
+      if (data === undefined && res.ok && res.status !== 204) throw new Error('Incomplete reply. Try again.');
       if (res.status === 401 && path !== '/login') { this.logout(); throw new Error('Please log in again'); }
-      if (!res.ok) throw new Error(data.error || (res.status >= 500 ? 'ghms.ng had a problem (' + res.status + '). Try again in a minute' : 'Error ' + res.status));
+      if (!res.ok) throw new Error(data?.error || (res.status >= 500 ? 'ghms.ng had a problem (' + res.status + '). Try again in a minute' : 'Error ' + res.status));
       return data;
     },
     toast(msg, bad) { const t = { id: Math.random(), msg, bad }; this.toasts.push(t); setTimeout(() => this.toasts = this.toasts.filter(x => x.id !== t.id), 4000); },
@@ -94,7 +98,12 @@ function owner() {
       this.toast('Password changed. Other phones and computers are signed out.');
       return true;
     },
-    logout() { this.tgCode = ''; this.tgReports = null; this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
+    logout() {
+      localStorage.removeItem('hms_owner');
+      // Invalidate pending replies and clear the previous hotel's loaded views.
+      const next = this.viewRequest + 1;
+      Object.assign(this, owner(), { viewRequest: next });
+    },
     notices: [],
     // News from ghms.ng. Closing one hides it on this device only.
     async loadNotices() {
@@ -109,12 +118,16 @@ function owner() {
     // figures were last right. It is never shown as "logged out" or as the
     // hotel being online (T92).
     async loadStatus() {
+      const session = this.token;
       try {
-        this.st = await this.api('GET', '/status');
+        const status = await this.api('GET', '/status');
+        if (this.token !== session) return;
+        if (!status?.tenant) throw new Error('Incomplete hotel status');
+        this.st = status;
         this.stErr = ''; this.stAt = new Date().toISOString();
         this.sub = this.sub || this.st.tenant.paystack_subaccount;
         this.chat = this.chat || this.st.tenant.telegram_chat_id;
-      } catch (e) { this.stErr = this.token ? (e instanceof TypeError ? 'No connection to ghms.ng' : e.message) : ''; }
+      } catch (e) { if (this.token !== session) return; this.stErr = this.token ? (e instanceof TypeError ? 'No connection to ghms.ng' : e.message) : ''; }
     },
     tgCode: '', tgReports: null,
     async telegramReports(action) {
@@ -161,6 +174,15 @@ function owner() {
     async show(tab) {
       if (this.unpaid()) tab = 'billing'; // the rest of the dashboard is closed until the bill is paid
       this.tab = tab;
+      const request = ++this.viewRequest;
+      const current = () => this.viewRequest === request && this.tab === tab;
+      this.tabErr = '';
+      this.loadingView = true;
+      const key = ['overview', 'bookings', 'shifts'].includes(tab) ? this.month + (tab === 'bookings' ? '/' + this.bkPage : '') : tab;
+      if (this.viewKeys[tab] !== key) {
+        delete this.tabAt[tab];
+        if (tab === 'overview') this.ov = this.report = this.today = null;
+      }
       const names = { overview: "today's figures", bookings: 'bookings', rooms: 'rooms', transfers: 'payments', payments: 'online payments', activity: 'staff activity', shifts: 'cash shifts', billing: 'your subscription', alerts: 'alerts', settings: 'settings', jobs: 'jobs' };
       try {
         if (tab === 'settings') {
@@ -169,34 +191,60 @@ function owner() {
           this.calendarData = await this.api('GET', '/calendars');
         }
         if (tab === 'billing') await this.loadBilling();
-        if (tab === 'overview') { [this.today, this.report, this.ov] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range()), this.api('GET', '/overview?month=' + this.month)]); }
-        if (tab === 'bookings') await this.loadOwnerBookings();
-        if (tab === 'rooms') this.board = await this.api('GET', '/board');
-        if (tab === 'bookings') await this.loadAsks();
+        if (tab === 'overview') {
+          const [today, report, ov] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range()), this.api('GET', '/overview?month=' + this.month)]);
+          if (!current()) return;
+          if (ov?.month !== this.month || !Number.isSafeInteger(ov.today_figures?.received_kobo) ||
+              !Number.isSafeInteger(ov.today_figures?.earned_kobo) || !Number.isSafeInteger(ov.owing?.kobo) ||
+              !Number.isFinite(ov.period?.occupancy_pct) || !ov.before || !Number.isFinite(report?.occupancy_pct) ||
+              !Number.isInteger(today?.in_house) || !Array.isArray(today.arrivals) || !Array.isArray(today.departures)) {
+            throw new Error('Incomplete hotel figures');
+          }
+          [this.today, this.report, this.ov] = [today, report, ov];
+        }
+        if (tab === 'bookings') await this.loadOwnerBookings(current);
+        if (tab === 'rooms') {
+          const rooms = await this.api('GET', '/board');
+          if (current()) this.board = rooms;
+        }
         if (tab === 'transfers') await this.loadTransfers();
         if (tab === 'jobs') await this.loadJobs();
-        if (tab === 'payments') this.payments = await this.api('GET', '/payments');
-        if (tab === 'activity') await this.loadOwnerAudit();
-        if (tab === 'shifts') this.shifts = await this.api('GET', '/shifts?' + this.range());
+        if (tab === 'payments' || tab === 'shifts') {
+          const rows = await this.api('GET', tab === 'payments' ? '/payments' : '/shifts?' + this.range());
+          if (!current()) return;
+          // ListShifts encodes an empty slice as null.
+          if (!Array.isArray(rows) && !(tab === 'shifts' && rows === null)) throw new Error('Incomplete list');
+          this[tab] = rows || [];
+        }
+        if (tab === 'activity') await this.loadOwnerAudit(current);
         if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
-        if (this.tab === tab) { this.tabErr = ''; this.tabAt[tab] = new Date().toISOString(); }
+        if (current()) { this.tabErr = ''; this.viewKeys[tab] = key; this.tabAt[tab] = new Date().toISOString(); }
       } catch (e) {
-        if (this.tab !== tab) return;
+        if (!current()) return;
         const at = this.tabAt[tab], why = e instanceof TypeError ? 'No connection to ghms.ng.' : e.message + '.';
-        this.tabErr = 'Could not load ' + (names[tab] || 'this page') + '. ' + why + (at ? ' What you see was correct at ' + fmtTime(at) + '.' : ' Nothing is shown rather than a guess.');
+        this.tabErr = 'Could not load ' + (names[tab] || 'this page') + '. ' + why + (at ? ' Showing the last update from ' + fmtTime(at) + '.' : ' No figures are available yet.');
+      } finally {
+        if (current()) this.loadingView = false;
       }
     },
     // Bookings and staff activity come a page at a time from the server, so
     // every record can be reached (T95): the activity list used to stop at
     // the newest 300 and bookings at 1,000 a month.
     bkFar: null, bkPage: 1, auditFar: null, auditPage: 1,
-    async loadOwnerBookings() {
-      const pg = await this.api('GET', '/bookings?' + this.range() + '&page=' + this.bkPage + '&size=' + this.pageSize());
+    async loadOwnerBookings(current) {
+      const [pg, asks] = await Promise.all([
+        this.api('GET', '/bookings?' + this.range() + '&page=' + this.bkPage + '&size=' + this.pageSize()),
+        this.api('GET', '/cancel-requests'),
+      ]);
+      if (!current()) return;
+      if (!Array.isArray(pg?.items) || !Array.isArray(asks)) throw new Error('Incomplete bookings');
+      this.asks = asks;
       this.bookings = pg.items;
       this.bkFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.bkPage = p; this.show('bookings'); } };
     },
-    async loadOwnerAudit() {
+    async loadOwnerAudit(current) {
       const pg = await this.api('GET', '/audit?page=' + this.auditPage + '&size=' + this.pageSize());
+      if (!current()) return;
       this.audit = pg.items;
       this.auditFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.auditPage = p; this.show('activity'); } };
     },

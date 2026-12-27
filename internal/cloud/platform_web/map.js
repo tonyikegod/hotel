@@ -202,13 +202,23 @@ if(el('area')){
  document.querySelectorAll('.cards .stay').forEach(node=>{
   const pos=[+node.dataset.lat,+node.dataset.lng],name=node.querySelector('h3').textContent;bounds.push(pos);
   const a=document.createElement('a');a.href=node.querySelector('.book').href;a.textContent=name;
-  L.marker(pos,{icon:pinIcon,title:name,alt:name}).addTo(map).bindPopup(a);
+  const rate=node.querySelector('.facts strong')?.textContent;
+  const label=rate?name+', from '+rate+' per night':name;
+  const icon=rate?L.divIcon({className:'rate-pin',html:tag(rate),iconSize:[98,36],iconAnchor:[49,36]}):pinIcon;
+  const marker=L.marker(pos,{icon,title:label,alt:label}).addTo(map).bindPopup(a);
+  marker.on('popupopen',()=>node.classList.add('on-map')).on('popupclose',()=>node.classList.remove('on-map'));
+  node.addEventListener('focusin',()=>marker.setZIndexOffset(1000));
+  node.addEventListener('focusout',()=>marker.setZIndexOffset(0));
  });
  map.invalidateSize();
  if(bounds.length)map.fitBounds(center?[...bounds,center]:bounds,{maxZoom:14,padding:[25,25],animate:false});
  map.on('dragend zoomend',()=>el('area').hidden=false);
  el('area').onclick=()=>{
   const p=map.getCenter();query.set('lat',p.lat.toFixed(2));query.set('lng',p.lng.toFixed(2));
+  // Search the enclosing circle, using the same coarse centre as the URL.
+  const c=L.latLng(+query.get('lat'),+query.get('lng')),b=map.getBounds();
+  const metres=Math.max(...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(x=>c.distanceTo(x)));
+  query.set('km',Math.min(2000,Math.max(0.1,Math.ceil(metres/100)/10)));
   for(const k of ['q','state','city','page'])query.delete(k);
   location.assign('/find?'+query);
  };

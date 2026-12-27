@@ -571,3 +571,29 @@ func TestPowerDevicesReplicateWithoutKeys(t *testing.T) {
 		t.Fatalf("replica device: %+v", list)
 	}
 }
+
+// A busy cashier can have the last connection in the pool. Reading a bill
+// must not wait for another connection while still holding the line cursor.
+func TestFolioWithOneConnection(t *testing.T) {
+	h := newTestHotel(t, &clock{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)})
+	seed(t, h, "101")
+	rooms, err := h.ListRooms(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := h.CreateDeskBooking(t.Context(), DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-14",
+		Guest: guest, CheckInNow: true, DepositKobo: 2000000, DepositMethod: "cash", By: Actor{ID: 1, Name: "Amaka"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	f, err := h.Folio(ctx, b.Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Lines) != 1 || f.Lines[0].Locked || f.BalanceKobo != 3000000 {
+		t.Fatalf("unexpected bill: %+v", f)
+	}
+}

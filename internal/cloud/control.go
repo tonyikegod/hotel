@@ -309,15 +309,26 @@ func scanPayment(s interface{ Scan(...any) error }) (Payment, error) {
 	return p, err
 }
 
+// CreatePayment claims a booking once, including concurrent resubmissions.
+// One SQLite write avoids a race between looking up the hold and inserting.
+// Never delete or rewrite older attempts.
 func (c *Control) CreatePayment(ctx context.Context, p Payment) error {
-	_, err := c.db.ExecContext(ctx, `INSERT INTO payments (tenant_id, booking_ref, reference, amount_kobo, email, guest_name,
-		status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-		p.TenantID, p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, c.ts(), c.ts())
+	res, err := c.db.ExecContext(ctx, `INSERT INTO payments (tenant_id, booking_ref, reference, amount_kobo, email, guest_name,
+ status, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, 'pending', ?, ?
+ WHERE NOT EXISTS (SELECT 1 FROM payments WHERE tenant_id=? AND booking_ref=?)`,
+		p.TenantID, p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, c.ts(), c.ts(), p.TenantID, p.BookingRef)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return checkoutStarted()
+	}
 	return err
 }
 
 func (c *Control) PaymentByReference(ctx context.Context, ref string) (Payment, error) {
-	p, err := scanPayment(c.db.QueryRowContext(ctx, `SELECT `+paymentCols+` FROM payments WHERE reference = ?`, ref))
+	p, err := scanPayment(c.db.QueryRowContext(ctx, `SELECT `+paymentCols+` FROM payments WHERE reference = ? AND method='paystack'`, ref))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, hotel.ErrNotFound
 	}
@@ -329,7 +340,7 @@ func (c *Control) PaymentByReference(ctx context.Context, ref string) (Payment, 
 // both arrive; only one should act).
 func (c *Control) MarkPaid(ctx context.Context, ref string) (bool, error) {
 	res, err := c.db.ExecContext(ctx, `UPDATE payments SET status = 'paid', updated_at = ?
-		WHERE reference = ? AND status IN ('pending', 'abandoned')`, c.ts(), ref)
+		WHERE reference = ? AND method = 'paystack' AND status IN ('pending', 'abandoned')`, c.ts(), ref)
 	if err != nil {
 		return false, err
 	}
@@ -337,10 +348,15 @@ func (c *Control) MarkPaid(ctx context.Context, ref string) (bool, error) {
 	return n == 1, nil
 }
 
-func (c *Control) SetPaymentStatus(ctx context.Context, ref, status, lastErr string) error {
-	_, err := c.db.ExecContext(ctx, `UPDATE payments SET status = ?, last_error = ?, attempts = attempts + 1, updated_at = ?
-		WHERE reference = ?`, status, lastErr, c.ts(), ref)
-	return err
+// Finish only a still-paid delivery. A slower retry cannot undo a final state.
+func (c *Control) SetPaymentStatus(ctx context.Context, ref, status, lastErr string) (bool, error) {
+	res, err := c.db.ExecContext(ctx, `UPDATE payments SET status = ?, last_error = ?, attempts = attempts + 1, updated_at = ?
+		WHERE reference = ? AND status='paid'`, status, lastErr, c.ts(), ref)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // PaymentsToDeliver lists payments that are paid but not yet on the hotel's bill.

@@ -61,12 +61,12 @@ center(o.get_by_role("button", name="Post the job")); o.evaluate("scrollBy(0,130
 o.get_by_role("button", name="Post the job").click(); o.wait_for_timeout(1500)
 
 # ==== the guest ====
-v = phone(); v.goto(U + "/"); shot(v, "book-search", "form[role=search] .row, form.row", 440)
+v = phone(); v.goto(U + "/"); shot(v, "book-search", "form.trip", 580)
 v.goto(U + "/find?q=Ikeja"); shot(v, "book-list", v.get_by_role("link", name="Check availability").first, 775)
 v.goto(U + "/h/palmviewhotel/"); v.wait_for_timeout(700)
 r = v.get_by_text("Book this room").first; center(r); shot(v, "book-room", r, 520)
 r.click(); v.wait_for_timeout(600); v.locator("[name=name]:visible").first.fill("Chinedu Okafor"); v.locator("[name=phone]:visible").first.fill("0803 123 4567")
-send = v.locator("form[action$=book] button:visible").first; center(send); shot(v, "book-form", send, 520)
+send = v.locator("form[action$=book] button:visible").first; v.locator("details[open] .review-cost").first.evaluate("e=>e.scrollIntoView({block:'start'})"); shot(v, "book-form", send, 814)
 send.click(); v.wait_for_timeout(1800); shot(v, "book-done", None, 740)
 v.goto(U + "/directory/Lagos"); v.wait_for_timeout(500); v.get_by_text("Palm Court Hotel").first.click(); v.wait_for_timeout(900)
 shot(v, "book-call", v.locator("a:visible", has_text=re.compile("^Call")).last, 780)

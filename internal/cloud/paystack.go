@@ -93,14 +93,22 @@ func (p *Paystack) Initialize(ctx context.Context, email string, amountKobo int6
 	return out.AuthorizationURL, nil
 }
 
-// Verify asks Paystack for the final state of a transaction.
-func (p *Paystack) Verify(ctx context.Context, reference string) (status string, amountKobo int64, err error) {
-	var out struct {
-		Status string `json:"status"`
-		Amount int64  `json:"amount"`
-	}
-	err = p.call(ctx, http.MethodGet, "/transaction/verify/"+url.PathEscape(reference), nil, &out)
-	return out.Status, out.Amount, err
+// bookingCharge is common to signed notifications and server verification.
+type bookingCharge struct {
+	Reference string `json:"reference"`
+	Status    string `json:"status"`
+	Amount    int64  `json:"amount"`
+	Currency  string `json:"currency"`
+}
+
+func (c bookingCharge) matches(p Payment) bool {
+	return c.Status == "success" && c.Reference == p.Reference && c.Currency == "NGN" && c.Amount == p.AmountKobo && c.Amount > 0
+}
+
+func (p *Paystack) verifyBooking(ctx context.Context, reference string) (bookingCharge, error) {
+	var out bookingCharge
+	err := p.call(ctx, http.MethodGet, "/transaction/verify/"+url.PathEscape(reference), nil, &out)
+	return out, err
 }
 
 // VerifyWebhook checks a webhook's signature. It accepts the newer

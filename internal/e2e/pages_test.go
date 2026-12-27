@@ -36,6 +36,9 @@ func TestHotelPagesAndTheMainPage(t *testing.T) {
 		}
 	}
 	page := getPage(t, ts.URL+"/h/alpha/")
+	if !strings.Contains(page, ".review-cost{") || strings.Contains(page, "/hotel.css") {
+		t.Fatal("a small hotel page should include its styles without a blocking request")
+	}
 	if !strings.Contains(page, "Christmas: 20% off weekends") || strings.Contains(page, "Pool closed") || strings.Contains(page, "New Year party") {
 		t.Fatal("alpha's page should show only the announcement running today")
 	}
@@ -103,6 +106,9 @@ func TestHotelPageSlideshow(t *testing.T) {
 		}
 	}
 	page := getPage(t, ts.URL+"/h/gamma/")
+	if !strings.Contains(page, "/hotel.css") || strings.Contains(page, ".review-cost{") {
+		t.Fatal("a large gallery should use the shared stylesheet")
+	}
 	if n := strings.Count(page, `class="gal-view"`); n != 20 {
 		t.Fatalf("%d bigger views, want 20 (the strip's limit)", n)
 	}
