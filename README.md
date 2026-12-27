@@ -1954,6 +1954,10 @@ For the platform console, pilot one opted-in hotel with the actual Termii
 and SMTP accounts. Check a received test message, its usage counter and
 the admin activity log. Verify the location link on a physical phone.
 
+The non-accounting work left (speed on a 2 GB VPS, release sign-off, search,
+maps, pages, search engines, security), with what is proved and what waits on
+the owner, is in [docs/non-accounting-final-roadmap.md](docs/non-accounting-final-roadmap.md).
+
 Every remaining task, with its priority and what counts as done, is in
 [BACKLOG.md](BACKLOG.md). The next ones are:
 

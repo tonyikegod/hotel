@@ -61,7 +61,7 @@ func (s *Server) placesLike(r *http.Request, q string) (out []guide.Suggestion) 
 	for _, st := range guide.States {
 		if count[st] > 0 && len(out) < 3 && (strings.HasPrefix(guide.Key(st), k) || st == "FCT" && strings.HasPrefix("abuja", k)) {
 			// "Enugu State" and "Town in Enugu State": a state and its
-			// capital often share a name, and both are listed (T160).
+			// capital often share a name, and both are listed (T165).
 			out = append(out, guide.Suggestion{Name: stateSaid(st), Where: "Whole state · " + hotelsN(count[st]), URL: stateURL(st), Kind: "state"})
 		}
 	}
