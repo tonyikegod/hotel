@@ -60,6 +60,14 @@ a{color:var(--blue);text-underline-offset:3px}
 form.dates{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:28px 0 8px;padding:18px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(15,27,45,.07)}
 label{display:flex;flex-direction:column;font-size:.9rem;font-weight:600;color:var(--ink);gap:6px;flex:1;min-width:150px}
 input,select,textarea{font:inherit;font-size:1rem;font-weight:400;min-height:48px;padding:10px 12px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink)}
+select{appearance:none;-webkit-appearance:none;padding-right:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:18px;text-overflow:ellipsis;cursor:pointer}
+select:hover{border-color:#94a3b8}
+@media(hover:hover) and (pointer:fine){@supports(appearance:base-select){select,::picker(select){appearance:base-select}select{align-items:center}select::picker-icon{display:none}
+::picker(select){margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);box-shadow:0 24px 60px -16px rgba(12,26,54,.32),0 4px 12px rgba(12,26,54,.06);max-height:min(400px,60vh);scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent;opacity:0;translate:0 -6px;transition:opacity .14s,translate .14s,display .14s allow-discrete,overlay .14s allow-discrete}
+::picker(select):popover-open{opacity:1;translate:0 0}@starting-style{::picker(select):popover-open{opacity:0;translate:0 -6px}}
+option{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:0 14px;border-radius:10px;font-size:16px;font-weight:500;cursor:pointer}option:hover,option:focus{background:var(--soft);outline:none}option:focus-visible{box-shadow:inset 0 0 0 2px var(--blue)}
+option:checked{background:var(--blue-soft);color:var(--blue);font-weight:600}option::checkmark{order:1;content:"✓";color:var(--blue)}}}
+@media(prefers-reduced-motion:reduce){::picker(select){transition:none}}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.15)}
 button{font:600 1rem/1 var(--sans);min-height:48px;padding:12px 22px;border:1px solid var(--blue);border-radius:8px;background:var(--blue);color:#fff;cursor:pointer}
 button:hover{background:var(--blue-hi);border-color:var(--blue-hi)}

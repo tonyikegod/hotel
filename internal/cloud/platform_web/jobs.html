@@ -10,7 +10,7 @@
 <label><span>State</span><select name="state"><option value="">All of Nigeria</option>{{range .States}}<option value="{{.}}"{{if eq . $.F.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
 <label><span>Town</span><input name="town" maxlength="60" value="{{.F.Town}}" placeholder="Any town" autocomplete="address-level2"></label>
 <button>{{template "jx-find"}}{{if eq .View "jobs"}}Find jobs{{else}}Find people{{end}}</button></form>
-{{with .Stats}}<ul class="jx-facts"><li><b>{{num .Jobs}}</b> open job{{if ne .Jobs 1}}s{{end}}</li><li><b>{{num .Hotels}}</b> hotel{{if ne .Hotels 1}}s{{end}} hiring</li><li><b>{{num .People}}</b> {{if eq .People 1}}person{{else}}people{{end}} looking for work</li></ul>{{end}}
+{{with .Stats}}<ul class="jx-facts">{{if .Jobs}}<li><b>{{num .Jobs}}</b> open job{{if ne .Jobs 1}}s{{end}}</li><li><b>{{num .Hotels}}</b> hotel{{if ne .Hotels 1}}s{{end}} hiring</li>{{end}}{{if .People}}<li><b>{{num .People}}</b> {{if eq .People 1}}person{{else}}people{{end}} looking for work</li>{{end}}{{if not .Jobs}}<li>Free for people looking for work</li><li>No CV needed</li><li>Only registered hotels see your number</li>{{end}}</ul>{{end}}
 </div></section>
 
 <div class="jx-body">
@@ -25,7 +25,10 @@
 <div class="jx-side">{{with .Pay}}<p class="jx-pay">{{.}}</p>{{else}}<p class="jx-pay jx-nopay">Pay on request</p>{{end}}<p class="jx-do"><a class="btn jx-apply" href="{{.URL}}#apply">Apply</a>{{with .Phone}}<a class="btn light jx-call" href="tel:{{.}}" aria-label="Call {{$.Title}}">{{template "jx-phone"}}</a>{{end}}</p></div>
 </li>{{end}}</ul>
 {{template "pager" .Pager}}
-{{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h2>{{if or .F.State .F.Town .F.Role}}No jobs match that yet{{else}}The first jobs are on their way{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Hotels on {{brand}} post their jobs here. Post the work you want, and hotels can call you first.{{end}}</p><p class="ctas">{{if or .F.State .F.Town .F.Role}}<a class="btn light" href="/jobs">See all jobs</a>{{end}}<a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
+{{else if or .F.State .F.Town .F.Role}}<div class="jx-empty"><span class="jx-mark jx-mark-empty" aria-hidden="true">{{template "jx-bag"}}</span><h2>No jobs match that yet</h2><p>Try another town, or any kind of work. Or post the work you want, and hotels can call you.</p><p class="ctas"><a class="btn light" href="/jobs">See all jobs</a><a class="btn" href="/jobs/post">Post the work you want</a></p></div>
+{{else}}<section class="jx-start"><h2>What work do you do?</h2><p>No hotel has a job open here yet. Say what you do, and hotels on {{brand}} can call you first.</p>
+<ul class="jx-tiles">{{range .Tiles}}<li><a href="/jobs/post?role={{.Key}}"><span class="jx-mark jx-mark-empty" aria-hidden="true"><svg class="jx-i" viewBox="0 0 24 24"><path d="{{.Icon}}"/></svg></span><b>{{.Name}}</b></a></li>{{end}}</ul>
+<p class="jx-small">Something else? <a href="/jobs/post">Choose from every kind of work</a>.</p></section>{{end}}
 {{else}}
 {{if .People}}<p class="jx-count">{{with .Pager}}{{if eq .Total 1}}1 person{{else}}{{num .Total}} people{{end}}{{end}}, most recent first</p>
 <ul class="jx-list jx-people">{{range .People}}<li class="jx-job jx-person">
