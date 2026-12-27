@@ -12,6 +12,9 @@
 # VIEWS, BOOKINGS, SEARCHES  per second, over all hotels
 # OPEN    HMS_OPEN_HOTELS                            (default 1024, what a 2 GB VPS gets)
 # CORES   processor cores the platform may use        (default 2, as the VPS)
+# MEMMAX  memory the platform may use, e.g. 2G: it runs in its own cgroup with
+#         no swap, as on a 2 GB VPS, and is killed if it goes over (T167).
+#         Needs cgroup v2 and sudo; without them the run says so and stops.
 set -u
 L=$(realpath "${1:?usage: capacity.sh <work dir>}")
 REAL=${REAL:-200} LIGHT=${LIGHT:-0} IDLE=${IDLE:-0} DUR=${DUR:-10m} CORES=${CORES:-2}
@@ -25,11 +28,19 @@ HMS_TERMII_URL=http://127.0.0.1:18091 HMS_TERMII_SENDER=fake HMS_TERMII_KEY=fake
   taskset -c "0-$((CORES - 1))" ./hms cloud -data "$L/cloud" -listen 127.0.0.1:8090 -public-url http://127.0.0.1:8090 -trust-proxy -backup-dir off > res/cloud.log 2>&1 &
 CPID=$!
 trap 'kill $CPID 2>/dev/null' EXIT
+CG=""
+if [ -n "${MEMMAX:-}" ]; then
+  CG=/sys/fs/cgroup/hms-capacity
+  if ! { sudo mkdir -p $CG && echo "$MEMMAX" | sudo tee $CG/memory.max >/dev/null && echo 0 | sudo tee $CG/memory.swap.max >/dev/null && echo $CPID | sudo tee $CG/cgroup.procs >/dev/null; }; then
+    echo "Could not hold the platform to $MEMMAX (cgroup v2 and sudo needed)." | tee res/summary.md
+    exit 1
+  fi
+fi
 sleep 3
 {
   echo "## $CONN hotels connected ($REAL real, $LIGHT light), $IDLE more registered"
   echo
-  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
+  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores${MEMMAX:+, held to $MEMMAX of memory with no swap}; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
 } > res/summary.md
 taskset -c "$LOADCPUS" ./hmsload -fake-sms -cloud http://127.0.0.1:8090 -data "$L/hotels" -hotels "$CONN" -light "$LIGHT" -idle "$IDLE" -signups 8 \
   -duration "$DUR" -views "$VIEWS" -bookings "$BOOKINGS" -searches "$SEARCHES" -pid $CPID 2>&1 | tee res/run.txt
@@ -41,6 +52,12 @@ OK=${PIPESTATUS[0]}
   grep 'level=ERROR\| ERROR ' res/cloud.log | sed 's/^[^ ]* [^ ]* //; s/lt[0-9]*/ltNNNN/g; s/tenant=[0-9]*/tenant=N/g; s/[0-9]\{3,\}/N/g' | sort | uniq -c | sort -rn | head -8 | sed 's/^/    /'
   [ "$OK" = 0 ] || { echo; echo "**The load tool stopped early:**"; tail -3 res/run.txt; }
 } >> res/summary.md
+if [ -n "$CG" ]; then
+  # The kernel's own count: the most the platform's memory reached, page
+  # cache included, and whether it was killed for going over.
+  echo >> res/summary.md
+  echo "Memory held to $MEMMAX: most used $(( $(cat $CG/memory.peak 2>/dev/null || echo 0) / 1048576 )) MB (page cache included); killed for memory $(awk '/oom_kill /{print $2}' $CG/memory.events) times." >> res/summary.md
+fi
 kill -0 $CPID 2>/dev/null || echo "**The platform stopped during the test.**" >> res/summary.md
 cat res/summary.md
 exit "$OK"

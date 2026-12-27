@@ -284,13 +284,14 @@ func signUp(ctx context.Context, slug string, i int) (string, error) {
 	for _, form := range []url.Values{
 		{"step": {"phone"}, "phone": {phone}, "consent": {"yes"}},
 		{"step": {"code"}},
-		// The sign-up in small steps since T70: hotel, owner, plan, then the
-		// map pin and the address, then review.
+		// The sign-up in small steps (T70, signupSteps in internal/cloud):
+		// hotel, owner, plan, address, map pin, photos (none), review.
 		{"step": {"hotel"}, "name": {"Load Test " + slug}, "slug": {slug}},
 		{"step": {"owner"}, "owner": {"Test Owner"}, "email": {slug + "@loadtest.example"}, "password": {"load-test-owner-password"}},
 		{"step": {"plan"}, "mode": {"edge"}},
-		{"step": {"location"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"3 Test Road"}, "lat": {"6.6"}, "lng": {"3.4"}},
-		{"step": {"address"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"3 Test Road"}, "lat": {"6.6"}, "lng": {"3.4"}},
+		{"step": {"address"}, "state": {"Lagos"}, "city": {"Lagos"}, "area": {"Ikeja"}, "address": {"3 Test Road"}},
+		{"step": {"location"}, "lat": {"6.6"}, "lng": {"3.4"}},
+		{"step": {"photo"}},
 		{"step": {"review"}, "confirm": {"yes"}}} {
 		if form.Get("step") == "code" {
 			v, ok := codes.LoadAndDelete(phone)
@@ -422,7 +423,13 @@ func pageView(ctx context.Context, h *simHotel, ip string, st *stats) {
 
 // search is someone looking for a hotel on the platform's own pages.
 func search(ctx context.Context, _ *simHotel, ip string, st *stats) {
-	p := [][2]string{{"/", "home page"}, {"/hotels/lagos", "a state's hotels"}, {"/api/suggest?q=ik", "search suggestions"}}[rand.IntN(3)]
+	// T166: half the searches carry dates, so the free-room summaries of
+	// T162 are read under load too, some for a party in two rooms.
+	in := time.Now().AddDate(0, 0, 1+rand.IntN(60))
+	dates := "check_in=" + in.Format("2006-01-02") + "&check_out=" + in.AddDate(0, 0, 1+rand.IntN(3)).Format("2006-01-02")
+	p := [][2]string{{"/", "home page"}, {"/hotels/lagos", "a state's hotels"}, {"/api/suggest?q=ik", "search suggestions"},
+		{"/find?" + dates + "&adults=2", "search by dates"}, {"/find?" + dates + "&adults=2", "search by dates"},
+		{"/find?" + dates + "&adults=4&rooms=2", "search by dates, two rooms"}}[rand.IntN(6)]
 	t0 := time.Now()
 	_, status, err := get(ctx, p[0], ip)
 	st.record(p[1], time.Since(t0), status, err)
