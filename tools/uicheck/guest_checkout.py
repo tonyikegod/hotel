@@ -25,7 +25,7 @@ def check(browser, base, arrival, departure):
     page.wait_for_url("**/find?*")
     find('a[href="#filters"]').first.click()
     find('[name="min"]').fill("40000")
-    find('[name="max"]').fill("45000")
+    find('[name="max"]').fill("75000")  # the room that sleeps three, not the hotel's cheapest (T162)
     find('[name="sort"]').select_option("price_desc")
     find(".side-go button").click()
     expect(find("a.book").first).to_be_visible(timeout=20000)

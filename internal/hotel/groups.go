@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // MaxGroupRooms is the most rooms one group booking can take in one step.
@@ -342,8 +343,10 @@ const groupListCols = `SELECT g.id, g.ref, g.name, g.company, g.contact_name, g.
 		FROM booking_groups g LEFT JOIN bookings b ON b.group_id = g.id`
 
 // groupWhere limits a group list to those with a room still confirmed or
-// checked in.
-const groupWhere = `(? = 0 OR EXISTS (SELECT 1 FROM bookings a WHERE a.group_id = g.id AND a.status IN ('confirmed', 'checked_in')))`
+// checked in. Rooms a guest held online but never booked are no group (T160).
+const groupWhere = `NOT EXISTS (SELECT 1 FROM bookings a WHERE a.group_id = g.id GROUP BY a.group_id
+	HAVING MIN(a.status = 'hold' OR (a.status = 'cancelled' AND a.cancel_reason IN ('hold_expired', 'released'))) = 1)
+	AND (? = 0 OR EXISTS (SELECT 1 FROM bookings a WHERE a.group_id = g.id AND a.status IN ('confirmed', 'checked_in')))`
 
 func scanGroupSummary(rows *sql.Rows) (s GroupSummary, err error) {
 	err = rows.Scan(&s.ID, &s.Ref, &s.Name, &s.Company, &s.ContactName, &s.ContactPhone, &s.ContactEmail,
@@ -487,6 +490,12 @@ func (h *Hotel) PayGroup(ctx context.Context, groupID, amount int64, method, ref
 
 // payGroup shares a payment out over the group's rooms (see PayGroup).
 func (h *Hotel) payGroup(tx *sql.Tx, groupID, amount int64, method, reference, desc string, by Actor) error {
+	return h.shareGroup(tx, groupID, amount, FolioLine{Kind: "payment", Description: desc, Method: method, Reference: reference}, by, h.insertLine)
+}
+
+// shareGroup is payGroup with how a line goes on a bill: staff can't add to a
+// closed day, but money already paid online is always recorded.
+func (h *Hotel) shareGroup(tx *sql.Tx, groupID, amount int64, l FolioLine, by Actor, add func(*sql.Tx, time.Time, int64, FolioLine, Actor) error) error {
 	_, members, err := groupMembers(tx, groupID)
 	if err != nil {
 		return err
@@ -534,8 +543,8 @@ func (h *Hotel) payGroup(tx *sql.Tx, groupID, amount int64, method, reference, d
 	}
 	for _, o := range open {
 		if part := parts[o.m.id]; part > 0 {
-			if err := h.insertLine(tx, now, o.m.id, FolioLine{Kind: "payment", Description: desc, AmountKobo: part,
-				Method: method, Reference: reference}, by); err != nil {
+			l.AmountKobo = part
+			if err := add(tx, now, o.m.id, l, by); err != nil {
 				return err
 			}
 		}

@@ -129,10 +129,15 @@ type hotelServer struct {
 
 func startEdge(t *testing.T, dataDir, cloudURL, code string) *hotelServer {
 	t.Helper()
+	return startEdgeWith(t, dataDir, cloudURL, code, &http.Client{Timeout: 5 * time.Second})
+}
+
+func startEdgeWith(t *testing.T, dataDir, cloudURL, code string, web *http.Client) *hotelServer {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := edge.New(ctx, edge.Config{
 		DataDir: dataDir, CloudURL: cloudURL, PairCode: code, AdminPassword: "admin-password",
-		PollWait: pollWait, Client: &http.Client{Timeout: 5 * time.Second}, CloseEvery: 100 * time.Millisecond,
+		PollWait: pollWait, Client: web, CloseEvery: 100 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatal(err)

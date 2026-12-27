@@ -103,6 +103,7 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
   {{if .Earliest}}<p>The first free night is <b>{{date .Earliest}}</b>{{with .Contact.CheckInTime}}, with check-in from {{.}}{{end}}. Book ahead to be sure of your room.</p>{{else}}<p>No free nights in the next 60 days. Call the hotel to ask about cancellations.</p>{{end}}
   <div class="full-go">{{if .Earliest}}<a class="btn main" href="{{.Base}}?check_in={{.Earliest}}&amp;check_out={{.EarliestOut}}&amp;adults={{.Adults}}&amp;children={{.Children}}#rooms">Book from {{date .Earliest}}</a>{{end}}{{with .WaitAny}}<a class="btn tg" href="{{.}}" rel="noopener">Tell me on Telegram when a room is free</a>{{end}}</div>
 </div>{{end}}
+{{with .RoomsURL}}<p class="notice" style="background:var(--blue-soft);color:var(--ink);border-color:#c7d7fe">{{if $.SplitRooms}}{{if $.TooMany}}No single room sleeps {{$.Party}} guests. {{end}}<a href="{{.}}" style="color:var(--blue)"><b>Book {{$.SplitRooms}} rooms together</b></a>{{else}}Need more than one room? <a href="{{.}}" style="color:var(--blue)"><b>Book 2 to 5 rooms together</b></a>{{end}}</p>{{end}}
 {{if .Options}}
 {{range .Options}}{{$room := .Name}}{{$photos := index $.Page.RoomPhotos .ID}}
 <article class="card room" id="room-{{.ID}}">

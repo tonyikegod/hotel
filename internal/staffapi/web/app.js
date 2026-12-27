@@ -534,7 +534,7 @@ function app() {
       try {
         image = await createImageBitmap(photo);
         const codes = await new BarcodeDetector({formats:['qr_code']}).detect(image);
-        const result = codes.find(x => /^BK-[A-Z0-9]{6}$/.test(x.rawValue));
+        const result = codes.find(x => /^(BK|GR)-[A-Z0-9]{6}$/.test(x.rawValue));
         if (!result) throw new Error();
         this.bf.q = result.rawValue;
         await this.loadBookings();

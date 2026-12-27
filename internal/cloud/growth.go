@@ -87,6 +87,7 @@ func (s *Server) growthRoutes(m *http.ServeMux) {
 	})
 	m.HandleFunc("POST /demo", s.enquiry)
 	m.HandleFunc("POST /report/{slug}", s.enquiry)
+	m.HandleFunc("POST /report", s.enquiry) // the hotel is chosen in the form
 	m.HandleFunc("GET /owner/api/traffic", s.ownerAuth(s.traffic))
 	m.HandleFunc("GET /admin/api/directory", s.adminMay("support", s.moderation))
 	m.HandleFunc("POST /admin/api/directory", s.adminAuth(s.moderation))
@@ -123,6 +124,11 @@ func (s *Server) enquiry(w http.ResponseWriter, r *http.Request) {
 	}
 	v := r.PostForm.Get
 	slug := r.PathValue("slug")
+	if r.URL.Path == "/report" {
+		if slug = v("slug"); slug == "" {
+			slug = "-" // no hotel chosen: refused below, never taken for a demo
+		}
+	}
 	kind, details := "report", strings.TrimSpace(v("problem"))
 	if slug == "" && v("kind") == "contact" { // T70: the Contact page
 		kind = "contact"

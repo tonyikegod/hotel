@@ -44,6 +44,26 @@ func (h *Hotel) SetCancelRules(ctx context.Context, r CancelRules) (CancelRules,
 	return r, h.updateProfile(ctx, "cancel_free_hours = ?, cancel_keep = ?", r.FreeHours, r.Keep)
 }
 
+func freeCancelUntil(checkIn, checkInTime string, freeHours int) (time.Time, error) {
+	if checkInTime == "" {
+		checkInTime = "14:00"
+	}
+	arrival, err := time.ParseInLocation(dateLayout+" 15:04", checkIn+" "+checkInTime, lagosLoc)
+	return arrival.Add(-time.Duration(freeHours) * time.Hour), err
+}
+
+// FreeCancelUntil is when free cancellation ends for a stay from checkIn, and
+// whether that is still to come.
+func (h *Hotel) FreeCancelUntil(ctx context.Context, checkIn string) (time.Time, bool, error) {
+	var at string
+	var hours int
+	if err := h.db.QueryRowContext(ctx, `SELECT check_in_time, cancel_free_hours FROM hotel_profile WHERE id = 1`).Scan(&at, &hours); err != nil {
+		return time.Time{}, false, err
+	}
+	until, err := freeCancelUntil(checkIn, at, hours)
+	return until, h.now().Before(until), err
+}
+
 // CancelQuote says what cancelling a booking now would cost: what the
 // guest paid, what the hotel keeps and what is refunded, and until when
 // cancelling is free.
@@ -73,14 +93,10 @@ func cancelQuote(q queryer, bookingID int64, now time.Time) (CancelQuote, error)
 		FROM folio_lines WHERE booking_id = ? AND voided = 0`, bookingID).Scan(&c.PaidKobo); err != nil {
 		return c, err
 	}
-	if checkInTime == "" {
-		checkInTime = "14:00"
-	}
-	arrival, err := time.ParseInLocation(dateLayout+" 15:04", checkIn+" "+checkInTime, lagosLoc)
+	freeUntil, err := freeCancelUntil(checkIn, checkInTime, freeHours)
 	if err != nil {
 		return c, err
 	}
-	freeUntil := arrival.Add(-time.Duration(freeHours) * time.Hour)
 	c.FreeUntil = ts(freeUntil)
 	c.Free = now.Before(freeUntil)
 	if !c.Free && c.PaidKobo > 0 {

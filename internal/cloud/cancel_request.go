@@ -32,7 +32,7 @@ func (s *Server) cancelAsk(ctx context.Context, rc receipt) (a cancelAsk) {
 	if err != nil {
 		return a
 	}
-	q, err := h.CancelQuote(ctx, rc.Booking.Ref)
+	q, err := h.StayCancelQuote(ctx, rc.Booking.Ref)
 	if err != nil {
 		return a
 	}
@@ -131,11 +131,11 @@ func (s *Server) cancelRequests(ctx context.Context, t Tenant) ([]cancelRequest,
 	}
 	open := out[:0]
 	for _, c := range out {
-		b, err := h.GetBooking(ctx, c.Ref)
+		b, err := h.Stay(ctx, c.Ref)
 		if err != nil || b.Status != "confirmed" {
 			continue
 		}
-		if q, err := h.CancelQuote(ctx, c.Ref); err == nil {
+		if q, err := h.StayCancelQuote(ctx, c.Ref); err == nil {
 			c.Paid, c.Back = q.PaidKobo, q.RefundKobo
 		}
 		c.Guest, c.Phone, c.Room, c.CheckIn, c.CheckOut = b.Guest.Name, b.Guest.Phone, b.RoomType, b.CheckIn, b.CheckOut

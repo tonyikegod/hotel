@@ -37,7 +37,8 @@ type Hotel struct {
 	Now func() time.Time
 	// Location is the hotel's time zone, used to decide what "today" is.
 	Location *time.Location
-	// OnChange, if set, is called after a commit that added to the change log.
+	// OnChange, if set, is called after every commit: a change made here, or
+	// one received from the hotel PC. It must return at once.
 	OnChange func()
 	// OnRoomEvent, if set, is called after a guest checks in ("check_in") or
 	// out ("check_out"). The hotel server uses it to switch room power.

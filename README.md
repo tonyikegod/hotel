@@ -2054,12 +2054,37 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Search Console (T107).** Submit only `https://ghms.ng/sitemap.xml` (built fresh on every request; see [docs/search-console.md](docs/search-console.md)). Every public page in the site map carries schema.org data (the questions page as an FAQPage, the contact page as a ContactPage, a breadcrumb on each), and `www.ghms.ng` redirects permanently to `ghms.ng`.
 
+**Several rooms in one online booking (T160).** A hotel's page links to
+`/rooms`, where a guest picks 2 to 5 rooms, of the same kind or different ones,
+and says who sleeps in each. The page shows each price, the taxes and the
+total, and only offers to book when every room can be had. The hotel's own
+system then holds all the rooms in one step, or none. The guest gets one code
+(`GR-…`) and one receipt and pays once, on Paystack or at the hotel; the payment
+is shared over the rooms' bills. At the front desk it is an ordinary group:
+search or scan its code. If a guest pays after the hold ran out and any room has
+gone, no room is booked and the payment shows as owed back, as for one room.
+A hotel PC must be on this release or later: older ones refuse with a clear
+message and hold nothing. Bank transfer to the hotel is not offered here.
 **Destination photos (T161).** The "Popular destinations" tiles show a real
 landmark of the state, from Wikimedia Commons. Photographers are credited on
 the terms page (`/terms#photos`), as their licences require: keep that list.
 To add a state, follow the note at the top of `internal/cloud/landmarks.go`; a
 state without a photo shows our own drawing. Use only photos marked public
 domain, CC BY or CC BY-SA, never one copied from a search page.
+
+**Search by dates (T162).** When a guest gives dates, `/find` says which hotels
+have a room free for them, for how many guests and rooms, and what the whole stay
+costs with taxes. Free hotels come first; sold out ones come last, with the next day the
+same stay fits; hotels whose rooms can't sleep the party are left out. "Only
+hotels free on my dates" hides the rest. The VPS keeps a small summary of each
+listed hotel's booked nights in memory and reads it again only after a change at
+that hotel, so searching opens no hotel's database. After a restart it takes a
+moment to read every hotel; until then a hotel shows as before, with no claim
+about the dates. A hotel whose PC is offline is never said to have a room. The
+summary only helps guests choose: the hotel's own system checks again when they
+book. Totals follow the hotel's weekend prices, seasons and taxes, and match its
+own page. Guests can also compare nearby days, filter by free cancellation,
+facilities (from the list on the hotel's page) and paying online.
 
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 

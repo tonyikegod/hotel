@@ -33,6 +33,7 @@ const (
 // Methods the VPS can call on a hotel server.
 const (
 	MethodHoldParty    = "hold_party"   // older PCs must decline rather than drop extra guests
+	MethodHoldRooms    = "hold_rooms"   // several rooms, all or none (T160): hotel.HoldRoomsRequest -> hotel.Booking
 	MethodHold         = "hold"         // params: hotel.HoldRequest   -> hotel.Booking
 	MethodConfirm      = "confirm"      // params: ConfirmParams       -> hotel.Booking
 	MethodRelease      = "release"      // params: RefParams           -> hotel.Booking

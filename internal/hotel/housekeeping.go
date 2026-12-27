@@ -299,7 +299,7 @@ func (h *Hotel) SearchBookings(ctx context.Context, q string) ([]Booking, error)
 		return []Booking{}, nil
 	}
 	like := "%" + strings.NewReplacer("%", "", "_", "").Replace(q) + "%"
-	return h.listWhere(ctx, `b.ref LIKE ? OR g.name LIKE ? OR g.phone LIKE ?`, like, like, like)
+	return h.listWhere(ctx, `b.ref LIKE ? OR g.name LIKE ? OR g.phone LIKE ? OR bg.ref LIKE ?`, like, like, like, like)
 }
 
 // InHouse lists checked-in guests (for "charge to room").

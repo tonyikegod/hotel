@@ -164,7 +164,6 @@ article h3:first-child,article small+h3{margin-top:10px}
 .dest a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:4/4.6;overflow:hidden;border-radius:20px;color:#fff;isolation:isolate}
 .dest a:hover{text-decoration:none}.dest a::after{content:"";position:absolute;inset:52% 0 0;z-index:-1;background:linear-gradient(#0c1a3600,#0c1a36e6 76%)}
 .dest img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;transition:transform .4s}.dest a:hover img{transform:scale(1.04)}
-.by{margin:8px 0 0;text-align:right;font-size:13px}.by a{display:inline-block;padding:6px 0;color:var(--muted)}
 .dest b,.dest span{display:block;padding:0 20px}.dest b{font-size:24px;line-height:1.2;letter-spacing:-.02em}.dest span{padding-bottom:18px;font-size:15px;color:#dbe4f6}
 .head{display:flex;align-items:end;justify-content:space-between;gap:8px 20px;margin:56px 0 20px}.head h2{margin:0}.head p{margin:4px 0 0;color:var(--muted)}
 .head>a{gap:5px;flex:none;display:inline-flex;align-items:center;min-height:44px;font-weight:600}
@@ -292,9 +291,9 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .jobsband em{margin-top:auto;padding-top:12px;font-style:normal;font-weight:600;color:var(--blue)}.jobsband em::after{content:" →"}
 @media(max-width:700px){.jobsband{grid-template-columns:1fr}}
 .hero .trip{flex-wrap:wrap}.hero .trip>input{width:0;flex:1;min-width:0}
-.trip-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%;border-top:1px solid var(--line);padding:6px 0 0}
+.trip-dates{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));flex-basis:100%;border-top:1px solid var(--line);padding:6px 0 0}
 .trip-dates label{color:var(--ink);font-size:14px;text-align:left;min-width:0;padding:0 8px;gap:0}
-.trip-dates label:nth-child(even){border-left:1px solid var(--line)}
+.trip-dates label{grid-column:span 2}.trip-dates label:nth-child(-n+2){grid-column:span 3}.trip-dates :is(:nth-child(2),:nth-child(n+4)){border-left:1px solid var(--line)}
 .hero .trip-dates input{min-width:0;width:100%;padding:0;background:none;font-size:16px;min-height:44px;color:var(--ink);color-scheme:light}
 .hero .trip-dates input:focus-visible{outline:2px solid var(--blue)}
 @media(max-width:370px){.trip-dates label{padding:0 3px}.hero .trip-dates input{font-size:14px}}
@@ -731,7 +730,23 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 @media print{body>header,footer,.tabs,.skip,.hb-go,.hb-crumbs,.hb-more,.pricebox,.hb-side nav{display:none!important}.hb-cols{display:block}.hb-side{position:static;border:0}.hb-steps>li{grid-template-columns:1fr 210px;gap:28px;padding:18px 0;break-inside:avoid}.hb-shot{width:210px;box-shadow:none}.hb-text h2{font-size:19px}.hb-text p{font-size:14px}.faq details>p{display:block}}
 
 .side .budget{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;padding:0;margin:12px 0;min-width:0}
-.budget legend{font-weight:600;padding:0}.side .budget label{margin:0;min-width:0;font-size:14px}.budget input{min-width:0;padding-inline:8px}
+.budget legend{font-weight:600;padding:0}.chip.few{background:#fff7ed;color:#9a3412}.chip.out{background:#fef3f2;color:#b42318}
+.side .budget label{margin:0;min-width:0;font-size:14px}.budget input{min-width:0;padding-inline:8px}
 
 .rate-pin{display:grid;place-items:center;background:var(--night,#0c1a36);color:white;border-radius:22px;border:2px solid white;box-shadow:0 2px 8px #0003;font:600 14px/1 system-ui}
 .rate-pin:focus,.rate-pin:hover{background:var(--blue);outline:2px solid white}.stay.on-map{outline:3px solid var(--blue)}
+
+/* T162: search by dates */
+.sbar~.tools{margin-top:16px}
+.sbar{display:grid;grid-template-columns:minmax(200px,2.2fr) repeat(2,minmax(130px,1.1fr)) repeat(3,minmax(66px,.55fr)) auto;align-items:stretch;padding:8px;border:1px solid var(--line-2);border-radius:20px;background:#fff;box-shadow:0 10px 30px rgba(15,27,45,.08)}
+.sbar label{position:relative;display:block;min-width:0;margin:0;padding:7px 14px 5px;border-left:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}.sbar .q{border:0}
+.sbar input{min-height:34px;padding:0;border:0;border-radius:4px;background:none;font-size:16px;font-weight:600;color:var(--ink);box-shadow:none!important}.sbar label:focus-within{border-radius:12px;box-shadow:inset 0 0 0 2px var(--blue)}.sbar button{border-radius:14px;min-height:60px;padding:0 26px}.sbar .q input::placeholder{font-weight:400}
+.ons{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}.ons a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:99px;background:var(--blue-soft);color:var(--blue-hi);font-weight:600;font-size:14px}.ons span{font-size:18px;line-height:1}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,1fr);gap:8px;overflow-x:auto;margin:0 0 18px;padding:2px 2px 6px;scroll-snap-type:x proximity}.days a{display:grid;align-content:start;gap:1px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);text-align:center;font-size:14px;scroll-snap-align:center}
+.days a:hover{border-color:var(--blue);text-decoration:none}.days small{color:var(--muted);font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;justify-self:center}.days .best small{color:var(--ok);font-weight:600}.days [aria-current]{border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 0 0 1px var(--blue)}
+.stay .has{margin:6px 0 0;color:var(--muted);font-size:14px}.stay-cost{display:grid!important;gap:2px!important}.stay-cost strong{font-size:24px;letter-spacing:-.02em}.stay-cost span{font-size:14px}.stay-cost .can{color:var(--ok);font-weight:600}
+.side details.has{margin:6px 0}.side details.has summary{min-height:44px;font-weight:600}.side details.has:not([open])+*{margin-top:0}
+.rate-pin.out{background:#fff;color:#64748b;border-color:#cbd5e1}
+@media(max-width:1100px){.sbar{grid-template-columns:repeat(6,minmax(0,1fr))}.sbar .q{grid-column:1/-1;border-bottom:1px solid var(--line)}.sbar label{grid-column:span 3}.sbar .n{grid-column:span 2;border-top:1px solid var(--line)}.sbar .q+label,.sbar .q+label+label+.n{border-left:0}.sbar button{grid-column:1/-1;min-height:50px;margin-top:6px}}
+@media(max-width:560px){.days{grid-auto-columns:116px;margin-inline:-16px;padding-inline:16px}.sbar label{padding-inline:12px}}
+.amiss{margin:20px 0;max-width:520px}.amiss label{display:block;margin:10px 0}

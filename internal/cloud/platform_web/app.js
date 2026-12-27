@@ -213,6 +213,8 @@ document.querySelectorAll('.cards .stay').forEach(node=>{
  node.querySelector('.share').href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
 });
 
+// The row of days opens on the guest's own day.
+{const row=document.querySelector('.days'),here=row?.querySelector('[aria-current]');if(here)row.scrollLeft=here.offsetLeft-row.offsetLeft-(row.clientWidth-here.offsetWidth)/2}
 // Keep both date fields and both price bounds consistent on-screen.
 for(const form of document.querySelectorAll('form[action="/find"]')){
  const pair=(low,high,message)=>{
@@ -261,7 +263,7 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
      if(s.kind==='book'||((s.kind==='town'||s.kind==='state')&&new FormData(form).get('check_in'))) {
       if(s.kind!=='book')a.href='/find?q='+encodeURIComponent(s.name);
       const dest=new URL(a.href);
-      for(const key of ['check_in','check_out','adults','children']) {
+      for(const key of ['check_in','check_out','adults','children','rooms']) {
        const value=form.elements.namedItem(key)?.value;
        if(value)dest.searchParams.set(key,value);
       }

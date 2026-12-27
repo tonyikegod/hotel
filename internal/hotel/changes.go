@@ -299,6 +299,9 @@ func (h *Hotel) ApplyChanges(ctx context.Context, changes []Change) (int64, erro
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	if h.OnChange != nil {
+		h.OnChange()
+	}
 	return last, nil
 }
 

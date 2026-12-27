@@ -142,3 +142,23 @@ func guestName(name string) string {
 	}
 	return strings.Join(words, " ")
 }
+
+// Bits finds the facilities guests can filter by in what a hotel wrote, one
+// a line, in its own words: "Free WiFi", "24hrs light", "Car park".
+func Bits(lines []string) (bits int) {
+	for _, l := range lines {
+		name := facilityKind(l)
+		if name == "Bar and lounge" {
+			name = "Bar"
+		}
+		for i, f := range Facilities {
+			if name != "" && f.Name == name {
+				bits |= 1 << i
+			}
+		}
+	}
+	return bits
+}
+
+// Names is Bits in words, in one fixed order.
+func Names(bits int) []string { return facilityNames(bits) }
