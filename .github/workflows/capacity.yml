@@ -4,6 +4,10 @@
 #
 # Start it from the Actions tab (Run workflow), or by pushing a branch named
 # capacity/<anything>. Results: the run's summary page.
+#
+# A branch named capacity/2gb-<anything> runs only the "2 GB box" sizes: the
+# platform on 2 cores and held to 2 GB of memory with no swap, as the VPS
+# (T167). Still GitHub's disk and network, and the load on the same machine.
 name: Capacity
 
 on:
@@ -20,6 +24,7 @@ permissions:
 
 jobs:
   load:
+    if: ${{ !startsWith(github.ref_name, 'capacity/2gb') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -60,4 +65,49 @@ jobs:
         if: always()
         with:
           name: capacity-${{ matrix.real }}-${{ matrix.light }}-${{ matrix.idle }}
+          path: /tmp/lt/res
+
+  small-box:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'capacity/2gb') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "2 GB box: 200 connected", real: 200, light: 0, idle: 0 }
+          - { name: "2 GB box: 5000 registered, 1000 connected", real: 300, light: 700, idle: 4000 }
+          - { name: "2 GB box: 10000 registered, 2000 connected", real: 200, light: 1800, idle: 8000 }
+          - { name: "2 GB box: 20000 registered, 2000 connected", real: 200, light: 1800, idle: 18000 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Build what we ship
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p /tmp/lt
+          go build -o /tmp/lt/hms ./cmd/hms
+          go build -o /tmp/lt/hmsload ./cmd/hmsload
+      - name: Run
+        env:
+          REAL: ${{ matrix.real }}
+          LIGHT: ${{ matrix.light }}
+          IDLE: ${{ matrix.idle }}
+          DUR: ${{ inputs.duration || '10m' }}
+          MEMMAX: 2G
+        run: |
+          sudo prlimit --pid $$ --nofile=1048576:1048576
+          tools/loadtest/capacity.sh /tmp/lt
+      - name: Summary
+        if: always()
+        run: cat /tmp/lt/res/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capacity-2gb-${{ matrix.real }}-${{ matrix.light }}-${{ matrix.idle }}
           path: /tmp/lt/res
