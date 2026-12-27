@@ -27,6 +27,8 @@ type RoomWanted struct {
 	RoomTypeID int64 `json:"room_type_id"`
 	Adults     int   `json:"adults"`
 	Children   int   `json:"children"`
+	// Guest is who stays in the room, when it isn't the one booking.
+	Guest string `json:"guest,omitempty"`
 }
 
 // HoldRoomsRequest is an online booking attempt for several rooms on the same
@@ -40,6 +42,21 @@ type HoldRoomsRequest struct {
 	// The total the guest was shown for all the rooms, taxes included. It can
 	// only refuse a price that has changed; it never sets one.
 	QuotedKobo *int64 `json:"quoted_kobo"`
+	// What the guest tells the front desk; both go in the group's notes.
+	Arrival string `json:"arrival,omitempty"` // about when, as "18:00"
+	Request string `json:"request,omitempty"`
+}
+
+// note is what the front desk reads on the group.
+func (r HoldRoomsRequest) note() string {
+	out := "Booked online."
+	if r.Arrival != "" {
+		out += " Arriving about " + r.Arrival + "."
+	}
+	if r.Request != "" {
+		out += " Guest asks: " + r.Request
+	}
+	return out
 }
 
 func isGroupRef(ref string) bool { return strings.HasPrefix(ref, "GR-") }
@@ -59,7 +76,21 @@ func (h *Hotel) HoldRooms(ctx context.Context, req HoldRoomsRequest, ttl time.Du
 	if len(req.Rooms) < 2 || len(req.Rooms) > MaxOnlineRooms {
 		return Booking{}, invalid("Choose 2 to %d rooms. For more, please contact the hotel.", MaxOnlineRooms)
 	}
+	req.Rooms = append([]RoomWanted(nil), req.Rooms...)
+	req.Request = strings.Join(strings.Fields(req.Request), " ")
+	if len([]rune(req.Request)) > 300 {
+		return Booking{}, invalid("Keep your request under 300 characters.")
+	}
+	if req.Arrival != "" {
+		if _, err := time.Parse("15:04", req.Arrival); err != nil {
+			return Booking{}, invalid("Choose about when you will arrive.")
+		}
+	}
 	for i, r := range req.Rooms {
+		req.Rooms[i].Guest = strings.Join(strings.Fields(r.Guest), " ")
+		if len(r.Guest) > 120 {
+			return Booking{}, invalid("The guest name for room %d is too long.", i+1)
+		}
 		if r.Adults < 1 || r.Adults > 20 || r.Children < 0 || r.Children > 20 {
 			return Booking{}, invalid("Room %d needs 1 to 20 adults and 0 to 20 children.", i+1)
 		}
@@ -83,7 +114,7 @@ func (h *Hotel) HoldRooms(ctx context.Context, req HoldRoomsRequest, ttl time.Du
 			return err
 		}
 		res, err := tx.Exec(`INSERT INTO booking_groups (ref, name, contact_name, contact_phone, contact_email, notes, guest_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 'Booked online', ?, ?, ?)`, ref, guest.Name, guest.Name, guest.Phone, guest.Email, guestID, ts(now), ts(now))
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ref, guest.Name, guest.Name, guest.Phone, guest.Email, req.note(), guestID, ts(now), ts(now))
 		if err != nil {
 			return err
 		}
@@ -123,13 +154,19 @@ func (h *Hotel) HoldRooms(ctx context.Context, req HoldRoomsRequest, ttl time.Du
 			if err != nil {
 				return err
 			}
+			staying := guestID
+			if r.Guest != "" && r.Guest != guest.Name {
+				if staying, err = insertGuest(tx, now, Guest{Name: r.Guest, Phone: guest.Phone, Email: guest.Email}, GuestDetails{}); err != nil {
+					return err
+				}
+			}
 			one, err := newRef(tx)
 			if err != nil {
 				return err
 			}
 			res, err := tx.Exec(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source,
 				hold_expires_at, total_kobo, request_id, adults, children, group_id, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?, ?, ?, ?)`, one, roomID, guestID, req.CheckIn, req.CheckOut,
+				VALUES (?, ?, ?, ?, ?, 'hold', 'online', ?, ?, ?, ?, ?, ?, ?, ?)`, one, roomID, staying, req.CheckIn, req.CheckOut,
 				ts(now.Add(ttl)), total, part(i), r.Adults, r.Children, groupID, ts(now), ts(now))
 			if err != nil {
 				return err
@@ -168,9 +205,13 @@ func sameRooms(tx *sql.Tx, req HoldRoomsRequest, guest Guest, part func(int) str
 	same := held == len(req.Rooms)
 	for i, r := range req.Rooms {
 		var ok bool
+		name := guest.Name
+		if r.Guest != "" {
+			name = r.Guest
+		}
 		err := tx.QueryRow(`SELECT b.group_id = ? AND r.room_type_id = ? AND b.check_in = ? AND b.check_out = ? AND b.adults = ? AND b.children = ?
 			AND g.name = ? AND g.phone = ? AND g.email = ? FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN guests g ON g.id = b.guest_id
-			WHERE b.request_id = ?`, groupID, r.RoomTypeID, req.CheckIn, req.CheckOut, r.Adults, r.Children, guest.Name, guest.Phone, guest.Email, part(i)).Scan(&ok)
+			WHERE b.request_id = ?`, groupID, r.RoomTypeID, req.CheckIn, req.CheckOut, r.Adults, r.Children, name, guest.Phone, guest.Email, part(i)).Scan(&ok)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return false, err
 		}
@@ -516,12 +557,12 @@ func (h *Hotel) StayRef(ctx context.Context, ref string) string {
 
 // notifyOnlineRooms is notifyOnlineBooking, once for all the rooms.
 func (h *Hotel) notifyOnlineRooms(tx *sql.Tx, now time.Time, groupID int64) error {
-	var ref, guest, in, out, payRef, rooms string
+	var ref, guest, in, out, payRef, rooms, note string
 	var total int64
 	var n int
-	if err := tx.QueryRow(`SELECT g.ref, g.contact_name, MIN(b.check_in), MAX(b.check_out), MAX(b.payment_ref), GROUP_CONCAT(r.number, ', '),
+	if err := tx.QueryRow(`SELECT g.ref, g.contact_name, g.notes, MIN(b.check_in), MAX(b.check_out), MAX(b.payment_ref), GROUP_CONCAT(r.number, ', '),
 		SUM(b.total_kobo), COUNT(*) FROM booking_groups g JOIN bookings b ON b.group_id = g.id JOIN rooms r ON r.id = b.room_id
-		WHERE g.id = ? AND b.status = 'confirmed'`, groupID).Scan(&ref, &guest, &in, &out, &payRef, &rooms, &total, &n); err != nil {
+		WHERE g.id = ? AND b.status = 'confirmed'`, groupID).Scan(&ref, &guest, &note, &in, &out, &payRef, &rooms, &total, &n); err != nil {
 		return err
 	}
 	paid := "paid online"
@@ -529,5 +570,8 @@ func (h *Hotel) notifyOnlineRooms(tx *sql.Tx, now time.Time, groupID int64) erro
 		paid = "to pay at the hotel"
 	}
 	body := fmt.Sprintf("%s · %d rooms (%s) · %s to %s · %s, %s", guest, n, rooms, noteDate(in), noteDate(out), nairaText(total), paid)
+	if extra := strings.TrimSpace(strings.TrimPrefix(note, "Booked online.")); extra != "" {
+		body += " · " + extra
+	}
 	return h.notify(tx, now, NoteOnlineBooking, "New online booking", body, "#/group/"+itoa(groupID), "online:"+ref)
 }

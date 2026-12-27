@@ -246,7 +246,7 @@ func (s *Server) payReturn(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			// Edge hotel: the VPS copy may lag a second behind.
 			b = hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName}, TotalKobo: p.AmountKobo}
 		}
-		s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/", "Paid": true})
+		s.bookedPage(w, r, t, prefix, b, true)
 	default:
 		s.page(w, http.StatusOK, "pay_status", data)
 	}

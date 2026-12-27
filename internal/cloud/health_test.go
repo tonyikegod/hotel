@@ -72,6 +72,10 @@ func TestSuggestionsAndSpellingOnThePages(t *testing.T) {
 	if b := get(s, "/api/suggest?q=lag").Body.String(); strings.Contains(b, "hotel/1/") || !strings.Contains(b, `"kind":"state"`) || !strings.Contains(b, "/directory/Lagos") {
 		t.Errorf("places: %s", b)
 	}
+	// A state and a town of one name read differently (T160).
+	if b := get(s, "/api/suggest?q=lag").Body.String(); !strings.Contains(b, `"name":"Lagos State","where":"Whole state · `) || strings.Contains(b, `"where":"Town in`) && !strings.Contains(b, `Town in Lagos State · `) {
+		t.Errorf("state and town labels: %s", b)
+	}
 	for _, q := range []string{"p", "secret", "%22%2A", ""} { // 'secret' is in a draft's name
 		if b := strings.TrimSpace(get(s, "/api/suggest?q="+q).Body.String()); b != "[]" {
 			t.Errorf("%q suggests %s", q, b)

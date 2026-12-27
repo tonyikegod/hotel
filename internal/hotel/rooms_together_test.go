@@ -53,7 +53,7 @@ func count(t *testing.T, h *Hotel, sql string, args ...any) (n int) {
 
 func TestRoomsTogetherAllOrNone(t *testing.T) {
 	h, _, double, suite := roomsHotel(t)
-	d, s := RoomWanted{double.ID, 2, 0}, RoomWanted{suite.ID, 2, 2}
+	d, s := RoomWanted{RoomTypeID: double.ID, Adults: 2, Children: 0}, RoomWanted{RoomTypeID: suite.ID, Adults: 2, Children: 2}
 	// Two nights: 2 doubles and a suite, each taxed on its own bill.
 	const total = 2*(9_000_000+675_000) + 15_000_000 + 1_125_000
 	none := func(why string) {
@@ -68,9 +68,9 @@ func TestRoomsTogetherAllOrNone(t *testing.T) {
 	}{
 		{"a third double", "sold_out", wantRooms("x", total, d, s, d, d)},
 		{"an old price", "conflict", wantRooms("x", total-1, d, s, d)},
-		{"too many in one room", "invalid", wantRooms("x", total, d, s, RoomWanted{double.ID, 2, 1})},
-		{"an unknown room", "invalid", wantRooms("x", total, d, RoomWanted{999, 1, 0})},
-		{"no adult in a room", "invalid", wantRooms("x", total, d, RoomWanted{suite.ID, 0, 2})},
+		{"too many in one room", "invalid", wantRooms("x", total, d, s, RoomWanted{RoomTypeID: double.ID, Adults: 2, Children: 1})},
+		{"an unknown room", "invalid", wantRooms("x", total, d, RoomWanted{RoomTypeID: 999, Adults: 1})},
+		{"no adult in a room", "invalid", wantRooms("x", total, d, RoomWanted{RoomTypeID: suite.ID, Adults: 0, Children: 2})},
 		{"one room", "invalid", wantRooms("x", total, d)},
 		{"six rooms", "invalid", wantRooms("x", total, d, d, d, d, d, d)},
 	} {
@@ -134,7 +134,7 @@ func TestRoomsTogetherAllOrNone(t *testing.T) {
 
 func TestRoomsTogetherPaidLate(t *testing.T) {
 	h, c, double, suite := roomsHotel(t)
-	d, s := RoomWanted{double.ID, 1, 0}, RoomWanted{suite.ID, 1, 0}
+	d, s := RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0}, RoomWanted{RoomTypeID: suite.ID, Adults: 1, Children: 0}
 	const total = 9_675_000 + 16_125_000
 	hold := func(id string) Booking {
 		t.Helper()
@@ -223,9 +223,9 @@ func TestRoomsTogetherRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req := wantRooms(fmt.Sprint("race", i), 9_675_000+16_125_000, RoomWanted{double.ID, 1, 0}, RoomWanted{suite.ID, 1, 0})
+			req := wantRooms(fmt.Sprint("race", i), 9_675_000+16_125_000, RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0}, RoomWanted{RoomTypeID: suite.ID, Adults: 1, Children: 0})
 			if i%2 == 1 { // others want both doubles
-				req = wantRooms(fmt.Sprint("race", i), 2*9_675_000, RoomWanted{double.ID, 1, 0}, RoomWanted{double.ID, 1, 0})
+				req = wantRooms(fmt.Sprint("race", i), 2*9_675_000, RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0}, RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0})
 			}
 			b, err := h.HoldRooms(ctx, req, ttl15)
 			if err == nil {
@@ -254,6 +254,38 @@ func TestRoomsTogetherRace(t *testing.T) {
 	}
 	if n := count(t, h, `SELECT COUNT(*) FROM bookings`); n != 2 {
 		t.Errorf("%d bookings were written, want 2", n)
+	}
+}
+
+// Who stays in each room, when they come and what they ask for reach the front
+// desk, and a repeat of the same form is still the same booking.
+func TestRoomsTogetherNamesAndRequests(t *testing.T) {
+	h, _, double, suite := roomsHotel(t)
+	req := wantRooms("names", 25_800_000, RoomWanted{RoomTypeID: double.ID, Adults: 1}, RoomWanted{RoomTypeID: suite.ID, Adults: 2, Guest: "  Second   Guest "})
+	req.Arrival, req.Request = "18:00", "Rooms close to each other,\nplease"
+	b, err := h.HoldRooms(ctx, req, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := h.HoldRooms(ctx, req, time.Minute); err != nil || again.Ref != b.Ref {
+		t.Fatal("a repeat", again.Ref, err)
+	}
+	if b.Rooms[0].Guest.Name != req.Guest.Name || b.Rooms[1].Guest.Name != "Second Guest" || b.Rooms[1].Guest.Phone != req.Guest.Phone || b.Guest.Name != req.Guest.Name {
+		t.Fatalf("guests: %+v", b)
+	}
+	if b, err = h.Confirm(ctx, b.Ref, "pay_at_hotel", 0); err != nil {
+		t.Fatal(err)
+	}
+	g, err := h.GroupBill(ctx, b.GroupID)
+	if err != nil || g.Group.Notes != "Booked online. Arriving about 18:00. Guest asks: Rooms close to each other, please" {
+		t.Fatal(g.Group.Notes, err)
+	}
+	req.RequestID, req.Arrival = "bad", "soon"
+	if _, err := h.HoldRooms(ctx, req, time.Minute); CodeOf(err) != "invalid" {
+		t.Fatal("arrival", err)
+	}
+	if until, still, err := h.FreeCancelUntil(ctx, "2026-12-10"); err != nil || !still || until.UTC().Format(time.RFC3339) != "2026-12-09T13:00:00Z" {
+		t.Fatal(until, still, err)
 	}
 }
 

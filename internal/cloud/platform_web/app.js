@@ -232,6 +232,22 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
  const shut=()=>{asked++;clearTimeout(timer);list.remove();at=-1;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant')};
  const mark=i=>{const all=[...list.querySelectorAll('a')];at=(i+all.length+1)%(all.length+1);if(at===all.length)at=-1;all.forEach((a,j)=>a.setAttribute('aria-selected',j===at));
   if(at<0)box.removeAttribute('aria-activedescendant');else{box.setAttribute('aria-activedescendant',all[at].id);all[at].scrollIntoView({block:'nearest'})}};
+ // T160: the list floats right under the box, above the dates and anything
+ // else, and is never taller than the screen left above the phone's keyboard.
+ const place=()=>{
+  if(!list.isConnected)return;
+  list.style.top=(box.getBoundingClientRect().bottom-form.getBoundingClientRect().top+6)+'px';
+  const vv=window.visualViewport,low=(vv?vv.offsetTop+vv.height:innerHeight),room=low-box.getBoundingClientRect().bottom-12;
+  list.style.maxHeight=Math.max(150,Math.min(room,440))+'px';
+ };
+ // On a phone, bring the box near the top when it is used, so there is room
+ // under it for the suggestions.
+ box.addEventListener('focus',()=>{
+  if(innerWidth>760)return;
+  const head=document.querySelector('header')?.getBoundingClientRect().bottom||0,top=box.getBoundingClientRect().top;
+  if(top>head+16)setTimeout(()=>window.scrollBy({top:top-head-12,behavior:'smooth'}),120);
+ });
+ addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);addEventListener('scroll',place,{passive:true});
  box.addEventListener('input',()=>{
   shut();const q=box.value.trim();if(q.length<2)return;
   timer=setTimeout(async()=>{
@@ -252,7 +268,7 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
       a.href=dest.href;
      }
      b.textContent=s.name;w.textContent=(s.where||'')+(s.kind==='book'?' · View rooms':'');a.append(b,w);li.append(a);return li}));
-    at=-1;form.append(list);box.setAttribute('aria-expanded','true');
+    at=-1;form.append(list);place();box.setAttribute('aria-expanded','true');
    }catch{}
   },160);
  });

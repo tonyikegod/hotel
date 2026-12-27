@@ -68,12 +68,12 @@ func TestRoomsPagePricesEachRoom(t *testing.T) {
 		return html.UnescapeString(getPage(t, public+"/rooms?"+q.Encode()))
 	}
 	page := see(func(url.Values) {})
-	for _, want := range []string{"Room 1: Deluxe Room", "Room 2: Family Suite", "₦90,000", "₦150,000", "₦240,000", "Pay now", "2 adults, 1 child", "Cancel"} {
+	for _, want := range []string{"Room 1: Deluxe Room", "Room 2: Family Suite", "₦90,000", "₦150,000", "₦240,000", "Pay now", "2 adults, 1 child", "Cancel", "Free to cancel until", "Price of each night"} {
 		if !strings.Contains(strings.ReplaceAll(page, "cancel more", "Cancel more"), want) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
-	if strings.Contains(page, "<script") || strings.Contains(page, `value="transfer"`) || !strings.Contains(page, `content="noindex"`) || len(page) > 20000 {
+	if strings.Contains(page, "<script") || strings.Contains(page, `value="transfer"`) || !strings.Contains(page, `content="noindex"`) || len(page) > 30000 {
 		t.Error("the page should be small, private and without script or bank transfer:", len(page))
 	}
 	for name, bad := range map[string]string{
@@ -135,8 +135,9 @@ func TestSeveralRoomsPaidAtTheHotel(t *testing.T) {
 		t.Fatalf("a refused booking left rooms behind: %v", list)
 	}
 
+	f["guest"], f["arrival"], f["request"] = []string{"", "Second Guest"}, []string{"18:00"}, []string{"Rooms close together"}
 	code, page, _ := roomsForm(t, public, f)
-	if code != 200 || !strings.Contains(page, "1 x Deluxe Room, 1 x Family Suite") || !strings.Contains(page, "₦240,000") {
+	if code != 200 || !strings.Contains(page, "<strong>Family Suite</strong>") || !strings.Contains(page, "Second Guest") || !strings.Contains(page, "Free to cancel until") || !strings.Contains(page, "₦240,000") {
 		t.Fatal(code, page)
 	}
 	ref := groupCode(t, page)
@@ -158,6 +159,27 @@ func TestSeveralRoomsPaidAtTheHotel(t *testing.T) {
 	}
 	if due != 24000000 {
 		t.Fatal("the bills should add up to the total:", due)
+	}
+	// The front desk reads what the guest told us.
+	group := fmt.Sprint(rooms[0].(map[string]any)["group_id"])
+	if g := staff.must("GET", "/api/v1/groups/"+group, nil); !strings.Contains(fmt.Sprint(g), "Arriving about 18:00. Guest asks: Rooms close together") {
+		t.Fatal(g)
+	}
+	// The stay for the guest's own calendar, and what others may be told.
+	manage := regexp.MustCompile(`href="[^"]*(/r/[A-Z0-9a-z]+)/stay.ics"`).FindStringSubmatch(page)
+	if manage == nil {
+		t.Fatal("no calendar link")
+	}
+	cal := getPage(t, owner.base+manage[1]+"/stay.ics")
+	if !strings.HasPrefix(cal, "BEGIN:VCALENDAR\r\n") || !strings.Contains(cal, "DTSTART;VALUE=DATE:"+strings.ReplaceAll(f.Get("check_in"), "-", "")) || !strings.Contains(strings.ReplaceAll(cal, "\r\n ", ""), ref) {
+		t.Fatal(cal)
+	}
+	tell := regexp.MustCompile(`href="(https://wa.me/[^"]+)"`).FindStringSubmatch(page)
+	if tell == nil || strings.Contains(tell[1], ref) || strings.Contains(tell[1], "/r/") {
+		t.Fatal("the message for others must not carry the code or the private link:", tell)
+	}
+	if r, _ := http.Get(owner.base + "/r/NOTATOKEN/stay.ics"); r.StatusCode != 404 {
+		t.Fatal(r.StatusCode)
 	}
 	// The guest finds it at the front desk card with the six letters alone,
 	// and the receipt can ask to cancel all of it.

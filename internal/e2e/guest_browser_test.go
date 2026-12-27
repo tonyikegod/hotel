@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -48,6 +49,14 @@ func TestSeveralRoomsBrowser(t *testing.T) {
 	owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_garden"})
 	rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Family Suite", "rate_kobo": 7500000, "sell_online": true, "capacity": 4})
 	staff.must("POST", "/api/v1/rooms", map[string]any{"number": "202", "room_type_id": rt["id"], "active": true})
+	staff.must("POST", "/api/v1/taxes", map[string]any{"name": "VAT", "rate_bp": 750, "applies_to": "rooms", "active": true})
+	types := staff.callList(t, "/api/v1/room-types")
+	for i, x := range types {
+		m := x.(map[string]any)
+		m["bed"], m["features"], m["weekend_rate_kobo"] = []string{"queen", "king"}[i%2], []string{"ac", "wifi", "tv"}, m["rate_kobo"].(float64)+500000
+		staff.must("POST", "/api/v1/room-types", m)
+		uploadPhoto(t, owner, "kind=room&room_type_id="+fmt.Sprint(m["id"]), phonePhoto(100, 100, false))
+	}
 	in, out := stayIn(4)
 	args := []string{"../../tools/uicheck/several_rooms.py", ts.URL, in, out}
 	if dir := os.Getenv("HMS_SHOTS"); dir != "" {

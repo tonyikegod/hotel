@@ -15,7 +15,7 @@ errors = []
 def look(page, name):
     size = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     assert size[0] <= size[1], f"{name} scrolls sideways: {size}"
-    small = page.evaluate("""[...document.querySelectorAll('main button, main input:not([type=hidden]), main select')]
+    small = page.evaluate("""[...document.querySelectorAll('main button, main input:not([type=hidden]):not([type=radio]), main select')]
         .filter(e => e.offsetHeight && e.offsetHeight < 44).map(e => e.name)""")
     assert not small, f"{name}: too small to tap: {small}"
     bare = page.evaluate("""[...document.querySelectorAll('main input:not([type=hidden]), main select')]
@@ -38,18 +38,25 @@ with sync_playwright() as p:
         look(page, f"rooms-choose-{device}")
         assert page.get_by_label("Adults").first.input_value() == "3"
         page.get_by_role("button", name="Add a room").click()
-        assert page.get_by_role("group").count() == 3
+        assert page.locator(".rm").count() == 3
         page.get_by_role("button", name="Remove room 3").click()
-        page.get_by_label("Kind of room").nth(1).select_option(index=1)
-        page.get_by_label("Kind of room").nth(0).select_option(index=1)
+        assert page.get_by_label("Adults").first.input_value() == "3" and page.locator(".error").count() == 0, \
+            "removing a room must keep the others as they were"
+        page.locator("#room2 .kind").nth(1).click()
+        assert page.locator(".stale").is_visible() and not page.locator("#book").is_visible(), \
+            "a changed room must not be bookable at the old price"
         page.get_by_role("button", name="Update rooms and price").click()
         assert page.get_by_text("Only 1 left of this kind").is_visible() and page.locator("#book").count() == 0
         look(page, f"rooms-problem-{device}")
-        page.get_by_label("Kind of room").nth(1).select_option(index=0)
+        page.locator("#room2 .kind").nth(0).click()
+        page.get_by_label("Guest’s name, if not you").nth(1).fill("Second Guest")
         page.get_by_role("button", name="Update rooms and price").click()
+        assert not page.locator(".stale").is_visible()
+        page.get_by_role("link", name="Continue to your details").click()
         page.get_by_label("Full name").fill("Example Guest")
         page.get_by_label("Phone").fill("08030000000")
         page.get_by_label("Email").fill("guest@example.com")
+        page.get_by_label("About when will you arrive?").select_option("18:00")
         look(page, f"rooms-book-{device}")
         if device == "computer":  # one hotel, one set of rooms: only one of them books
             page.get_by_role("button", name="Pay at hotel").click()

@@ -201,6 +201,7 @@ apply to every task here.
 | T160 | [Several rooms in one online booking](docs/ghms-phase2-sprint1.md): 2 to 5 rooms of any kinds, guests set for each, one total, one code (`GR-…`) and one payment; the hotel's own system holds all the rooms or none. An older hotel PC refuses in plain words until it is updated. Bank transfer is not offered for several rooms yet | P0 | L | T64, T159 | [x] |
 | T162 | [Search by the guest's dates](docs/ghms-phase2-sprint2.md): results say who has a room free for the dates, guests and number of rooms, put them first and sold out hotels last with their next free day, and leave out hotels whose rooms can't sleep the party. Kept in memory; a search opens no hotel database, and the hotel still confirms | P0 | L | T160 | [x] |
 | T161 | Real landmark photos on the "Popular destinations" tiles in place of drawings: ten states so far (Lagos, FCT, Rivers, Oyo, Delta, Ogun, Kano, Enugu, Cross River, Niger), photographers credited under Terms; places with a photo are shown first. The other states keep a drawing until they have a photo | P2 | S | T150 | [x] |
+| T160 | Search suggestions float right under the box on the home page and every search, above the dates and guests, never taller than the screen left above a phone's keyboard; on a phone the box moves near the top when tapped so the suggestions show; a state and a town of one name read differently ("Enugu State · Whole state", "Town in Enugu State") | P0 | S | – | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
