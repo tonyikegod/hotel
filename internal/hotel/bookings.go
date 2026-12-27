@@ -47,6 +47,9 @@ type Booking struct {
 	// Taxes on the room charge, and room + taxes (single-booking views only).
 	TaxKobo        int64 `json:"tax_kobo,omitempty"`
 	GrandTotalKobo int64 `json:"grand_total_kobo,omitempty"`
+	// Rooms are set when several rooms were booked online together (T160):
+	// this is then their Stay, and Ref the group's code.
+	Rooms []Booking `json:"rooms,omitempty"`
 }
 
 // HoldRequest is an online booking attempt. RequestID makes it idempotent:
@@ -478,6 +481,9 @@ func (h *Hotel) ConfirmTransfer(ctx context.Context, ref string, receivedKobo in
 
 // ConfirmBy is Confirm, naming who took the payment on the bill.
 func (h *Hotel) ConfirmBy(ctx context.Context, ref, paymentRef string, paidKobo int64, by Actor) (Booking, error) {
+	if isGroupRef(ref) {
+		return h.confirmRooms(ctx, ref, paymentRef, paidKobo, by)
+	}
 	lost := false
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var id, roomID, typeID int64
@@ -559,6 +565,9 @@ func (h *Hotel) ConfirmBy(ctx context.Context, ref, paymentRef string, paidKobo 
 
 // Release cancels a hold (guest abandoned payment).
 func (h *Hotel) Release(ctx context.Context, ref string) (Booking, error) {
+	if isGroupRef(ref) {
+		return h.releaseRooms(ctx, ref)
+	}
 	return h.transition(ctx, ref, []string{"hold"}, "cancelled", "released")
 }
 

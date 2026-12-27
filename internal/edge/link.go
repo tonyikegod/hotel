@@ -194,6 +194,15 @@ func (s *Server) handle(ctx context.Context, req link.Request) link.Response {
 				result, err = s.Hotel.Hold(ctx, p, s.cfg.HoldTTL)
 			}
 		}
+	case link.MethodHoldRooms:
+		var p hotel.HoldRoomsRequest
+		if err = json.Unmarshal(req.Params, &p); err == nil {
+			if off, _ := s.Hotel.Meta(ctx, "online_booking"); off == "off" {
+				err = hotel.ErrClosed
+			} else {
+				result, err = s.Hotel.HoldRooms(ctx, p, s.cfg.HoldTTL)
+			}
+		}
 	case link.MethodConfirm:
 		var p link.ConfirmParams
 		if err = json.Unmarshal(req.Params, &p); err == nil {
