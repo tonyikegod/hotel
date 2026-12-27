@@ -1,6 +1,6 @@
 package staffapi
 
-// The financial statements as one printed document (T165): a front page with
+// The financial statements as one printed document (T178): a front page with
 // the figures an owner asks for first, a page for each statement, and a last
 // page that says how the figures are counted, what they leave out, and where
 // to sign. It is made here, so the hotel computer makes it offline.

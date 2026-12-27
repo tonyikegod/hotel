@@ -1,6 +1,6 @@
 package pdfdoc
 
-// Fonts carried inside the document (T165). The PDF's own Helvetica can't
+// Fonts carried inside the document (T178). The PDF's own Helvetica can't
 // write ₦ or the dotted letters in Yoruba and Igbo names. A document that
 // calls Brand gets three: Text, Bold and Title. They are made by
 // tools/pdffonts.py.
