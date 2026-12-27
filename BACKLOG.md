@@ -196,6 +196,7 @@ apply to every task here.
 | T155 | The console's lists and searches stay quick at 11,000 hotels: SQLite is told once a day how many rows share a value, positions to check start from the positions, every list says how many rows it has, takes 10, 25 or 50 rows, opens at any page and fetches the next page ahead | P1 | S | T88, T146 | [x] |
 | T156 | Private Telegram hotel desk, staff and sign-up screens, optional phone codes, owner summaries and schedules | P1 | M | T30, T116, T126 | [x] |
 | T157 | Fixes from the crawl simulation (27 Dec): facilities written several ways show once by one name ("Bar" and "Bar/lounge", "Restaurant" and "Restaurants", "24 Hours Electricity" and "Power backup"; a pool table stays a pool table); two published hotels of one name in one town get their street in the title; long titles drop the state before the town; with Cloudflare's proxy on, each visitor keeps their own address (CF-Connecting-IP, believed only from Cloudflare's published addresses) | P1 | S | – | [x] |
+| T158 | Help centre at `/help`: six short guides for guests, hotels and people looking for hotel work, a picture of the real screen with a ring at every step, print or save as PDF, linked from the foot of every page. `tools/uicheck/handbook.py` takes the pictures again | P1 | M | T137, T116 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

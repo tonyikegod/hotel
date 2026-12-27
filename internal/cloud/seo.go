@@ -418,6 +418,9 @@ func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	for _, p := range []string{"/", "/find", "/for-hotels", "/questions", "/demo", "/contact", "/privacy", "/terms"} {
 		m.add(s.cfg.PublicURL+p, "", "")
 	}
+	for _, p := range helpPaths() { // T158
+		m.add(s.cfg.PublicURL+p, "", "")
+	}
 	// Hotel jobs (T137): the list and every open advert.
 	m.add(s.cfg.PublicURL+"/jobs", "", "")
 	if rows, err := s.jobRows(r.Context(), `SELECT `+jobCols+` FROM job_ads a JOIN tenants t ON t.id=a.tenant_id LEFT JOIN listings l ON l.tenant_id=t.id WHERE `+liveJob+` ORDER BY a.id LIMIT 5000`, vals{"today": s.today()}); err == nil {
