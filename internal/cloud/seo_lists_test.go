@@ -91,7 +91,7 @@ func TestListedHotelReadsWell(t *testing.T) {
 	if !strings.Contains(b, "Other listings mention Swimming pool, Parking and Gym.") {
 		t.Error("the description for search engines says too little")
 	}
-	if strings.Contains(b, "<li>Pool</li>") || strings.Count(b, "<li>Swimming Pool</li>") != 1 {
+	if strings.Contains(b, "<li>Pool</li>") || strings.Count(b, "<li>Swimming pool</li>") != 1 {
 		t.Error("the pool is listed twice")
 	}
 	// No capitals, no town, nothing to describe.
