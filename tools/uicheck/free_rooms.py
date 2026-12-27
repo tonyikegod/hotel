@@ -1,7 +1,7 @@
 """Searches by dates as a guest does, on a phone and a computer.
 
-Run by TestFreeRoomsBrowser against its own throwaway hotels: garden is free,
-palms is sold out.
+Run by TestFreeRoomsBrowser against its own throwaway hotels: garden and lagoon are
+free, palms is sold out.
 usage: free_rooms.py BASE CHECK_IN CHECK_OUT [FOLDER FOR PICTURES]
 """
 import sys
@@ -16,6 +16,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     for device, width, height in (("phone", 360, 740), ("computer", 1280, 900)):
         page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+        page.route(lambda u: not u.startswith(base), lambda r: r.fulfill(status=200, content_type="image/svg+xml",
+                   body='<svg xmlns="http://www.w3.org/2000/svg"/>'))  # no outside map in a test
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -33,15 +35,36 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Search", exact=True).click()
         page.wait_for_url("**/find?**")
         cards = page.locator("article.stay")
-        assert cards.count() == 2
-        assert "Free on your dates" in cards.nth(0).inner_text() and "garden" in cards.nth(0).inner_text()
-        assert "Sold out on your dates" in cards.nth(1).inner_text()
-        assert page.get_by_text("1 hotel with a room free").is_visible()
+        assert cards.count() == 3
+        words = [cards.nth(i).inner_text() for i in range(3)]
+        assert all("Free on your dates" in w and "₦96,750" in w and "taxes included" in w and "Free to cancel until" in w
+                   for w in words[:2]), words
+        assert "Sold out on your dates" in words[2] and "palms" in words[2], words
+        assert page.get_by_text("2 hotels with a room free").is_visible()
+        assert page.locator(".days a").count() >= 4 and page.locator(".days [aria-current]").count() == 1
         look("search-dates")
-        cards.nth(1).get_by_role("link", name="Free from").click()
+        page.locator("#toggle").click()
+        page.locator(".rate-pin.out").wait_for()
+        assert page.locator(".rate-pin").count() == 3
+        look("search-map")
+        page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2&has=pool")
+        assert cards.count() == 1 and "Swimming pool" in cards.first.inner_text()
+        page.get_by_role("link", name="Remove filter: Swimming pool").click()
+        assert cards.count() == 3
+        if device == "phone":
+            page.get_by_role("link", name="Filters").click()
+        page.get_by_label("Free on my dates").check()
+        page.get_by_text("Facilities", exact=True).click()
+        page.locator(".side").get_by_label("Restaurant").check()
+        look("search-filters")
+        page.get_by_role("button", name="Show hotels").click()
+        assert cards.count() == 1 and "lagoon" in cards.first.inner_text()
+        page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2")
+        cards.nth(2).get_by_role("link", name="Free from").click()
         assert page.get_by_text("Book this room").first.is_visible(), "the next free dates should be bookable"
         page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=5&children=0&rooms=2")
-        assert "2 rooms from" in page.locator("article.stay").first.inner_text()
+        two = page.locator("article.stay").first.inner_text()
+        assert "2 rooms, 2 nights, taxes included" in two and "₦258,000" in two, two
         page.get_by_role("link", name="See rooms at").first.click()
         page.get_by_role("link", name="Book 2 rooms together").click()
         page.get_by_role("heading", name="Your booking").wait_for()

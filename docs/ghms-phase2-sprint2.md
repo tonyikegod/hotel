@@ -8,7 +8,12 @@
 - See "Free on your dates", "Only 2 left" or "Sold out on your dates" on each hotel, and how many hotels have a room.
 - Go straight to the next free day of a sold out hotel.
 - Tick "Only hotels free on my dates".
-- See the price of a room that fits the party. For five guests where no room sleeps five, it says "2 rooms from ₦120,000".
+- See the full price of the stay, taxes, weekends and seasons included, for the cheapest room that fits. For five guests where no room sleeps five, it prices two rooms.
+- Compare the same stay up to three days earlier or later, each with its lowest price and how many hotels are free.
+- See until when each stay can be cancelled for nothing, and filter by it.
+- Filter by facilities and by paying online, and take off any filter with one tap.
+- Change where, when and who in one bar at the top. On the map, pins show the price of the stay, and sold out hotels are grey.
+- Report a problem with any listing from one form.
 
 ## 2. Problems found and closed
 
@@ -32,8 +37,9 @@ None.
 
 ## 6 and 7. Tests and results
 
-- `TestOpenNightsAgreeWithAvailability` compares the summary with the database for 300 random stays and four party sizes, through holds running out, guests staying over and rooms out of order.
+- `TestOpenNightsAgreeWithAvailability` compares free rooms and the total in kobo with the hotel's own answer, for hundreds of random stays and four party sizes, through weekend prices, overlapping seasons, a tax that starts later, holds running out, guests staying over and rooms out of order.
 - `TestSearchByDates` covers order, prices, parties, old or broken dates, a released room, and that no database is opened by a search.
+- `TestDatedResultsAreSmall` keeps the busiest results page (24 hotels, dates and filters) under 54,000 bytes. Without dates the limit is still 50,000.
 - `TestFreeRoomsBrowser` searches on a 360 px phone and a 1280 px computer, with no console errors or sideways scroll.
 
 `gofmt`, `go vet` and `go test -race` pass here with the development SQLite driver. GitHub repeats them with the driver we ship.
@@ -45,24 +51,24 @@ Measured in the build workspace (2 CPUs), not on the VPS. 2,000 listed hotels of
 | One search | Time | Memory asked for |
 |---|---|---|
 | Before, no dates | 2.3 ms | 2.6 MB |
-| Now, no dates | 2.1 ms | 3.0 MB |
-| Now, with dates | 3.5 ms | 4.0 MB |
-| Now, dates, 6 adults in 3 rooms | 4.7 ms | 4.0 MB |
+| Now, no dates | 1.8 ms | 3.3 MB |
+| Now, with dates and full prices | 3.8 ms | 4.4 MB |
+| Now, dates, 6 adults in 3 rooms | 4.6 ms | 4.4 MB |
 
-Checking one hotel takes 0.4 µs. Reading one hotel again after a change takes 0.4 ms. These are single runs of each benchmark; the first two rows are within noise of each other. Memory held by the summaries on a full server was not measured.
+Checking one hotel takes 0.4 µs. Reading one hotel again after a change takes 0.4 ms. The row of nearby days checks each hotel found seven more times; it is not in this table. These are single runs of each benchmark; the first two rows are within noise of each other. Memory held by the summaries on a full server was not measured.
 
 ## 11. Limits
 
-- Rates are the usual nightly ones, not the total for the dates.
+- It only helps for hotels that take bookings here. On 27 December ghms.ng/find showed directory hotels only, so guests will see free rooms once hotels join and add rooms.
 - Directory-only hotels have no rooms here, so nothing is said about them.
 - "Nearest hotel to you" on the home page doesn't use dates yet.
 - Not tried on the VPS or with real traffic.
 
 ## 12. Screens
 
-| Phone | Computer |
-|---|---|
-| ![Results on a phone](design/shots/t162/search-dates-phone.webp) | ![Results on a computer](design/shots/t162/search-dates-computer.webp) |
+| Phone | Computer | Filters |
+|---|---|---|
+| ![Results on a phone](design/shots/t162/search-dates-phone.webp) | ![Results on a computer](design/shots/t162/search-dates-computer.webp) | ![Filters on a phone](design/shots/t162/search-filters-phone.webp) |
 
 ## 13. Against others
 

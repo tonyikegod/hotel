@@ -2073,8 +2073,8 @@ state without a photo shows our own drawing. Use only photos marked public
 domain, CC BY or CC BY-SA, never one copied from a search page.
 
 **Search by dates (T162).** When a guest gives dates, `/find` says which hotels
-have a room free for them, for how many guests and rooms, and from what nightly
-rate. Free hotels come first; sold out ones come last, with the next day the
+have a room free for them, for how many guests and rooms, and what the whole stay
+costs with taxes. Free hotels come first; sold out ones come last, with the next day the
 same stay fits; hotels whose rooms can't sleep the party are left out. "Only
 hotels free on my dates" hides the rest. The VPS keeps a small summary of each
 listed hotel's booked nights in memory and reads it again only after a change at
@@ -2082,8 +2082,9 @@ that hotel, so searching opens no hotel's database. After a restart it takes a
 moment to read every hotel; until then a hotel shows as before, with no claim
 about the dates. A hotel whose PC is offline is never said to have a room. The
 summary only helps guests choose: the hotel's own system checks again when they
-book. Rates shown are the usual nightly rate; weekends, seasons and taxes can
-change the total, which the hotel's page shows.
+book. Totals follow the hotel's weekend prices, seasons and taxes, and match its
+own page. Guests can also compare nearby days, filter by free cancellation,
+facilities (from the list on the hotel's page) and paying online.
 
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"hms/internal/guide"
 	"hms/internal/hotel"
 )
 
@@ -144,6 +146,137 @@ func (s *Server) fitOf(h listing, w hotel.StayWanted) hotel.StayFit {
 	return o.Fit(w)
 }
 
+// freeUntil is until when a stay at a hotel can be cancelled for nothing.
+func (s *Server) freeUntil(id int64, checkIn string) (time.Time, bool) {
+	o, ok := s.freeRooms.get(id)
+	if !ok {
+		return time.Time{}, false
+	}
+	t := o.FreeCancelUntil(checkIn)
+	return t, s.now().Before(t)
+}
+
+// dayChoice is the same stay starting on another day.
+type dayChoice struct {
+	Date, URL string
+	Free      int   // hotels with a room
+	From      int64 // the least it costs, taxes included
+	Here      bool
+	Best      bool // the cheapest of the days shown
+}
+
+// nearbyDays is the stay up to three days earlier and later, over the hotels
+// this search found: a guest who can move a day sees what that saves.
+func (s *Server) nearbyDays(path string, asked url.Values, w hotel.StayWanted, list []listing) []dayChoice {
+	in, err := time.Parse("2006-01-02", w.CheckIn)
+	out, err2 := time.Parse("2006-01-02", w.CheckOut)
+	if err != nil || err2 != nil {
+		return nil
+	}
+	var days []dayChoice
+	best, some := int64(0), false
+	for d := -3; d <= 3; d++ {
+		v := w
+		v.CheckIn, v.CheckOut = in.AddDate(0, 0, d).Format("2006-01-02"), out.AddDate(0, 0, d).Format("2006-01-02")
+		if v.CheckIn < lagosDate(s.now()) {
+			continue
+		}
+		c := dayChoice{Date: v.CheckIn, Here: d == 0}
+		for _, h := range list {
+			if !h.Open {
+				continue
+			}
+			o, ok := s.freeRooms.get(h.ID)
+			if !ok {
+				continue
+			}
+			if f := o.Fit(v); f.State == hotel.StayFree {
+				c.Free++
+				if c.From == 0 || f.TotalKobo < c.From {
+					c.From = f.TotalKobo
+				}
+			}
+		}
+		if c.From > 0 && (best == 0 || c.From < best) {
+			best = c.From
+		}
+		some = some || c.Free > 0
+		q := url.Values{}
+		for k := range asked {
+			q[k] = asked[k]
+		}
+		q.Set("check_in", v.CheckIn)
+		q.Set("check_out", v.CheckOut)
+		c.URL = pageURL(path, q, 1)
+		days = append(days, c)
+	}
+	if !some || len(days) < 2 {
+		return nil
+	}
+	dearer := false
+	for _, c := range days {
+		dearer = dearer || c.From > best
+	}
+	for i := range days {
+		days[i].Best = dearer && days[i].From == best
+	}
+	return days
+}
+
+// filterOn is a filter in use, with the search without it.
+type filterOn struct{ Name, URL string }
+
+// filtersOn are the filters a guest has set, to take off one at a time.
+func filtersOn(path string, asked url.Values) []filterOn {
+	var out []filterOn
+	add := func(name, key, value string) {
+		q := url.Values{}
+		for k := range asked {
+			q[k] = asked[k]
+		}
+		if value == "" {
+			q.Del(key)
+		} else {
+			q.Set(key, value)
+		}
+		out = append(out, filterOn{name, pageURL(path, q, 1)})
+	}
+	money := func(key, words string) {
+		if n, err := priceBound(asked.Get(key)); err == nil && n > 0 {
+			add(words+" "+Naira(n), key, "")
+		}
+	}
+	for _, x := range []struct{ key, name string }{{"free", "Free on my dates"}, {"cancel", "Free cancellation"}, {"pay", "Pay online"}, {"open", "Books online now"}, {"verified", "Verified"}} {
+		if asked.Get(x.key) != "" {
+			add(x.name, x.key, "")
+		}
+	}
+	bits, _ := guide.Wanted(asked["has"])
+	for i, f := range guide.Facilities {
+		if bits&(1<<i) != 0 {
+			var rest []string
+			for j, g := range guide.Facilities {
+				if j != i && bits&(1<<j) != 0 {
+					rest = append(rest, g.Key)
+				}
+			}
+			add(f.Name, "has", strings.Join(rest, ","))
+		}
+	}
+	money("min", "From")
+	money("max", "Up to")
+	if v := asked.Get("rating"); v != "" {
+		add(v+"+ guest rating", "rating", "")
+	}
+	if v := asked.Get("state"); v != "" {
+		add(place(v), "state", "")
+	}
+	if v := asked.Get("city"); v != "" {
+		add(clip(v, 40), "city", "")
+	}
+	return out
+}
+
 // freeFirst puts hotels with a room before those we can't say about, and the
 // sold out ones last, each in the order they came.
 func freeFirst(list []listing) []listing {
@@ -168,6 +301,9 @@ func (s *Server) staySays(d map[string]any, w hotel.StayWanted, all, shown []lis
 		}
 	}
 	for i := range shown {
+		if t, ok := s.freeUntil(shown[i].ID, w.CheckIn); ok && shown[i].Fit.State == hotel.StayFree {
+			shown[i].Until = t.In(lagos()).Format("Mon 2 Jan, 3:04pm")
+		}
 		if shown[i].Fit.State == hotel.StayFull {
 			if o, ok := s.freeRooms.get(shown[i].ID); ok {
 				shown[i].Fit.Next, shown[i].Fit.NextOut = o.Next(w)
@@ -186,5 +322,17 @@ func (s *Server) staySays(d map[string]any, w hotel.StayWanted, all, shown []lis
 	if w.Rooms > 1 {
 		guests += fmt.Sprintf(", %d rooms", w.Rooms)
 	}
-	d["Stay"] = map[string]any{"Free": free, "When": shortDay(w.CheckIn) + " to " + shortDay(w.CheckOut), "Who": guests}
+	d["Stay"] = map[string]any{"Free": free, "Nights": stayNights(w), "When": shortDay(w.CheckIn) + " to " + shortDay(w.CheckOut), "Who": guests}
+}
+
+func stayNights(w hotel.StayWanted) int {
+	in, _ := time.Parse("2006-01-02", w.CheckIn)
+	out, _ := time.Parse("2006-01-02", w.CheckOut)
+	return int(out.Sub(in).Hours() / 24)
+}
+
+// hasNames is a few of the hotel's facilities, for its card.
+func hasNames(h listing) []string {
+	n := guide.Names(h.has)
+	return n[:min(len(n), 3)]
 }

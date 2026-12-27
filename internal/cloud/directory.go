@@ -52,6 +52,10 @@ type listing struct {
 	windows       []window
 	// Fit is what it has for the dates searched for (T162).
 	Fit hotel.StayFit `json:"fit,omitzero"`
+	// Until is when free cancellation ends for those dates, if still to come.
+	Until     string `json:"free_until,omitempty"`
+	has       int    // guide.Facilities the hotel says it has, as bits
+	payOnline bool   // guests can pay it on Paystack
 }
 type catalogue struct {
 	sync.RWMutex
@@ -123,7 +127,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		}
 	}
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
- (SELECT count(rating) FROM stay_reviews WHERE tenant_id=t.id AND removed=0),l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0)
+ (SELECT count(rating) FROM stay_reviews WHERE tenant_id=t.id AND removed=0),l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0),coalesce(p.amenities,''),t.pay_online AND t.paystack_subaccount!=''
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.ownership_hold='' AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -133,9 +137,12 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.Reviews, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height); e != nil {
+		var amenities string
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.Reviews, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height, &amenities, &h.payOnline); e != nil {
 			return e
 		}
+		h.has = guide.Bits(strings.Split(amenities, "\n"))
+		h.payOnline = h.payOnline && s.cfg.Paystack.enabled()
 		h.Lat /= 1e6
 		h.Lng /= 1e6
 		h.URL = "/h/" + h.Slug + "/"
@@ -400,17 +407,28 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	state, city := q.Get("state"), q.Get("city")
 	open, verified := q.Get("open") != "", q.Get("verified") != ""
 	stay, dated := s.stayWanted(q)
-	free := dated && q.Get("free") != "" // only hotels with a room
+	free := dated && q.Get("free") != ""     // only hotels with a room
+	cancel := dated && q.Get("cancel") != "" // that can still be cancelled for nothing
+	has, _ := guide.Wanted(q["has"])
+	online := q.Get("pay") == "online"
 	// current returns a private snapshot. Compact it in place instead of
 	// copying each listing into several growing slices on every search.
 	list := s.current()
 	out := list[:0]
 	for _, h := range list {
+		if h.has&has != has || online && !h.payOnline {
+			continue
+		}
 		if open && !h.Open || verified && !h.Verified || state != "" && state != h.State || city != "" && !strings.EqualFold(city, h.City) {
 			continue
 		}
 		if dated { // T162
 			h.Fit = s.fitOf(h, stay)
+			if cancel {
+				if _, ok := s.freeUntil(h.ID, stay.CheckIn); !ok || h.Fit.State != hotel.StayFree {
+					continue
+				}
+			}
 			if h.Fit.State == hotel.StaySmall || free && h.Fit.State != hotel.StayFree {
 				continue
 			}
@@ -563,7 +581,7 @@ type pageLink struct {
 
 // listKeys are the search settings kept from page to page, so a link to any
 // page shows the same list to whoever opens it.
-var listKeys = []string{"q", "has", "state", "city", "town", "role", "min", "rating", "max", "adults", "children", "rooms", "free", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+var listKeys = []string{"q", "has", "state", "city", "town", "role", "min", "rating", "max", "adults", "children", "rooms", "free", "cancel", "pay", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
 
 // pageURL is the address of one page of a list. Page 1 has no page number,
 // so it has a single address.
@@ -678,6 +696,11 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if path == "/demo" || path == "/questions" || path == "/saved" || path == "/contact" || path == "/privacy" || path == "/terms" {
 		return true
 	}
+	if find := path != "/" && path != "/for-hotels"; find && len(q["has"]) > 0 { // several ticks, one address
+		_, keys := guide.Wanted(q["has"])
+		q.Set("has", keys)
+		asked.Set("has", keys)
+	}
 	list, e := s.matches(q)
 	if e != nil {
 		// Keep the original search visible instead of silently dropping bad bounds.
@@ -742,6 +765,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	if stay, dated := s.stayWanted(q); find && dated && len(list) > 0 {
 		s.staySays(d, stay, every, list)
+		d["Days"] = s.nearbyDays(r.URL.EscapedPath(), asked, stay, every)
 	}
 	dates := url.Values{}
 	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms"} {
@@ -758,7 +782,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Image"] = s.cfg.PublicURL + list[0].CoverBig
 	}
 	filters := 0
-	for _, k := range []string{"state", "city", "min", "max", "rating", "check_in", "check_out", "open", "verified", "free"} {
+	for _, k := range []string{"state", "city", "min", "max", "rating", "open", "verified", "free", "cancel", "pay", "has"} {
 		if asked.Get(k) != "" {
 			filters++
 		}
@@ -787,6 +811,12 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["CityCenter"] = true
 	}
 	d["Find"] = find
+	if find {
+		d["On"] = filtersOn(r.URL.EscapedPath(), asked)
+		d["Facilities"], d["Has"] = guide.Facilities, ","+q.Get("has")+","
+		_, dated := s.stayWanted(q)
+		d["Dated"] = dated
+	}
 	if guideOn() && e == nil {
 		s.addGuide(r, asked, q, find, d)
 	}

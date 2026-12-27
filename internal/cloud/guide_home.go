@@ -59,7 +59,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		return
 	}
 	// Prices, "open now" and "verified" are only known for hotels that joined.
-	if asked.Get("min") != "" || asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
+	if asked.Get("min") != "" || asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("free") != "" || asked.Get("cancel") != "" || asked.Get("pay") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
 		return
 	}
 	if q.Has("lat") && q.Get("centre") == "" && q.Get("q") == "" && q.Get("state") == "" && q.Get("city") == "" {
@@ -74,6 +74,8 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		return
 	}
 	f := guide.Find{State: guide.State(q.Get("state")), City: clip(q.Get("city"), 80), Q: clip(q.Get("q"), 100), Limit: pageHotels}
+	var has string
+	f.Has, has = guide.Wanted(q["has"])
 	if st := guide.State(f.Q); st != "" && f.State == "" { // "Lagos", "Abuja"
 		f.State, f.Q = st, ""
 	}
@@ -94,6 +96,9 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	v := url.Values{}
 	if f.Q != "" {
 		v.Set("q", f.Q)
+	}
+	if has != "" {
+		v.Set("has", has)
 	}
 	if p.Total > pageHotels {
 		v.Set("page", "2")

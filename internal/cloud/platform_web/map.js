@@ -202,9 +202,9 @@ if(el('area')){
  document.querySelectorAll('.cards .stay').forEach(node=>{
   const pos=[+node.dataset.lat,+node.dataset.lng],name=node.querySelector('h3').textContent;bounds.push(pos);
   const a=document.createElement('a');a.href=node.querySelector('.book').href;a.textContent=name;
-  const rate=node.querySelector('.facts strong')?.textContent;
-  const label=rate?name+', from '+rate+' per night':name;
-  const icon=rate?L.divIcon({className:'rate-pin',html:tag(rate),iconSize:[98,36],iconAnchor:[49,36]}):pinIcon;
+  const full=node.querySelector('.chip.out'),facts=node.querySelector('.facts'),rate=full?'Sold out':facts.querySelector('strong')?.textContent;
+  const label=rate?name+', '+(full?'sold out on your dates':facts.textContent.replace(/\s+/g,' ').trim()):name;
+  const icon=rate?L.divIcon({className:full?'rate-pin out':'rate-pin',html:tag(rate),iconSize:[98,36],iconAnchor:[49,36]}):pinIcon;
   const marker=L.marker(pos,{icon,title:label,alt:label}).addTo(map).bindPopup(a);
   marker.on('popupopen',()=>node.classList.add('on-map')).on('popupclose',()=>node.classList.remove('on-map'));
   node.addEventListener('focusin',()=>marker.setZIndexOffset(1000));

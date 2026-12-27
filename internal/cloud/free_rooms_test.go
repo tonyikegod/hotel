@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"hms/internal/guide"
 	"hms/internal/hotel"
 )
 
@@ -109,6 +110,35 @@ func TestSearchByDates(t *testing.T) {
 			t.Error("says rooms are free without knowing:", q)
 		}
 	}
+	// Facilities, paying online and free cancellation narrow it down, and each
+	// filter can be taken off again.
+	s.directory.Lock()
+	s.directory.list[0].has, s.directory.list[2].has = guide.Bits([]string{"Free WiFi", "Swimming pool"}), guide.Bits([]string{"wifi"})
+	s.directory.list[2].payOnline = true
+	s.directory.Unlock()
+	for q, want := range map[string]string{"has=wifi": "1free 3free", "has=wifi&has=pool": "1free", "pay=online": "3free", "cancel=on&has=wifi": "1free 3free"} {
+		if got, _ := search("adults=2&" + q); got != want {
+			t.Errorf("%s: %s, want %s", q, got, want)
+		}
+	}
+	page = get(s, "/find?check_in="+in+"&check_out="+out+"&adults=2&has=wifi&has=pool&max=60000").Body.String()
+	for _, want := range []string{"Remove filter: Wi-Fi", "Remove filter: Swimming pool", "Remove filter: Up to ₦60,000", "taxes included", "Free to cancel until", `aria-current="date"`, "has=pool&amp;"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	// Tonight can no longer be cancelled for nothing.
+	tonight, tomorrow := lagosDate(s.now()), lagosDate(s.now().AddDate(0, 0, 1))
+	q := url.Values{"check_in": {tonight}, "check_out": {tomorrow}, "cancel": {"on"}}
+	if found, _ := s.matches(q); len(found) != 0 {
+		t.Error("free cancellation tonight:", len(found))
+	}
+	// The days around: the one that's sold out at hotel 2 has one hotel fewer.
+	w, _ := s.stayWanted(url.Values{"check_in": {in}, "check_out": {out}})
+	days := s.nearbyDays("/find", url.Values{"check_in": {in}, "check_out": {out}, "page": {"3"}}, w, s.current())
+	if len(days) != 7 || !days[3].Here || days[3].Free != 3 || days[0].Free != 4 || days[3].From != 9_000_000 || strings.Contains(days[0].URL, "page") {
+		t.Errorf("%+v", days)
+	}
 	// A room let go is found again after the next round, only that hotel read.
 	if _, err := h2.Release(ctx, held.Ref); err != nil {
 		t.Fatal(err)
@@ -184,4 +214,38 @@ func BenchmarkSearchByDates(b *testing.B) {
 			}
 		}
 	})
+}
+
+// The busiest page of results stays within its size: 24 hotels, each with a
+// price for the stay, the days around, and filters set.
+func TestDatedResultsAreSmall(t *testing.T) {
+	s := landingServer(t, 60)
+	ctx := context.Background()
+	h, err := s.hotels.get(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt, err := h.SaveRoomType(ctx, hotel.RoomType{Name: "Executive Double Room", Capacity: 2, RateKobo: 4_500_000, SellOnline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.SaveRoom(ctx, hotel.Room{Number: "1", RoomTypeID: rt.ID, Active: true, HKStatus: "clean"}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := h.OpenNights(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range s.directory.list {
+		s.directory.list[i].has = 511
+		s.freeRooms.all[s.directory.list[i].ID] = o
+	}
+	b := get(s, "/find?has=wifi,pool&free=on&check_in="+s.now().AddDate(0, 0, 9).Format("2006-01-02")+"&check_out="+s.now().AddDate(0, 0, 11).Format("2006-01-02")).Body
+	if n := strings.Count(b.String(), "Free on your dates"); n != 24 || b.Len() > 54000 {
+		t.Error(n, "hotels,", b.Len(), "bytes")
+	}
+	// One form reports a problem with any hotel on the page.
+	if w := post(s, "/report", url.Values{"problem": {"Closed"}}); w.Code != 404 {
+		t.Error("a report about no hotel:", w.Code)
+	}
 }

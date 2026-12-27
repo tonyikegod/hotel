@@ -15,7 +15,10 @@ import (
 
 // OpenNights is a hotel's rooms for sale online and when each is taken.
 type OpenNights struct {
-	types []openType
+	types     []openType
+	taxes     []taxRule
+	checkInAt string // for the cancellation rule
+	freeHours int
 	// Due is when the answer changes by itself: a hold runs out, or a guest
 	// still in the room at check-out time keeps it another night. Zero: only
 	// a change at the hotel changes it.
@@ -23,9 +26,61 @@ type OpenNights struct {
 }
 
 type openType struct {
-	capacity int
+	name          string
+	capacity      int
+	rate, weekend int64
+	seasons       []openSeason // those that fit it, the one that counts first
+	rooms         [][]nights   // when each room is taken
+}
+
+// openSeason is a Season's nights and what it does to the price.
+type openSeason struct {
+	from, to uint16 // both nights included
 	rate     int64
-	rooms    [][]nights // when each room is taken
+	pct      int
+}
+
+// price is priceStay from memory.
+func (t openType) price(in, out uint16) int64 {
+	var total int64
+	for d := in; d < out; d++ {
+		rate := t.rate
+		if wd := (int(d) + 3) % 7; t.weekend > 0 && (wd == 5 || wd == 6) { // dayZero was a Wednesday
+			rate = t.weekend
+		}
+		for _, s := range t.seasons {
+			if s.from <= d && d <= s.to {
+				if s.rate > 0 {
+					rate = s.rate
+				} else {
+					rate = (rate*int64(100+s.pct) + 5000) / 10000 * 100
+				}
+				break
+			}
+		}
+		total += rate
+	}
+	return total
+}
+
+// tax is computeTaxes for the room charge of a stay from checkIn.
+func (o OpenNights) tax(checkIn string, room int64) int64 {
+	var total int64
+	for _, r := range o.taxes {
+		if r.from <= checkIn && (r.to == "" || checkIn < r.to) {
+			total += (room*int64(r.RateBP) + 5000) / 10000
+		}
+	}
+	return total
+}
+
+// FreeCancelUntil is when free cancellation ends for a stay from checkIn.
+func (o OpenNights) FreeCancelUntil(checkIn string) time.Time {
+	t, err := freeCancelUntil(checkIn, o.checkInAt, o.freeHours)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // nights is a stay as days since dayZero: from the first night up to, not
@@ -54,22 +109,23 @@ func (h *Hotel) OpenNights(ctx context.Context) (OpenNights, error) {
 	if err != nil {
 		return out, err
 	}
-	rows, err := h.db.QueryContext(ctx, `SELECT rt.id, rt.capacity, rt.rate_kobo, r.id FROM room_types rt JOIN rooms r ON r.room_type_id = rt.id
+	rows, err := h.db.QueryContext(ctx, `SELECT rt.id, rt.name, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, r.id FROM room_types rt JOIN rooms r ON r.room_type_id = rt.id
 		WHERE rt.sell_online = 1 AND r.active = 1 AND r.hk_status != 'out_of_order' ORDER BY rt.rate_kobo, rt.id, r.id`)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	type place struct{ kind, room int }
-	at, last := map[int64]place{}, int64(0)
+	at, kinds, last := map[int64]place{}, map[int64]int{}, int64(0)
 	for rows.Next() {
-		var typeID, roomID, rate int64
-		var capacity int
-		if err := rows.Scan(&typeID, &capacity, &rate, &roomID); err != nil {
+		var typeID, roomID int64
+		var t openType
+		if err := rows.Scan(&typeID, &t.name, &t.capacity, &t.rate, &t.weekend, &roomID); err != nil {
 			return out, err
 		}
 		if len(out.types) == 0 || typeID != last {
-			out.types, last = append(out.types, openType{capacity: capacity, rate: rate}), typeID
+			out.types, last = append(out.types, t), typeID
+			kinds[typeID] = len(out.types) - 1
 		}
 		k := &out.types[len(out.types)-1]
 		at[roomID] = place{len(out.types) - 1, len(k.rooms)}
@@ -79,6 +135,43 @@ func (h *Hotel) OpenNights(ctx context.Context) (OpenNights, error) {
 		return out, err
 	}
 	rows.Close()
+
+	if out.taxes, err = loadTaxRules(h.db); err != nil {
+		return out, err
+	}
+	if err := h.db.QueryRowContext(ctx, `SELECT check_in_time, cancel_free_hours FROM hotel_profile WHERE id = 1`).Scan(&out.checkInAt, &out.freeHours); err != nil {
+		return out, err
+	}
+	seasons, err := h.db.QueryContext(ctx, `SELECT start_date, end_date, coalesce(room_type_id, 0), rate_kobo, adjust_pct FROM seasons
+		WHERE active = 1 AND end_date >= ? ORDER BY room_type_id IS NULL, id DESC`, h.Today())
+	if err != nil {
+		return out, err
+	}
+	defer seasons.Close()
+	for seasons.Next() {
+		var from, to string
+		var typeID int64
+		var s openSeason
+		if err := seasons.Scan(&from, &to, &typeID, &s.rate, &s.pct); err != nil {
+			return out, err
+		}
+		var okA, okB bool
+		if s.from, okA = dayNumber(from); !okA {
+			continue
+		}
+		if s.to, okB = dayNumber(to); !okB {
+			continue
+		}
+		for id, i := range kinds {
+			if typeID == 0 || typeID == id {
+				out.types[i].seasons = append(out.types[i].seasons, s)
+			}
+		}
+	}
+	if err := seasons.Err(); err != nil {
+		return out, err
+	}
+	seasons.Close()
 
 	due := func(t time.Time) {
 		if t.After(now) && (out.Due.IsZero() || t.Before(out.Due)) {
@@ -147,12 +240,15 @@ const (
 type StayFit struct {
 	State string `json:"state"`
 	Rooms int    `json:"rooms,omitempty"` // may be more than asked for, if the party needs them
-	// RateKobo is the usual nightly rate of those rooms together. Weekend and
-	// season prices and taxes can change the total.
-	RateKobo int64  `json:"rate_kobo,omitempty"`
-	Left     int    `json:"left,omitempty"` // free rooms that could be one of them
-	Next     string `json:"next,omitempty"` // full: when the same stay can start
-	NextOut  string `json:"next_out,omitempty"`
+	// TotalKobo is what those rooms cost for the whole stay, taxes included:
+	// the total the hotel's own page shows. RateKobo is the average night
+	// before taxes.
+	TotalKobo int64  `json:"total_kobo,omitempty"`
+	RateKobo  int64  `json:"rate_kobo,omitempty"`
+	Room      string `json:"room,omitempty"` // the kind of room, when it is one
+	Left      int    `json:"left,omitempty"` // free rooms that could be one of them
+	Next      string `json:"next,omitempty"` // full: when the same stay can start
+	NextOut   string `json:"next_out,omitempty"`
 }
 
 // StayWanted is what a guest looks for.
@@ -172,19 +268,47 @@ func (o OpenNights) Fit(w StayWanted) StayFit {
 	for i := range o.types {
 		free = append(free, o.types[i].free(in, out))
 	}
-	if rate, n := o.cheapest(w, free); n > 0 {
+	var pay [8]int64
+	price := pay[:0]
+	for i, t := range o.types {
+		p := int64(0)
+		if free[i] > 0 {
+			p = t.price(in, out)
+			p += o.tax(w.CheckIn, p)
+		}
+		price = append(price, p)
+	}
+	if total, room, n := o.cheapest(w, free, price); n > 0 {
 		left := 0
 		for i, t := range o.types {
 			if n > 1 || t.capacity >= w.Adults+w.Children {
 				left += free[i]
 			}
 		}
-		return StayFit{State: StayFree, Rooms: n, RateKobo: rate, Left: left}
+		f := StayFit{State: StayFree, Rooms: n, TotalKobo: total, Left: left}
+		if n == 1 {
+			f.Room = o.types[room].name
+		}
+		// Taxes are a share of the price, so the night before taxes follows
+		// from the total; one room, nearly always, is worked out exactly.
+		night := int64(out - in)
+		if n == 1 {
+			f.RateKobo = o.types[room].price(in, out) / night
+		} else {
+			bp := int64(10000)
+			for _, r := range o.taxes {
+				if r.from <= w.CheckIn && (r.to == "" || w.CheckIn < r.to) {
+					bp += int64(r.RateBP)
+				}
+			}
+			f.RateKobo = (total*10000/bp/night + 50) / 100 * 100
+		}
+		return f
 	}
 	for i := range o.types {
 		free[i] = len(o.types[i].rooms)
 	}
-	if _, n := o.cheapest(w, free); n > 0 {
+	if _, _, n := o.cheapest(w, free, price); n > 0 {
 		return StayFit{State: StayFull}
 	}
 	return StayFit{State: StaySmall}
@@ -225,19 +349,23 @@ func (t openType) free(in, out uint16) int {
 
 // cheapest finds the least dear rooms that sleep the party, using as few more
 // than asked for as it can, up to what can be booked online at once. Each room
-// needs an adult. 0 rooms: there is no way.
-func (o OpenNights) cheapest(w StayWanted, free []int) (int64, int) {
+// needs an adult. 0 rooms: there is no way. One room: also which kind.
+func (o OpenNights) cheapest(w StayWanted, free []int, price []int64) (total int64, room, rooms int) {
 	party := w.Adults + w.Children
-	if w.Rooms == 1 { // nearly every search: types are in order of price
+	if w.Rooms == 1 { // nearly every search
+		room = -1
 		for i, t := range o.types {
-			if free[i] > 0 && t.capacity >= party {
-				return t.rate, 1
+			if free[i] > 0 && t.capacity >= party && (room < 0 || price[i] < price[room]) {
+				room = i
 			}
+		}
+		if room >= 0 {
+			return price[room], room, 1
 		}
 	}
 	most := min(MaxOnlineRooms, w.Adults)
 	if w.Rooms > most || party > 40 {
-		return 0, 0
+		return 0, 0, 0
 	}
 	// best[n][c]: the least n rooms sleeping c (or more, at c = party) can cost.
 	const none = int64(1) << 62
@@ -256,15 +384,15 @@ func (o OpenNights) cheapest(w StayWanted, free []int) (int64, int) {
 						continue
 					}
 					to := min(party, c+t.capacity)
-					best[n][to] = min(best[n][to], best[n-1][c]+t.rate)
+					best[n][to] = min(best[n][to], best[n-1][c]+price[i])
 				}
 			}
 		}
 	}
 	for n := w.Rooms; n <= most; n++ {
 		if best[n][party] < none {
-			return best[n][party], n
+			return best[n][party], 0, n
 		}
 	}
-	return 0, 0
+	return 0, 0, 0
 }

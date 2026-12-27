@@ -40,6 +40,15 @@ func TestOpenNightsAgreeWithAvailability(t *testing.T) {
 					}
 				}
 				got := o.Fit(StayWanted{in, out, guests, 0, 1})
+				least := int64(0)
+				for _, x := range list {
+					if x.Capacity >= guests && x.Free > 0 && (least == 0 || x.GrandKobo < least) {
+						least = x.GrandKobo
+					}
+				}
+				if got.Rooms == 1 && got.TotalKobo != least {
+					t.Fatalf("%s: %s to %s for %d: %d kobo from memory, the hotel asks %d", when, in, out, guests, got.TotalKobo, least)
+				}
 				if got.Rooms == 1 && got.Left != want || got.Rooms != 1 && want != 0 {
 					t.Fatalf("%s: %s to %s for %d: summary %+v, database %d free", when, in, out, guests, got, want)
 				}
@@ -47,6 +56,25 @@ func TestOpenNightsAgreeWithAvailability(t *testing.T) {
 		}
 	}
 	check("empty")
+	// Weekend prices, seasons for one kind and for all, up and down, and a tax
+	// that starts later: the totals must still be the hotel's own.
+	for i, rt := range []RoomType{double, suite} {
+		rt.WeekendRateKobo = rt.RateKobo + int64(i+1)*333_300
+		if _, err := h.SaveRoomType(ctx, rt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []Season{{Name: "All up", StartDate: day(3), EndDate: day(9), AdjustPct: 17}, {Name: "Doubles", StartDate: day(6), EndDate: day(7), RoomTypeID: &double.ID, RateKobo: 9_100_000},
+		{Name: "Off", StartDate: day(1), EndDate: day(12), RoomTypeID: &suite.ID, AdjustPct: -50}, {Name: "Later", StartDate: day(8), EndDate: day(15), AdjustPct: -13}} {
+		x.Active = true
+		if _, err := h.SaveSeason(ctx, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.SaveTax(ctx, Tax{Name: "Tourism levy", RateBP: 333, AppliesTo: "all", Active: true, EffectiveFrom: day(5)}); err != nil {
+		t.Fatal(err)
+	}
+	check("prices")
 	for i := range 25 {
 		a := rnd.IntN(12)
 		kind := double.ID
@@ -94,7 +122,7 @@ func TestOpenNightsForParties(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := o.Fit(StayWanted{"2026-12-10", "2026-12-12", adults, children, rooms})
-		return fmt.Sprintf("%s %d %d", f.State, f.Rooms, f.RateKobo/100)
+		return fmt.Sprintf("%s %d %d", f.State, f.Rooms, f.RateKobo/100) // two nights, 7.5% tax
 	}
 	for _, x := range []struct {
 		adults, children, rooms int
@@ -113,10 +141,10 @@ func TestOpenNightsForParties(t *testing.T) {
 			t.Errorf("%d adults, %d children, %d rooms: %s, want %s", x.adults, x.children, x.rooms, got, x.want)
 		}
 	}
-	if _, err := h.HoldRooms(ctx, wantRooms("a", 32_250_000, RoomWanted{double.ID, 1, 0}, RoomWanted{suite.ID, 1, 0}), time.Hour); err != nil && CodeOf(err) != "conflict" {
+	if _, err := h.HoldRooms(ctx, wantRooms("a", 32_250_000, RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0}, RoomWanted{RoomTypeID: suite.ID, Adults: 1, Children: 0}), time.Hour); err != nil && CodeOf(err) != "conflict" {
 		t.Fatal(err)
 	}
-	if _, err := h.HoldRooms(ctx, wantRooms("b", 25_800_000, RoomWanted{double.ID, 1, 0}, RoomWanted{suite.ID, 1, 0}), time.Hour); err != nil {
+	if _, err := h.HoldRooms(ctx, wantRooms("b", 25_800_000, RoomWanted{RoomTypeID: double.ID, Adults: 1, Children: 0}, RoomWanted{RoomTypeID: suite.ID, Adults: 1, Children: 0}), time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if got := fit(3, 0, 1); got != "full 0 0" {

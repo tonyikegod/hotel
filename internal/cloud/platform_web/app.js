@@ -213,6 +213,8 @@ document.querySelectorAll('.cards .stay').forEach(node=>{
  node.querySelector('.share').href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
 });
 
+// The row of days opens on the guest's own day.
+{const row=document.querySelector('.days'),here=row?.querySelector('[aria-current]');if(here)row.scrollLeft=here.offsetLeft-row.offsetLeft-(row.clientWidth-here.offsetWidth)/2}
 // Keep both date fields and both price bounds consistent on-screen.
 for(const form of document.querySelectorAll('form[action="/find"]')){
  const pair=(low,high,message)=>{
