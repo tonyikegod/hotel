@@ -177,6 +177,22 @@ device's internet connection instead.
 
 ## Online payment (Paystack)
 
+Guest checkout shows dates, adults and children, room charges, taxes and the
+stay total. The hotel checks capacity and recalculates the price when holding
+the room. Search prices are starting nightly rates. Check the hotel page for
+actual availability and the total. Online checkout covers one room at a time.
+
+Update hotel PCs before the VPS for this release. Older PCs cannot handle
+multi-guest requests and cannot check a submitted quote on a single-guest
+request. A multi-guest request to an older PC stops with an update message.
+No new settings, dependencies or database migrations are needed.
+
+If checkout has already started, check the original payment and the booking
+before trying again. A pending payment does not say whether the guest was
+debited. An unmatched Paystack charge needs manual reconciliation against
+the reference, NGN currency and exact amount in kobo before any new payment
+or refund. Do not ask the guest to pay twice.
+
 1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
    key). Also set `HMS_PAYSTACK_WEBHOOK_SECRET` (the `whsec_…` signing
    secret) if your Paystack dashboard has one. Both the newer
@@ -1915,6 +1931,10 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+Review [the T158 audit and test plan](docs/ghms-engineering-2026-12-27.md).
+Pilot the PC update, changed quotes, interrupted payments and recovery with
+test credentials first. Verify a real settlement only during an approved pilot.
 
 Pilot the [Telegram desk](docs/telegram.md) with one owner and one staff account before offering registration codes to everyone.
 
