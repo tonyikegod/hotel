@@ -70,6 +70,17 @@ type Find struct {
 	Limit          int
 }
 
+// Twins says another published hotel has the same name in the same town,
+// so the page's title needs more to tell them apart (T156).
+func (g *Store) Twins(ctx context.Context, c Card) bool {
+	if c.key == "" || c.City == "" {
+		return false
+	}
+	var n int
+	g.DB.QueryRowContext(ctx, `SELECT count(*) FROM hotels WHERE `+live+` AND name_key=? AND city=? COLLATE NOCASE AND state=? AND id!=?`, c.key, c.City, c.State, c.ID).Scan(&n)
+	return n > 0
+}
+
 const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,pin_precision`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {

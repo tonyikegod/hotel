@@ -374,12 +374,17 @@ func TestNewHotelsAreOfferedAtOnce(t *testing.T) {
 // shows; what the page has comes only when it fits (T154).
 func TestHotelTitlesFitGoogle(t *testing.T) {
 	long := guide.Detail{Card: guide.Card{Name: "Harmony Crest Hotel and Suites", City: "Victoria Island", State: "Lagos", Phone: "+2348031234567", Address: "1 Test Street"}}
-	if title, _ := hotelWords(long); title != "Harmony Crest Hotel and Suites, Victoria Island, Lagos" {
+	if title, _ := hotelWords(long, false); title != "Harmony Crest Hotel and Suites, Victoria Island, Lagos" {
 		t.Errorf("a long name: %q", title)
 	}
 	short := guide.Detail{Card: guide.Card{Name: "Palm Inn", City: "Ikeja", State: "Lagos", Phone: "+2348031234567", Address: "1 Test Street"}}
-	if title, _ := hotelWords(short); title != "Palm Inn, Ikeja, Lagos: phone and address" {
+	if title, _ := hotelWords(short, false); title != "Palm Inn, Ikeja, Lagos: phone and address" {
 		t.Errorf("a short name: %q", title)
+	}
+	// Two of one name in one town: the street tells them apart (T156).
+	twin := guide.Detail{Card: guide.Card{Name: "Transit Inn", City: "Ikeja", State: "Lagos", Address: "12 Allen Avenue, Ikeja"}}
+	if title, _ := hotelWords(twin, true); title != "Transit Inn, 12 Allen Avenue, Ikeja, Lagos: address" {
+		t.Errorf("a twin: %q", title)
 	}
 }
 
@@ -418,5 +423,44 @@ func TestSearchEnginesMayReadFaster(t *testing.T) {
 	}
 	if n := read("203.0.113.9", "Mozilla/5.0"); n == 0 {
 		t.Error("a person reading 150 pages a minute keeps the usual limit")
+	}
+}
+
+// TestVisitorBehindCloudflare: with Cloudflare's proxy on, each visitor
+// keeps their own address; a CF-Connecting-IP from anyone else is ignored
+// (T156).
+func TestVisitorBehindCloudflare(t *testing.T) {
+	s := &Server{cfg: Config{TrustProxy: true}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("X-Forwarded-For", "104.16.5.9") // what Caddy saw: a Cloudflare address
+	r.Header.Set("CF-Connecting-IP", "41.58.1.2")
+	if ip := s.clientIP(r); ip != "41.58.1.2" {
+		t.Errorf("behind Cloudflare: %s", ip)
+	}
+	r.Header.Set("X-Forwarded-For", "41.58.9.9") // a visitor straight to the server, faking the header
+	if ip := s.clientIP(r); ip != "41.58.9.9" {
+		t.Errorf("a faked header was believed: %s", ip)
+	}
+	r = httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "[2606:4700::1]:443"
+	r.Header.Set("CF-Connecting-IP", "2c0f:f5c0::7")
+	if ip := (&Server{}).clientIP(r); ip != "2c0f:f5c0::7" {
+		t.Errorf("IPv6 from Cloudflare: %s", ip)
+	}
+}
+
+// TestTwinHotelsGetTheirStreet: two published hotels of one name in one town
+// get titles that differ (T156).
+func TestTwinHotelsGetTheirStreet(t *testing.T) {
+	s := bigGuide(t)
+	s.guide.DB.Exec(`UPDATE hotels SET name='Lekki Stay 10', name_key=(SELECT name_key FROM hotels WHERE name='Lekki Stay 10') WHERE name='Lekki Stay 11'`)
+	var a, b int64
+	var key string
+	s.guide.DB.QueryRow(`SELECT min(id),max(id),replace(name_key,' ','-') FROM hotels WHERE name='Lekki Stay 10'`).Scan(&a, &b, &key)
+	title := regexp.MustCompile(`<title>([^<]*)</title>`)
+	one := title.FindStringSubmatch(get(s, fmt.Sprintf("/directory/hotel/%d/%s", a, key)).Body.String())
+	two := title.FindStringSubmatch(get(s, fmt.Sprintf("/directory/hotel/%d/%s", b, key)).Body.String())
+	if one == nil || two == nil || one[1] == two[1] || !strings.Contains(one[1], "Example Street") {
+		t.Errorf("twins: %v / %v", one, two)
 	}
 }
