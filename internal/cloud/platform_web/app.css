@@ -164,6 +164,7 @@ article h3:first-child,article small+h3{margin-top:10px}
 .dest a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:4/4.6;overflow:hidden;border-radius:20px;color:#fff;isolation:isolate}
 .dest a:hover{text-decoration:none}.dest a::after{content:"";position:absolute;inset:52% 0 0;z-index:-1;background:linear-gradient(#0c1a3600,#0c1a36e6 76%)}
 .dest img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;transition:transform .4s}.dest a:hover img{transform:scale(1.04)}
+.by{margin:8px 0 0;text-align:right;font-size:13px}.by a{display:inline-block;padding:6px 0;color:var(--muted)}
 .dest b,.dest span{display:block;padding:0 20px}.dest b{font-size:24px;line-height:1.2;letter-spacing:-.02em}.dest span{padding-bottom:18px;font-size:15px;color:#dbe4f6}
 .head{display:flex;align-items:end;justify-content:space-between;gap:8px 20px;margin:56px 0 20px}.head h2{margin:0}.head p{margin:4px 0 0;color:var(--muted)}
 .head>a{gap:5px;flex:none;display:inline-flex;align-items:center;min-height:44px;font-weight:600}
