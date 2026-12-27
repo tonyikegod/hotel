@@ -36,3 +36,24 @@ func TestNoBookingsHereIsSaidPlainly(t *testing.T) {
 		t.Error("a search that finds nothing at all lost its advice")
 	}
 }
+
+// TestUnknownPageHasAWayBack: a mistyped address on the platform answered
+// Go's plain "404 page not found". It is a page with search and the states
+// now, still 404 and kept out of search engines; APIs and files keep their
+// short answer (T166).
+func TestUnknownPageHasAWayBack(t *testing.T) {
+	s, _ := guideServer(t)
+	w := get(s, "/hotels-in-lagoss")
+	b := w.Body.String()
+	if w.Code != 404 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(b, "<h1>Page not found</h1>") || !strings.Contains(b, `href="/directory"`) || !strings.Contains(b, "noindex") {
+		t.Errorf("%d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, p := range []string{"/api/nothing-here", "/missing-picture.webp", "/edge/v1/nothing"} {
+		if w := get(s, p); w.Code != 404 || strings.Contains(w.Body.String(), "Page not found") {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
+	if w := get(s, "/find"); w.Code != 200 {
+		t.Error("a real page:", w.Code)
+	}
+}

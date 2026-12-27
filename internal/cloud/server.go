@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -483,7 +484,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveHotel(w, r, t, "", r.URL.Path)
 		return
 	}
+	if _, pattern := s.mux.Handler(r); pattern == "" && pageAddress(r) {
+		// A mistyped or old address on the platform got Go's plain-text
+		// "404 page not found", with no way back (T166).
+		s.guidePage(w, r, http.StatusNotFound, "Page not found", map[string]any{"View": "message", "NoIndex": true,
+			"Text": "This page doesn’t exist, or it has moved. Search for a hotel, or see every state."})
+		return
+	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// pageAddress is a request a person's browser makes for a page: not an API,
+// a hotel PC's link, a dashboard's own routes or a file such as a picture,
+// which keep a short answer.
+func pageAddress(r *http.Request) bool {
+	p := r.URL.Path
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || strings.Contains(path.Base(p), ".") {
+		return false
+	}
+	for _, pre := range []string{"/api/", "/edge/", "/owner/", "/admin/", "/staff/", "/v1/"} {
+		if strings.HasPrefix(p, pre) {
+			return false
+		}
+	}
+	return true
 }
 
 // wwwHost says whether the request came to www. in front of the platform's
