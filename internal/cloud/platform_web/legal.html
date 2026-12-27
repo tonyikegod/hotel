@@ -82,4 +82,10 @@
 
 <h2>Changes and law</h2>
 <p>We may update these terms; the date above shows the latest version, and hotels will be told about important changes. These terms are governed by the laws of the Federal Republic of Nigeria. Questions: {{template "reach" .}}.</p>
+
+<h2 id="photos">Photo credits</h2>
+<p>The pictures of places on our home page come from Wikimedia Commons. We cropped them and made them smaller; each stays under its photographer's licence. They show the place, not a hotel, and the photographers don't endorse us.</p>
+<ul>{{range landmarks}}
+<li><a href="{{.Source}}" rel="noopener">{{.Name}}</a>, by {{.By}}, <a href="{{.LicenceURL}}" rel="noopener license">{{.LicenceName}}</a></li>{{end}}
+</ul>
 </div>{{end}}

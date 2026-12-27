@@ -648,9 +648,9 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 			t.Errorf("%s: %s", p, v)
 		}
 	}
-	// Every destination has a drawing that is really there.
+	// Every destination has a photo or a drawing that is really there.
 	for state := range states {
-		if w := get(s, scene(state, "")); w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" {
+		if w := get(s, scene(state, "")); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "image/") {
 			t.Errorf("%s has no picture: %d %s", state, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
