@@ -1973,7 +1973,7 @@ Point both ghms.ng and *.ghms.ng to the VPS and use both names in the Caddy bloc
 
 Use /signup. Only final confirmation registers a hotel. Register the Termii sender ID, configure HMS_TERMII_KEY and HMS_TERMII_SENDER, and set HMS_OTP_SMS_CHANNEL=dnd for Nigerian DND numbers after approval. HMS_OTP_DAILY_CAP defaults to 300 per rolling day. Set HMS_ADMIN_CHAT_ID for Telegram notices. For isolated development only, without a sender, HMS_DEV_OTP_LOG=1 logs the code. Use HTTPS for the secure wizard cookie. Owners can sign in by phone or email and reset by SMS. Unverified drafts expire after a day and unfinished verified drafts after 30 days.
 
-**Questions from owners (T82).** `/for-hotels` shows five, `/questions` all 35. They live in `internal/cloud/questions.go` and say only what the system does today: change them when it changes. While no price is set the pages say there is no charge right now, not ₦0.
+**Frequently asked questions (T82).** `/for-hotels` shows five, `/questions` all 120 in twelve topics for guests, hotel owners, staff and job seekers. The questions page has topic navigation and local, optional text filtering; privacy and terms have section navigation without changing their policy text. They live in `internal/cloud/questions.go` and say only what the system does today: change them when it changes. While no price is set the pages say there is no charge right now, not ₦0.
 
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 

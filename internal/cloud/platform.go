@@ -267,6 +267,8 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		d["Title"], d["NoIndex"] = "Saved hotels", true
 	case "/contact": // T70
 		d["Contact"] = contactDetails()
+	case "/questions":
+		d["Title"], d["Desc"] = "Frequently asked questions", "Answers about booking hotels, payments, hotel management, jobs, privacy and support."
 	case "/privacy": // T71
 		d["Title"], d["Contact"], d["Desc"] = "Privacy policy", contactDetails(), "What "+Brand()+" keeps about guests and hotels, why, and how to ask us to delete it."
 	case "/terms":
