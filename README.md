@@ -2065,6 +2065,12 @@ search or scan its code. If a guest pays after the hold ran out and any room has
 gone, no room is booked and the payment shows as owed back, as for one room.
 A hotel PC must be on this release or later: older ones refuse with a clear
 message and hold nothing. Bank transfer to the hotel is not offered here.
+**Destination photos (T161).** The "Popular destinations" tiles show a real
+landmark of the state, from Wikimedia Commons. Photographers are credited on
+the terms page (`/terms#photos`), as their licences require: keep that list.
+To add a state, follow the note at the top of `internal/cloud/landmarks.go`; a
+state without a photo shows our own drawing. Use only photos marked public
+domain, CC BY or CC BY-SA, never one copied from a search page.
 
 **Search by dates (T162).** When a guest gives dates, `/find` says which hotels
 have a room free for them, for how many guests and rooms, and from what nightly
