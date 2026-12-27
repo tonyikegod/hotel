@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The help centre (T157): short guides at /help for guests, hotels and people
+// The help centre (T158): short guides at /help for guests, hotels and people
 // looking for hotel work, each step with a picture of the real screen. The
 // words say only what the site does today: change them here when it changes,
 // and take the pictures again with tools/uicheck/handbook.py.

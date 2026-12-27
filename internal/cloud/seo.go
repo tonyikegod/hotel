@@ -162,9 +162,19 @@ func hotelAbout(h guide.Detail) string {
 
 // hotelWords is the title and description of a listed hotel's page. They name
 // only what the page has.
-func hotelWords(h guide.Detail) (title, desc string) {
+func hotelWords(h guide.Detail, twin bool) (title, desc string) {
 	title = h.Name
-	for _, p := range []string{h.City, place(h.State)} {
+	// Two hotels of one name in one town (a chain's branches): the street
+	// tells them apart (T157).
+	if street, _, _ := strings.Cut(h.Address, ","); twin && strings.TrimSpace(street) != "" && !strings.EqualFold(strings.TrimSpace(street), h.City) {
+		title += ", " + strings.TrimSpace(street)
+	}
+	for i, p := range []string{h.City, place(h.State)} {
+		// The state goes when the title is long already and the town says
+		// where (T157): Google shows about 60 characters.
+		if i == 1 && h.City != "" && len([]rune(title+", "+p)) > 60 {
+			break
+		}
 		if p != "" && !strings.Contains(strings.ToLower(title), strings.ToLower(p)) {
 			title += ", " + p
 		}
@@ -408,7 +418,7 @@ func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	for _, p := range []string{"/", "/find", "/for-hotels", "/questions", "/demo", "/contact", "/privacy", "/terms"} {
 		m.add(s.cfg.PublicURL+p, "", "")
 	}
-	for _, p := range helpPaths() { // T157
+	for _, p := range helpPaths() { // T158
 		m.add(s.cfg.PublicURL+p, "", "")
 	}
 	// Hotel jobs (T137): the list and every open advert.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""handbook: take the pictures of the help pages (T157, dev only).
+"""handbook: take the pictures of the help pages (T158, dev only).
 
 It starts ghms.ng with invented hotels (TestHandbookServer), walks through it on
 a phone the way a person does, and saves each picture, with a ring around what

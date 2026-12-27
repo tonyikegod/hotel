@@ -12,7 +12,7 @@ import (
 
 // TestHandbookServer is not a test. tools/uicheck/handbook.py starts it to
 // take the pictures of the help pages from the real site with invented hotels
-// (T157): HMS_SHOTS is a folder where it leaves its address and the last SMS,
+// (T158): HMS_SHOTS is a folder where it leaves its address and the last SMS,
 // and it runs until a file called stop appears there.
 func TestHandbookServer(t *testing.T) {
 	dir := os.Getenv("HMS_SHOTS")

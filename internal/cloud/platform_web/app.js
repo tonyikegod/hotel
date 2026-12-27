@@ -10,7 +10,7 @@ if(install){
  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)install.hidden=false;
  install.onclick=async()=>{if(!promptInstall)return alert('Tap Share → Add to Home Screen');await promptInstall.prompt();install.hidden=true;promptInstall=null};
 }
-// A guide prints with every picture on it: those further down load first (T157).
+// A guide prints with every picture on it: those further down load first (T158).
 const paper=document.querySelector('[data-print]');
 if(paper){paper.hidden=false;paper.onclick=async()=>{const pics=[...document.querySelectorAll('.hb-shot')];pics.forEach(i=>i.loading='eager');await Promise.race([Promise.all(pics.map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,8000))]);print()}}
 const menu=document.querySelector('.menu');

@@ -696,7 +696,7 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
   .btn.jx-jump{display:flex;width:100%;margin-top:22px;min-height:52px}}
 @media(max-width:420px){.jx-side{padding-left:0}}
 
-/* T157: the help centre. Words on the left, the real screen on the right. */
+/* T158: the help centre. Words on the left, the real screen on the right. */
 .hb{max-width:1080px;margin:0 auto}
 .hb-crumbs{display:flex;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:15px;margin:4px 0 0}.hb-crumbs a{min-height:44px;margin:-11px 0;display:flex;align-items:center}.hb-crumbs span{display:flex;align-items:center}
 .hb-head{padding:28px 0 8px}.hb-head h1{margin:0 0 10px;font-size:clamp(32px,4.6vw,48px);line-height:1.08;letter-spacing:-.03em}.hb-head .lead{margin:0}

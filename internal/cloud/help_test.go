@@ -8,7 +8,7 @@ import (
 )
 
 // Every guide opens, is small, and shows a picture that exists at each step;
-// every page's foot leads to all of them (T157).
+// every page's foot leads to all of them (T158).
 func TestHelpGuides(t *testing.T) {
 	s := landingServer(t, 1)
 	index, home, sm := get(s, "/help").Body.String(), get(s, "/").Body.String(), get(s, "/sitemap-pages.xml").Body.String()

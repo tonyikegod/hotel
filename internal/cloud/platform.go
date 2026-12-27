@@ -58,7 +58,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	for _, p := range []string{"/for-hotels", "/questions", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
-	m.HandleFunc("GET /help", s.helpPage) // T157
+	m.HandleFunc("GET /help", s.helpPage) // T158
 	m.HandleFunc("GET /help/{guide}", s.helpPage)
 	m.Handle("GET /fonts/", keepFor(staffapi.Assets(), "public, max-age=31536000"))
 	m.HandleFunc("GET /map/{version}/{z}/{x}/{y}", s.mapTile) // T75

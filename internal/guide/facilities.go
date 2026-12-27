@@ -52,19 +52,73 @@ func (f Facility) With() string {
 // sameThing is other names sources give one facility.
 var sameThing = map[string]string{"pool": "swimming pool", "wi fi": "wifi", "free wifi": "wifi", "free wi fi": "wifi", "air conditioner": "air conditioning", "ac": "air conditioning"}
 
-// once leaves out a facility listed twice, also as "Pool" and "Swimming Pool".
+// facilityKinds name the facilities sources write in many ways (T157):
+// "Bar" and "Bar/lounge", "Restaurant" and "Restaurants", "24 Hours
+// Electricity" and "Power backup" are one thing each. The first word list
+// that matches gives the facility, shown by its one name.
+var facilityKinds = []struct {
+	name  string
+	words []string // any of these words or phrases in the key
+}{
+	{"Wi-Fi", []string{"wifi", "wi fi", "wireless", "internet"}},
+	{"Swimming pool", []string{"pool"}},
+	{"Parking", []string{"parking", "car park", "carpark"}},
+	{"Restaurant", []string{"restaurant", "eatery", "dining"}},
+	{"Bar and lounge", []string{"bar", "lounge", "pub"}},
+	{"Gym", []string{"gym", "fitness"}},
+	{"Air conditioning", []string{"air conditioning", "air conditioner", "air condition", "a c", "ac"}},
+	{"Power backup", []string{"electricity", "power", "generator", "inverter", "constant light", "24 hours light", "24hrs light"}},
+	{"Event space", []string{"conference", "event", "meeting", "banquet", "hall"}},
+	{"Security", []string{"security", "guard", "cctv"}},
+	{"Laundry", []string{"laundry", "dry clean"}},
+	{"Room service", []string{"room service"}},
+	{"Breakfast", []string{"breakfast"}},
+	{"Airport shuttle", []string{"shuttle", "airport pickup", "airport pick up", "airport transfer"}},
+}
+
+// facilityKind is the one name for a facility written any way, or "".
+func facilityKind(x string) string {
+	k := " " + Key(x) + " "
+	for _, not := range []string{" pool table", " snooker", " billiard"} { // games, not a swimming pool
+		if strings.Contains(k, not) {
+			return ""
+		}
+	}
+	for _, f := range facilityKinds {
+		for _, w := range f.words {
+			// whole words, with a plural s allowed: "restaurants", "bars"
+			if strings.Contains(k, " "+w+" ") || strings.Contains(k, " "+w+"s ") {
+				return f.name
+			}
+		}
+	}
+	return ""
+}
+
+// once leaves out a facility listed twice, also written two ways ("Pool" and
+// "Swimming Pool", "Bar" and "Bar/lounge"), and shows each known one by its
+// one name. Others keep the source's words.
 func once(list []string) (out []string) {
 	at := map[string]int{}
 	for _, x := range list {
-		k := Key(x)
+		x = strings.TrimSpace(x)
+		if x == "" {
+			continue
+		}
+		show, k := x, Key(x)
 		if y := sameThing[k]; y != "" {
 			k = y
 		}
+		if kind := facilityKind(x); kind != "" {
+			show, k = kind, "kind:"+kind
+		} else {
+			k = strings.TrimSuffix(k, "s") // "Restaurants" and "Restaurant" when not known
+		}
 		if i, ok := at[k]; !ok {
 			at[k] = len(out)
-			out = append(out, x)
-		} else if len(x) > len(out[i]) { // the fuller name
-			out[i] = x
+			out = append(out, show)
+		} else if !strings.HasPrefix(k, "kind:") && len(show) > len(out[i]) { // the fuller name
+			out[i] = show
 		}
 	}
 	return out
