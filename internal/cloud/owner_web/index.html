@@ -23,7 +23,7 @@
 .today-panel .stat:nth-child(2){order:-1;background:var(--night-2);border-radius:16px;border-left:0}
 .today-panel .stat:nth-child(2)+.stat{border-left:0}
 .today-panel .v{color:#fff;font-size:30px}.today-panel .stat:nth-child(2) .v{font-size:38px}
-.today-panel .l{color:#fff;font-weight:500}.today-panel .s{color:var(--night-mute);font-size:14px}
+.today-panel .l{color:#fff;font-weight:500}.today-panel .stat .s{color:#d4def2;font-size:14px}
 @media (max-width:1100px){.today-panel{grid-template-columns:1fr 1fr}.today-panel .stat:nth-child(2){grid-column:1/-1}.today-panel .stat+.stat{border-left:0;border-top:1px solid var(--night-3);border-radius:0}.today-panel .stat:nth-child(2){border-top:0}}
 .pwform{display:grid;gap:12px;max-width:420px}.staffpw{flex-wrap:wrap;gap:10px}.staffpw .it small{display:block;color:var(--text-2)}.staffpw form{flex-basis:100%}
 .navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center}
@@ -159,7 +159,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </div>
   </div>
   <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
-  <p class="muted small" x-show="!tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
+  <p class="muted small" role="status" x-show="loadingView">Updating…</p>
+  <p class="muted small" x-show="!loadingView && !tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
   <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>
@@ -168,6 +169,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <template x-if="tab==='overview'"><div x-data="{loc:null}" x-init="api('GET','/location').then(x=>loc=x).catch(()=>{})">
     <div class="card row" x-show="loc && !loc.ready"><div style="flex:1 1 220px"><strong>Guests can't find your hotel yet.</strong><p class="muted small" style="margin:4px 0 0" x-text="loc && loc.why"></p></div><button class="btn" @click="show('listing')">Finish listing</button></div>
   </div></template>
+<template x-if="tab==='overview' && !ov && tabErr"><label class="monthpick">Try another month<input type="month" x-model="month" @change="show(tab)"></label></template>
 <template x-if="tab==='overview' && ov"><div class="ov">
     <h2 class="ovh">Today</h2>
     <div class="stats today-panel">
@@ -186,8 +188,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           ['Earned', 'earned_kobo', true, false, 'Rooms, bar and extras, less discounts'],
           ['Money received', 'received_kobo', true, false, 'Collected, not the same as earned'],
           ['Expenses recorded', 'expenses_kobo', true, true, 'Only what staff recorded']]" :key="k[1]">
-        <div class="stat"><div class="v" x-text="naira(ov.period[k[1]])"></div><div class="l" x-text="k[0]"></div>
-          <div class="s" :class="delta(ov.period[k[1]], ov.before[k[1]], k[3]).cls" x-text="delta(ov.period[k[1]], ov.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
+        <div class="stat"><div class="v" x-text="naira(ov?.period[k[1]])"></div><div class="l" x-text="k[0]"></div>
+          <div class="s" :class="delta(ov?.period[k[1]], ov?.before[k[1]], k[3]).cls" x-text="delta(ov?.period[k[1]], ov?.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
       </template>
       <div class="stat"><div class="v" x-text="ov.period.profit_kobo == null ? 'Not known' : naira(ov.period.profit_kobo)"></div><div class="l">Profit estimate</div>
         <div class="s" :class="delta(ov.period.profit_kobo, ov.before.profit_kobo).cls" x-text="delta(ov.period.profit_kobo, ov.before.profit_kobo).text"></div>
@@ -196,8 +198,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           ['Occupancy', 'occupancy_pct', false, false, 'Rooms sold ÷ rooms available'],
           ['Average room rate', 'adr_kobo', true, false, 'Room money ÷ nights sold'],
           ['Earned per available room', 'revpar_kobo', true, false, 'Room money ÷ all room nights (RevPAR)']]" :key="k[1]">
-        <div class="stat"><div class="v" x-text="k[2] ? naira(ov.period[k[1]]) : ov.period[k[1]] + '%'"></div><div class="l" x-text="k[0]"></div>
-          <div class="s" :class="delta(ov.period[k[1]], ov.before[k[1]], k[3]).cls" x-text="delta(ov.period[k[1]], ov.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
+        <div class="stat"><div class="v" x-text="k[2] ? naira(ov?.period[k[1]]) : ov?.period[k[1]] + '%'"></div><div class="l" x-text="k[0]"></div>
+          <div class="s" :class="delta(ov?.period[k[1]], ov?.before[k[1]], k[3]).cls" x-text="delta(ov?.period[k[1]], ov?.before[k[1]], k[3]).text"></div><div class="s" x-text="k[4]"></div></div>
       </template>
     </div>
     <div class="card"><h2>About these figures</h2><template x-for="m in ov.missing" :key="m"><p class="muted small" x-text="m"></p></template>
@@ -269,9 +271,9 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <template x-for="review in paged('reviews', reviews.items, 10)"><div><strong x-text="review.Rating+' / 5'"></strong><p x-text="review.Comment"></p><label>Public reply<input maxlength="1000" x-model="review.Reply"></label><button class="btn" @click="api('POST','/reviews',{id:review.ID,reply:review.Reply}).then(x=>{reviews=x;toast('Reply saved')}).catch(e=>toast(e.message,true))">Save reply</button></div></template><div class="pager" x-pager="['reviews', reviews.items, 10]"></div>
 </div></template></details></section></template></div></template>
 
-  <template x-if="tab==='bookings'&&asks.length"><div class="card"><h2>Guests asking to cancel</h2><p class="muted">The room is still theirs. If you agree, cancel the booking at the front desk, then tell the guest.</p>
+  <template x-if="tab==='bookings' && tabAt.bookings && asks.length"><div class="card"><h2>Guests asking to cancel</h2><p class="muted">The room is still theirs. If you agree, cancel the booking at the front desk, then tell the guest.</p>
     <template x-for="c in paged('asks', asks, 10)" :key="c.ref"><div class="spread" style="border-top:1px solid var(--line);padding:12px 0;gap:12px;flex-wrap:wrap"><div><strong x-text="c.guest+' · '+c.ref"></strong><br><span x-text="c.room+', '+fmtDate(c.check_in)+' to '+fmtDate(c.check_out)"></span><br><span class="muted" x-text="(c.why?'“'+c.why+'” ':'')+(!c.paid_kobo?'Nothing paid yet.':c.back_kobo?'Your rule gives back '+naira(c.back_kobo)+'.':'Your rule gives nothing back.')"></span></div><div class="row"><a class="btn sm" x-show="c.phone" :href="'tel:'+c.phone">Call</a><button class="btn sm ghost" @click="askDone(c.ref)">I have dealt with it</button></div></div></template><div class="pager" x-pager="['asks', asks, 10]"></div></div></template>
-  <template x-if="tab==='bookings'"><div class="card tablewrap">
+  <template x-if="tab==='bookings' && tabAt.bookings"><div class="card tablewrap">
     <p class="muted" x-show="!bookings.length">No bookings this month.</p>
     <table x-show="bookings.length">
       <tr><th>Ref</th><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr>
@@ -423,7 +425,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </details>
   </div></template></div></template>
 
-  <template x-if="tab==='payments'"><div class="card tablewrap">
+  <template x-if="tab==='payments' && tabAt.payments"><div class="card tablewrap">
     <p class="muted" x-show="!payments.length">No online payments yet.</p>
     <table x-show="payments.length">
       <tr><th>When</th><th>Guest</th><th>Booking</th><th>Status</th><th class="right">Amount</th></tr>
@@ -432,7 +434,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <td><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
         <td class="mono" x-text="p.booking_ref"></td>
         <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
-          <div class="muted small" x-show="p.status==='paid'">Waiting for the hotel's system to come online</div></td>
+          <div class="muted small" x-show="p.status==='paid'">Payment verified. Waiting for the hotel to confirm the room.</div></td>
         <td class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
     </table><div class="pager" x-pager="['payments', payments]"></div>
   </div></template>
@@ -445,7 +447,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </table><div class="pager" x-pager="auditFar || ['audit', audit]"></div>
   </div></template>
 
-  <template x-if="tab==='shifts'"><div class="card tablewrap">
+  <template x-if="tab==='shifts' && tabAt.shifts"><div class="card tablewrap">
     <p class="muted small">Each cashier's shift: the cash that should have been in the drawer (float plus cash taken, less cash refunds), what they counted, and the difference.</p>
     <p class="muted" x-show="!shifts.length">No cash shifts this month.</p>
     <table x-show="shifts.length"><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Counted</th><th class="right">Difference</th><th>Note</th></tr>
