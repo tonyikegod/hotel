@@ -49,6 +49,7 @@ const MENU = [
     ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
     ['checker', 'Hotel checker', 'Compare records with the web and our own map', 'search', 'guide'],
     ['positions', 'Hotel positions', 'Which hotels can be found by distance, and proposals to check', 'pin', 'guide'],
+    ['pindesk', 'Pin desk', 'Put hotels on the map, one after the other', 'pin', 'guide'],
     ['leads', 'Hotel follow-up', 'Listed hotels on their way to registering', 'phone', 'guide'],
     ['visits', 'Visitors', 'Who visits ghms.ng and what they look for', 'chart', 'guide'],
     ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'search', 'marketing']]],
@@ -139,8 +140,10 @@ function admin() {
     // ---- talking to the server ----
     async api(method, path, body, opt = {}) {
       let res;
+      // A screen that gets no answer says so after 45 seconds, and never waits for ever.
+      const wait = method === 'GET' && AbortSignal.any ? AbortSignal.any([AbortSignal.timeout(45000), ...(opt.signal ? [opt.signal] : [])]) : opt.signal;
       try {
-        res = await fetch('/admin/api' + path, { method, signal: opt.signal, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + this.token }, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
+        res = await fetch('/admin/api' + path, { method, signal: wait, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), Authorization: 'Bearer ' + this.token }, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) });
       } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(navigator.onLine ? 'The server did not answer. Try again in a moment.' : 'You are offline. Nothing was changed.'); }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { this.leave(); throw new Error('Please sign in again'); }
@@ -236,7 +239,7 @@ function admin() {
     // ---- saved lists ----
     views: [], naming: null,
     async loadViews() { try { this.views = await this.api('GET', '/views'); } catch (e) { /* only shortcuts */ } },
-    canKeep() { return Object.keys(this.p).some(k => !['page', 'id', 'rec', 'view'].includes(k)); },
+    canKeep() { return this.tab !== 'pindesk' && Object.keys(this.p).some(k => !['page', 'id', 'rec', 'view'].includes(k)); },
     nameView() { this.askedFrom = document.activeElement; this.naming = { name: '' }; },
     async keepView() { const p = { ...this.p }; delete p.page; delete p.id; delete p.rec; if (await this.act('/views', { name: this.naming.name, route: this.to(this.tab, p) }, 'Kept in the menu')) { this.naming = null; backTo(this.askedFrom); this.loadViews(); } },
     async dropView(v) { if (await this.ask('Remove “' + v.name + '” from the menu?', 'Only the shortcut goes.', 'Remove') && await this.act('/views/' + v.id + '/remove', {}, 'Removed')) this.loadViews(); },

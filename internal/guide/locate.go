@@ -43,80 +43,13 @@ const locateTries = 3
 // position or still have a proposal waiting from an earlier run are left out.
 func (g *Store) StartLocate(ctx context.Context, who string, sc LocateScope) (id int64, n int, err error) {
 	sc.Workers = min(max(sc.Workers, 1), 8)
-	if sc.State != "" && !isState(sc.State) {
-		return 0, 0, problem("choose one of the states")
-	}
-	if sc.Limit < 0 || sc.Limit > 100000 || len(sc.IDs) > 5000 {
-		return 0, 0, problem("that is too many for one run")
-	}
-	base := `SELECT id,name,address,city,state,lga FROM hotels h WHERE lifecycle!='archived' AND tenant_id IS NULL AND name!='' AND state!='' AND lat_e6 IS NULL
-	 AND NOT EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND (p.status='approved' OR p.run_id>0 AND p.status='candidate'))`
-	var picked []Seeking
-	add := func(q string, a ...any) error {
-		rows, err := g.DB.QueryContext(ctx, q, a...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var s Seeking
-			if err := rows.Scan(&s.ID, &s.Name, &s.Address, &s.City, &s.State, &s.LGA); err != nil {
-				return err
-			}
-			picked = append(picked, s)
-		}
-		return rows.Err()
-	}
-	label := "All hotels without a position"
-	switch {
-	case sc.Pilot:
-		label = "Pilot: 50 each from " + strings.Join(PilotStates, ", ")
-		for _, st := range PilotStates {
-			// spread over the list, the same hotels each time
-			if err := add(base+` AND state=? AND address_ok=1 ORDER BY (id*2654435761)%1000003 LIMIT 50`, st); err != nil {
-				return 0, 0, err
-			}
-		}
-	case len(sc.IDs) > 0:
-		label = fmt.Sprintf("%d chosen hotels", len(sc.IDs))
-		want := map[int64]bool{}
-		for _, i := range sc.IDs {
-			want[i] = true
-		}
-		if err := add(base + ` ORDER BY id`); err != nil {
-			return 0, 0, err
-		}
-		keep := picked[:0]
-		for _, s := range picked {
-			if want[s.ID] {
-				keep = append(keep, s)
-			}
-		}
-		picked = keep
-	default:
-		q, a := base, []any{}
-		if sc.State != "" {
-			q, a, label = q+` AND state=?`, append(a, sc.State), "All hotels without a position in "+sc.State
-		}
-		q += ` ORDER BY address_ok DESC, id`
-		if sc.Limit > 0 {
-			q, a = q+` LIMIT ?`, append(a, sc.Limit)
-			label = fmt.Sprintf("%s (first %d)", label, sc.Limit)
-		}
-		if err := add(q, a...); err != nil {
-			return 0, 0, err
-		}
-	}
-	if len(picked) == 0 {
-		return 0, 0, problem("no hotel needs looking for: each has a position, a proposal waiting, or no state")
+	picked, label, err := g.pickHotels(ctx, sc, osmSource)
+	if err != nil {
+		return 0, 0, err
 	}
 	err = g.tx(ctx, false, func(tx *sql.Tx) error {
-		var busy int
-		if err := tx.QueryRow(`SELECT count(*) FROM locate_runs WHERE status IN ('waiting','working','paused')`).Scan(&busy); err != nil {
+		if err := noOpenRun(tx); err != nil {
 			return err
-		}
-		if busy > 0 {
-			return problem("a run has not finished yet. Let it finish, or stop it, first")
 		}
 		res, err := tx.Exec(`INSERT INTO locate_runs(label,status,workers,asked_by,created_at) VALUES(?,?,?,?,?)`, label, "waiting", sc.Workers, who, g.ts())
 		if err != nil {
@@ -139,6 +72,92 @@ func (g *Store) StartLocate(ctx context.Context, who string, sc LocateScope) (id
 		return g.log(tx, who, "locate_started", 0, fmt.Sprintf("run %d: %s, %d hotels", id, label, n))
 	})
 	return id, n, err
+}
+
+func noOpenRun(tx *sql.Tx) error {
+	var busy int
+	if err := tx.QueryRow(`SELECT count(*) FROM locate_runs WHERE status IN ('waiting','working','paused')`).Scan(&busy); err != nil {
+		return err
+	}
+	if busy > 0 {
+		return problem("a run has not finished yet. Let it finish, or stop it, first")
+	}
+	return nil
+}
+
+// osmSource is the source of positions from our own copy of OpenStreetMap.
+const osmSource = "OpenStreetMap"
+
+// pickHotels are the hotels of a scope to look for in a source: those with no
+// approved position, and none of that source's waiting for a person.
+func (g *Store) pickHotels(ctx context.Context, sc LocateScope, source string) (picked []Seeking, label string, err error) {
+	if sc.State != "" && !isState(sc.State) {
+		return nil, "", problem("choose one of the states")
+	}
+	if sc.Limit < 0 || sc.Limit > 100000 || len(sc.IDs) > 5000 {
+		return nil, "", problem("that is too many for one run")
+	}
+	base := `SELECT id,name,address,city,state,lga FROM hotels h WHERE lifecycle!='archived' AND tenant_id IS NULL AND name!='' AND state!='' AND lat_e6 IS NULL
+	 AND NOT EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND (p.status='approved' OR p.run_id>0 AND p.status='candidate' AND p.source=?))`
+	add := func(q string, a ...any) error {
+		rows, err := g.DB.QueryContext(ctx, q, append([]any{source}, a...)...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s Seeking
+			if err := rows.Scan(&s.ID, &s.Name, &s.Address, &s.City, &s.State, &s.LGA); err != nil {
+				return err
+			}
+			picked = append(picked, s)
+		}
+		return rows.Err()
+	}
+	label = "All hotels without a position"
+	switch {
+	case sc.Pilot:
+		label = "Pilot: 50 each from " + strings.Join(PilotStates, ", ")
+		for _, st := range PilotStates {
+			// spread over the list, the same hotels each time
+			if err := add(base+` AND state=? AND address_ok=1 ORDER BY (id*2654435761)%1000003 LIMIT 50`, st); err != nil {
+				return nil, "", err
+			}
+		}
+	case len(sc.IDs) > 0:
+		label = fmt.Sprintf("%d chosen hotels", len(sc.IDs))
+		want := map[int64]bool{}
+		for _, i := range sc.IDs {
+			want[i] = true
+		}
+		if err := add(base + ` ORDER BY id`); err != nil {
+			return nil, "", err
+		}
+		keep := picked[:0]
+		for _, s := range picked {
+			if want[s.ID] {
+				keep = append(keep, s)
+			}
+		}
+		picked = keep
+	default:
+		q, a := base, []any{}
+		if sc.State != "" {
+			q, a, label = q+` AND state=?`, append(a, sc.State), "All hotels without a position in "+sc.State
+		}
+		q += ` ORDER BY address_ok DESC, id`
+		if sc.Limit > 0 {
+			q, a = q+` LIMIT ?`, append(a, sc.Limit)
+			label = fmt.Sprintf("%s (first %d)", label, sc.Limit)
+		}
+		if err := add(q, a...); err != nil {
+			return nil, "", err
+		}
+	}
+	if len(picked) == 0 {
+		return nil, "", problem("no hotel needs looking for: each has a position, a proposal waiting, or no state")
+	}
+	return picked, label, nil
 }
 
 func isState(s string) bool {
@@ -395,6 +414,9 @@ func (r LocateReport) String() string {
 	}
 	fmt.Fprintf(&b, "%s candidate positions: %d high-confidence hotel matches, %d streets, %d areas, %d conflicts (%d positions to choose from). %d not found.\n",
 		verb, r.Added[ClassHigh], r.Added[ClassStreet], r.Added[ClassArea], r.Added["conflict_hotels"], r.Added[ClassConflict], r.Unmatched)
+	if r.Added[ClassWeak] > 0 {
+		fmt.Fprintf(&b, "%s for a closer look: %d hotels with thin proof (%d positions).\n", verb, r.Added["weak_hotels"], r.Added[ClassWeak])
+	}
 	keys := make([]string, 0, len(r.Skipped))
 	for k := range r.Skipped {
 		keys = append(keys, k)
@@ -415,8 +437,8 @@ func (r LocateReport) String() string {
 // dry, it only reports. Otherwise the directory is copied first.
 func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool) (LocateReport, error) {
 	rep := LocateReport{Run: run, Added: map[string]int{}, Skipped: map[string]int{}, Dry: dry}
-	var status string
-	if err := g.DB.QueryRowContext(ctx, `SELECT status FROM locate_runs WHERE id=?`, run).Scan(&status); err != nil {
+	var status, source string
+	if err := g.DB.QueryRowContext(ctx, `SELECT status,source FROM locate_runs WHERE id=?`, run).Scan(&status, &source); err != nil {
 		return rep, missing(err)
 	}
 	if status != "done" {
@@ -470,7 +492,7 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 				return true, nil
 			}
 			res, err := tx.Exec(`INSERT OR IGNORE INTO pins(hotel_id,lat_e6,lng_e6,source,evidence,precision,warning,class,run_id,score,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-				r.s.ID, int64(math.Round(lat*1e6)), int64(math.Round(lng*1e6)), "OpenStreetMap", clean(why, 400), prec, "", class, run, score, g.ts())
+				r.s.ID, int64(math.Round(lat*1e6)), int64(math.Round(lng*1e6)), source, clean(why, 400), prec, "", class, run, score, g.ts())
 			if err != nil {
 				return false, err
 			}
@@ -495,7 +517,7 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 				rep.Skipped["the name or address changed since it was looked for"]++
 				continue
 			}
-			if r.class == ClassConflict {
+			if r.class == ClassConflict || r.class == ClassWeak && r.lat == 0 {
 				var others []MapSpot
 				if json.Unmarshal([]byte(r.others), &others) != nil || len(others) == 0 {
 					rep.Skipped["a conflict without positions"]++
@@ -503,17 +525,21 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 				}
 				any := false
 				for _, o := range others[:min(4, len(others))] {
-					ok, err := add(r, o.Lat, o.Lng, ClassConflict, "unknown", "Conflicting evidence: "+r.why+". This one: "+o.Label+" "+o.URL, r.score)
+					lead := "Conflicting evidence: "
+					if r.class == ClassWeak {
+						lead = ""
+					}
+					ok, err := add(r, o.Lat, o.Lng, r.class, "unknown", lead+r.why+". This one: "+o.Label+" "+o.URL, r.score)
 					if err != nil {
 						return err
 					}
 					if ok {
-						rep.Added[ClassConflict]++
+						rep.Added[r.class]++
 						any = true
 					}
 				}
 				if any {
-					rep.Added["conflict_hotels"]++
+					rep.Added[r.class+"_hotels"]++
 				}
 				continue
 			}
@@ -523,6 +549,9 @@ func (g *Store) ApplyLocate(ctx context.Context, who string, run int64, dry bool
 			}
 			if ok {
 				rep.Added[r.class]++
+				if r.class == ClassWeak {
+					rep.Added["weak_hotels"]++
+				}
 			}
 		}
 		if dry {
@@ -606,6 +635,7 @@ type locateHead struct {
 	Run    int64  `json:"run"`
 	Label  string `json:"label"`
 	Map    string `json:"map"`
+	Source string `json:"source,omitempty"` // none in files made before T141: OpenStreetMap
 }
 
 // ExportLocate writes a finished run's results as JSON lines, to carry from
@@ -613,7 +643,7 @@ type locateHead struct {
 func (g *Store) ExportLocate(ctx context.Context, run int64, w io.Writer) (n int, err error) {
 	var h locateHead
 	var status string
-	if err := g.DB.QueryRowContext(ctx, `SELECT id,label,map,status FROM locate_runs WHERE id=?`, run).Scan(&h.Run, &h.Label, &h.Map, &status); err != nil {
+	if err := g.DB.QueryRowContext(ctx, `SELECT id,label,map,status,source FROM locate_runs WHERE id=?`, run).Scan(&h.Run, &h.Label, &h.Map, &status, &h.Source); err != nil {
 		return 0, missing(err)
 	}
 	if status != "done" && status != "applied" {
@@ -660,6 +690,12 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 	if json.Unmarshal(sc.Bytes(), &head) != nil || head.Format != 1 {
 		return 0, bad, problem("this is not a results file of the position finder")
 	}
+	if head.Source == "" {
+		head.Source = osmSource
+	}
+	if head.Source != osmSource && head.Source != overtureSource {
+		return 0, bad, problem("the results are from a source we don't know: %s", clean(head.Source, 60))
+	}
 	var lines []locateLine
 	seen := map[int64]bool{}
 	for sc.Scan() {
@@ -678,10 +714,10 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 		case l.Status != "done" && l.Status != "failed":
 			bad["unknown status"]++
 			continue
-		case l.Status == "done" && !strings.Contains(" high street area unmatched conflict ", " "+l.Class+" "):
+		case l.Status == "done" && !strings.Contains(" high street area unmatched conflict weak ", " "+l.Class+" "):
 			bad["unknown class"]++
 			continue
-		case (l.Class == ClassHigh || l.Class == ClassStreet || l.Class == ClassArea) && !InNigeria(l.Lat, l.Lng):
+		case (l.Class == ClassHigh || l.Class == ClassStreet || l.Class == ClassArea || l.Class == ClassWeak && l.Lat != 0) && !InNigeria(l.Lat, l.Lng):
 			bad["a position outside Nigeria"]++
 			continue
 		}
@@ -692,15 +728,11 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 		return 0, bad, problem("the file can't be read: %v", err)
 	}
 	err = g.tx(ctx, false, func(tx *sql.Tx) error {
-		var busy int
-		if err := tx.QueryRow(`SELECT count(*) FROM locate_runs WHERE status IN ('waiting','working','paused')`).Scan(&busy); err != nil {
+		if err := noOpenRun(tx); err != nil {
 			return err
 		}
-		if busy > 0 {
-			return problem("a run has not finished yet. Let it finish, or stop it, first")
-		}
-		res, err := tx.Exec(`INSERT INTO locate_runs(label,map,status,from_file,asked_by,created_at,started_at,finished_at,note) VALUES(?,?,?,?,?,?,?,?,?)`,
-			clean(head.Label, 200), clean(head.Map, 300), "done", clean(name, 200), who, g.ts(), g.ts(), g.ts(), fmt.Sprintf("Run %d of the other server", head.Run))
+		res, err := tx.Exec(`INSERT INTO locate_runs(label,map,status,from_file,asked_by,created_at,started_at,finished_at,note,source) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			clean(head.Label, 200), clean(head.Map, 300), "done", clean(name, 200), who, g.ts(), g.ts(), g.ts(), fmt.Sprintf("Run %d of the other server", head.Run), head.Source)
 		if err != nil {
 			return err
 		}
@@ -759,18 +791,25 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 		return nil, err
 	}
 	out := all[0]
-	pins, err := g.rows(ctx, `SELECT class,count(DISTINCT hotel_id) n FROM pins WHERE status='candidate' AND class!='' GROUP BY class`)
+	const waits = ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.class!='' AND h.lat_e6 IS NULL AND h.lifecycle!='archived' AND h.tenant_id IS NULL`
+	// A hotel can wait in several classes, so they don't add up to the hotels.
+	var hotels int64
+	if err := g.DB.QueryRowContext(ctx, `SELECT count(DISTINCT p.hotel_id)`+waits).Scan(&hotels); err != nil {
+		return nil, err
+	}
+	out["waiting_hotels"] = hotels
+	pins, err := g.rows(ctx, `SELECT p.class,count(DISTINCT p.hotel_id) n`+waits+` GROUP BY p.class`)
 	if err != nil {
 		return nil, err
 	}
-	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0)}
+	waiting := Row{ClassHigh: int64(0), ClassStreet: int64(0), ClassArea: int64(0), ClassConflict: int64(0), ClassWeak: int64(0), ClassOwner: int64(0)}
 	for _, p := range pins {
 		waiting[p["class"].(string)] = p["n"]
 	}
 	out["waiting_review"] = waiting
-	runs, err := g.rows(ctx, `SELECT r.id,r.label,r.map,r.status,r.workers,r.from_file,r.backup,r.note,r.asked_by,r.created_at,r.started_at,r.finished_at,r.applied_by,r.applied_at,r.undone_by,r.undone_at,
+	runs, err := g.rows(ctx, `SELECT r.id,r.label,r.map,r.source,r.status,r.workers,r.from_file,r.backup,r.note,r.asked_by,r.created_at,r.started_at,r.finished_at,r.applied_by,r.applied_at,r.undone_by,r.undone_at,
 	 count(i.hotel_id) total,coalesce(sum(i.status='waiting'),0) waiting,coalesce(sum(i.status='working'),0) working,coalesce(sum(i.status='done'),0) done,coalesce(sum(i.status='failed'),0) failed,
-	 coalesce(sum(i.class='high'),0) high,coalesce(sum(i.class='street'),0) street,coalesce(sum(i.class='area'),0) area,coalesce(sum(i.class='conflict'),0) conflict,coalesce(sum(i.class='unmatched'),0) unmatched
+	 coalesce(sum(i.class='high'),0) high,coalesce(sum(i.class='street'),0) street,coalesce(sum(i.class='area'),0) area,coalesce(sum(i.class='conflict'),0) conflict,coalesce(sum(i.class='weak'),0) weak,coalesce(sum(i.class='unmatched'),0) unmatched
 	 FROM locate_runs r LEFT JOIN locate_items i ON i.run_id=r.id GROUP BY r.id ORDER BY r.id DESC LIMIT 10`)
 	if err != nil {
 		return nil, err
@@ -799,68 +838,117 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	return out, nil
 }
 
+// statesSQL goes through the proposals once and joins them. Looking them up
+// again for each hotel took over 10 s with 3,000 of them and 10,935 hotels
+// (T146); a test keeps it from coming back.
+const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='street') street,max(class='area') area,max(class='conflict') conflict,max(class='weak') weak
+	  FROM pins WHERE status='candidate' AND class!='' GROUP BY hotel_id),
+	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
+	 SELECT CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END state, count(*) hotels,
+	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
+	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
+	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,coalesce(sum(w.weak),0) weak,
+	 count(u.hotel_id) unmatched
+	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id AND h.lat_e6 IS NULL LEFT JOIN u ON u.hotel_id=h.id
+	 WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL GROUP BY 1 ORDER BY 1`
+
 // LocateStates is how much of each state has a position: approved, waiting
 // for a person by class, and not found by the last run.
 func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
-	return g.rows(ctx, `SELECT h.state, count(*) hotels,
-	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
-	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='high')),0) high,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='street')),0) street,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='area')),0) area,
-	 coalesce(sum(EXISTS(SELECT 1 FROM pins p WHERE p.hotel_id=h.id AND p.status='candidate' AND p.class='conflict')),0) conflict,
-	 coalesce(sum(EXISTS(SELECT 1 FROM locate_items i WHERE i.hotel_id=h.id AND i.class='unmatched' AND i.run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied')))),0) unmatched
-	 FROM hotels h WHERE h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.state!='' GROUP BY h.state ORDER BY h.state`)
+	return g.rows(ctx, statesSQL)
 }
 
 // LocateCandidates lists positions the finder proposed that wait for a
-// person, best first.
+// person, best first. Once a person has approved a position for a hotel, what
+// the other sources proposed for it no longer waits.
 func (g *Store) LocateCandidates(ctx context.Context, class, state string, page, size int) (Row, error) {
 	size = min(max(size, 1), 50)
 	page = max(page, 1)
-	where, args := `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived'`, []any{}
+	where, args := `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.lat_e6 IS NULL`, []any{}
 	if class != "" {
 		where, args = where+` AND p.class=?`, append(args, class)
 	}
 	if state != "" {
+		if state == NoState {
+			state = ""
+		}
 		where, args = where+` AND h.state=?`, append(args, state)
 	}
 	var total int64
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, err
 	}
-	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,
-	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND q.status='candidate') positions
-	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'conflict' THEN 2 ELSE 3 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
+	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,`+versionSQL+`,
+	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND +q.status='candidate') positions
+	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'owner' THEN -1 WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,
 		append(args, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err
 	}
-	return Row{"rows": rows, "total": total, "page": page, "size": size}, nil
+	return Row{"rows": shortVersions(rows), "total": total, "page": page, "size": size}, nil
 }
 
 // DecidePins approves or rejects many proposed positions at once. Each is
-// checked as if decided alone (DecidePin): only a hotel with a street
-// address, and only a building or street position, can be approved.
-func (g *Store) DecidePins(ctx context.Context, who string, ids []int64, approve bool, evidence string) (done int, problems []string, err error) {
-	if len(ids) == 0 || len(ids) > 100 {
+// checked as if decided alone (DecidePin). For each approval the person says
+// what they saw there, the building or only the street: it is never taken
+// from the source. Two positions of one hotel can't both be right, so when a
+// hotel is ticked twice neither is approved.
+func (g *Store) DecidePins(ctx context.Context, who string, list []PinChoice, approve bool, note string) (done int, problems []string, err error) {
+	if len(list) == 0 || len(list) > 100 {
 		return 0, nil, problem("choose between 1 and 100 positions")
 	}
-	if evidence = clean(evidence, 400); approve && len(evidence) < 10 {
+	if note = clean(note, 400); approve && len(note) < 10 {
 		return 0, nil, problem("write how you checked these positions")
 	}
-	for _, id := range ids {
-		var prec, name string
-		if err := g.DB.QueryRowContext(ctx, `SELECT p.precision,h.name FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=? AND p.status='candidate'`, id).Scan(&prec, &name); err != nil {
-			problems = append(problems, fmt.Sprintf("position %d: already decided or gone", id))
+	type item struct {
+		PinChoice
+		hotel       int64
+		class, name string
+	}
+	var items []item
+	times, ids := map[int64]int{}, map[int64]bool{}
+	for _, c := range list {
+		if c.Exact != "" && c.Exact != "building" && c.Exact != "street" {
+			return 0, nil, problem("say whether you saw the building, or only the right street")
+		}
+		if ids[c.ID] {
 			continue
 		}
-		if err := g.DecidePin(ctx, who, id, approve, prec, evidence); err != nil {
+		ids[c.ID] = true
+		x := item{PinChoice: c}
+		if err := g.DB.QueryRowContext(ctx, `SELECT p.hotel_id,p.class,h.name FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.id=? AND p.status='candidate'`, c.ID).Scan(&x.hotel, &x.class, &x.name); err != nil {
+			problems = append(problems, fmt.Sprintf("position %d: already decided or gone", c.ID))
+			continue
+		}
+		times[x.hotel]++
+		items = append(items, x)
+	}
+	told := map[int64]bool{}
+	for _, x := range items {
+		why := ""
+		switch {
+		case !approve:
+		case times[x.hotel] > 1:
+			if told[x.hotel] {
+				continue
+			}
+			told[x.hotel] = true
+			why = "choose only one of its positions"
+		case x.class == ClassArea:
+			why = "only the area is known, so it can't be approved"
+		case x.Exact == "":
+			why = "say whether you saw the building, or only the right street"
+		}
+		if why != "" {
+			problems = append(problems, x.name+": "+why)
+			continue
+		}
+		if err := g.DecideSeen(ctx, who, x.PinChoice, approve, note); err != nil {
 			var p Problem
-			if !errors.As(err, &p) {
+			if !errors.As(err, &p) && !errors.Is(err, ErrNotFound) {
 				return done, problems, err
 			}
-			problems = append(problems, name+": "+err.Error())
+			problems = append(problems, x.name+": "+err.Error())
 			continue
 		}
 		done++

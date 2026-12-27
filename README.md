@@ -1260,9 +1260,9 @@ Pricing, List your hotel, Owner login, Contact, Privacy and Terms. On phones
 there is no footer: those links are in the ☰ menu in the top bar, and the tab
 bar stays at the bottom. A hotel's page opens with its cover photo across the
 full width and the hotel's name over it; without a cover it's a blue banner.
-Printed pages come out black on white. The logo is a blue square with three
-white building bars (`platform_web/192.png`, `512.png` and the maskable
-versions).
+Printed pages come out black on white. The logo is a white G on a
+navy square, with a lit brass doorway inside it. `cmd/icons` draws every size of it: change
+it there and run `go run ./cmd/icons`, never by hand.
 
 **Privacy policy and terms** are at `/privacy` and `/terms`. They name the
 company from `HMS_CONTACT_COMPANY` and the email from `HMS_CONTACT_EMAIL`.
@@ -1905,7 +1905,7 @@ Every remaining task, with its priority and what counts as done, is in
 4. **Check the staff app** on Android, iPhone and Windows.
 5. **Verify the travel calendars and message templates** before accepting online stays.
 6. **Capacity beyond 1,000 hotels:** run `tools/loadtest/run.sh` on a staging VPS of the target size, and let the VPS let go of idle hotel copies ([docs/capacity-2026-12-20.md](docs/capacity-2026-12-20.md)).
-7. **Hotel positions pilot (T111):** copy the map index to the VPS, run the 200-hotel pilot, check a sample by hand with `hms locate accuracy`, and record false matches, speed, CPU and memory before running all hotels.
+7. **Hotel positions pilot (T111, T139):** the map index is on the VPS and a first pilot ran on 25 December; once T139 is live, run the 200-hotel pilot again (the index doesn't need rebuilding), check a sample by hand with `hms locate accuracy`, and record false matches, speed, CPU and memory before running all hotels.
 
 ## ghms.ng
 
@@ -1921,7 +1921,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Hospitality jobs (T137).** `ghms.ng/jobs` lists jobs that registered hotels post from the owner dashboard (Jobs). People apply with a short form or call the hotel; the hotel sees who applied under Jobs → Applications, and gets a Telegram alert if alerts are on. People looking for work post the job they want at `/jobs/post` after an SMS code (needs SMS set up in Admin → Integrations); the public sees their first name, the work and the town, and registered hotels see their phone under Jobs → Find staff. Super admins take posts down under Hotel jobs. Job pages carry JobPosting data for Google's job search. Posts are deleted after 60 days and applications after six months.
 
-**Jobs to Google at once (T138).** Each job page carries JobPosting data and is in the site map. To have Google show a new job within minutes, connect Google's Indexing API in Admin → Integrations → Google job search: make a Google Cloud project, switch on the Web Search Indexing API, add a service account with a JSON key, add its email as an Owner of ghms.ng in Search Console, and paste the key. Each new or changed job is sent as updated and each closed one as deleted, up to 180 a day. With IndexNow on, Bing and others are told too. A closed job's page answers 410 Gone.
+**Directory pages that answer more searches (T153).** "Hotels with a swimming pool in Lagos" and similar lists have their own title and are offered to search engines from 6 hotels; state and town pages link to them and answer common questions from our own numbers; listed hotels are described in a sentence or two: [docs/seo.md](docs/seo.md).
+**Jobs to Google at once (T154).** Each job page carries JobPosting data and is in the site map. To have Google show a new job within minutes, connect Google's Indexing API in Admin → Integrations → Google job search: make a Google Cloud project, switch on the Web Search Indexing API, add a service account with a JSON key, add its email as an Owner of ghms.ng in Search Console, and paste the key. Each new or changed job is sent as updated and each closed one as deleted, up to 180 a day. With IndexNow on, Bing and others are told too. A closed job's page answers 410 Gone.
 
 **Every hotel offered to Google (T136).** Every published hotel in the guide is in the site map, also those we know only by name and town; a super admin can keep those back (admin console, Google and adverts). Claim and stop pages are no longer blocked in robots.txt, so Google sees their noindex; each hotel's own address answers robots.txt. A new hotel's own address is in the site map from the day it signs up, and Bing and others are told within minutes (IndexNow on). What each Search Console reason means: [docs/seo.md](docs/seo.md).
 
@@ -1983,7 +1984,15 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **How email is sent (T118).** Integrations → Email (SMTP) → Change asks how the platform sends: a Gmail account, Google Workspace, Microsoft 365, Zoho, a sending service (Brevo, SendGrid, Mailgun, Postmark) or another mail server (custom SMTP, such as your web host's). Each way checks what it needs before saving. A Gmail account always sends from its own address, because Gmail blocks mail it sends from any other address (550 5.7.30, DKIM). Workspace and the others send from their own domain, and a custom server must be on the public internet. The password can be left empty when only the From address or port changes. "Check what Gmail checks" looks up the From domain's SPF, DKIM and DMARC records.
 
-**Hotel positions from our own map (T111).** `hms locate index` turns the OpenStreetMap extract of Nigeria into `osm-index.db` (on the scraper VPS; copy it to `/var/lib/hms/guide/osm-index.db`, or set `HMS_OSM_INDEX`). In the console, Hotel checker → Map positions starts a run (a pilot of 200 hotels first), shows its speed, finish time and GPS coverage by state, and applies a finished run as candidate positions after copying the directory; a run can be tried first and taken back. Each result has a class (high-confidence hotel match, street, area, conflict, not found) and its evidence; nothing is approved without a person, a town's middle is never a hotel's place, and only positions a person approved measure distance in "hotels near me". `hms locate` does the same from a terminal and moves results between servers; `tools/locate/monitor.sh` shows progress, CPU and memory. See [docs/locate.md](docs/locate.md).
+**Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
+
+**The home page (T150).** The hotel at night (`images/hotel-night.svg`, made from the day drawing by `docs/design/night.py`) with the search in front, and the number of listed hotels and states from the directory itself. Styles are still written into the page, which stays under 50 KB.
+
+**Where every hotel stands, and safe review (T148, T149).** Hotel checker → Map positions gives each directory hotel one outcome, by state, with its list and the way left to 4,000 buildings. An approved position changes only from the hotel's record, with a reason; a decision made on an old screen is refused. See [docs/locate.md](docs/locate.md).
+
+**Every hotel on the map (T142).** The directory's map shows a number on each state, and closer in on each town, for the hotels whose exact place nobody has checked; only approved positions are pins. It needs `osm-index.db` for more than the 40 biggest towns. See [docs/locate.md](docs/locate.md).
+
+**Hotel positions from our own map (T111).** `hms locate index` turns the OpenStreetMap extract of Nigeria into `osm-index.db` (on the scraper VPS; copy it to `/var/lib/hms/guide/osm-index.db`, or set `HMS_OSM_INDEX`). In the console, Hotel checker → Map positions starts a run (a pilot of 200 hotels first), shows its speed, finish time and GPS coverage by state, and applies a finished run as candidate positions after copying the directory; a run can be tried first and taken back. Each result has a class (high-confidence hotel match, street, area, conflict, not found) and its evidence; nothing is approved without a person, a town's middle is never a hotel's place, and only positions a person approved measure distance in "hotels near me". `hms locate` does the same from a terminal and moves results between servers; `hms locate compare` puts a second free list, Overture Places, beside a finished run without changing anything (T140), and `hms locate overture` makes its good fits a run of proposals for a person to check (T141); `tools/locate/monitor.sh` shows progress, CPU and memory. See [docs/locate.md](docs/locate.md).
 
 **Search Console (T107).** Submit only `https://ghms.ng/sitemap.xml` (built fresh on every request; see [docs/search-console.md](docs/search-console.md)). Every public page in the site map carries schema.org data (the questions page as an FAQPage, the contact page as a ContactPage, a breadcrumb on each), and `www.ghms.ng` redirects permanently to `ghms.ng`.
 

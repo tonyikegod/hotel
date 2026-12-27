@@ -39,11 +39,182 @@ hotel. A hotel the map can't place stays without one.
 | **High-confidence hotel match** | The map has a place to stay with this name (or an alternative name) in this town, and nothing points elsewhere. If the name is only nearly the same, the map's street or the web check must also agree. | building | yes, after a look |
 | **Approximate: the street** | The hotel's street is on the map in this town, in one place. When the house number is on the map too, the position is that address. | street | yes, as "right street" |
 | **Approximate: the area** | Only a part of town named in the address (a suburb, a quarter), or a street the address says the hotel is near. | area | **no**. Open the record and find the exact place. |
-| **Conflicting evidence** | Two or more places fit: two hotels of that name far apart, two streets of that name, the map's street differs from ours, or the web check found it far away. Each place is proposed so a person can choose. | unknown | after choosing one, in the record |
+| **Conflicting evidence** | Two or more places fit: two hotels of that name far apart, a street or hotel of that name too far from the hotel's part of town, a street in several separate places, the map's street differs from ours, or the web check found it far away. Each place is proposed so a person can choose. | unknown | after choosing one, in the record |
 | **Unmatched** | Neither the name nor a street of the address is on the map in this town. Names that are only partly alike are listed in the evidence for a person, never proposed. | — | — |
 
 Each result keeps its evidence: the map element (an
 `openstreetmap.org/node/…` link), why it fits, and what agrees with it.
+
+### How a place name is read (T139)
+
+- **States and known towns are never a part of town.** "Abuja" at the end of
+  an address used to match Suleja, whose old name it is.
+- **The hotel's part of town is a check.** When its town field is a suburb,
+  village or town the map has in one place, a street or a hotel of the same
+  name must be within 5 km of it (12 km of a town, 20 km of a city). Further
+  away is a conflict, with the distance. When the map doesn't have that place,
+  a street match says so and scores 30 instead of 40.
+  This holds even when the street's name agrees: other parts of town can have
+  a street of that name too.
+- **A branch is not the main hotel.** "Annex", or a number at the end of a
+  name, must agree too, or the match is a conflict.
+- **Only the first street is the hotel's own.** If it isn't on the map,
+  another street in the address gives the area, never the street.
+- **Streets are also looked for** as road, expressway or highway ("Asaba-Agbor
+  Hwy" and "Asaba-Agbor Expressway"), and by the map's other and old names.
+
+## A second source: Overture Places (T140)
+
+Overture Places is a free list of places that contains no OpenStreetMap data,
+so a hotel both have is better evidence. `hms locate compare` puts it beside a
+finished run. **It changes nothing**: no candidate, no position, only a file
+for a person. On the scraper VPS (the tool needs Python; it is not part of
+hms and nothing of it goes on the main VPS):
+
+```bash
+python3 -m venv /root/overture && /root/overture/bin/pip install overturemaps
+cd /root && /root/overture/bin/overturemaps download --bbox=2.6,4.2,14.7,13.9 -f geojsonseq --type=place -o nigeria-places.geojsonseq
+scp nigeria-places.geojsonseq root@107.174.37.20:/tmp/
+```
+
+On the main VPS, with the number of the finished run:
+
+```bash
+cd /tmp && sudo -u hms hms locate compare -data /var/lib/hms -run N -file /tmp/nigeria-places.geojsonseq -out /tmp/compare.csv
+```
+
+| Second source | Meaning |
+|---|---|
+| **good** | One place, with the hotel's name and also its phone or street |
+| **name only** | One place with the name, nothing else agrees |
+| **several** | More than one place fits |
+| **doubtful** | It fits, but its point is shared by five or more places, or is far from the hotel's part of town, or it is closed for now |
+| **not found** | None |
+
+- Phones that several hotels or places give don't count. Places closed for
+  good, abroad, or of another kind are left out.
+- Its "confidence" says whether a place exists, not whether its point is right.
+  Overture says most points in such lists are worked out from an address, so
+  "good" can still be only the right street. Check on the satellite view.
+
+### Its positions as proposals (T141)
+
+On the pilot's 200 hotels (25 December 2026) it had 19 good fits, 17 of them
+hotels our own map did not have as "high". So it can also be a run of its own:
+
+```bash
+sudo -u hms hms locate overture -data /var/lib/hms -pilot -file /tmp/nigeria-places.geojsonseq   # or -state Lagos, or nothing for all
+sudo -u hms hms locate apply -data /var/lib/hms -run N -dry-run     # then without -dry-run
+sudo -u hms hms locate undo -data /var/lib/hms -run N               # takes back what nobody decided yet
+```
+
+- **Good** fits are proposed as "high", with the source "Overture Places", its
+  record's id and the lists it came from.
+- **Needs a closer look** (`weak`, T143): a hotel with only the name, or with
+  several places of the name. They have a list of their own and must be checked
+  one by one, by address or a call. When our own map has the hotel at the same
+  place, it is "high" instead. Doubtful ones stay out, with the reason.
+- Running it again looks only for hotels without an approved or waiting
+  Overture position, so an earlier applied run stays as it is.
+- Where our own map has the hotel or its street too, agreement raises the score
+  and disagreement makes a conflict. A house number that differs, or a place
+  the source is unsure of, lowers it.
+- **The person who approves says what they saw:** the hotel's building, or only
+  the right street. Without that it can't be approved. After one approval, the
+  hotel's other proposals no longer wait.
+- **For the owner, before many are published:** the licences are CDLA
+  Permissive 2.0, Apache 2.0 (Foursquare, with its notice) and CC0. Joined with
+  OpenStreetMap data the ODbL may apply. Credits: overturemaps.org.
+
+**A position right only to the street** is never a place to go to: distances
+say "about", and directions, the shared link and the data for search engines
+leave the point out. Google Maps then looks for the hotel by name.
+
+## The hotel sends its own place (T144)
+
+In a directory record, **Map position → Ask the hotel → Make a link**. You get
+a message to copy, or to open in WhatsApp when the hotel has an approved mobile
+number. **You send it yourself**: nothing goes out from the server.
+
+- The hotel opens `/place/…` at its gate, taps "Use my current location",
+  checks the pin, and gives a name and role. The link works once, for 14 days,
+  and a new one ends the old one. Only a fingerprint of it is kept.
+- What it sends waits under **Positions to check → Sent by the hotel**, first in
+  the list. A person approves it. It is evidence, not proof: whoever has the
+  link can send a position, and it never gives anyone the hotel.
+- No link is made for a number that asked not to be messaged. Send it only to
+  numbers you know are the hotel's, and don't send the same message to a long
+  list: that is spam, and WhatsApp blocks numbers for it.
+
+## The Pin desk (T145)
+
+**Console → Pin desk** gives one hotel at a time beside our own map, for
+hotels with a street address and no position. Published ones and big towns
+come first; choose a state to stay in it.
+
+- Two people never get the same hotel: it is kept for one person for 20
+  minutes, then goes back in line.
+- Tap the spot, use a suggestion, find a street, or paste a position. Say
+  whether it is the building or only the street, and how you know.
+- **It is approved at once,** because a person has just checked it. It is in
+  the history under their name, and a record's position can be rejected later.
+- "Put aside" (can't find it, wrong address, closed) hides it for two months.
+  It changes nothing in the record.
+- A hotel without a street address can't be placed until the record has one.
+- Don't copy positions from Google Maps: its terms don't allow keeping them.
+  "Find" asks our own map first, then the address search (`HMS_GEOCODER_URL`),
+  one search for each press.
+
+## Hotels without a position on the public map (T142)
+
+The map in the directory (`/directory`, a state's or a town's page, "Show
+map") counts every public hotel, whether or not its place is known:
+
+- **Far out** (up to zoom 7): one number for each state, with all its hotels.
+- **Closer in:** one number for each town or part of town, with its hotels
+  that have no approved position. Approved ones are pins and leave the number.
+- **The number is not a hotel's place,** and the page says so. It opens the
+  list. No position is made up or saved: `internal/guide/areas.go` only finds
+  the town in the map index, and remembers it while the server runs.
+- A town the map doesn't have, or has twice, gets no number. The state's page
+  says how many hotels that leaves out; the state's own number has them.
+- Only published hotels count, as everywhere in the directory.
+
+## Where every hotel stands (T148)
+
+Hotel checker → Map positions → **Where every hotel stands** gives each hotel
+exactly one outcome, the first that fits:
+
+| Outcome | Meaning |
+|---|---|
+| Needs an audit | The stored position and the approval or address don't agree |
+| Building, street approved | A person approved it, and how exact |
+| No street address | No position can be approved until it has one |
+| Waiting for a person | An address and at least one proposed position |
+| Nothing proposed | An address, and no source has it |
+
+So a row adds up to its hotels. "Public hotels" are what guests see in the
+directory; "Not public yet" are the other records. Registered hotels are in
+neither. What each source proposes is a table of its own, because one hotel
+can be in several. Each number opens its list. The rules are in one place,
+`outcomesSQL` in `internal/guide/coverage.go`.
+
+## What a review can and can't do (T149)
+
+These hold on every way to decide a position: the lists, the record and the
+Pin desk. They are in `decidePin` in `internal/guide/review.go`.
+
+- The checks and the change are one step. Of two people deciding at the same
+  moment, one is told it was already done.
+- A decision names the version the person saw. When the position, or the
+  hotel's name, address or place, changed since then, it is refused.
+- For each hotel the person says what they saw: the building, or only the
+  street. Two positions of one hotel can't be approved together.
+- A hotel with an approved position keeps it. Another takes its place, or it
+  leaves the map, only from its record, as a correction with a reason. The
+  history says what was there.
+- What the source said stays in `evidence` and `proposed_precision`. The
+  reviewer's words are in `review_note`. Before T149 they were written over it.
 
 ## Where the data comes from
 
@@ -86,7 +257,8 @@ Each result keeps its evidence: the map element (an
    (`audit`) records who did what, with the numbers.
 4. **Review** is in the console: Hotel checker → Map positions → Positions
    to check. Choose a class and a state, open each on the map, tick the right
-   ones, write how you checked them and approve. Each is decided exactly as if
+   ones, say for each whether you saw the building or the street, write how
+   you checked them and approve. Each is decided exactly as if
    it were done alone (`DecidePin`): the hotel needs a street address, and
    only a building or street position can be approved.
 
@@ -206,6 +378,12 @@ real extract. So these numbers come from made-up maps:
   a trial run, applying (records unchanged), review and taking a run back,
   and moving results between servers.
 
-**Not measured yet:** the real Nigeria extract, real accuracy, and CPU and
-memory on the VPS. The pilot above is how to measure them. Until it has been
+**Measured on the servers (25 December 2026):** the Nigeria extract (704 MB)
+was indexed in 57 s with at most 95 MB of memory: 2,269 places to stay, 29,239
+street pieces, 5,419 addresses. The first pilot, before T139: high 8, street
+37, area 48, conflict 15, not found 92 of 200. In its sample of 98, 18 of the
+25 "area" results were the Suleja mistake.
+
+**Not measured yet:** the pilot again with T139, real accuracy (nobody has
+checked the sample on a map), and CPU and memory of a run on the VPS. The pilot above is how to measure them. Until it has been
 run and checked by hand, treat every class as unproven.

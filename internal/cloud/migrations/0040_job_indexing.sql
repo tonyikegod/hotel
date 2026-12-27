@@ -1,4 +1,4 @@
--- T138: telling search engines about each job at once.
+-- T154: telling search engines about each job at once.
 -- google_state is what Google was last told: '' never, 'live' or 'gone'.
 ALTER TABLE job_ads ADD COLUMN google_state TEXT NOT NULL DEFAULT '';
 ALTER TABLE job_ads ADD COLUMN google_told_at TEXT NOT NULL DEFAULT '';

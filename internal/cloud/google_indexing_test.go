@@ -87,7 +87,7 @@ func googleJSONKey(t *testing.T, tokenURI string) (string, *rsa.PublicKey) {
 // TestJobsToGoogle: with a service account key pasted in the admin console,
 // a new job is sent to Google's Indexing API at once, a change is sent
 // again, a closed job is sent as deleted, and a refusal is shown to the
-// admin; IndexNow hears of jobs too (T138).
+// admin; IndexNow hears of jobs too (T154).
 func TestJobsToGoogle(t *testing.T) {
 	s, _ := guideServer(t)
 	f := &fakeGoogle{}
@@ -181,7 +181,7 @@ func TestJobsToGoogle(t *testing.T) {
 }
 
 // TestJobsToIndexNow: with IndexNow on, new jobs and the jobs page are sent
-// to Bing and others (T138).
+// to Bing and others (T154).
 func TestJobsToIndexNow(t *testing.T) {
 	var lists [][]string
 	f := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -36,6 +36,7 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 | Home, search, For hotels, Demo, Contact | Yes | |
 | A state, and its further pages | Yes, if it has a hotel | |
 | A town, such as `/directory/Lagos/Lekki` | Yes, from 3 hotels | One or two hotels are already on the state's page |
+| A place's hotels with one facility, such as `/directory/Lagos?has=pool` | Yes, from 6 hotels and when it isn't every hotel there (T153) | People search for "hotels with a swimming pool in Lagos". Fewer than 6 is too thin; two facilities or a search say noindex |
 | A listed hotel | Yes, every published one (T136), so a search for its name can find ghms.ng | A super admin can keep back those we know only by name and town (Google and adverts → "Keep back hotels we know only by name and town"), if Search Console shows many "Crawled, currently not indexed" |
 | A hotel that takes bookings | Yes, at its own address | |
 | `/hotels/…` for a place the directory covers | Points to the directory's page | Two pages about one place compete |
@@ -45,6 +46,8 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 
 - Titles, descriptions and the line under each heading are made from what we hold. No page promises a photo or phone it doesn't have.
 - Data for search engines (schema.org): the site and company, the path to each page, lists, and each hotel's name, address, phone, position and photos. Listed hotels never get a price, rating or amenities there, because nobody checked them.
+- State and town pages link to those lists and answer up to three questions with our own numbers. A hotel's page describes it in a sentence or two when we know its facilities or a landmark near it.
+- A hotel's name typed with no capital letter is shown with capitals; the record isn't changed. A facility listed twice ("Pool" and "Swimming Pool") shows once. A hotel with no town links to the hotels of the town its address ends with.
 - Links shared on WhatsApp, Facebook and X show a title, a sentence and a picture: the hotel's photo, or ours.
 - The site map gives the true date of each hotel's last change, and its photo.
 - The admin console (Overview) counts the hotels offered to Google and those kept back.
@@ -61,7 +64,7 @@ Only a super admin can change them, and each change is in Admin activity. Paste 
 
 Open the report, click a reason, and look at the example addresses: they tell you which row it is.
 
-## Jobs in Google's job search (T137, T138)
+## Jobs in Google's job search (T137, T154)
 
 Each job page (`/jobs/{id}/…`) carries `JobPosting` data (title, hotel, town and state, type, pay if given, the date posted and the last day), and is in `sitemap-pages.xml`. Google's job search reads that.
 

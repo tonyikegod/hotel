@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Owner dashboard</title>
-<link rel="icon" type="image/png" href="/platform_web/favicon.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/platform_web/favicon.png">
+<link rel="icon" type="image/svg+xml" href="/platform_web/logo.svg">
 <link rel="stylesheet" href="assets/app.css">
 <style>
 /* T87: colours come from the staff app's app.css, the same blue */
@@ -109,7 +110,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 <template x-if="!st && !(token && stErr)">
 <div class="login"><div class="card">
   <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
-  <img class="hotel-logo" style="padding:0" x-show="brand.platform && !brand.hotel" src="/platform_web/logo.webp" width="72" height="72" alt="">
+  <img class="hotel-logo" style="padding:0" x-show="brand.platform && !brand.hotel" src="/platform_web/logo.svg" width="72" height="72" alt="">
   <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
   <h1 x-text="brand.hotel || 'Owner dashboard'">Owner dashboard</h1>
   <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere · ' + (brand.platform || '')"></p>
@@ -128,7 +129,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <!-- T128: the owner's dashboard is an app: the night sidebar on a computer,
        an app bar and a floating tab bar on a phone, like the staff app. -->
   <aside class="side" id="owner-menu" :class="drawer && 'expanded'" @keydown.escape.window="drawer=false" aria-label="Menu" x-show="!unpaid()">
-    <div class="brand"><img src="/platform_web/logo.webp" width="40" height="40" alt=""><div>ghms.ng<small>Owner dashboard</small></div></div>
+    <div class="brand"><img src="/platform_web/logo.svg" width="40" height="40" alt=""><div>ghms.ng<small>Owner dashboard</small></div></div>
     <div class="place"><img x-show="st.logo_url" :src="st.logo_url" alt=""><div><b x-text="st.tenant.name"></b><small x-text="st.booking_open ? 'Taking online bookings' : 'Online booking paused'"></small></div></div>
     <nav class="nav" @click="drawer=false">
       <template x-for="s in OWNER_NAV" :key="s.sec">
@@ -149,7 +150,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 
 <div class="main">
   <div class="top ownertop">
-    <div class="phonetitle"><img x-show="st.logo_url" :src="st.logo_url" width="36" height="36" alt=""><img x-show="!st.logo_url" src="/platform_web/logo.webp" width="36" height="36" alt=""><div><b x-text="st.tenant.name"></b><small x-text="tabName()"></small></div></div>
+    <div class="phonetitle"><img x-show="st.logo_url" :src="st.logo_url" width="36" height="36" alt=""><img x-show="!st.logo_url" src="/platform_web/logo.svg" width="36" height="36" alt=""><div><b x-text="st.tenant.name"></b><small x-text="tabName()"></small></div></div>
     <div class="deskonly ownerhead"><h1 x-text="tabName()"></h1></div>
     <div class="tools">
       <span class="pill" :class="pill().cls" x-show="pill().cls!=='ok'"><i></i><span x-text="pill().text"></span></span>

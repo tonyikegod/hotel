@@ -48,13 +48,14 @@ function checker() { let beat = null; return { ...feed(p => '/guide/checks?' + q
 // Only approved positions are measured. The list holds proposals where the
 // hotel's name and the road in its address both agree with our own map.
 function positions() { return { ...feed(p => '/guide/positions/ready?' + query({ state: p.state, page: p.page, size: 20 })), c: null, on: [],
+  got(d) { this.on = this.on.filter(id => d.rows.some(x => x.id === id)); }, // only what is on the screen
   async start() { try { this.c = await this.api('GET', '/guide/positions'); } catch (e) { this.err = e.message; } },
   share(n) { return this.c && this.c.all.records ? n * 100 / this.c.all.records : 0; },
   async look() { const r = await this.act('/guide/pins-from-map', {}, 'Done'); if (r) { this.toast(plural(r.proposed, 'new position') + ' proposed. Each waits for a person'); this.start(); this.reload(); } },
   async approve() {
     const n = this.on.length;
     if (!await this.ask('Put ' + plural(n, 'hotel') + ' on the map?', 'Say yes only if you looked at each one. Guests will be sent to these places.', 'Yes, I looked at each')) return;
-    if (await this.act('/guide/positions/approve', { ids: this.on }, plural(n, 'hotel') + ' now on the map')) { this.on = []; this.start(); this.reload(); }
+    if (await this.act('/guide/positions/approve', { pins: this.d.rows.filter(x => this.on.includes(x.id)).map(x => ({ id: x.id, version: x.version })) }, plural(n, 'hotel') + ' now on the map')) { this.on = []; this.start(); this.reload(); }
   } }; }
 // the checker's last answer and the landmarks of a record's positions
 function recordCheck(id) { return { ...feed(() => '/guide/checks?' + query({ hotel: id, size: 1 }), { main: false }), VERDICT, near: {},

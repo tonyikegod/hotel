@@ -148,9 +148,18 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 		}
 		return nil, s.guide.AddPin(r.Context(), a.Email, id(r), float64(la)/1e6, float64(lo)/1e6, str(in, "source"), str(in, "evidence"), str(in, "precision"))
 	})
+	do(false, "/hotels/{id}/place-link", func(r *http.Request, a Admin, in map[string]any) (any, error) { return s.placeLink(r, a, id(r)) })
 	do(false, "/pins/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
-		return nil, s.guide.DecidePin(r.Context(), a.Email, id(r), in["approve"] == true, str(in, "precision"), str(in, "evidence"))
+		c := guide.PinChoice{ID: id(r), Version: str(in, "version"), Exact: str(in, "precision")}
+		if c.Version == "" {
+			return nil, errOldScreen
+		}
+		if in["correct"] == true { // changes what a person approved before
+			return nil, s.guide.CorrectPin(r.Context(), a.Email, c, in["approve"] == true, str(in, "evidence"))
+		}
+		return nil, s.guide.DecideSeen(r.Context(), a.Email, c, in["approve"] == true, str(in, "evidence"))
 	})
+	s.pinDeskRoutes(do)
 	s.photoRoutes(m, get, do)
 	get("/photo-counts", func(r *http.Request) (any, error) { return s.guide.PhotoCounts(r.Context()) })
 	do(false, "/photo-category", func(r *http.Request, a Admin, in map[string]any) (any, error) {
@@ -606,6 +615,29 @@ func SetAdminRole(ctx context.Context, dataDir string, id int64, role string) er
 // goalHotels is the owner's aim for the first year (T88): registered hotels,
 // never names in a list. How many really use the system is shown beside it.
 const goalHotels = 1000
+
+// errOldScreen: a decision must say which version of a position it is about.
+const errOldScreen = guide.Problem("this page is from before an update. Reload it and look again")
+
+// pinChoices reads the positions a person decided, each with the version the
+// screen showed and what they saw there (T149).
+func pinChoices(in map[string]any) ([]guide.PinChoice, error) {
+	list, _ := in["pins"].([]any)
+	var out []guide.PinChoice
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		id, _ := m["id"].(float64)
+		c := guide.PinChoice{ID: int64(id), Version: str(m, "version"), Exact: str(m, "exact")}
+		if c.Version == "" {
+			return nil, errOldScreen
+		}
+		out = append(out, c)
+	}
+	if len(out) == 0 {
+		return nil, guide.Problem("choose at least one position. If you did, reload the page")
+	}
+	return out, nil
+}
 
 func idList(in map[string]any) (ids []int64) {
 	list, _ := in["ids"].([]any)

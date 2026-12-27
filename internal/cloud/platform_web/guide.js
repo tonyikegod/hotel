@@ -6,17 +6,27 @@ const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textCo
 const link=(text,href,cls)=>{const a=make('a',text,cls);a.href=href;return a};
 // The map asks only for what is in view; the server groups crowded places.
 const sum=h=>{const d=make('div');d.append(link(h.name,h.url),make('br'),h.address||'');if(h.phone)d.append(make('br'),link('Call','tel:'+h.phone));d.append(make('br'),'Online booking not available');return d};
+// A number on the map: the towns behind it, each with its list.
+const nameOf=x=>x.name||(x.state==='FCT'?'Abuja (FCT)':x.state+' State'),hotels=n=>n===1?'1 hotel':n.toLocaleString('en')+' hotels';
+const title=a=>hotels(a.n)+(a.areas.length===1?' in '+nameOf(a.areas[0]):' in this area');
+const behind=a=>{const d=make('div',null,'g-behind');d.append(make('b',title(a)));if(!a.whole)d.append(make('p','Their exact places are not checked yet.'));const u=make('ul');for(const x of a.areas){const i=make('li');i.append(link(a.areas.length>1?nameOf(x)+' ('+x.n+')':'See the list','/directory/'+encodeURIComponent(x.state)+(x.name?'/'+encodeURIComponent(x.name):'')));u.append(i)}d.append(u);if(a.more)d.append(make('p','and '+a.more+' more places. Zoom in to see them.'));return d};
 async function guideMap(){
  await loadMap();
  const node=el('map'),layer=L.layerGroup().addTo(map);let asked=0;
- if(node.dataset.lat)map.setView([+node.dataset.lat,+node.dataset.lng],el('g-one')?16:11);
+ const box=el('g-maps'),near=+(box?.dataset.start||11);
+ if(node.dataset.lat)map.setView([+node.dataset.lat,+node.dataset.lng],el('g-one')?16:near);else map.setView([8.7,8.1],near);
  map.invalidateSize();
  if(el('g-one')){L.marker(map.getCenter(),{icon:pinIcon,title:el('g-one').dataset.name,alt:el('g-one').dataset.name}).addTo(map);return}
  const load=async()=>{
-  const b=map.getBounds().pad(.1),n=++asked,f=x=>x.toFixed(2);
-  const res=await fetch('/api/directory/pins?'+new URLSearchParams({w:f(b.getWest()),s:f(b.getSouth()),e:f(b.getEast()),n:f(b.getNorth()),z:map.getZoom()}));
-  if(!res.ok||n!==asked)return;
-  const pins=await res.json();layer.clearLayers();
+  const b=map.getBounds().pad(.1),n=++asked,f=x=>x.toFixed(2),z=map.getZoom(),state=box.dataset.state;
+  const ask={w:f(b.getWest()),s:f(b.getSouth()),e:f(b.getEast()),n:f(b.getNorth()),z},get=(what,q)=>fetch('/api/directory/'+what+'?'+new URLSearchParams(q)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+  // Far out every hotel is in its state's number, so no pins then (StatesTo in areas.go).
+  const [pins,areas]=await Promise.all([z>7?get('pins',ask):[],get('areas',state?{...ask,state}:ask)]);
+  if(n!==asked)return;
+  layer.clearLayers();
+  for(const a of areas.marks){const m=L.marker([a.lat,a.lng],{title:title(a),alt:title(a),zIndexOffset:-500,icon:L.divIcon({className:'g-area',html:'<b>'+(+a.n).toLocaleString('en')+'</b>',iconSize:[48,48]})}).addTo(layer);
+   if(a.whole||a.areas.length>1&&z<13)m.on('click',()=>map.setView([a.lat,a.lng],a.whole?9:Math.min(18,z+2)));else m.bindPopup(()=>behind(a))}
+  const left=areas.unplaced;el('g-left').textContent=left?left.toLocaleString('en')+(left===1?' more hotel is':' more hotels are')+' in this state, but our map doesn’t have '+(left===1?'its':'their')+' town. '+(left===1?'It is':'They are')+' in the list below.':'';
   for(const p of pins){
    if(p.n>1)L.marker([p.lat,p.lng],{title:p.n+' hotels',icon:L.divIcon({className:'g-group',html:'<b>'+(+p.n)+'</b>',iconSize:[40,40]})}).on('click',()=>map.setView([p.lat,p.lng],Math.min(18,map.getZoom()+2))).addTo(layer);
    else L.marker([p.lat,p.lng],{icon:pinIcon,title:p.name,alt:p.name}).bindPopup(()=>sum(p)).addTo(layer);

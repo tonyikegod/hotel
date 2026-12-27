@@ -28,7 +28,7 @@ type providers struct {
 	wa    atomic.Pointer[deliveryInput]
 	sms   atomic.Pointer[Termii]
 	email atomic.Pointer[Mailer]
-	// google tells Google's Indexing API about job pages (T138).
+	// google tells Google's Indexing API about job pages (T154).
 	google   atomic.Pointer[googleIndexer]
 	jobsBusy atomic.Bool // one round of job notices at a time
 }
@@ -309,7 +309,7 @@ func (s *Server) adminDelivery(w http.ResponseWriter, r *http.Request, a Admin) 
 		"whatsapp": len(t.templateNames()) > 0, "whatsapp_custom": s.delivery.wa.Load() != nil, "device": t.WhatsAppDevice, "templates": t.WhatsAppTemplates, "names": t.templateNames(),
 		"paystack": s.cfg.Paystack.enabled(), "telegram": bot.enabled(), "bot": bot.username, "chat": bot.chat, "telegram_custom": s.delivery.bot.Load() != nil,
 	}
-	for k, v := range s.googleStatus(r.Context()) { // T138: job notices to Google
+	for k, v := range s.googleStatus(r.Context()) { // T154: job notices to Google
 		out[k] = v
 	}
 	writeJSON(w, 200, out)

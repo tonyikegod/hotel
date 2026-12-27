@@ -74,7 +74,7 @@ func (s *Server) directoryLoop(ctx context.Context) {
 			s.flushMetrics(ctx)
 			s.saveVisits(ctx)
 			go s.tellSearch(ctx)
-			go s.tellJobs(ctx) // T138: each job to Google and IndexNow at once
+			go s.tellJobs(ctx) // T154: each job to Google and IndexNow at once
 			last = time.Now()
 		}
 		if e := s.refreshDirectory(ctx, first); e != nil {

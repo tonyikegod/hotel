@@ -7,12 +7,16 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Index is an index file, open for reading. It is safe for many goroutines.
 type Index struct {
 	db   *sql.DB
 	Meta map[string]string
+
+	mu    sync.Mutex
+	other map[string][]Feature // streets by the keys of their other names; read once, on first use
 }
 
 // Feature is one row of the index.
@@ -149,6 +153,24 @@ func (x *Index) Named(ctx context.Context, kinds, words []string, in Box, limit 
 	return scan(rows)
 }
 
+// Keyed finds features of the kinds by their whole name now (NameKey). It
+// uses the index on names, so it is quick also for names of common words.
+func (x *Index) Keyed(ctx context.Context, kinds []string, key string, in Box, limit int) ([]Feature, error) {
+	if key == "" || len(kinds) == 0 {
+		return nil, nil
+	}
+	args := []any{}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	box, more := in.where()
+	rows, err := x.db.QueryContext(ctx, `SELECT `+cols+` FROM features f WHERE f.kind IN (`+list(len(kinds))+`) AND f.key=?`+box+` LIMIT ?`, append(append(append(args, key), more...), limit)...)
+	if err != nil {
+		return nil, err
+	}
+	return scan(rows)
+}
+
 // Street finds the pieces of streets with this StreetKey.
 func (x *Index) Street(ctx context.Context, key string, in Box, limit int) ([]Feature, error) {
 	if key == "" {
@@ -160,6 +182,42 @@ func (x *Index) Street(ctx context.Context, key string, in Box, limit int) ([]Fe
 		return nil, err
 	}
 	return scan(rows)
+}
+
+// OtherStreet finds the pieces of streets that have, or once had, another
+// name with this StreetKey: the map says "Ken Saro-Wiwa Road", an address may
+// still say the old name.
+func (x *Index) OtherStreet(ctx context.Context, key string, in Box) ([]Feature, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.other == nil {
+		rows, err := x.db.QueryContext(ctx, `SELECT `+cols+` FROM features f WHERE f.kind='street' AND f.alt!='' ORDER BY f.id`)
+		if err != nil {
+			return nil, err
+		}
+		all, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		other := map[string][]Feature{}
+		for _, f := range all {
+			seen := map[string]bool{f.Key: true}
+			for _, n := range f.Names()[1:] {
+				if k := StreetKey(n); k != "" && !seen[k] {
+					seen[k] = true
+					other[k] = append(other[k], f)
+				}
+			}
+		}
+		x.other = other
+	}
+	var out []Feature
+	for _, f := range x.other[key] {
+		if in == (Box{}) || f.Lat >= in.South && f.Lat <= in.North && f.Lng >= in.West && f.Lng <= in.East {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 // Addresses finds the addresses on a street, with a house number or any.

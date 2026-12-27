@@ -214,6 +214,79 @@ func TestRoadToDirectoryHotels(t *testing.T) {
 	}
 }
 
+// A position right only to the street may say "about 2 km", but nobody is led
+// to it as if it were the gate (T140).
+func TestStreetOnlyPositionIsNotAPlaceToGoTo(t *testing.T) {
+	s, _ := guideServer(t)
+	page := func() string {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", s.mustURL(t, 1), nil))
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		return w.Body.String()
+	}
+	if p := page(); !strings.Contains(p, "maps/dir/") || !strings.Contains(p, "GeoCoordinates") {
+		t.Fatal("an exact position gives directions")
+	}
+	if _, err := s.guide.DB.Exec(`UPDATE hotels SET pin_precision='street' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	p := page()
+	if strings.Contains(p, "GeoCoordinates") || !strings.Contains(p, "not the exact building") || !strings.Contains(p, "Find on Google Maps") || strings.Contains(p, "destination=6.601200,3.351200") || strings.Contains(p, "query%3D6.6") {
+		t.Error("a street's position is shown as the hotel's own")
+	}
+	if a := nearTo(t, s, 6.6, 3.35, 1); len(a.Hotels) == 0 || !a.Hotels[0].Roughly {
+		t.Errorf("it is still found nearby, as about there: %+v", a.Hotels)
+	}
+	t.Setenv("HMS_ROUTE_URL", "http://127.0.0.1:1")
+	if w := post(s, "/api/route", url.Values{"lat": {"6.6"}, "lng": {"3.35"}, "id": {"1"}}); w.Code != 404 {
+		t.Error("a road to the middle of a street:", w.Code)
+	}
+}
+
+func (s *Server) mustURL(t *testing.T, id int64) string {
+	t.Helper()
+	c, err := s.guide.CardsAt(context.Background(), []guide.Measured{{ID: id}})
+	if err != nil || len(c) != 1 {
+		t.Fatal(c, err)
+	}
+	return c[0].URL
+}
+
+// The map shows every public hotel, as a number where its place is not known.
+func TestMapCountsAreas(t *testing.T) {
+	s, _ := guideServer(t)
+	for path, want := range map[string]string{"/directory": `data-start="6"`, "/directory/Lagos": `data-state="Lagos"`} {
+		w := get(s, path)
+		if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, want) || !strings.Contains(b, `id="g-map"`) || !strings.Contains(b, "It is not the place of a hotel") || strings.Contains(b, "no value") {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	if b := get(s, "/directory?q=zzzz").Body.String(); strings.Contains(b, `id="g-map"`) {
+		t.Error("a search has no map")
+	}
+	var v guide.AreaView
+	w := get(s, "/api/directory/areas?w=2&s=4&e=15&n=14&z=6")
+	if err := json.Unmarshal(w.Body.Bytes(), &v); w.Code != 200 || err != nil {
+		t.Fatal(w.Code, err)
+	}
+	n, all := 0, 0
+	for _, m := range v.Marks {
+		n += m.N
+	}
+	count, _ := s.guide.Count(context.Background())
+	for _, c := range count {
+		all += c
+	}
+	if n != all || n == 0 {
+		t.Errorf("%d of %d hotels are on the map", n, all)
+	}
+	if w := get(s, "/api/directory/areas?w=2&s=4&e=x&n=14&z=6"); w.Code != 400 {
+		t.Error(w.Code)
+	}
+}
+
 // Without this header no browser may even ask for a position. A page that
 // depends on the visitor is never kept by a cache others use.
 func TestPagesMayAskForAPosition(t *testing.T) {
@@ -239,6 +312,19 @@ func TestPagesMayAskForAPosition(t *testing.T) {
 		if strings.Contains(js, no) {
 			t.Errorf("the script must not use %s", no)
 		}
+	}
+	// A refresh shows the answer it had (T147), kept in the tab only, and the
+	// page says so.
+	for _, need := range []string{"sessionStorage.setItem('nearby'", "sessionStorage.removeItem('nearby')", "Only this browser tab remembers it"} {
+		if !strings.Contains(js, need) {
+			t.Errorf("the script lacks %s", need)
+		}
+	}
+	if b := get(s, "/").Body.String(); !strings.Contains(b, "only this browser tab does") {
+		t.Error("the home page must say where the position stays")
+	}
+	if b := get(s, "/privacy").Body.String(); !strings.Contains(b, "Your browser tab remembers it") {
+		t.Error("so must the privacy page")
 	}
 }
 
@@ -294,7 +380,7 @@ func TestHomePictureWaitsForTheVisitor(t *testing.T) {
 	b := get(s, "/").Body.String()
 	_, fig, _ := strings.Cut(b, `<figure class="near-show">`)
 	fig, _, _ = strings.Cut(fig, "</figure>")
-	if fig != `<img src="`+asset("images/hotel.svg")+`" width="840" height="560" alt="" fetchpriority="high">` {
+	if fig != `<img src="`+asset("images/hotel-night.svg")+`" width="840" height="560" alt="" fetchpriority="high">` {
 		t.Error("the home picture shows a hotel before we know where the visitor is:", fig)
 	}
 }

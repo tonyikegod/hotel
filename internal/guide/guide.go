@@ -61,6 +61,9 @@ type Store struct {
 	knownMu    sync.Mutex // words of the public hotels, for putting spelling right
 	knownRev   int64
 	knownWords map[string]int
+	areaMu     sync.Mutex // where towns are on the map (areas.go)
+	areaAt     map[string]areaSpot
+	areaMap    string
 
 	factsMu  sync.Mutex
 	factsRev int64

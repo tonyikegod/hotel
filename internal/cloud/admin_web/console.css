@@ -172,3 +172,7 @@ body:has(.modal){overflow:hidden}
 .reasons{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 24px;margin:8px 0}.reasons a{display:flex;justify-content:space-between;gap:12px;min-height:var(--tap);align-items:center;border-bottom:1px solid var(--line);color:var(--ink)}
 .jobtime{display:flex;flex-wrap:wrap;gap:6px 24px}.jobtime b{font-weight:500}
 @media(max-width:600px){.btn.big-go{width:100%}}
+/* the Pin desk (T145) */
+.pindesk{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:16px;align-items:start}.pindesk>.card{margin:0}.deskmap{padding:8px;position:sticky;top:84px}.deskmap>div{height:calc(100vh - 120px);min-height:360px;border-radius:10px;z-index:0}
+.desk-mark b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#b7791f;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006}.desk-pin b{display:block;width:26px;height:26px;margin:0 2px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1d4ed8;border:3px solid #fff;box-shadow:0 1px 4px #0006}
+@media(max-width:1000px){.pindesk{grid-template-columns:minmax(0,1fr)}.deskmap{position:static;order:-1}.deskmap>div{height:46vh;min-height:280px}}

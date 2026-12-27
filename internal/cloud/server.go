@@ -34,7 +34,7 @@ type Config struct {
 	ReleaseSource     string       // public signed release directory on the VPS only
 	CalendarClient    *http.Client // injectable calendar transport
 	IndexNowURL       string       // for tests; empty is the real IndexNow
-	GoogleIndexingURL string       // for tests; empty is Google's Indexing API (T138)
+	GoogleIndexingURL string       // for tests; empty is Google's Indexing API (T154)
 	AIURL             string       // for tests; empty is the real service of the hotel checker
 	DataDir           string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is

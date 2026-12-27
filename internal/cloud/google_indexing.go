@@ -1,6 +1,6 @@
 package cloud
 
-// Telling search engines about each job at once (T138).
+// Telling search engines about each job at once (T154).
 //
 // Google's Indexing API is meant for job pages: a notice that a job is up,
 // changed or closed makes Google read the page within minutes instead of
@@ -182,7 +182,7 @@ func (s *Server) tellJobs(ctx context.Context) {
 	defer s.delivery.jobsBusy.Store(false)
 	db := s.control.db
 	today := s.today()
-	live := `(a.open=1 AND a.removed_reason='' AND a.closes_on>=@today AND ` + publicHotel + `)`
+	live := `(` + liveJob + `)` // the same rule as the jobs pages, so a job held or hidden there is gone here too
 	if g := s.googleIndexer(); g != nil {
 		var sent int
 		db.QueryRowContext(ctx, `SELECT count(*) FROM job_ads WHERE google_told_at>=?`, stamp(s.now().In(lagos()).Truncate(24*time.Hour))).Scan(&sent)
