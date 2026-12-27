@@ -78,8 +78,9 @@ func TestDraftLimitsAndFinalSlug(t *testing.T) {
 	if e = s.verifyCode(ctx, id2, c.code, "", "signup"); e != nil {
 		t.Fatal(e)
 	}
-	for i := 0; i < 7; i++ {
-		send(fmt.Sprintf("+234808123456%d", i), i < 6)
+	// One address may be a whole phone network's, but not without end (T151).
+	for i := 0; i < smsCodesPerIP-3; i++ {
+		send(fmt.Sprintf("+2348081234%03d", i), i < smsCodesPerIP-4)
 	}
 	t.Setenv("HMS_OTP_DAILY_CAP", "10")
 	if _, _, e = s.sendCode(ctx, "+2348081234569", "", "ip2", "signup"); e == nil {

@@ -2044,6 +2044,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
 
+**Before SMS is ready (T151).** With a mail server set up and no SMS, job seekers confirm their email instead of their phone; hotels are told the number wasn't checked. Once SMS works, codes go to the phone again by themselves. A phone checked by SMS takes over a post with its number; an email never can. Limits a day: 300 sign-up texts (`HMS_OTP_DAILY_CAP`), 1,000 sign-up emails (`HMS_OTP_EMAIL_DAILY_CAP`; keep it under what your mail service allows), and for one internet address 40 texts or 150 emails, because phone networks put many people behind one.
+
 **The home page (T150).** The hotel at night (`images/hotel-night.svg`, made from the day drawing by `docs/design/night.py`) with the search in front, and the number of listed hotels and states from the directory itself. Styles are still written into the page, which stays under 50 KB.
 
 **Where every hotel stands, and safe review (T148, T149).** Hotel checker → Map positions gives each directory hotel one outcome, by state, with its list and the way left to 4,000 buildings. An approved position changes only from the hotel's record, with a reason; a decision made on an old screen is refused. See [docs/locate.md](docs/locate.md).

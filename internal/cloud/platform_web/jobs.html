@@ -33,7 +33,7 @@
 <div class="jx-what"><p class="jx-tags"><span>{{.RoleName}}</span></p><h2>{{.Name}}</h2><p class="jx-at"><span>{{template "jx-pin"}}{{.Where}}</span><span>Posted {{day .UpdatedAt}}</span></p>{{with .Details}}<p class="jx-text">{{.}}</p>{{end}}</div>
 </li>{{end}}</ul>
 {{template "pager" .Pager}}
-{{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-user"}}</span><h2>{{if or .F.State .F.Town .F.Role}}Nobody matches that yet{{else}}Be the first on the list{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Post the hotel work you want. It takes two minutes and a code by SMS.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
+{{else}}<div class="jx-empty"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-user"}}</span><h2>{{if or .F.State .F.Town .F.Role}}Nobody matches that yet{{else}}Be the first on the list{{end}}</h2><p>{{if or .F.State .F.Town .F.Role}}Try another town, or any kind of work.{{else}}Post the hotel work you want. It takes two minutes and a code to confirm it’s you.{{end}}</p><p class="ctas"><a class="btn" href="/jobs/post">Post the work you want</a></p></div>{{end}}
 {{end}}
 </div>
 <aside class="jx-aside">
@@ -75,33 +75,34 @@
 <div class="jx-split">
 <section class="jx-how"><p class="jx-crumbs"><a href="/jobs">Hotel jobs</a><span aria-hidden="true">/</span><a href="/jobs/people">People looking for work</a></p>
 <h1>Let hotels find you</h1><p class="jx-lead">Post the hotel work you want and where. Hotels on {{brand}} can see it and call you.</p>
-<ol class="jx-steps"><li><b>Say what you want</b><span>The kind of work, your state and your town.</span></li><li><b>Confirm your phone</b><span>We text you a 6-digit code.</span></li><li><b>Hotels call you</b><span>Your post shows for 60 days. Post again to keep it up.</span></li></ol>
-<p class="jx-small">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
+<ol class="jx-steps"><li><b>Say what you want</b><span>The kind of work, your state and your town.</span></li><li>{{if eq .By "email"}}<b>Confirm your email</b><span>We email you a 6-digit code.</span>{{else}}<b>Confirm your phone</b><span>We text you a 6-digit code.</span>{{end}}</li><li><b>Hotels call you</b><span>Your post shows for 60 days. Post again to keep it up.</span></li></ol>
+<p class="jx-small">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{if eq .By "email"}} Your email is never shown.{{end}}{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
 <div class="jx-formcard">
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-{{if .CanSMS}}<form method="post" action="/jobs/post" class="contact-form">
+{{if .By}}<form method="post" action="/jobs/post" class="contact-form">
 <label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.P.Name}}"></label>
-<label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.P.Phone}}"><small class="jx-hint">We text you a code to check it.</small></label>
+<label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567" value="{{.P.Phone}}"><small class="jx-hint">{{if eq .By "email"}}Hotels call you on this number, so check it.{{else}}We text you a code to check it.{{end}}</small></label>{{if eq .By "email"}}
+<label>Email<input name="email" type="email" required maxlength="160" autocomplete="email" placeholder="you@example.com" value="{{.P.Email}}"><small class="jx-hint">We email you a code to confirm it’s you.</small></label>{{end}}
 <label>Work you want<select name="role" required><option value="">Choose</option>{{range .Roles}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.Role}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
 <div class="jx-two"><label>State<select name="state" required><option value="">Choose</option>{{range .States}}<option value="{{.}}"{{if eq . $.P.State}} selected{{end}}>{{place .}}</option>{{end}}</select></label>
 <label>Town<input name="town" required maxlength="60" autocomplete="address-level2" placeholder="Where you can work" value="{{.P.Town}}"></label></div>
 <label>About you <small>Optional</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
 <label class="tick jx-agree"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work.</label>
-<button class="jx-wide">Text me a code</button></form>
-{{else}}<p class="error" role="alert">SMS codes aren’t available right now, so posts can’t be checked. Please try again later.</p>{{end}}
-<p class="jx-small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same number replaces it.</p></div>
+<button class="jx-wide">{{if eq .By "email"}}Email me a code{{else}}Text me a code{{end}}</button></form>
+{{else}}<p class="error" role="alert">Codes can’t be sent right now, so posts can’t be checked. Please try again later.</p>{{end}}
+<p class="jx-small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same {{if eq .By "email"}}email{{else}}number{{end}} replaces it.</p></div>
 </div>
 
 {{else if eq .View "code"}}
-<div class="jx-narrow"><div class="jx-formcard"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-phone"}}</span><h1>Type the code we sent</h1><p>We texted a 6-digit code to <b>{{.Masked}}</b>.</p>
+<div class="jx-narrow"><div class="jx-formcard"><span class="jx-mark jx-mark-empty jx-round" aria-hidden="true">{{template "jx-phone"}}</span><h1>Type the code we sent</h1><p>We {{if .ByEmail}}emailed{{else}}texted{{end}} a 6-digit code to <b>{{.Masked}}</b>.{{if .ByEmail}} Look in your spam folder too.{{end}}</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/jobs/code" class="contact-form"><input type="hidden" name="token" value="{{.Token}}"><label>Code<input class="jx-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="jx-wide">{{if eq .Purpose "remove"}}Remove my post{{else}}Post it{{end}}</button></form>
-<p class="jx-small">No SMS after a minute? <a href="{{if eq .Purpose "remove"}}/jobs/remove{{else}}/jobs/post{{end}}">Start again</a>.</p></div></div>
+<p class="jx-small">No {{if .ByEmail}}email{{else}}SMS{{end}} after a minute? <a href="{{if eq .Purpose "remove"}}/jobs/remove{{else}}/jobs/post{{end}}">Start again</a>.</p></div></div>
 
 {{else if eq .View "remove"}}
-<div class="jx-narrow"><div class="jx-formcard"><h1>Remove your post</h1><p>Type the number you posted with. We text you a code, then your post and number are deleted.</p>
+<div class="jx-narrow"><div class="jx-formcard"><h1>Remove your post</h1><p>Type the {{if eq .By "email"}}email you posted with. We email{{else}}number you posted with. We text{{end}} you a code, then your post and number are deleted.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<form method="post" action="/jobs/remove" class="contact-form"><label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="jx-wide">Text me a code</button></form></div></div>
+<form method="post" action="/jobs/remove" class="contact-form">{{if eq .By "email"}}<label>Email<input name="email" type="email" required maxlength="160" autocomplete="email" placeholder="you@example.com"></label><button class="jx-wide">Email me a code</button>{{else}}<label>Mobile number<input name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0803 123 4567"></label><button class="jx-wide">Text me a code</button>{{end}}</form></div></div>
 
 {{else if eq .View "done"}}
 <div class="jx-narrow"><div class="jx-formcard">{{if .Posted}}<span class="jx-ok" aria-hidden="true">✓</span><h1>Your post is up</h1><p>Hotels can now find you: <b>{{.P.Name}}</b>, looking for work as {{.RoleName}} in {{.P.Town}}, {{place .P.State}}.</p><p>It shows until {{day .Until}}. Post again before then to keep it up.</p><p class="ctas"><a class="btn" href="/jobs">See jobs at hotels</a><a class="btn light" href="/jobs/people">See the list</a></p>
