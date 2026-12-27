@@ -947,6 +947,27 @@ checked against the open-source tinytuya library in
 are not copied to the VPS. After restoring a replaced PC, import
 `devices.json` again.
 
+## Telegram hotel desk
+
+Configure one bot in Admin → Integrations → Telegram and set
+`HMS_PUBLIC_URL` to the platform HTTPS address. The existing inbox handles
+private commands and guest room waits. No additional bot process is needed.
+
+- `/register` opens the full hotel registration. Admin → Sign-up checks can
+  allow an own-contact Telegram code for the phone step. It starts off.
+  `/code` works only for a pending request on that number. Required email
+  checks, password resets and phone changes keep their existing rules.
+- `/staff firsthotel` opens staff setup for that cloud hotel. Staff sign in
+  and the hotel checks permissions. `/invite` shares only a sign-in link.
+  Hotels with a local PC continue to manage staff on the hotel network.
+- `/link` creates a single-use code for Owner → Settings → Telegram reports.
+  Request `/today`, `/daily` or `/weekly`, or use `/schedule both` for delivery
+  from 07:00 Lagos time. `/unlink` revokes access. No guest lists are sent.
+- `/owner` opens the hotel dashboard. `/admin` opens platform sign-in for
+  the configured private operator chat. Neither command signs anyone in.
+
+See [the setup guide and command list](docs/telegram.md) for rollout and tests.
+
 ## Telegram alerts for owners
 
 1. **Create the bot.** Make one bot for the whole platform with @BotFather.
@@ -955,7 +976,7 @@ are not copied to the VPS. After restoring a replaced PC, import
 3. **Owner setup.** In the owner dashboard under Settings → Telegram alerts,
    the owner:
    - presses **Start** on the bot,
-   - pastes their chat ID (they can get it from @userinfobot),
+   - sends `/id` and pastes the private chat ID,
    - presses **Send test message**.
 
 Owners then get these alerts, and switch each one on or off in the owner
@@ -1894,6 +1915,8 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+Pilot the [Telegram desk](docs/telegram.md) with one owner and one staff account before offering registration codes to everyone.
 
 For the platform console, pilot one opted-in hotel with the actual Termii
 and SMTP accounts. Check a received test message, its usage counter and

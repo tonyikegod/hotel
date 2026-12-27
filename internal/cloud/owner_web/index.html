@@ -787,6 +787,24 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <button class="btn ok" x-show="!st.tenant.notify_guests" @click="save({notify_guests:true}, 'Guest messages on')" :disabled="busy">Turn on</button>
       </div>
     </div>
+    <template x-if="tgReports &amp;&amp; (st.telegram || tgReports.chat)"><div class="card">
+      <h2>Telegram reports</h2>
+      <template x-if="!tgReports.chat"><div class="form">
+        <p>Send <strong>/link</strong> in your own private chat with <strong x-text="st.telegram_bot || 'the hotel bot'"></strong>. Enter the code here within 10 minutes. Never use someone else's code. The linked chat can read this hotel's financial summaries.</p>
+        <label>Private pairing code <input x-model="tgCode" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <div><button type="button" class="btn" :disabled="busy || !tgCode.trim()" @click="telegramReports('link')">Link my Telegram</button></div>
+      </div></template>
+      <template x-if="tgReports.chat"><div class="form">
+        <p>Private chat <strong x-text="tgReports.chat"></strong> can request <strong>/today</strong>, <strong>/daily</strong> and <strong>/weekly</strong>. Use <strong>/staff</strong> for team setup.</p>
+        <label class="tick"><input type="checkbox" x-model="tgReports.daily"> Yesterday's figures each morning</label>
+        <label class="tick"><input type="checkbox" x-model="tgReports.weekly"> Last week's figures on Mondays</label>
+        <p class="muted small">Delivery starts at 7 am Lagos time. If the server was offline, the latest summary comes when it returns. Disconnecting leaves ordinary booking alerts unchanged.</p>
+        <div class="row">
+          <button type="button" class="btn" :disabled="busy" @click="telegramReports('save')">Save schedule</button>
+          <button type="button" class="btn ghost" :disabled="busy" @click="telegramReports('unlink')">Disconnect reports</button>
+        </div>
+      </div></template>
+    </div></template>
     <div class="card">
       <h2>Telegram alerts</h2>
       <p class="muted" x-show="!st.telegram">Alerts are not set up on this platform yet.</p>
@@ -794,7 +812,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <p class="muted">Get new online bookings, payments, refunds, "hotel offline" warnings and a summary every morning at 8:00.</p>
         <ol class="muted small">
           <li>In Telegram, open <strong x-text="st.telegram_bot || 'our bot'"></strong> and press <strong>Start</strong>.</li>
-          <li>Message <strong>@userinfobot</strong> to see your chat ID (a number), and paste it here.</li>
+          <li>Send <strong>/id</strong> to this bot and paste the number here.</li>
         </ol>
         <div class="form">
           <label>Chat ID <input x-model="chat" inputmode="numeric" placeholder="123456789"></label>
