@@ -71,7 +71,7 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	if err != nil {
 		return rc, err
 	}
-	f, err := h.Folio(ctx, ref)
+	f, err := h.StayFolio(ctx, ref)
 	if err != nil {
 		return rc, err
 	}

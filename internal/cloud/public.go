@@ -50,6 +50,7 @@ func parseTemplates() *template.Template {
 		"brand":   Brand,
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
 		"inc":     func(i int) int { return i + 1 },
+		"dec":     func(i int) int { return i - 1 },
 		// T63: a room type's bed and features in words
 		"bed":      func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
 		"feature":  func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
@@ -161,6 +162,10 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
 	case path == "/book" && r.Method == http.MethodPost:
 		s.bookForm(w, r, t, prefix)
+	case path == "/rooms" && r.Method == http.MethodGet: // T160: several rooms at once
+		s.roomsPage(w, r, t, prefix, "", http.StatusOK)
+	case path == "/rooms/book" && r.Method == http.MethodPost:
+		s.bookRooms(w, r, t, prefix)
 	case path == "/logo" && r.Method == http.MethodGet:
 		s.hotelLogo(w, r, t)
 	case path == "/login" && r.Method == http.MethodGet:
@@ -243,13 +248,8 @@ func party(r *http.Request) (int, int, bool) {
 	return adults, children, true
 }
 
-func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, errMsg string, status int) {
-	h, err := s.hotelDB(t)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	in, out := r.FormValue("check_in"), r.FormValue("check_out")
+// nextStay fills in or mends the dates asked for: tonight, for one night.
+func nextStay(h *hotel.Hotel, in, out string) (string, string) {
 	if in == "" || in < h.Today() { // a link shared on an earlier day starts today
 		in = h.Today()
 	}
@@ -258,6 +258,16 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			out = d.AddDate(0, 0, 1).Format("2006-01-02")
 		}
 	}
+	return in, out
+}
+
+func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, errMsg string, status int) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	in, out := nextStay(h, r.FormValue("check_in"), r.FormValue("check_out"))
 	open, why := s.bookingOpen(t)
 	if !open && t.Mode == "edge" && t.BookingEnabled && !s.edgePaired(r.Context(), t.ID) {
 		// The hotel's own computer isn't set up yet: nothing is "offline",
@@ -311,6 +321,22 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
+		}
+		free, largest := 0, 0 // T160: several rooms at once
+		for _, o := range opts {
+			free += o.Free
+			if o.Free > 0 {
+				largest = max(largest, o.Capacity)
+			}
+		}
+		if open && free > 1 {
+			if adults+children > largest {
+				if picks := splitParty(adults, children, largest); len(picks) > 0 && len(picks) <= free {
+					data["SplitRooms"], data["RoomsURL"] = len(picks), roomsLink(prefix+"/", in, out, picks)
+				}
+			} else {
+				data["RoomsURL"] = roomsLink(prefix+"/", in, out, nil)
+			}
 		}
 		rooms := make([]galleryRoom, len(opts))
 		for i, o := range opts {
@@ -388,14 +414,22 @@ func (s *Server) edgePaired(ctx context.Context, id int64) bool {
 	return yes
 }
 
+// mayHold is bookingOpen as an error, for a booking being made.
+func (s *Server) mayHold(t Tenant) error {
+	if open, _ := s.bookingOpen(t); open {
+		return nil
+	}
+	if !t.BookingEnabled || t.Suspended || t.OwnershipHold != "" || billingSuspended(t) {
+		return hotel.ErrClosed
+	}
+	return ErrOffline
+}
+
 // holdRoom asks the hotel's source of truth to hold a room. For hotels with
 // their own server the VPS never decides: the hotel server does.
 func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
-	if open, _ := s.bookingOpen(t); !open {
-		if !t.BookingEnabled || t.Suspended || t.OwnershipHold != "" || billingSuspended(t) {
-			return hotel.Booking{}, hotel.ErrClosed
-		}
-		return hotel.Booking{}, ErrOffline
+	if err := s.mayHold(t); err != nil {
+		return hotel.Booking{}, err
 	}
 	if t.Mode == "cloud" {
 		h, err := s.hotelDB(t)
@@ -422,6 +456,11 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 	if err != nil {
 		return b, err
 	}
+	return s.confirmAtHotel(ctx, t, b)
+}
+
+// confirmAtHotel confirms a held booking the guest pays for on arrival.
+func (s *Server) confirmAtHotel(ctx context.Context, t Tenant, b hotel.Booking) (hotel.Booking, error) {
 	if t.Mode == "cloud" {
 		h, err := s.hotelDB(t)
 		if err != nil {
@@ -433,7 +472,7 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 		}
 		return b, err
 	}
-	err = s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
+	err := s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
 	if err == nil {
 		s.recordTestBooking(t.ID)
 	}

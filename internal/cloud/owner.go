@@ -193,9 +193,13 @@ func (s *Server) ownerBookings(w http.ResponseWriter, r *http.Request, t Tenant)
 		if len(ref) == 6 {
 			ref = "BK-" + ref
 		}
-		b, err := h.GetBooking(r.Context(), ref)
+		b, err := h.Stay(r.Context(), ref)
 		if err != nil {
 			s.writeErr(w, err)
+			return
+		}
+		if len(b.Rooms) > 0 { // several rooms booked together: a line for each
+			writeJSON(w, http.StatusOK, b.Rooms)
 			return
 		}
 		writeJSON(w, http.StatusOK, []hotel.Booking{b})

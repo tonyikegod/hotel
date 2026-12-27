@@ -198,6 +198,7 @@ apply to every task here.
 | T157 | Fixes from the crawl simulation (27 Dec): facilities written several ways show once by one name ("Bar" and "Bar/lounge", "Restaurant" and "Restaurants", "24 Hours Electricity" and "Power backup"; a pool table stays a pool table); two published hotels of one name in one town get their street in the title; long titles drop the state before the town; with Cloudflare's proxy on, each visitor keeps their own address (CF-Connecting-IP, believed only from Cloudflare's published addresses) | P1 | S | – | [x] |
 | T158 | Help centre at `/help`: six short guides for guests, hotels and people looking for hotel work, a picture of the real screen with a ring at every step, print or save as PDF, linked from the foot of every page. `tools/uicheck/handbook.py` takes the pictures again | P1 | M | T137, T116 | [x] |
 | T159 | [Guest checkout, party size, search choices and reliable owner figures](docs/ghms-engineering-2026-12-27.md) — cashier concurrency fixed, pilot pending | P0 | M | T09 for live checks | [ ] |
+| T160 | [Several rooms in one online booking](docs/ghms-phase2-sprint1.md): 2 to 5 rooms of any kinds, guests set for each, one total, one code (`GR-…`) and one payment; the hotel's own system holds all the rooms or none. An older hotel PC refuses in plain words until it is updated. Bank transfer is not offered for several rooms yet | P0 | L | T64, T159 | [x] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:

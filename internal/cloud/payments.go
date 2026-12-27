@@ -38,8 +38,8 @@ func checkoutStarted() error {
 
 // startPayment holds a room, records the payment and returns the Paystack URL.
 func (s *Server) startPayment(ctx context.Context, t Tenant, req hotel.HoldRequest, returnURL string) (string, error) {
-	if strings.TrimSpace(req.Guest.Email) == "" || !strings.Contains(req.Guest.Email, "@") {
-		return "", &hotel.Error{Code: "invalid", Msg: "an email address is needed to pay online"}
+	if err := canPayOnline(req.Guest); err != nil {
+		return "", err
 	}
 	b, err := s.holdRoom(ctx, t, req)
 	if err != nil {
@@ -48,12 +48,25 @@ func (s *Server) startPayment(ctx context.Context, t Tenant, req hotel.HoldReque
 	if b.Status != "hold" || b.PaymentRef != "" || b.RoomTypeID != req.RoomTypeID || b.CheckIn != req.CheckIn || b.CheckOut != req.CheckOut {
 		return "", checkoutStarted()
 	}
+	return s.checkout(ctx, t, b, req.Guest, returnURL)
+}
+
+func canPayOnline(g hotel.Guest) error {
+	if !strings.Contains(g.Email, "@") {
+		return &hotel.Error{Code: "invalid", Msg: "an email address is needed to pay online"}
+	}
+	return nil
+}
+
+// checkout records the payment for a booking just held, one room or several,
+// and returns the Paystack URL. A booking has one payment at most.
+func (s *Server) checkout(ctx context.Context, t Tenant, b hotel.Booking, guest hotel.Guest, returnURL string) (string, error) {
 	amount := b.GrandTotalKobo // room + taxes
 	if amount == 0 {
 		amount = b.TotalKobo
 	}
 	p := Payment{TenantID: t.ID, BookingRef: b.Ref, Reference: "HMS-" + strconv.FormatInt(t.ID, 10) + "-" + auth.RandomToken(9),
-		AmountKobo: amount, Email: req.Guest.Email, GuestName: req.Guest.Name}
+		AmountKobo: amount, Email: guest.Email, GuestName: guest.Name}
 	if err := s.control.CreatePayment(ctx, p); err != nil {
 		return "", err
 	}
@@ -123,7 +136,7 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 	case code == "hold_lost" || code == "not_held" || code == "not_found":
 		gb := hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName, Email: p.Email}}
 		if h, herr := s.hotelDB(t); herr == nil {
-			if rb, gerr := h.GetBooking(ctx, p.BookingRef); gerr == nil {
+			if rb, gerr := h.Stay(ctx, p.BookingRef); gerr == nil {
 				gb.Guest.Phone = rb.Guest.Phone
 			}
 		}
@@ -227,7 +240,7 @@ func (s *Server) payReturn(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		var b hotel.Booking
 		h, err := s.hotelDB(t)
 		if err == nil {
-			b, err = h.GetBooking(r.Context(), p.BookingRef)
+			b, err = h.Stay(r.Context(), p.BookingRef)
 		}
 		if err != nil {
 			// Edge hotel: the VPS copy may lag a second behind.

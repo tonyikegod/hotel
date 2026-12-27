@@ -2054,6 +2054,18 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Search Console (T107).** Submit only `https://ghms.ng/sitemap.xml` (built fresh on every request; see [docs/search-console.md](docs/search-console.md)). Every public page in the site map carries schema.org data (the questions page as an FAQPage, the contact page as a ContactPage, a breadcrumb on each), and `www.ghms.ng` redirects permanently to `ghms.ng`.
 
+**Several rooms in one online booking (T160).** A hotel's page links to
+`/rooms`, where a guest picks 2 to 5 rooms, of the same kind or different ones,
+and says who sleeps in each. The page shows each price, the taxes and the
+total, and only offers to book when every room can be had. The hotel's own
+system then holds all the rooms in one step, or none. The guest gets one code
+(`GR-…`) and one receipt and pays once, on Paystack or at the hotel; the payment
+is shared over the rooms' bills. At the front desk it is an ordinary group:
+search or scan its code. If a guest pays after the hold ran out and any room has
+gone, no room is booked and the payment shows as owed back, as for one room.
+A hotel PC must be on this release or later: older ones refuse with a clear
+message and hold nothing. Bank transfer to the hotel is not offered here.
+
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 
 **Search, reports and health (T84).** The search box offers places and hotels while typing (`/api/suggest`, 300 requests a minute for each address) and forgives spelling (`internal/guide/search.go`); the page says when it shows something other than what was typed. Guests can report a listing, and ask to cancel from their receipt: the hotel is told and decides, nothing is cancelled by itself. Admin has System health (backups, disk, messages, payments, errors, features) and answers for reports and messages. Owners of a paid plan hear a month before their free time ends. What was checked for safety, and what wasn't: `docs/security.md`.

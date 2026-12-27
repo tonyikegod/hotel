@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -32,6 +33,29 @@ func TestGuestBrowser(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", "../../tools/uicheck/guest_checkout.py", ts.URL, in, out)
 	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("browser check: %v\n%s", err, output)
+	}
+}
+
+// TestSeveralRoomsBrowser books several rooms at once (T160).
+// HMS_SHOTS=folder keeps the pictures.
+func TestSeveralRoomsBrowser(t *testing.T) {
+	fake := newFakePaystack(t)
+	ts, _ := startCloudWith(t, t.TempDir(), func(c *cloud.Config) {
+		c.Paystack = &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL}
+	})
+	owner, staff, _ := cloudHotel(t, ts, "garden")
+	owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_garden"})
+	rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Family Suite", "rate_kobo": 7500000, "sell_online": true, "capacity": 4})
+	staff.must("POST", "/api/v1/rooms", map[string]any{"number": "202", "room_type_id": rt["id"], "active": true})
+	in, out := stayIn(4)
+	args := []string{"../../tools/uicheck/several_rooms.py", ts.URL, in, out}
+	if dir := os.Getenv("HMS_SHOTS"); dir != "" {
+		args = append(args, dir)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, "python3", args...).CombinedOutput(); err != nil {
 		t.Fatalf("browser check: %v\n%s", err, output)
 	}
 }

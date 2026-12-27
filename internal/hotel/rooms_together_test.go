@@ -256,3 +256,36 @@ func TestRoomsTogetherRace(t *testing.T) {
 		t.Errorf("%d bookings were written, want 2", n)
 	}
 }
+
+// BenchmarkHoldRooms books three rooms at once in a hotel of 60 rooms, on
+// disk with full sync, and lets them go again.
+func BenchmarkHoldRooms(b *testing.B) {
+	c := &clock{t: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	h, err := Open(b.TempDir() + "/hotel.db")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer h.Close()
+	h.Now = c.now
+	rt, err := h.SaveRoomType(ctx, RoomType{Name: "Double", Capacity: 2, RateKobo: 4_500_000, SellOnline: true})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i := range 60 {
+		if _, err := h.SaveRoom(ctx, Room{Number: fmt.Sprint(100 + i), RoomTypeID: rt.ID, Active: true, HKStatus: "clean"}); err != nil {
+			b.Fatal(err)
+		}
+	}
+	one := RoomWanted{RoomTypeID: rt.ID, Adults: 2}
+	n := 0
+	for b.Loop() {
+		n++
+		s, err := h.HoldRooms(ctx, wantRooms(fmt.Sprint("bench-", n), 27_000_000, one, one, one), time.Minute)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := h.Release(ctx, s.Ref); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
