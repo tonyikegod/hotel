@@ -162,14 +162,29 @@ func processorTimes() (busy, all int64) {
 	return
 }
 
-// processorUse watches the processor for a moment. -1 when it can't be read.
+// lastTimes is the processor's times when the health screen last asked.
+var lastTimes struct {
+	sync.Mutex
+	at        time.Time
+	busy, all int64
+}
+
+// processorUse is how busy the processor was since the screen last asked, so an
+// open screen never waits for it. The first time it watches for a moment.
+// -1 when it can't be read.
 func processorUse(ctx context.Context) int {
-	b1, a1 := processorTimes()
-	select {
-	case <-time.After(300 * time.Millisecond):
-	case <-ctx.Done():
+	lastTimes.Lock()
+	defer lastTimes.Unlock()
+	b1, a1 := lastTimes.busy, lastTimes.all
+	if age := time.Since(lastTimes.at); age < time.Second || age > time.Minute {
+		b1, a1 = processorTimes()
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+		}
 	}
 	b2, a2 := processorTimes()
+	lastTimes.at, lastTimes.busy, lastTimes.all = time.Now(), b2, a2
 	if a2 <= a1 {
 		return -1
 	}

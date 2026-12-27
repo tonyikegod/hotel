@@ -13,6 +13,10 @@ import (
 
 const adminPage = 50
 
+// lastPage is the last page that has rows. Someone may stand on a page whose
+// rows were all decided a moment ago: they get the one before it, not a blank.
+func lastPage(total int64, size int) int { return max(1, (int(total)+size-1)/size) }
+
 // Row is a line as the console shows it: column name to value.
 type Row map[string]any
 
