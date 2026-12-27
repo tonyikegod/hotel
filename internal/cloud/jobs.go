@@ -52,6 +52,23 @@ var jobRoles = [][2]string{
 
 var jobKinds = [][2]string{{"full_time", "Full-time"}, {"part_time", "Part-time"}, {"contract", "Contract"}, {"internship", "Internship / training"}}
 
+// workTile is a kind of work people can start a post from while no job is
+// open (T163): its key in jobRoles and the drawing inside a 24 x 24 icon.
+type workTile struct{ Key, Icon string }
+
+func (t workTile) Name() string { return roleName(t.Key) }
+
+var workTiles = []workTile{
+	{"front_desk", "M4 17h16M6 17a6 6 0 0 1 12 0M12 11V8M10 8h4M3 20h18"},
+	{"housekeeping", "M3 18v-6h18v6M3 15h18M5 12V7h14v5M8 12v-2h8v2"},
+	{"cook", "M7 13a4 4 0 1 1 1-7.8 4.2 4.2 0 0 1 8 0A4 4 0 1 1 17 13v7H7zM7 16h10"},
+	{"waiter", "M3 16h18M5 16a7 7 0 0 1 14 0M12 9V7M8 20h8"},
+	{"bar", "M5 4h14l-7 8zM12 12v8M8 20h8M8 7h8"},
+	{"security", "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4"},
+	{"cleaner", "M12 3v9M8 12h8l2 9H6zM10 16v5M14 16v5"},
+	{"driver", "M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2"},
+}
+
 func roleName(k string) string { return pairName(jobRoles, k) }
 func kindName(k string) string { return pairName(jobKinds, k) }
 
@@ -668,7 +685,7 @@ func jobMasked(phone, email string) string {
 }
 
 func (s *Server) jobPostForm(w http.ResponseWriter, r *http.Request) {
-	s.jobsRender(w, r, http.StatusOK, "Post the hotel work you want", map[string]any{"View": "post", "P": seekerPost{State: r.URL.Query().Get("state")}, "By": s.jobBy(),
+	s.jobsRender(w, r, http.StatusOK, "Post the hotel work you want", map[string]any{"View": "post", "P": seekerPost{State: r.URL.Query().Get("state"), Role: r.URL.Query().Get("role")}, "By": s.jobBy(),
 		"Desc": "Looking for work in a hotel? Post the job you want and where. Hotels on " + Brand() + " can call you."})
 }
 
@@ -949,6 +966,7 @@ func (s *Server) jobStats(ctx context.Context) jobStats {
 func (s *Server) jobsRender(w http.ResponseWriter, r *http.Request, status int, title string, d map[string]any) {
 	d["Tile"] = platformPolicy(w) // the platform's own script (menu, install) may run, as on every ghms.ng page
 	d["Title"], d["Path"] = title, r.URL.Path
+	d["Tiles"] = workTiles
 	d["Roles"], d["Kinds"], d["States"] = jobRoles, jobKinds, guide.States
 	if v := d["View"]; v == "jobs" || v == "people" || v == "post" {
 		d["Stats"] = s.jobStats(r.Context())

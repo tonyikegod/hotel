@@ -2088,6 +2088,12 @@ book. Totals follow the hotel's weekend prices, seasons and taxes, and match its
 own page. Guests can also compare nearby days, filter by free cancellation,
 facilities (from the list on the hotel's page) and paying online.
 
+**Drop-down lists (T163).** Public pages style `<select>` once, in `app.css` and
+`templates/layout.html`. Set `background-color`, not `background`, on a select, or
+its arrow is lost. The open list is ours with a mouse in Chrome, Edge and Opera;
+phones, Safari and Firefox open their own. While no job is open, `/jobs` shows
+kinds of work that each start a "work I want" post.
+
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 
 **Search, reports and health (T84).** The search box offers places and hotels while typing (`/api/suggest`, 300 requests a minute for each address) and forgives spelling (`internal/guide/search.go`); the page says when it shows something other than what was typed. Guests can report a listing, and ask to cancel from their receipt: the hotel is told and decides, nothing is cancelled by itself. Admin has System health (backups, disk, messages, payments, errors, features) and answers for reports and messages. Owners of a paid plan hear a month before their free time ends. What was checked for safety, and what wasn't: `docs/security.md`.

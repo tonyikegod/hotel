@@ -250,3 +250,21 @@ func TestJobPagesRunTheSiteScript(t *testing.T) {
 		}
 	}
 }
+
+// T163: with no job open the page shows no row of noughts, but the kinds of
+// work to start a post from, each a real one that the form then has chosen.
+func TestJobsPageWithNoJobs(t *testing.T) {
+	s := landingServer(t, 1)
+	page := get(s, "/jobs").Body.String()
+	if strings.Contains(page, "<b>0</b>") || !strings.Contains(page, "What work do you do?") || !strings.Contains(page, "No CV needed") {
+		t.Error("the empty jobs page")
+	}
+	for _, w := range workTiles {
+		if w.Name() == "" || w.Name() == w.Key || !strings.Contains(page, "/jobs/post?role="+w.Key) {
+			t.Errorf("%q is not a kind of work", w.Key)
+		}
+	}
+	if none := get(s, "/jobs?role=cook").Body.String(); !strings.Contains(none, "No jobs match that yet") {
+		t.Error("a search that finds nothing")
+	}
+}
