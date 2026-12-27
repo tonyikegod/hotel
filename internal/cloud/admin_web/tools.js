@@ -12,7 +12,7 @@ const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const safeLink = u => /^https?:\/\//i.test(u || '') ? u : '#';
 
 // ---- notes on one hotel or record ----
-function notesOf(kind, ref) { return { ...feed(() => '/notes?' + query({ kind, ref, size: 5, page: 1 }), { main: false }), LABELS, label_: '', text: '', only: 5,
+function notesOf(kind, ref) { return { ...feed(() => '/notes?' + query({ kind, ref, size: 5, page: 1 }), { main: false, rows: false }), LABELS, label_: '', text: '', only: 5,
   async put() { if (await this.act('/notes', { kind, ref, label: this.label_, note: this.text }, 'Note kept')) { this.label_ = this.text = ''; this.reload(); } },
   async drop(n) { if (await this.ask('Remove this note?', 'It leaves the list. Who removed it is kept.', 'Remove', true) && await this.act('/notes/' + n.id + '/remove', {}, 'Removed')) this.reload(); } }; }
 function allNotes() { return { ...feed(p => '/notes?' + query({ q: p.q, label: p.label, kind: p.kind, page: p.page, size: 20 })) }; }
@@ -58,7 +58,7 @@ function positions() { return { ...feed(p => '/guide/positions/ready?' + query({
     if (await this.act('/guide/positions/approve', { pins: this.d.rows.filter(x => this.on.includes(x.id)).map(x => ({ id: x.id, version: x.version })) }, plural(n, 'hotel') + ' now on the map')) { this.on = []; this.start(); this.reload(); }
   } }; }
 // the checker's last answer and the landmarks of a record's positions
-function recordCheck(id) { return { ...feed(() => '/guide/checks?' + query({ hotel: id, size: 1 }), { main: false }), VERDICT, near: {},
+function recordCheck(id) { return { ...feed(() => '/guide/checks?' + query({ hotel: id, size: 1 }), { main: false, rows: false }), VERDICT, near: {},
   async start() { try { for (const x of await this.api('GET', '/guide/hotels/' + id + '/near')) this.near[x.id] = x.near; } catch (e) { /* only the landmarks */ } },
   async ask_() { const r = await this.act('/guide/checks', { ids: [id] }, 'In line'); if (r) { if (!r.queued) this.toast('It can’t be looked up: it is in line already, archived or registered', true); this.reload(); } } }; }
 

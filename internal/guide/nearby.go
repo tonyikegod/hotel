@@ -257,8 +257,9 @@ func (g *Store) PinsReady(ctx context.Context, state string, page, size int) (ma
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+ready+` AND (?1='' OR h.state=?1)`, state).Scan(&total); err != nil {
 		return nil, err
 	}
-	list, err := g.rows(ctx, `SELECT p.id,p.hotel_id,p.lat_e6,p.lng_e6,p.evidence,h.name,h.address,h.city,h.state,`+versionSQL+ready+` AND (?1='' OR h.state=?1) ORDER BY h.state,h.name_key,p.id LIMIT ?2 OFFSET ?3`, state, size, (max(page, 1)-1)*size)
-	return map[string]any{"rows": shortVersions(list), "total": total, "page": max(page, 1), "size": size}, err
+	page = min(max(page, 1), lastPage(int64(total), size))
+	list, err := g.rows(ctx, `SELECT p.id,p.hotel_id,p.lat_e6,p.lng_e6,p.evidence,h.name,h.address,h.city,h.state,`+versionSQL+ready+` AND (?1='' OR h.state=?1) ORDER BY h.state,h.name_key,p.id LIMIT ?2 OFFSET ?3`, state, size, (page-1)*size)
+	return map[string]any{"rows": shortVersions(list), "total": total, "page": page, "size": size}, err
 }
 
 // ApprovePins approves the positions a person ticked in that list. Any other

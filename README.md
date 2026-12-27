@@ -1360,6 +1360,9 @@ For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backup
 hotel owners. Create one on the VPS (it asks for the password, at least 10
 characters; or set `HMS_ADMIN_PASSWORD`):
 
+Long lists come a page at a time. Each says how many rows it has, shows 10, 25
+or 50 of them, and opens at a page number (T155).
+
 ```bash
 sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
 ```
