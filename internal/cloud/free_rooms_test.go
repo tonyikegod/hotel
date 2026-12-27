@@ -83,6 +83,19 @@ func TestSearchByDates(t *testing.T) {
 	if got != "4free 1free 3free 2full" || found[0].Price != 4_500_000 {
 		t.Fatal(got, found[0].Price)
 	}
+	// T166: once hotel 3 changes, nothing is said about it until it is read
+	// again, nor when that read fails: a room just sold must not look free.
+	s.freeRooms.mark(list[2].ID)
+	if got, _ := search("adults=2"); strings.Contains(got, "3free") || !strings.Contains(got, "3") {
+		t.Error("a changed hotel still said free:", got)
+	}
+	if got, _ := search("adults=2&free=on"); strings.Contains(got, "3") {
+		t.Error("only free on my dates, with a hotel not known:", got)
+	}
+	s.refreshFreeRooms(ctx)
+	if got, _ := search("adults=2"); got != "4free 1free 3free 2full" {
+		t.Error("read again:", got)
+	}
 	if got, found := search("adults=3"); got != "1free" || found[0].Price != 7_500_000 {
 		t.Error("the suite's own price for three:", got)
 	}
