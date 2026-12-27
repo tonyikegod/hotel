@@ -1,0 +1,22 @@
+{{template "top" .}}
+{{if .G}}{{with .G}}
+<div class="hb">
+<nav class="hb-crumbs" aria-label="Where you are"><a href="/help">Help</a><span aria-hidden="true">/</span><span>{{.Name}}</span></nav>
+<header class="hb-head"><h1>{{.Name}}</h1><p class="lead">{{.Short}}</p>
+<div class="hb-go"><a class="btn" href="{{.DoURL}}">{{.Do}}</a><button type="button" class="light" data-print hidden>Print or save as PDF</button></div></header>
+<div class="hb-cols">
+<aside class="hb-side"><section><h2>What you need</h2><ul>{{range .Need}}<li>{{.}}</li>{{end}}</ul></section>
+<nav aria-label="Steps in this guide"><h2>Steps</h2><ol>{{range $i,$s := .Steps}}<li><a href="#step-{{inc $i}}">{{.Title}}</a></li>{{end}}</ol></nav></aside>
+<div class="hb-main"><ol class="hb-steps">{{range $i,$s := .Steps}}<li id="step-{{inc $i}}"><div class="hb-text"><span class="hb-n" aria-hidden="true">{{inc $i}}</span><h2>{{.Title}}</h2><p>{{rich .Text}}</p>{{with .Tip}}<p class="hb-tip">{{rich .}}</p>{{end}}</div>
+{{$z := shot .Shot}}<img class="hb-shot" src="{{asset (printf "help/%s.webp" .Shot)}}" width="{{index $z 0}}" height="{{index $z 1}}" alt="{{.Alt}}"{{if $i}} loading="lazy"{{end}} decoding="async"></li>{{end}}</ol>
+<section class="hb-ask"><h2>Common questions</h2><div class="faq">{{range .Ask}}<details><summary>{{.Q}}</summary><p>{{rich .A}}</p></details>{{end}}</div></section></div></div>
+{{end}}
+<section class="hb-more"><h2>Other guides</h2><ul class="hb-list">{{range .Guides}}{{if ne .Slug $.G.Slug}}<li><a href="{{.URL}}"><b>{{.Name}}</b><span>{{.Short}}</span></a></li>{{end}}{{end}}</ul></section>
+</div>
+{{else}}
+<div class="hb"><header class="hb-head"><h1>How can we help?</h1><p class="lead">Short guides with a picture for every step. The ring shows you what to tap.</p></header>
+{{range $k := .Groups}}<section class="hb-group"><h2>{{index $k 1}}</h2><ul class="hb-list">{{range $.Guides}}{{if eq .For (index $k 0)}}<li><a href="{{.URL}}"><b>{{.Name}}</b><span>{{.Short}}</span><small>{{len .Steps}} steps</small></a></li>{{end}}{{end}}</ul></section>{{end}}
+</div>
+{{end}}
+<section class="pricebox"><div><h2>Still stuck?</h2><p>Tell us what you were trying to do. We'll answer in plain words.</p></div>{{with .Contact.whatsapp_link}}<a class="btn" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{else}}<a class="btn" href="/contact">Contact us</a>{{end}}</section>
+{{template "bottom" .}}

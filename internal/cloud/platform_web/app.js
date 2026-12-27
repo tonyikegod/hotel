@@ -10,6 +10,9 @@ if(install){
  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)install.hidden=false;
  install.onclick=async()=>{if(!promptInstall)return alert('Tap Share → Add to Home Screen');await promptInstall.prompt();install.hidden=true;promptInstall=null};
 }
+// A guide prints with every picture on it: those further down load first (T158).
+const paper=document.querySelector('[data-print]');
+if(paper){paper.hidden=false;paper.onclick=async()=>{const pics=[...document.querySelectorAll('.hb-shot')];pics.forEach(i=>i.loading='eager');await Promise.race([Promise.all(pics.map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,8000))]);print()}}
 const menu=document.querySelector('.menu');
 document.addEventListener('click',e=>{if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.menu-panel a')))menu.open=false;else if(location.hash==='#filters'&&!e.target.closest('.side,a'))location.hash='results'});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menu?.open){menu.open=false;menu.querySelector('summary').focus()}if(location.hash==='#filters')location.hash='results'});
@@ -197,7 +200,7 @@ if(lately.length){
 })();
 function hearts(node){
  const btn=node.querySelector('.save');if(!btn)return;
- const path=node.dataset.path||node.dataset.url,title=node.dataset.title||node.querySelector('h3').textContent,where=node.dataset.where||node.querySelector('.where')?.firstChild.textContent.split(' · ')[0]||'';
+ const path=node.dataset.path||node.dataset.url||("/h/"+node.dataset.slug+"/"),title=node.dataset.title||node.querySelector('h3').textContent,where=node.dataset.where||node.querySelector('.where')?.firstChild.textContent.split(' · ')[0]||'';
  const on=()=>readList('saved').some(x=>x.path===path);
  const label=()=>btn.setAttribute('aria-pressed',on());label();btn.hidden=false;
  btn.onclick=()=>{saveList('saved',on()?readList('saved').filter(x=>x.path!==path):[{title,path,where},...readList('saved')]);label()};
@@ -210,6 +213,19 @@ document.querySelectorAll('.cards .stay').forEach(node=>{
  node.querySelector('.share').href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
 });
 
+// The row of days opens on the guest's own day.
+{const row=document.querySelector('.days'),here=row?.querySelector('[aria-current]');if(here)row.scrollLeft=here.offsetLeft-row.offsetLeft-(row.clientWidth-here.offsetWidth)/2}
+// Keep both date fields and both price bounds consistent on-screen.
+for(const form of document.querySelectorAll('form[action="/find"]')){
+ const pair=(low,high,message)=>{
+  const a=form.elements.namedItem(low),b=form.elements.namedItem(high);
+  if(!a||!b)return;
+  const check=()=>b.setCustomValidity(a.value&&b.value&&(low==='min'?+a.value>+b.value:a.value>=b.value)?message:'');
+  a.addEventListener('input',check);b.addEventListener('input',check);check();
+ };
+ pair('check_in','check_out','Check out must be after check in.');
+ pair('min','max','Maximum must be at least the minimum.');
+}
 // ---- suggestions while typing: places, then hotels. Enter still searches.
 document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
  const form=box.form,list=document.createElement('ul');let timer,asked=0,at=-1;
@@ -218,8 +234,24 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
  const shut=()=>{asked++;clearTimeout(timer);list.remove();at=-1;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant')};
  const mark=i=>{const all=[...list.querySelectorAll('a')];at=(i+all.length+1)%(all.length+1);if(at===all.length)at=-1;all.forEach((a,j)=>a.setAttribute('aria-selected',j===at));
   if(at<0)box.removeAttribute('aria-activedescendant');else{box.setAttribute('aria-activedescendant',all[at].id);all[at].scrollIntoView({block:'nearest'})}};
+ // T160: the list floats right under the box, above the dates and anything
+ // else, and is never taller than the screen left above the phone's keyboard.
+ const place=()=>{
+  if(!list.isConnected)return;
+  list.style.top=(box.getBoundingClientRect().bottom-form.getBoundingClientRect().top+6)+'px';
+  const vv=window.visualViewport,low=(vv?vv.offsetTop+vv.height:innerHeight),room=low-box.getBoundingClientRect().bottom-12;
+  list.style.maxHeight=Math.max(150,Math.min(room,440))+'px';
+ };
+ // On a phone, bring the box near the top when it is used, so there is room
+ // under it for the suggestions.
+ box.addEventListener('focus',()=>{
+  if(innerWidth>760)return;
+  const head=document.querySelector('header')?.getBoundingClientRect().bottom||0,top=box.getBoundingClientRect().top;
+  if(top>head+16)setTimeout(()=>window.scrollBy({top:top-head-12,behavior:'smooth'}),120);
+ });
+ addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);addEventListener('scroll',place,{passive:true});
  box.addEventListener('input',()=>{
-  clearTimeout(timer);const q=box.value.trim();if(q.length<2)return shut();
+  shut();const q=box.value.trim();if(q.length<2)return;
   timer=setTimeout(async()=>{
    const me=++asked;
    try{
@@ -227,8 +259,18 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
     const found=await res.json();if(me!==asked)return;if(!found.length)return shut();
     list.replaceChildren(...found.map((s,i)=>{
      const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),w=document.createElement('span');
-     li.setAttribute('role','none');a.setAttribute('role','option');a.setAttribute('aria-selected','false');a.id=list.id+'-'+i;a.tabIndex=-1;a.href=s.url;b.textContent=s.name;w.textContent=(s.where||'')+(s.kind==='book'?' · Book online':'');a.append(b,w);li.append(a);return li}));
-    at=-1;form.append(list);box.setAttribute('aria-expanded','true');
+     li.setAttribute('role','none');a.setAttribute('role','option');a.setAttribute('aria-selected','false');a.id=list.id+'-'+i;a.tabIndex=-1;a.href=s.url;
+     if(s.kind==='book'||((s.kind==='town'||s.kind==='state')&&new FormData(form).get('check_in'))) {
+      if(s.kind!=='book')a.href='/find?q='+encodeURIComponent(s.name);
+      const dest=new URL(a.href);
+      for(const key of ['check_in','check_out','adults','children','rooms']) {
+       const value=form.elements.namedItem(key)?.value;
+       if(value)dest.searchParams.set(key,value);
+      }
+      a.href=dest.href;
+     }
+     b.textContent=s.name;w.textContent=(s.where||'')+(s.kind==='book'?' · View rooms':'');a.append(b,w);li.append(a);return li}));
+    at=-1;form.append(list);place();box.setAttribute('aria-expanded','true');
    }catch{}
   },160);
  });

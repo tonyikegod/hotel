@@ -87,7 +87,9 @@ func TestPagesSayWhatTheyAre(t *testing.T) {
 		}
 		switch path {
 		case "/questions":
-			shown := strings.Count(page, "<details><summary>")
+			// Count the FAQ accordions, not the navigation menu. Allow HTML attributes
+			// and whitespace to change without losing the schema/content parity check.
+			shown := len(regexp.MustCompile(`<details\b[^>]*\sdata-faq-item(?:\s[^>]*)?>\s*<summary(?:\s[^>]*)?>`).FindAllString(page, -1))
 			qs, _ := ts[want]["mainEntity"].([]any)
 			if shown == 0 || len(qs) != shown {
 				t.Errorf("questions: %d in the data, %d on the page", len(qs), shown)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"hms/internal/hotel"
 	"hms/internal/qr"
 )
 
@@ -48,6 +49,7 @@ func (s *Server) deskPage(w http.ResponseWriter, r *http.Request, t Tenant, pref
 // with: where to pay while a transfer is open, and the receipt otherwise.
 func (s *Server) findBooking(r *http.Request, t Tenant, prefix string) string {
 	ref := strings.ToUpper(strings.Join(strings.Fields(r.FormValue("code")), ""))
+	typed := ref
 	if len(ref) == 6 {
 		ref = "BK-" + ref
 	}
@@ -56,7 +58,11 @@ func (s *Server) findBooking(r *http.Request, t Tenant, prefix string) string {
 	if err != nil || phone == "" {
 		return ""
 	}
-	b, err := h.GetBooking(r.Context(), ref)
+	b, err := h.Stay(r.Context(), ref)
+	if hotel.CodeOf(err) == "not_found" && typed != ref { // six letters alone: several rooms, perhaps
+		ref = "GR-" + typed
+		b, err = h.Stay(r.Context(), ref)
+	}
 	if err != nil || NigerianNumber(b.Guest.Phone) != phone {
 		return ""
 	}

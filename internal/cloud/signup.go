@@ -122,12 +122,20 @@ func (s *Server) otpVia() codeSender {
 // phone, by email to the address, or both. In test mode a sign-up code for a
 // channel that isn't set up is returned as shown, for the page to display.
 func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string) (id string, shown [2]string, err error) {
-	needs := s.signupChecks(ctx).needs(purpose)
+	return s.sendSignupCode(ctx, phone, email, ip, purpose, false)
+}
+
+func (s *Server) sendSignupCode(ctx context.Context, phone, email, ip, purpose string, telegram bool) (id string, shown [2]string, err error) {
+	checks := s.signupChecks(ctx)
+	needs := checks.needs(purpose)
+	if telegram && (purpose != "signup" || !checks.SMS || !checks.TG || !s.telegramSignupEnabled(ctx)) {
+		return "", shown, bad("Use the verification methods shown on the registration page")
+	}
 	bySMS, byEmail := strings.Contains(needs, "sms"), strings.Contains(needs, "email")
 	sender, mailer := s.otpVia(), s.emailProvider()
 	devLog := os.Getenv("HMS_DEV_OTP_LOG") == "1"
 	smsTest, emailTest := purpose == "signup" && s.smsShown(), purpose == "signup" && s.emailShown()
-	if bySMS && sender == nil && !devLog && !smsTest {
+	if bySMS && !telegram && sender == nil && !devLog && !smsTest {
 		return "", shown, bad("SMS verification is unavailable. Try again later.")
 	}
 	if byEmail && !mailer.enabled() && !devLog && !emailTest {
@@ -191,7 +199,7 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 	}
 	id = auth.RandomToken(32)
 	var codes [2]string
-	for i, on := range []bool{bySMS, byEmail} {
+	for i, on := range []bool{bySMS && !telegram, byEmail} {
 		if !on {
 			continue
 		}
@@ -207,11 +215,15 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 		}
 		return s.digest(id+kind, c)
 	}
+	phoneHash := hashOf(codes[0], "")
+	if telegram {
+		phoneHash = "telegram-pending"
+	}
 	if _, e = tx.Exec(`UPDATE signups SET code_hash='',email_hash='' WHERE ((phone=?1 AND ?1!='') OR (email=?2 AND ?2!='')) AND verified_at IS NULL`, phone, email); e != nil {
 		return "", shown, e
 	}
-	_, e = tx.Exec(`INSERT INTO signups(id,phone,email,needs,purpose,code_hash,email_hash,code_expires_at,ip,created_at,updated_at,sends) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		id, phone, email, needs, purpose, hashOf(codes[0], ""), hashOf(codes[1], ":email"), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1)
+	_, e = tx.Exec(`INSERT INTO signups(id,phone,email,needs,purpose,code_hash,email_hash,code_expires_at,ip,created_at,updated_at,sends,via_telegram) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, phone, email, needs, purpose, phoneHash, hashOf(codes[1], ":email"), stamp(now.Add(10*time.Minute)), ip, stamp(now), stamp(now), hour+1, telegram)
 	if e != nil {
 		return "", shown, e
 	}
@@ -230,7 +242,7 @@ func (s *Server) sendCode(ctx context.Context, phone, email, ip, purpose string)
 	if purpose == "reset" {
 		s.control.db.QueryRowContext(ctx, "SELECT tenant_id FROM owners WHERE (phone=?1 AND ?1!='') OR (email=?2 AND ?2!='')", phone, email).Scan(&tenant)
 	}
-	if bySMS {
+	if bySMS && !telegram {
 		switch {
 		case sender != nil:
 			if s.track(tenant, "sms", label+"_otp", sender.Send(ctx, phone[1:], Brand()+" code: "+codes[0]+". It expires in 10 min. Never share it.")) != nil {
@@ -274,11 +286,15 @@ func (s *Server) verifyCode(ctx context.Context, id, code, emailCode, purpose st
 	}
 	defer tx.Rollback()
 	var hash, ehash, phone, email, needs string
+	var telegram bool
 	now := stamp(s.now())
-	e = tx.QueryRow(`SELECT code_hash,email_hash,phone,email,needs FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &ehash, &phone, &email, &needs)
+	e = tx.QueryRow(`SELECT code_hash,email_hash,phone,email,needs,via_telegram FROM signups WHERE id=? AND purpose=? AND step='code' AND code_tries<5 AND code_expires_at>?`, id, purpose, now).Scan(&hash, &ehash, &phone, &email, &needs, &telegram)
 	bySMS, byEmail := strings.Contains(needs, "sms"), strings.Contains(needs, "email")
 	if e != nil || bySMS && hash == "" || byEmail && ehash == "" || !bySMS && !byEmail {
 		return bad("This code has expired or was tried too many times. Ask for a new one below.")
+	}
+	if telegram && hash == "telegram-pending" {
+		return bad("Send /code to the bot and share your own Telegram contact first")
 	}
 	right := (!bySMS || hmac.Equal([]byte(hash), []byte(s.digest(id, strings.TrimSpace(code))))) &&
 		(!byEmail || hmac.Equal([]byte(ehash), []byte(s.digest(id+":email", strings.TrimSpace(emailCode)))))
@@ -291,17 +307,22 @@ func (s *Server) verifyCode(ctx context.Context, id, code, emailCode, purpose st
 		}
 		switch {
 		case bySMS && byEmail:
-			return bad("One of the codes isn’t right. Check the SMS and the email, and type each 6-digit code again.")
+			return bad("One of the codes isn’t right. Check your phone and the email, and type each 6-digit code again.")
 		case byEmail:
 			return bad("That code isn’t right. Check the email and type the 6 numbers again.")
 		}
-		return bad("That code isn’t right. Check the SMS and type the 6 numbers again.")
+		return bad("That code isn’t right. Check your phone and type the 6 numbers again.")
 	}
 	step, data := "hotel", "{}"
 	if purpose == "signup" {
 		// Carry on with an earlier draft only where the same thing was proved:
 		// a phone that took no code never opens somebody else's draft.
 		match, key := `phone=? AND needs LIKE '%sms%'`, phone
+		if telegram {
+			match += " AND via_telegram=1"
+		} else if bySMS {
+			match += " AND via_telegram=0"
+		}
 		if !bySMS {
 			match, key = `email=? AND email!='' AND needs LIKE '%email%'`, email
 		}
@@ -612,12 +633,13 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		purpose, path = "reset", "/signup/reset"
 	}
 	var id, phone, email, needs, raw, verified string
+	var telegram bool
 	var d draft
 	step := "phone"
 	cookie := "ah_" + purpose
 	if c, e := r.Cookie(cookie); e == nil {
 		id = c.Value
-		if s.control.db.QueryRowContext(ctx, `SELECT phone,email,needs,step,data,coalesce(verified_at,'') FROM signups WHERE id=? AND purpose=? AND tenant_id IS NULL AND step NOT IN ('replaced','done') AND (verified_at IS NULL OR verified_at>?)`, id, purpose, stamp(s.now().Add(-24*time.Hour))).Scan(&phone, &email, &needs, &step, &raw, &verified) != nil {
+		if s.control.db.QueryRowContext(ctx, `SELECT phone,email,needs,step,data,coalesce(verified_at,''),via_telegram FROM signups WHERE id=? AND purpose=? AND tenant_id IS NULL AND step NOT IN ('replaced','done') AND (verified_at IS NULL OR verified_at>?)`, id, purpose, stamp(s.now().Add(-24*time.Hour))).Scan(&phone, &email, &needs, &step, &raw, &verified, &telegram) != nil {
 			step = "phone"
 			id = ""
 		} else {
@@ -643,6 +665,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if e := platformPages.ExecuteTemplate(w, "wizard.html", map[string]any{"Lat": lat, "Lng": lng, "Step": step, "Num": stepNum(step), "Steps": len(signupSteps), "StepName": stepName(step), "Rail": signupRail(step), "Testing": purpose == "signup" && s.testingFor(needs), "ShownCode": shown[0], "ShownEmail": shown[1], "Typed": typed, "TypedEmail": typedEmail, "Title": "Hotel account", "Phone": phone, "Email": email,
+			"OfferTelegram": purpose == "signup" && s.telegramSignupEnabled(ctx), "ViaTelegram": telegram, "TelegramBot": strings.TrimPrefix(s.bot().username, "@"), "SMSReady": s.otpVia() != nil || s.smsShown(),
 			"BySMS": strings.Contains(needs, "sms"), "ByEmail": strings.Contains(needs, "email"), "Reset": purpose == "reset", "HasPhoto": d.Photo != "", "Photos": d.photos(), "PhotoSlots": signupPhotoMax - len(d.photos()), "PhotoTotal": signupPhotoMax, "PhotoMax": MaxPhotoUpload >> 20, "PhotoError": photoError[r.URL.Query().Get("photo")], "D": d, "States": states, "Tile": tile, "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Own": s.ourMap(), "Path": path, "Error": msg, "Ref": r.URL.Query().Get("ref"), "PlaceQuery": strings.Join(nonEmpty(d.Address, d.Area, d.City, d.State), ", ")}); e != nil {
 			s.log.Error("wizard", "err", e)
 		}
@@ -673,7 +696,10 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		newID, code, e := s.sendCode(ctx, phone, email, s.clientIP(r), purpose)
+		if act == "phone" {
+			telegram = v("delivery") == "telegram"
+		}
+		newID, code, e := s.sendSignupCode(ctx, phone, email, s.clientIP(r), purpose, telegram)
 		if e != nil {
 			show(e.Error())
 			return

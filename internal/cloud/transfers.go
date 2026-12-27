@@ -505,6 +505,7 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /r/{token}/cancel", s.askCancel)
 	m.HandleFunc("GET /owner/api/cancel-requests", s.ownerAuth(s.ownerCancelRequests))
 	m.HandleFunc("POST /owner/api/cancel-requests", s.ownerAuth(s.ownerCancelRequests))
+	m.HandleFunc("GET /r/{token}/stay.ics", s.stayCalendar)
 	m.HandleFunc("GET /r/{token}/receipt.pdf", func(w http.ResponseWriter, r *http.Request) { s.receiptPage(w, r, r.PathValue("token"), true) })
 }
 

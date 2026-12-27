@@ -193,7 +193,16 @@ function app() {
     naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
+    // Telegram opens the same authenticated app. Only known destinations
+    // survive sign-in. route() still checks the staff member's permissions.
+    deskTarget: '',
     async init() {
+      const target = new URLSearchParams(location.search).get('desk');
+      const allowed = ['home', 'setup/staff', 'setup/roles', 'setup/rooms', 'rooms', 'bookings', 'hk', 'stock', 'kitchen', 'pos', 'expenses', 'maintenance', 'bills', 'calendar', 'close', 'power', 'reports'];
+      if (allowed.includes(target)) {
+        this.deskTarget = '#/' + target;
+        history.replaceState(null, '', location.pathname + this.deskTarget);
+      }
       document.documentElement.dataset.theme = this.theme;
       // T65: the sign-in screen shows whose hotel this is
       fetch(BASE + '/welcome').then(r => r.json()).then(w => { this.welcome = w; if (w.hotel && !this.me) document.title = w.hotel + ' · Staff'; }).catch(() => {});
@@ -293,7 +302,8 @@ function app() {
         this.token = r.token; localStorage.setItem(KEY, r.token);
         this.login.password = '';
         await this.loadMe();
-        location.hash = '#/' + this.home();
+        location.hash = this.deskTarget || '#/' + this.home();
+        if (!this.me?.must_change_password) this.deskTarget = '';
         this.route();
       } catch (e) { this.error = e.message; }
     },
@@ -524,7 +534,7 @@ function app() {
       try {
         image = await createImageBitmap(photo);
         const codes = await new BarcodeDetector({formats:['qr_code']}).detect(image);
-        const result = codes.find(x => /^BK-[A-Z0-9]{6}$/.test(x.rawValue));
+        const result = codes.find(x => /^(BK|GR)-[A-Z0-9]{6}$/.test(x.rawValue));
         if (!result) throw new Error();
         this.bf.q = result.rawValue;
         await this.loadBookings();
@@ -1443,7 +1453,7 @@ function app() {
         this.token = r.token; localStorage.setItem(KEY, r.token);
         this.me = r.staff; this.pw = null;
         this.toast('Password changed. Any other phones or computers are signed out.');
-        if (forced) { location.hash = '#/' + this.home(); this.route(); }
+        if (forced) { location.hash = this.deskTarget || '#/' + this.home(); this.deskTarget = ''; this.route(); }
       } catch (e) { p.err = e.message; }
       finally { this.busy = false; }
     },

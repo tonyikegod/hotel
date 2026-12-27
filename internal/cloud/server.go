@@ -31,11 +31,12 @@ import (
 
 // Config for the VPS server.
 type Config struct {
-	ReleaseSource  string       // public signed release directory on the VPS only
-	CalendarClient *http.Client // injectable calendar transport
-	IndexNowURL    string       // for tests; empty is the real IndexNow
-	AIURL          string       // for tests; empty is the real service of the hotel checker
-	DataDir        string
+	ReleaseSource     string       // public signed release directory on the VPS only
+	CalendarClient    *http.Client // injectable calendar transport
+	IndexNowURL       string       // for tests; empty is the real IndexNow
+	GoogleIndexingURL string       // for tests; empty is Google's Indexing API (T154)
+	AIURL             string       // for tests; empty is the real service of the hotel checker
+	DataDir           string
 	// BaseDomain is the platform domain without port, e.g. "ghms.ng". It is
 	// also the platform's name in pages, SMS and emails (Brand).
 	// Hotels get <slug>.<BaseDomain>, and also <BaseDomain>/h/<slug>/.
@@ -117,6 +118,7 @@ type Server struct {
 	releaseSlots chan struct{}          // limits simultaneous release downloads
 	metrics      activity
 	directory    catalogue
+	freeRooms    freeRooms // T162
 	cfg          Config
 	control      *Control
 	hub          *Hub
@@ -146,6 +148,8 @@ type Server struct {
 	slow         requestTimes // how long answers take (admin_system.go)
 	guide        *guide.Store // hotels that haven't signed up (T77), in a database of their own
 	guideLimit   *rateLimiter
+	crawlerLimit *rateLimiter // confirmed search engines (crawlers.go)
+	crawlers     crawlerCheck // which addresses really are search engines
 	suggestLimit *rateLimiter
 	errs         *keptErrors  // for the admin console (health.go)
 	billedAt     atomic.Int64 // when subscriptions were last checked
@@ -241,6 +245,7 @@ func New(cfg Config) (*Server, error) {
 		checkNow:     make(chan struct{}, 1),
 		locateNow:    make(chan struct{}, 1),
 		guideLimit:   newRateLimiter(90, time.Minute),
+		crawlerLimit: newRateLimiter(crawlerAllowance, time.Minute),
 		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
 		startedAt:    time.Now(),
 		told:         map[string]time.Time{},
@@ -258,6 +263,8 @@ func New(cfg Config) (*Server, error) {
 		staff:        map[int64]*staffapi.API{},
 	}
 	s.hotels = newHotelPool(filepath.Join(cfg.DataDir, "tenants"), cfg.OpenHotels, cfg.HotelIdle, s.kickEvents)
+	s.freeRooms = freeRooms{all: map[int64]hotel.OpenNights{}, stale: map[int64]bool{}} // T162
+	s.hotels.onChange = s.freeRooms.mark
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})
 	guideStore.OfferAll = s.offerAll // site maps follow the admin console setting (T136)
@@ -469,7 +476,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case p == "/owner":
 			http.Redirect(w, r, "/owner/", http.StatusFound)
 			return
-		case strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
+		case p == asset("hotel.css") || strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
 			s.mux.ServeHTTP(w, r)
 			return
 		}
@@ -638,14 +645,14 @@ func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			return strings.TrimSpace(parts[len(parts)-1])
+			return behindCloudflare(r, strings.TrimSpace(parts[len(parts)-1])) // T157
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
-	return host
+	return behindCloudflare(r, host)
 }
 
 // rateLimiter allows n events per window per key. It stops one visitor from

@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -19,6 +20,7 @@ type Facts struct {
 	Name              string
 	N, Phones, Photos int
 	Pins              int    // with a checked map position
+	Has               [9]int // how many are said to have each of Facilities
 	Updated           string // the last change to any of its hotels
 	Towns             []Facts
 }
@@ -43,6 +45,30 @@ func (f Facts) Town(name string) (Facts, bool) {
 	return Facts{}, false
 }
 
+// FacilityPage is how many hotels need a facility before the list of them
+// ("Hotels with a swimming pool in Lagos") is offered to search engines.
+const FacilityPage = 6
+
+// Lists says the hotels with facility i are a list worth its own page: enough
+// of them, and not simply every hotel again.
+func (f Facts) Lists(i int) bool { return f.Has[i] >= FacilityPage && f.Has[i] < f.N }
+
+// TownIn is the town an address ends with, for a hotel whose town we were
+// never given: "42 Umuebulu 2 Etche" is in Etche, but "12 Aba Road" says
+// nothing about Aba.
+func (f Facts) TownIn(address string) (best Facts, ok bool) {
+	parts := strings.Split(address, ",")
+	for i := len(parts) - 1; i >= 0 && !ok; i-- {
+		part := " " + Key(parts[i])
+		for _, t := range f.Towns {
+			if k := Key(t.Name); k != "" && !strings.EqualFold(t.Name, f.Name) && strings.HasSuffix(part, " "+k) && len(k) > len(Key(best.Name)) {
+				best, ok = t, true
+			}
+		}
+	}
+	return best, ok
+}
+
 // Facts is every state in numbers, with its towns, busiest first. Kept until
 // something public changes, and shared: callers only read it.
 func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
@@ -52,7 +78,11 @@ func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
 	if g.facts != nil && g.factsRev == rev {
 		return g.facts, nil
 	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT state,max(city),count(*),sum(phone!=''),sum(cover!=''),count(lat_e6),max(updated_at) FROM hotels WHERE `+live+` GROUP BY state,city COLLATE NOCASE`)
+	each := ""
+	for i := range Facilities {
+		each += fmt.Sprintf(",sum(facilities&%d!=0)", 1<<i)
+	}
+	rows, err := g.DB.QueryContext(ctx, `SELECT state,max(city),count(*),sum(phone!=''),sum(cover!=''),count(lat_e6),max(updated_at)`+each+` FROM hotels WHERE `+live+` GROUP BY state,city COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -61,11 +91,18 @@ func (g *Store) Facts(ctx context.Context) (map[string]Facts, error) {
 	for rows.Next() {
 		var state string
 		var t Facts
-		if err := rows.Scan(&state, &t.Name, &t.N, &t.Phones, &t.Photos, &t.Pins, &t.Updated); err != nil {
+		into := []any{&state, &t.Name, &t.N, &t.Phones, &t.Photos, &t.Pins, &t.Updated}
+		for i := range t.Has {
+			into = append(into, &t.Has[i])
+		}
+		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}
 		s := out[state]
 		s.Name, s.N, s.Phones, s.Photos, s.Pins, s.Updated = state, s.N+t.N, s.Phones+t.Phones, s.Photos+t.Photos, s.Pins+t.Pins, max(s.Updated, t.Updated)
+		for i, n := range t.Has {
+			s.Has[i] += n
+		}
 		if t.Name != "" {
 			s.Towns = append(s.Towns, t)
 		}
