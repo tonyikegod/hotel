@@ -17,6 +17,7 @@ import (
 )
 
 type listing struct {
+	Reviews  int     `json:"reviews,omitempty"`
 	Rating   float64 `json:"rating,omitempty"`
 	ID       int64   `json:"-"`
 	Name     string  `json:"name"`
@@ -118,7 +119,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		}
 	}
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
- l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0)
+ (SELECT count(rating) FROM stay_reviews WHERE tenant_id=t.id AND removed=0),l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0)
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.ownership_hold='' AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -128,7 +129,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height); e != nil {
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.Reviews, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height); e != nil {
 			return e
 		}
 		h.Lat /= 1e6
@@ -264,30 +265,47 @@ func haversine(a, b, c, d float64) float64 {
 	return 12742 * math.Asin(math.Sqrt(math.Min(1, x*x+math.Cos(a*k)*math.Cos(c*k)*y*y)))
 }
 
-// searchNoise are words people type around what they are looking for, as in
-// "hotels in Lekki".
-var searchNoise = map[string]bool{"hotel": true, "hotels": true, "in": true, "at": true, "near": true, "around": true, "me": true, "the": true}
-
-// searchWords splits what a guest typed into the words a hotel must match.
+// Use the same place abbreviations as autocomplete and the directory.
+// Preserve every significant word, even on queries longer than six words.
 func searchWords(q string) []string {
-	all := strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' })
-	words := []string{}
-	for _, w := range all {
-		if !searchNoise[w] {
-			words = append(words, w)
+	if q == "" {
+		return nil
+	}
+	words := strings.Fields(guide.ExpandPlaces(q))
+	out := words[:0]
+	for _, word := range words {
+		switch word {
+		case "hotel", "hotels", "in", "at", "near", "around", "me", "the":
+		default:
+			out = append(out, word)
 		}
 	}
-	return words
+	return out
 }
 
 func hasWords(h listing, words []string) bool {
-	text := strings.ToLower(h.Name + " " + h.Area + " " + h.City + " " + h.State)
+	if len(words) == 0 {
+		return true
+	}
+	text := guide.ExpandPlaces(joinedText(h))
 	for _, w := range words {
 		if !strings.Contains(text, w) {
 			return false
 		}
 	}
 	return true
+}
+
+// Rates are whole naira in a search URL and kobo in the catalogue.
+func priceBound(value string) (int64, error) {
+	if value == "" {
+		return 0, nil
+	}
+	v, e := strconv.ParseUint(value, 10, 48)
+	if e != nil {
+		return 0, bad("Enter a whole naira amount")
+	}
+	return int64(v) * 100, nil
 }
 
 // nearKm is how far "near me" looks before widening to the closest hotels.
@@ -346,15 +364,46 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 		km = 2000 // a named place or hotel can be far from here
 	}
 	if q.Get("km") != "" {
+		if !near {
+			return nil, bad("Choose a location to use a distance filter")
+		}
 		km, e = strconv.ParseFloat(q.Get("km"), 64)
 		if e != nil || !(km > 0 && km <= 2000) {
 			return nil, bad("Invalid radius")
 		}
 	}
-	maxPrice, _ := strconv.ParseInt(q.Get("max"), 10, 48)
-	out := []listing{}
-	for _, h := range s.current() {
-		if q.Get("open") != "" && !h.Open || q.Get("verified") != "" && !h.Verified || maxPrice > 0 && h.Price > maxPrice*100 || q.Get("state") != "" && q.Get("state") != h.State || q.Get("city") != "" && !strings.EqualFold(q.Get("city"), h.City) || !hasWords(h, words) {
+	minPrice, e := priceBound(q.Get("min"))
+	if e != nil {
+		return nil, e
+	}
+	maxPrice, e := priceBound(q.Get("max"))
+	if e != nil {
+		return nil, e
+	}
+	if q.Get("max") != "" && maxPrice == 0 {
+		return nil, bad("Maximum price must be positive")
+	}
+	if maxPrice > 0 && minPrice > maxPrice {
+		return nil, bad("Minimum price exceeds maximum")
+	}
+	var rating float64
+	if v := q.Get("rating"); v != "" {
+		rating, e = strconv.ParseFloat(v, 64)
+		if e != nil || (v != "3" && v != "4" && v != "4.5") {
+			return nil, bad("Invalid guest rating")
+		}
+	}
+	state, city := q.Get("state"), q.Get("city")
+	open, verified := q.Get("open") != "", q.Get("verified") != ""
+	// current returns a private snapshot. Compact it in place instead of
+	// copying each listing into several growing slices on every search.
+	list := s.current()
+	out := list[:0]
+	for _, h := range list {
+		if open && !h.Open || verified && !h.Verified || state != "" && state != h.State || city != "" && !strings.EqualFold(city, h.City) {
+			continue
+		}
+		if (maxPrice > 0 && (h.Price <= 0 || h.Price > maxPrice)) || h.Price < minPrice || h.Rating < rating || !hasWords(h, words) {
 			continue
 		}
 		if near {
@@ -365,18 +414,39 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 		}
 		out = append(out, h)
 	}
+	order := q.Get("sort")
+	explicit := order == "price" || order == "price_desc" || order == "rating" || order == "name" || (order == "distance" && near)
 	sort.SliceStable(out, func(i, j int) bool {
-		if q.Get("sort") == "price" {
-			return out[i].Price < out[j].Price
+		x, y := &out[i], &out[j]
+		switch order {
+		case "price", "price_desc":
+			if (x.Price > 0) != (y.Price > 0) {
+				return x.Price > 0
+			}
+			if x.Price != y.Price {
+				if order == "price" {
+					return x.Price < y.Price
+				}
+				return x.Price > y.Price
+			}
+		case "rating":
+			if x.Rating != y.Rating {
+				return x.Rating > y.Rating
+			}
+			if x.Rating > 0 && x.Reviews != y.Reviews {
+				return x.Reviews > y.Reviews
+			}
+		case "name":
+			return strings.ToLower(x.Name) < strings.ToLower(y.Name)
 		}
-		return out[i].Distance < out[j].Distance
+		return x.Distance < y.Distance
 	})
 	for i := range out {
 		out[i].Distance = math.Round(out[i].Distance*10) / 10
 	}
-	// Featured hotels come first, except around the guest's own position:
-	// "near me" is always closest first, with featured hotels labelled.
-	if near && !q.Has("centre") {
+	// Featured placement only affects the default order. A guest choice wins.
+	// Featured hotels keep their label whichever order the guest selects.
+	if explicit || near && !q.Has("centre") {
 		return out, nil
 	}
 	promoted, rest := []listing{}, make([]listing, 0, len(out))
@@ -471,7 +541,7 @@ type pageLink struct {
 
 // listKeys are the search settings kept from page to page, so a link to any
 // page shows the same list to whoever opens it.
-var listKeys = []string{"q", "has", "state", "city", "town", "role", "max", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
+var listKeys = []string{"q", "has", "state", "city", "town", "role", "min", "rating", "max", "adults", "children", "check_in", "check_out", "sort", "open", "verified", "lat", "lng", "km"}
 
 // pageURL is the address of one page of a list. Page 1 has no page number,
 // so it has a single address.
@@ -575,7 +645,9 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 				d["CenterLat"], d["CenterLng"] = p.Lat, p.Lng
 				q.Set("lat", fmt.Sprintf("%.5f", p.Lat))
 				q.Set("lng", fmt.Sprintf("%.5f", p.Lng))
-				q.Set("km", "2000")
+				if q.Get("km") == "" {
+					q.Set("km", "2000")
+				}
 				q.Set("centre", "city")
 				break
 			}
@@ -586,10 +658,11 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	list, e := s.matches(q)
 	if e != nil {
-		http.Redirect(w, r, "/find", http.StatusFound) // a mangled link: start a new search
-		return false
+		// Keep the original search visible instead of silently dropping bad bounds.
+		d["SearchError"] = e.Error()
+		list = nil
 	}
-	if q.Has("lat") && q.Get("centre") == "" && q.Get("km") == "" && len(list) == 0 {
+	if e == nil && q.Has("lat") && q.Get("centre") == "" && q.Get("km") == "" && len(list) == 0 {
 		// Nothing close by: show the closest there are, and say so.
 		q.Set("km", "2000")
 		if list, e = s.matches(q); e != nil {
@@ -597,7 +670,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		}
 		d["Widened"] = len(list) > 0
 	}
-	if len(list) == 0 && path != "/" && strings.TrimSpace(q.Get("q")) != "" { // a slip of the finger
+	if e == nil && len(list) == 0 && path != "/" && strings.TrimSpace(q.Get("q")) != "" { // a slip of the finger
 		if right, ok := s.rightFor(q.Get("q")); ok {
 			again := url.Values{}
 			for k, v := range q {
@@ -645,7 +718,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		list = list[:6]
 	}
 	dates := url.Values{}
-	for _, k := range []string{"check_in", "check_out"} {
+	for _, k := range []string{"check_in", "check_out", "adults", "children"} {
 		if q.Get(k) != "" {
 			dates.Set(k, q.Get(k))
 		}
@@ -659,12 +732,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Image"] = s.cfg.PublicURL + list[0].CoverBig
 	}
 	filters := 0
-	for _, k := range []string{"state", "city", "max", "check_in", "check_out", "open", "verified"} {
+	for _, k := range []string{"state", "city", "min", "max", "rating", "check_in", "check_out", "open", "verified"} {
 		if asked.Get(k) != "" {
 			filters++
 		}
 	}
 	d["Filters"] = filters
+	d["Radius"] = asked.Get("km")
+	if asked.Get("km") != "" {
+		d["Filters"] = filters + 1
+	}
 	// Already encoded, so template.URL: as plain text its "=" and "&" would be
 	// encoded again and the hotel page would not see the dates.
 	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, template.URL(dates.Encode()), q.Has("lat")
@@ -684,7 +761,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["CityCenter"] = true
 	}
 	d["Find"] = find
-	if guideOn() {
+	if guideOn() && e == nil {
 		s.addGuide(r, asked, q, find, d)
 	}
 	if find {

@@ -59,10 +59,10 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		return
 	}
 	// Prices, "open now" and "verified" are only known for hotels that joined.
-	if asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
+	if asked.Get("min") != "" || asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
 		return
 	}
-	if q.Has("lat") && q.Get("centre") == "" {
+	if q.Has("lat") && q.Get("centre") == "" && q.Get("q") == "" && q.Get("state") == "" && q.Get("city") == "" {
 		lat, _ := strconv.ParseFloat(q.Get("lat"), 64)
 		lng, _ := strconv.ParseFloat(q.Get("lng"), 64)
 		list, err := s.guide.Near(ctx, lat, lng, 20)
@@ -79,6 +79,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	}
 	p, err := s.guide.Numbered(ctx, f, 1, pageHotels)
 	if err == nil && len(p.Hotels) == 0 && f.City != "" && f.Q == "" && f.State != "" {
+		d["BroaderState"] = place(f.State)
 		f.City = "" // the sources often name an area, not the city: show the state
 		p, err = s.guide.Numbered(ctx, f, 1, pageHotels)
 	}

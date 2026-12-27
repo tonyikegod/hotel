@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -303,5 +304,71 @@ func TestHomeLeavesRoomForTheNearestHotel(t *testing.T) {
 			strings.Contains(b, "var protomapsL") != own || !strings.Contains(b, "window.drawNear=") {
 			t.Errorf("%s: %d %v", file, w.Code, w.Header())
 		}
+	}
+}
+
+func TestGuestSearchChoices(t *testing.T) {
+	s := landingServer(t, 4)
+	s.directory.list[0].Price = 0
+	s.directory.list[1].Rating, s.directory.list[1].Reviews = 4.8, 8
+	s.directory.list[2].Rating, s.directory.list[2].Reviews = 4.4, 9
+	s.directory.list[1].Area = "Victoria Island"
+	for q, want := range map[string]string{
+		"sort=price":                   "inn002 inn003 inn004 inn001",
+		"sort=price_desc":              "inn004 inn003 inn002 inn001",
+		"sort=name":                    "inn001 inn002 inn003 inn004",
+		"rating=4&sort=rating":         "inn002 inn003",
+		"min=2000&max=3000&rating=4.5": "inn002",
+		"max=2000":                     "inn002", "q=VI": "inn002",
+		"lat=6.50&lng=3.35&km=2": "inn001",
+	} {
+		v, _ := url.ParseQuery(q)
+		list, err := s.matches(v)
+		var got []string
+		for _, h := range list {
+			got = append(got, h.Slug)
+		}
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("%s = %v, %v", q, got, err)
+		}
+	}
+	for _, q := range []string{"min=-1", "min=200&max=100", "rating=NaN", "rating=6"} {
+		v, _ := url.ParseQuery(q)
+		if _, err := s.matches(v); err == nil {
+			t.Errorf("accepted %s", q)
+		}
+	}
+	body := get(s, "/find?min=2000&rating=4.5").Body.String()
+	if !strings.Contains(body, "8 reviews") || cardsOn(body) != 1 {
+		t.Fatal("rating and review count not rendered")
+	}
+	if got := pageURL("/find", url.Values{"rating": {"4.5"}, "min": {"2000"}, "sort": {"rating"}}, 2); got != "/find?min=2000&page=2&rating=4.5&sort=rating" {
+		t.Fatal(got)
+	}
+}
+
+func TestGuestFormKeepsDetailsAndHotelStyle(t *testing.T) {
+	s := landingServer(t, 1)
+	if _, err := s.control.CreateTenant(context.Background(), SignupInput{Name: "Garden", Slug: "garden", Email: "garden@example.com", Password: "long-password", Mode: "cloud"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"ghms.ng", "garden.ghms.ng"} {
+		r := httptest.NewRequest(http.MethodGet, "https://"+host+asset("hotel.css"), nil)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") || !strings.Contains(w.Body.String(), ".review-cost") || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("style unavailable at %s: %d", host, w.Code)
+		}
+	}
+	for _, field := range []string{"adults", "children", "check_in", "check_out"} {
+		if !strings.Contains(get(s, "/").Body.String(), `name="`+field+`"`) {
+			t.Error("missing on home", field)
+		}
+	}
+	if page := get(s, "/find?adults=2&children=1&check_in=2030-01-01&check_out=2030-01-02").Body.String(); strings.Count(page, "from=directory&amp;adults=2&amp;check_in=2030-01-01&amp;check_out=2030-01-02&amp;children=1") != 2 {
+		t.Error("guest counts must reach the property from both card links")
+	}
+	if page := get(s, "/find?min=900&max=100").Body.String(); !strings.Contains(page, "Check your filters") || cardsOn(page) > 0 {
+		t.Error("invalid range lost")
 	}
 }

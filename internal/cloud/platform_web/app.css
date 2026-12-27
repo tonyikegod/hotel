@@ -147,6 +147,7 @@ article h3:first-child,article small+h3{margin-top:10px}
 .badge{display:inline-block;background:var(--blue-soft);color:var(--blue-hi);padding:1px 10px;border-radius:999px;font-size:14px;font-weight:600}
 .save{position:absolute;z-index:1;top:10px;right:10px;width:46px;min-height:46px;padding:0;border-radius:50%;background:#fff;border-color:var(--line);color:var(--ink);box-shadow:var(--up)}
 .save:hover{background:var(--blue-soft);border-color:var(--blue)}
+.cards .save:empty:before{content:"♡";font:26px/1 system-ui}.cards .save:empty[aria-pressed=true]:before{content:"♥"}
 .save svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .save[aria-pressed=true]{color:var(--blue)}.save[aria-pressed=true] svg{fill:currentColor}
 .actions{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:4px}
@@ -296,6 +297,13 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .jobsband a:hover{text-decoration:none;background:var(--blue-soft)}.jobsband b{font-size:22px;letter-spacing:-.02em}.jobsband span{color:var(--muted)}
 .jobsband em{margin-top:auto;padding-top:12px;font-style:normal;font-weight:600;color:var(--blue)}.jobsband em::after{content:" →"}
 @media(max-width:700px){.jobsband{grid-template-columns:1fr}}
+.hero .trip{flex-wrap:wrap}.hero .trip>input{width:0;flex:1;min-width:0}
+.trip-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%;border-top:1px solid var(--line);padding:6px 0 0}
+.trip-dates label{color:var(--ink);font-size:14px;text-align:left;min-width:0;padding:0 8px;gap:0}
+.trip-dates label:nth-child(even){border-left:1px solid var(--line)}
+.hero .trip-dates input{min-width:0;width:100%;padding:0;background:none;font-size:16px;min-height:44px;color:var(--ink);color-scheme:light}
+.hero .trip-dates input:focus-visible{outline:2px solid var(--blue)}
+@media(max-width:370px){.trip-dates label{padding:0 3px}.hero .trip-dates input{font-size:14px}}
 /*-- the home page stops here: it carries the part above inside itself --*/
 /* T150: what only the other pages use, moved out of the home page to keep it light */
 .strip{display:flex;gap:10px;overflow-x:auto;padding:2px 0 6px;margin-bottom:12px}
@@ -695,3 +703,9 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
   .jx-side{flex-wrap:wrap;row-gap:8px}.jx-pay{white-space:normal}
   .btn.jx-jump{display:flex;width:100%;margin-top:22px;min-height:52px}}
 @media(max-width:420px){.jx-side{padding-left:0}}
+
+.side .budget{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;padding:0;margin:12px 0;min-width:0}
+.budget legend{font-weight:600;padding:0}.side .budget label{margin:0;min-width:0;font-size:14px}.budget input{min-width:0;padding-inline:8px}
+
+.rate-pin{display:grid;place-items:center;background:var(--night,#0c1a36);color:white;border-radius:22px;border:2px solid white;box-shadow:0 2px 8px #0003;font:600 14px/1 system-ui}
+.rate-pin:focus,.rate-pin:hover{background:var(--blue);outline:2px solid white}.stay.on-map{outline:3px solid var(--blue)}

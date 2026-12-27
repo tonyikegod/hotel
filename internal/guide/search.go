@@ -17,10 +17,16 @@ var short = strings.NewReplacer(" portharcourt ", " port harcourt ", " ph ", " p
 
 var quiet = map[string]bool{"hotel": true, "hotels": true, "in": true, "the": true, "near": true, "at": true, "and": true, "nigeria": true, "state": true, "of": true, "me": true, "best": true, "cheap": true}
 
+// ExpandPlaces gives both hotel catalogues the same spelling for a
+// location. Double spaces allow neighbouring short forms to both match.
+func ExpandPlaces(q string) string {
+	return short.Replace(" " + strings.ReplaceAll(Key(q), " ", "  ") + " ")
+}
+
 // Words are what to look for in a search, with short forms written out and
 // without the words that say nothing.
 func Words(q string) (out []string) {
-	spaced := short.Replace(" " + strings.ReplaceAll(Key(q), " ", "  ") + " ") // doubled, so neighbours can both be replaced
+	spaced := ExpandPlaces(q)
 	for _, w := range strings.Fields(spaced) {
 		if !quiet[w] && len(out) < 6 {
 			out = append(out, w)
