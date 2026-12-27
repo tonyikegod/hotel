@@ -171,7 +171,7 @@ func hotelWords(h guide.Detail) (title, desc string) {
 	}
 	var has []string
 	if h.Phone != "" {
-		has = append(has, "phone number")
+		has = append(has, "phone")
 	}
 	if h.Address != "" {
 		has = append(has, "address")
@@ -182,7 +182,10 @@ func hotelWords(h guide.Detail) (title, desc string) {
 	if h.Lat != 0 && len(has) < 3 {
 		has = append(has, "map")
 	}
-	if len(has) > 0 {
+	// Google shows about 60 characters, and " · ghms.ng" follows, so the
+	// list of what the page has comes only when it fits (T154): the name and
+	// the place always come first.
+	if len(has) > 0 && len([]rune(title+": "+listed(has))) <= 55 {
 		title += ": " + listed(has)
 	}
 	desc = h.Name + " is at " + h.Where() + "."

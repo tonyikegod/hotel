@@ -52,7 +52,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 				http.NotFound(w, r)
 				return
 			}
-			if !s.guideLimit.allow(s.clientIP(r)) {
+			if !s.pageAllowed(r.Context(), s.clientIP(r), r.UserAgent()) {
 				w.Header().Set("Retry-After", "60")
 				http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
 				return
