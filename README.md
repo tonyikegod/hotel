@@ -947,6 +947,27 @@ checked against the open-source tinytuya library in
 are not copied to the VPS. After restoring a replaced PC, import
 `devices.json` again.
 
+## Telegram hotel desk
+
+Configure one bot in Admin → Integrations → Telegram and set
+`HMS_PUBLIC_URL` to the platform HTTPS address. The existing inbox handles
+private commands and guest room waits. No additional bot process is needed.
+
+- `/register` opens the full hotel registration. Admin → Sign-up checks can
+  allow an own-contact Telegram code for the phone step. It starts off.
+  `/code` works only for a pending request on that number. Required email
+  checks, password resets and phone changes keep their existing rules.
+- `/staff firsthotel` opens staff setup for that cloud hotel. Staff sign in
+  and the hotel checks permissions. `/invite` shares only a sign-in link.
+  Hotels with a local PC continue to manage staff on the hotel network.
+- `/link` creates a single-use code for Owner → Settings → Telegram reports.
+  Request `/today`, `/daily` or `/weekly`, or use `/schedule both` for delivery
+  from 07:00 Lagos time. `/unlink` revokes access. No guest lists are sent.
+- `/owner` opens the hotel dashboard. `/admin` opens platform sign-in for
+  the configured private operator chat. Neither command signs anyone in.
+
+See [the setup guide and command list](docs/telegram.md) for rollout and tests.
+
 ## Telegram alerts for owners
 
 1. **Create the bot.** Make one bot for the whole platform with @BotFather.
@@ -955,7 +976,7 @@ are not copied to the VPS. After restoring a replaced PC, import
 3. **Owner setup.** In the owner dashboard under Settings → Telegram alerts,
    the owner:
    - presses **Start** on the bot,
-   - pastes their chat ID (they can get it from @userinfobot),
+   - sends `/id` and pastes the private chat ID,
    - presses **Send test message**.
 
 Owners then get these alerts, and switch each one on or off in the owner
@@ -1895,6 +1916,8 @@ Once daily during synchronisation the hotel PC removes superseded change records
 
 ## Next
 
+Pilot the [Telegram desk](docs/telegram.md) with one owner and one staff account before offering registration codes to everyone.
+
 For the platform console, pilot one opted-in hotel with the actual Termii
 and SMTP accounts. Check a received test message, its usage counter and
 the admin activity log. Verify the location link on a physical phone.
@@ -1925,7 +1948,7 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Hospitality jobs (T137).** `ghms.ng/jobs` lists jobs that registered hotels post from the owner dashboard (Jobs). People apply with a short form or call the hotel; the hotel sees who applied under Jobs → Applications, and gets a Telegram alert if alerts are on. People looking for work post the job they want at `/jobs/post` after an SMS code (needs SMS set up in Admin → Integrations); the public sees their first name, the work and the town, and registered hotels see their phone under Jobs → Find staff. Super admins take posts down under Hotel jobs. Job pages carry JobPosting data for Google's job search. Posts are deleted after 60 days and applications after six months.
 
 **Directory pages that answer more searches (T153).** "Hotels with a swimming pool in Lagos" and similar lists have their own title and are offered to search engines from 6 hotels; state and town pages link to them and answer common questions from our own numbers; listed hotels are described in a sentence or two: [docs/seo.md](docs/seo.md).
-**Jobs to Google at once (T154).** Each job page carries JobPosting data and is in the site map. To have Google show a new job within minutes, connect Google's Indexing API in Admin → Integrations → Google job search: make a Google Cloud project, switch on the Web Search Indexing API, add a service account with a JSON key, add its email as an Owner of ghms.ng in Search Console, and paste the key. Each new or changed job is sent as updated and each closed one as deleted, up to 180 a day. With IndexNow on, Bing and others are told too. A closed job's page answers 410 Gone. The directory lets a real search engine read faster than a person: Googlebot or Bingbot, confirmed by looking its address up both ways, may read 1,200 pages a minute from one address; everyone else keeps 90. Cloudflare's proxy (orange cloud) is safe to switch on: the server takes the visitor's address from CF-Connecting-IP when, and only when, the request comes from one of Cloudflare's published addresses (T156).
+**Jobs to Google at once (T154).** Each job page carries JobPosting data and is in the site map. To have Google show a new job within minutes, connect Google's Indexing API in Admin → Integrations → Google job search: make a Google Cloud project, switch on the Web Search Indexing API, add a service account with a JSON key, add its email as an Owner of ghms.ng in Search Console, and paste the key. Each new or changed job is sent as updated and each closed one as deleted, up to 180 a day. With IndexNow on, Bing and others are told too. A closed job's page answers 410 Gone. The directory lets a real search engine read faster than a person: Googlebot or Bingbot, confirmed by looking its address up both ways, may read 1,200 pages a minute from one address; everyone else keeps 90. Cloudflare's proxy (orange cloud) is safe to switch on: the server takes the visitor's address from CF-Connecting-IP when, and only when, the request comes from one of Cloudflare's published addresses (T157).
 
 **Every hotel offered to Google (T136).** Every published hotel in the guide is in the site map, also those we know only by name and town; a super admin can keep those back (admin console, Google and adverts). Claim and stop pages are no longer blocked in robots.txt, so Google sees their noindex; each hotel's own address answers robots.txt. A new hotel's own address is in the site map from the day it signs up, and Bing and others are told within minutes (IndexNow on). What each Search Console reason means: [docs/seo.md](docs/seo.md).
 

@@ -381,7 +381,7 @@ func TestHotelTitlesFitGoogle(t *testing.T) {
 	if title, _ := hotelWords(short, false); title != "Palm Inn, Ikeja, Lagos: phone and address" {
 		t.Errorf("a short name: %q", title)
 	}
-	// Two of one name in one town: the street tells them apart (T156).
+	// Two of one name in one town: the street tells them apart (T157).
 	twin := guide.Detail{Card: guide.Card{Name: "Transit Inn", City: "Ikeja", State: "Lagos", Address: "12 Allen Avenue, Ikeja"}}
 	if title, _ := hotelWords(twin, true); title != "Transit Inn, 12 Allen Avenue, Ikeja, Lagos: address" {
 		t.Errorf("a twin: %q", title)
@@ -428,7 +428,7 @@ func TestSearchEnginesMayReadFaster(t *testing.T) {
 
 // TestVisitorBehindCloudflare: with Cloudflare's proxy on, each visitor
 // keeps their own address; a CF-Connecting-IP from anyone else is ignored
-// (T156).
+// (T157).
 func TestVisitorBehindCloudflare(t *testing.T) {
 	s := &Server{cfg: Config{TrustProxy: true}}
 	r := httptest.NewRequest("GET", "/", nil)
@@ -450,7 +450,7 @@ func TestVisitorBehindCloudflare(t *testing.T) {
 }
 
 // TestTwinHotelsGetTheirStreet: two published hotels of one name in one town
-// get titles that differ (T156).
+// get titles that differ (T157).
 func TestTwinHotelsGetTheirStreet(t *testing.T) {
 	s := bigGuide(t)
 	s.guide.DB.Exec(`UPDATE hotels SET name='Lekki Stay 10', name_key=(SELECT name_key FROM hotels WHERE name='Lekki Stay 10') WHERE name='Lekki Stay 11'`)

@@ -640,7 +640,7 @@ func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			return behindCloudflare(r, strings.TrimSpace(parts[len(parts)-1])) // T156
+			return behindCloudflare(r, strings.TrimSpace(parts[len(parts)-1])) // T157
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

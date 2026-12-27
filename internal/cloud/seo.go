@@ -165,13 +165,13 @@ func hotelAbout(h guide.Detail) string {
 func hotelWords(h guide.Detail, twin bool) (title, desc string) {
 	title = h.Name
 	// Two hotels of one name in one town (a chain's branches): the street
-	// tells them apart (T156).
+	// tells them apart (T157).
 	if street, _, _ := strings.Cut(h.Address, ","); twin && strings.TrimSpace(street) != "" && !strings.EqualFold(strings.TrimSpace(street), h.City) {
 		title += ", " + strings.TrimSpace(street)
 	}
 	for i, p := range []string{h.City, place(h.State)} {
 		// The state goes when the title is long already and the town says
-		// where (T156): Google shows about 60 characters.
+		// where (T157): Google shows about 60 characters.
 		if i == 1 && h.City != "" && len([]rune(title+", "+p)) > 60 {
 			break
 		}

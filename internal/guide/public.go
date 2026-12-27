@@ -71,7 +71,7 @@ type Find struct {
 }
 
 // Twins says another published hotel has the same name in the same town,
-// so the page's title needs more to tell them apart (T156).
+// so the page's title needs more to tell them apart (T157).
 func (g *Store) Twins(ctx context.Context, c Card) bool {
 	if c.key == "" || c.City == "" {
 		return false

@@ -412,7 +412,7 @@ function featured() { return { ...feed(p => '/list/feature?' + query({ q: p.q, p
   async stop(f) { if (await this.ask('Stop featuring ' + f.name + '?', 'It goes back to its normal place today.', 'Stop', true) && await this.act('/featured', { action: 'stop', id: f.id }, 'Stopped')) this.reload(); } }; }
 
 // ---- integrations ----
-const PROVIDERS = { sms: ['Termii SMS', 'sms'], email: ['Email (SMTP)', 'email'], whatsapp: ['WhatsApp', 'whatsapp'], telegram: ['Telegram alerts', ''] };
+const PROVIDERS = { sms: ['Termii SMS', 'sms'], email: ['Email (SMTP)', 'email'], whatsapp: ['WhatsApp', 'whatsapp'], telegram: ['Telegram bot and alerts', ''] };
 function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: null, edit: null, test: {}, opener: null, dns: null,
   async start() { try { this.use = (await this.api('GET', '/summary?days=30')).channels; } catch (e) { /* numbers only */ } },
   open_(ch) { const d = this.d; this.opener = document.activeElement; this.edit = { channel: ch, key: '', password: '', user: '', chat: d.chat, device: d.device, templates: (d.templates || '').split(',').join('\n'), sender: d.sender, route: d.route, host: d.host || '', port: d.port || '587', from: d.from, kind: ch === 'email' ? d.kind : '' }; if (ch === 'email') { this.edit.user = d.user || ''; this.way_(true); } },
@@ -435,9 +435,10 @@ function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: n
 function signupChecks() { return { c: null,
   async init() { try { this.c = await this.api('GET', '/signup-checks'); } catch (e) { this.toast(e.message, true); } },
   async save() {
-    const what = this.c.sms && this.c.email ? 'both an SMS code and an email code' : this.c.email ? 'an email code only' : 'an SMS code only';
+    const phone = this.c.telegram && this.c.sms ? 'a phone code via Telegram or an available SMS provider' : 'an SMS code';
+    const what = this.c.sms ? phone + (this.c.email ? ' and an email code' : '') : 'an email code only';
     if (!await this.ask('New hotels will need ' + what + '. Change it?', 'It applies to every sign-up from now. Sign-ups already past the code carry on.', 'Change')) return;
-    const r = await this.act('/signup-checks', { sms: this.c.sms, email: this.c.email }, 'Saved. New sign-ups use it now');
+    const r = await this.act('/signup-checks', { sms: this.c.sms, email: this.c.email, telegram: !!(this.c.sms && this.c.telegram) }, 'Saved. New sign-ups use it now');
     if (r) this.c = r;
   } }; }
 

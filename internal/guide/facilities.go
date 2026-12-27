@@ -52,7 +52,7 @@ func (f Facility) With() string {
 // sameThing is other names sources give one facility.
 var sameThing = map[string]string{"pool": "swimming pool", "wi fi": "wifi", "free wifi": "wifi", "free wi fi": "wifi", "air conditioner": "air conditioning", "ac": "air conditioning"}
 
-// facilityKinds name the facilities sources write in many ways (T156):
+// facilityKinds name the facilities sources write in many ways (T157):
 // "Bar" and "Bar/lounge", "Restaurant" and "Restaurants", "24 Hours
 // Electricity" and "Power backup" are one thing each. The first word list
 // that matches gives the facility, shown by its one name.

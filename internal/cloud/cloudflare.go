@@ -1,6 +1,6 @@
 package cloud
 
-// Ready for Cloudflare's proxy (T156). With the orange cloud on, every
+// Ready for Cloudflare's proxy (T157). With the orange cloud on, every
 // request reaches Caddy from a Cloudflare address, so the address Caddy
 // passes on is Cloudflare's, not the visitor's: every visitor would share one
 // allowance in the rate limits. Cloudflare puts the visitor's address in
