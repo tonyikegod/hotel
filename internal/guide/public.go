@@ -78,6 +78,7 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var bits int
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
+	c.Name = guestName(c.Name)
 	c.Has, c.Roughly = facilityNames(bits), exact == "street"
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
@@ -284,6 +285,7 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 		return d, err
 	}
 	json.Unmarshal([]byte(amen), &d.Amenities)
+	d.Amenities = once(d.Amenities)
 	if rows, err := g.DB.QueryContext(ctx, `SELECT name FROM observed_rooms WHERE hotel_id=? ORDER BY id LIMIT 12`, id); err == nil {
 		for rows.Next() {
 			var n string

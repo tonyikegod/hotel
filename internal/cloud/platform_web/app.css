@@ -300,6 +300,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 /* T150: what only the other pages use, moved out of the home page to keep it light */
 .strip{display:flex;gap:10px;overflow-x:auto;padding:2px 0 6px;margin-bottom:12px}
 .strip a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--line-2);border-radius:999px;color:var(--ink);font-weight:600;background:#fff}
+.strip.wrap{flex-wrap:wrap;overflow:visible}
 .strip a:hover{border-color:var(--blue);color:var(--blue);text-decoration:none}
 .statebox{padding:20px;background:var(--soft);border:1px solid var(--line);border-radius:20px}.statebox .row{max-width:none;margin:0 0 16px}.statebox .pages{margin-top:20px}
 .none{max-width:560px;margin-top:20px}.none h2{margin-top:0;font-size:24px}
