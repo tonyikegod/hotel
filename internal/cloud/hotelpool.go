@@ -28,8 +28,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,6 +53,34 @@ func openHotelsFor(memory int64) int {
 		return 400
 	}
 	return int(min(max(memory/(2<<20), 200), 4000))
+}
+
+// memoryFor is the memory this program may use: the machine's, or less when
+// a container or a service limit says so. Under Docker or a systemd
+// MemoryMax, /proc/meminfo still shows the whole machine, and the VPS would
+// keep open as many hotels as a big host could (T177). root is "" except in
+// tests.
+func memoryFor(root string) int64 {
+	m := procNumbers(root+"/proc/meminfo", "MemTotal")["MemTotal"]
+	files := []string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"}
+	if b, err := os.ReadFile(root + "/proc/self/cgroup"); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if rest, ok := strings.CutPrefix(line, "0::"); ok && rest != "/" && rest != "" { // cgroup v2: this program's own group
+				files = append([]string{"/sys/fs/cgroup" + path.Clean(rest) + "/memory.max"}, files...)
+			}
+		}
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(root + f)
+		if err != nil {
+			continue
+		}
+		v, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64) // "max" means no limit
+		if err == nil && v > 0 && (m <= 0 || v < m) {
+			m = v
+		}
+	}
+	return m
 }
 
 type openHotel struct {
@@ -81,7 +111,7 @@ type hotelPool struct {
 
 func newHotelPool(dir string, limit int, idle time.Duration, onEvent func(int64)) *hotelPool {
 	if limit <= 0 {
-		limit = openHotelsFor(procNumbers("/proc/meminfo", "MemTotal")["MemTotal"])
+		limit = openHotelsFor(memoryFor(""))
 	}
 	if idle <= 0 {
 		idle = defaultHotelIdle
