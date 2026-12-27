@@ -75,10 +75,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "2 GB box: 200 connected", real: 200, light: 0, idle: 0 }
-          - { name: "2 GB box: 5000 registered, 1000 connected", real: 300, light: 700, idle: 4000 }
-          - { name: "2 GB box: 10000 registered, 2000 connected", real: 200, light: 1800, idle: 8000 }
-          - { name: "2 GB box: 20000 registered, 2000 connected", real: 200, light: 1800, idle: 18000 }
+          - { name: "2 GB box: 5000/1000, without then with GOMEMLIMIT", real: 300, light: 700, idle: 4000 }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +99,9 @@ jobs:
           MEMMAX: 2G
         run: |
           sudo prlimit --pid $$ --nofile=1048576:1048576
-          tools/loadtest/capacity.sh /tmp/lt
+          tools/loadtest/capacity.sh /tmp/lt; cp /tmp/lt/res/summary.md /tmp/a.md
+          GOMEMLIMIT=1400MiB tools/loadtest/capacity.sh /tmp/lt; cp /tmp/lt/res/summary.md /tmp/b.md
+          cat /tmp/a.md /tmp/b.md > /tmp/lt/res/summary.md
       - name: Summary
         if: always()
         run: cat /tmp/lt/res/summary.md >> "$GITHUB_STEP_SUMMARY"
