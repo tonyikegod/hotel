@@ -108,6 +108,7 @@ article{padding:14px 0;border-top:1px solid var(--line)}article:first-of-type{bo
 .list .wide{grid-column:1/-1;flex-basis:100%}.list .c-dir .tick,.list .c-pub .tick{min-height:44px}
 /* pages */
 .pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;padding-top:14px}.pager .range{margin-right:auto;color:var(--sub)}.pager .pgnow{display:none;color:var(--sub)}.pgnums{display:flex;gap:4px;align-items:center}.pgnums .dots{min-width:20px;text-align:center;color:var(--sub)}
+.pgbox{display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--sub);font-weight:400;margin:0;white-space:nowrap}.pgbox select,.pgbox input{margin:0}.pgbox select{width:auto;min-width:76px}.pgbox input{width:84px}
 .pg{min-width:44px;text-align:center;border-radius:var(--r);color:var(--ink);font-weight:600}.pg:hover{background:var(--bg)}.pg[aria-current]{background:var(--blue);color:#fff}
 /* photos */
 .photogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:14px 0}

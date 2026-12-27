@@ -114,6 +114,7 @@ func (g *Store) CoverageHotels(ctx context.Context, scope, outcome, state string
 	if err := g.DB.QueryRowContext(ctx, outcomesSQL(scope)+`SELECT count(*)`+where, outcome, state).Scan(&total); err != nil {
 		return nil, err
 	}
+	page = min(page, lastPage(total, size))
 	rows, err := g.rows(ctx, outcomesSQL(scope)+`SELECT id,name,address,city,state,proposals`+where+` ORDER BY state,city,name,id LIMIT ?3 OFFSET ?4`, outcome, state, size, (page-1)*size)
 	if err != nil {
 		return nil, err

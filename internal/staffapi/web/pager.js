@@ -31,7 +31,7 @@ function pagerPage() {
         if (gap === 2) near.push(x - 1); else if (gap > 2) near.push(0); // 0: the dots
         near.push(x);
       }
-      return { p, last, total, near, show: total > n, range: (total ? (p - 1) * n + 1 : 0) + '–' + Math.min(total, p * n) + ' of ' + total.toLocaleString('en-NG') };
+      return { p, last, total, near, size: n, show: total > n || !!(far && this.rowsSet && total), range: (total ? (p - 1) * n + 1 : 0) + '–' + Math.min(total, p * n) + ' of ' + total.toLocaleString('en-NG') };
     },
     pageGo(v, to) { if (Array.isArray(v)) this.pages[v[0]] = to; else v.go(to); },
     pageReset(name) { this.pages[name] = 1; delete this.far[name]; },
@@ -85,11 +85,30 @@ document.addEventListener('alpine:init', () => {
       return b;
     };
     const word = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; return x; };
+    // On the platform console a list can show more rows, and a long one can be
+    // opened at any page (T153). The staff app has no rowsSet, so no such boxes.
+    const extras = (v, i) => {
+      const out = [];
+      if (Array.isArray(v) || !app.rowsSet) return out;
+      const box = (cls, text, field) => { const l = document.createElement('label'); l.className = 'pgbox'; field.className = cls; l.append(text, field); out.push(l); return field; };
+      if (v.rows && i.total > 10) {
+        const s = document.createElement('select');
+        for (const n of [...new Set([10, 25, 50, i.size])].sort((a, b) => a - b)) s.append(new Option(n, n, false, n === i.size));
+        box('pgrows', 'Rows', s).addEventListener('change', () => app.rowsSet(+s.value));
+      }
+      if (i.last > 7) {
+        const t = document.createElement('input'); t.type = 'number'; t.min = 1; t.max = i.last; t.placeholder = i.p; t.inputMode = 'numeric';
+        const go = () => { const n = Math.min(i.last, Math.max(1, Math.round(+t.value))); t.value = ''; if (n && n !== i.p) app.pageGo(cur, n); };
+        box('pggo', 'Go to page', t).addEventListener('change', go);
+      }
+      return out;
+    };
     effect(() => get(v => {
       cur = v;
       const i = v ? app.pageInfo(v) : { show: false };
       el.hidden = !i.show;
       if (!i.show) { el.textContent = ''; return; }
+      const had = document.activeElement && el.contains(document.activeElement) && document.activeElement.className;
       const nums = document.createElement('div'); nums.className = 'pgnums';
       for (const x of i.near) {
         if (!x) { nums.append(word('…', 'dots')); continue; }
@@ -97,8 +116,11 @@ document.addEventListener('alpine:init', () => {
         if (x === i.p) b.setAttribute('aria-current', 'page');
         nums.append(b);
       }
-      el.replaceChildren(word(i.range, 'range'), btn('Previous', i.p - 1, i.p < 2, 'btn sm ghost'), nums,
+      const more = extras(v, i);
+      if (i.last === 1) { el.replaceChildren(word(i.range, 'range'), ...more); return; }
+      el.replaceChildren(word(i.range, 'range'), ...more, btn('Previous', i.p - 1, i.p < 2, 'btn sm ghost'), nums,
         word('Page ' + i.p + ' of ' + i.last, 'pgnow'), btn('Next', i.p + 1, i.p >= i.last, 'btn sm ghost'));
+      const again = had && el.querySelector('.' + had.split(' ')[0]); if (again && again.tagName !== 'BUTTON') again.focus({ preventScroll: true });
     }));
   });
 });

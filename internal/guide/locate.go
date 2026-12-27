@@ -791,7 +791,7 @@ func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 		return nil, err
 	}
 	out := all[0]
-	const waits = ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.class!='' AND h.lat_e6 IS NULL AND h.lifecycle!='archived' AND h.tenant_id IS NULL`
+	const waits = ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.class!='' AND h.lat_e6 IS NULL AND h.lifecycle!='archived' AND +h.tenant_id IS NULL`
 	// A hotel can wait in several classes, so they don't add up to the hotels.
 	var hotels int64
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(DISTINCT p.hotel_id)`+waits).Scan(&hotels); err != nil {
@@ -858,13 +858,17 @@ func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 	return g.rows(ctx, statesSQL)
 }
 
+// toCheck is a proposed position a person may still decide. The + keeps SQLite
+// from starting at every unregistered hotel: there are thousands (T153).
+const toCheck = `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND +h.tenant_id IS NULL AND h.lat_e6 IS NULL`
+
 // LocateCandidates lists positions the finder proposed that wait for a
 // person, best first. Once a person has approved a position for a hotel, what
 // the other sources proposed for it no longer waits.
 func (g *Store) LocateCandidates(ctx context.Context, class, state string, page, size int) (Row, error) {
 	size = min(max(size, 1), 50)
 	page = max(page, 1)
-	where, args := `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND h.tenant_id IS NULL AND h.lat_e6 IS NULL`, []any{}
+	where, args := toCheck, []any{}
 	if class != "" {
 		where, args = where+` AND p.class=?`, append(args, class)
 	}
@@ -878,6 +882,7 @@ func (g *Store) LocateCandidates(ctx context.Context, class, state string, page,
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*) FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, err
 	}
+	page = min(page, lastPage(total, size)) // the last page may just have been decided
 	rows, err := g.rows(ctx, `SELECT p.id,p.hotel_id,h.name,h.address,h.city,h.state,h.address_ok,p.lat_e6,p.lng_e6,p.class,p.score,p.precision,p.evidence,p.warning,p.run_id,p.source,`+versionSQL+`,
 	 (SELECT count(*) FROM pins q WHERE q.hotel_id=p.hotel_id AND +q.status='candidate') positions
 	 FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE `+where+` ORDER BY CASE p.class WHEN 'owner' THEN -1 WHEN 'high' THEN 0 WHEN 'street' THEN 1 WHEN 'weak' THEN 2 WHEN 'conflict' THEN 3 ELSE 4 END, p.score DESC, p.hotel_id, p.id LIMIT ? OFFSET ?`,

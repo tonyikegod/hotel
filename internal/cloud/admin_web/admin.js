@@ -75,13 +75,19 @@ const backTo = el => setTimeout(() => { if (el && el.isConnected) el.focus({ pre
 // Answers kept while this tab is open, so going back shows a screen at once
 // while it is asked for again. Only in memory: never in a cache or on disk.
 const kept = new Map();
-const keep = (path, data) => { kept.delete(path); kept.set(path, { data, at: new Date().toISOString() }); if (kept.size > 40) kept.delete(kept.keys().next().value); };
+// As text too, so a kept page is always shown fresh, never with what was typed in it.
+const keep = (path, data) => { kept.delete(path); kept.set(path, { data, text: JSON.stringify(data), at: new Date().toISOString() }); if (kept.size > 40) kept.delete(kept.keys().next().value); };
 const scrolls = {}; // address -> how far down it was
 
 // feed is one answer from the server, asked for again when the address
 // changes. path is made from the address; null means ask nothing.
 function feed(path, opt = {}) {
-  let ctl = null, beat = null, look = null, mine = '';
+  let ctl = null, beat = null, look = null, mine = '', soon = null;
+  // A list in pages is one whose address changes with the page. It takes the
+  // number of rows the person chose, unless it says rows: false (T153).
+  const at = (s, n) => path(n ? { ...s.p, page: n } : s.p, s);
+  const inPages = s => opt.rows !== false && s.tab && at(s) && at(s) !== at(s, 7777);
+  const ask_ = (s, n) => { const a = at(s, n); if (!a || !s.perPage || !inPages(s)) return a; const [to, q] = a.split('?'), v = new URLSearchParams(q || ''); v.set('size', s.perPage); return to + '?' + v; };
   return {
     d: null, err: '', loading: false, at: '',
     init() {
@@ -93,27 +99,36 @@ function feed(path, opt = {}) {
       if (this.start) this.start();
     },
     destroy() { this.leaveFeed(); },
-    leaveFeed() { window.removeEventListener('look', look); clearInterval(beat); if (ctl) ctl.abort(); },
+    leaveFeed() { clearTimeout(soon); window.removeEventListener('look', look); clearInterval(beat); if (ctl) ctl.abort(); },
     // load asks; an older question still on its way is dropped, so an old
     // answer can never replace a newer one.
     async load(again) {
-      const ask = path(this.p, this); if (!ask) return;
+      const ask = ask_(this); if (!ask) return;
       if (ask === mine && this.d && !again) return;
-      if (ctl) ctl.abort();
-      const my = ctl = new AbortController(), old = kept.get(ask);
-      if (old && ask !== mine) { this.d = old.data; this.at = old.at; } else if (ask !== mine && opt.clear) this.d = null;
+      if (ctl) ctl.abort(); clearTimeout(soon);
+      const my = ctl = new AbortController(), old = kept.get(ask), shown = old && ask !== mine;
+      if (shown) { this.d = JSON.parse(old.text); this.at = old.at; if (this.got) this.got(this.d); } else if (ask !== mine && opt.clear) this.d = null;
       mine = ask; this.loading = true;
       try {
         const data = await this.api('GET', ask, undefined, { signal: my.signal });
         if (ctl !== my) return;
-        keep(ask, data); this.d = data; this.at = new Date().toISOString(); this.err = ''; if (opt.main !== false) this.fresh = this.at;
-        if (this.got) this.got(data);
+        keep(ask, data); this.at = new Date().toISOString(); this.err = ''; if (opt.main !== false) this.fresh = this.at;
+        // The same as what is already shown: leave it, and whatever was typed in it since.
+        if (!shown || kept.get(ask).text !== old.text) { this.d = data; if (this.got) this.got(data); }
+        soon = setTimeout(() => this.ahead(data, my), 400);
         this.$nextTick(() => this.landed());
       } catch (e) { if (e.name !== 'AbortError' && ctl === my) this.err = e.message; } finally { if (ctl === my) this.loading = false; }
     },
+    // ahead fetches the next page while this one is read, so Next opens at once.
+    // Not for someone saving data, and only one page at a time.
+    async ahead(d, my) {
+      if (ctl !== my || document.hidden || (navigator.connection || {}).saveData || !d || !(d.total > (d.page || 1) * d.size) || !inPages(this)) return;
+      const next = ask_(this, (d.page || 1) + 1); if (kept.has(next)) return;
+      try { const data = await this.api('GET', next, undefined, { signal: my.signal }); if (ctl === my) keep(next, data); } catch (e) { /* Next asks again */ }
+    },
     reload() { return this.load(true); },
     // what a pager needs
-    nums() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 25, go: n => this.set({ page: n }) }; },
+    nums() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 25, rows: opt.rows !== false, go: n => this.set({ page: n }) }; },
   };
 }
 
@@ -230,6 +245,12 @@ function admin() {
       this.tab = tab; this.route = route; this.open = false; this.hunt = '';
       document.title = this.screen()[1] + ' · ghms.ng console';
       if (!quiet && !stay) this.$nextTick(() => { window.scrollTo(0, this.back); if (hand && !same) { const m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); } const on = document.querySelector('aside nav [aria-current]'); if (on) on.scrollIntoView({ block: 'nearest' }); });
+    },
+    // ---- how many rows a list shows, in this browser ----
+    perPage: (() => { try { const n = Number(localStorage.getItem('hms_admin_rows')); return [10, 25, 50].includes(n) ? n : 0; } catch (e) { return 0; } })(),
+    rowsSet(n) {
+      this.perPage = n; try { localStorage.setItem('hms_admin_rows', n); } catch (e) { /* private window */ }
+      if (this.p.page || this.p.cpage) this.set({ page: 1, cpage: '' }); else window.dispatchEvent(new CustomEvent('look'));
     },
     back: 0, here: '',
     landed() { if (this.back) { window.scrollTo(0, this.back); this.back = 0; } }, // the list has arrived: go to where it was
