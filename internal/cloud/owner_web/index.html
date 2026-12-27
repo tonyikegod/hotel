@@ -208,7 +208,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <div class="card tablewrap"><h2>Room types</h2>
         <table><tr><th>Type</th><th class="right">Nights</th><th class="right">Filled</th><th class="right">Earned</th></tr>
           <template x-for="r in ov.room_types" :key="r.name"><tr><td><span x-text="r.name"></span><br><span class="muted small" x-text="r.rooms + (r.rooms === 1 ? ' room' : ' rooms')"></span></td><td class="right" x-text="r.sold_nights"></td>
-            <td class="right" x-text="r.rooms ? Math.round(100 * r.sold_nights / (r.rooms * ov.days)) + '%' : '—'"></td><td class="right mono" x-text="naira(r.earned_kobo)"></td></tr></template>
+            <td class="right" x-text="r.rooms && ov?.days ? Math.round(100 * r.sold_nights / (r.rooms * ov.days)) + '%' : '—'"></td><td class="right mono" x-text="naira(r.earned_kobo)"></td></tr></template>
         </table></div>
       <div class="card tablewrap"><h2>Money taken by staff</h2>
         <p class="muted" x-show="!ov.staff.length">No payments recorded this month.</p>
@@ -381,8 +381,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </div>
   </div></template></div></template>
 
-  <template x-if="tab==='transfers'"><div><template x-if="tr"><div>
-    <p class="muted" x-show="tr.account.account_number && !trOpen().length">Nothing to check. Guests who pay by bank transfer show here.</p>
+  <template x-if="tab==='transfers' && tr"><div>
+    <p class="muted" x-show="tr?.account?.account_number && !trOpen().length">Nothing to check. Guests who pay by bank transfer show here.</p>
     <template x-for="x in paged('tropen', trOpen(), 10)" :key="x.id"><div class="card trx">
       <div class="row"><strong class="amt" x-text="naira(x.due_kobo)"></strong><span class="chip" :class="x.state==='waiting' ? '' : 'hold'" x-text="trState(x)"></span></div>
       <p><span x-text="x.guest_name"></span> · <span class="mono" x-text="x.booking_ref"></span></p>
@@ -409,21 +409,21 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       <div class="row" style="margin-top:12px"><label>For your accounts <input type="month" x-model="month"></label><button class="btn ghost sm" style="align-self:end" @click="trCSV()" :disabled="busy">Download list</button></div>
     </details>
 
-    <div class="card row" x-show="tr.account.account_number"><div style="flex:1 1 220px"><h2 style="margin:0">Front desk QR code</h2><p class="muted small" style="margin:4px 0 0">Print it once. Guests scan to pay or get their receipt.</p></div><a class="btn" :href="tr.desk_card" target="_blank" rel="noopener">Print card</a></div>
+    <div class="card row" x-show="tr?.account?.account_number"><div style="flex:1 1 220px"><h2 style="margin:0">Front desk QR code</h2><p class="muted small" style="margin:4px 0 0">Print it once. Guests scan to pay or get their receipt.</p></div><a class="btn" :href="tr?.desk_card" target="_blank" rel="noopener">Print card</a></div>
 
     <details class="card" :open="!trSaved.account_number"><summary x-text="trSaved.account_number ? trSaved.bank + ' ••' + trSaved.account_number.slice(-4) + (trSaved.enabled ? ' · On' : ' · Off') : 'Add your bank account'"></summary>
       <form class="form" @submit.prevent="trSave()">
         <label>Bank <input x-model="tr.account.bank" maxlength="60" autocomplete="off"></label>
         <label>Account number <input x-model="tr.account.account_number" inputmode="numeric" maxlength="12" autocomplete="off"></label>
         <label>Account name, as the bank shows it <input x-model="tr.account.account_name" maxlength="100" autocomplete="off"></label>
-        <label>Time to pay <select x-model.number="tr.account.hours"><template x-for="h in [1,2,4,6,12,24]" :key="h"><option :value="h" :selected="h===tr.account.hours" x-text="h===1 ? '1 hour' : h + ' hours'"></option></template></select></label>
+        <label>Time to pay <select x-model.number="tr.account.hours"><template x-for="h in [1,2,4,6,12,24]" :key="h"><option :value="h" :selected="h===tr?.account?.hours" x-text="h===1 ? '1 hour' : h + ' hours'"></option></template></select></label>
         <label class="opt"><input type="checkbox" x-model="tr.account.enabled"> Let guests pay by bank transfer</label>
         <label x-show="trMoved()">Your dashboard password <input type="password" x-model="trPassword" autocomplete="current-password"></label>
         <button class="btn" :disabled="busy">Save</button>
       </form>
-      <label class="opt" x-show="trSaved.account_number && (st.guest_sms || st.guest_email)"><input type="checkbox" :checked="tr.receipt_sms" @change="trReceipts($event.target.checked)"> Also text a receipt when staff take a payment (each SMS costs money)</label>
+      <label class="opt" x-show="trSaved.account_number && (st.guest_sms || st.guest_email)"><input type="checkbox" :checked="tr?.receipt_sms" @change="trReceipts($event.target.checked)"> Also text a receipt when staff take a payment (each SMS costs money)</label>
     </details>
-  </div></template></div></template>
+  </div></template>
 
   <template x-if="tab==='payments' && tabAt.payments"><div class="card tablewrap">
     <p class="muted" x-show="!payments.length">No online payments yet.</p>

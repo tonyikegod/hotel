@@ -13,8 +13,8 @@ function ownerTransfers() {
       if (!d.account.account_number) d.account.enabled = true; // adding an account means using it
       this.tr = d;
     },
-    trOpen() { return this.tr.items.filter(x => ['waiting', 'check', 'received'].includes(x.state)); },
-    trDone() { return this.tr.items.filter(x => !['waiting', 'check', 'received'].includes(x.state)); },
+    trOpen() { return (this.tr?.items || []).filter(x => ['waiting', 'check', 'received'].includes(x.state)); },
+    trDone() { return (this.tr?.items || []).filter(x => !['waiting', 'check', 'received'].includes(x.state)); },
     trState(x) {
       return { waiting: 'Not paid yet', check: 'Check your bank', received: 'Confirming', confirmed: 'Received', refund_needed: 'Refund this guest',
         expired: 'Not paid in time', not_received: 'Not received', cancelled: 'Cancelled by guest' }[x.state] || x.state;
@@ -34,7 +34,7 @@ function ownerTransfers() {
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
-    trMoved() { return ['bank', 'account_number', 'account_name'].some(k => (this.tr.account[k] || '').trim() !== (this.trSaved[k] || '')); },
+    trMoved() { return !!this.tr && ['bank', 'account_number', 'account_name'].some(k => (this.tr.account[k] || '').trim() !== (this.trSaved[k] || '')); },
     async trDo(call, msg) {
       this.busy = true;
       try { const r = await call(); this.toast(typeof msg === 'function' ? msg(r) : msg); await this.loadTransfers(); await this.loadStatus(); }

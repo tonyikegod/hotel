@@ -1,0 +1,37 @@
+//go:build uicheck
+
+package e2e
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"hms/internal/cloud"
+)
+
+// TestGuestBrowser starts an isolated, disposable hotel. It never takes a
+// server URL from the environment or sends a booking to a running hotel.
+func TestGuestBrowser(t *testing.T) {
+	fake := newFakePaystack(t)
+	ts, _ := startCloudWith(t, t.TempDir(), func(c *cloud.Config) {
+		c.Paystack = &cloud.Paystack{Secret: "sk_test_platform", BaseURL: fake.srv.URL}
+	})
+	owner, staff, _ := cloudHotel(t, ts, "garden")
+	owner.must("POST", "/owner/api/settings", map[string]any{"pay_online": true, "paystack_subaccount": "ACCT_garden"})
+	rt := staff.must("POST", "/api/v1/room-types", map[string]any{"name": "Family Suite", "rate_kobo": 7500000, "sell_online": true, "capacity": 4})
+	staff.must("POST", "/api/v1/rooms", map[string]any{"number": "202", "room_type_id": rt["id"], "active": true})
+	uploadPhoto(t, owner, "kind=cover", phonePhoto(100, 100, false))
+	eventually(t, "test hotel in the directory", func() bool {
+		return strings.Contains(getPage(t, ts.URL+"/find?q=garden&min=40000&max=45000"), "/h/garden/?from=directory")
+	})
+	in, out := stayIn(4)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", "../../tools/uicheck/guest_checkout.py", ts.URL, in, out)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("browser check: %v\n%s", err, output)
+	}
+}

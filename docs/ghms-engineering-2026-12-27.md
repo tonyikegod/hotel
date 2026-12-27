@@ -56,6 +56,18 @@ Reproduce with a locally seeded hotel offering a double at ₦45,000 and a suite
 
 [Desktop checkout at 1280 px](design/shots/t158/desktop.png). These captures show the one-night default and empty fields for comparison. The two-night walkthrough used a separate stay.
 
+### Repeating the guest and owner path
+
+With the existing UI tooling (Python 3 with Playwright and Chromium on PATH or Playwright's installed browser), run the opt-in integration test from the project root.
+
+```sh
+go test -count=1 -tags uicheck -run '^TestGuestBrowser$' -v ./internal/e2e
+```
+
+The browser can only book at the temporary test server. The test waits for the listing to appear after the cover upload. The first attempt without this setup failed because the directory was still empty. The corrected test passed. It exercises the family booking, seven owner views, incomplete month data and logout from three tabs. This longer sequence exposed references to cleared occupancy and transfer data during view removal. The corrected templates passed repeated sign-in and sign-out without browser errors.
+
+Separate checks at 390 and 1280 pixels passed for saving, reloading and removing a hotel, selecting a map price, opening the matching popup, retaining budget and party after zooming and searching the area, and entering the guest form by keyboard. Tile images were substituted locally. These checks do not assess live map coverage.
+
 ### Repeatable nearby benchmark
 
 Linux amd64, Go 1.27.5, AMD EPYC 9V74, same executor, five runs per version. The test uses 400 synthetic in-memory listings and an empty text query with coordinates. Run in each checkout with the production driver.
