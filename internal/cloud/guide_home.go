@@ -164,7 +164,7 @@ var firstPlaces = []town{
 	{Name: "Lagos", State: "Lagos", URL: "/hotels/Lagos"},
 	{Name: "Abuja", State: "FCT", URL: "/hotels/FCT/Abuja"},
 	{Name: "Warri", State: "Delta", URL: "/hotels/Delta/Warri"},
-	{Name: "Lekki", State: "Lagos", URL: "/hotels/Lagos/Lekki"},
+	{Name: "Ibadan", State: "Oyo", URL: "/hotels/Oyo/Ibadan"},
 }
 
 // scenes are our own drawings of the kinds of place Nigeria has (T86). They
@@ -202,22 +202,33 @@ func stateName(s string) string {
 	return s + " State"
 }
 
-func scene(state, town string) string { return asset("images/place-" + sceneOf(state, town) + ".svg") }
+// scene is a tile's picture: the state's landmark, or our drawing (T161).
+func scene(state, town string) string {
+	if l := landmarkOf(state); l != nil {
+		return asset("images/land-" + l.Pic + ".webp")
+	}
+	return asset("images/place-" + sceneOf(state, town) + ".svg")
+}
 
-// tiles picks n destinations from the biggest, each from another part of the
-// country where it can.
+// tiles picks n destinations from the biggest, no two with the same picture
+// where it can, and places with a real photo before those with a drawing.
 func tiles(all []town, n int) []town {
-	var out, rest []town
+	var out, drawn, rest []town
 	used := map[string]bool{}
 	for _, t := range all {
-		if s := sceneOf(t.State, t.Name); !used[s] && len(out) < n {
-			used[s] = true
-			out = append(out, t)
-		} else {
+		switch pic := scene(t.State, t.Name); {
+		case used[pic]:
 			rest = append(rest, t)
+		case landmarkOf(t.State) == nil:
+			used[pic] = true
+			drawn = append(drawn, t)
+		default:
+			used[pic] = true
+			out = append(out, t)
 		}
 	}
-	out = append(out, rest[:min(len(rest), n-len(out))]...)
+	out = append(out, append(drawn, rest...)...)
+	out = out[:min(len(out), n)]
 	sort.SliceStable(out, func(i, j int) bool { return out[i].N > out[j].N })
 	return out
 }
