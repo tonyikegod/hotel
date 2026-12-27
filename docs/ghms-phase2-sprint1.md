@@ -7,6 +7,11 @@
 - Book 2 to 5 rooms, the same kind or different kinds, for the same dates.
 - Set adults and children for each room, see each room's price, the taxes, one total and the cancellation rule.
 - Pay once online, or at the hotel. One code (`GR-…`), one receipt, one request to cancel, one review invitation.
+- See each kind of room with its photo, bed, features and how many are left.
+- Name who stays in each room, say when they will arrive and ask the hotel for something. The front desk reads it on the group and in the new-booking notice.
+- Open the price of each night, with weekends and seasons, and each tax by name.
+- See the exact day and hour free cancellation ends.
+- After booking: add the stay to a phone's calendar, get directions, tell the others on WhatsApp (without the code), and open the booking again.
 - A party too big for any room is offered a ready-made split.
 
 ## 2. Problems found and closed
@@ -30,7 +35,8 @@
 
 - **Rooms booked together are an ordinary group.** Front desk, bills, reports and replication needed no new idea.
 - **The hotel decides.** Prices and free rooms on the page come from the VPS copy and only help the guest choose.
-- **No script on the page.** Each change sends the form again.
+- **No script on the page.** Each change sends the form again. If a guest changes a room but not the price, the page's styles hide the booking form until they press "Update rooms and price".
+- **Requests travel in the group's notes**, so no column was added.
 - **No bank transfer for several rooms.** A transfer waits for the hotel to see it, which would hold up to five rooms for hours. The owner can decide otherwise.
 
 ## 5. Database changes

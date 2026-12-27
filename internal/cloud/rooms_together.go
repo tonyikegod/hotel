@@ -28,6 +28,7 @@ type roomPick struct {
 	Adults, Children int
 	Room             *hotel.TypeAvailability // nil: that kind of room isn't sold online
 	Problem          string                  // why it can't be booked as chosen
+	Guest            string                  // who stays in it, if not the one booking
 }
 
 // roomPicks reads the rooms in a form: type, adults and children repeat, once
@@ -40,6 +41,9 @@ func roomPicks(f url.Values, whole bool) ([]roomPick, error) {
 	}
 	if n < 2 || n > hotel.MaxOnlineRooms || (whole && !f.Has("n")) {
 		return nil, bad("Choose 2 to %d rooms. For more, please contact the hotel.", hotel.MaxOnlineRooms)
+	}
+	if whole && len(f["guest"]) > n {
+		return nil, bad("Please check your rooms and try again.")
 	}
 	if whole && (len(f["n"]) != 1 || len(f["type"]) != n || len(f["adults"]) != n || len(f["children"]) != n) {
 		return nil, bad("Please check your rooms and try again.")
@@ -64,8 +68,15 @@ func roomPicks(f url.Values, whole bool) ([]roomPick, error) {
 		if err != nil {
 			return nil, err
 		}
-		if i < len(f["type"]) {
+		// On the page each room's kinds are one group of round buttons, so each
+		// has its own name; a link or a booking gives them as a list.
+		if v := f.Get(fmt.Sprintf("type%d", i+1)); v != "" && !whole {
+			p.TypeID, _ = strconv.ParseInt(v, 10, 64)
+		} else if i < len(f["type"]) {
 			p.TypeID, _ = strconv.ParseInt(f["type"][i], 10, 64)
+		}
+		if i < len(f["guest"]) {
+			p.Guest = clip(strings.Join(strings.Fields(f["guest"][i]), " "), 120)
 		}
 		out[i] = p
 	}
@@ -139,17 +150,94 @@ func (s *Server) roomsPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	if rules, e := h.CancelRules(r.Context()); e == nil {
 		data["Cancel"] = rules
 	}
+	if until, still, e := h.FreeCancelUntil(r.Context(), in); e == nil && still {
+		data["FreeUntil"] = until.In(lagos()).Format("Mon 2 Jan, 3:04pm")
+	}
+	content, _ := s.publicContent(r.Context(), t, c)
+	data["Photos"], data["Arrivals"] = content.RoomPhotos, arrivals
 	opts, err := h.Availability(r.Context(), in, out, true)
 	if err != nil && errMsg == "" {
 		errMsg, status = err.Error(), statusFor(err)
 	}
 	total, taxes, ready := chooseRooms(picks, opts)
 	data["Error"], data["Options"], data["Rooms"] = errMsg, opts, picks
+	most := 2 // the longest list of guests worth offering
+	for _, o := range opts {
+		most = max(most, o.Capacity)
+	}
+	for _, p := range picks {
+		most = max(most, p.Adults, p.Children)
+	}
+	data["UpTo"] = upTo(most)
+	if ready {
+		data["Bill"] = s.roomsBill(r.Context(), h, picks, in, out)
+	}
 	data["Total"], data["Taxes"], data["RoomTotal"], data["Ready"] = total, taxes, total-taxes, ready && open
 	if len(opts) > 0 {
 		data["Nights"] = opts[0].Nights
 	}
 	s.page(w, status, "rooms", data)
+}
+
+// arrivals are the times a guest can say they will come, on the hour.
+var arrivals = func() []string {
+	out := make([]string, 0, 18)
+	for i := 6; i < 24; i++ {
+		out = append(out, fmt.Sprintf("%02d:00", i))
+	}
+	return out
+}()
+
+// upTo is 0, 1, … n.
+func upTo(n int) []int {
+	out := make([]int, n+1)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// roomsBill is how the total comes about: each kind of room night by night,
+// and each tax by its name.
+type roomsBill struct {
+	Kinds []billKind
+	Taxes []hotel.TaxLine
+}
+
+type billKind struct {
+	Name   string
+	Nights []hotel.NightPrice
+	Varied bool // not the same price every night
+}
+
+func (s *Server) roomsBill(ctx context.Context, h *hotel.Hotel, picks []roomPick, in, out string) *roomsBill {
+	var b roomsBill
+	quotes, tax := map[int64]hotel.Quote{}, map[string]int{}
+	for _, p := range picks {
+		q, known := quotes[p.TypeID]
+		if !known {
+			var err error
+			if q, err = h.QuoteStay(ctx, p.TypeID, in, out); err != nil {
+				return nil // the total is still shown
+			}
+			quotes[p.TypeID] = q
+			k := billKind{Name: p.Room.Name, Nights: q.Nights}
+			for _, n := range q.Nights {
+				k.Varied = k.Varied || n.RateKobo != q.Nights[0].RateKobo
+			}
+			b.Kinds = append(b.Kinds, k)
+		}
+		for _, l := range q.Taxes {
+			i, seen := tax[l.Name]
+			if !seen {
+				i = len(b.Taxes)
+				tax[l.Name] = i
+				b.Taxes = append(b.Taxes, hotel.TaxLine{Name: l.Name, RateBP: l.RateBP})
+			}
+			b.Taxes[i].AmountKobo += l.AmountKobo
+		}
+	}
+	return &b
 }
 
 // chooseRooms prices the rooms and says what is wrong with any that can't be
@@ -235,10 +323,10 @@ func (s *Server) bookRooms(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		again("Please check your details and choose a payment method.", http.StatusBadRequest)
 		return
 	}
-	req := hotel.HoldRoomsRequest{RequestID: f.Get("request_id"), CheckIn: f.Get("check_in"), CheckOut: f.Get("check_out"), QuotedKobo: &quoted,
+	req := hotel.HoldRoomsRequest{Arrival: f.Get("arrival"), Request: f.Get("request"), RequestID: f.Get("request_id"), CheckIn: f.Get("check_in"), CheckOut: f.Get("check_out"), QuotedKobo: &quoted,
 		Guest: hotel.Guest{Name: f.Get("name"), Phone: f.Get("phone"), Email: f.Get("email")}}
 	for _, p := range picks {
-		req.Rooms = append(req.Rooms, hotel.RoomWanted{RoomTypeID: p.TypeID, Adults: p.Adults, Children: p.Children})
+		req.Rooms = append(req.Rooms, hotel.RoomWanted{RoomTypeID: p.TypeID, Adults: p.Adults, Children: p.Children, Guest: p.Guest})
 	}
 	if method == "online" {
 		if !s.payOnline(t) {
@@ -274,7 +362,7 @@ func (s *Server) bookRooms(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
-	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
+	s.bookedPage(w, r, t, prefix, b, false)
 }
 
 // holdRooms is holdRoom for several rooms: the hotel's own system decides.

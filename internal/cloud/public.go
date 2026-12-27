@@ -46,6 +46,8 @@ func parseTemplates() *template.Template {
 		},
 		"naira":   Naira,
 		"date":    prettyDate,
+		"night":   shortDay,
+		"pct":     func(bp int) string { return strconv.FormatFloat(float64(bp)/100, 'f', -1, 64) + "%" },
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
 		"brand":   Brand,
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
@@ -562,7 +564,7 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 	}
 	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
-	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
+	s.bookedPage(w, r, t, prefix, b, false)
 }
 
 func (s *Server) apiAvailability(w http.ResponseWriter, r *http.Request, t Tenant) {

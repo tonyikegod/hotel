@@ -1,51 +1,83 @@
 {{template "pagehead" (private (printf "Book several rooms · %s" .Tenant.Name))}}
-{{/* T160: 2 to 5 rooms in one booking. No script: every button sends the form. */}}
-<style>.rm{border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;margin:14px 0;min-width:0}.rm legend{font-weight:700;font-size:1.1rem;padding:0 6px}
-.rm .grid{margin-top:0;grid-template-columns:2fr 1fr 1fr}.rm label{min-width:0}.rm select{width:100%}.rm .row{margin-top:12px}.rm.bad{border-color:#fecdca;background:var(--err-bg)}
-.rm .why{color:var(--err);font-weight:600;margin:12px 0 0}.acts{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.dates2{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
-.bill>div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.bill>div span:last-child{white-space:nowrap}.bill .all{font-size:1.2rem;font-weight:700;border:0}
-.pays{gap:10px;margin-top:14px}@media(max-width:560px){.rm .grid{grid-template-columns:1fr 1fr}.rm .grid label:first-child{grid-column:1/-1}.acts button{flex:1 1 100%}}</style>
+{{/* T160: 2 to 5 rooms in one booking. No script: every button sends the form.
+     A round button or list that differs from the page as it was sent is found
+     by the styles below (:checked without "checked"), which hide the booking
+     form until the price is brought up to date. */}}
+<style>main{max-width:1120px}.steps{display:flex;gap:8px 22px;flex-wrap:wrap;list-style:none;margin:14px 0 26px;padding:0;color:var(--muted);font-weight:600}.steps li{display:flex;gap:9px;align-items:center}
+.steps i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--panel-2);font:600 .85rem/1 var(--sans)}.steps .on{color:var(--ink)}.steps .on i{background:var(--blue);color:#fff}
+.rb{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:0 32px;align-items:start}.rb>*{min-width:0}.rb>form,.rb>.mine{grid-column:1}.rb>.sum{grid-column:2;grid-row:1/span 2;position:sticky;top:20px}
+.dates2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}.dates2 label,.who label{min-width:0}
+.rm{border:1px solid var(--line);border-radius:18px;padding:20px;margin:0 0 18px;min-width:0;box-shadow:0 1px 2px rgba(15,27,45,.04)}.rm.bad{border-color:#fda29b}
+.rm h2{display:flex;justify-content:space-between;gap:12px;margin:0 0 14px;font-size:1.3rem}.rm h2 b{white-space:nowrap}.why{display:flex;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--err-bg);color:var(--err);font-weight:600}
+.who{display:grid;grid-template-columns:1fr 1fr 2fr;gap:12px;margin:0 0 16px}.who select,.who input{width:100%}
+.kinds{display:grid;gap:10px;border:0;margin:0;padding:0;min-width:0}.kinds legend{font-size:.9rem;font-weight:600;padding:0 0 6px}
+.kind{position:relative;display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px;border:1.5px solid var(--line);border-radius:14px;cursor:pointer;font-weight:400;font-size:1rem}
+.kind.np{grid-template-columns:minmax(0,1fr) auto;padding:14px 16px}.kind:hover{border-color:var(--line-2)}.kind:has(:checked){border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 0 0 1px var(--blue)}.kind:has(:focus-visible){outline:3px solid rgba(29,78,216,.35);outline-offset:2px}
+.kind input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.kind img{display:block;width:96px;height:78px;object-fit:cover;border-radius:10px;background:var(--panel-2)}.kind strong{display:block;font-size:1.05rem}.kind small{display:block;color:var(--muted);font-size:.88rem;line-height:1.45}
+.kind .cost{text-align:right}.kind .cost b{display:block;font-size:1.08rem;white-space:nowrap}.kind .few{color:#b45309;font-weight:600}.kind.none{opacity:.55}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 26px}.acts button{border-radius:12px}.stale{display:none;margin:0 0 16px;padding:14px 16px;border-radius:14px;background:var(--warn-bg);border:1px solid #f5d68b;color:var(--warn);font-weight:600}
+.rb:has(.kind :checked:not([checked]),.who option:checked:not([selected])) .stale{display:block}.rb:has(.kind :checked:not([checked]),.who option:checked:not([selected])) :is(.mine,.sum .bill,.sum .btn){display:none}
+.sum{border:1px solid var(--line);border-radius:18px;padding:22px;background:#fff;box-shadow:0 12px 32px rgba(15,27,45,.08)}.sum h2,.mine h2{margin:0 0 4px}.bill{margin-top:14px}.ln{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.ln small{display:block;color:var(--muted);font-size:.88rem}.ln>:last-child{white-space:nowrap}.ln.all{border:0;font-weight:700;font-size:1.3rem;padding-top:14px}
+.sum details{font-size:.92rem}.sum details summary{margin:0}.sum details .ln{padding:5px 0;border:0}.good{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;font-size:.94rem}.good li{display:flex;gap:9px}.good li::before{content:"✓";color:var(--ok);font-weight:700}
+.sum a.btn{display:flex;margin-top:16px;background:var(--blue);border-color:var(--blue);color:#fff;border-radius:12px;min-height:50px}.mine{border:1px solid var(--line);border-radius:18px;padding:22px}.mine .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mine label{min-width:0}.mine .wide{grid-column:1/-1}.mine input,.mine select{width:100%}
+.pays{gap:10px;margin-top:18px}.pays button{border-radius:12px;min-height:54px;flex:1 1 200px}
+@media(max-width:960px){.rb{grid-template-columns:minmax(0,1fr)}.rb>.sum{grid-column:1;grid-row:auto;position:static;margin-bottom:20px}}
+@media(max-width:560px){.rm,.sum,.mine{padding:16px}.who{grid-template-columns:1fr 1fr}.who label:last-child{grid-column:1/-1}.kind{grid-template-columns:76px minmax(0,1fr);align-items:start}.kind img{width:76px;height:76px;grid-row:1/3}.kind .cost{grid-column:2;text-align:left;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}.kind.np{grid-template-columns:1fr}.kind.np .cost{grid-column:1}.acts button{flex:1 1 100%}.mine .grid{grid-template-columns:1fr}}</style>
 <p><a href="{{.Base}}?check_in={{.CheckIn}}&amp;check_out={{.CheckOut}}#rooms">← {{.Tenant.Name}}</a></p>
 <h1>Book {{.N}} rooms</h1>
 <p class="muted">Up to {{.Max}} rooms in one booking, with one code. All the rooms are booked together, or none is.</p>
+<ol class="steps"><li class="on"><i>1</i>Choose rooms</li><li{{if .Ready}} class="on"{{end}}><i>2</i>Your details</li><li><i>3</i>Confirmed</li></ol>
 {{with .Error}}<div class="error" role="alert" tabindex="-1" autofocus>{{.}}</div>{{end}}
 {{if not .Open}}<div class="notice"><strong>{{.ClosedReason}}</strong>{{with .Contact.Phone}}<p>To book now, call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>.</p>{{end}}</div>
 {{else if not .Options}}<div class="notice"><strong>No rooms to book online for these dates.</strong></div>{{end}}
+<div class="rb">
 <form method="get" action="{{.Base}}rooms">
 <div class="dates2">
   <label>Check-in <input type="date" name="check_in" value="{{.CheckIn}}" min="{{.Today}}" required></label>
   <label>Check-out <input type="date" name="check_out" value="{{.CheckOut}}" min="{{.Today}}" required></label>
 </div>
-{{if .Options}}{{range $p := .Rooms}}<fieldset class="rm{{if .Problem}} bad{{end}}"><legend>Room {{.Num}}</legend>
-  <div class="grid">
-    <label>Kind of room <select name="type">{{range $.Options}}<option value="{{.ID}}"{{if eq .ID $p.TypeID}} selected{{end}}>{{.Name}}{{if eq .Free 0}} (sold out){{end}} · sleeps {{.Capacity}} · {{naira .AvgNightKobo}}</option>{{end}}</select></label>
-    <label>Adults <input type="number" name="adults" inputmode="numeric" min="1" max="20" value="{{.Adults}}" required></label>
-    <label>Children <input type="number" name="children" inputmode="numeric" min="0" max="20" value="{{.Children}}" required></label>
+{{if .Options}}{{range $p := .Rooms}}<section class="rm{{if .Problem}} bad{{end}}" id="room{{.Num}}" aria-label="Room {{.Num}}"><h2>Room {{.Num}} {{if and .Room (not .Problem)}}<b>{{naira .Room.GrandKobo}}</b>{{end}}</h2>
+  {{with .Problem}}<p class="why" role="alert">{{.}}</p>{{end}}
+  <div class="who">
+    <label>Adults <select name="adults">{{range $.UpTo}}{{if .}}<option{{if eq . $p.Adults}} selected{{end}}>{{.}}</option>{{end}}{{end}}</select></label>
+    <label>Children <select name="children">{{range $.UpTo}}<option{{if eq . $p.Children}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Guest’s name, if not you <input name="guest" maxlength="120" value="{{.Guest}}" autocomplete="off" placeholder="Optional"></label>
   </div>
-  {{if .Problem}}<p class="why">{{.Problem}}</p>{{else}}{{with .Room}}<div class="row"><span class="muted">{{.Name}}{{with .Bed}} · {{bed .}}{{end}} · {{$.Nights}} night{{if ne $.Nights 1}}s{{end}}{{if .TaxKobo}}, taxes included{{end}}{{if le .Free 3}}<br>Only {{.Free}} left{{end}}</span><strong>{{naira .GrandKobo}}</strong></div>{{end}}{{end}}
-</fieldset>{{end}}
+  <fieldset class="kinds"><legend>Kind of room</legend>
+  {{range $.Options}}{{$pics := index $.Photos .ID}}<label class="kind{{if not $pics}} np{{end}}{{if eq .Free 0}} none{{end}}"><input type="radio" name="type{{$p.Num}}" value="{{.ID}}"{{if eq .ID $p.TypeID}} checked{{end}}>
+    {{with $pics}}{{$x := index . 0}}<img src="{{$.Base}}media/{{$x.Small}}" alt="" width="96" height="78" loading="lazy" decoding="async">{{end}}
+    <span><strong>{{.Name}}</strong><small>Sleeps {{.Capacity}}{{with .Bed}} · {{bed .}}{{end}}{{range $i,$f := .Features}}{{if lt $i 3}} · {{feature $f}}{{end}}{{end}}</small></span>
+    <span class="cost"><b>{{naira .GrandKobo}}</b><small>{{if eq .Free 0}}Sold out{{else if le .Free 3}}<span class="few">Only {{.Free}} left</span>{{else}}{{naira .AvgNightKobo}} a night{{end}}</small></span></label>
+  {{end}}</fieldset>
+</section>{{end}}
+<p class="stale" role="status">You changed something. Update the rooms and price to carry on.</p>
 <div class="acts"><button name="n" value="{{.N}}">Update rooms and price</button>
 {{if lt .N .Max}}<button class="secondary" name="n" value="{{inc .N}}">Add a room</button>{{end}}
-{{if gt .N 2}}<button class="secondary" name="n" value="{{dec .N}}">Remove room {{.N}}</button>{{end}}</div>
-<p class="muted small">Changed something? Press “Update rooms and price” before you book.</p>{{else}}<div class="acts"><button name="n" value="{{.N}}">Check these dates</button></div>{{end}}
+{{if gt .N 2}}<button class="secondary" name="n" value="{{dec .N}}">Remove room {{.N}}</button>{{end}}</div>{{else}}<div class="acts"><button name="n" value="{{.N}}">Check these dates</button></div>{{end}}
 </form>
-{{if .Ready}}<section class="card" id="book"><h2>Your booking</h2>
-<p class="muted">{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</p>
-<div class="bill">{{range .Rooms}}<div><span>Room {{.Num}}: {{.Room.Name}}<br><span class="muted small">{{.Adults}} adult{{if ne .Adults 1}}s{{end}}{{if .Children}}, {{.Children}} child{{if ne .Children 1}}ren{{end}}{{end}}</span></span><span>{{naira .Room.TotalKobo}}</span></div>{{end}}
-<div><span>Taxes</span><span>{{naira .Taxes}}</span></div>
-<div class="all"><span>Total for {{.N}} rooms</span><span>{{naira .Total}}</span></div></div>
-{{with .Cancel}}<p class="muted small">For each room: cancel more than {{.FreeHours}} hours before check-in for free. After that or for a no-show, the hotel keeps {{if eq .Keep "first_night"}}up to one average night’s charge from your payment{{else}}the amount paid{{end}}.</p>{{end}}
+{{if .Ready}}<aside class="sum" aria-label="Your booking"><h2>Your booking</h2>
+<p class="muted">{{date .CheckIn}} → {{date .CheckOut}}<br>{{.Nights}} night{{if ne .Nights 1}}s{{end}} · {{.N}} rooms</p>
+<div class="bill">{{range .Rooms}}<div class="ln"><span>Room {{.Num}}: {{.Room.Name}}<small>{{.Adults}} adult{{if ne .Adults 1}}s{{end}}{{if .Children}}, {{.Children}} child{{if ne .Children 1}}ren{{end}}{{end}}{{with .Guest}} · {{.}}{{end}}</small></span><span>{{naira .Room.TotalKobo}}</span></div>{{end}}
+{{with .Bill}}{{range .Taxes}}<div class="ln"><span>{{.Name}} ({{pct .RateBP}})</span><span>{{naira .AmountKobo}}</span></div>{{end}}{{else}}{{if .Taxes}}<div class="ln"><span>Taxes</span><span>{{naira .Taxes}}</span></div>{{end}}{{end}}
+<div class="ln all"><span>Total</span><span>{{naira .Total}}</span></div>
+{{with .Bill}}<details><summary>Price of each night</summary>{{range .Kinds}}<p><strong>{{.Name}}</strong></p>{{if .Varied}}{{range .Nights}}<div class="ln"><span>{{night .Date}}{{if eq .Why "weekend"}} · weekend{{else if ne .Why "standard"}} · {{.Why}}{{end}}</span><span>{{naira .RateKobo}}</span></div>{{end}}{{else}}<div class="ln"><span>Every night</span><span>{{with index .Nights 0}}{{naira .RateKobo}}{{end}}</span></div>{{end}}{{end}}</details>{{end}}</div>
+<ul class="good">{{with .FreeUntil}}<li>Free to cancel until {{.}}</li>{{end}}<li>{{if .PayOnline}}Pay now, or at the hotel{{else}}Nothing to pay until you arrive{{end}}</li><li>Booked straight with the hotel</li></ul>
+<a class="btn" href="#book">Continue to your details</a></aside>
+<section class="mine" id="book"><h2>Your details</h2><p class="muted">The hotel uses these to reach you about your booking.</p>
 <form method="post" action="{{.Base}}rooms/book">
 <input type="hidden" name="n" value="{{.N}}"><input type="hidden" name="check_in" value="{{.CheckIn}}"><input type="hidden" name="check_out" value="{{.CheckOut}}">
 <input type="hidden" name="quoted_kobo" value="{{.Total}}"><input type="hidden" name="request_id" value="{{.RequestID}}">
-{{range .Rooms}}<input type="hidden" name="type" value="{{.TypeID}}"><input type="hidden" name="adults" value="{{.Adults}}"><input type="hidden" name="children" value="{{.Children}}">
+{{range .Rooms}}<input type="hidden" name="type" value="{{.TypeID}}"><input type="hidden" name="adults" value="{{.Adults}}"><input type="hidden" name="children" value="{{.Children}}"><input type="hidden" name="guest" value="{{.Guest}}">
 {{end}}<div class="grid">
-  <label>Full name <input name="name" required maxlength="120" autocomplete="name" value="{{.Form.Get "name"}}"></label>
+  <label class="wide">Full name <input name="name" required maxlength="120" autocomplete="name" value="{{.Form.Get "name"}}"></label>
   <label>Phone <input name="phone" type="tel" required maxlength="40" autocomplete="tel" value="{{.Form.Get "phone"}}"></label>
-  <label>Email{{if .PayOnline}} (needed to pay online){{else}} (optional){{end}} <input name="email" type="email" maxlength="160" autocomplete="email" value="{{.Form.Get "email"}}"></label>
+  <label>Email{{if .PayOnline}}, to pay online{{else}} (optional){{end}} <input name="email" type="email" maxlength="160" autocomplete="email" value="{{.Form.Get "email"}}"></label>
+  <label>About when will you arrive? <select name="arrival"><option value="">I don’t know yet</option>{{range .Arrivals}}<option{{if eq . ($.Form.Get "arrival")}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Anything to ask the hotel? <input name="request" maxlength="300" value="{{.Form.Get "request"}}" placeholder="Rooms close together"></label>
 </div>
-{{if .PayOnline}}<p class="muted">Pay now for all the rooms by card, bank transfer or USSD, or pay at the hotel on arrival.</p>
-<div class="row pays"><button name="pay" value="online">Pay now · {{naira .Total}}</button><button name="pay" value="hotel" class="secondary">Pay at hotel</button></div>
-{{else}}<p class="muted">You pay at the hotel on arrival.</p><button name="pay" value="hotel">Confirm {{.N}} rooms · {{naira .Total}}</button>{{end}}
+<p class="muted small">Requests go to the front desk. The hotel does its best, but can’t promise them.{{with .Cancel}} For each room: cancel more than {{.FreeHours}} hours before check-in for free. After that or for a no-show, the hotel keeps {{if eq .Keep "first_night"}}up to one average night’s charge from your payment{{else}}the amount paid{{end}}.{{end}}</p>
+{{if .PayOnline}}<div class="row pays"><button name="pay" value="online">Pay now · {{naira .Total}}</button><button name="pay" value="hotel" class="secondary">Pay at hotel</button></div><p class="muted small">Card, bank transfer or USSD through Paystack.</p>
+{{else}}<div class="row pays"><button name="pay" value="hotel">Confirm {{.N}} rooms · {{naira .Total}}</button></div><p class="muted small">You pay at the hotel on arrival.</p>{{end}}
 </form></section>{{end}}
+</div>
 {{template "foot"}}
