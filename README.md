@@ -1391,6 +1391,18 @@ For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
 `HMS_SECRET_PREVIOUS` is only for changing `HMS_SECRET` (see [Security](#security)).
 
+### Help centre (T158)
+
+`/help` has six guides with pictures: book a hotel, register a hotel, set up
+rooms and payments, run the front desk, post a job, and find hotel work. They
+are linked from the foot of every page and can be printed or saved as PDF. The
+words are in `internal/cloud/help.go`. When a screen changes, take the pictures
+again (invented hotels, nothing leaves the machine):
+
+```bash
+python3 tools/uicheck/handbook.py
+```
+
 ### Platform admin console
 
 `/admin/` is your own view of every hotel. Its accounts are separate from
@@ -1932,7 +1944,7 @@ Once daily during synchronisation the hotel PC removes superseded change records
 
 ## Next
 
-Review [the T158 audit and test plan](docs/ghms-engineering-2026-12-27.md).
+Review [the T159 audit and test plan](docs/ghms-engineering-2026-12-27.md).
 Pilot the PC update, changed quotes, interrupted payments and recovery with
 test credentials first. Verify a real settlement only during an approved pilot.
 

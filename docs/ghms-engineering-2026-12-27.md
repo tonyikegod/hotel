@@ -1,10 +1,10 @@
 # GHMS engineering review · 27 December 2026
 
-**T158 · Draft for review.** The first priority is a guest who chooses a room, understands the bill and pays once. This branch changes that journey, public discovery and the owner overview. It does not release a new build, change the live site or establish a competitive ranking.
+**T159 · Draft for review.** The first priority is a guest who chooses a room, understands the bill and pays once. This branch changes that journey, public discovery and the owner overview. It does not release a new build, change the live site or establish a competitive ranking.
 
 ## Scope and evidence
 
-Started at [f497480](https://github.com/tonyikegod/hotel/commit/f497480b9298eeb7b6d279990f3ae72f1471cac5) after the Telegram desk merge. Reviewed the repository rules, backlog, operator guide, workflows, recent changes, existing design captures, public handlers and templates, payment tables, holds, replication and tests. The [base CI run](https://github.com/tonyikegod/hotel/actions/runs/52094717011) passed. Integrated [#171](https://github.com/tonyikegod/hotel/pull/171) at ae34801 after it landed during this review. Its crawl, facility and proxy changes are upstream work. Separate jobs and older payments work were not imported. T01 release sign-off and T09 hardware and provider checks remain open.
+Started at [f497480](https://github.com/tonyikegod/hotel/commit/f497480b9298eeb7b6d279990f3ae72f1471cac5) after the Telegram desk merge. Reviewed the repository rules, backlog, operator guide, workflows, recent changes, existing design captures, public handlers and templates, payment tables, holds, replication and tests. The [base CI run](https://github.com/tonyikegod/hotel/actions/runs/52094717011) passed. Integrated [#171](https://github.com/tonyikegod/hotel/pull/171) at ae34801 after it landed during this review. Its crawl, facility and proxy changes are upstream work. Integrated [#172](https://github.com/tonyikegod/hotel/pull/172) at 5b74f15 to keep the help centre. It took task number T158, so this work is now T159. The existing branch and screenshot paths retain the original number. Separate jobs and older payments work were not imported. T01 release sign-off and T09 hardware and provider checks remain open.
 
 The read-only [GHMS homepage](https://ghms.ng/) returned HTTP 200 and 46,866 bytes of HTML in the sample. The page advertised 7,998 properties across Nigeria. This includes directory records. No independent count of available rooms, transactions or unique hotels was made. There was no access to private production metrics or databases.
 
@@ -76,7 +76,7 @@ Linux amd64, Go 1.27.5, AMD EPYC 9V74, same executor, five runs per version. The
 GOMAXPROCS=2 go test -run '^$' -bench '^BenchmarkNearby400$' -benchmem -benchtime=1s -count=5 ./internal/cloud
 ```
 
-| Median per search | f497480 | T158 before upstream integration |
+| Median per search | f497480 | T159 before upstream integration |
 |---|---:|---:|
 | Allocations | 417 | 6 |
 | Allocated bytes | 631,425 | 172,624 |
