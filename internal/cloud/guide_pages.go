@@ -526,7 +526,7 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 	if h.Lat != 0 {
 		d["CenterLat"], d["CenterLng"] = h.Lat, h.Lng
 	}
-	title, desc := hotelWords(h)
+	title, desc := hotelWords(h, s.guide.Twins(r.Context(), h.Card))
 	d["Desc"], d["About"] = desc, hotelAbout(h)
 	s.guidePage(w, r, http.StatusOK, title, d)
 }
