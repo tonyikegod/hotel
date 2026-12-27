@@ -50,6 +50,11 @@ function owner() {
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
     async init() {
+      const target = new URLSearchParams(location.search).get('desk');
+      if (OWNER_NAV.some(group => group.items.some(([key]) => key === target))) {
+        this.tab = target;
+        history.replaceState(null, '', location.pathname);
+      }
       fetch('/owner/api/brand').then(r => r.json()).then(b => { this.brand = b; if (b.hotel) document.title = b.hotel + ' · Owner'; }).catch(() => {});
       if (this.token) await this.refresh(); setInterval(() => this.token && this.loadStatus(), 20000);
     },
@@ -89,7 +94,7 @@ function owner() {
       this.toast('Password changed. Other phones and computers are signed out.');
       return true;
     },
-    logout() { this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
+    logout() { this.tgCode = ''; this.tgReports = null; this.token = ''; this.st = null; this.stErr = ''; localStorage.removeItem('hms_owner'); },
     notices: [],
     // News from ghms.ng. Closing one hides it on this device only.
     async loadNotices() {
@@ -110,6 +115,16 @@ function owner() {
         this.sub = this.sub || this.st.tenant.paystack_subaccount;
         this.chat = this.chat || this.st.tenant.telegram_chat_id;
       } catch (e) { this.stErr = this.token ? (e instanceof TypeError ? 'No connection to ghms.ng' : e.message) : ''; }
+    },
+    tgCode: '', tgReports: null,
+    async telegramReports(action) {
+      this.busy = true;
+      try {
+        const body = action ? {action, code: this.tgCode.trim(), daily: !!this.tgReports?.daily, weekly: !!this.tgReports?.weekly} : undefined;
+        this.tgReports = await this.api(action ? 'POST' : 'GET', '/telegram-reports', body);
+        this.tgCode = '';
+        if (action) this.toast(action === 'unlink' ? 'Reports disconnected' : action === 'link' ? 'Private chat linked' : 'Report schedule saved');
+      } catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     async testTelegram() {
       this.busy = true;
@@ -148,7 +163,11 @@ function owner() {
       this.tab = tab;
       const names = { overview: "today's figures", bookings: 'bookings', rooms: 'rooms', transfers: 'payments', payments: 'online payments', activity: 'staff activity', shifts: 'cash shifts', billing: 'your subscription', alerts: 'alerts', settings: 'settings', jobs: 'jobs' };
       try {
-        if (tab==='settings') {this.calendarLink='';this.calendarData=await this.api('GET','/calendars');}
+        if (tab === 'settings') {
+          this.calendarLink = '';
+          await this.telegramReports();
+          this.calendarData = await this.api('GET', '/calendars');
+        }
         if (tab === 'billing') await this.loadBilling();
         if (tab === 'overview') { [this.today, this.report, this.ov] = await Promise.all([this.api('GET', '/today'), this.api('GET', '/report?' + this.range()), this.api('GET', '/overview?month=' + this.month)]); }
         if (tab === 'bookings') await this.loadOwnerBookings();

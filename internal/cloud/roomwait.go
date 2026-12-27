@@ -68,6 +68,15 @@ type tgUpdate struct {
 	UpdateID int64 `json:"update_id"`
 	Message  *struct {
 		Text string `json:"text"`
+		From struct {
+			ID  int64 `json:"id"`
+			Bot bool  `json:"is_bot"`
+		} `json:"from"`
+		Forward json.RawMessage `json:"forward_origin"`
+		Contact *struct {
+			User  int64  `json:"user_id"`
+			Phone string `json:"phone_number"`
+		} `json:"contact"`
 		Chat struct {
 			ID   int64  `json:"id"`
 			Type string `json:"type"`
@@ -92,7 +101,7 @@ func (t *Telegram) updates(ctx context.Context, offset int64, wait time.Duration
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("telegram: %w", err)
+		return nil, fmt.Errorf("telegram inbox connection failed")
 	}
 	defer resp.Body.Close()
 	var out struct {
@@ -128,10 +137,13 @@ func (s *Server) botInbox(ctx context.Context) {
 		pause = 30 * time.Second
 		for _, u := range list {
 			offset = u.UpdateID + 1
-			if u.Message == nil || u.Message.Chat.Type != "private" {
+			if u.Message == nil || u.Message.Chat.Type != "private" || u.Message.Chat.ID <= 0 || u.Message.From.Bot || len(u.Message.Forward) != 0 {
 				continue
 			}
 			chat := strconv.FormatInt(u.Message.Chat.ID, 10)
+			if u.Message.From.ID == u.Message.Chat.ID && s.hotelCommand(ctx, bot, chat, u) {
+				continue
+			}
 			if reply := s.botReply(ctx, chat, strings.TrimSpace(u.Message.Text)); reply != "" {
 				s.alerts.enqueue(bot.Telegram, chat, reply, false)
 			}

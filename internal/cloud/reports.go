@@ -35,6 +35,9 @@ func (s *Server) reportLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
+		if err := s.runTelegramReports(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("telegram reports", "err", err)
+		}
 		if err := s.RunEmailReports(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("email reports", "err", err)
 		}
