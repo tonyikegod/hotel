@@ -257,6 +257,9 @@ func TestLandingShowsBothActions(t *testing.T) {
 	if d := get(s, "/demo").Body.String(); !strings.Contains(d, "screen-page.webp") || !strings.Contains(d, "Confirm your phone") || !strings.Contains(d, `action="/demo"`) {
 		t.Error("the demo page should show the screens, the steps and the form")
 	}
+	if strings.Contains(b, asset("app.css")) {
+		t.Error("the home page should not fetch styles for other pages")
+	}
 	if strings.Contains(b, "leaflet.js") || strings.Contains(b, "map-o") || strings.Contains(b, `rel="stylesheet"`) {
 		t.Error("the map and a second style file must not be part of the first load")
 	}

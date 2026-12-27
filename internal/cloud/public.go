@@ -27,6 +27,15 @@ func stars(n int) string {
 	return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
 }
 
+// Use only our embedded stylesheet as trusted CSS, never hotel input.
+var hotelStyle = func() template.CSS {
+	css, err := platform.ReadFile("platform_web/hotel.css")
+	if err != nil {
+		panic(err)
+	}
+	return template.CSS(css)
+}()
+
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
 		"asset": asset,
@@ -311,6 +320,12 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	if g, _ := data["Gallery"].(*gallery); g == nil && len(content.HotelPhotos) > 0 { // no rooms to show: the hotel's own photos still do
 		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, nil, nil)
+	}
+	// Small pages can show the room picker without another network trip.
+	// Larger galleries and room lists need the HTML budget for their content.
+	g, _ := data["Gallery"].(*gallery)
+	if len(opts) <= 4 && (g == nil || g.Total <= 5) {
+		data["HotelStyle"] = hotelStyle
 	}
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")

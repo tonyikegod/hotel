@@ -85,6 +85,20 @@ GOMAXPROCS=2 go test -run '^$' -bench '^BenchmarkNearby400$' -benchmem -benchtim
 
 Allocation volume fell about 73%. Regression tests and builds competed for CPU, so elapsed time is noisy. This measures neither end-to-end latency nor a competitor. Repeat in isolation on the target VPS before setting a latency budget.
 
+### Follow-up against main after the help centre merge
+
+For a quieter comparison, compile the two cloud test binaries separately with `go test -c ./internal/cloud`. Run each with `GOMAXPROCS=2` and `-test.run '^$' -test.bench '^BenchmarkNearby400$' -test.benchmem -test.benchtime=1s` six times, alternating which runs first. No competing builds. Against main at 5b74f15, the integrated checkout branch at 9656e86 took a median **0.373 ms** versus **0.735 ms**. Median allocations were 6 versus 417, with approximately 173 KB versus 631 KB allocated per request.
+
+A separate Chromium 151 comparison used six alternating cold visits per URL on a 390 × 844 viewport, 2× device scale, 4× CPU slowdown, 120 ms simulated latency and 2 Mbps down. Each run used a fresh context and a local test hotel with two room types, one generated test cover and no production proxy. Measure the latest largest-contentful-paint entry after load, fonts ready and an additional 850 ms. Transfer bytes sum navigation and resource timing entries. These are synthetic medians, not field percentiles. The runs compare main with a trial of the loading strategy adopted here.
+
+| Public screen | Main LCP | Trial LCP | Main transfer | Trial transfer |
+|---|---:|---:|---:|---:|
+| Home | 710 ms | 714 ms | 245,612 B | 166,833 B |
+| Find one hotel | 1,072 ms | 1,120 ms | 175,408 B | 178,514 B |
+| Hotel | 336 ms | 386 ms | 54,478 B | 57,978 B |
+
+Before the loading adjustment, a separate run of the new hotel screen took 502 ms versus 304 ms for its control. The hotel now embeds the same trusted stylesheet for up to four room types and five gallery photos. Larger pages use the versioned asset. The homepage no longer prefetches the full stylesheet for other pages. Deferred directory scripts have lower download priority. Each of the home and small property examples saved one request versus the first attempt. The revised home transferred about 32% fewer bytes than main. The trial did not beat main on median paint time. Check warm visits, actual hotel photography and production compression before drawing wider conclusions.
+
 ### Cashier concurrency incident
 
 One run of TestTwoCashiersReconcileToTheKobo timed out at the 20-minute package deadline even though other runs had passed. Eight readers each held an open bill cursor and requested a second connection for the last closed day. That exhausted the hotel's eight-connection pool. The original code also failed the new TestFolioWithOneConnection with a context deadline after two seconds.

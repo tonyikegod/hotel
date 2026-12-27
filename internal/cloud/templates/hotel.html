@@ -2,7 +2,7 @@
 {{/* T124: a hotel's own page, laid out like a hotel's: the banner with what
      to do first, dates right under it, then photos, rooms and the facts, with
      the contact card beside them on a computer. No script runs here. */}}
-<link rel="stylesheet" href="{{asset "hotel.css"}}">
+{{with .HotelStyle}}<style>{{.}}</style>{{else}}<link rel="stylesheet" href="{{asset "hotel.css"}}">{{end}}
 <header class="hero{{if not .Page.Cover}} plain{{end}}">
 {{- with .Page.Cover}}
 {{/* Phones take the 800 px photo (260 px × 3 = 780): sharp on any phone and
