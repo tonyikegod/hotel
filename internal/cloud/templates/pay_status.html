@@ -4,7 +4,7 @@
 <h1>Payment received</h1>
 <section class="card">
   <p>We have your payment of <strong>{{naira .Payment.AmountKobo}}</strong> (ref {{.Payment.Reference}}).</p>
-  <p>We are confirming your room with {{.Tenant.Name}}. Their system is offline right now, so this can take a few minutes. This page refreshes by itself.</p>
+  <p>We are confirming your room with {{.Tenant.Name}}. Please do not pay again. This page refreshes by itself.</p>
   <p class="muted">Booking reference: <span class="ref">{{.Payment.BookingRef}}</span></p>
 </section>
 {{else if eq .Payment.Status "refund_needed"}}
@@ -15,10 +15,12 @@
   <p class="muted">Payment reference: {{.Payment.Reference}}</p>
 </section>
 {{else}}
-<h1>Payment not completed</h1>
+<h1>Payment not yet verified</h1>
 <section class="card">
-  <p>Your payment did not go through, so no money was taken and no room is booked.</p>
-  <p><a href="{{.Base}}">Try again</a>{{with .Tenant.Phone}} or call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
+  <p>We could not verify payment of <strong>{{naira .Payment.AmountKobo}}</strong> yet. Your room is not confirmed.</p>
+  <p>If you were debited, do not pay again. Give the hotel this reference when you contact them.</p>
+  <p class="muted">Payment reference <strong>{{.Payment.Reference}}</strong></p>
+  <p><a href="{{.Base}}pay/return?reference={{.Payment.Reference}}">Check payment status</a>{{with .Tenant.Phone}} or call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
 </section>
 {{end}}
 {{template "foot"}}

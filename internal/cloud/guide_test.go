@@ -648,11 +648,16 @@ func TestDirectoryPagesAndFacilities(t *testing.T) {
 			t.Errorf("%s: %s", p, v)
 		}
 	}
-	// Every destination has a drawing that is really there.
+	// Every destination has a photo or a drawing that is really there.
 	for state := range states {
-		if w := get(s, scene(state, "")); w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" {
+		if w := get(s, scene(state, "")); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "image/") {
 			t.Errorf("%s has no picture: %d %s", state, w.Code, w.Header().Get("Content-Type"))
 		}
+	}
+	// T162: with dates, directory hotels are said to be ones we can't see into.
+	soon := func(d int) string { return s.now().AddDate(0, 0, d).Format("2006-01-02") }
+	if p := get(s, "/find?q=Lagos&check_in="+soon(5)+"&check_out="+soon(7)).Body.String(); !strings.Contains(p, "we can’t see their rooms for your dates") || strings.Contains(p, "Free on your dates") {
+		t.Error("a directory hotel must not seem to have rooms free")
 	}
 	home := get(s, "/").Body.String()
 	if !strings.Contains(home, "Popular destinations") || !strings.Contains(home, "45 hotels") || strings.Contains(home, "Is your hotel here?") {

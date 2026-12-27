@@ -1,19 +1,26 @@
 {{template "pagehead" (private .Tenant.Name)}}
-<h1>Booking confirmed</h1>
-<p class="muted">{{.Tenant.Name}}{{with .Tenant.Phone}} · <a href="tel:{{.}}">{{.}}</a>{{end}}</p>
+<style>.ok-top{display:flex;gap:16px;align-items:center;margin-bottom:6px}.ok-top i{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e8f5ee;color:var(--ok);font:700 28px/1 var(--sans)}
+.ok-top h1{margin:0;font-size:clamp(1.9rem,5vw,2.6rem)}.bk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 28px;align-items:center}.bk .qr{margin:0}.bk .qr svg{width:148px;height:148px}
+.when{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 0}.when div{background:var(--soft);border-radius:12px;padding:14px 16px}.when p{margin:0}.when b{display:block;font-size:1.05rem}
+.ln{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}.ln p{margin:0}.ln>:last-child{white-space:nowrap}.ln.all{border:0;font-size:1.2rem;font-weight:700}
+.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:18px 0}.next a.btn{border-radius:12px;min-height:52px;text-align:center}.next a.btn.go{background:var(--blue);border-color:var(--blue);color:#fff}
+@media(max-width:560px){.bk{grid-template-columns:1fr}.next{grid-template-columns:1fr 1fr}.next a.btn{padding:10px 8px;text-align:center}.next a.go{grid-column:1/-1}}@media print{.next{display:none}}</style>
+<div class="ok-top"><i aria-hidden="true">✓</i><div><h1>Booking confirmed</h1><p class="muted">{{.Tenant.Name}}{{with .Tenant.Phone}} · <a href="tel:{{.}}">{{.}}</a>{{end}}</p></div></div>
 <section class="card">
-  <p class="muted">Your booking reference</p>
+  <div class="bk"><div><p class="muted">Your booking code</p>
   <p class="ref">{{.Booking.Ref}}</p>
-  <div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
-  <p class="muted">Show this code at reception. Staff will still check your identity.</p>
-  <div class="grid">
-    <div><p class="muted">Guest</p><p>{{.Booking.Guest.Name}}</p></div>
-    <div><p class="muted">Room</p><p>{{.Booking.RoomType}}</p></div>
-    <div><p class="muted">Check-in</p><p>{{date .Booking.CheckIn}}</p></div>
-    <div><p class="muted">Check-out</p><p>{{date .Booking.CheckOut}}</p></div>
-    <div><p class="muted">Total{{if gt .Booking.TaxKobo 0}} incl. taxes{{end}}</p><p class="price">{{if gt .Booking.GrandTotalKobo 0}}{{naira .Booking.GrandTotalKobo}}{{else}}{{naira .Booking.TotalKobo}}{{end}}</p></div>
-    <div><p class="muted">Payment</p><p>{{if .Paid}}Paid online{{else}}Pay at the hotel{{end}}</p></div>
-  </div>
+  <p class="muted small">Show this code at reception. Staff will still check your identity.</p></div>
+  <div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div></div>
+  {{if .Booking.CheckIn}}<div class="when"><div><p class="muted">Check-in</p><b>{{date .Booking.CheckIn}}</b>{{with .Contact.CheckInTime}}<span class="muted">from {{.}}</span>{{end}}</div>
+  <div><p class="muted">Check-out</p><b>{{date .Booking.CheckOut}}</b>{{with .Contact.CheckoutTime}}<span class="muted">by {{.}}</span>{{end}}</div></div>{{end}}
 </section>
-<p>Keep your reference and show it at the front desk. <a href="{{.Base}}">Back to {{.Tenant.Name}}</a></p>
+{{with .Manage}}<nav class="next" aria-label="What next"><a class="btn go" href="{{.}}">See my booking</a><a class="btn" href="{{.}}/stay.ics">Add to calendar</a>{{with $.Directions}}<a class="btn" href="{{.}}" rel="noopener">Directions</a>{{end}}{{with $.Tell}}<a class="btn" href="{{.}}" rel="noopener">Tell others on WhatsApp</a>{{end}}</nav>{{end}}
+<section class="card"><h2>{{if .Booking.Rooms}}{{len .Booking.Rooms}} rooms{{else}}Your room{{end}}</h2>
+  {{range .Booking.Rooms}}<div class="ln"><div><p><strong>{{.RoomType}}</strong></p><p class="muted">{{.Guest.Name}}</p></div><span>{{naira .TotalKobo}}</span></div>
+  {{else}}<div class="ln"><div>{{with .Booking.RoomType}}<p><strong>{{.}}</strong></p>{{end}}<p class="muted">{{.Booking.Guest.Name}}</p></div><span>{{naira .Booking.TotalKobo}}</span></div>{{end}}
+  {{if gt .Booking.TaxKobo 0}}<div class="ln"><span>Taxes</span><span>{{naira .Booking.TaxKobo}}</span></div>{{end}}
+  <div class="ln all"><span>Total</span><span>{{if gt .Booking.GrandTotalKobo 0}}{{naira .Booking.GrandTotalKobo}}{{else}}{{naira .Booking.TotalKobo}}{{end}}</span></div>
+  <p class="muted">{{if .Paid}}Paid online. Nothing left to pay for your room{{if .Booking.Rooms}}s{{end}}.{{else}}Pay at the hotel when you arrive.{{end}}{{with .FreeUntil}} Free to cancel until {{.}}.{{end}}</p>
+</section>
+<p><a href="{{.Base}}">Back to {{.Tenant.Name}}</a></p>
 {{template "foot"}}

@@ -11,6 +11,8 @@ import (
 // the Alerts tab, and "Send me today's report now".
 
 func (s *Server) ownerReportRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /owner/api/telegram-reports", s.ownerAuth(s.ownerTelegramReports))
+	m.HandleFunc("POST /owner/api/telegram-reports", s.ownerAuth(s.ownerTelegramReports))
 	m.HandleFunc("GET /owner/api/reports", s.ownerAuth(s.ownerReports))
 	m.HandleFunc("POST /owner/api/reports", s.ownerAuth(s.ownerSetReports))
 	m.HandleFunc("POST /owner/api/reports/test", s.ownerAuth(s.ownerTestReport))

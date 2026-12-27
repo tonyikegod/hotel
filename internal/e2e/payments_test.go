@@ -30,6 +30,7 @@ type fakePaystack struct {
 }
 
 type fakeTxn struct {
+	Currency   string
 	Amount     int64
 	Subaccount string
 	Status     string
@@ -58,7 +59,7 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 		json.NewDecoder(r.Body).Decode(&in)
 		amt, _ := strconv.ParseInt(in.Amount, 10, 64)
 		f.mu.Lock()
-		f.txns[in.Reference] = &fakeTxn{Amount: amt, Subaccount: in.Subaccount, Status: "abandoned", Email: in.Email}
+		f.txns[in.Reference] = &fakeTxn{Currency: "NGN", Amount: amt, Subaccount: in.Subaccount, Status: "abandoned", Email: in.Email}
 		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": map[string]any{
 			"authorization_url": f.srv.URL + "/checkout/" + in.Reference, "reference": in.Reference}})
@@ -114,7 +115,7 @@ func (f *fakePaystack) pay(ref string) {
 // chargeData is a transaction as Paystack describes it (call with f.mu held
 // or from a handler that holds it).
 func (f *fakePaystack) chargeData(ref string, tx *fakeTxn) map[string]any {
-	d := map[string]any{"status": tx.Status, "amount": tx.Amount, "reference": ref,
+	d := map[string]any{"currency": tx.Currency, "status": tx.Status, "amount": tx.Amount, "reference": ref,
 		"customer": map[string]any{"email": tx.Email}}
 	if tx.Status == "failed" {
 		d["gateway_response"] = "Insufficient Funds"
@@ -240,7 +241,7 @@ func TestPayNowOnlineAndWhileHotelOffline(t *testing.T) {
 		return strings.Contains(string(b), "paused")
 	})
 	fake.pay(ref2)
-	body := `{"event":"charge.success","data":{"reference":"` + ref2 + `","amount":6000000,"status":"success"}}`
+	body := `{"event":"charge.success","data":{"reference":"` + ref2 + `","currency":"NGN","amount":6000000,"status":"success"}}`
 	bad, _ := http.NewRequest("POST", ts.URL+"/paystack/webhook", strings.NewReader(body))
 	bad.Header.Set("X-Paystack-Signature", "forged")
 	if r, _ := http.DefaultClient.Do(bad); r.StatusCode != http.StatusUnauthorized {

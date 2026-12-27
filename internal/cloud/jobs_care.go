@@ -593,8 +593,8 @@ func (s *Server) jobPaidPage(w http.ResponseWriter, r *http.Request) {
 		read()
 	}
 	if status == "pending" && s.cfg.Paystack.enabled() && s.limiter.allow("jobpaid|"+s.clientIP(r)) {
-		if got, amount, err := s.cfg.Paystack.Verify(ctx, ref); err == nil && got == "success" {
-			if err := s.boostPaid(ctx, ref, amount); err != nil {
+		if c, err := s.cfg.Paystack.verifyBooking(ctx, ref); err == nil && c.Status == "success" && c.Reference == ref && c.Currency == "NGN" {
+			if err := s.boostPaid(ctx, ref, c.Amount); err != nil {
 				s.log.Error("job promotion", "err", err)
 			}
 			read()

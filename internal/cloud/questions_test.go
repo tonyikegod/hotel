@@ -10,8 +10,8 @@ import (
 func TestQuestionsStayShort(t *testing.T) {
 	seen, n, top := map[string]bool{}, 0, 0
 	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}, signupChecks{SMS: true}) {
-		if len(g.List) != 5 {
-			t.Errorf("%s has %d questions, not 5", g.Name, len(g.List))
+		if len(g.List) != 10 {
+			t.Errorf("%s has %d questions, not 10", g.Name, len(g.List))
 		}
 		for _, q := range g.List {
 			if n++; q.Top {
@@ -23,7 +23,7 @@ func TestQuestionsStayShort(t *testing.T) {
 			seen[q.Q] = true
 		}
 	}
-	if n != 35 || top != 5 {
+	if n != 120 || top != 5 || len(questions(BillingSettings{}, signupChecks{})) != 12 {
 		t.Errorf("%d questions, %d on the main page", n, top)
 	}
 }
@@ -43,10 +43,10 @@ func TestPriceInWords(t *testing.T) {
 			t.Error("no price set must not read as \u20a60")
 		}
 	}
-	if !strings.Contains(b, "Your first 30 days are free</h2>") || strings.Count(b, "<summary>") > 7 || !strings.Contains(b, "See all 35 questions") {
+	if !strings.Contains(b, "Your first 30 days are free</h2>") || strings.Count(b, "<summary>") > 7 || !strings.Contains(b, "See all 120 questions") {
 		t.Error("the main page should stay short")
 	}
-	if strings.Count(all, "</details>") < 35 || !strings.Contains(all, `href="#offline"`) || !strings.Contains(all, `id="offline"`) {
+	if strings.Count(all, "data-faq-item") != 120 || !strings.Contains(all, `href="#offline"`) || !strings.Contains(all, `id="offline"`) {
 		t.Error("the questions page lacks questions or topics")
 	}
 	set(50000, 1500000) // ₦500 a room, at least ₦15,000
@@ -90,5 +90,26 @@ func TestFirstYearIsFree(t *testing.T) {
 	}
 	if w := priceWords(BillingSettings{PricePerRoomKobo: 50000}); w != "It is ₦500 for each active room a month." {
 		t.Errorf("no free time: %q", w)
+	}
+}
+
+func TestPublicSupportPages(t *testing.T) {
+	s := landingServer(t, 1)
+	for _, c := range []struct {
+		path, section string
+	}{
+		{"/privacy", "rights"},
+		{"/terms", "photos"},
+		{"/questions", "guests"},
+	} {
+		resp := get(s, c.path)
+		body := resp.Body.String()
+		if resp.Code != 200 || !strings.Contains(body, "support.css") || !strings.Contains(body, `href="#`+c.section+`"`) || !strings.Contains(body, `id="`+c.section+`"`) {
+			t.Errorf("%s lacks its support layout or section", c.path)
+		}
+	}
+	body := get(s, "/questions").Body.String()
+	if strings.Count(body, "data-faq-item") != 120 || strings.Count(body, `"@type":"Question"`) != 120 || !strings.Contains(body, "faq.js") {
+		t.Error("FAQ must render all 120 questions and matching structured data")
 	}
 }

@@ -139,7 +139,7 @@ func TestHotelJobs(t *testing.T) {
 
 	// Closing takes it down.
 	ownerCall(s, owner, "POST", "/jobs/1/close", nil)
-	if strings.Contains(get(s, "/jobs").Body.String(), "Night receptionist") || get(s, link).Code != 404 {
+	if strings.Contains(get(s, "/jobs").Body.String(), "Night receptionist") || get(s, link).Code != 410 {
 		t.Error("a closed job still shows")
 	}
 	// A suspended hotel's jobs don't show.

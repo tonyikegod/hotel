@@ -15,12 +15,13 @@ import (
 type signupChecks struct {
 	SMS   bool `json:"sms"`
 	Email bool `json:"email"`
+	TG    bool `json:"telegram"`
 }
 
 // signupChecks reads the choice. If it can't be read, SMS alone, as before.
 func (s *Server) signupChecks(ctx context.Context) signupChecks {
 	c := signupChecks{SMS: true}
-	if err := s.control.db.QueryRowContext(ctx, `SELECT sms!=0,email!=0 FROM signup_checks WHERE id=1`).Scan(&c.SMS, &c.Email); err != nil || !c.SMS && !c.Email {
+	if err := s.control.db.QueryRowContext(ctx, `SELECT sms!=0,email!=0,telegram!=0 FROM signup_checks WHERE id=1`).Scan(&c.SMS, &c.Email, &c.TG); err != nil || !c.SMS && !c.Email {
 		return signupChecks{SMS: true}
 	}
 	return c
@@ -79,15 +80,18 @@ func (s *Server) adminSignupChecks(w http.ResponseWriter, r *http.Request, a Adm
 		case !in.SMS && !in.Email:
 			s.writeErr(w, bad("Keep at least one check on, or anybody could join with somebody else's number"))
 			return
-		case in.SMS && s.otpVia() == nil && !testMode():
+		case in.TG && (!in.SMS || !s.bot().enabled() || s.bot().username == ""):
+			s.writeErr(w, bad("Enable phone checks and connect a Telegram bot first"))
+			return
+		case in.SMS && s.otpVia() == nil && !testMode() && !in.TG:
 			s.writeErr(w, bad("SMS isn't set up yet. Connect Termii above first, or use email"))
 			return
 		case in.Email && !s.emailProvider().enabled() && !testMode():
 			s.writeErr(w, bad("Email isn't set up yet. Connect a mail server above first"))
 			return
 		}
-		what := "sms=" + onOff(in.SMS) + " email=" + onOff(in.Email)
-		if _, err := s.control.db.ExecContext(ctx, `UPDATE signup_checks SET sms=?,email=?,updated_at=?,updated_by=? WHERE id=1`, in.SMS, in.Email, stamp(s.now()), a.Email); err != nil {
+		what := "sms=" + onOff(in.SMS) + " email=" + onOff(in.Email) + " telegram=" + onOff(in.TG)
+		if _, err := s.control.db.ExecContext(ctx, `UPDATE signup_checks SET sms=?,email=?,telegram=?,updated_at=?,updated_by=? WHERE id=1`, in.SMS, in.Email, in.TG, stamp(s.now()), a.Email); err != nil {
 			s.writeErr(w, err)
 			return
 		}
@@ -99,7 +103,7 @@ func (s *Server) adminSignupChecks(w http.ResponseWriter, r *http.Request, a Adm
 	c := s.signupChecks(ctx)
 	var at, by string
 	s.control.db.QueryRowContext(ctx, `SELECT updated_at,updated_by FROM signup_checks WHERE id=1`).Scan(&at, &by)
-	writeJSON(w, 200, map[string]any{"sms": c.SMS, "email": c.Email, "sms_ready": s.otpVia() != nil, "email_ready": s.emailProvider().enabled(),
+	writeJSON(w, 200, map[string]any{"sms": c.SMS, "email": c.Email, "telegram": c.TG, "telegram_ready": s.bot().enabled() && s.bot().username != "", "sms_ready": s.otpVia() != nil, "email_ready": s.emailProvider().enabled(),
 		"test": testMode(), "sms_shown": s.smsShown(), "email_shown": s.emailShown(), "updated_at": at, "updated_by": by})
 }
 

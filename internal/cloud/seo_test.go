@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+
+	"hms/internal/guide"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -107,7 +109,7 @@ func TestHotelPagesSayOnlyWhatWeKnow(t *testing.T) {
 	s := bigGuide(t)
 	b := get(s, "/directory/hotel/1/palm-court-hotel").Body.String()
 	for _, want := range []string{
-		"<title>Palm Court Hotel, Ikeja, Lagos: phone number, address and map · ghms.ng</title>",
+		"<title>Palm Court Hotel, Ikeja, Lagos: phone, address and map · ghms.ng</title>",
 		"Palm Court Hotel is at 12 Example Close, Ikeja, Lagos. Call 08031110001. See kinds of room and directions.",
 		`property="og:title"`, `property="og:image" content="https://ghms.ng/platform_web/share.jpg"`, "More hotels in"} {
 		if !strings.Contains(b, want) {
@@ -365,5 +367,100 @@ func TestNewHotelsAreOfferedAtOnce(t *testing.T) {
 	again()
 	if len(got) != n {
 		t.Error("nothing changed, so nothing should be sent again")
+	}
+}
+
+// TestHotelTitlesFitGoogle: a hotel page's title stays within what Google
+// shows; what the page has comes only when it fits (T154).
+func TestHotelTitlesFitGoogle(t *testing.T) {
+	long := guide.Detail{Card: guide.Card{Name: "Harmony Crest Hotel and Suites", City: "Victoria Island", State: "Lagos", Phone: "+2348031234567", Address: "1 Test Street"}}
+	if title, _ := hotelWords(long, false); title != "Harmony Crest Hotel and Suites, Victoria Island, Lagos" {
+		t.Errorf("a long name: %q", title)
+	}
+	short := guide.Detail{Card: guide.Card{Name: "Palm Inn", City: "Ikeja", State: "Lagos", Phone: "+2348031234567", Address: "1 Test Street"}}
+	if title, _ := hotelWords(short, false); title != "Palm Inn, Ikeja, Lagos: phone and address" {
+		t.Errorf("a short name: %q", title)
+	}
+	// Two of one name in one town: the street tells them apart (T157).
+	twin := guide.Detail{Card: guide.Card{Name: "Transit Inn", City: "Ikeja", State: "Lagos", Address: "12 Allen Avenue, Ikeja"}}
+	if title, _ := hotelWords(twin, true); title != "Transit Inn, 12 Allen Avenue, Ikeja, Lagos: address" {
+		t.Errorf("a twin: %q", title)
+	}
+}
+
+// TestSearchEnginesMayReadFaster: a real search engine, confirmed by looking
+// its address up both ways, isn't turned away after 90 pages a minute; one
+// that only says it is Googlebot is (T154).
+func TestSearchEnginesMayReadFaster(t *testing.T) {
+	s := bigGuide(t)
+	s.crawlers.lookupAddr = func(_ context.Context, ip string) ([]string, error) {
+		if ip == "192.0.2.1" {
+			return []string{"crawl-192-0-2-1.googlebot.com."}, nil
+		}
+		return []string{"evil.example."}, nil
+	}
+	s.crawlers.lookupHost = func(context.Context, string) ([]string, error) { return []string{"192.0.2.1"}, nil }
+	read := func(ip, agent string) int {
+		refused := 0
+		for i := 0; i < 150; i++ {
+			r := httptest.NewRequest("GET", "/directory/Lagos", nil)
+			r.RemoteAddr, r.Host = ip+":1234", "ghms.ng"
+			r.Header.Set("User-Agent", agent)
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, r)
+			if w.Code == 429 {
+				refused++
+			}
+		}
+		return refused
+	}
+	bot := "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+	if n := read("192.0.2.1", bot); n != 0 {
+		t.Errorf("real Googlebot was refused %d times", n)
+	}
+	if n := read("198.51.100.7", bot); n == 0 {
+		t.Error("an address only calling itself Googlebot should keep the usual limit")
+	}
+	if n := read("203.0.113.9", "Mozilla/5.0"); n == 0 {
+		t.Error("a person reading 150 pages a minute keeps the usual limit")
+	}
+}
+
+// TestVisitorBehindCloudflare: with Cloudflare's proxy on, each visitor
+// keeps their own address; a CF-Connecting-IP from anyone else is ignored
+// (T157).
+func TestVisitorBehindCloudflare(t *testing.T) {
+	s := &Server{cfg: Config{TrustProxy: true}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("X-Forwarded-For", "104.16.5.9") // what Caddy saw: a Cloudflare address
+	r.Header.Set("CF-Connecting-IP", "41.58.1.2")
+	if ip := s.clientIP(r); ip != "41.58.1.2" {
+		t.Errorf("behind Cloudflare: %s", ip)
+	}
+	r.Header.Set("X-Forwarded-For", "41.58.9.9") // a visitor straight to the server, faking the header
+	if ip := s.clientIP(r); ip != "41.58.9.9" {
+		t.Errorf("a faked header was believed: %s", ip)
+	}
+	r = httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "[2606:4700::1]:443"
+	r.Header.Set("CF-Connecting-IP", "2c0f:f5c0::7")
+	if ip := (&Server{}).clientIP(r); ip != "2c0f:f5c0::7" {
+		t.Errorf("IPv6 from Cloudflare: %s", ip)
+	}
+}
+
+// TestTwinHotelsGetTheirStreet: two published hotels of one name in one town
+// get titles that differ (T157).
+func TestTwinHotelsGetTheirStreet(t *testing.T) {
+	s := bigGuide(t)
+	s.guide.DB.Exec(`UPDATE hotels SET name='Lekki Stay 10', name_key=(SELECT name_key FROM hotels WHERE name='Lekki Stay 10') WHERE name='Lekki Stay 11'`)
+	var a, b int64
+	var key string
+	s.guide.DB.QueryRow(`SELECT min(id),max(id),replace(name_key,' ','-') FROM hotels WHERE name='Lekki Stay 10'`).Scan(&a, &b, &key)
+	title := regexp.MustCompile(`<title>([^<]*)</title>`)
+	one := title.FindStringSubmatch(get(s, fmt.Sprintf("/directory/hotel/%d/%s", a, key)).Body.String())
+	two := title.FindStringSubmatch(get(s, fmt.Sprintf("/directory/hotel/%d/%s", b, key)).Body.String())
+	if one == nil || two == nil || one[1] == two[1] || !strings.Contains(one[1], "Example Street") {
+		t.Errorf("twins: %v / %v", one, two)
 	}
 }

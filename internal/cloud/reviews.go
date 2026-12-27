@@ -29,7 +29,8 @@ func (s *Server) inviteReview(ctx context.Context, t Tenant, h *hotel.Hotel, ref
 	if t.Suspended || billingSuspended(t) || !t.NotifyGuests || !s.emailProvider().enabled() && !s.smsProvider().enabled() {
 		return
 	}
-	b, e := h.GetBooking(ctx, ref)
+	ref = h.StayRef(ctx, ref) // rooms booked together: one invitation, when the last has left
+	b, e := h.Stay(ctx, ref)
 	if e != nil || b.Status != "checked_out" {
 		return
 	}

@@ -82,7 +82,7 @@ func newBoostPay(t *testing.T, s *Server) *boostPay {
 		}
 		ref := r.URL.Path[strings.LastIndexByte(r.URL.Path, '/')+1:]
 		if n, ok := f.paid[ref]; ok {
-			fmt.Fprintf(w, `{"status":true,"data":{"status":"success","amount":%d}}`, n)
+			fmt.Fprintf(w, `{"status":true,"data":{"status":"success","amount":%d,"reference":%q,"currency":"NGN"}}`, n, ref) // as Paystack's verify answers
 			return
 		}
 		io.WriteString(w, `{"status":true,"data":{"status":"abandoned","amount":100000}}`)

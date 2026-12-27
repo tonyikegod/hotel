@@ -177,6 +177,22 @@ device's internet connection instead.
 
 ## Online payment (Paystack)
 
+Guest checkout shows dates, adults and children, room charges, taxes and the
+stay total. The hotel checks capacity and recalculates the price when holding
+the room. Search prices are starting nightly rates. Check the hotel page for
+actual availability and the total. Online checkout covers one room at a time.
+
+Update hotel PCs before the VPS for this release. Older PCs cannot handle
+multi-guest requests and cannot check a submitted quote on a single-guest
+request. A multi-guest request to an older PC stops with an update message.
+No new settings, dependencies or database migrations are needed.
+
+If checkout has already started, check the original payment and the booking
+before trying again. A pending payment does not say whether the guest was
+debited. An unmatched Paystack charge needs manual reconciliation against
+the reference, NGN currency and exact amount in kobo before any new payment
+or refund. Do not ask the guest to pay twice.
+
 1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
    key). Also set `HMS_PAYSTACK_WEBHOOK_SECRET` (the `whsec_…` signing
    secret) if your Paystack dashboard has one. Both the newer
@@ -947,6 +963,27 @@ checked against the open-source tinytuya library in
 are not copied to the VPS. After restoring a replaced PC, import
 `devices.json` again.
 
+## Telegram hotel desk
+
+Configure one bot in Admin → Integrations → Telegram and set
+`HMS_PUBLIC_URL` to the platform HTTPS address. The existing inbox handles
+private commands and guest room waits. No additional bot process is needed.
+
+- `/register` opens the full hotel registration. Admin → Sign-up checks can
+  allow an own-contact Telegram code for the phone step. It starts off.
+  `/code` works only for a pending request on that number. Required email
+  checks, password resets and phone changes keep their existing rules.
+- `/staff firsthotel` opens staff setup for that cloud hotel. Staff sign in
+  and the hotel checks permissions. `/invite` shares only a sign-in link.
+  Hotels with a local PC continue to manage staff on the hotel network.
+- `/link` creates a single-use code for Owner → Settings → Telegram reports.
+  Request `/today`, `/daily` or `/weekly`, or use `/schedule both` for delivery
+  from 07:00 Lagos time. `/unlink` revokes access. No guest lists are sent.
+- `/owner` opens the hotel dashboard. `/admin` opens platform sign-in for
+  the configured private operator chat. Neither command signs anyone in.
+
+See [the setup guide and command list](docs/telegram.md) for rollout and tests.
+
 ## Telegram alerts for owners
 
 1. **Create the bot.** Make one bot for the whole platform with @BotFather.
@@ -955,7 +992,7 @@ are not copied to the VPS. After restoring a replaced PC, import
 3. **Owner setup.** In the owner dashboard under Settings → Telegram alerts,
    the owner:
    - presses **Start** on the bot,
-   - pastes their chat ID (they can get it from @userinfobot),
+   - sends `/id` and pastes the private chat ID,
    - presses **Send test message**.
 
 Owners then get these alerts, and switch each one on or off in the owner
@@ -1354,11 +1391,26 @@ For guest messages, also set the `HMS_TERMII_*` and `HMS_SMTP_*` variables.
 For off-site backups, set the `HMS_BACKUP_S3_*` variables (see [Backups](#backups)).
 `HMS_SECRET_PREVIOUS` is only for changing `HMS_SECRET` (see [Security](#security)).
 
+### Help centre (T158)
+
+`/help` has six guides with pictures: book a hotel, register a hotel, set up
+rooms and payments, run the front desk, post a job, and find hotel work. They
+are linked from the foot of every page and can be printed or saved as PDF. The
+words are in `internal/cloud/help.go`. When a screen changes, take the pictures
+again (invented hotels, nothing leaves the machine):
+
+```bash
+python3 tools/uicheck/handbook.py
+```
+
 ### Platform admin console
 
 `/admin/` is your own view of every hotel. Its accounts are separate from
 hotel owners. Create one on the VPS (it asks for the password, at least 10
 characters; or set `HMS_ADMIN_PASSWORD`):
+
+Long lists come a page at a time. Each says how many rows it has, shows 10, 25
+or 50 of them, and opens at a page number (T155).
 
 ```bash
 sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
@@ -1892,6 +1944,12 @@ Once daily during synchronisation the hotel PC removes superseded change records
 
 ## Next
 
+Review [the T159 audit and test plan](docs/ghms-engineering-2026-12-27.md).
+Pilot the PC update, changed quotes, interrupted payments and recovery with
+test credentials first. Verify a real settlement only during an approved pilot.
+
+Pilot the [Telegram desk](docs/telegram.md) with one owner and one staff account before offering registration codes to everyone.
+
 For the platform console, pilot one opted-in hotel with the actual Termii
 and SMTP accounts. Check a received test message, its usage counter and
 the admin activity log. Verify the location link on a physical phone.
@@ -1915,11 +1973,14 @@ Point both ghms.ng and *.ghms.ng to the VPS and use both names in the Caddy bloc
 
 Use /signup. Only final confirmation registers a hotel. Register the Termii sender ID, configure HMS_TERMII_KEY and HMS_TERMII_SENDER, and set HMS_OTP_SMS_CHANNEL=dnd for Nigerian DND numbers after approval. HMS_OTP_DAILY_CAP defaults to 300 per rolling day. Set HMS_ADMIN_CHAT_ID for Telegram notices. For isolated development only, without a sender, HMS_DEV_OTP_LOG=1 logs the code. Use HTTPS for the secure wizard cookie. Owners can sign in by phone or email and reset by SMS. Unverified drafts expire after a day and unfinished verified drafts after 30 days.
 
-**Questions from owners (T82).** `/for-hotels` shows five, `/questions` all 35. They live in `internal/cloud/questions.go` and say only what the system does today: change them when it changes. While no price is set the pages say there is no charge right now, not ₦0.
+**Frequently asked questions (T82).** `/for-hotels` shows five, `/questions` all 120 in twelve topics for guests, hotel owners, staff and job seekers. The questions page has topic navigation and local, optional text filtering; privacy and terms have section navigation without changing their policy text. They live in `internal/cloud/questions.go` and say only what the system does today: change them when it changes. While no price is set the pages say there is no charge right now, not ₦0.
 
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 
 **Hospitality jobs (T137).** `ghms.ng/jobs` lists jobs that registered hotels post from the owner dashboard (Jobs). People apply with a short form or call the hotel; the hotel sees who applied under Jobs → Applications, and gets a Telegram alert if alerts are on. People looking for work post the job they want at `/jobs/post` after an SMS code (needs SMS set up in Admin → Integrations); the public sees their first name, the work and the town, and registered hotels see their phone under Jobs → Find staff. Super admins take posts down under Hotel jobs. Job pages carry JobPosting data for Google's job search. Posts are deleted after 60 days and applications after six months.
+
+**Directory pages that answer more searches (T153).** "Hotels with a swimming pool in Lagos" and similar lists have their own title and are offered to search engines from 6 hotels; state and town pages link to them and answer common questions from our own numbers; listed hotels are described in a sentence or two: [docs/seo.md](docs/seo.md).
+**Jobs to Google at once (T154).** Each job page carries JobPosting data and is in the site map. To have Google show a new job within minutes, connect Google's Indexing API in Admin → Integrations → Google job search: make a Google Cloud project, switch on the Web Search Indexing API, add a service account with a JSON key, add its email as an Owner of ghms.ng in Search Console, and paste the key. Each new or changed job is sent as updated and each closed one as deleted, up to 180 a day. With IndexNow on, Bing and others are told too. A closed job's page answers 410 Gone. The directory lets a real search engine read faster than a person: Googlebot or Bingbot, confirmed by looking its address up both ways, may read 1,200 pages a minute from one address; everyone else keeps 90. Cloudflare's proxy (orange cloud) is safe to switch on: the server takes the visitor's address from CF-Connecting-IP when, and only when, the request comes from one of Cloudflare's published addresses (T157).
 
 **Every hotel offered to Google (T136).** Every published hotel in the guide is in the site map, also those we know only by name and town; a super admin can keep those back (admin console, Google and adverts). Claim and stop pages are no longer blocked in robots.txt, so Google sees their noindex; each hotel's own address answers robots.txt. A new hotel's own address is in the site map from the day it signs up, and Bing and others are told within minutes (IndexNow on). What each Search Console reason means: [docs/seo.md](docs/seo.md).
 
@@ -2001,6 +2062,38 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Hotel positions from our own map (T111).** `hms locate index` turns the OpenStreetMap extract of Nigeria into `osm-index.db` (on the scraper VPS; copy it to `/var/lib/hms/guide/osm-index.db`, or set `HMS_OSM_INDEX`). In the console, Hotel checker → Map positions starts a run (a pilot of 200 hotels first), shows its speed, finish time and GPS coverage by state, and applies a finished run as candidate positions after copying the directory; a run can be tried first and taken back. Each result has a class (high-confidence hotel match, street, area, conflict, not found) and its evidence; nothing is approved without a person, a town's middle is never a hotel's place, and only positions a person approved measure distance in "hotels near me". `hms locate` does the same from a terminal and moves results between servers; `hms locate compare` puts a second free list, Overture Places, beside a finished run without changing anything (T140), and `hms locate overture` makes its good fits a run of proposals for a person to check (T141); `tools/locate/monitor.sh` shows progress, CPU and memory. See [docs/locate.md](docs/locate.md).
 
 **Search Console (T107).** Submit only `https://ghms.ng/sitemap.xml` (built fresh on every request; see [docs/search-console.md](docs/search-console.md)). Every public page in the site map carries schema.org data (the questions page as an FAQPage, the contact page as a ContactPage, a breadcrumb on each), and `www.ghms.ng` redirects permanently to `ghms.ng`.
+
+**Several rooms in one online booking (T160).** A hotel's page links to
+`/rooms`, where a guest picks 2 to 5 rooms, of the same kind or different ones,
+and says who sleeps in each. The page shows each price, the taxes and the
+total, and only offers to book when every room can be had. The hotel's own
+system then holds all the rooms in one step, or none. The guest gets one code
+(`GR-…`) and one receipt and pays once, on Paystack or at the hotel; the payment
+is shared over the rooms' bills. At the front desk it is an ordinary group:
+search or scan its code. If a guest pays after the hold ran out and any room has
+gone, no room is booked and the payment shows as owed back, as for one room.
+A hotel PC must be on this release or later: older ones refuse with a clear
+message and hold nothing. Bank transfer to the hotel is not offered here.
+**Destination photos (T161).** The "Popular destinations" tiles show a real
+landmark of the state, from Wikimedia Commons. Photographers are credited on
+the terms page (`/terms#photos`), as their licences require: keep that list.
+To add a state, follow the note at the top of `internal/cloud/landmarks.go`; a
+state without a photo shows our own drawing. Use only photos marked public
+domain, CC BY or CC BY-SA, never one copied from a search page.
+
+**Search by dates (T162).** When a guest gives dates, `/find` says which hotels
+have a room free for them, for how many guests and rooms, and what the whole stay
+costs with taxes. Free hotels come first; sold out ones come last, with the next day the
+same stay fits; hotels whose rooms can't sleep the party are left out. "Only
+hotels free on my dates" hides the rest. The VPS keeps a small summary of each
+listed hotel's booked nights in memory and reads it again only after a change at
+that hotel, so searching opens no hotel's database. After a restart it takes a
+moment to read every hotel; until then a hotel shows as before, with no claim
+about the dates. A hotel whose PC is offline is never said to have a room. The
+summary only helps guests choose: the hotel's own system checks again when they
+book. Totals follow the hotel's weekend prices, seasons and taxes, and match its
+own page. Guests can also compare nearby days, filter by free cancellation,
+facilities (from the list on the hotel's page) and paying online.
 
 **The look of the public site (T86).** One stylesheet, `internal/cloud/platform_web/app.css`. Its colours, corners and shadows are named once at the top; green means "you can book" and nothing else. The home page carries the part above the marker "the home page stops here" inside itself, so keep that part small. The hotel and the destinations are our own drawings (`docs/design/art.py` makes them) and stand for a place, never for a hotel: a verified hotel that takes bookings gives the home page its photo instead, and a listed hotel with no approved photo gets a plain row of buildings. Filters and "More" open without a script.
 

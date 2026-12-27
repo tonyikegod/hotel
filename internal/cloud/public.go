@@ -27,8 +27,18 @@ func stars(n int) string {
 	return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
 }
 
+// Use only our embedded stylesheet as trusted CSS, never hotel input.
+var hotelStyle = func() template.CSS {
+	css, err := platform.ReadFile("platform_web/hotel.css")
+	if err != nil {
+		panic(err)
+	}
+	return template.CSS(css)
+}()
+
 func parseTemplates() *template.Template {
 	return template.Must(template.New("").Funcs(template.FuncMap{
+		"asset": asset,
 		"bookingQR": func(ref string) template.HTML {
 			// The encoder emits numeric coordinates only.
 			svg, _ := qr.SVG(ref)
@@ -36,10 +46,13 @@ func parseTemplates() *template.Template {
 		},
 		"naira":   Naira,
 		"date":    prettyDate,
+		"night":   shortDay,
+		"pct":     func(bp int) string { return strconv.FormatFloat(float64(bp)/100, 'f', -1, 64) + "%" },
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
 		"brand":   Brand,
 		"private": func(title string) pageMeta { return pageMeta{Title: title, NoIndex: true} },
 		"inc":     func(i int) int { return i + 1 },
+		"dec":     func(i int) int { return i - 1 },
 		// T63: a room type's bed and features in words
 		"bed":      func(code string) string { return hotel.LabelOf(hotel.BedTypes, code) },
 		"feature":  func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
@@ -151,6 +164,10 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
 	case path == "/book" && r.Method == http.MethodPost:
 		s.bookForm(w, r, t, prefix)
+	case path == "/rooms" && r.Method == http.MethodGet: // T160: several rooms at once
+		s.roomsPage(w, r, t, prefix, "", http.StatusOK)
+	case path == "/rooms/book" && r.Method == http.MethodPost:
+		s.bookRooms(w, r, t, prefix)
 	case path == "/logo" && r.Method == http.MethodGet:
 		s.hotelLogo(w, r, t)
 	case path == "/login" && r.Method == http.MethodGet:
@@ -214,13 +231,27 @@ func (s *Server) bookingOpen(t Tenant) (bool, string) {
 	return true, ""
 }
 
-func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, errMsg string, status int) {
-	h, err := s.hotelDB(t)
-	if err != nil {
-		s.writeErr(w, err)
-		return
+// Earlier booking forms did not send guest counts.
+func party(r *http.Request) (int, int, bool) {
+	adults, children := 1, 0
+	if v := r.FormValue("adults"); v != "" {
+		adults, _ = strconv.Atoi(v)
 	}
-	in, out := r.FormValue("check_in"), r.FormValue("check_out")
+	if v := r.FormValue("children"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 1, 0, false
+		}
+		children = n
+	}
+	if adults < 1 || adults > 20 || children < 0 || children > 20 || len(r.Form["adults"]) > 1 || len(r.Form["children"]) > 1 {
+		return 1, 0, false
+	}
+	return adults, children, true
+}
+
+// nextStay fills in or mends the dates asked for: tonight, for one night.
+func nextStay(h *hotel.Hotel, in, out string) (string, string) {
 	if in == "" || in < h.Today() { // a link shared on an earlier day starts today
 		in = h.Today()
 	}
@@ -229,19 +260,38 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			out = d.AddDate(0, 0, 1).Format("2006-01-02")
 		}
 	}
+	return in, out
+}
+
+func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, errMsg string, status int) {
+	h, err := s.hotelDB(t)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	in, out := nextStay(h, r.FormValue("check_in"), r.FormValue("check_out"))
 	open, why := s.bookingOpen(t)
 	if !open && t.Mode == "edge" && t.BookingEnabled && !s.edgePaired(r.Context(), t.ID) {
 		// The hotel's own computer isn't set up yet: nothing is "offline",
 		// online booking just hasn't started.
 		why = "Online booking opens soon."
 	}
+	adults, children, valid := party(r)
+	if !valid && errMsg == "" {
+		errMsg = "Choose 1 to 20 adults and 0 to 20 children."
+	}
 	c := s.contactFor(r.Context(), t)
 	content, meta := s.publicContent(r.Context(), t, c)
 	data := map[string]any{
 		"Tenant": t, "Base": prefix + "/", "Open": open, "ClosedReason": why, "Contact": c,
 		"Page": content, "Meta": meta,
-		"CheckIn": in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
+		"Adults": adults, "Children": children, "Party": adults + children,
+		"Selected": r.PostFormValue("room_type_id"),
+		"CheckIn":  in, "CheckOut": out, "Today": h.Today(), "Error": errMsg,
 		"RequestID": auth.RandomToken(12), "Form": r.PostForm, "PayOnline": s.payOnline(t),
+	}
+	if rules, e := h.CancelRules(r.Context()); e == nil {
+		data["Cancel"] = rules
 	}
 	if a, err := s.transferAccount(r.Context(), t.ID); err == nil && a.ready() { // T73
 		data["PayTransfer"] = true
@@ -255,9 +305,44 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 	} else {
 		data["Options"] = opts
-		s.whenFree(r.Context(), h, t, data, opts, in) // T126
+		var cheapest int64
+		for _, o := range opts {
+			if o.Free > 0 && o.Capacity >= adults+children && (cheapest == 0 || o.GrandKobo < cheapest) {
+				cheapest = o.GrandKobo
+			}
+		}
+		data["FromTotal"] = cheapest
+		if open {
+			fitting := make([]hotel.TypeAvailability, 0, len(opts))
+			for _, o := range opts {
+				if o.Capacity >= adults+children {
+					fitting = append(fitting, o)
+				}
+			}
+			s.whenFree(r.Context(), h, t, data, fitting, in) // T126
+		}
 		if len(opts) > 0 {
 			data["Nights"] = opts[0].Nights
+		}
+		free, largest := 0, 0 // T160: several rooms at once
+		for _, o := range opts {
+			free += o.Free
+			if o.Free > 0 {
+				largest = max(largest, o.Capacity)
+			}
+		}
+		if open && free > 1 {
+			data["RoomsURL"] = roomsLink(prefix+"/", in, out, nil)
+			asked, _ := strconv.Atoi(r.FormValue("rooms")) // from a search for several (T162)
+			tooMany := adults+children > largest
+			if asked > 1 || tooMany {
+				data["TooMany"] = tooMany
+				if picks := splitParty(adults, children, largest, asked); len(picks) > 0 && len(picks) <= free {
+					data["SplitRooms"], data["RoomsURL"] = len(picks), roomsLink(prefix+"/", in, out, picks)
+				} else if tooMany {
+					delete(data, "RoomsURL")
+				}
+			}
 		}
 		rooms := make([]galleryRoom, len(opts))
 		for i, o := range opts {
@@ -268,10 +353,17 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	if g, _ := data["Gallery"].(*gallery); g == nil && len(content.HotelPhotos) > 0 { // no rooms to show: the hotel's own photos still do
 		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, nil, nil)
 	}
+	// Small pages can show the room picker without another network trip.
+	// Larger galleries and room lists need the HTML budget for their content.
+	g, _ := data["Gallery"].(*gallery)
+	if len(opts) <= 4 && (g == nil || g.Total <= 5) {
+		data["HotelStyle"] = hotelStyle
+	}
 	if r.Method == "GET" && r.URL.Query().Get("from") == "directory" {
 		s.countTap(t.ID, "booking page")
 	}
-	data["Reviews"], _ = s.readReviews(r.Context(), t.ID, 5)
+	reviews, reviewErr := s.readReviews(r.Context(), t.ID, 5)
+	data["Reviews"], data["ReviewsLoaded"] = reviews, reviewErr == nil
 	data["Rating"] = s.ratingLine(r.Context(), t.ID)
 	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
 	var lat, lng float64
@@ -328,14 +420,22 @@ func (s *Server) edgePaired(ctx context.Context, id int64) bool {
 	return yes
 }
 
+// mayHold is bookingOpen as an error, for a booking being made.
+func (s *Server) mayHold(t Tenant) error {
+	if open, _ := s.bookingOpen(t); open {
+		return nil
+	}
+	if !t.BookingEnabled || t.Suspended || t.OwnershipHold != "" || billingSuspended(t) {
+		return hotel.ErrClosed
+	}
+	return ErrOffline
+}
+
 // holdRoom asks the hotel's source of truth to hold a room. For hotels with
 // their own server the VPS never decides: the hotel server does.
 func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) (hotel.Booking, error) {
-	if open, _ := s.bookingOpen(t); !open {
-		if !t.BookingEnabled || t.Suspended || t.OwnershipHold != "" || billingSuspended(t) {
-			return hotel.Booking{}, hotel.ErrClosed
-		}
-		return hotel.Booking{}, ErrOffline
+	if err := s.mayHold(t); err != nil {
+		return hotel.Booking{}, err
 	}
 	if t.Mode == "cloud" {
 		h, err := s.hotelDB(t)
@@ -345,7 +445,14 @@ func (s *Server) holdRoom(ctx context.Context, t Tenant, req hotel.HoldRequest) 
 		return h.Hold(ctx, req, s.cfg.HoldTTL)
 	}
 	var b hotel.Booking
-	err := s.hub.Call(ctx, t.ID, link.MethodHold, req, &b, s.cfg.RPCTimeout)
+	method := link.MethodHold
+	if req.Adults > 1 || req.Children != 0 {
+		method = link.MethodHoldParty
+	}
+	err := s.hub.Call(ctx, t.ID, method, req, &b, s.cfg.RPCTimeout)
+	if method == link.MethodHoldParty && err != nil && strings.Contains(err.Error(), "unknown method") {
+		return hotel.Booking{}, bad("This hotel needs an update to book for more than one guest online. Please contact the hotel.")
+	}
 	return b, err
 }
 
@@ -355,6 +462,11 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 	if err != nil {
 		return b, err
 	}
+	return s.confirmAtHotel(ctx, t, b)
+}
+
+// confirmAtHotel confirms a held booking the guest pays for on arrival.
+func (s *Server) confirmAtHotel(ctx context.Context, t Tenant, b hotel.Booking) (hotel.Booking, error) {
 	if t.Mode == "cloud" {
 		h, err := s.hotelDB(t)
 		if err != nil {
@@ -366,7 +478,7 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 		}
 		return b, err
 	}
-	err = s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
+	err := s.hub.Call(ctx, t.ID, link.MethodConfirm, link.ConfirmParams{Ref: b.Ref, PaymentRef: "pay_at_hotel"}, &b, s.cfg.RPCTimeout)
 	if err == nil {
 		s.recordTestBooking(t.ID)
 	}
@@ -375,13 +487,19 @@ func (s *Server) placeBooking(ctx context.Context, t Tenant, req hotel.HoldReque
 
 func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
-	r.ParseForm()
+	parseErr := r.ParseForm()
 	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
 		s.hotelPage(w, r, t, prefix, "Too many booking attempts. Please wait a minute or call the hotel.", http.StatusTooManyRequests)
 		return
 	}
+	adults, children, ok := party(r)
+	if !ok {
+		s.hotelPage(w, r, t, prefix, "Choose 1 to 20 adults and 0 to 20 children.", 400)
+		return
+	}
 	typeID, _ := strconv.ParseInt(r.FormValue("room_type_id"), 10, 64)
 	req := hotel.HoldRequest{
+		Adults: adults, Children: children,
 		RequestID:  r.FormValue("request_id"),
 		RoomTypeID: typeID,
 		CheckIn:    r.FormValue("check_in"),
@@ -391,16 +509,40 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 	if req.RequestID == "" {
 		req.RequestID = auth.RandomToken(12)
 	}
-	if r.FormValue("pay") == "online" && s.payOnline(t) {
+	if r.Form.Has("quoted_kobo") {
+		total, err := strconv.ParseInt(r.FormValue("quoted_kobo"), 10, 64)
+		if err != nil || total < 0 || len(r.Form["quoted_kobo"]) != 1 {
+			s.hotelPage(w, r, t, prefix, "Check the room price and try again.", 400)
+			return
+		}
+		req.QuotedKobo = &total
+	}
+	// Older hotel-only pages have no pay field. Never treat a malformed
+	// form or an explicit choice as that legacy default.
+	method := r.FormValue("pay")
+	if parseErr != nil || len(r.Form["pay"]) > 1 || (r.Form.Has("pay") && method != "hotel" && method != "online" && method != "transfer") {
+		s.hotelPage(w, r, t, prefix, "Please check your details and choose a payment method.", http.StatusBadRequest)
+		return
+	}
+	if method == "online" {
+		if !s.payOnline(t) {
+			s.hotelPage(w, r, t, prefix, "Online payment is no longer available. No booking was made. Choose another payment method or try again later.", http.StatusConflict)
+			return
+		}
 		url, err := s.startPayment(r.Context(), t, req, s.HotelURL(t.Slug)+"pay/return")
 		if err != nil {
-			s.hotelPage(w, r, t, prefix, err.Error(), statusFor(err))
+			msg := err.Error()
+			if statusFor(err) == http.StatusInternalServerError {
+				s.log.Error("online checkout", "tenant", t.ID)
+				msg = "We could not start checkout. Please contact the hotel before trying again."
+			}
+			s.hotelPage(w, r, t, prefix, msg, statusFor(err))
 			return
 		}
 		http.Redirect(w, r, url, http.StatusSeeOther)
 		return
 	}
-	if r.FormValue("pay") == "transfer" { // T73
+	if method == "transfer" { // T73
 		x, err := s.startTransfer(r.Context(), t, req)
 		if err != nil {
 			msg := err.Error()
@@ -426,7 +568,7 @@ func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, pref
 	}
 	s.alertKind(t, "booking", bookingAlert(b, false))
 	s.tellGuest(t, b, "confirmed")
-	s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/"})
+	s.bookedPage(w, r, t, prefix, b, false)
 }
 
 func (s *Server) apiAvailability(w http.ResponseWriter, r *http.Request, t Tenant) {

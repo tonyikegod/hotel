@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -73,18 +74,114 @@ func intro(f guide.Facts, where string) string {
 	return s
 }
 
+// facilityURL is the list of a place's hotels with one facility.
+func facilityURL(path string, f guide.Facility) string {
+	return pageURL(path, url.Values{"has": {f.Key}}, 1)
+}
+
+// facilityLink is such a list, as a link with how many it holds.
+type facilityLink struct {
+	Name, URL string
+	N         int
+}
+
+func facilityLinks(f guide.Facts, path string) (out []facilityLink) {
+	for i, x := range guide.Facilities {
+		if f.Lists(i) {
+			out = append(out, facilityLink{x.Name, facilityURL(path, x), f.Has[i]})
+		}
+	}
+	return out
+}
+
+// placeAnswers are what guests ask about a place, answered with our own
+// numbers. A question we can't answer isn't asked.
+func placeAnswers(f guide.Facts, where string, bookable bool) (out []Question) {
+	if f.N < guide.TownPage {
+		return nil
+	}
+	var top []string
+	for _, t := range f.Towns {
+		if len(top) < 5 && t.N >= guide.TownPage && !strings.EqualFold(t.Name, f.Name) {
+			top = append(top, t.Name+" ("+thousands(t.N)+")")
+		}
+	}
+	if len(top) > 1 {
+		out = append(out, Question{Q: "Which parts of " + where + " have the most hotels?", A: "Of the hotels we list: " + listed(top) + "."})
+	}
+	var has []string
+	lists := facilityLinks(f, "") // these already say it, as links
+	for i, x := range guide.Facilities {
+		if f.Has[i] > 0 && len(has) < 5 && len(lists) == 0 {
+			has = append(has, x.With()+" ("+thousands(f.Has[i])+")")
+		}
+	}
+	if len(has) > 0 {
+		out = append(out, Question{Q: "What do hotels in " + where + " have?", A: "Other listings mention " + listed(has) + ". Please confirm with the hotel before you go."})
+	}
+	a := "Most hotels here are listed so you can find and contact them. "
+	if bookable {
+		a = "Yes, those under “Book online”. The others are listed so you can find and contact them. "
+	}
+	if f.Phones == 1 {
+		a += "1 has a phone number you can call."
+	} else if f.Phones > 1 {
+		a += thousands(f.Phones) + " have a phone number you can call."
+	} else {
+		a += "Open a hotel to see its address."
+	}
+	return append(out, Question{Q: "Can I book a hotel in " + where + " here?", A: a})
+}
+
+// hotelAbout is a few plain sentences about a listed hotel, only from what
+// we hold: nothing for one we know only by name and town.
+func hotelAbout(h guide.Detail) string {
+	var more []string
+	if len(h.Has) > 0 {
+		var has []string
+		for _, x := range guide.Facilities {
+			if slices.Contains(h.Has, x.Name) {
+				has = append(has, x.With())
+			}
+		}
+		more = append(more, "Other listings say it has "+listed(has)+".")
+	}
+	if len(h.Landmarks) > 0 && !h.Roughly {
+		l := h.Landmarks[0]
+		more = append(more, "It is "+l.Far()+" from "+l.Name+", in a straight line.")
+	}
+	if len(more) == 0 {
+		return ""
+	}
+	where := place(h.State)
+	if h.City != "" && !strings.EqualFold(h.City, h.State) {
+		where = h.City + ", " + where
+	}
+	return h.Name + " is a hotel in " + where + ". " + strings.Join(more, " ")
+}
+
 // hotelWords is the title and description of a listed hotel's page. They name
 // only what the page has.
-func hotelWords(h guide.Detail) (title, desc string) {
+func hotelWords(h guide.Detail, twin bool) (title, desc string) {
 	title = h.Name
-	for _, p := range []string{h.City, place(h.State)} {
+	// Two hotels of one name in one town (a chain's branches): the street
+	// tells them apart (T157).
+	if street, _, _ := strings.Cut(h.Address, ","); twin && strings.TrimSpace(street) != "" && !strings.EqualFold(strings.TrimSpace(street), h.City) {
+		title += ", " + strings.TrimSpace(street)
+	}
+	for i, p := range []string{h.City, place(h.State)} {
+		// The state goes when the title is long already and the town says
+		// where (T157): Google shows about 60 characters.
+		if i == 1 && h.City != "" && len([]rune(title+", "+p)) > 60 {
+			break
+		}
 		if p != "" && !strings.Contains(strings.ToLower(title), strings.ToLower(p)) {
 			title += ", " + p
 		}
 	}
 	var has []string
 	if h.Phone != "" {
-		has = append(has, "phone number")
+		has = append(has, "phone")
 	}
 	if h.Address != "" {
 		has = append(has, "address")
@@ -95,7 +192,10 @@ func hotelWords(h guide.Detail) (title, desc string) {
 	if h.Lat != 0 && len(has) < 3 {
 		has = append(has, "map")
 	}
-	if len(has) > 0 {
+	// Google shows about 60 characters, and " · ghms.ng" follows, so the
+	// list of what the page has comes only when it fits (T154): the name and
+	// the place always come first.
+	if len(has) > 0 && len([]rune(title+": "+listed(has))) <= 55 {
 		title += ": " + listed(has)
 	}
 	desc = h.Name + " is at " + h.Where() + "."
@@ -104,6 +204,9 @@ func hotelWords(h guide.Detail) (title, desc string) {
 	}
 	if h.Phone != "" {
 		desc += " Call 0" + strings.TrimPrefix(h.Phone, "+234") + "."
+	}
+	if h.Phone == "" && len(h.Has) > 0 {
+		desc += " Other listings mention " + listed(h.Has[:min(3, len(h.Has))]) + "."
 	}
 	var see []string
 	if len(h.Photos) > 0 {
@@ -313,6 +416,9 @@ func (s *Server) sitemapMain(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sitemapPages(w http.ResponseWriter, r *http.Request) {
 	m := newSiteMap()
 	for _, p := range []string{"/", "/find", "/for-hotels", "/questions", "/demo", "/contact", "/privacy", "/terms"} {
+		m.add(s.cfg.PublicURL+p, "", "")
+	}
+	for _, p := range helpPaths() { // T158
 		m.add(s.cfg.PublicURL+p, "", "")
 	}
 	// Hotel jobs (T137): the list and every open advert.

@@ -70,6 +70,17 @@ type Find struct {
 	Limit          int
 }
 
+// Twins says another published hotel has the same name in the same town,
+// so the page's title needs more to tell them apart (T157).
+func (g *Store) Twins(ctx context.Context, c Card) bool {
+	if c.key == "" || c.City == "" {
+		return false
+	}
+	var n int
+	g.DB.QueryRowContext(ctx, `SELECT count(*) FROM hotels WHERE `+live+` AND name_key=? AND city=? COLLATE NOCASE AND state=? AND id!=?`, c.key, c.City, c.State, c.ID).Scan(&n)
+	return n > 0
+}
+
 const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,pin_precision`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
@@ -78,6 +89,7 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var bits int
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
+	c.Name = guestName(c.Name)
 	c.Has, c.Roughly = facilityNames(bits), exact == "street"
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
@@ -284,6 +296,7 @@ func (g *Store) Get(ctx context.Context, id int64) (Detail, error) {
 		return d, err
 	}
 	json.Unmarshal([]byte(amen), &d.Amenities)
+	d.Amenities = once(d.Amenities)
 	if rows, err := g.DB.QueryContext(ctx, `SELECT name FROM observed_rooms WHERE hotel_id=? ORDER BY id LIMIT 12`, id); err == nil {
 		for rows.Next() {
 			var n string

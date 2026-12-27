@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,21 +32,41 @@ func (s *Server) payOnline(t Tenant) bool {
 	return s.cfg.Paystack.enabled() && t.PayOnline && t.PaystackSubaccount != ""
 }
 
+func checkoutStarted() error {
+	return &hotel.Error{Code: "conflict", Msg: "This checkout has already started. Check your original payment page or contact the hotel before paying again."}
+}
+
 // startPayment holds a room, records the payment and returns the Paystack URL.
 func (s *Server) startPayment(ctx context.Context, t Tenant, req hotel.HoldRequest, returnURL string) (string, error) {
-	if strings.TrimSpace(req.Guest.Email) == "" || !strings.Contains(req.Guest.Email, "@") {
-		return "", &hotel.Error{Code: "invalid", Msg: "an email address is needed to pay online"}
+	if err := canPayOnline(req.Guest); err != nil {
+		return "", err
 	}
 	b, err := s.holdRoom(ctx, t, req)
 	if err != nil {
 		return "", err
 	}
+	if b.Status != "hold" || b.PaymentRef != "" || b.RoomTypeID != req.RoomTypeID || b.CheckIn != req.CheckIn || b.CheckOut != req.CheckOut {
+		return "", checkoutStarted()
+	}
+	return s.checkout(ctx, t, b, req.Guest, returnURL)
+}
+
+func canPayOnline(g hotel.Guest) error {
+	if !strings.Contains(g.Email, "@") {
+		return &hotel.Error{Code: "invalid", Msg: "an email address is needed to pay online"}
+	}
+	return nil
+}
+
+// checkout records the payment for a booking just held, one room or several,
+// and returns the Paystack URL. A booking has one payment at most.
+func (s *Server) checkout(ctx context.Context, t Tenant, b hotel.Booking, guest hotel.Guest, returnURL string) (string, error) {
 	amount := b.GrandTotalKobo // room + taxes
 	if amount == 0 {
 		amount = b.TotalKobo
 	}
 	p := Payment{TenantID: t.ID, BookingRef: b.Ref, Reference: "HMS-" + strconv.FormatInt(t.ID, 10) + "-" + auth.RandomToken(9),
-		AmountKobo: amount, Email: req.Guest.Email, GuestName: req.Guest.Name}
+		AmountKobo: amount, Email: guest.Email, GuestName: guest.Name}
 	if err := s.control.CreatePayment(ctx, p); err != nil {
 		return "", err
 	}
@@ -105,7 +126,9 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 		if err := s.tellGuestPaid(t, b, "paid", p.AmountKobo); err != nil {
 			return
 		}
-		s.control.SetPaymentStatus(ctx, p.Reference, "confirmed", "")
+		if ok, _ := s.control.SetPaymentStatus(ctx, p.Reference, "confirmed", ""); !ok {
+			return
+		}
 		s.log.Info("payment confirmed", "hotel", t.Slug, "booking", p.BookingRef, "reference", p.Reference)
 		if !transfer { // the owner has just confirmed a transfer themselves
 			s.alertKind(t, "booking", bookingAlert(b, true))
@@ -113,11 +136,13 @@ func (s *Server) deliver(ctx context.Context, p Payment) {
 	case code == "hold_lost" || code == "not_held" || code == "not_found":
 		gb := hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName, Email: p.Email}}
 		if h, herr := s.hotelDB(t); herr == nil {
-			if rb, gerr := h.GetBooking(ctx, p.BookingRef); gerr == nil {
+			if rb, gerr := h.Stay(ctx, p.BookingRef); gerr == nil {
 				gb.Guest.Phone = rb.Guest.Phone
 			}
 		}
-		s.control.SetPaymentStatus(ctx, p.Reference, "refund_needed", err.Error())
+		if ok, _ := s.control.SetPaymentStatus(ctx, p.Reference, "refund_needed", err.Error()); !ok {
+			return
+		}
 		s.log.Warn("paid booking could not be kept; refund needed", "hotel", t.Slug, "booking", p.BookingRef, "err", err)
 		s.refundDue(t, p, gb, p.AmountKobo)
 	default:
@@ -193,30 +218,35 @@ func (s *Server) payReturn(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Payment not found", "Text": "We could not find that payment."})
 		return
 	}
-	if p.Status == "pending" || p.Status == "abandoned" {
+	if (p.Status == "pending" || p.Status == "abandoned") && s.cfg.Paystack.enabled() {
 		// Never trust the redirect alone: ask Paystack.
-		status, amount, err := s.cfg.Paystack.Verify(r.Context(), p.Reference)
+		charge, err := s.cfg.Paystack.verifyBooking(r.Context(), p.Reference)
 		switch {
 		case err != nil:
 			s.log.Error("paystack verify", "reference", p.Reference, "err", err)
-		case status == "success" && amount >= p.AmountKobo:
+		case charge.matches(p):
 			if ok, _ := s.control.MarkPaid(r.Context(), p.Reference); ok {
 				p.Status = "paid"
 				s.deliver(r.Context(), p)
 			}
 		}
-		p, _ = s.control.PaymentByReference(r.Context(), ref)
+		if current, e := s.control.PaymentByReference(r.Context(), ref); e == nil {
+			p = current
+		}
 	}
 	data := map[string]any{"Tenant": t, "Base": prefix + "/", "Payment": p}
 	switch p.Status {
 	case "confirmed":
-		h, _ := s.hotelDB(t)
-		b, err := h.GetBooking(r.Context(), p.BookingRef)
+		var b hotel.Booking
+		h, err := s.hotelDB(t)
+		if err == nil {
+			b, err = h.Stay(r.Context(), p.BookingRef)
+		}
 		if err != nil {
 			// Edge hotel: the VPS copy may lag a second behind.
 			b = hotel.Booking{Ref: p.BookingRef, Guest: hotel.Guest{Name: p.GuestName}, TotalKobo: p.AmountKobo}
 		}
-		s.page(w, http.StatusOK, "booked", map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/", "Paid": true})
+		s.bookedPage(w, r, t, prefix, b, true)
 	default:
 		s.page(w, http.StatusOK, "pay_status", data)
 	}
@@ -234,12 +264,8 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ev struct {
-		Event string `json:"event"`
-		Data  struct {
-			Reference string `json:"reference"`
-			Amount    int64  `json:"amount"`
-			Status    string `json:"status"`
-		} `json:"data"`
+		Event string        `json:"event"`
+		Data  bookingCharge `json:"data"`
 	}
 	if json.Unmarshal(body, &ev) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -261,23 +287,34 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	w.WriteHeader(http.StatusOK) // acknowledge quickly; work continues below
 	if ev.Event != "charge.success" {
 		return
 	}
 	if strings.HasPrefix(ev.Data.Reference, subRefPrefix) {
-		s.billingWebhook(r.Context(), body) // a hotel's subscription (T04)
+		s.billingWebhook(r.Context(), body)
 		return
 	}
 	p, err := s.control.PaymentByReference(r.Context(), ev.Data.Reference)
-	if err != nil {
-		return // not one of ours
-	}
-	if ev.Data.Amount < p.AmountKobo {
-		s.log.Error("paystack amount lower than expected", "reference", p.Reference, "got", ev.Data.Amount, "want", p.AmountKobo)
+	if errors.Is(err, hotel.ErrNotFound) {
 		return
 	}
-	if ok, _ := s.control.MarkPaid(r.Context(), p.Reference); ok {
+	if err != nil {
+		http.Error(w, "Retry later", http.StatusServiceUnavailable)
+		return
+	}
+	if !ev.Data.matches(p) {
+		s.log.Warn("unmatched booking charge", "tenant", p.TenantID, "payment_id", p.ID)
+		return
+	}
+	// Acknowledge only after durable recording. The delivery loop can
+	// recover a paid booking even if this process stops before delivery.
+	ok, err := s.control.MarkPaid(r.Context(), p.Reference)
+	if err != nil {
+		http.Error(w, "Retry later", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	if ok {
 		p.Status = "paid"
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), s.cfg.RPCTimeout+5*time.Second)
