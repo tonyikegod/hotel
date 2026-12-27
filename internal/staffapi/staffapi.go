@@ -240,6 +240,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(hotel.PermReportView, a.reportCSV))
 	a.expenseRoutes(m) // expenses.go: expenses and the profit view
 	a.booksRoutes(m)   // books.go: the accounts and QuickBooks
+	a.ledgerRoutes(m)  // ledger.go: statements, journals, closing months (T164)
 	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(hotel.PermStaffManage, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(hotel.PermStaffManage, a.createStaff))
@@ -348,7 +349,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_found":
 		status = http.StatusNotFound
-	case "too_much", "wrong_total", "note_needed":
+	case "too_much", "wrong_total", "note_needed", "not_balanced":
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden

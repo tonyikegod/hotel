@@ -58,7 +58,7 @@ func pack(files map[string][]byte) map[string]webFile {
 	}
 	v := "?v=" + hex.EncodeToString(all.Sum(nil))[:12]
 	page := regexp.MustCompile(`(src|href)="((?:assets/)?[a-z0-9_.]+\.(?:js|css))"`)
-	quoted := regexp.MustCompile(`'([a-z0-9_.]+\.(?:js|css))'`)
+	quoted := regexp.MustCompile(`'([a-z0-9_.]+\.(?:js|css|html))'`)
 	for name, f := range out {
 		switch name {
 		case "index.html":

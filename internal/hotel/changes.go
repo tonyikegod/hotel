@@ -74,7 +74,13 @@ var replicated = map[string][]string{
 	"events": {"id", "kind", "subject", "details", "created_at"},
 	"expenses": {"id", "date", "category", "description", "amount_kobo", "method", "paid_by", "receipt_ref", "voided",
 		"void_reason", "staff_id", "staff_name", "created_at", "updated_at"},
-	"ledger_accounts": {"id", "key", "name", "code", "updated_at"},
+	"ledger_accounts": {"id", "key", "name", "code", "type", "active", "custom", "updated_at"},
+	"ledger_settings": {"id", "year_month", "two_people", "updated_at"},
+	"journals": {"id", "number", "date", "kind", "memo", "status", "total_kobo", "reversal_of", "reversed_by", "note",
+		"created_by", "created_name", "posted_by", "posted_name", "created_at", "posted_at", "updated_at"},
+	"journal_lines": {"id", "journal_id", "account", "kobo", "memo"},
+	"ledger_closes": {"id", "from_date", "to_date", "days", "balances", "guests", "profit_kobo", "note", "closed_name",
+		"reopened", "reopen_reason", "reopened_name", "created_at", "updated_at"},
 	"accounting_exports": {"id", "from_date", "to_date", "format", "detail", "date_style", "correction", "journals", "total_kobo",
 		"snapshot", "staff_name", "undone", "undo_reason", "created_at", "updated_at"},
 	"hk_tasks": {"id", "date", "room_id", "staff_id", "staff_name", "status", "assigned_by", "started_at", "done_at", "note",
@@ -88,7 +94,7 @@ var replicated = map[string][]string{
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports",
+	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports", "ledger_settings", "journals", "journal_lines", "ledger_closes",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks", "register_prints"}
 
 // Change is one entry of the change log.

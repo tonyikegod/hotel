@@ -165,6 +165,13 @@ var qboTypes = map[string][2]string{
 	AccLiability: {"Current liabilities", "Other current liabilities"},
 	AccIncome:    {"Income", "Service/Fee Income"},
 	AccExpense:   {"Expenses", "Other Miscellaneous Service Cost"},
+
+	AccFixed:        {"Fixed assets", "Other fixed assets"},
+	AccLoan:         {"Non-current liabilities", "Other non-current liabilities"},
+	AccEquity:       {"Owner's equity", "Owner's equity"},
+	AccCost:         {"Cost of sales", "Other costs of sales"},
+	AccOtherIncome:  {"Other income", "Other miscellaneous income"},
+	AccOtherExpense: {"Other expense", "Other expense"},
 }
 
 func qboAccounts(accounts []LedgerAccount) []byte {
@@ -210,7 +217,8 @@ func qboJournals(list []JournalEntry, style string) [][]byte {
 	return out
 }
 
-var iifTypes = map[string]string{AccMoney: "BANK", AccAsset: "OCASSET", AccLiability: "OCLIAB", AccIncome: "INC", AccExpense: "EXP"}
+var iifTypes = map[string]string{AccMoney: "BANK", AccAsset: "OCASSET", AccLiability: "OCLIAB", AccIncome: "INC", AccExpense: "EXP",
+	AccFixed: "FIXASSET", AccLoan: "LTLIAB", AccEquity: "EQUITY", AccCost: "COGS", AccOtherIncome: "EXINC", AccOtherExpense: "EXEXP"}
 
 // iifNames shortens account names to the 31 letters Desktop allows, keeping
 // them apart.
@@ -291,9 +299,9 @@ names, type the names exactly as they are in QuickBooks, then export.
 Import each file only once. The hotel system won't export the same days twice.
 If a bill or an expense changes later, it offers a correction file.
 
-NOT IN THESE FILES: opening balances, money moved between cash and bank,
-Paystack and card charges, loans, equipment, and stock on hand. Enter those in
-QuickBooks. Stock counts as a cost when it is recorded as an expense.
+Journals posted in the hotel system (money moved, equipment, loans) are in
+these files. Opening balances are not: enter them in QuickBooks once. Stock
+counts as a cost when it is recorded as an expense.
 `
 
 const desktopHelp = `HOW TO IMPORT THIS FILE INTO QUICKBOOKS DESKTOP
@@ -315,7 +323,7 @@ names, type the names exactly as they are in QuickBooks, then export.
 Import this file only once. The hotel system won't export the same days twice.
 If a bill or an expense changes later, it offers a correction file.
 
-NOT IN THIS FILE: opening balances, money moved between cash and bank, Paystack
-and card charges, loans, equipment, and stock on hand. Enter those in
-QuickBooks. Stock counts as a cost when it is recorded as an expense.
+Journals posted in the hotel system (money moved, equipment, loans) are in
+this file. Opening balances are not: enter them in QuickBooks once. Stock
+counts as a cost when it is recorded as an expense.
 `

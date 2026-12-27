@@ -36,12 +36,15 @@ type Doc struct {
 	pages []*Page
 	imgs  []*Image
 	Title string
+
+	branded bool
 }
 
 // Page is one page; draw on it with its methods.
 type Page struct {
-	d   *Doc
-	buf bytes.Buffer
+	d     *Doc
+	buf   bytes.Buffer
+	texts []written
 }
 
 // Image is a JPEG picture added to the document once and drawn anywhere.
@@ -72,6 +75,12 @@ func (d *Doc) AddJPEG(data []byte, w, h int) *Image {
 	img := &Image{id: len(d.imgs) + 1, data: data, w: w, h: h}
 	d.imgs = append(d.imgs, img)
 	return img
+}
+
+// Fit is the size to draw a picture so that it keeps its shape inside w by h.
+func (m *Image) Fit(w, h float64) (float64, float64) {
+	k := min(w/float64(max(m.w, 1)), h/float64(max(m.h, 1)))
+	return float64(m.w) * k, float64(m.h) * k
 }
 
 func num(f float64) string {
@@ -138,7 +147,11 @@ func (d *Doc) Bytes() []byte {
 	out.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
 	// 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then pictures, then pages.
 	firstImg := 6
-	firstPage := firstImg + len(d.imgs)
+	firstFont := firstImg + len(d.imgs)
+	firstPage := firstFont
+	if d.branded {
+		firstPage += 15
+	}
 	kids := make([]string, len(d.pages))
 	for i := range d.pages {
 		kids[i] = fmt.Sprintf("%d 0 R", firstPage+2*i)
@@ -153,7 +166,16 @@ func (d *Doc) Bytes() []byte {
 		xobj = append(xobj, fmt.Sprintf("/Im%d %d 0 R", img.id, firstImg+img.id-1))
 		stream(fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", img.w, img.h), img.data)
 	}
-	res := "/Font << /F1 3 0 R /F2 4 0 R >>"
+	res := "/Font << /F1 3 0 R /F2 4 0 R"
+	if d.branded {
+		for i, f := range brand() {
+			res += fmt.Sprintf(" /B%d %d 0 R", i, firstFont+5*i)
+			for _, o := range f.objects(firstFont + 5*i) {
+				obj(o)
+			}
+		}
+	}
+	res += " >>"
 	if len(xobj) > 0 {
 		res += " /XObject << " + strings.Join(xobj, " ") + " >>"
 	}
@@ -251,13 +273,17 @@ func Width(s string, size float64, bold bool) float64 {
 // Wrap breaks s into lines no wider than width; a word too long for a line
 // is cut.
 func Wrap(s string, width, size float64, bold bool) []string {
+	return fold(s, width, func(s string) float64 { return Width(s, size, bold) })
+}
+
+func fold(s string, width float64, measure func(string) float64) []string {
 	var lines []string
 	for _, para := range strings.Split(s, "\n") {
 		line := ""
 		for _, w := range strings.Fields(para) {
-			for rs := []rune(w); Width(w, size, bold) > width && len(rs) > 1; rs = []rune(w) { // a very long word
+			for rs := []rune(w); measure(w) > width && len(rs) > 1; rs = []rune(w) { // a very long word
 				n := len(rs)
-				for n > 1 && Width(string(rs[:n]), size, bold) > width {
+				for n > 1 && measure(string(rs[:n])) > width {
 					n--
 				}
 				if line != "" {
@@ -267,7 +293,7 @@ func Wrap(s string, width, size float64, bold bool) []string {
 			}
 			if line == "" {
 				line = w
-			} else if Width(line+" "+w, size, bold) <= width {
+			} else if measure(line+" "+w) <= width {
 				line += " " + w
 			} else {
 				lines, line = append(lines, line), w

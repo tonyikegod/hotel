@@ -42,13 +42,14 @@ function pagerPage() {
     // reached, however old, and only one page is loaded. The same address
     // again keeps the page; another one (a new search) starts at page 1.
     far: {}, farAsk: {},
-    async farList(name, path, set, size) {
+    async farList(name, path, set, size, read) { // read: finds the page inside a bigger answer
       const old = this.far[name], load = async p => {
         const ask = this.farAsk[name] = (this.farAsk[name] || 0) + 1;
         const r = await this.run(() => this.api('GET', path + (path.includes('?') ? '&' : '?') + 'page=' + p + '&size=' + (size || this.pageSize())));
         if (!r || ask !== this.farAsk[name]) return null; // failed, or a newer search has been typed
-        set(r.items);
-        this.far[name] = { page: r.page, total: r.total, size: r.size, go: load, path };
+        const pg = read ? read(r) : r;
+        set(pg.items);
+        this.far[name] = { page: pg.page, total: pg.total, size: pg.size, go: load, path };
         return r;
       };
       return load(old && old.path === path ? old.page : 1);

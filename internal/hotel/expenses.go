@@ -85,6 +85,9 @@ func (h *Hotel) AddExpense(ctx context.Context, e Expense, by Actor) (Expense, e
 		return e, invalid("paid by cash, pos, transfer or other")
 	}
 	err = h.write(ctx, func(tx *sql.Tx) error {
+		if err := monthOpen(tx, e.Date); err != nil {
+			return err
+		}
 		now := h.now()
 		res, err := tx.Exec(`INSERT INTO expenses (date, category, description, amount_kobo, method, paid_by, receipt_ref,
 			staff_id, staff_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -111,7 +114,8 @@ func (h *Hotel) VoidExpense(ctx context.Context, id int64, reason string) (Expen
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var voided bool
-		err := tx.QueryRow(`SELECT voided FROM expenses WHERE id = ?`, id).Scan(&voided)
+		var date string
+		err := tx.QueryRow(`SELECT voided, date FROM expenses WHERE id = ?`, id).Scan(&voided, &date)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -120,6 +124,9 @@ func (h *Hotel) VoidExpense(ctx context.Context, id int64, reason string) (Expen
 		}
 		if voided {
 			return &Error{"bad_state", "that expense is already voided"}
+		}
+		if err := monthOpen(tx, date); err != nil {
+			return err
 		}
 		now := h.now()
 		if _, err := tx.Exec(`UPDATE expenses SET voided = 1, void_reason = ?, updated_at = ? WHERE id = ?`, reason, ts(now), id); err != nil {
