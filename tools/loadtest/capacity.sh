@@ -15,6 +15,8 @@
 # MEMMAX  memory the platform may use, e.g. 2G: it runs in its own cgroup with
 #         no swap, as on a 2 GB VPS, and is killed if it goes over (T167).
 #         Needs cgroup v2 and sudo; without them the run says so and stops.
+# GOMEMLIMIT  passed to the platform as is (Go's soft memory limit), to compare
+#         runs with and without it.
 set -u
 L=$(realpath "${1:?usage: capacity.sh <work dir>}")
 REAL=${REAL:-200} LIGHT=${LIGHT:-0} IDLE=${IDLE:-0} DUR=${DUR:-10m} CORES=${CORES:-2}
@@ -40,7 +42,7 @@ sleep 3
 {
   echo "## $CONN hotels connected ($REAL real, $LIGHT light), $IDLE more registered"
   echo
-  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores${MEMMAX:+, held to $MEMMAX of memory with no swap}; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
+  echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores${MEMMAX:+, held to $MEMMAX of memory with no swap}${GOMEMLIMIT:+, GOMEMLIMIT=$GOMEMLIMIT}; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
 } > res/summary.md
 taskset -c "$LOADCPUS" ./hmsload -fake-sms -cloud http://127.0.0.1:8090 -data "$L/hotels" -hotels "$CONN" -light "$LIGHT" -idle "$IDLE" -signups 8 \
   -duration "$DUR" -views "$VIEWS" -bookings "$BOOKINGS" -searches "$SEARCHES" -pid $CPID 2>&1 | tee res/run.txt
