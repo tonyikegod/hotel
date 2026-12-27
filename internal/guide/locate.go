@@ -859,7 +859,7 @@ func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
 }
 
 // toCheck is a proposed position a person may still decide. The + keeps SQLite
-// from starting at every unregistered hotel: there are thousands (T153).
+// from starting at every unregistered hotel: there are thousands (T155).
 const toCheck = `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived' AND +h.tenant_id IS NULL AND h.lat_e6 IS NULL`
 
 // LocateCandidates lists positions the finder proposed that wait for a

@@ -1361,7 +1361,7 @@ hotel owners. Create one on the VPS (it asks for the password, at least 10
 characters; or set `HMS_ADMIN_PASSWORD`):
 
 Long lists come a page at a time. Each says how many rows it has, shows 10, 25
-or 50 of them, and opens at a page number (T153).
+or 50 of them, and opens at a page number (T155).
 
 ```bash
 sudo -u hms hms cloud -data /var/lib/hms -create-admin you@yourcompany.com
@@ -1923,6 +1923,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Being found on Google (T78).** Titles, link previews, site maps, town pages, and trackers (Google, Facebook, TikTok, Microsoft) set in the admin console: [docs/seo.md](docs/seo.md).
 
 **Hospitality jobs (T137).** `ghms.ng/jobs` lists jobs that registered hotels post from the owner dashboard (Jobs). People apply with a short form or call the hotel; the hotel sees who applied under Jobs → Applications, and gets a Telegram alert if alerts are on. People looking for work post the job they want at `/jobs/post` after an SMS code (needs SMS set up in Admin → Integrations); the public sees their first name, the work and the town, and registered hotels see their phone under Jobs → Find staff. Super admins take posts down under Hotel jobs. Job pages carry JobPosting data for Google's job search. Posts are deleted after 60 days and applications after six months.
+
+**Directory pages that answer more searches (T153).** "Hotels with a swimming pool in Lagos" and similar lists have their own title and are offered to search engines from 6 hotels; state and town pages link to them and answer common questions from our own numbers; listed hotels are described in a sentence or two: [docs/seo.md](docs/seo.md).
 
 **Every hotel offered to Google (T136).** Every published hotel in the guide is in the site map, also those we know only by name and town; a super admin can keep those back (admin console, Google and adverts). Claim and stop pages are no longer blocked in robots.txt, so Google sees their noindex; each hotel's own address answers robots.txt. A new hotel's own address is in the site map from the day it signs up, and Bing and others are told within minutes (IndexNow on). What each Search Console reason means: [docs/seo.md](docs/seo.md).
 

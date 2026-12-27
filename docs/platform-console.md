@@ -133,7 +133,7 @@ Copies from just before each update are in `/var/lib/hms/backups/before-update-â
   the company refused.
 - Real Termii, SMTP, Paystack and Telegram accounts: tested with stand-ins only.
 
-## Pages and speed (T153)
+## Pages and speed (T155)
 
 Every list the server sends a page at a time shows how many rows there are,
 takes 10, 25 or 50 rows (kept in that browser) and, when long, opens at a page

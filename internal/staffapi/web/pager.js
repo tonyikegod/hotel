@@ -86,7 +86,7 @@ document.addEventListener('alpine:init', () => {
     };
     const word = (text, cls) => { const x = document.createElement('span'); x.className = cls; x.textContent = text; return x; };
     // On the platform console a list can show more rows, and a long one can be
-    // opened at any page (T153). The staff app has no rowsSet, so no such boxes.
+    // opened at any page (T155). The staff app has no rowsSet, so no such boxes.
     const extras = (v, i) => {
       const out = [];
       if (Array.isArray(v) || !app.rowsSet) return out;

@@ -84,7 +84,7 @@ const scrolls = {}; // address -> how far down it was
 function feed(path, opt = {}) {
   let ctl = null, beat = null, look = null, mine = '', soon = null;
   // A list in pages is one whose address changes with the page. It takes the
-  // number of rows the person chose, unless it says rows: false (T153).
+  // number of rows the person chose, unless it says rows: false (T155).
   const at = (s, n) => path(n ? { ...s.p, page: n } : s.p, s);
   const inPages = s => opt.rows !== false && s.tab && at(s) && at(s) !== at(s, 7777);
   const ask_ = (s, n) => { const a = at(s, n); if (!a || !s.perPage || !inPages(s)) return a; const [to, q] = a.split('?'), v = new URLSearchParams(q || ''); v.set('size', s.perPage); return to + '?' + v; };

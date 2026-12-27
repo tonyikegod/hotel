@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Every list whose pager offers a number of rows must really take it (T153).
+// Every list whose pager offers a number of rows must really take it (T155).
 func TestConsoleListsTakeTheRowsChosen(t *testing.T) {
 	s, boss := consoleServer(t)
 	for _, p := range []string{"/hotels", "/list/tasks", "/list/tasks_closed", "/list/enquiries", "/list/enquiries_done", "/list/reviews", "/list/audit", "/list/jobs", "/list/job_people", "/list/feature",

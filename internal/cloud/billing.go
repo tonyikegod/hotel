@@ -105,7 +105,7 @@ func nextDue(inv Invoice, sub Subscription, today string, graceDays int) (string
 
 // ---- the loop ----
 
-// countRows keeps what SQLite plans its searches with up to date (T153).
+// countRows keeps what SQLite plans its searches with up to date (T155).
 func (s *Server) countRows(ctx context.Context) {
 	for name, db := range map[string]*sql.DB{"control": s.control.db, "directory": s.guide.DB} {
 		if err := store.Count(ctx, db); err != nil && ctx.Err() == nil {

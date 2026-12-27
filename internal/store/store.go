@@ -45,7 +45,7 @@ func OpenSmall(path string) (*sql.DB, error) { return open(path+smallPragmas, pa
 // Count writes down how many rows share each value of an index. Without it
 // SQLite guesses which way round to do a search: it took "not registered yet"
 // for a handful of hotels when it was nearly all of them, and one console
-// screen needed seconds instead of milliseconds (T153). It looks at no more
+// screen needed seconds instead of milliseconds (T155). It looks at no more
 // than about 1,000 rows of each index, so it takes a moment even when large.
 func Count(ctx context.Context, db *sql.DB) error {
 	c, err := db.Conn(ctx)

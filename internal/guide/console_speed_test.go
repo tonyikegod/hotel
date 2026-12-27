@@ -11,7 +11,7 @@ import (
 
 // "Positions to check" started at every hotel that isn't registered, nearly
 // all of them, and looked through the waiting positions once for each: seconds
-// for a page, on a database SQLite knew nothing about (T153).
+// for a page, on a database SQLite knew nothing about (T155).
 func TestPositionsToCheckStartFromThePositions(t *testing.T) {
 	g := open(t)
 	const n = 45
