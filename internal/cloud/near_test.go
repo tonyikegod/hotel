@@ -384,3 +384,28 @@ func TestHomePictureWaitsForTheVisitor(t *testing.T) {
 		t.Error("the home picture shows a hotel before we know where the visitor is:", fig)
 	}
 }
+
+// TestNearbyLooksByItself (T181): the "Finding hotels near you" pill was
+// white on white, and the home page waited for a tap. It now asks once per tab
+// by itself, explains how to turn location on after a no, and the pill can be
+// read. Checked here in the script and styles; the browser run is in the PR.
+func TestNearbyLooksByItself(t *testing.T) {
+	s, _ := guideServer(t)
+	js := get(s, asset("near.js")).Body.String()
+	for _, need := range []string{"function auto(state)", "sessionStorage.setItem('nearAsked'", "locate('auto')", "whyNot('denied')"} {
+		if !strings.Contains(js, need) {
+			t.Errorf("near.js lacks %s", need)
+		}
+	}
+	css, err := platform.ReadFile("platform_web/near.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pill := regexp.MustCompile(`\.near-show\.looking:before\{[^}]*\}`).FindString(string(css))
+	if !strings.Contains(pill, "color:#") || !strings.Contains(pill, "background:#fff") {
+		t.Errorf("the finding pill needs dark words on its white: %s", pill)
+	}
+	if !strings.Contains(string(css), "prefers-reduced-motion:no-preference") || !strings.Contains(string(css), "@keyframes n-rise") {
+		t.Error("the hotels should rise in, and only without reduced motion")
+	}
+}

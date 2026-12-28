@@ -1,7 +1,9 @@
 // "Use my location" (T109), for the home page, search, the directory and the
-// sign-up's map pin. It asks only after a tap, or by itself when the visitor
-// already said yes to this site. A place is never guessed: without a position
-// from the device itself it says why, and offers to choose an area instead.
+// sign-up's map pin. On the home page it looks by itself (T181, the owner's
+// wish): at once when the visitor already said yes, and otherwise it asks once
+// per tab as the page opens. Location turned off: it says how to turn it on.
+// A place is never guessed: without a position from the device itself it says
+// why, and offers to choose an area instead.
 
 // ---- finding the device
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
@@ -252,6 +254,7 @@ function fill(r){
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
+  if(asked==='auto'){mapWhenSeen();return} // it looked by itself: the slides rise in place, the page doesn't jump
   el('nearest-title').focus({preventScroll:true});
   // the slides are what they came for: keep them in view, else go to the list
   const show=document.querySelector('.near-show.on');(show||box).scrollIntoView({block:show?'nearest':'start'});
@@ -338,7 +341,7 @@ function top(h){
 }
 // A hotel in the list: the same card as the server's (guide-card in guide.html).
 function row(h,i){
- const li=make('li',null,'g-card'+(h.photo?' pic':'')),pic=make('span',null,'g-pic'),body=make('div',null,'g-in'),tags=make('p',null,'chips'),head=make('h2'),foot=make('p',null,'g-do');
+ const li=make('li',null,'g-card'+(h.photo?' pic':''));if(i!==undefined)li.style.setProperty('--i',Math.min(i,8));const pic=make('span',null,'g-pic'),body=make('div',null,'g-in'),tags=make('p',null,'chips'),head=make('h2'),foot=make('p',null,'g-do');
  head.append(link(h.name,h.url));
  if(h.photo){const m=make('img');m.src=h.photo;m.width=400;m.height=300;m.alt='';m.loading='lazy';pic.append(m)}
  if(h.m)tags.append(make('span',farOf(h),'chip blue'));
@@ -407,9 +410,16 @@ permission().then(async p=>{
   if(p?.state==='granted')moved();
   return;
  }
- if(p?.state!=='granted'){box.hidden=true;remember(false);return}
+ if(p?.state!=='granted'){box.hidden=true;remember(false);return auto(p?.state)}
  box.classList.add('waiting');box.hidden=false;locate(false);
 });
+// Not yet asked in this tab: ask now, without a tap. Said no before, or
+// location is off: say once how to turn it on. Never more than once a tab.
+function auto(state){
+ try{if(sessionStorage.getItem('nearAsked'))return;sessionStorage.setItem('nearAsked','1')}catch{return}
+ if(state==='denied')return trouble(whyNot('denied'));
+ setTimeout(()=>{if(!busy&&!me)locate('auto')},700);
+}
 })();
 // The saved home page (sw.js) was made for the other answer.
 function forgetHome(){window.caches?.keys().then(all=>all.filter(k=>k.startsWith('allhotel-pages-')).forEach(k=>caches.open(k).then(c=>c.delete(location.origin+'/')))).catch(()=>{})}
