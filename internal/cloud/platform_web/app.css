@@ -689,15 +689,15 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
 .jx-apply-card label small,.jx-formcard label small{display:inline;margin-left:6px;color:var(--muted);font-weight:400;font-size:13px;letter-spacing:0;text-transform:none}
 .jx-formcard label small.jx-hint{display:block;margin:6px 0 0}
 /* posting the work you want */
-.jx-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);margin:-32px calc(50% - 50vw) 0;min-height:calc(100vh - 74px)}
-.jx-how{padding:56px max(var(--pad),calc(50vw - 560px)) 56px var(--pad);padding-left:max(var(--pad),calc(50vw - 590px));background:var(--night);color:#fff}
+.jx-split{display:grid;grid-template-columns:minmax(0,1fr) calc(520px + max(0px,(100vw - var(--wrap)) / 2));margin:-32px calc(50% - 50vw) 0;min-height:calc(100vh - 74px)}
+.jx-how{padding:56px 48px 56px var(--pad);background:var(--night);color:#fff}
 .jx-how h1{color:#fff;font-size:clamp(34px,4vw,54px);letter-spacing:-.04em;line-height:1.04;margin:0 0 14px}
 .jx-how .jx-small{color:var(--mute);max-width:52ch}
 .jx-steps{list-style:none;counter-reset:s;margin:32px 0;padding:0;display:grid;gap:18px;max-width:460px}
 .jx-steps li{counter-increment:s;display:grid;grid-template-columns:40px 1fr;gap:2px 14px}
 .jx-steps li::before{content:counter(s);grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:var(--brass-hi);font-weight:700}
 .jx-steps b{color:#fff}.jx-steps span{color:#c9d5ee;font-size:15px}
-.jx-split .jx-formcard{margin:40px var(--pad);align-self:start}
+.jx-split .jx-formcard{margin:40px max(var(--gap),calc((100vw - var(--wrap)) / 2 + var(--gap))) 40px var(--gap);align-self:start;max-width:456px} /* T179: --pad grows with the window; inside this 520px column it squeezed the form to a sliver on wide screens */
 .jx-formcard{padding:28px;border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 30px 60px -36px rgba(12,26,54,.35)}
 .jx-formcard h1{font-size:30px;letter-spacing:-.03em}.jx-formcard .contact-form label{margin:12px 0}
 .jx-two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -706,7 +706,7 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
 .jx-code{font-size:28px!important;letter-spacing:.4em;text-align:center;font-weight:600}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 @media(max-width:1000px){.jx-body{grid-template-columns:1fr}.jx-aside{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.jx-apply-card{position:static;margin-top:8px}
-  .jx-split{grid-template-columns:1fr;min-height:0}.jx-how{padding:40px var(--pad)}.jx-split .jx-formcard{margin:-20px var(--pad) 32px;position:relative}}
+  .jx-split{grid-template-columns:1fr;min-height:0}.jx-how{padding:40px var(--pad)}.jx-split .jx-formcard{margin:-20px var(--pad) 32px;position:relative;max-width:none}}
 @media(max-width:760px){.jx-hero{padding-top:40px}.jx-search{grid-template-columns:1fr;padding:6px;border-radius:18px}
   .jx-search label{border-right:0;border-bottom:1px solid var(--line);padding:10px 14px}.jx-search label:nth-child(3){border-bottom:0}.jx-search button{margin-top:6px;min-height:52px}
   .jx-seg{display:flex}.jx-seg a{flex:1;justify-content:center;padding:0 10px;font-size:14px}
