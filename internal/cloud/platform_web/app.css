@@ -292,6 +292,12 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 @media(max-width:700px){.jobsband{grid-template-columns:1fr}}
 .hero .trip{flex-wrap:wrap}.hero .trip>input{width:0;flex:1;min-width:0}
 .trip-dates{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));flex-basis:100%;border-top:1px solid var(--line);padding:6px 0 0}
+.trip.compact .trip-dates{display:none}
+.trip-more,.hero .trip>.trip-more{flex:0 0 100%;width:100%;display:flex;align-items:center;gap:6px;min-height:40px;margin:2px 0 0;padding:6px 10px;background:none;border:0;border-top:1px solid var(--line);border-radius:0;color:var(--blue);font-size:14px;font-weight:600;box-shadow:none;justify-content:flex-start}
+.trip-more:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.trip-more[aria-expanded=true]:after{transform:translateY(2px) rotate(-135deg)}
+.trip-more:hover{background:none;color:var(--blue-dk,var(--blue));text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){.trip:not(.compact) .trip-dates{animation:trip-open .25s ease-out}@keyframes trip-open{from{opacity:0;transform:translateY(-6px)}}}
 .trip-dates label{color:var(--ink);font-size:14px;text-align:left;min-width:0;padding:0 8px;gap:0}
 .trip-dates label{grid-column:span 2}.trip-dates label:nth-child(-n+2){grid-column:span 3}.trip-dates :is(:nth-child(2),:nth-child(n+4)){border-left:1px solid var(--line)}
 .hero .trip-dates input{min-width:0;width:100%;padding:0;background:none;font-size:16px;min-height:44px;color:var(--ink);color-scheme:light}

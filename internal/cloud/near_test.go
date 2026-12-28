@@ -409,3 +409,21 @@ func TestNearbyLooksByItself(t *testing.T) {
 		t.Error("the hotels should rise in, and only without reduced motion")
 	}
 }
+
+// TestCompactHomeSearch (T182): the home search shows one line; dates and
+// guests open with a small button, and still show without JavaScript. The
+// choose-your-area box under a "location off" line had white words on its
+// light panel, like the finding pill: it has its own text colour now.
+func TestCompactHomeSearch(t *testing.T) {
+	s, _ := guideServer(t)
+	b := get(s, "/").Body.String()
+	for _, need := range []string{`class="row trip compact"`, `class="trip-more" aria-expanded="false" aria-controls="trip-dates"`, `<noscript><style>.trip.compact .trip-dates{display:grid}`, `id="trip-dates"`} {
+		if !strings.Contains(b, need) {
+			t.Errorf("home page lacks %s", need)
+		}
+	}
+	css, _ := platform.ReadFile("platform_web/near.css")
+	if pick := regexp.MustCompile(`\.n-pick\{[^}]*\}`).FindString(string(css)); !strings.Contains(pick, "color:") {
+		t.Errorf("the choose-your-area box takes the hero's white words: %s", pick)
+	}
+}
