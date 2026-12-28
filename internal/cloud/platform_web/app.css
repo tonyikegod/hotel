@@ -705,7 +705,11 @@ body:has(.focus-top){--tabs:0px;padding-bottom:env(safe-area-inset-bottom);backg
 .jx-steps b{color:#fff}.jx-steps span{color:#c9d5ee;font-size:15px}
 .jx-split .jx-formcard{margin:48px max(var(--gap),calc((100vw - var(--wrap)) / 2 + var(--gap))) 48px -64px;align-self:start;max-width:500px;position:sticky;top:96px;z-index:1;border:0;box-shadow:0 1px 2px rgba(12,26,54,.06),0 40px 80px -30px rgba(12,26,54,.45)} /* T180: floats over the edge of the dark panel and stays in view; T179: margins must not grow with the window */
 .jx-formtitle{font-size:24px;letter-spacing:-.02em;margin:0 0 4px}
-.jx-phone-note{display:none}.jx-formcard>.jx-formsub{margin:0 0 8px;color:var(--muted);font-size:15px} /* T179: --pad grows with the window; inside this 520px column it squeezed the form to a sliver on wide screens */
+.jx-phone-note{display:none}
+.jx-check{display:block;margin-top:6px;color:#b42318;font-size:14px;font-weight:500}
+.jx-fix{display:inline;min-height:0;padding:0;margin:0;background:none;border:0;box-shadow:none;color:var(--blue);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.contact-form [aria-invalid=true]{border-color:#d92d20;box-shadow:0 0 0 3px #fee4e2}
+.jx-formcard .jx-wide:disabled{opacity:.7;cursor:progress}.jx-formcard>.jx-formsub{margin:0 0 8px;color:var(--muted);font-size:15px} /* T179: --pad grows with the window; inside this 520px column it squeezed the form to a sliver on wide screens */
 .jx-formcard{padding:28px;border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 30px 60px -36px rgba(12,26,54,.35)}
 .jx-formcard h1{font-size:30px;letter-spacing:-.03em}.jx-formcard .contact-form label{margin:12px 0}
 .jx-two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}

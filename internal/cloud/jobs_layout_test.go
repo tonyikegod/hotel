@@ -36,3 +36,25 @@ func TestJobsPostPhoneSheet(t *testing.T) {
 		t.Errorf("phone rules at %d, tablet rules at %d", phone, tablet)
 	}
 }
+
+// TestJobsPostHelps (T184): the form for people looking for work gets its own
+// small script, on that page only, and the number rule it checks as people
+// type is the server's own.
+func TestJobsPostHelps(t *testing.T) {
+	s, _ := guideServer(t)
+	if b := get(s, "/jobs/post").Body.String(); !strings.Contains(b, asset("jobs.js")) {
+		t.Error("the form's script is missing")
+	}
+	if b := get(s, "/jobs").Body.String(); strings.Contains(b, asset("jobs.js")) {
+		t.Error("the jobs list loads the form's script")
+	}
+	js, _ := platform.ReadFile("platform_web/jobs.js")
+	if !strings.Contains(string(js), "/"+strings.Trim(ngMobile.String(), "/")+"/") {
+		t.Errorf("jobs.js checks numbers with another rule than the server's %s", ngMobile)
+	}
+	for _, need := range []string{"sessionStorage", "'Sending your code…'", "/api/suggest?q="} {
+		if !strings.Contains(string(js), need) {
+			t.Errorf("jobs.js lacks %s", need)
+		}
+	}
+}
