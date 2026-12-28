@@ -10,7 +10,7 @@
 .n-prev,.n-next2{position:absolute;top:40%;width:40px;height:40px;border-radius:99px;background:#fffe;color:var(--ink);font-size:26px}.n-prev{left:10px}.n-next2{right:10px}
 @media(max-width:860px){.n-cap b{font-size:19px}.n-prev,.n-next2{display:none}}
 .n-help{display:grid;gap:14px;justify-items:start;max-width:520px;margin:12px 0 0}
-.n-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;width:100%;padding:16px;background:var(--soft);border-radius:14px}
+.n-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;width:100%;padding:16px;background:var(--soft);border-radius:14px;color:var(--ink,#0c1a36)}
 .n-pick b,.n-pick button{grid-column:1/-1}
 .n-pick label{margin:0;min-width:0}
 .n-pin{display:grid;place-items:center}

@@ -283,3 +283,15 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
  document.addEventListener('click',e=>{if(!form.contains(e.target))shut()});
  box.addEventListener('blur',()=>setTimeout(()=>{if(!form.contains(document.activeElement))shut()},200));
 });
+
+// T182: the home search shows one line, the place, Near me and Search. Dates
+// and guests open with the small button under it, or when the place is
+// tapped; they stay open when they already hold something (back button).
+document.querySelectorAll('form.trip').forEach(f=>{
+ const more=f.querySelector('.trip-more'),d=f.querySelector('.trip-dates');if(!more||!d)return;
+ const set=open=>{f.classList.toggle('compact',!open);more.setAttribute('aria-expanded',open);more.textContent=open?'Hide dates and guests':'Add dates and guests'};
+ const held=()=>{if([...d.querySelectorAll('input')].some(i=>i.value!==i.defaultValue))set(true)};
+ set(false);held();addEventListener('pageshow',held);addEventListener('load',held); // the browser puts back what was typed after this runs
+ more.onclick=()=>{const open=f.classList.contains('compact');set(open);if(open)d.querySelector('input')?.focus()};
+ f.querySelector('input[name=q]')?.addEventListener('pointerdown',()=>f.classList.contains('compact')&&set(true));
+});
