@@ -79,7 +79,7 @@
 <section class="jx-how"><p class="jx-crumbs"><a href="/jobs">Hotel jobs</a><span aria-hidden="true">/</span><a href="/jobs/people">People looking for work</a></p>
 <h1>Let hotels find you</h1><p class="jx-lead">Post the hotel work you want and where. Hotels on {{brand}} can see it and call you.</p>
 <ol class="jx-steps"><li><b>Say what you want</b><span>The kind of work, your state and your town.</span></li><li>{{if eq .By "email"}}<b>Confirm your email</b><span>We email you a 6-digit code.</span>{{else}}<b>Confirm your phone</b><span>We text you a 6-digit code.</span>{{end}}</li><li><b>Hotels call you</b><span>Your post shows for 60 days. Post again to keep it up.</span></li></ol>
-<p class="jx-small">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{if eq .By "email"}} Your email is never shown.{{end}}{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
+<p class="jx-small jx-who">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{if eq .By "email"}} Your email is never shown.{{end}}{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
 <div class="jx-formcard">
 <h2 class="jx-formtitle">Post the work you want</h2><p class="jx-formsub">It takes about a minute.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
@@ -92,7 +92,7 @@
 <label>Town<input name="town" required maxlength="60" autocomplete="address-level2" placeholder="Where you can work" value="{{.P.Town}}"></label></div>
 <label>About you <small>Optional</small><textarea name="details" rows="4" maxlength="600" placeholder="Your experience and when you can start. Don’t write your number here.">{{.P.Details}}</textarea></label>
 <label class="tick jx-agree"><input type="checkbox" name="agree" value="1" required>Hotels on {{brand}} may call me about work.</label>
-<button class="jx-wide">{{if eq .By "email"}}Email me a code{{else}}Text me a code{{end}}</button></form>
+<button class="jx-wide">{{if eq .By "email"}}Email me a code{{else}}Text me a code{{end}}</button><p class="jx-small jx-phone-note">Only hotels on {{brand}} see your number.{{if eq .By "email"}} Your email is never shown.{{end}}</p></form>
 {{else}}<p class="error" role="alert">Codes can’t be sent right now, so posts can’t be checked. Please try again later.</p>{{end}}
 <p class="jx-small">Already posted? <a href="/jobs/remove">Remove your post</a>. Posting again with the same {{if eq .By "email"}}email{{else}}number{{end}} replaces it.</p></div>
 </div>
