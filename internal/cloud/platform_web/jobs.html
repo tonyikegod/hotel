@@ -81,6 +81,7 @@
 <ol class="jx-steps"><li><b>Say what you want</b><span>The kind of work, your state and your town.</span></li><li>{{if eq .By "email"}}<b>Confirm your email</b><span>We email you a 6-digit code.</span>{{else}}<b>Confirm your phone</b><span>We text you a 6-digit code.</span>{{end}}</li><li><b>Hotels call you</b><span>Your post shows for 60 days. Post again to keep it up.</span></li></ol>
 <p class="jx-small">The public sees your first name, the work and your town. Only hotels registered on {{brand}} see your number.{{if eq .By "email"}} Your email is never shown.{{end}}{{with .Stats}}{{if .Hotels}} {{num .Hotels}} hotel{{if ne .Hotels 1}}s are{{else}} is{{end}} hiring now.{{end}}{{end}}</p></section>
 <div class="jx-formcard">
+<h2 class="jx-formtitle">Post the work you want</h2><p class="jx-formsub">It takes about a minute.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{if .By}}<form method="post" action="/jobs/post" class="contact-form">
 <label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" value="{{.P.Name}}"></label>
