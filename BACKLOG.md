@@ -212,6 +212,7 @@ apply to every task here.
 | T173 | Real 2 GB VPS and 24-hour soak: `tools/loadtest/capacity.sh` on a staging VPS of the size to buy, load from a second machine, 24 h with reconnects and a backup; record p50/p95/p99, memory, files, disk | P0 | M | T167, owner: staging VPS | [ ] |
 | T174 | Release sign-off on real machines: staged upgrade and rollback of a signed build on a staging VPS and a Windows 10/11 PC, power cut during update, restore drill with timings (docs/pilot-checklist.md) | P0 | M | T01, owner: machines | [ ] |
 | T175 | Map pilot with people: 200 hotels across states and address qualities, reviewed by trusted people; building and street accuracy, wrong pins, unlocated share. T111 and T139–T145 stay [~] until then | P1 | M | T145, owner: reviewers | [ ] |
+| T181 | Home page: "Finding hotels near you" pill readable (it was white on white); nearby hotels found by themselves (asked once per tab as the page opens, at once after an earlier yes, a plain line on turning location on after a no); hotels rise into place | P0 | S | T109, T147 | [~] |
 | T177 | How many hotel databases the VPS keeps open follows a container's or systemd service's memory limit, not the whole machine's (found by the 2 GB runs of T167) | P1 | S | T104 | [~] |
 | T176 | Change room during a stay (T64 rest): [design](docs/change-room-design.md) written; scenario tests come with the code; the bill side waits for the accounting work and the owner | P2 | M | T64, accounting | [ ] |
 

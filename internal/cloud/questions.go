@@ -173,7 +173,7 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 			{"Can I receive booking alerts on Telegram?", "Yes. Configure the owner's Telegram connection and choose the alerts you want.", false},
 		}},
 		{"discover", "Finding hotels", []Question{
-			{"How do I find hotels near me?", "Tap Use my location and allow location access, or search for a town or area instead.", false},
+			{"How do I find hotels near me?", "Open the home page and allow location when your browser asks: the hotels near you show by themselves. Or tap Near me later, or search for a town or area.", false},
 			{"Can I search without sharing my location?", "Yes. Type a hotel name, city, area or state.", false},
 			{"Can I search by my budget?", "Yes. The Find a hotel page offers a starting nightly price range for hotels with known prices.", false},
 			{"Can I sort hotels by guest rating?", "Yes. The search filters include rating and a highest-rating sort for hotels with reviews.", false},
