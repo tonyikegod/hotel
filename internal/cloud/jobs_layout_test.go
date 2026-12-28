@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -21,5 +22,17 @@ func TestJobsPostFormIsNotSqueezed(t *testing.T) {
 	}
 	if regexp.MustCompile(`^\S+ var\(--pad\)`).MatchString(rule[1]) || rule[1] == "40px var(--pad)" {
 		t.Errorf("the form's margins grow with the window: %s", rule[1])
+	}
+}
+
+// TestJobsPostPhoneSheet (T183): on phones the form is a sheet with big
+// fields. Its rules must come after the tablet ones, or they lose to them
+// (the first try did).
+func TestJobsPostPhoneSheet(t *testing.T) {
+	b, _ := platform.ReadFile("platform_web/app.css")
+	css := string(b)
+	tablet, phone := strings.Index(css, ".jx-split .jx-formcard{margin:-20px"), strings.Index(css, "T183: phones")
+	if tablet < 0 || phone < tablet {
+		t.Errorf("phone rules at %d, tablet rules at %d", phone, tablet)
 	}
 }
