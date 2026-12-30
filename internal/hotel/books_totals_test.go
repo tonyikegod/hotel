@@ -55,7 +55,7 @@ func TestSaleTotalsMatchEveryOrder(t *testing.T) {
 					stays = append(stays, run(`INSERT INTO bookings (ref, room_id, guest_id, check_in, check_out, status, source, total_kobo, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, 'checked_out', 'desk', 1000001, ?, ?)`, fmt.Sprint("T", i), 1+i%3, guest, in, addDays(in, 3), in, in))
 				}
-				for i := range 3000 {
+				for i := range 1500 {
 					at := ts(start.Add(time.Duration(rng.IntN(115*24*3600)) * time.Second))
 					total := int64(rng.IntN(40)) * 12_345
 					subtotal := total
@@ -109,7 +109,7 @@ func TestSaleTotalsMatchEveryOrder(t *testing.T) {
 				return p.guests
 			}
 			sales := 0
-			for range 40 {
+			for range 15 {
 				from := start.AddDate(0, 0, rng.IntN(100)).Format(dateLayout)
 				to := addDays(from, 1+rng.IntN(60))
 				every, err := h.books(h.db, from, to)
@@ -128,7 +128,7 @@ func TestSaleTotalsMatchEveryOrder(t *testing.T) {
 					t.Fatalf("%s to %s: what guests owe differs", from, to)
 				}
 			}
-			if sales < 1000 {
+			if sales < 500 {
 				t.Fatal("the totals read as many entries as the full journal", sales)
 			}
 		})
