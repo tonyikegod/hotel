@@ -132,3 +132,17 @@ func TestDarkModeComesLast(t *testing.T) {
 		}
 	}
 }
+
+func TestScriptsAreSentWithoutNotes(t *testing.T) {
+	for in, want := range map[string]string{
+		"// why\na(); // kept\n  // more\nb('// not a note');\n": "a(); // kept\nb('// not a note');\n",
+		"x = `one\n// two\n`;\n":                                 "x = `one\n// two\n`;\n",
+	} {
+		if got := string(withoutNotes("a.js", []byte(in))); got != want {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+	if w := asset(t, "/desk.js", nil); w.Code != 200 || strings.Contains(w.Body.String(), "\n// The desk") || !strings.Contains(w.Body.String(), "function deskPage()") {
+		t.Error("desk.js", w.Code)
+	}
+}
