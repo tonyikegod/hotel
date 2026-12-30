@@ -239,10 +239,6 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-tabs{gap:20px}.ac-tabs .full{display:none}.ac-tabs .brief{display:inline}
   .ac-tools label{flex:1 1 140px}.ac-tools .btn{margin-left:0}
 }
-@media (max-width:640px){.ac-paper .then{display:none!important}.ac-paper th:nth-child(2),.ac-paper td:nth-child(2){padding-right:20px}
-  .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
-@media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
-@media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}
 
 /* Keep the period and checks next to the amounts they describe. */
 .ac-refresh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 18px}
@@ -272,3 +268,8 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-agree td[data-label]::before{content:attr(data-label);color:var(--text-2)}
   .ac-agree td:last-child{padding-bottom:14px;border-bottom:1px solid var(--line)}
 }
+
+@media (max-width:640px){.ac-paper .then{display:none!important}.ac-paper th:nth-child(2),.ac-paper td:nth-child(2){padding-right:20px}
+  .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
+@media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
+@media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}

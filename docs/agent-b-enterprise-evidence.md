@@ -11,7 +11,7 @@ PR 201 proposes AccountingEventV1 and ProjectAccountingV1 preflight. No enterpri
 
 Before integration, agree the control accounts, posting and reversal evidence with A. Bind property to the authenticated Hotel, check staff permission and maker/checker, compare immutable inputs on property/domain/source/revision/operation replay and check the open month inside Hotel.write. Store source, authorization, audit and logChange atomically. Use signed NGN kobo and hotel civil dates with exclusive upper bound for reports. ReviewOrder uses an inclusive as-of day. Require source and policy revisions, a stable cursor and copy freshness for durable reports. Test the approved adapter and its fixtures on both sides. No migration number reserved.
 
-Hotel.Books derives profit from the journal. Existing expense payments already affect it. Stock.moveStock (Hotel receiver) updates quantities, using round3 and REAL quantities. POS recipes and sale depletion remain authoritative. A typed item cost cannot establish the value of historical receipts. Keep purchase expensing until approved opening quantities, values, policy version, cutoff, closed history and sample control totals reconcile. No historical re-import.
+Hotel.Books derives profit from the journal. Existing expense payments already affect it. Hotel.moveStock updates quantities, using round3 and REAL quantities. POS recipes and sale depletion remain authoritative. A typed item cost cannot establish the value of historical receipts. Keep purchase expensing until approved opening quantities, values, policy version, cutoff, closed history and sample control totals reconcile. No historical re-import.
 
 ## Changes and evidence
 
@@ -27,9 +27,13 @@ The two overview reads can straddle a server write. Request sequencing prevents 
 
 ## Reproduce and decide
 
-- Run node --test scripts/accounts-overview.test.cjs. Three local tests passed for out-of-order requests, retry and kobo readouts. Gzip level 9 of the deferred CSS, JS and HTML measured 5,428, 9,340 and 9,187 bytes. Verify the separate staff cap in CI.
+- Run node --test scripts/accounts-overview.test.cjs. Three local tests passed for out-of-order requests, retry and kobo readouts. Gzip level 9 of the deferred CSS, JS and HTML measured 5,430, 9,340 and 9,187 bytes. Verify the separate staff cap in CI.
 - Local browser binary missing and cloud preview connection refused. Check 320, 360, 390, 768, 1024 and 1366 px with large negative and positive figures, an empty month, failed refresh, arrow keys, discrepancy drilldown, keyboard focus and screen reader. Validate on physical devices.
 - Initial CI 52757239500 stopped at formatting. Corrected in f198a3c, which passed gofmt and vet. Check final PR jobs separately. Run go test -count=1 -race -timeout 30m ./... and go test -bench=. -benchtime=1x -benchmem ./internal/financeops on isolated staging. BenchmarkShadow covers 100k and 1M receipts. BenchmarkFullMonth covers 10k assets. No throughput claim.
 - Fixture SHA-256 for shadow_test.go is 26039ec65701b8d2934c6a96dc86359e3b81ea2728c861d24ad219b8dcf2092c. For analysis_test.go it is a8bf78b8528e6dff385b244452219551662fbf743d243624670c6d985096a166.
 - Require full CI, independent accounting review, versioned opening approvals, old/new edge replay and restore, mixed booking/POS benchmarks, real 24-hour 2 GB soak, signed builds and consenting pilot. No tax rates or commercial changes. Remaining B11 cases are open unless covered by named tests.
 - Rollback this draft by reverting its commits. No data conversion. Future stateful rollout needs a WAL-consistent backup, tested isolated restore and reconciliation of every subsequent source before cutover.
+
+## Concurrent review with PR 205
+
+Both drafts edit the three deferred Accounts files. The first local three-way merge exposed a CSS end-of-file conflict. Moving the overview rules before the existing 640px media query resolved it without copying the bank styles. The three files then merged cleanly against the reviewed #205 snapshot. The combined working copy passed all seven tests from scripts/accounts-overview.test.cjs and tools/uicheck/bank-preview.test.cjs. The three overview tests failed on the original base. Recheck after either head changes. Run tools/uicheck/accounts.py against an isolated demo build in light and dark modes before approval.
