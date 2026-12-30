@@ -941,7 +941,7 @@ checked against the open-source tinytuya library in
   the hotel PC was off at that time, the switch is made when it is back, up
   to 12 hours late. A device on because of its schedule is not reported as
   tamper.
-- **Checks:** every 10 minutes the hotel PC checks each device in turn, one at a time.
+- **Checks:** on startup and every 15 seconds by default the hotel PC reads each device in turn, one at a time, with a four-second deadline per fast probe. Unchanged healthy readings are recorded at most once a minute; changes and failures are recorded immediately. The original 10-minute energy and tamper sweep still runs. A large property or multiple devices timing out can extend a full health round; the checks never run in overlapping batches.
 - **Power for cleaning:** housekeeping (and the front desk) can switch an
   empty room's power on from the Power page. It goes off again by itself
   after **30 minutes**. While it runs, it is not reported.
@@ -954,7 +954,7 @@ checked against the open-source tinytuya library in
   been off and comes back on.
 - **A device that does not answer 3 checks in a row** is marked "not
   answering" and the owner gets one alert. It resolves itself when the device
-  answers again.
+  answers again; the front desk receives a recovery notification. A device not answering is not proof that mains electricity failed: network, device or credential faults can cause the same symptom. For verified site-wide or mains outages use a separately powered voltage/UPS sensor and keep the hotel computer and network running on backup power. Remote alerts also require connectivity.
 - Incidents are saved, so restarting the hotel PC never sends the same alert
   twice. Past incidents are listed on the Power page, with how they ended.
 - **Manual control:** the front desk can switch any device on or off, or check it, from the Power page.
