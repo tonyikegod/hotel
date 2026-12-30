@@ -325,8 +325,17 @@ func (h *Hotel) recordHealth(tx *sql.Tx, now time.Time, id int64, state, errMsg 
 	if _, err := tx.Exec(`UPDATE power_devices SET fail_count = 0, health = 'ok' WHERE id = ?`, id); err != nil {
 		return err
 	}
-	if _, err := resolveIncidents(tx, now, "device answered again", "", "kind = 'unreachable' AND device_id = ?", id); err != nil {
+	if n, err := resolveIncidents(tx, now, "device answered again", "", "kind = 'unreachable' AND device_id = ?", id); err != nil {
 		return err
+	} else if n > 0 {
+		var name string
+		if err := tx.QueryRow(`SELECT name FROM power_devices WHERE id = ?`, id).Scan(&name); err != nil {
+			return err
+		}
+		if err := h.notify(tx, now, NotePower, "Power device responding again: "+name,
+			"Communication restored. This does not verify the hotel's mains supply.", "#/power", ""); err != nil {
+			return err
+		}
 	}
 	if state == "off" {
 		if _, err := tx.Exec(`UPDATE power_devices SET tamper_ack = 0 WHERE id = ?`, id); err != nil {
