@@ -678,24 +678,30 @@ function app() {
     async openChange() {
       const b = this.folio.booking;
       this.chg = { ref: b.ref, status: b.status, check_in: b.check_in, check_out: b.check_out, room_id: String(b.room_id),
-        pricing: 'keep', rate: '', reason: '', rooms: [], preview: null, err: '' };
+        pricing: 'keep', rate: '', reason: '', from: b.status === 'checked_in' ? this.today : b.check_in, rooms: [], preview: null, err: '' };
       await this.chgRooms();
     },
     async chgRooms() {
       const c = this.chg;
       if (!c) return;
       // A guest already in only needs the room from today on.
-      const from = c.status === 'checked_in' && c.check_in < this.today ? this.today : c.check_in;
+      const from = c.from > c.check_in && c.from < c.check_out ? c.from : c.status === 'checked_in' && c.check_in < this.today ? this.today : c.check_in;
       c.rooms = [];
       if (c.check_out > from) {
         const q = new URLSearchParams({ check_in: from, check_out: c.check_out, except: c.ref });
         c.rooms = (await this.api('GET', '/free-rooms?' + q).catch(() => [])) || [];
       }
+      // Their own room stays on the list, also when it is sold for later nights.
+      const b = this.folio.booking;
+      if (c.rooms.length && !c.rooms.some(r => r.id === b.room_id)) c.rooms.unshift({ id: b.room_id, number: b.room_number, type_name: b.room_type });
       this.chgPreview();
     },
+    // Only the rest of the stay moves (T176): the first nights stay in the
+    // room they were in, on the same bill.
+    chgPart() { const c = this.chg; return !!c && Number(c.room_id) !== this.folio.booking.room_id && c.from > c.check_in && c.from < c.check_out; },
     chgBody(preview) {
       const c = this.chg;
-      return { check_in: c.check_in, check_out: c.check_out, room_id: Number(c.room_id), pricing: c.pricing,
+      return { from: this.chgPart() ? c.from : '', check_in: c.check_in, check_out: c.check_out, room_id: Number(c.room_id), pricing: c.pricing,
         rate_kobo: toKobo(c.rate), reason: c.reason, preview };
     },
     async chgPreview() {
@@ -708,6 +714,35 @@ function app() {
       if (c.check_out <= c.check_in) { c.err = 'The departure must be after the arrival.'; return; }
       try { c.preview = await this.api('POST', `/bookings/${c.ref}/change`, this.chgBody(true)); }
       catch (e) { c.err = e.message; }
+    },
+    // ---- a stay in two rooms (T176) ----
+    stayRooms() { return (this.folio && this.folio.rooms) || []; },
+    stayRoomsText() { return this.roomsText(this.stayRooms()); },
+    roomsText(l) { return (l || []).map((r, i) => (i ? 'then room ' : 'Room ') + r.room + ' ' + fmtDate(r.from) + ' to ' + fmtDate(r.to)).join(', '); },
+    // The rooms of a stay, each once: "Rooms 101 and 205".
+    roomNames(l, b) {
+      const n = [...new Set((l || []).map(r => r.room))];
+      return n.length > 1 ? 'Rooms ' + n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : 'Room ' + (n[0] || b.room_number);
+    },
+    // The move still to come: the first room after the one the guest is in.
+    nextRoom() {
+      const l = this.stayRooms(), b = this.folio && this.folio.booking; if (!l.length || !['confirmed', 'checked_in'].includes(b.status)) return null;
+      const at = l.map(r => r.room_id).lastIndexOf(b.room_id);
+      return l.slice(at + 1).find(r => r.to > this.today) || null;
+    },
+    moveDue() { const n = this.nextRoom(); return !!n && this.folio.booking.status === 'checked_in' && n.from <= this.today; },
+    async moveNow() {
+      const n = this.nextRoom(), b = this.folio.booking; if (!n) return;
+      if (!await this.confirmAsk('Move ' + b.guest.name + ' to room ' + n.room + ' now?', { body: 'Room ' + b.room_number + ' goes to cleaning. The bill stays the same.', yes: 'Move to room ' + n.room })) return;
+      const r = await this.sendRoom('/bookings/' + b.ref + '/change', { room_id: n.room_id, from: this.today, pricing: 'keep', reason: 'Planned move' }, { room: 'Choose another room' });
+      if (r === 'room') return this.openChange();
+      if (r) { this.toast('Now in room ' + n.room); this.load(); }
+    },
+    async dropMove() {
+      const n = this.nextRoom(), b = this.folio.booking; if (!n) return;
+      if (!await this.confirmAsk('Stay in room ' + b.room_number + '?', { body: 'The move to room ' + n.room + ' is dropped, if room ' + b.room_number + ' is still free for those nights. The price stays as it is now.', yes: 'Drop the move' })) return;
+      const from = b.status === 'checked_in' && n.from < this.today ? this.today : n.from;
+      if (await this.run(() => this.api('POST', '/bookings/' + b.ref + '/change', { room_id: b.room_id, from, pricing: 'keep', reason: 'Move dropped' }), 'The guest stays in room ' + b.room_number)) this.load();
     },
     diffText(p) {
       const d = p.new_total_kobo - p.old_total_kobo;
@@ -722,7 +757,7 @@ function app() {
       const parts = [];
       if (c.old_check_in !== c.new_check_in || c.old_check_out !== c.new_check_out)
         parts.push(fmtDate(c.old_check_in) + ' – ' + fmtDate(c.old_check_out) + ' → ' + fmtDate(c.new_check_in) + ' – ' + fmtDate(c.new_check_out));
-      if (c.old_room_id !== c.new_room_id) parts.push('room ' + c.old_room + ' → ' + c.new_room);
+      if (c.old_room_id !== c.new_room_id) parts.push('room ' + c.old_room + ' → ' + c.new_room + (c.from ? ' from ' + fmtDate(c.from) : ''));
       if (c.old_total_kobo !== c.new_total_kobo) parts.push('room charge ' + naira(c.old_total_kobo) + ' → ' + naira(c.new_total_kobo));
       return parts.join(' · ') || 'price checked';
     },

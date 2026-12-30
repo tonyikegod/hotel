@@ -196,9 +196,9 @@ func (h *Hotel) Overview(ctx context.Context, month string) (OwnerOverview, erro
 	// evenly over its nights).
 	rows, err = h.db.QueryContext(ctx, `SELECT t.name,
 		(SELECT COUNT(*) FROM rooms x WHERE x.room_type_id = t.id AND x.active = 1),
-		b.check_in, b.check_out, b.total_kobo
+		b.check_in, b.check_out, b.total_kobo, b.stay_in, b.stay_out
 		FROM room_types t LEFT JOIN rooms r ON r.room_type_id = t.id
-		LEFT JOIN bookings b ON b.room_id = r.id AND b.status IN ('confirmed', 'checked_in', 'checked_out') AND +b.check_in < ? AND b.check_out > ?
+		LEFT JOIN stay_rooms b ON b.room_id = r.id AND b.status IN ('confirmed', 'checked_in', 'checked_out') AND +b.check_in < ? AND b.check_out > ?
 		ORDER BY t.id`, to, from)
 	if err != nil {
 		return o, err
@@ -208,9 +208,9 @@ func (h *Hotel) Overview(ctx context.Context, month string) (OwnerOverview, erro
 	for rows.Next() {
 		var name string
 		var rooms int
-		var in, out *string
+		var in, out, stayIn, stayOut *string
 		var total *int64
-		if err := rows.Scan(&name, &rooms, &in, &out, &total); err != nil {
+		if err := rows.Scan(&name, &rooms, &in, &out, &total, &stayIn, &stayOut); err != nil {
 			rows.Close()
 			return o, err
 		}
@@ -223,7 +223,7 @@ func (h *Hotel) Overview(ctx context.Context, month string) (OwnerOverview, erro
 		if in == nil || total == nil {
 			continue
 		}
-		nights := int(mustDate(*out).Sub(mustDate(*in)).Hours() / 24)
+		nights := int(mustDate(*stayOut).Sub(mustDate(*stayIn)).Hours() / 24) // of the whole stay, also when it changes room
 		a, b := max(*in, from), min(*out, to)
 		inside := int(mustDate(b).Sub(mustDate(a)).Hours() / 24)
 		if nights > 0 && inside > 0 {
