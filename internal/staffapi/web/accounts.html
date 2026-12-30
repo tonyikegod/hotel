@@ -18,18 +18,32 @@
     <template x-for="t in acTabs()" :key="t[0]"><button :aria-current="actab===t[0]" @click="showAccounts(t[0])"><span x-text="t[1]"></span><em x-show="t[0]==='journals' && jvWaiting" x-text="jvWaiting"></em></button></template>
   </nav>
 
+  <p class="ac-nil" role="status" x-show="acStatus==='loading'">Loading accounts…</p>
+  <p class="ac-nil" role="alert" x-show="acStatus==='dates'">Choose both dates. The end date must be on or after the start date.</p>
+  <div class="ac-refresh" x-show="acStatus==='error' || acStatus==='mismatch'" role="alert">
+    <span x-text="acStatus==='mismatch' ? 'The report dates do not agree. Refresh to load the same period.' : 'Couldn’t load these dates. Check your connection and try again.'"></span>
+    <button class="btn sm ghost" @click="loadAccounts()">Try again</button>
+  </div>
+
   <!-- ==== Overview ==== -->
-  <template x-if="actab==='overview' && acBooks && acS"><div>
+  <template x-if="actab==='overview' && acStatus==='ready' && acBooks && acS"><div>
+        <div class="ac-refresh">
+          <div><b x-text="acStateText()"></b>
+            <small x-text="'Through ' + fmtDate(acS.upto) + ' · Loaded at ' + acReadAt + ' (device time) · Sync time unavailable'"></small>
+          </div>
+          <button class="btn sm ghost" @click="loadAccounts()">Refresh</button>
+        </div>
         <section class="ac-state" aria-label="How the period went">
-          <div>
-            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Loss before tax' : 'Profit before tax'"></p>
-            <strong class="big" x-text="naira(Math.abs(acBooks.profit_kobo))"></strong>
+          <div class="ac-figures">
+            <p class="q" x-text="acS.net_profit?.kobo < 0 ? 'Net loss' : 'Net profit'"></p>
+            <strong class="big" :style="acFit(acS.net_profit?.kobo)" x-text="acMoney(acS.net_profit?.kobo, true)"></strong>
             <dl>
-              <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="naira(acBooks.income_kobo)"></dd></div>
-              <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="naira(acBooks.expenses_kobo)"></dd></div>
+              <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="acMoney(acBooks.income_kobo)"></dd></div>
+              <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="acMoney(acBooks.expenses_kobo)"></dd></div>
             </dl>
           </div>
-          <div class="ac-days" x-show="acBooks.days.length">
+          <p class="ac-empty" x-show="acBooks.entries === 0">No entries for these dates. Choose another period to see activity.</p>
+          <div class="ac-days" x-show="acBooks.entries && acBooks.days.length">
             <p class="ac-read" aria-live="polite" x-text="acRead()"></p>
             <div class="ac-plot" role="group" tabindex="0" :aria-label="'Earned and spent, ' + periodText() + '. Use the left and right arrow keys to read each bar.'" :style="acSplit()"
               @mouseleave="acAt = -1" @blur="acAt = -1" @keydown.left.prevent="acMove(-1)" @keydown.right.prevent="acMove(1)">
@@ -43,6 +57,25 @@
         </section>
 
 
+        <p class="alert" x-show="acBooks.not_arrived" x-text="acBooks.not_arrived + (acBooks.not_arrived === 1 ? ' booking counts' : ' bookings count') + ' as room income although the guest never checked in. Check them in, or mark them as no-shows, before you export.'"></p>
+
+        <template x-if="acBooks.checks.length"><details class="ac-agree" :class="acOff() && 'off'" :open="acOff() > 0">
+          <summary><i x-icon="check" x-show="!acOff()"></i><i x-icon="alert" x-show="acOff()"></i>
+            <span x-text="acOff() ? acOff() + ' of ' + acBooks.checks.length + ' figures differ from the reports' : 'All ' + acBooks.checks.length + ' figures agree with the reports'"></span><u>Compare</u></summary>
+          <div class="tablewrap"><table>
+            <tr><th>Figure</th><th class="right">Accounts</th><th class="right">Reports</th><th></th></tr>
+            <template x-for="c in acBooks.checks" :key="c.name"><tr>
+              <td x-text="c.name"></td><td class="right mono" data-label="Accounts" x-text="acMoney(c.books_kobo)"></td><td class="right mono" data-label="Reports" x-text="acMoney(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
+          </table></div>
+        </details></template>
+
+    <section class="ac-sheet">
+      <header><h2>How profit was calculated</h2>
+        <button class="btn sm ghost" @click="acShow='profit'; showAccounts('statements')">Profit and loss</button></header>
+      <dl class="ac-four">
+        <template x-for="r in acResults()" :key="r.name"><div><dt x-text="r.name"></dt><dd class="mono" x-text="r.amount"></dd></div></template>
+      </dl>
+    </section>
     <section class="ac-sheet ac-eq">
       <header><div><h2>What the hotel has and owes</h2><p x-text="'On ' + fmtDate(acS.upto) + '. Everything it has was paid for by what it owes and what the owner put in or earned.'"></p></div>
         <button class="btn sm ghost" @click="acShow='balance'; showAccounts('statements')">Balance sheet</button></header>
@@ -74,21 +107,10 @@
         <p class="ac-nil" x-show="acS.has_opening && !acS.notes.length">Nothing is missing that we know of.</p>
       </section>
     </div>
-        <p class="alert" x-show="acBooks.not_arrived" x-text="acBooks.not_arrived + (acBooks.not_arrived === 1 ? ' booking counts' : ' bookings count') + ' as room income although the guest never checked in. Check them in, or mark them as no-shows, before you export.'"></p>
-
-        <template x-if="acBooks.checks.length"><details class="ac-agree" :class="acOff() && 'off'" :open="acOff() > 0">
-          <summary><i x-icon="check" x-show="!acOff()"></i><i x-icon="alert" x-show="acOff()"></i>
-            <span x-text="acOff() ? acOff() + ' of ' + acBooks.checks.length + ' figures differ from the reports' : 'All ' + acBooks.checks.length + ' figures agree with the reports'"></span><u>Compare</u></summary>
-          <div class="tablewrap"><table>
-            <tr><th>Figure</th><th class="right">Accounts</th><th class="right">Reports</th><th></th></tr>
-            <template x-for="c in acBooks.checks" :key="c.name"><tr>
-              <td x-text="c.name"></td><td class="right mono" x-text="exact(c.books_kobo)"></td><td class="right mono" x-text="exact(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
-          </table></div>
-        </details></template>
   </div></template>
 
   <!-- ==== Statements ==== -->
-  <template x-if="actab==='statements' && acS"><div>
+  <template x-if="actab==='statements' && acStatus==='ready' && acS"><div>
     <div class="ac-tools">
       <div class="ac-seg" role="group" aria-label="Statement">
         <template x-for="x in acKindsOf" :key="x[0]"><button :aria-pressed="acShow===x[0]" @click="acShow=x[0]" x-text="x[1]"></button></template></div>
@@ -121,7 +143,7 @@
   </div></template>
 
   <!-- ==== Accounts: the list, and one account's page ==== -->
-  <template x-if="actab==='accounts' && acNames && !acL"><div>
+  <template x-if="actab==='accounts' && acStatus==='ready' && acNames && !acL"><div>
     <div class="ac-tools">
       <label class="find">Find an account <input type="search" x-model="acFind" placeholder="Name or number"></label>
       <label class="tick"><input type="checkbox" x-model="acAll"> Show unused accounts</label>
@@ -148,7 +170,7 @@
     </section>
   </div></template>
 
-  <template x-if="actab==='accounts' && acL"><div>
+  <template x-if="actab==='accounts' && acStatus==='ready' && acL"><div>
     <button class="btn sm quiet ac-back" @click="acL = null; acLKey = ''"><i x-icon="back"></i>All accounts</button>
     <section class="ac-sheet">
       <header><div><h2 x-text="acL.account.name"></h2><p x-text="acL.account.code + ', ' + acTypes[acL.account.type].toLowerCase() + '. ' + acL.account.use + '.'"></p></div>
@@ -204,7 +226,7 @@
   </div></template>
 
   <!-- ==== Daily entries ==== -->
-      <template x-if="actab==='journal' && acBooks"><div>
+      <template x-if="actab==='journal' && acStatus==='ready' && acBooks"><div>
         <div class="ac-tools">
           <label>Account <select :value="acAccount" @change="acAccount = $event.target.value; loadJournal()"><option value="">All accounts</option>
             <template x-for="t in acBooks.accounts" :key="t.name"><option :value="t.name" :selected="t.name === acAccount" x-text="t.name"></option></template></select></label>

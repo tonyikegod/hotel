@@ -20,28 +20,72 @@ function accountsPage() {
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
+    acRequest: 0, acStatus: '', acReadAt: '',
     async loadAccounts() {
+      const id = ++this.acRequest, tab = this.actab;
+      const report = ['overview', 'statements', 'accounts', 'journal'].includes(tab);
+      if (report && this.rp.custom && (!this.rp.from || !this.rp.to || this.rp.to < this.rp.from)) {
+        this.acStatus = 'dates';
+        return;
+      }
+      this.acStatus = report ? 'loading' : '';
+      try {
+        await this.acFetch(id, tab);
+      } finally {
+        if (report && id === this.acRequest && this.acStatus === 'loading') this.acStatus = 'error';
+      }
+    },
+    async acFetch(id, tab) {
+      const current = () => this.acRequest === id && this.actab === tab;
       if (!this.rp.month) this.rp.month = this.today.slice(0, 7);
       if (!this.rp.from) { this.rp.from = this.rp.month + '-01'; this.rp.to = this.today; }
       const { from, to } = this.period(), q = `?from=${from}&to=${to}`;
       if (this.actab === 'quickbooks') return this.loadQB();
       if (this.actab === 'closing') return this.loadClosing();
-      if (!this.acNames || this.actab === 'accounts') this.acNames = await this.run(() => this.api('GET', '/accounts/names')) || this.acNames;
-      if (this.actab === 'journals') return this.loadWritten();
+      if (!this.acNames || tab === 'accounts') {
+        const names = await this.run(() => this.api('GET', '/accounts/names'));
+        if (!current() || (!names && tab === 'accounts')) return;
+        if (names) this.acNames = names;
+      }
+      if (!current()) return;
+      if (tab === 'journals') return this.loadWritten();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
-        if (s) { this.acS = s; this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo])); }
-        if (this.actab === 'accounts') { if (this.acLKey) await this.loadLedger(); return; }
-        if (this.actab === 'statements') return;
+        if (!current() || !s) return;
+        if (s.from !== from || s.to !== to || !s.upto) { this.acStatus = 'mismatch'; return; }
+        if (tab === 'overview') {
+          const books = await this.run(() => this.api('GET', '/accounts/summary' + q));
+          if (!current() || !books) return;
+          if (books.from !== from || books.to !== to || books.upto !== s.upto) {
+            this.acStatus = 'mismatch';
+            return;
+          }
+          this.acBooks = books;
+          this.acAt = -1;
+          this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+        }
+        this.acS = s;
+        this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo]));
+        if (tab === 'accounts' && this.acLKey) {
+          const ledger = await this.loadLedger();
+          if (!current() || !ledger) return;
+        }
+        this.acStatus = 'ready';
+        return;
       }
       const b = await this.run(() => this.api('GET', '/accounts/summary' + q));
-      if (b) { this.acBooks = b; this.acAt = -1; }
-      if (this.actab === 'journal') await this.loadJournal();
+      if (!current() || !b) return;
+      if (b.from !== from || b.to !== to) { this.acStatus = 'mismatch'; return; }
+      const journal = await this.loadJournal();
+      if (!current() || !journal) return;
+      this.acBooks = b;
+      this.acAt = -1;
+      this.acStatus = 'ready';
     },
     async showAccounts(tab) { this.actab = tab; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
     async loadJournal() {
       const { from, to } = this.period();
-      await this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
+      return this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
         v => { this.acList = v; this.acOpen = ''; });
     },
     openAccount(name) { const a = this.acNames.find(x => x.name === name); if (a) this.openLedger(a.key); },
@@ -68,7 +112,7 @@ function accountsPage() {
     acEnd(i) { const b = this.acBars().at(i); return b ? this.acLabel(b.key) : ''; },
     acRead() {
       const b = this.acBars()[this.acAt];
-      return b ? this.acLabel(b.key) + ': earned ' + naira(b.earned) + ', spent ' + naira(b.spent) : 'Earned above the line, spent below it';
+      return b ? this.acLabel(b.key) + ': earned ' + this.acMoney(b.earned) + ', spent ' + this.acMoney(b.spent) : 'Earned above the line, spent below it';
     },
     acMove(n) { this.acAt = Math.min(this.acBars().length - 1, Math.max(0, this.acAt < 0 && n < 0 ? 1e4 : this.acAt + n)); },
     // ---- the T-account: side 1 is debits, -1 credits ----
@@ -84,6 +128,22 @@ function accountsPage() {
       return `<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
     },
     // An amount with its kobo: accounts must agree exactly.
+    acMoney(k, absolute = false) {
+      return Number.isSafeInteger(k) ? this.exact(absolute ? Math.abs(k) : k) : 'Unavailable';
+    },
+    acResults() {
+      const s = this.acS;
+      return [
+        ['Operating result', s.operating],
+        ['Before tax', s.before_tax],
+        [s.income_tax?.kobo < 0 ? 'Income tax credit' : 'Income tax', s.income_tax],
+        ['Net result', s.net_profit],
+      ].map(([name, total]) => ({ name, amount: this.acMoney(total?.kobo) }));
+    },
+    acFit(k) {
+      const chars = this.acMoney(k, true).length;
+      return { '--amount-size': Math.min(15, 155 / chars) + 'cqi' };
+    },
     exact(k) {
       const a = Math.abs(k || 0);
       return (k < 0 ? '−' : '') + '₦' + Math.floor(a / 100).toLocaleString('en-NG') + '.' + String(a % 100).padStart(2, '0');
@@ -160,7 +220,7 @@ function accountsPage() {
     openLedger(key) { this.jvSeen = false; this.actab = 'accounts'; this.acEdit = null; this.acLKey = key; this.acLFind = ''; this.loadAccounts(); window.scrollTo(0, 0); },
     async loadLedger() {
       const { from, to } = this.period(), key = this.acLKey;
-      await this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
+      return this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
         if (key === this.acLKey) { this.acL = r; this.acLRows = r.rows.items; }
         return r.rows;
       });
