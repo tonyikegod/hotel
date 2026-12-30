@@ -230,7 +230,8 @@ func BenchmarkSearchByDates(b *testing.B) {
 }
 
 // The busiest page of results stays within its size: 24 hotels, each with a
-// price for the stay, the days around, and filters set.
+// price for the stay, the days around, and filters set. The boxes to compare
+// hotels (T191) added 100 bytes a hotel, nearly nothing once compressed.
 func TestDatedResultsAreSmall(t *testing.T) {
 	s := landingServer(t, 60)
 	ctx := context.Background()
@@ -254,7 +255,7 @@ func TestDatedResultsAreSmall(t *testing.T) {
 		s.freeRooms.all[s.directory.list[i].ID] = o
 	}
 	b := get(s, "/find?has=wifi,pool&free=on&check_in="+s.now().AddDate(0, 0, 9).Format("2006-01-02")+"&check_out="+s.now().AddDate(0, 0, 11).Format("2006-01-02")).Body
-	if n := strings.Count(b.String(), "Free on your dates"); n != 24 || b.Len() > 54000 {
+	if n := strings.Count(b.String(), "Free on your dates"); n != 24 || b.Len() > 56500 {
 		t.Error(n, "hotels,", b.Len(), "bytes")
 	}
 	// One form reports a problem with any hotel on the page.

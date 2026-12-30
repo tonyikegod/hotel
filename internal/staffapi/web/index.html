@@ -171,7 +171,7 @@
             </div>
           </div>
         <div class="rel deskonly" @keydown.escape="userOpen=false" @click.outside="userOpen=false">
-          <button class="iconbtn" @click="userOpen=!userOpen" aria-haspopup="true" :aria-expanded="userOpen" aria-label="Your account"><span class="who" style="padding:0;min-height:0"><span class="av" x-text="initials()"></span></span></button>
+          <button class="iconbtn" @click="userOpen=!userOpen" aria-haspopup="true" :aria-expanded="userOpen" :aria-label="'Your account, ' + initials()"><span class="who" style="padding:0;min-height:0"><span class="av" x-text="initials()"></span></span></button>
           <div class="menu-pop" x-show="userOpen" @click="userOpen=false">
             <div class="who" style="cursor:default"><span><span x-text="me.full_name || me.username"></span><small x-text="myRole()"></small></span></div>
             <hr>

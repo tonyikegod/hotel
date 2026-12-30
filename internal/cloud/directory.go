@@ -794,6 +794,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	// Already encoded, so template.URL: as plain text its "=" and "&" would be
 	// encoded again and the hotel page would not see the dates.
+	d["CompareKeys"] = []string{"check_in", "check_out", "adults", "children", "rooms"} // T191
 	d["Results"], d["States"], d["Cities"], d["Q"], d["Dates"], d["Near"] = list, states, cities, q, template.URL(dates.Encode()), q.Has("lat")
 	if path == "/" { // T66: rooms with a photo, featured hotels first
 		var rooms []listing
