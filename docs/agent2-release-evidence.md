@@ -63,7 +63,7 @@ whole set runs on GitHub for every pull request and for main.
 | F32 | Several hotels in one report | Scope proved in shadow | `TestSameScope`, `TestOwnerLoginNeverCrossesHotels` |  |
 | F33 | Both rooms on bills after a move | Proved (new) | `TestMoveKeepsEachRoomsIncome`, `tools/uicheck/room_move.py` | Bill and invoice, in a browser |
 | F34 | Moving against an online hold | Proved | `TestRoomMoveRaces`, `TestMovesAtRandom` | 10,400 random steps |
-| F35 | Cancelling against checking in | Proved (new) | `TestMoveRaces` | 25 rounds, race checker |
+| F35 | Cancelling against checking in | Proved (new) | `TestMoveRaces` | 15 rounds, race checker |
 | F36 | Two programs, one last room | Proved | `TestLastRoomAcrossTwoPrograms` | Two copies of the program on one database, in one test process |
 | F37 | Payment to another Paystack account | Proved (new) against a fake | `TestPaymentToAnotherAccountIsNotConfirmed` | BLOCKED for a real payment |
 | F38 | Provider silent or unclear | Proved (new) against a fake | `TestPaystackSilentAboutTheAccount`, `TestUnpaidCheckoutIsLeftAfterAFewQuestions` |  |
