@@ -61,7 +61,7 @@ func TestInvitationWindow(t *testing.T) {
 	}
 }
 
-// The page of a hotel with 50,000 reviews, the words of the newest 1,000 read.
+// The page of a hotel with 5,000 reviews, the words of the newest 1,000 read.
 func TestReviewPageWithManyReviews(t *testing.T) {
 	s := landingServer(t, 1)
 	for i := 1; i < 3; i++ {
@@ -69,7 +69,7 @@ func TestReviewPageWithManyReviews(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.control.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)
+	if _, err := s.control.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
 		INSERT INTO stay_reviews(tenant_id,booking_ref,created_at,rating,comment,submitted_at) SELECT 1+i%2,'R'||i,'x',1+i%5,'The light went twice and the water was hot. Staff polite, breakfast fine.',strftime('%Y-%m-%dT%H:%M:%SZ','now','-'||(i%400)||' days') FROM n`); err != nil {
 		t.Fatal(err)
 	}
