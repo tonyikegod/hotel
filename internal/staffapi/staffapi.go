@@ -55,6 +55,9 @@ type Options struct {
 	// Backups is the hotel PC's "Back up now"; nil on the VPS, which backs
 	// up every hotel itself.
 	Backups Backups
+	// Content is the booking page's photos and house rules (T63), kept on
+	// the VPS; nil on a hotel PC that isn't paired.
+	Content PropertyContent
 	Log     *slog.Logger
 	// LoginFails counts wrong passwords per address. The VPS shares one
 	// across every hotel (and its owner and admin logins); a hotel PC gets
@@ -216,6 +219,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/stock/{id}/move", a.with(hotel.PermStockManage, a.moveStock))
 	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(hotel.PermStockManage, a.stockMoves))
 
+	a.contentRoutes(m) // content.go (T63)
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
 	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
 	m.HandleFunc("GET /api/v1/power/energy", a.with(hotel.PermPowerManage, a.powerEnergy))
@@ -353,6 +357,8 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case "not_yours", "own_room", "approval_required", "approval_refused", "not_allowed":
 		status = http.StatusForbidden
+	case "offline":
+		status = http.StatusServiceUnavailable
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed", "already_exported",
 		"table_busy", "out_of_stock":
 		status = http.StatusConflict

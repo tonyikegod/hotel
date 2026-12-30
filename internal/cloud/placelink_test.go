@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -44,6 +45,8 @@ func TestPlaceLinkPage(t *testing.T) {
 	}
 	form.Set("lat", "6.6044")
 	form.Set("lng", "3.3555")
+	form.Set("how", "phone") // T144: the phone's own fix, said by the page, kept as evidence
+	form.Set("acc", "11.4")
 	if w := post(s, path, form); w.Code != 200 || !strings.Contains(w.Body.String(), "Thank you") {
 		t.Fatal(w.Code, w.Body)
 	}
@@ -56,5 +59,8 @@ func TestPlaceLinkPage(t *testing.T) {
 	_, list := call(s, boss, "GET", "/guide/locate/candidates?class=owner", nil)
 	if list["total"] != float64(1) {
 		t.Error(list)
+	}
+	if rows, _ := list["rows"].([]any); len(rows) != 1 || !strings.Contains(fmt.Sprint(rows[0].(map[string]any)["evidence"]), "within about 12 m") {
+		t.Errorf("how the pin was placed is not in the evidence: %v", list["rows"])
 	}
 }

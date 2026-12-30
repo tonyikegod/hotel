@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 )
 
@@ -81,11 +82,20 @@ func (h *Hotel) dish(ctx context.Context, id int64, status string, by Actor, run
 	})
 }
 
+// ServiceBoard is what a waiter sees: their own open orders, and every order
+// with a dish that is ready or on its way, whoever took it.
 func (h *Hotel) ServiceBoard(ctx context.Context, staffID int64) ([]Order, error) {
-	return h.ordersWhere(ctx, `(o.status='open' AND o.staff_id=?) OR (o.status<>'void' AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id=o.id AND l.voided=0 AND l.kitchen_status IN ('ready','dispatched'))) ORDER BY o.id LIMIT 150`, staffID)
+	return h.ordersWith(ctx, 150, `SELECT id AS order_id FROM orders INDEXED BY orders_open_staff WHERE status='open' AND staff_id=?
+		UNION ALL SELECT l.order_id FROM `+workingDishes+` AND l.kitchen_status IN ('ready','dispatched')
+		AND (SELECT status FROM orders o WHERE o.id=l.order_id)<>'void'`, staffID)
 }
+
+// RecentServed is what was served in the last 12 hours, newest order first.
 func (h *Hotel) RecentServed(ctx context.Context) ([]Order, error) {
-	return h.ordersWhere(ctx, `o.id IN (SELECT order_id FROM order_lines WHERE voided=0 AND kitchen_status='served' AND served_at>=?) ORDER BY o.id DESC LIMIT 50`, ts(h.now().Add(-12*time.Hour)))
+	list, err := h.ordersWith(ctx, 50, `SELECT order_id FROM (SELECT DISTINCT order_id FROM order_lines INDEXED BY order_lines_kitchen
+		WHERE kitchen_status='served' AND served_at>=? AND voided=0 ORDER BY order_id DESC LIMIT 50)`, ts(h.now().Add(-12*time.Hour)))
+	slices.Reverse(list)
+	return list, err
 }
 
 type KitchenStat struct {

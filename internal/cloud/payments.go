@@ -283,7 +283,9 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(ev.Data.Reference, subRefPrefix) {
-		s.billingWebhook(r.Context(), body)
+		if s.billingWebhook(r.Context(), body) != nil {
+			http.Error(w, "Retry later", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	p, err := s.control.PaymentByReference(r.Context(), ev.Data.Reference)

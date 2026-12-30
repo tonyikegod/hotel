@@ -46,6 +46,7 @@ function shellPage() {
     ] },
     { sec: 'Setup', items: [
       { href: 'setup', label: 'Setup', icon: 'gear', show: a => a.has('settings.manage') || a.has('staff.manage') || a.has('rates.manage') },
+      { href: 'content', label: 'Booking page', icon: 'photo', show: a => a.has('content.manage') },
       { href: 'computer', label: 'Hotel PC', icon: 'pc', show: a => a.status.mode === 'edge' && a.has('computer.view') },
     ] },
   ];
@@ -53,7 +54,7 @@ function shellPage() {
   const HELP = { home: 'start', today: 'desk', new: 'desk', bookings: 'desk', booking: 'desk', calendar: 'desk', groups: 'desk',
     guests: 'desk', guest: 'desk', register: 'desk', parking: 'desk', bills: 'cash', receipts: 'cash', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
     rooms: 'clean', hk: 'clean', maintenance: 'clean', power: 'power', pos: 'food', kitchen: 'food', stock: 'store',
-    reports: 'reports', accounts: 'reports', audit: 'team', setup: 'team', computer: 'backup' };
+    reports: 'reports', accounts: 'reports', audit: 'team', setup: 'team', content: 'team', computer: 'backup' };
   const TITLES = { home: 'Home', booking: 'Booking', guest: 'Guest', group: 'Group' };
 
   return {

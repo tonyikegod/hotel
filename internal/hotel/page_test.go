@@ -179,7 +179,8 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	// it, and upgrade.
 	db, _ = store.Open(path)
 	db.Exec(`DELETE FROM schema_migrations WHERE name >= '0036'`)
-	for _, n := range []string{"bookings_status", "bookings_check_out", "bookings_guest_stay", "bookings_checked_in_at", "bookings_checked_out_at"} {
+	for _, n := range []string{"bookings_status", "bookings_check_out", "bookings_guest_stay", "bookings_checked_in_at", "bookings_checked_out_at",
+		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
 	}
 	db.Exec(`ALTER TABLE bookings DROP COLUMN arrived_at`) // 0037

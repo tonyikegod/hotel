@@ -674,6 +674,39 @@ func (h *Hotel) ordersWhere(ctx context.Context, where string, args ...any) ([]O
 	return out, prows.Err()
 }
 
+// ordersWith loads the orders whose ids the query gives, oldest first, at
+// most limit of them (0: all). The ids come first and the orders after, so a
+// board never reads the years of orders behind it (T135). It reads and sorts
+// only what the query finds.
+func (h *Hotel) ordersWith(ctx context.Context, limit int, query string, args ...any) ([]Order, error) {
+	if limit <= 0 {
+		limit = -1
+	}
+	rows, err := h.db.QueryContext(ctx, `SELECT DISTINCT order_id FROM (`+query+`) ORDER BY order_id LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, fmt.Sprint(id))
+	}
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return []Order{}, err
+	}
+	rows.Close()
+	return h.ordersWhere(ctx, `o.id IN (`+strings.Join(ids, ",")+`) ORDER BY o.id`)
+}
+
+// workingDishes are the lines a kitchen or waiter still has to do something
+// about. The words are those of the index order_lines_working, which is what
+// lets SQLite use it.
+const workingDishes = `order_lines l INDEXED BY order_lines_working WHERE l.kitchen_status IN ('new','preparing','ready','dispatched') AND l.voided=0`
+
 // GetOrder loads one order with its lines.
 func (h *Hotel) GetOrder(ctx context.Context, ref string) (Order, error) {
 	list, err := h.ordersWhere(ctx, "o.ref = ?", ref)
@@ -729,8 +762,7 @@ const closedTotals = `SELECT COUNT(*), COALESCE(SUM(total_kobo), 0) FROM orders
 
 // KitchenTickets lists orders that have dishes still to prepare or serve.
 func (h *Hotel) KitchenTickets(ctx context.Context) ([]Order, error) {
-	list, err := h.ordersWhere(ctx, `o.id IN (SELECT order_id FROM order_lines WHERE voided = 0
-		AND kitchen_status IN ('new','preparing','ready')) ORDER BY o.id`)
+	list, err := h.ordersWith(ctx, 0, `SELECT l.order_id FROM `+workingDishes+` AND l.kitchen_status<>'dispatched'`)
 	if err != nil {
 		return nil, err
 	}

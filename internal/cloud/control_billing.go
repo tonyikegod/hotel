@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -548,16 +549,106 @@ func (c *Control) CountBillingRefunds(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// noticeStuck is after how long a reminder that was begun but never finished
+// is taken up again. Sending gives up after 30 seconds, so by then nobody is
+// still at it.
+const noticeStuck = 10 * time.Minute
+
 // ClaimNotice reserves a reminder for one channel. It returns false if it
-// was sent already. If sending then fails, ReleaseNotice lets the next run
-// try again.
+// was sent already, or is being sent now. NoticeSent says it went out; if
+// sending fails, ReleaseNotice lets the next run try again. If the server
+// stops in between, a later run takes it up again: a company that did take
+// the message a moment before may then send it twice, which is better than
+// an owner never hearing of a bill.
 func (c *Control) ClaimNotice(ctx context.Context, key, channel string) (bool, error) {
-	res, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO billing_notices (key, channel, sent_at) VALUES (?, ?, ?)`, key, channel, c.ts())
+	res, err := c.db.ExecContext(ctx, `INSERT INTO billing_notices (key, channel, sent_at, done) VALUES (?, ?, ?, 0)
+		ON CONFLICT(key, channel) DO UPDATE SET sent_at = excluded.sent_at WHERE done = 0 AND sent_at < ?`,
+		key, channel, c.ts(), stamp(c.now().Add(-noticeStuck)))
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// NoticeBusy says that a reminder was begun but isn't known to be sent.
+func (c *Control) NoticeBusy(ctx context.Context, key, channel string) (busy bool, err error) {
+	err = c.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM billing_notices WHERE key = ? AND channel = ? AND done = 0)`, key, channel).Scan(&busy)
+	return busy, err
+}
+
+func (c *Control) NoticeSent(ctx context.Context, key, channel string) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE billing_notices SET done = 1 WHERE key = ? AND channel = ?`, key, channel)
+	return err
+}
+
+// KeepMessage writes down a message that is sent only once, before it is
+// tried, and DropMessage forgets it when it has gone out.
+func (c *Control) KeepMessage(ctx context.Context, tenantID int64, key string, m billMsg) error {
+	body, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = c.db.ExecContext(ctx, `INSERT OR IGNORE INTO billing_messages (key, tenant_id, body, created_at) VALUES (?, ?, ?, ?)`, key, tenantID, string(body), c.ts())
+	return err
+}
+
+func (c *Control) DropMessage(ctx context.Context, key string) {
+	c.db.ExecContext(ctx, `DELETE FROM billing_messages WHERE key = ?`, key)
+}
+
+// KeptMessages are those that never went out, up to a week old: older news
+// about a payment only confuses.
+func (c *Control) KeptMessages(ctx context.Context) ([]reminder, error) {
+	week := stamp(c.now().AddDate(0, 0, -7))
+	if _, err := c.db.ExecContext(ctx, `DELETE FROM billing_messages WHERE created_at < ?`, week); err != nil {
+		return nil, err
+	}
+	rows, err := c.db.QueryContext(ctx, `SELECT key, tenant_id, body FROM billing_messages ORDER BY created_at LIMIT 1000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []reminder
+	for rows.Next() {
+		var r reminder
+		var body string
+		if err := rows.Scan(&r.key, &r.t.ID, &body); err != nil {
+			return nil, err
+		}
+		if json.Unmarshal([]byte(body), &r.m) == nil {
+			r.kept = true
+			out = append(out, r)
+		}
+	}
+	return out, rows.Err()
+}
+
+// BillingDoubts counts records that don't agree with each other. All should
+// be zero: each is something a person must look at.
+type BillingDoubts struct {
+	PaidTwice    int `json:"paid_twice"`     // payments waiting for a refund
+	PaidNotShown int `json:"paid_not_shown"` // a payment that succeeded on a bill that isn't paid
+	NoPayment    int `json:"no_payment"`     // a bill paid by link or card without its payment
+	Unknown      int `json:"unknown"`        // payments we still don't know the outcome of after 3 days
+	Behind       int `json:"behind"`         // a hotel whose paid month isn't on its subscription
+}
+
+func (d BillingDoubts) total() int {
+	return d.PaidTwice + d.PaidNotShown + d.NoPayment + d.Unknown + d.Behind
+}
+
+// CheckBilling compares bills, payments and subscriptions with each other.
+func (c *Control) CheckBilling(ctx context.Context) (d BillingDoubts, err error) {
+	err = c.db.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM billing_attempts WHERE status = 'refund_needed'),
+		(SELECT count(*) FROM billing_attempts a JOIN billing_invoices i ON i.id = a.invoice_id WHERE a.status = 'success' AND i.status <> 'paid'),
+		(SELECT count(*) FROM billing_invoices i WHERE i.status = 'paid' AND i.paid_by IN ('link', 'card')
+			AND NOT EXISTS (SELECT 1 FROM billing_attempts a WHERE a.reference = i.paid_reference AND a.status IN ('success', 'pending', 'failed'))),
+		(SELECT count(*) FROM billing_attempts WHERE status = 'pending' AND kind = 'card' AND created_at < ?),
+		(SELECT count(*) FROM billing_invoices i JOIN subscriptions s ON s.tenant_id = i.tenant_id WHERE i.status = 'paid' AND s.free = 0 AND s.due_date <= i.period_start)`,
+		stamp(c.now().Add(-72*time.Hour))).Scan(&d.PaidTwice, &d.PaidNotShown, &d.NoPayment, &d.Unknown, &d.Behind)
+	return d, err
 }
 
 func (c *Control) ReleaseNotice(ctx context.Context, key, channel string) {

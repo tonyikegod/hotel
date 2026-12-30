@@ -86,9 +86,38 @@ func (g *Store) OpenPlaceLink(ctx context.Context, token string) (p Placing, err
 	return p, err
 }
 
+// How a position was put on the link's map (T144): the phone's own
+// location (with how close it said it was), a tap or drag by hand, numbers
+// typed or a map link pasted, or the address search. It is evidence for the
+// person who checks, never proof: every position still waits for approval.
+type How struct {
+	Way      string  // phone | hand | typed | search | "" (not known, e.g. no script)
+	Accuracy float64 // metres, as the phone reported it; 0 when not known
+}
+
+func (h How) words() string {
+	switch h.Way {
+	case "phone":
+		if h.Accuracy > 0 && h.Accuracy < 100000 {
+			return fmt.Sprintf("Placed by the phone's own location, which said it was within about %.0f m", math.Ceil(h.Accuracy))
+		}
+		return "Placed by the phone's own location"
+	case "hand":
+		return "Placed by hand on the map"
+	case "typed":
+		return "A position typed or a map link pasted"
+	case "search":
+		return "Placed from the address search, not checked on the ground"
+	}
+	return "How the pin was placed is not known"
+}
+
 // SendPlace keeps the position the hotel sent, for a person to check. The link
 // is then used up.
-func (g *Store) SendPlace(ctx context.Context, token, name, role, address string, lat, lng float64) (p Placing, err error) {
+func (g *Store) SendPlace(ctx context.Context, token, name, role, address string, how How, lat, lng float64) (p Placing, err error) {
+	if math.IsNaN(lat) || math.IsNaN(lng) || math.IsInf(lat, 0) || math.IsInf(lng, 0) {
+		return p, problem("Put the pin on your gate.")
+	}
 	if name, role, address = clean(name, 100), clean(role, 80), clean(address, 160); len(name) < 3 || role == "" {
 		return p, problem("Give your full name and what you do at the hotel.")
 	}
@@ -101,7 +130,7 @@ func (g *Store) SendPlace(ctx context.Context, token, name, role, address string
 		if w := CheckPin(p.State, lat, lng); w != "" {
 			return problem("That place can't be right for a hotel in %s: %s. Put the pin on your gate.", p.Where, w)
 		}
-		why := fmt.Sprintf("Sent by %s, %s, with the link %s made", name, role, by)
+		why := fmt.Sprintf("Sent by %s, %s, with the link %s made. %s", name, role, by, how.words())
 		if address != "" {
 			why += ". The address, they say: " + address
 		}
@@ -111,8 +140,14 @@ func (g *Store) SendPlace(ctx context.Context, token, name, role, address string
 			p.Hotel, int64(math.Round(lat*1e6)), int64(math.Round(lng*1e6)), ownerSource, clean(why, 400), ClassOwner, g.ts()); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE place_links SET used_at=? WHERE id=?`, g.ts(), link); err != nil {
+		// Used up in the same transaction, and only if nobody used it a
+		// moment before (two taps, two phones): then this one changes nothing.
+		res, err := tx.Exec(`UPDATE place_links SET used_at=? WHERE id=? AND used_at=''`, g.ts(), link)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrNotFound
 		}
 		return g.log(tx, "the hotel", "place_sent", p.Hotel, "")
 	})
