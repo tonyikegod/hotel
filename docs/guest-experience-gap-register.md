@@ -1,7 +1,7 @@
 # Guest experience: gap register
 
 30 December 2026. Checked against `main` at `9f702cd` plus the drafts T188 (#212),
-T189 (#213), T190 (#215), T191 (#216) and, stacked on them, T193 to T197. None of
+T189 (#213), T190 (#215), T191 (#216) and, stacked on them, T193 to T197 (#222 to #226). None of
 these is merged. It answers the brief "Competitive Gap Closure"; the 46 checks of
 the final brief are in `agent1-guest-trust-completion.md`.
 
