@@ -333,12 +333,13 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 		HotelName: func(ctx context.Context) string { return current(ctx).Name },
 		VerifyURL: func(ctx context.Context, code string) string { return s.HotelURL(current(ctx).Slug) + "v/" + code },
 		Status: func(ctx context.Context) map[string]any {
-			return map[string]any{"mode": "cloud", "paired": true, "online": true,
+			return map[string]any{"guest_help": s.helpToAnswer(ctx, id), "mode": "cloud", "paired": true, "online": true,
 				"online_booking_live": current(ctx).BookingEnabled, "slug": current(ctx).Slug}
 		},
 		OnlineBooking:    func(ctx context.Context) bool { return current(ctx).BookingEnabled },
 		SetOnlineBooking: func(ctx context.Context, on bool) error { return s.control.SetBookingEnabled(ctx, id, on) },
 		Content:          staffContent{s: s, id: id}, // T63
+		Help:             staffHelp{s, id},           // T190
 	})
 	s.staff[id] = api
 	return api, nil
@@ -377,6 +378,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST "+link.PathChanges, s.edgeAuth(s.edgeChanges))
 	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
 	m.HandleFunc("GET "+update.Path+"{target}", s.edgeAuth(s.release))
+	s.edgeHelpRoutes(m)    // T190
 	s.edgeContentRoutes(m) // T63: a hotel PC's staff change the booking page's photos and rules
 
 	// Hotel owners (remote dashboard).

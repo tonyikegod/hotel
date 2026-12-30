@@ -49,6 +49,7 @@ func (s *Server) routes() {
 		Power:   s.power,
 		Backups: s.backup,
 		Content: edgeContent{s}, // T63
+		Help:    edgeHelp{s},    // T190
 		Log:     s.log,
 	})
 }
@@ -76,6 +77,7 @@ func (s *Server) linkStatus(ctx context.Context) map[string]any {
 		pending = 0
 	}
 	return map[string]any{
+		"guest_help":             s.helpWaiting(),
 		"mode":                   "edge",
 		"slug":                   slug,
 		"paired":                 paired,

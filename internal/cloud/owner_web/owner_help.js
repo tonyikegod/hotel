@@ -21,6 +21,12 @@ function ownerHelp() {
         this.$nextTick(() => { const el = document.getElementById('hp-one'); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } });
       } catch (e) { this.toast(e.message, true); }
     },
+    async hpNewLink() {
+      if (!confirm('Replace this guest’s private link? The one they have now stops working. The new one goes to the phone or email on the booking.')) return;
+      this.busy = true;
+      try { const r = await this.api('POST', '/help/new-link', { ref: this.hpOne.request.ref }); this.toast(r.told ? 'Done. The guest gets the new link by message.' : 'Done, but we could not message this guest. They can use Find my booking on your page.'); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
     // The words stay in the box when sending fails, and sending again with
     // the same number can't make two answers.
     async hpSend(what) {
