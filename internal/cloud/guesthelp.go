@@ -780,11 +780,11 @@ func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any
 // choose. What was asked about, when, and what was done stay on record; an
 // open request, or one the guest can still open again, is never touched. A
 // little at a time, so it holds nothing up.
-func (s *Server) forgetHelp(ctx context.Context) (int64, error) {
-	if s.cfg.HelpKeepDays <= 0 {
+func (s *Server) forgetHelp(ctx context.Context, days int) (int64, error) {
+	if days <= 0 {
 		return 0, nil
 	}
-	before := stamp(s.now().AddDate(0, 0, -max(s.cfg.HelpKeepDays, helpDays)))
+	before := stamp(s.now().AddDate(0, 0, -max(days, helpDays)))
 	res, err := s.control.db.ExecContext(ctx, `UPDATE guest_help_log SET words='' WHERE id IN (SELECT l.id FROM guest_help_log l JOIN guest_help r ON r.id=l.help_id
 		WHERE r.status IN ('resolved','closed') AND r.updated_at<? AND l.words!='' LIMIT 500)`, before)
 	if err != nil {
