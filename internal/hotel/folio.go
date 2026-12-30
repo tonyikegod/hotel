@@ -189,6 +189,13 @@ func addLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) 
 	return logChange(tx, now, "folio_lines", id)
 }
 
+// paidAndBack is what a booking's guest has paid and been given back.
+func paidAndBack(tx *sql.Tx, bookingID int64) (paid, back int64, err error) {
+	err = tx.QueryRow(`SELECT COALESCE(SUM(CASE WHEN kind = 'payment' THEN amount_kobo END), 0), COALESCE(SUM(CASE WHEN kind = 'refund' THEN amount_kobo END), 0)
+		FROM folio_lines WHERE booking_id = ? AND voided = 0`, bookingID).Scan(&paid, &back)
+	return paid, back, err
+}
+
 // AddFolioLine posts a charge, discount, payment or refund to a booking.
 func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Actor) (Folio, error) {
 	l.Description = strings.TrimSpace(l.Description)
@@ -216,7 +223,13 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 	repeated := false
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		if l.RequestID != "" {
-			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM folio_lines WHERE request_id = ?)`, l.RequestID).Scan(&repeated); err != nil || repeated {
+			var same bool
+			err := tx.QueryRow(`SELECT l.kind = ? AND l.amount_kobo = ? AND b.ref = ? FROM folio_lines l JOIN bookings b ON b.id = l.booking_id
+				WHERE l.request_id = ?`, l.Kind, l.AmountKobo, ref, l.RequestID).Scan(&same)
+			if err == nil && !same {
+				return &Error{"conflict", "that request was used for something else. Look at the bill, then try again"}
+			}
+			if repeated = err == nil; repeated || !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 		}
@@ -231,6 +244,22 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 		}
 		if status == "hold" {
 			return invalid("confirm the booking before posting to its bill")
+		}
+		if l.Kind == "refund" {
+			paid, back, err := paidAndBack(tx, id)
+			if err != nil {
+				return err
+			}
+			if l.AmountKobo > paid-back {
+				msg := "nothing is left to give back: this guest has paid " + nairaText(paid)
+				if paid > back {
+					msg = "at most " + nairaText(paid-back) + " can be given back: this guest has paid " + nairaText(paid)
+				}
+				if back > 0 {
+					msg += " and was given back " + nairaText(back)
+				}
+				return &Error{"too_much", msg + ". Money given for another reason is an expense"}
+			}
 		}
 		if l.Kind == "payment" {
 			if repeated, err = paymentRecorded(tx, id, l.Reference); err != nil || repeated {
@@ -278,6 +307,17 @@ func (h *Hotel) VoidFolioLine(ctx context.Context, ref string, lineID int64, rea
 			fix := map[string]string{"charge": "a discount", "payment": "a refund", "discount": "a charge", "refund": "a payment"}[kind]
 			return &Error{"day_closed", fmt.Sprintf("This line is from %s, which has been closed, so it can't be voided. "+
 				"To correct it, post %s today.", day, fix)}
+		}
+		if kind == "payment" {
+			var id, kobo int64
+			if err := tx.QueryRow(`SELECT booking_id, amount_kobo FROM folio_lines WHERE id = ?`, lineID).Scan(&id, &kobo); err != nil {
+				return err
+			}
+			if paid, back, err := paidAndBack(tx, id); err != nil {
+				return err
+			} else if back > 0 && paid-kobo < back {
+				return &Error{"too_much", nairaText(back) + " was given back from this guest's payments. Void that refund first"}
+			}
 		}
 		res, err := tx.Exec(`UPDATE folio_lines SET voided = 1, void_reason = ?, updated_at = ?,
 			void_late = EXISTS (SELECT 1 FROM shifts s WHERE s.id = folio_lines.shift_id AND s.closed_at != '')
