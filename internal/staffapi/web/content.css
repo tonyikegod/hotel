@@ -1,0 +1,75 @@
+/* The booking page's photos and house rules (T63, content.js). */
+.ct-lede{margin:4px 0 0;max-width:62ch}
+.ct-head{align-items:center;gap:12px;flex-wrap:wrap}
+.ct-head h2{margin:0}
+.ct-use{display:flex;align-items:center;gap:10px;font-size:var(--t-small);color:var(--text-2)}
+.ct-bar{display:block;width:120px;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.ct-bar i{display:block;height:100%;background:var(--accent);border-radius:inherit;transition:width .3s}
+.ct-sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:22px 0 10px;font-size:var(--t-body,1rem)}
+.ct-sub .muted{font-weight:400}
+.ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.ct-cover{display:grid;grid-template-columns:minmax(0,520px)}
+/* A tile: the picture, and under it what it shows and Remove. */
+.ct-tile{position:relative;margin:0;border-radius:var(--r);overflow:hidden;background:var(--surface-2);border:1px solid var(--line);display:flex;flex-direction:column}
+.ct-tile img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--surface-2)}
+.ct-tile.big img{aspect-ratio:16/9}
+.ct-tile figcaption{display:flex;align-items:center;gap:6px;padding:6px}
+.ct-tile figcaption.bare{padding:0}
+.ct-label{flex:1;min-width:0;margin:0}
+.ct-label select{width:100%;min-height:40px;font-size:var(--t-small);padding:4px 8px}
+.ct-del{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:50%;background:rgba(15,23,42,.72);color:#fff;border:0}
+.ct-del:hover,.ct-del:focus-visible{background:var(--bad);color:#fff}
+.ct-tile.big .ct-acts{position:absolute;right:10px;bottom:10px;padding:0}
+.ct-tile.big .ct-acts .btn{box-shadow:var(--shadow-lg)}
+/* A photo on its way: dimmed, with what is happening over it. */
+.ct-tile.shrinking img,.ct-tile.sending img{opacity:.45}
+.ct-tile.sending::after,.ct-tile.shrinking::after{content:"";position:absolute;left:0;top:0;height:3px;width:40%;background:var(--accent);animation:ct-go 1.1s ease-in-out infinite}
+@keyframes ct-go{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.ct-state{font-size:var(--t-small);color:var(--text-2);line-height:1.35}
+.ct-tile.failed{border-color:var(--bad)}
+.ct-tile.failed .ct-state{color:var(--bad)}
+.ct-tile:not(.big) .ct-acts{display:flex;gap:6px;padding:0 6px 6px;flex-wrap:wrap}
+.ct-tile:not(.big) .ct-acts .btn{flex:1;min-height:40px;padding:6px 10px}
+/* The add tile: one obvious place to tap. */
+.ct-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:168px;padding:16px;border:2px dashed var(--line-2);border-radius:var(--r);background:none;color:var(--link);font:inherit;cursor:pointer;text-align:center}
+.ct-add.big{min-height:220px}
+.ct-grid.empty{grid-template-columns:minmax(0,360px)}
+.ct-grid.empty>.ct-add{min-height:64px;flex-direction:row;gap:10px}
+.ct-grid.empty>.ct-add span::before{content:"· "}
+.ct-add:hover,.ct-add:focus-visible{background:var(--accent-soft);border-color:var(--link)}
+.ct-add i{width:28px;height:28px}
+.ct-add span{color:var(--text-2);font-size:var(--t-small)}
+.ct-full{align-self:center;margin:0}
+.ct-place+.ct-place{border-top:1px solid var(--line);margin-top:18px}
+/* Not online: calm, with the one thing to do. */
+.ct-off{display:flex;gap:14px;align-items:flex-start}
+.ct-off>i{flex:none;width:28px;height:28px;color:var(--warn)}
+.ct-off h2{margin:0 0 6px}
+.ct-off p{margin:0 0 10px;max-width:62ch}
+/* House rules: one row each, three plain choices. */
+.ct-rules{display:grid;gap:4px;margin-top:6px}
+.ct-rule{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0;padding:10px 0;border:0;border-bottom:1px solid var(--line)}
+.ct-rule legend{float:left;padding:0;font-weight:500}
+.ct-seg{display:inline-flex;border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.ct-seg label{position:relative;display:flex;flex-direction:row;align-items:center;justify-content:center;margin:0;min-height:var(--tap);padding:0 14px;font-weight:500;cursor:pointer;border-left:1px solid var(--line-2);color:var(--text-2);white-space:nowrap}
+.ct-seg label:first-child{border-left:0}
+.ct-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.ct-seg label:has(input:focus-visible){outline:3px solid var(--link);outline-offset:-3px}
+.ct-seg label.on{color:var(--text);background:var(--surface-2)}
+.ct-seg label.on.allowed{background:var(--ok-bg);color:var(--ok)}
+.ct-seg label.on.not_allowed{background:var(--bad-bg);color:var(--bad)}
+.ct-save{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;font-size:var(--t-small);color:var(--text-2)}
+.ct-save.on{position:sticky;bottom:12px;z-index:5;padding:10px 12px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line-2);box-shadow:var(--shadow-lg);color:var(--text)}
+@media (max-width:600px){
+  .ct-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .ct-add{min-height:140px}
+  .ct-grid.empty{grid-template-columns:1fr}
+  .ct-rule{flex-direction:column;align-items:stretch;gap:8px}
+  .ct-rule legend{float:none}
+  .ct-seg{display:grid;grid-template-columns:repeat(3,1fr)}
+  .ct-seg label{justify-content:center;padding:0 6px}
+  .ct-save .row{width:100%}.ct-save .btn{flex:1}
+}
+/* above the phone menu bar */
+@media screen and (max-width:899px){.ct-save.on{bottom:calc(74px + env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:reduce){.ct-tile.sending::after,.ct-tile.shrinking::after{animation:none;width:100%;opacity:.6}.ct-bar i{transition:none}}
