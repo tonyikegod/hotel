@@ -12,10 +12,10 @@ bank or SMS company took part, and **nothing here is merged or live**.
 | #213 | T189 | Reviews that can't be lost, parts of a stay, reports. Its text about when reviews are removed was cut to plain facts, as nobody had agreed to the policy | control 0045 |
 | #215 | T190 | The front desk answers; private links can be replaced | |
 | #216 | T191 | Compare two to four hotels | |
-| next | T197 | A replaced link stays dead everywhere; links can end; lost link by email | control 0046 |
-| next | T193 | Taking requests, urgent ones, did the message go out, long conversations | control 0047 |
-| next | T194 | Hotels answer what guests ask, dated | control 0048 |
-| next | T195 | What guests mention most; second looks | control 0049 |
+| next | T197 | A replaced link stays dead everywhere; links can end; lost link by email | control 0047 |
+| next | T193 | Taking requests, urgent ones, did the message go out, long conversations | control 0048 |
+| next | T194 | Hotels answer what guests ask, dated | control 0049 |
+| next | T195 | What guests mention most; second looks | control 0050 |
 | next | T196 | A wrong "same hotel" is taken back; old addresses lead on | guide 0017 |
 
 Merge one at a time, each after main's checks have passed. Merging main updates
