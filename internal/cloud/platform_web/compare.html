@@ -1,0 +1,25 @@
+{{template "top" .}}
+<style>
+.cp-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:16px 0}.cp-form label{flex:1 1 130px;min-width:0;margin:0}.cp-form .n{flex:1 1 84px}.cp-form input{width:100%}
+.cp-wrap{position:relative;overflow-x:auto;margin:18px 0;border:1px solid var(--line);border-radius:var(--r)}.cp{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}.cp th,.cp td{padding:12px 14px;text-align:left;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.cp thead th,.cp thead td{border-top:0}.cp tbody th{font-weight:600;color:var(--muted);background:var(--soft)}.cp img{display:block;width:100%;height:auto;aspect-ratio:400/210;object-fit:cover;border-radius:10px;margin-bottom:8px;background:var(--soft)}
+.cp b{display:block;font-weight:600}.cp .big b{font-size:1.125rem}.cp small{display:block;text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted);font-size:.875rem}.cp .dunno{color:var(--muted)}.cp .good b{color:var(--ok)}.cp thead b{font-size:1.0625rem}.cp .btn{width:100%;margin-top:6px}
+@media(max-width:760px){.cp{min-width:calc(var(--n)*150px)}.cp thead td:first-child,.cp tfoot th{display:none}.cp tr{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.cp tbody th{grid-column:1/-1;padding:8px 14px;font-size:.9375rem}.cp tbody th span{position:sticky;left:14px}.cp tbody td{border-top:0}.cp thead,.cp tbody,.cp tfoot{display:block}}
+@media(min-width:761px){.cp thead td:first-child,.cp th[scope=row]{width:210px}}
+</style>
+<p class="crumbs"><a href="/find{{with .Dates}}?{{.}}{{end}}">← Find a hotel</a></p>
+<h1>Compare hotels</h1>
+{{if .TooMany}}<p class="note" role="status">You can compare up to four hotels at once. These are the first four you ticked.</p>{{end}}
+{{if .Gone}}<p class="note" role="status">{{if eq .Gone 1}}One of the hotels{{else}}{{.Gone}} of the hotels{{end}} you ticked can’t be shown any more.</p>{{end}}
+{{if .Rows}}
+<form class="cp-form" action="/compare">{{range .Hotels}}<input type="hidden" name="h" value="{{.Slug}}">{{end}}
+<label>Check in<input type="date" name="check_in" min="{{.Today}}" value="{{.Q.Get "check_in"}}" required></label><label>Check out<input type="date" name="check_out" min="{{.Today}}" value="{{.Q.Get "check_out"}}" required></label>
+<label class="n">Adults<input name="adults" type="number" min="1" max="20" value="{{or (.Q.Get "adults") "1"}}" required></label><label class="n">Children<input name="children" type="number" min="0" max="20" value="{{or (.Q.Get "children") "0"}}" required></label><label class="n">Rooms<input name="rooms" type="number" min="1" max="5" value="{{or (.Q.Get "rooms") "1"}}" required></label><button>{{if .Dated}}Change dates{{else}}Show prices for my dates{{end}}</button></form>
+{{if .Dated}}{{with .Stay}}<p>All prices are for {{.When}}, {{.Nights}} night{{if ne .Nights 1}}s{{end}}, {{.Who}}. The hotel confirms when you book.</p>{{end}}{{else}}<p class="muted">{{if .BadDates}}Those dates can’t be used: check-out must be after check-in, from today on. {{end}}Choose dates to compare what the whole stay costs.</p>{{end}}
+<div class="cp-wrap" tabindex="0" role="region" aria-label="Hotels side by side"><table class="cp" style="--n:{{len .Hotels}}">
+<thead><tr><td></td>{{range .Hotels}}<th scope="col"><img src="{{.Cover}}" width="400" height="210" alt="" loading="lazy"><b>{{.Name}}</b><small>{{.Area}}, {{.City}}</small>{{if .Verified}}<small>Verified by {{brand}}</small>{{end}}</th>{{end}}</tr></thead>
+<tbody>{{range $i, $r := .Rows}}<tr><th scope="row"><span>{{.Name}}</span></th>{{range .Cells}}<td class="{{if not .Known}}dunno{{else if .Good}}good{{end}}{{if and $.Dated (eq $i 1)}} big{{end}}">{{if .Known}}<b>{{if .Good}}✓ {{end}}{{.Text}}</b>{{else}}{{.Text}}{{end}}{{with .Sub}}<small>{{.}}</small>{{end}}</td>{{end}}</tr>{{end}}</tbody>
+<tfoot><tr><th scope="row">Next</th>{{range .Hotels}}<td><a class="btn" href="{{.Book}}">See rooms<span class="vh"> at {{.Name}}</span></a><a class="btn light" href="{{.Remove}}">Remove<span class="vh"> {{.Name}}</span></a></td>{{end}}</tr></tfoot></table></div>
+<p class="muted">“Not listed” means the hotel hasn’t told us, not that it doesn’t have it. Meals aren’t listed for any hotel yet, so ask before you book. The order is the one from your search, not a ranking by us.</p>
+{{else}}<p class="lead">{{if .Hotels}}Tick at least one more hotel to compare it with {{(index .Hotels 0).Name}}.{{else}}Tick two to four hotels in the search results, then press Compare.{{end}}</p><p><a class="btn" href="/find{{with .Dates}}?{{.}}{{end}}">Find hotels</a></p>{{end}}
+{{template "bottom" .}}
