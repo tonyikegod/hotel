@@ -183,6 +183,13 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
 	}
+	for _, q := range []string{`TRIGGER folio_lines_shift_kept`, `TRIGGER order_payments_shift_kept`, `INDEX folio_lines_shift`, `INDEX order_payments_shift`} { // 0043
+		db.Exec(`DROP ` + q)
+	}
+	db.Exec(`ALTER TABLE folio_lines DROP COLUMN shift_id`)
+	db.Exec(`ALTER TABLE folio_lines DROP COLUMN void_late`)
+	db.Exec(`ALTER TABLE order_payments DROP COLUMN shift_id`)
+	db.Exec(`ALTER TABLE shifts DROP COLUMN exact`)
 	db.Exec(`DROP VIEW stay_rooms`) // 0042
 	db.Exec(`DROP TABLE booking_rooms`)
 	db.Exec(`ALTER TABLE stay_changes DROP COLUMN from_date`)

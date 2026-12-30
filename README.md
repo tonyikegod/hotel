@@ -876,6 +876,12 @@ shift*):
 - **Handover.** A printable page with what should have been there, what was
   counted, the differences, every payment in the shift, and lines to sign.
   The figures are fixed at close, so they never change afterwards.
+- **Which shift a payment is in** is written down when the money is taken
+  (T198), so two payments in the same second, or a clock put right, can't move
+  one to another shift. A payment voided after the shift was counted stays on
+  the handover, marked. Shifts opened before this update still go by time.
+- **Money taken with no shift open** is in nobody's handover. Managers see it
+  in its own list on the same screen.
 - **Who sees what.** Cashiers see their own shifts. Admins see everyone's,
   can close a shift someone forgot to close, and get a bell notification
   when a shift closes short. Opening and closing are in the activity log,

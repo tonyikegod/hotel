@@ -2,13 +2,15 @@
 // app.js; joined into the app with one line (...shiftsPage()).
 function shiftsPage() {
   return {
-    shift: null, shiftList: [], shiftView: null, sOpen: { float: '' },
+    shift: null, shiftList: [], shiftView: null, outList: [], sOpen: { float: '' },
     sClose: { cash: '', pos: '', transfer: '', note: '', err: '' },
 
     async loadShifts() {
       const r = await this.api('GET', '/shifts/current').catch(() => null);
       this.shift = r ? r.shift : null;
       await this.farList('shiftlist', '/shifts', v => { this.shiftList = v; });
+      this.outList = [];
+      if (this.has('shift.all')) await this.farList('outside', '/shifts/outside', v => { this.outList = v; });
       this.shiftView = null;
       this.sClose = { cash: '', pos: '', transfer: '', note: '', err: '' };
     },

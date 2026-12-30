@@ -172,9 +172,16 @@ func (h *Hotel) insertLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLi
 }
 
 func addLine(tx *sql.Tx, now time.Time, bookingID int64, l FolioLine, by Actor) error {
+	var shift int64
+	if l.Kind == "payment" || l.Kind == "refund" {
+		var err error
+		if shift, err = openShiftOf(tx, by.ID); err != nil {
+			return err
+		}
+	}
 	res, err := tx.Exec(`INSERT INTO folio_lines (booking_id, kind, description, amount_kobo, method, reference,
-		staff_id, staff_name, created_at, updated_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		bookingID, l.Kind, l.Description, l.AmountKobo, l.Method, l.Reference, by.ID, by.Name, ts(now), ts(now), l.RequestID)
+		staff_id, staff_name, created_at, updated_at, request_id, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		bookingID, l.Kind, l.Description, l.AmountKobo, l.Method, l.Reference, by.ID, by.Name, ts(now), ts(now), l.RequestID, shift)
 	if err != nil {
 		return err
 	}
@@ -272,7 +279,8 @@ func (h *Hotel) VoidFolioLine(ctx context.Context, ref string, lineID int64, rea
 			return &Error{"day_closed", fmt.Sprintf("This line is from %s, which has been closed, so it can't be voided. "+
 				"To correct it, post %s today.", day, fix)}
 		}
-		res, err := tx.Exec(`UPDATE folio_lines SET voided = 1, void_reason = ?, updated_at = ?
+		res, err := tx.Exec(`UPDATE folio_lines SET voided = 1, void_reason = ?, updated_at = ?,
+			void_late = EXISTS (SELECT 1 FROM shifts s WHERE s.id = folio_lines.shift_id AND s.closed_at != '')
 			WHERE id = ? AND voided = 0 AND booking_id = (SELECT id FROM bookings WHERE ref = ?)`,
 			reason+" — "+by.Name, ts(h.now()), lineID, ref)
 		if err != nil {
