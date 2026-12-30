@@ -20,6 +20,11 @@ import (
 // difference shows on the handover. The totals are written into the shift
 // at close, so a handover never changes afterwards.
 //
+// Each payment is given its shift when it is taken, in the same step (T193),
+// so what a shift holds is a fact and not worked out from the time. A payment
+// taken with no shift open belongs to none and is listed for the manager
+// (OutsideShifts). Shifts opened before T193 still go by time.
+//
 // Expenses are not part of the drawer: they are paid from whatever purse
 // the expense says.
 
@@ -52,8 +57,15 @@ type Shift struct {
 	TransferDiffKobo    *int64 `json:"transfer_difference_kobo"`
 	Note                string `json:"note,omitempty"`
 
-	ReviewPayments bool           `json:"review_payments,omitempty"`
-	Payments       []ShiftPayment `json:"payments,omitempty"` // on the handover
+	// ReviewPayments: the list of payments doesn't add up to the saved close.
+	// It can only happen on a shift from before T193.
+	ReviewPayments bool `json:"review_payments,omitempty"`
+	// LateVoidsKobo is money that was counted at the close and voided since
+	// (refunds taken off).
+	LateVoidsKobo int64 `json:"late_voids_kobo,omitempty"`
+	LateVoids     int   `json:"late_voids,omitempty"`
+	exact         bool
+	Payments      []ShiftPayment `json:"payments,omitempty"` // on the handover
 }
 
 // ShiftPayment is one payment or refund in a shift.
@@ -65,6 +77,8 @@ type ShiftPayment struct {
 	AmountKobo  int64  `json:"amount_kobo"`
 	Ref         string `json:"ref"` // booking or order
 	Description string `json:"description"`
+	VoidedLate  bool   `json:"voided_late,omitempty"` // voided after the shift was closed
+	Staff       string `json:"staff,omitempty"`       // only on the list of payments outside a shift
 }
 
 // ShiftClose is what the cashier counted.
@@ -76,13 +90,13 @@ type ShiftClose struct {
 }
 
 const shiftCols = `id, staff_id, staff_name, opened_at, float_kobo, closed_at, closed_by, cash_in_kobo, cash_out_kobo,
-	pos_kobo, transfer_kobo, other_kobo, expected_cash_kobo, counted_cash_kobo, counted_pos_kobo, counted_transfer_kobo, note`
+	pos_kobo, transfer_kobo, other_kobo, expected_cash_kobo, counted_cash_kobo, counted_pos_kobo, counted_transfer_kobo, note, exact`
 
 func scanShift(row interface{ Scan(...any) error }) (Shift, error) {
 	var s Shift
 	var pos, transfer sql.NullInt64
 	err := row.Scan(&s.ID, &s.StaffID, &s.StaffName, &s.OpenedAt, &s.FloatKobo, &s.ClosedAt, &s.ClosedBy, &s.CashInKobo,
-		&s.CashOutKobo, &s.POSKobo, &s.TransferKobo, &s.OtherKobo, &s.ExpectedCashKobo, &s.CountedCashKobo, &pos, &transfer, &s.Note)
+		&s.CashOutKobo, &s.POSKobo, &s.TransferKobo, &s.OtherKobo, &s.ExpectedCashKobo, &s.CountedCashKobo, &pos, &transfer, &s.Note, &s.exact)
 	s.Open = s.ClosedAt == ""
 	if pos.Valid {
 		s.CountedPOSKobo = &pos.Int64
@@ -109,16 +123,49 @@ func (s *Shift) differences() {
 	}
 }
 
-// shiftPayments lists what staffID took from `from` up to and including `to`.
-func shiftPayments(q queryer, staffID int64, from, to string) ([]ShiftPayment, error) {
-	rows, err := q.Query(`SELECT l.created_at, 'bill', l.kind, l.method, l.amount_kobo, b.ref, l.description
+// openShiftOf is the shift a person has open now, or 0. It is asked in the
+// transaction that records the money, so a close can't come in between.
+func openShiftOf(tx *sql.Tx, staffID int64) (int64, error) {
+	if staffID == 0 {
+		return 0, nil
+	}
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM shifts WHERE staff_id = ? AND closed_at = ''`, staffID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// payments lists what was taken in a shift, up to and including `to`. A line
+// voided after the close stays, marked, as it was part of what was counted.
+func (s Shift) payments(q queryer, to string) ([]ShiftPayment, error) {
+	if s.exact {
+		return readPayments(q.Query(`SELECT l.created_at, 'bill', l.kind, l.method, l.amount_kobo, b.ref, l.description, l.void_late, ''
+			FROM folio_lines l JOIN bookings b ON b.id = l.booking_id
+			WHERE l.shift_id = ? AND l.kind IN ('payment', 'refund') AND (l.voided = 0 OR l.void_late = 1)
+			UNION ALL
+			SELECT p.created_at, 'bar', 'payment', p.method, p.amount_kobo, o.ref, o.label, 0, ''
+			FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.shift_id = ?
+			ORDER BY 1`, s.ID, s.ID))
+	}
+	return paymentsByTime(q, s.StaffID, s.OpenedAt, to)
+}
+
+// paymentsByTime is what staffID took from `from` up to and including `to`:
+// all that can be said about a shift from before T193.
+func paymentsByTime(q queryer, staffID int64, from, to string) ([]ShiftPayment, error) {
+	return readPayments(q.Query(`SELECT l.created_at, 'bill', l.kind, l.method, l.amount_kobo, b.ref, l.description, 0, ''
 		FROM folio_lines l JOIN bookings b ON b.id = l.booking_id
 		WHERE l.staff_id = ? AND l.voided = 0 AND l.kind IN ('payment', 'refund') AND l.created_at >= ? AND l.created_at <= ?
 		UNION ALL
-		SELECT p.created_at, 'bar', 'payment', p.method, p.amount_kobo, o.ref, o.label
+		SELECT p.created_at, 'bar', 'payment', p.method, p.amount_kobo, o.ref, o.label, 0, ''
 		FROM order_payments p JOIN orders o ON o.id = p.order_id
 		WHERE p.staff_id = ? AND p.created_at >= ? AND p.created_at <= ?
-		ORDER BY 1`, staffID, from, to, staffID, from, to)
+		ORDER BY 1`, staffID, from, to, staffID, from, to))
+}
+
+func readPayments(rows *sql.Rows, err error) ([]ShiftPayment, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +173,7 @@ func shiftPayments(q queryer, staffID int64, from, to string) ([]ShiftPayment, e
 	out := []ShiftPayment{}
 	for rows.Next() {
 		var p ShiftPayment
-		if err := rows.Scan(&p.At, &p.Where, &p.Kind, &p.Method, &p.AmountKobo, &p.Ref, &p.Description); err != nil {
+		if err := rows.Scan(&p.At, &p.Where, &p.Kind, &p.Method, &p.AmountKobo, &p.Ref, &p.Description, &p.VoidedLate, &p.Staff); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -179,7 +226,7 @@ func (h *Hotel) OpenShift(ctx context.Context, floatKobo int64, by Actor) (Shift
 			return err
 		}
 		now := h.now()
-		res, err := tx.Exec(`INSERT INTO shifts (staff_id, staff_name, opened_at, float_kobo, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		res, err := tx.Exec(`INSERT INTO shifts (staff_id, staff_name, opened_at, float_kobo, updated_at, exact) VALUES (?, ?, ?, ?, ?, 1)`,
 			by.ID, by.Name, ts(now), floatKobo, ts(now))
 		if err != nil {
 			return err
@@ -227,19 +274,29 @@ func (h *Hotel) GetShift(ctx context.Context, id int64, withPayments bool) (Shif
 	if s.Open {
 		to = ts(h.now())
 	}
-	list, err := shiftPayments(h.db, s.StaffID, s.OpenedAt, to)
+	list, err := s.payments(h.db, to)
 	if err != nil {
 		return s, err
 	}
 	if s.Open {
 		s.tally(list)
 	} else {
-		// The persisted close is authoritative. Timestamp ranges cannot prove
-		// membership when a payment follows a close within the same second.
+		// The persisted close is authoritative. On a shift that goes by time, a
+		// payment after the close but in the same second shows up here too.
 		detail := Shift{}
 		detail.tally(list)
 		s.ReviewPayments = detail.CashInKobo != s.CashInKobo || detail.CashOutKobo != s.CashOutKobo ||
 			detail.POSKobo != s.POSKobo || detail.TransferKobo != s.TransferKobo || detail.OtherKobo != s.OtherKobo
+	}
+	for _, p := range list {
+		if p.VoidedLate {
+			s.LateVoids++
+			if p.Kind == "refund" {
+				s.LateVoidsKobo -= p.AmountKobo
+			} else {
+				s.LateVoidsKobo += p.AmountKobo
+			}
+		}
 	}
 	if withPayments {
 		s.Payments = list
@@ -273,7 +330,7 @@ func (h *Hotel) CloseShift(ctx context.Context, id int64, c ShiftClose, by Actor
 			return &Error{"bad_state", "this shift was already closed at " + h.clockTime(s.ClosedAt)}
 		}
 		now := h.now()
-		list, err := shiftPayments(tx, s.StaffID, s.OpenedAt, ts(now))
+		list, err := s.payments(tx, ts(now))
 		if err != nil {
 			return err
 		}
@@ -402,4 +459,25 @@ func (h *Hotel) clockTime(stamp string) string {
 		return stamp
 	}
 	return t.In(h.Location).Format("15:04")
+}
+
+// OutsideShifts is one page of the money staff took with no shift open,
+// newest first: in no handover, so nobody has counted it. It starts with the
+// first shift kept exactly (T193); before that nothing can be said. Money
+// that came online has no cashier and isn't here.
+func (h *Hotel) OutsideShifts(ctx context.Context, page, size int) (Paged[ShiftPayment], error) {
+	return onePage(ctx, h.db, `SELECT at, place, kind, method, amount_kobo, ref, description, 0, staff_name`, `FROM (
+		SELECT l.created_at at, 'bill' place, l.kind, l.method, l.amount_kobo, b.ref, l.description, l.staff_name, l.id
+		FROM folio_lines l JOIN bookings b ON b.id = l.booking_id
+		WHERE l.shift_id = 0 AND l.staff_id != 0 AND l.voided = 0 AND l.kind IN ('payment', 'refund') AND l.method IN ('cash', 'pos', 'transfer')
+		UNION ALL
+		SELECT p.created_at, 'bar', 'payment', p.method, p.amount_kobo, o.ref, o.label, p.staff_name, p.id
+		FROM order_payments p JOIN orders o ON o.id = p.order_id
+		WHERE p.shift_id = 0 AND p.staff_id != 0 AND p.method IN ('cash', 'pos', 'transfer'))`,
+		`at >= coalesce((SELECT min(opened_at) FROM shifts WHERE exact = 1), '9999')`, `at DESC, id DESC`, nil, page, size,
+		func(rows *sql.Rows) (ShiftPayment, error) {
+			var p ShiftPayment
+			err := rows.Scan(&p.At, &p.Where, &p.Kind, &p.Method, &p.AmountKobo, &p.Ref, &p.Description, &p.VoidedLate, &p.Staff)
+			return p, err
+		})
 }

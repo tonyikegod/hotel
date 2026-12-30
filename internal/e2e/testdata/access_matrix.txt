@@ -105,6 +105,7 @@ GET /api/v1/settings/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/shifts  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/shifts/current  +admin +frontdesk -housekeeping +pos -kitchen -store
+GET /api/v1/shifts/outside  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/shifts/{id}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/staff  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/status  +admin +frontdesk +housekeeping +pos +kitchen +store
