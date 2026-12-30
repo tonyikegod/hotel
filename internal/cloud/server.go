@@ -63,6 +63,9 @@ type Config struct {
 	// LinkDays is how many days after check-out a guest's private link stops
 	// working, for links made from then on; 0 is never (T192).
 	LinkDays int
+	// HelpKeepDays is how many days the words of a closed request for help
+	// are kept; 0 is for good (T193).
+	HelpKeepDays int
 	// DeliveryEvery is how often paid bookings are retried for offline hotels.
 	DeliveryEvery time.Duration // default 10 seconds
 	// WaitEvery is how often guests waiting for a room are checked (T126),

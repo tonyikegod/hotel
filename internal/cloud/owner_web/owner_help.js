@@ -1,5 +1,6 @@
 // The owner dashboard's Guest help tab (T188): what guests ask from their
 // booking page, and the answers. Kept apart from owner.js; see owner_page.js.
+const HP_MARKS = { took: 'It is yours', gave_back: 'Given back', urgent: 'Marked urgent', not_urgent: 'No longer urgent' };
 function ownerHelp() {
   return {
     hp: { items: [], page: 1, size: 20, total: 0 }, hpShow: 'open', hpOne: null, hpText: '', hpOnce: '',
@@ -27,6 +28,12 @@ function ownerHelp() {
       try { const r = await this.api('POST', '/help/new-link', { ref: this.hpOne.request.ref }); this.toast(r.told ? 'Done. The guest gets the new link by message.' : 'Done, but we could not message this guest. They can use Find my booking on your page.'); }
       catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    // A long conversation opens at its newest lines.
+    async hpEarlier() {
+      const one = this.hpOne;
+      try { const r = await this.api('GET', '/help/' + one.request.id + '?before=' + one.log[0].id); if (this.hpOne === one) { one.log = [...r.log, ...one.log]; one.earlier = r.earlier; } }
+      catch (e) { this.toast(e.message, true); }
+    },
     // The words stay in the box when sending fails, and sending again with
     // the same number can't make two answers.
     async hpSend(what) {
@@ -34,8 +41,8 @@ function ownerHelp() {
       this.busy = true;
       try {
         const r = await this.api('POST', '/help/' + this.hpOne.request.id, { rev: this.hpOne.request.rev, do: what, words: this.hpText, once: this.hpOnce });
-        this.hpOne = r; this.hpText = ''; this.hpOnce = crypto.randomUUID();
-        this.toast(what === 'note' ? 'Note saved' : what === 'looking' ? 'The guest can see you are looking into it' : r.told ? 'Sent. The guest gets a message to read it.' : 'Saved on their booking page. We could not message this guest, so please call them.');
+        this.hpOne = r; if (!HP_MARKS[what]) this.hpText = ''; this.hpOnce = crypto.randomUUID();
+        this.toast(HP_MARKS[what] || (what === 'note' ? 'Note saved' : what === 'looking' ? 'The guest can see you are looking into it' : r.told ? 'Sent. The guest gets a message to read it.' : 'Saved on their booking page. We could not message this guest, so please call them.'));
         await this.hpList();
       } catch (e) {
         this.toast(e.message, true);

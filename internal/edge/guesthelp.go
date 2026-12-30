@@ -47,8 +47,8 @@ func (c edgeHelp) List(ctx context.Context, show string, page int) (json.RawMess
 	return c.call(ctx, http.MethodGet, "/edge/v1/help?show="+show+"&page="+strconv.Itoa(page), nil)
 }
 
-func (c edgeHelp) Open(ctx context.Context, id int64) (json.RawMessage, error) {
-	return c.call(ctx, http.MethodGet, "/edge/v1/help/"+strconv.FormatInt(id, 10), nil)
+func (c edgeHelp) Open(ctx context.Context, id, before int64) (json.RawMessage, error) {
+	return c.call(ctx, http.MethodGet, "/edge/v1/help/"+strconv.FormatInt(id, 10)+"?before="+strconv.FormatInt(before, 10), nil)
 }
 
 func (c edgeHelp) Answer(ctx context.Context, id int64, a staffapi.HelpAnswer) (json.RawMessage, error) {
