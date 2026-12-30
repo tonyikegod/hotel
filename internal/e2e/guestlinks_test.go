@@ -53,7 +53,7 @@ func everyDoor(t *testing.T, base, page string) map[string]int {
 }
 
 // Once a hotel replaces a private link, the old one opens nothing, and no
-// other page the wrong person may have been sent shows the new one (T192).
+// other page the wrong person may have been sent shows the new one (T197).
 func TestReplacedLinkStaysDead(t *testing.T) {
 	box, clock := newSMSBox(t), &testClock{t: time.Now()}
 	ts, _ := transferCloud(t, t.TempDir(), box, clock)
@@ -119,7 +119,7 @@ func getStatus(t *testing.T, u string) int {
 }
 
 // Links end only when the operator says so, only those made after that, and a
-// guest who shows who they are gets another (T192).
+// guest who shows who they are gets another (T197).
 func TestPrivateLinksEnd(t *testing.T) {
 	box, clock := newSMSBox(t), &testClock{t: time.Now()}
 	dir := t.TempDir()
@@ -177,7 +177,7 @@ func TestPrivateLinksEnd(t *testing.T) {
 }
 
 // A guest who booked with an email and lost the code gets the link by email,
-// and nobody else learns whether they are staying (T192).
+// and nobody else learns whether they are staying (T197).
 func TestLostBookingCodeByEmail(t *testing.T) {
 	post := newFakeSMTP(t)
 	host, port, _ := net.SplitHostPort(post.addr)

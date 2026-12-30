@@ -10,7 +10,7 @@ import (
 )
 
 // How long a guest's private link works, and what happens once it was
-// replaced (T192). receipts.go makes the links, staff_help.go replaces them.
+// replaced (T197). receipts.go makes the links, staff_help.go replaces them.
 
 // linkAgain is how long a link works that a guest got after the first had
 // ended, by showing the booking code and phone again.
