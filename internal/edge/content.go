@@ -28,8 +28,10 @@ type edgeContent struct{ s *Server }
 var _ staffapi.PropertyContent = edgeContent{}
 
 // contentTimeout: long enough for a photo on a slow line, short enough that
-// a person isn't left waiting for ever.
-const contentTimeout = 60 * time.Second
+// a person isn't left waiting for ever. The link's own client gives up
+// after about 40 s (it is made for the long poll), too soon for a photo, so
+// these calls use a copy of it whose only limit is this one.
+const contentTimeout = 2 * time.Minute
 
 func (c edgeContent) call(ctx context.Context, method, path, ctype string, body []byte) ([]byte, error) {
 	base, token := c.s.linkConfig(ctx)
@@ -53,8 +55,15 @@ func (c edgeContent) call(ctx context.Context, method, path, ctype string, body 
 		req.Header.Set("Content-Type", ctype)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := c.s.client.Do(req)
+	client := *c.s.client
+	client.Timeout = 0
+	resp, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil && body != nil {
+			// Sent, but no answer in time: it may have arrived. Don't say
+			// "nothing was changed"; the same photo twice is refused anyway.
+			return nil, &hotel.Error{Code: "offline", Msg: "ghms.ng didn't answer in time. The change may or may not have arrived: open the screen again to check before sending it again."}
+		}
 		return nil, staffapi.ErrOffline
 	}
 	defer resp.Body.Close()
