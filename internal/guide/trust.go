@@ -76,9 +76,13 @@ type LocationRecord struct {
 	ApproxLat  *float64 `json:"approx_lat,omitempty"` // verified_street only, rounded
 	ApproxLng  *float64 `json:"approx_lng,omitempty"`
 	VerifiedAt string   `json:"verified_at,omitempty"` // when the approval was made
-	Proposals  int      `json:"proposals"`
-	Label      string   `json:"label"`
-	Revision   string   `json:"revision"`
+	// SecondCheck, for verified_building: one_person, agreed or disputed
+	// (secondcheck.go). A disputed pin stays exact until a third person
+	// settles it; a reader may choose to say less.
+	SecondCheck string `json:"second_check,omitempty"`
+	Proposals   int    `json:"proposals"`
+	Label       string `json:"label"`
+	Revision    string `json:"revision"`
 }
 
 // MaxLocationRecords caps one call.
@@ -101,13 +105,18 @@ func (g *Store) LocationRecords(ctx context.Context, ids []int64) (map[int64]Loc
 	for _, id := range ids {
 		args = append(args, id)
 	}
+	for _, id := range ids {
+		args = append(args, id)
+	}
 	// Public hotels get their outcome from the same rule as the coverage
 	// screen; the rest are listed so a reader learns they are not public.
 	q := outcomesSQL("public") + `, approved AS (SELECT p.hotel_id,max(p.decided_at) at FROM pins p JOIN hotels h ON h.id=p.hotel_id
-	  WHERE p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND p.hotel_id IN (` + marks + `) GROUP BY p.hotel_id)
+	  WHERE p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND p.hotel_id IN (` + marks + `) GROUP BY p.hotel_id),
+	 checked AS (SELECT c.hotel_id,sum(c.verdict='agree') agrees,sum(c.verdict='dispute') disputes FROM pin_checks c JOIN pins p ON p.id=c.pin_id JOIN hotels h ON h.id=p.hotel_id
+	  WHERE p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND c.hotel_id IN (` + marks + `) GROUP BY c.hotel_id)
 	 SELECT h.id, r.id IS NOT NULL, CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END, h.city, coalesce(r.outcome,''), coalesce(r.proposals,0),
-	  h.lat_e6, h.lng_e6, coalesce(a.at,'')
-	 FROM hotels h LEFT JOIN result r ON r.id=h.id LEFT JOIN approved a ON a.hotel_id=h.id WHERE h.id IN (` + marks + `)`
+	  h.lat_e6, h.lng_e6, coalesce(a.at,''), coalesce(k.agrees,0), coalesce(k.disputes,0)
+	 FROM hotels h LEFT JOIN result r ON r.id=h.id LEFT JOIN approved a ON a.hotel_id=h.id LEFT JOIN checked k ON k.hotel_id=h.id WHERE h.id IN (` + marks + `)`
 	rows, err := g.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -117,7 +126,8 @@ func (g *Store) LocationRecords(ctx context.Context, ids []int64) (map[int64]Loc
 		var r LocationRecord
 		var outcome, at string
 		var lat, lng *int64
-		if err := rows.Scan(&r.HotelID, &r.Public, &r.State, &r.City, &outcome, &r.Proposals, &lat, &lng, &at); err != nil {
+		var agrees, disputes int64
+		if err := rows.Scan(&r.HotelID, &r.Public, &r.State, &r.City, &outcome, &r.Proposals, &lat, &lng, &at, &agrees, &disputes); err != nil {
 			return nil, err
 		}
 		r.V, r.Grade = ContractVersion, GradePrivate
@@ -127,7 +137,7 @@ func (g *Store) LocationRecords(ctx context.Context, ids []int64) (map[int64]Loc
 		switch r.Grade {
 		case GradeBuilding:
 			a, b := float64(*lat)/1e6, float64(*lng)/1e6
-			r.Exact, r.Lat, r.Lng, r.VerifiedAt = true, &a, &b, at
+			r.Exact, r.Lat, r.Lng, r.VerifiedAt, r.SecondCheck = true, &a, &b, at, secondCheckOf(agrees, disputes)
 		case GradeStreet:
 			a, b := math.Round(float64(*lat)/1e3)/1e3, math.Round(float64(*lng)/1e3)/1e3
 			r.ApproxLat, r.ApproxLng, r.VerifiedAt = &a, &b, at
@@ -150,7 +160,7 @@ func (r LocationRecord) revision() string {
 		return fmt.Sprintf("%.6f", *p)
 	}
 	s := fmt.Sprint(r.V, "|", r.HotelID, "|", r.Public, "|", r.State, "|", r.City, "|", r.Grade, "|", f(r.Lat), "|", f(r.Lng), "|",
-		f(r.ApproxLat), "|", f(r.ApproxLng), "|", r.VerifiedAt, "|", r.Proposals)
+		f(r.ApproxLat), "|", f(r.ApproxLng), "|", r.VerifiedAt, "|", r.Proposals, "|", r.SecondCheck)
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:8])
 }

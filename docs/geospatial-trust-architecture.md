@@ -88,6 +88,34 @@ exact. Choose one of these:
 - **Street figures are separate too.** Street and area accuracy are their
   own figures and are never called exact.
 
+## 2a. A second person checks every building pin
+
+Console → Pin desk → **Second check** (`internal/guide/secondcheck.go`,
+migration `0016_second_check.sql`).
+
+- **Who sees which pin.** A reviewer sees one exact pin at a time: never one
+  they approved, never one they already checked. The approver's name is not
+  shown, because the checker judges the spot, not the person.
+- **Order.** Hotels a guest reported as "the address or map is wrong" come
+  first (from the existing guest reports), then disputed pins waiting for a
+  third person, then the oldest.
+- **Answers.** The checker answers "Right", "Not right" (with what they
+  found, required) or "I can't tell".
+- **What "Not right" does.** It never moves or hides the pin. A third person
+  settles it, by agreeing or by correcting the pin through the usual review.
+- **Old screens.** A check is refused if the pin changed since the screen was
+  opened. A moved or re-approved pin is a new pin, and its checks start
+  again.
+- **What the contract says.** It gives every building pin a `second_check`
+  of `one_person`, `agreed` or `disputed`. The desk shows how many exact pins
+  still rest on one person's word.
+- **Tests.** `TestSecondCheck` covers the approver, an old screen, a
+  dispute needing words, the third person, two people at once, a moved pin
+  and the audit log. `TestSecondCheckInTheConsole` covers the permissions.
+- **Not an audit.** The second check is part of the daily work. The 99%
+  audit (section 2) is separate: a sample drawn by seed, judged against the
+  ground.
+
 ## 3. Sources and what their licences ask
 
 | Source | Licence | What we do | Obligation |
