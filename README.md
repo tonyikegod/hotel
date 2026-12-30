@@ -855,7 +855,7 @@ shift*):
   counted, the differences, every payment in the shift, and lines to sign.
   The figures are fixed at close, so they never change afterwards.
 - **Which shift a payment is in** is written down when the money is taken
-  (T193), so two payments in the same second, or a clock put right, can't move
+  (T198), so two payments in the same second, or a clock put right, can't move
   one to another shift. A payment voided after the shift was counted stays on
   the handover, marked. Shifts opened before this update still go by time.
 - **Money taken with no shift open** is in nobody's handover. Managers see it

@@ -9,7 +9,7 @@ import (
 )
 
 // Keep the clock fixed. A later write can have the exact close timestamp.
-// A shift from before T193 goes by time: all we can do is warn.
+// A shift from before T198 goes by time: all we can do is warn.
 func TestShiftDetailAfterClose(t *testing.T) {
 	ctx := context.Background()
 	c := &clock{time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)}
@@ -70,7 +70,7 @@ func TestShiftDetailAfterClose(t *testing.T) {
 
 // Payments keep the shift they were taken in, whatever the clock says: two in
 // one second on either side of a close, a clock put back, a void afterwards,
-// and money taken with no shift open (T193).
+// and money taken with no shift open (T198).
 func TestPaymentsStayInTheirShift(t *testing.T) {
 	ctx := context.Background()
 	c := &clock{time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)}
