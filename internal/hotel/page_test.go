@@ -183,6 +183,9 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
 	}
+	db.Exec(`DROP VIEW stay_rooms`) // 0042
+	db.Exec(`DROP TABLE booking_rooms`)
+	db.Exec(`ALTER TABLE stay_changes DROP COLUMN from_date`)
 	db.Exec(`ALTER TABLE bookings DROP COLUMN arrived_at`) // 0037
 	db.Exec(`DROP TABLE IF EXISTS register_prints`)        // 0038
 	db.Exec(`DROP TABLE ledger_accounts`)                  // 0039

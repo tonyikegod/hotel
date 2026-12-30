@@ -105,7 +105,7 @@ apply to every task here.
 | T60 | Responsive platform operations, provider setup, message counts and hotel follow-ups (merged as "[T53]" in #64, renumbered because T53 is the UI redesign) | P1 | L | T52 | [x] |
 | T62 | UI quality pass: fix failures, world-standard screens (includes T58 and T53 phases 3–9) (part 1 in #71; the remaining screens rebuilt by T87 and T128) | P1 | L | – | [x] |
 | T63 | Room details and house rules on the booking page; hotel admin can manage photos and rules (Part A done in #72. Left: Part B, the hotel admin manages photos and house rules from the staff app; today only the owner dashboard can) Part B done (#192, #196): Setup → Booking page in the staff app, permission content.manage; real phones not yet tried. | P1 | M | – | [x] |
-| T64 | Booking rules: early check-in, overstays, cancellation rule, guest self-cancel, receipt codes and email/SMS, continue in another room (Parts 1–3 done: #74, asking to cancel in T84, receipts in T73. Left: Part 4, moving to another room from a date on one bill) | P0 | L | – | [ ] |
+| T64 | Booking rules: early check-in, overstays, cancellation rule, guest self-cancel, receipt codes and email/SMS, continue in another room (Parts 1–3 done: #74, asking to cancel in T84, receipts in T73. Left: Part 4, moving to another room from a date on one bill) **30 Dec:** Part 4 built as T176. | P0 | L | – | [~] |
 | T65 | ghms.ng, each hotel's own address with its logins, name and logo | P0 | M | – | [x] |
 | T66 | Hotel announcements; ghms.ng shows featured hotels and rooms, each linking to its hotel's own page | P0 | S | T65 | [x] |
 | T67 | Sliding room pictures with a bigger view on tap (hotel page and ghms.ng); photos compressed as far as they look the same | P0 | S | T66 | [x] |
@@ -218,7 +218,7 @@ apply to every task here.
 | T182 | Home search on one line (place, Near me, Search) with a small "Add dates and guests" button that opens the rest, also when the place is tapped; open again when the browser brings back typed dates; all of it without JavaScript. The choose-your-area box had white words on its light panel | P0 | S | T181 | [~] |
 | T181 | Home page: "Finding hotels near you" pill readable (it was white on white); nearby hotels found by themselves (asked once per tab as the page opens, at once after an earlier yes, a plain line on turning location on after a no); hotels rise into place | P0 | S | T109, T147 | [~] |
 | T177 | How many hotel databases the VPS keeps open follows a container's or systemd service's memory limit, not the whole machine's (found by the 2 GB runs of T167) | P1 | S | T104 | [~] |
-| T176 | Change room during a stay (T64 rest): [design](docs/change-room-design.md) written; scenario tests come with the code; the bill side waits for the accounting work and the owner | P2 | M | T64, accounting | [ ] |
+| T176 | Change room during a stay (T64 rest): [design](docs/change-room-design.md) written; scenario tests come with the code; the bill side waits for the accounting work and the owner **Built 30 Dec:** move from a date, one bill, the desk chooses the price of the nights after it; rules, calendar, search, board, Home, replication and tests. Printed bills and invoices name both rooms, and Accounts credit each room type with its own nights. Left: a hotel's own check (T09). | P2 | M | T64, accounting | [~] |
 
 **Overlaps.** These groups touch the same files, so don't run tasks in the
 same group at the same time:
