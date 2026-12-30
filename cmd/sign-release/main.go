@@ -15,6 +15,18 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-verify" {
+		if err := verifyRelease(os.Getenv("HMS_RELEASE_PUBLIC"), os.Getenv("HMS_BUILD"), "dist"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("verified signed release bundles and matching binaries")
+		return
+	}
+	if len(os.Args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: sign-release [-verify]")
+		os.Exit(2)
+	}
 	if err := sign(os.Getenv("HMS_RELEASE_SEED"), os.Getenv("HMS_RELEASE_PUBLIC"), os.Getenv("HMS_BUILD"), "dist"); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

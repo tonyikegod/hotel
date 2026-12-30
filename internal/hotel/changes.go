@@ -31,15 +31,16 @@ var replicated = map[string][]string{
 	"booking_groups": {"id", "ref", "name", "company", "contact_name", "contact_phone", "contact_email", "notes",
 		"guest_id", "created_at", "updated_at"},
 	"folio_lines": {"id", "booking_id", "kind", "description", "amount_kobo", "method", "reference",
-		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at"},
+		"staff_id", "staff_name", "voided", "void_reason", "created_at", "updated_at", "shift_id", "void_late"},
 	"audit_log": {"id", "staff_id", "staff_name", "action", "subject", "details", "created_at"},
 	"invoices": {"id", "number", "year", "seq", "booking_id", "bill_to", "snapshot", "total_kobo", "balance_kobo",
 		"status", "paid_at", "void_reason", "staff_name", "created_at", "updated_at"},
 	"hotel_profile": {"id", "address", "phone", "email", "website", "logo", "check_in_time", "checkout_time",
 		"late_fee_kobo", "late_fee_pct", "registration_required", "invoice_header", "invoice_footer", "receipt_width",
 		"cancel_free_hours", "cancel_keep", "updated_at"},
-	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
-	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
+	"day_closes":    {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
+	"booking_rooms": {"id", "booking_id", "room_id", "from_date", "to_date", "dropped", "created_at", "updated_at"},
+	"stay_changes": {"from_date", "id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
 	"departments":    {"id", "name", "updated_at"},
 	"stock_requests": {"id", "item_id", "department_id", "units", "status", "requested_by", "handled_by", "created_at", "updated_at"},
@@ -54,10 +55,10 @@ var replicated = map[string][]string{
 		"discount_kobo", "discount_bp", "discount_reason", "discount_by", "charged_kobo"},
 	"menu_categories":   {"id", "outlet_id", "name", "sort", "active", "updated_at"},
 	"restaurant_tables": {"id", "outlet_id", "name", "seats", "active", "updated_at"},
-	"order_payments":    {"id", "order_id", "method", "amount_kobo", "staff_id", "staff_name", "created_at"},
+	"order_payments":    {"id", "order_id", "method", "amount_kobo", "staff_id", "staff_name", "created_at", "shift_id"},
 	"shifts": {"id", "staff_id", "staff_name", "opened_at", "float_kobo", "closed_at", "closed_by", "cash_in_kobo", "cash_out_kobo",
 		"pos_kobo", "transfer_kobo", "other_kobo", "expected_cash_kobo", "counted_cash_kobo", "counted_pos_kobo", "counted_transfer_kobo",
-		"note", "updated_at"},
+		"note", "updated_at", "exact"},
 	"order_lines": {"id", "ingredients", "department_id", "started_at", "ready_at", "served_at", "dispatched_at", "runner", "delivered_at", "order_id", "menu_item_id", "name", "qty", "price_kobo", "note", "kitchen_status",
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
@@ -81,6 +82,10 @@ var replicated = map[string][]string{
 	"journal_lines": {"id", "journal_id", "account", "kobo", "memo"},
 	"ledger_closes": {"id", "from_date", "to_date", "days", "balances", "guests", "profit_kobo", "note", "closed_name",
 		"reopened", "reopen_reason", "reopened_name", "created_at", "updated_at"},
+	"bank_statements": {"id", "account", "from_date", "to_date", "opening_kobo", "closing_kobo", "digest", "file_name", "status", "books_kobo",
+		"waiting_kobo", "undo_reason", "created_name", "agreed_name", "agreed_at", "created_at", "updated_at"},
+	"bank_lines":   {"id", "statement_id", "n", "date", "reference", "details", "kobo"},
+	"bank_matches": {"id", "line_id", "source", "kobo", "made_name", "undone", "created_at", "updated_at"},
 	"accounting_exports": {"id", "from_date", "to_date", "format", "detail", "date_style", "correction", "journals", "total_kobo",
 		"snapshot", "staff_name", "undone", "undo_reason", "created_at", "updated_at"},
 	"hk_tasks": {"id", "date", "room_id", "staff_id", "staff_name", "status", "assigned_by", "started_at", "done_at", "note",
@@ -93,8 +98,8 @@ var replicated = map[string][]string{
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
-var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
-	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports", "ledger_settings", "journals", "journal_lines", "ledger_closes",
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "booking_rooms", "stay_changes", "invoices", "folio_lines", "audit_log",
+	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports", "ledger_settings", "journals", "journal_lines", "ledger_closes", "bank_statements", "bank_lines", "bank_matches",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks", "register_prints"}
 
 // Change is one entry of the change log.

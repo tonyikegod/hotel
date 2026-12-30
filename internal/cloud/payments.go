@@ -26,7 +26,10 @@ import (
 //     the bill. If the hotel is offline right then, the payment stays 'paid'
 //     and the delivery loop retries until the hotel is back.
 //  5. If the room was lost meanwhile, the payment becomes 'refund_needed' and
-//     shows in the owner's dashboard and on the guest's bill.
+//     shows in the owner's dashboard and on the guest's bill. It is settled
+//     when the bill, or Paystack, shows the money went back (guest_money.go).
+//  6. When nobody tells us about a checkout, we ask Paystack ourselves before
+//     calling it abandoned (T192).
 
 func (s *Server) payOnline(t Tenant) bool {
 	return s.cfg.Paystack.enabled() && t.PayOnline && t.PaystackSubaccount != ""
@@ -66,11 +69,11 @@ func (s *Server) checkout(ctx context.Context, t Tenant, b hotel.Booking, guest 
 		amount = b.TotalKobo
 	}
 	p := Payment{TenantID: t.ID, BookingRef: b.Ref, Reference: "HMS-" + strconv.FormatInt(t.ID, 10) + "-" + auth.RandomToken(9),
-		AmountKobo: amount, Email: guest.Email, GuestName: guest.Name}
+		AmountKobo: amount, Email: guest.Email, GuestName: guest.Name, Subaccount: t.PaystackSubaccount}
 	if err := s.control.CreatePayment(ctx, p); err != nil {
 		return "", err
 	}
-	url, err := s.cfg.Paystack.Initialize(ctx, p.Email, p.AmountKobo, p.Reference, returnURL, t.PaystackSubaccount,
+	url, err := s.cfg.Paystack.Initialize(ctx, p.Email, p.AmountKobo, p.Reference, returnURL, p.Subaccount,
 		map[string]any{"hotel": t.Slug, "booking_ref": b.Ref})
 	if err != nil {
 		s.log.Error("paystack initialize", "tenant", t.Slug, "err", err)
@@ -199,8 +202,9 @@ func (s *Server) Start(ctx context.Context) {
 					s.deliver(ctx, p)
 				}
 			}
-			if time.Since(last) > 10*time.Minute {
-				s.control.AbandonStale(ctx, 6*time.Hour)
+			s.askAboutCheckouts(ctx)
+			if time.Since(last) > 6*s.cfg.DeliveryEvery { // once a minute
+				s.followRefunds(ctx)
 				last = time.Now()
 			}
 		}
@@ -221,17 +225,7 @@ func (s *Server) payReturn(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		return
 	}
 	if (p.Status == "pending" || p.Status == "abandoned") && s.cfg.Paystack.enabled() {
-		// Never trust the redirect alone: ask Paystack.
-		charge, err := s.cfg.Paystack.verifyBooking(r.Context(), p.Reference)
-		switch {
-		case err != nil:
-			s.log.Error("paystack verify", "reference", p.Reference, "err", err)
-		case charge.matches(p):
-			if ok, _ := s.control.MarkPaid(r.Context(), p.Reference); ok {
-				p.Status = "paid"
-				s.deliver(r.Context(), p)
-			}
-		}
+		s.askAboutCheckout(r.Context(), p) // never trust the redirect alone
 		if current, e := s.control.PaymentByReference(r.Context(), ref); e == nil {
 			p = current
 		}
@@ -266,10 +260,16 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ev struct {
-		Event string        `json:"event"`
-		Data  bookingCharge `json:"data"`
+		Event string          `json:"event"`
+		Raw   json.RawMessage `json:"data"`
+		Data  bookingCharge   `json:"-"`
 	}
 	if json.Unmarshal(body, &ev) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	// Each kind of notice has its own fields: a refund's amount comes in quotes.
+	if ev.Event == "charge.success" && json.Unmarshal(ev.Raw, &ev.Data) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -279,6 +279,13 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(200)
+		return
+	}
+	if strings.HasPrefix(ev.Event, "refund.") {
+		if err := s.refundNotice(r.Context(), ev.Event, body); err != nil {
+			s.log.Error("refund notice", "err", err)
+			http.Error(w, "Retry later", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	if ev.Event != "charge.success" {
@@ -298,13 +305,27 @@ func (s *Server) paystackWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Retry later", http.StatusServiceUnavailable)
 		return
 	}
-	if !ev.Data.matches(p) {
-		s.log.Warn("unmatched booking charge", "tenant", p.TenantID, "payment_id", p.ID)
+	if p.Status != "pending" && p.Status != "abandoned" {
+		return // told again
+	}
+	if !ev.Data.matches(p) || p.Subaccount != "" && ev.Data.account() != p.Subaccount {
+		// Something doesn't fit, or the notice doesn't say which account got
+		// the money. Written down before Paystack is thanked, then asked.
+		if err := s.askNow(r.Context(), p.ID); err != nil {
+			http.Error(w, "Retry later", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			s.askAboutCheckout(ctx, p)
+		}()
 		return
 	}
 	// Acknowledge only after durable recording. The delivery loop can
 	// recover a paid booking even if this process stops before delivery.
-	ok, err := s.control.MarkPaid(r.Context(), p.Reference)
+	ok, err := s.control.MarkPaid(r.Context(), p.Reference, "")
 	if err != nil {
 		http.Error(w, "Retry later", http.StatusServiceUnavailable)
 		return

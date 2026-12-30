@@ -27,6 +27,8 @@ type fakePaystack struct {
 	txns  map[string]*fakeTxn
 	cards map[string]*fakeCard // by authorization code
 	srv   *httptest.Server
+	down  bool // no answer when asked about a payment
+	asked int
 }
 
 type fakeTxn struct {
@@ -72,7 +74,18 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 			json.NewEncoder(w).Encode(map[string]any{"status": false, "message": "not found"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": f.chargeData(r.PathValue("ref"), tx)})
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.down {
+			w.WriteHeader(502)
+			return
+		}
+		f.asked++
+		d := f.chargeData(r.PathValue("ref"), tx)
+		if tx.Subaccount != "" { // as in Paystack's documentation of split payments
+			d["subaccount"] = map[string]any{"subaccount_code": tx.Subaccount, "business_name": "Hotel", "percentage_charge": 0}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"status": true, "data": d})
 	})
 	mux.HandleFunc("POST /transaction/charge_authorization", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer sk_test_platform" {

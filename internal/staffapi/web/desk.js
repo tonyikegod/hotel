@@ -37,6 +37,7 @@ function deskPage() {
         const owe = this.owes[c.ref] || 0;
         const out_ = () => this.outOf(c.ref);
         const pay = () => this.go('booking', c.ref);
+        add(desk && this.has('booking.view') && c.move_to, 'm', 'Move to room ' + c.move_to, 'bed', pay);
         if (r.state === 'due_out' && !owe) add(desk, 'o', 'Check out', 'checkout', out_);
         add(this.has('folio.post') && this.has('booking.view'), 'p', owe ? 'Take ' + naira(owe) : 'Take payment', 'cash', pay);
         if (r.state !== 'due_out' || owe) add(desk, 'o', 'Check out', 'checkout', out_);
@@ -86,6 +87,8 @@ function deskPage() {
       const out = [], late = new Set(t.overstays), room = b => 'Room ' + b.room_number;
       const go = b => () => this.outOf(b.ref);
       for (const b of t.departures) if (late.has(b.ref)) out.push({ key: 'l' + b.ref, cls: 'bad', icon: 'clock', text: b.guest.name + ' is past check-out time', sub: room(b), btn: 'Check out', go: go(b) });
+      for (const r of this.homeData.board || []) if (r.current && r.current.move_to)
+        out.push({ key: 'v' + r.current.ref, cls: 'warn', icon: 'bed', text: r.current.guest + ' moves to room ' + r.current.move_to + ' today', sub: 'Now in room ' + r.number, btn: 'Open', go: () => this.go('booking', r.current.ref) });
       const wait = t.arrivals.filter(b => b.status === 'confirmed').map(b => ({ b, c: this.roomChip(b) }));
       const ready = w => !w.c || w.c.cls === 'good';
       for (const w of wait.filter(ready).sort((x, y) => !!y.b.arrived_at - !!x.b.arrived_at))
