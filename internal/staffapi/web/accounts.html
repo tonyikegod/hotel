@@ -184,7 +184,7 @@
         <details class="ac-bank" x-data="bankCheck()" x-effect="acL; resetCheck()" @toggle="if (!$el.open) resetCheck()">
           <summary>Check a bank statement <span>CSV · NGN</span></summary>
           <form @submit.prevent="compare($refs.statement.files[0], acL)" @input="resetCheck()" @change="resetCheck()">
-            <p>Compare this account for <b x-text="periodText()"></b>. The file stays on this device. Nothing is posted.</p>
+            <p>Compare this account for <b x-text="periodText()"></b>. The file stays on this device. Nothing is posted. To match each line and keep the result, use <button type="button" class="lnk" @click="showAccounts('bank')">Bank</button>.</p>
             <p class="small muted">Use a UTF-8 CSV with one of these headers and no quotes. Use YYYY-MM-DD dates and amounts like 1250.00. Money out is negative in Amount, or positive in Debit.</p>
             <code>Date,Reference,Amount</code><code>Date,Reference,Debit,Credit</code>
             <div class="ac-bank-fields">
@@ -339,6 +339,94 @@
         </div>
       </section>
     </div></template>
+  </div></template>
+
+  <!-- ==== Bank ==== -->
+  <template x-if="actab==='bank' && !bkOn && !bkAdding"><section class="ac-sheet">
+    <header><div><h2>Bank statements</h2><p>Match each line of the bank's statement with the books, and see what is missing on either side. Nothing here is posted.</p></div>
+      <button class="btn" @click="bkStart()">Check a statement</button></header>
+    <p class="ac-nil" x-show="!bkList.length">None yet. Download last month from your bank as CSV, then choose Check a statement.</p>
+    <template x-for="s in bkList" :key="s.id"><button class="ac-row bk-row" :class="s.status === 'undone' && 'off'" @click="bkOpen(s.id)">
+      <span class="nm"><b x-text="s.name + ', ' + bkName(s)"></b><small x-text="bkStates[s.status] + (s.status === 'agreed' ? ' by ' + s.agreed_name + ', ' + fmtTime(s.agreed_at) : s.status === 'undone' ? ': ' + s.undo_reason : ', added by ' + s.created_name)"></small></span>
+      <span class="mono" x-text="exact(s.closing_kobo)"></span></button></template>
+  </section></template>
+
+  <template x-if="actab==='bank' && bkAdding"><form class="ac-sheet" @submit.prevent="bkSave()">
+    <header><div><h2>Check a statement</h2><p>A CSV file from your bank, up to 2 MB. Only naira accounts.</p></div></header>
+    <div class="ac-pad">
+      <div class="form">
+        <label>Bank account <select x-model="bkNew.account" @change="bkFollow()"><template x-for="a in bkAccounts()" :key="a.key"><option :value="a.key" :selected="a.key === bkNew.account" x-text="a.name"></option></template></select></label>
+        <label>Statement file <input type="file" required accept=".csv,text/csv,text/plain" @change="bkFile($event)"></label>
+      </div>
+      <template x-if="bkNew.read"><div class="bk-read">
+        <p role="status"><b x-text="plural(bkNew.read.count, 'line', 'lines') + ' read'"></b><span x-text="': ' + exact(bkNew.read.in_kobo) + ' in, ' + exact(bkNew.read.out_kobo) + ' out' + (bkNew.read.repeats ? '. ' + plural(bkNew.read.repeats, 'line is', 'lines are') + ' the same as another: check that the bank sent both' : '')"></span></p>
+        <template x-if="bkNew.read.bad"><div role="alert" class="ac-diff off"><b x-text="plural(bkNew.read.bad, 'thing has', 'things have') + ' to be put right in the file'"></b>
+          <template x-for="e in bkNew.read.errors.slice(0, 8)" :key="e.n + e.problem"><div x-text="(e.n ? 'Row ' + e.n + ': ' : '') + e.problem"></div></template></div></template>
+        <div class="tablewrap"><table><tr><th>Date</th><th>Details</th><th class="right">Amount</th></tr>
+          <template x-for="l in bkNew.read.lines" :key="l.n"><tr><td x-text="fmtDate(l.date)"></td><td x-text="[l.reference, l.details].filter(Boolean).join(', ')"></td><td class="right mono" x-text="signed(l.kobo)"></td></tr></template></table></div>
+        <p class="small muted" x-show="bkNew.read.count > 5">The first five lines. Money out is in brackets.</p>
+      </div></template>
+      <div class="form" x-show="bkNew.read && !bkNew.read.bad">
+        <label>From <input type="date" x-model="bkNew.from" :required="!!bkNew.read" :readonly="!!bkNew.last"></label>
+        <label>To <input type="date" x-model="bkNew.upto" :required="!!bkNew.read" :max="today"></label>
+        <label>Balance at the start (₦) <input inputmode="decimal" x-model="bkNew.opening" :required="!!bkNew.read" :readonly="!!bkNew.last"></label>
+        <label>Balance at the end (₦) <input inputmode="decimal" x-model="bkNew.closing" :required="!!bkNew.read"></label>
+      </div>
+      <p class="ac-note" x-show="bkNew.last">It carries on from the last statement of this account.</p>
+      <div class="row"><button class="btn" :disabled="busy || !bkNew.read || bkNew.read.bad > 0">Start matching</button><button type="button" class="btn ghost" @click="bkAdding = false">Cancel</button></div>
+    </div>
+  </form></template>
+
+  <template x-if="actab==='bank' && bkOn"><div>
+    <button class="btn sm quiet ac-back" @click="bkOn = false; loadBank()"><i x-icon="back"></i>All statements</button>
+    <section class="ac-sheet">
+      <header><div><h2 x-text="bk.name + ', ' + bkName(bk)"></h2><p x-text="bkStates[bk.status] + (bk.file_name ? ', from ' + bk.file_name : '')"></p></div>
+        <div class="row"><button class="btn sm ghost" x-show="bk.status !== 'undone' && has('ledger.post')" @click="bkUndo = { reason: '' }">Undo this statement</button></div></header>
+      <template x-if="bkUndo"><form class="ac-pad" @submit.prevent="bkUndoNow()">
+        <label>Why? Its matches are taken back, and the file can be added again. <input x-model="bkUndo.reason" required maxlength="200" x-init="$el.focus()"></label>
+        <div class="row" style="margin-top:12px"><button class="btn danger" :disabled="busy">Undo it</button><button type="button" class="btn ghost" @click="bkUndo = null">Cancel</button></div></form></template>
+      <dl class="ac-four">
+        <div><dt>The bank says</dt><dd class="mono" x-text="signed(bk.closing_kobo)"></dd></div>
+        <div><dt>The books say</dt><dd class="mono" x-text="signed(bk.books_now_kobo)"></dd></div>
+        <div><dt>In the books, not at the bank</dt><dd class="mono" x-text="signed(bk.waiting_now_kobo)"></dd></div>
+        <div><dt>Not explained</dt><dd class="mono" :class="bk.unexplained_kobo && 'neg'" x-text="signed(bk.unexplained_kobo)"></dd></div></dl>
+      <div class="ac-pad bk-do" x-show="bk.status === 'open'">
+        <p role="status" x-text="bk.can_agree ? 'Every line is matched, and the balances are explained.' : bk.why + (bk.open_rows ? ': ' + plural(bk.open_rows, 'line', 'lines') + ' to go.' : '.')"></p>
+        <div class="row"><button class="btn" x-show="bkSure().length" :disabled="busy" @click="bkMatch(bkSure())" x-text="'Match ' + plural(bkSure().length, 'line', 'lines') + ' with the same reference'"></button>
+          <button class="btn" x-show="bk.can_agree && has('ledger.post')" :disabled="busy" @click="bkAgree()">Finish: they agree</button>
+          <label class="tick"><input type="checkbox" x-model="bkAll"> Show matched lines too</label></div>
+      </div>
+      <template x-for="r in paged('bank', bkRows(), 25)" :key="r.id"><div class="bk-line" :class="!r.left_kobo && 'done'">
+        <div class="bk-top"><span class="nm"><b x-text="r.details || r.reference || 'No details'"></b><small x-text="fmtDate(r.date) + (r.reference && r.details ? ', ' + r.reference : '')"></small></span>
+          <span class="mono am" :class="r.kobo < 0 ? 'cr' : 'dr'" x-text="(r.kobo < 0 ? '−' : '+') + exact(Math.abs(r.kobo))"></span></div>
+        <template x-for="m in r.matches" :key="m.id"><p class="bk-is" :class="m.gone && 'off'"><i x-icon="check" x-show="!m.gone"></i><i x-icon="alert" x-show="m.gone"></i>
+          <span x-text="m.gone ? 'The books changed since this was matched. Undo it and look again.' : m.memo + ', ' + fmtDate(m.date) + (m.kobo !== r.kobo ? ', ' + exact(Math.abs(m.kobo)) : '')"></span></p></template>
+        <template x-if="bk.status === 'open'"><div>
+          <p class="bk-is" x-show="r.offer"><span x-text="(r.sure ? 'Same reference: ' : 'Same amount: ') + bkEntry(r.offer).memo + ', ' + fmtDate(bkEntry(r.offer).date)"></span></p>
+          <p class="bk-is" x-show="r.several && r.left_kobo" x-text="'More than one could be this. Choose the right one.'"></p>
+          <p class="bk-is" x-show="r.matches.length && r.left_kobo" x-text="exact(Math.abs(r.left_kobo)) + ' of this line still to match'"></p>
+          <div class="row">
+            <button class="btn sm" x-show="r.offer" :disabled="busy" @click="bkMatch([r])">Yes, match</button>
+            <button class="btn sm ghost" x-show="r.left_kobo" :aria-expanded="bkPick === r.id" @click="bkPick = bkPick === r.id ? 0 : r.id; bkTick = []; bkFind = ''" x-text="r.offer ? 'Choose another' : 'Choose from the books'"></button>
+            <button class="btn sm ghost" x-show="r.left_kobo && !r.offer" @click="bkWrite(r)">Not in the books: write it</button>
+            <button class="btn sm quiet" x-show="r.matches.length" :disabled="busy" @click="bkSend('unmatch', { line: r.id }, 'Taken back')">Take back</button></div>
+          <template x-if="bkPick === r.id"><div class="bk-pick">
+            <label class="find">Find in the books <input type="search" x-model="bkFind" placeholder="Name, booking code or slip"></label>
+            <template x-for="e in bkCould(r)" :key="e.source"><label class="bk-could"><input type="checkbox" :value="e.source" x-model="bkTick">
+              <span class="nm"><span x-text="e.memo"></span><small x-text="fmtDate(e.date) + ', ' + acKinds[e.kind].toLowerCase()"></small></span><span class="mono" x-text="exact(Math.abs(e.left_kobo))"></span></label></template>
+            <p class="ac-nil" x-show="!bkCould(r).length">Nothing in the books fits. It may not be recorded yet.</p>
+            <div class="row" x-show="bkTick.length"><button class="btn sm" :disabled="busy" @click="bkMatchTicked(r)" x-text="'Match ' + exact(Math.abs(bkTicked()))"></button>
+              <span class="small muted" x-text="bkTicked() === r.left_kobo ? 'The same as the line' : 'The line needs ' + exact(Math.abs(r.left_kobo))"></span></div>
+          </div></template></div></template>
+      </div></template>
+      <p class="ac-nil" x-show="!bkRows().length">Every line is matched.</p>
+      <div class="pager ac-pad" x-pager="['bank', bkRows(), 25]"></div>
+    </section>
+    <section class="ac-sheet" x-show="bk.entries.some(e => !e.early && e.date < bk.to)">
+      <header><div><h2>In the books, not at the bank</h2><p>Money on its way, or something recorded by mistake.</p></div></header>
+      <template x-for="e in bk.entries.filter(e => !e.early && e.date < bk.to).slice(0, 100)" :key="e.source"><div class="ac-check">
+        <span class="nm"><b x-text="e.memo"></b><small x-text="fmtDate(e.date)"></small></span><span class="mono" x-text="signed(e.left_kobo)"></span></div></template>
+    </section>
   </div></template>
 
   <!-- ==== Closing ==== -->

@@ -35,9 +35,14 @@ type LedgerClose struct {
 	balances, guests map[string]int64
 }
 
+// closesWhere reads closed periods with their figures.
 func closesWhere(q queryer, where string, args ...any) ([]LedgerClose, error) {
+	return readCloses(q, `days, balances, guests`, where, args...)
+}
+
+func readCloses(q queryer, figures, where string, args ...any) ([]LedgerClose, error) {
 	rows, err := q.Query(`SELECT id, from_date, to_date, profit_kobo, note, closed_name, reopened, reopen_reason, reopened_name, created_at,
-		days, balances, guests FROM ledger_closes WHERE `+where, args...)
+		`+figures+` FROM ledger_closes WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -79,8 +84,16 @@ func monthOpen(q queryer, date string) error {
 // day as it was closed and as the records show it now.
 func heldBack(q queryer, now []JournalEntry, from, to string) ([]JournalEntry, error) {
 	closes, err := closesWhere(q, `reopened = 0 AND from_date < ? AND to_date > ? ORDER BY from_date`, to, from)
-	if err != nil || len(closes) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return heldBy(closes, now, from, to), nil
+}
+
+// heldBy is heldBack with the closed periods in [from, to) already read.
+func heldBy(closes []LedgerClose, now []JournalEntry, from, to string) []JournalEntry {
+	if len(closes) == 0 {
+		return nil
 	}
 	diff := dayNets{}
 	last := closes[len(closes)-1].To
@@ -108,7 +121,7 @@ func heldBack(q queryer, now []JournalEntry, from, to string) ([]JournalEntry, e
 		}
 		out = append(out, e)
 	}
-	return out, nil
+	return out
 }
 
 // lateChanges is what changed in closed months and isn't in an open month
@@ -123,18 +136,14 @@ func (h *Hotel) lateChanges(q queryer) (net map[string]int64, days []CorrectionD
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, c := range closes {
+	for i, c := range closes {
 		for a := c.From; a < c.To; {
 			b := min(addDays(a, 92), c.To)
-			now, err := h.worked(q, a, b)
+			now, err := h.workedWith(q, a, b, h.saleTotals)
 			if err != nil {
 				return nil, nil, err
 			}
-			held, err := heldBack(q, now, a, b)
-			if err != nil {
-				return nil, nil, err
-			}
-			for _, e := range held {
+			for _, e := range heldBy(closes[i:i+1], now, a, b) {
 				m := map[string]int64{}
 				for _, l := range e.Lines {
 					net[l.Key] -= l.Kobo
@@ -216,7 +225,7 @@ func (h *Hotel) Closing(ctx context.Context) (Closing, error) {
 		return c, err
 	}
 	defer tx.Rollback()
-	if c.Closes, err = closesWhere(tx, `1 = 1 ORDER BY id DESC LIMIT 60`); err != nil {
+	if c.Closes, err = readCloses(tx, `'{}', '{}', '{}'`, `1 = 1 ORDER BY id DESC LIMIT 60`); err != nil {
 		return c, err
 	}
 	accounts, err := chart(tx)
@@ -288,7 +297,7 @@ func (h *Hotel) monthChecks(q queryer, from, to string, late bool, accounts []Le
 
 	add(late, "look", "Earlier closed months", "Nothing changed since they were closed", "Something changed since they were closed: bring it into this month", "")
 
-	pos, err := h.positions(q, []string{to}, "", nil)
+	pos, err := h.positions(q, []string{to}, "", to, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +362,7 @@ func (h *Hotel) CloseMonth(ctx context.Context, from, to, note string, by Actor)
 			}
 		}
 		days := dayNets{}
-		pos, err := h.positions(tx, []string{a, b}, a, func(e JournalEntry) {
+		pos, err := h.positions(tx, []string{a, b}, a, b, func(e JournalEntry) {
 			if e.Date >= a {
 				for _, l := range e.Lines {
 					days.add(e.Date, l.Key, l.Kobo)

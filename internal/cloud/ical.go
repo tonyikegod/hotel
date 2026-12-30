@@ -14,67 +14,138 @@ import (
 	"time"
 )
 
-// Parse complete all-day calendars only. Unsupported or truncated feeds leave
-// the previous snapshot in force, including any reservations still present.
+// Parse complete all-day calendar snapshots only. iTIP scheduling messages
+// (CANCEL, REQUEST, REPLY…) may contain only some events, so they must never
+// replace the saved feed. METHOD:PUBLISH is different: Google Calendar and
+// other ordinary exports put it on the whole calendar at a calendar's address.
+// Refusing those would stop new bookings elsewhere from blocking the room.
+// Unsupported or incomplete input leaves every previous block in force.
 func readCalendar(data string) ([]hotel.Block, error) {
-	data = strings.ReplaceAll(data, "\r\n", "\n")
-	data = strings.NewReplacer("\n ", "", "\n\t", "").Replace(strings.TrimSpace(data))
-	lines := strings.Split(data, "\n")
+	const maxEvents = 2000
 	invalid := bad("invalid or unsupported calendar")
-	if len(lines) < 2 || lines[0] != "BEGIN:VCALENDAR" || lines[len(lines)-1] != "END:VCALENDAR" {
+	if len(data) > 1<<20 {
+		return nil, invalid
+	}
+	data = strings.TrimPrefix(data, "\ufeff")
+	data = strings.ReplaceAll(data, "\r\n", "\n")
+	if strings.ContainsRune(data, '\r') || strings.ContainsRune(data, 0) {
+		return nil, invalid
+	}
+	// Unfold content lines before interpreting properties (RFC 5545).
+	data = strings.NewReplacer("\n ", "", "\n\t", "").Replace(strings.Trim(data, "\n"))
+	lines := strings.Split(data, "\n")
+	if len(lines) < 3 || !strings.EqualFold(lines[0], "BEGIN:VCALENDAR") || !strings.EqualFold(lines[len(lines)-1], "END:VCALENDAR") {
 		return nil, invalid
 	}
 	var events []hotel.Block
 	var item hotel.Block
-	inside, cancelled := false, false
-	for _, l := range lines[1 : len(lines)-1] {
-		k, v, ok := strings.Cut(l, ":")
-		if !ok && l != "" {
+	var version, method, inside, zone bool
+	var count int
+	var status, transparency string
+	seen := make(map[string]bool)
+	for _, line := range lines[1 : len(lines)-1] {
+		if line == "" {
+			continue
+		}
+		p, value, ok := strings.Cut(line, ":")
+		if !ok || p == "" {
 			return nil, invalid
 		}
-		k, _, _ = strings.Cut(k, ";")
-		switch strings.ToUpper(k) {
+		name, params, hasParams := strings.Cut(p, ";")
+		name = strings.ToUpper(name)
+		if name == "" {
+			return nil, invalid
+		}
+		// Time zone rules come with many exports and say nothing about whole days.
+		if zone {
+			zone = name != "END" || !strings.EqualFold(value, "VTIMEZONE")
+			continue
+		}
+		if name == "BEGIN" && !inside && !hasParams && strings.EqualFold(value, "VTIMEZONE") {
+			zone = true
+			continue
+		}
+		switch name {
 		case "BEGIN":
-			if v != "VEVENT" || inside {
+			if inside || hasParams || !strings.EqualFold(value, "VEVENT") || count >= maxEvents {
 				return nil, invalid
 			}
+			count++
 			inside = true
-			cancelled = false
 			item = hotel.Block{}
+			status, transparency = "", ""
 		case "END":
-			if v != "VEVENT" || !inside {
+			if !inside || hasParams || !strings.EqualFold(value, "VEVENT") {
 				return nil, invalid
 			}
 			inside = false
-			if cancelled {
-				continue
-			}
-			if item.UID == "" || item.Start == "" || item.End <= item.Start || len(events) >= 2000 {
+			// Validate cancelled events too. An incomplete cancellation or a
+			// duplicate UID is not evidence that other reservations vanished.
+			if item.UID == "" || item.Start == "" || item.End <= item.Start || seen[item.UID] {
 				return nil, invalid
 			}
-			events = append(events, item)
-		case "RRULE", "RDATE", "EXDATE", "RECURRENCE-ID":
+			seen[item.UID] = true
+			if status != "CANCELLED" {
+				events = append(events, item)
+			}
+		case "VERSION":
+			if inside || version || hasParams || value != "2.0" {
+				return nil, invalid
+			}
+			version = true
+		case "METHOD":
+			// Any other method is a message about some events, not a snapshot.
+			if inside || method || hasParams || !strings.EqualFold(value, "PUBLISH") {
+				return nil, invalid
+			}
+			method = true
+		case "RRULE", "RDATE", "EXDATE", "EXRULE", "RECURRENCE-ID", "DURATION":
 			return nil, invalid
 		case "STATUS":
-			cancelled = v == "CANCELLED"
+			if !inside || status != "" || hasParams {
+				return nil, invalid
+			}
+			status = strings.ToUpper(value)
+			if status != "CANCELLED" && status != "CONFIRMED" && status != "TENTATIVE" {
+				return nil, invalid
+			}
+		case "TRANSP":
+			// Whole-day events are often exported as TRANSPARENT ("free"), also
+			// by booking tools. The dates still block, as they always have here:
+			// a blocked day can be opened again, a room sold twice can't.
+			if !inside || transparency != "" || hasParams || !strings.EqualFold(value, "OPAQUE") && !strings.EqualFold(value, "TRANSPARENT") {
+				return nil, invalid
+			}
+			transparency = value
 		case "UID":
-			if !inside || v == "" {
+			if !inside || strings.TrimSpace(value) == "" || item.UID != "" {
 				return nil, invalid
 			}
-			item.UID = auth.HashToken(v)
+			item.UID = auth.HashToken(value)
 		case "DTSTART", "DTEND":
-			d, err := time.Parse("20060102", v)
-			if err != nil || !inside {
+			// Some existing exports omit VALUE=DATE. Accept the same
+			// unambiguous eight-digit date, but not TZID or another type.
+			if !inside || hasParams && !strings.EqualFold(params, "VALUE=DATE") {
 				return nil, invalid
 			}
-			if k == "DTSTART" {
+			d, err := time.Parse("20060102", value)
+			if err != nil {
+				return nil, invalid
+			}
+			if name == "DTSTART" {
+				if item.Start != "" {
+					return nil, invalid
+				}
 				item.Start = d.Format("2006-01-02")
 			} else {
+				if item.End != "" {
+					return nil, invalid
+				}
 				item.End = d.Format("2006-01-02")
 			}
 		}
 	}
-	if inside {
+	if inside || zone || !version {
 		return nil, invalid
 	}
 	return events, nil

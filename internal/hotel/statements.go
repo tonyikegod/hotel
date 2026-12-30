@@ -85,8 +85,9 @@ func (h *Hotel) booksStart(q queryer) (start string, hasOpening bool, err error)
 // marks, in one pass. Closed months keep their balances, so the pass starts
 // at the last one before since, or before the first mark no closed month
 // answers. each, if given, sees every entry from since up to the last mark
-// (and perhaps some before it).
-func (h *Hotel) positions(q queryer, marks []string, since string, each func(JournalEntry)) (positions, error) {
+// (and perhaps some before it); before the day detail, a day's sales come as
+// one entry (totals), which is all that adding up needs.
+func (h *Hotel) positions(q queryer, marks []string, since, detail string, each func(JournalEntry)) (positions, error) {
 	p := positions{at: map[string]position{}}
 	var err error
 	if p.start, p.hasOpening, err = h.booksStart(q); err != nil {
@@ -156,7 +157,11 @@ func (h *Hotel) positions(q queryer, marks []string, since string, each func(Jou
 	for _, m := range marks {
 		for day < m {
 			next := min(addDays(day, 92), m) // a quarter at a time keeps memory small
-			list, err := h.books(q, day, next)
+			read := h.books
+			if day < detail {
+				read, next = h.totals, min(next, detail)
+			}
+			list, err := read(q, day, next)
 			if err != nil {
 				return p, err
 			}
@@ -322,7 +327,7 @@ func (h *Hotel) Statements(ctx context.Context, from, to string) (Statements, er
 	earned, earnedBefore := map[string]int64{}, map[string]int64{}
 	flow := newCashFlow(types)
 	held := false
-	p, err := h.positions(tx, marks, s.BeforeFrom, func(e JournalEntry) {
+	p, err := h.positions(tx, marks, s.BeforeFrom, from, func(e JournalEntry) {
 		switch {
 		case e.Date >= from:
 			held = held || e.Kind == "held"
@@ -364,7 +369,7 @@ func (h *Hotel) Statements(ctx context.Context, from, to string) (Statements, er
 	opening, closing := p.at[from], p.at[end]
 	if s.HasOpening && from <= p.start && end > p.start {
 		// The opening balances were there before anything happened.
-		first, err := h.positions(tx, []string{p.start}, "", nil)
+		first, err := h.positions(tx, []string{p.start}, "", p.start, nil)
 		if err != nil {
 			return s, err
 		}
@@ -686,7 +691,7 @@ func (h *Hotel) ledgerRows(ctx context.Context, out *LedgerPage, key, from, to, 
 	rows := []LedgerRow{}
 	end := max(from, min(to, addDays(h.Today(), 1)))
 	var running int64
-	p, err := h.positions(tx, []string{from, end}, from, func(e JournalEntry) {
+	p, err := h.positions(tx, []string{from, end}, from, from, func(e JournalEntry) {
 		if e.Date < from {
 			return
 		}

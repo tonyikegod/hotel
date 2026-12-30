@@ -298,14 +298,19 @@ type Payment struct {
 	LastError  string `json:"last_error,omitempty"`
 	CreatedAt  string `json:"created_at"`
 	UpdatedAt  string `json:"updated_at"`
+	// T192, see guest_money.go.
+	Subaccount   string `json:"-"`
+	Asked        int    `json:"-"`
+	Problem      string `json:"problem,omitempty"`
+	RefundedKobo int64  `json:"refunded_kobo"`
 }
 
-const paymentCols = `id, tenant_id, booking_ref, reference, amount_kobo, email, guest_name, status, attempts, last_error, created_at, updated_at`
+const paymentCols = `id, tenant_id, booking_ref, reference, amount_kobo, email, guest_name, status, attempts, last_error, created_at, updated_at, subaccount, asked, problem, refunded_kobo`
 
 func scanPayment(s interface{ Scan(...any) error }) (Payment, error) {
 	var p Payment
 	err := s.Scan(&p.ID, &p.TenantID, &p.BookingRef, &p.Reference, &p.AmountKobo, &p.Email, &p.GuestName,
-		&p.Status, &p.Attempts, &p.LastError, &p.CreatedAt, &p.UpdatedAt)
+		&p.Status, &p.Attempts, &p.LastError, &p.CreatedAt, &p.UpdatedAt, &p.Subaccount, &p.Asked, &p.Problem, &p.RefundedKobo)
 	return p, err
 }
 
@@ -314,9 +319,9 @@ func scanPayment(s interface{ Scan(...any) error }) (Payment, error) {
 // Never delete or rewrite older attempts.
 func (c *Control) CreatePayment(ctx context.Context, p Payment) error {
 	res, err := c.db.ExecContext(ctx, `INSERT INTO payments (tenant_id, booking_ref, reference, amount_kobo, email, guest_name,
- status, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, 'pending', ?, ?
+ subaccount, ask_at, status, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?
  WHERE NOT EXISTS (SELECT 1 FROM payments WHERE tenant_id=? AND booking_ref=?)`,
-		p.TenantID, p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, c.ts(), c.ts(), p.TenantID, p.BookingRef)
+		p.TenantID, p.BookingRef, p.Reference, p.AmountKobo, p.Email, p.GuestName, p.Subaccount, stamp(c.now().Add(askAfter[0])), c.ts(), c.ts(), p.TenantID, p.BookingRef)
 	if err != nil {
 		return err
 	}
@@ -338,9 +343,9 @@ func (c *Control) PaymentByReference(ctx context.Context, ref string) (Payment, 
 // MarkPaid moves a payment to 'paid' once Paystack has confirmed it. It
 // returns false if it was already past that point (webhook + return page
 // both arrive; only one should act).
-func (c *Control) MarkPaid(ctx context.Context, ref string) (bool, error) {
-	res, err := c.db.ExecContext(ctx, `UPDATE payments SET status = 'paid', updated_at = ?
-		WHERE reference = ? AND method = 'paystack' AND status IN ('pending', 'abandoned')`, c.ts(), ref)
+func (c *Control) MarkPaid(ctx context.Context, ref, problem string) (bool, error) {
+	res, err := c.db.ExecContext(ctx, `UPDATE payments SET status = 'paid', ask_at = '', problem = ?, updated_at = ?
+		WHERE reference = ? AND method = 'paystack' AND status IN ('pending', 'abandoned')`, problem, c.ts(), ref)
 	if err != nil {
 		return false, err
 	}
@@ -366,14 +371,7 @@ func (c *Control) PaymentsToDeliver(ctx context.Context) ([]Payment, error) {
 
 // ListPayments lists a hotel's recent payments.
 func (c *Control) ListPayments(ctx context.Context, tenantID int64) ([]Payment, error) {
-	return c.payments(ctx, `tenant_id = ? AND method = 'paystack' AND status != 'abandoned' ORDER BY id DESC LIMIT 200`, tenantID)
-}
-
-// AbandonStale marks checkouts the guest never finished.
-func (c *Control) AbandonStale(ctx context.Context, olderThan time.Duration) error {
-	_, err := c.db.ExecContext(ctx, `UPDATE payments SET status = 'abandoned', updated_at = ?
-		WHERE status = 'pending' AND method = 'paystack' AND created_at < ?`, c.ts(), c.now().Add(-olderThan).UTC().Format(time.RFC3339))
-	return err
+	return c.payments(ctx, `tenant_id = ? AND method = 'paystack' AND (status != 'abandoned' OR problem != '') ORDER BY id DESC LIMIT 200`, tenantID)
 }
 
 func (c *Control) payments(ctx context.Context, where string, args ...any) ([]Payment, error) {
@@ -445,7 +443,7 @@ func (c *Control) ClaimSummary(ctx context.Context, tenantID int64, date string)
 // CountRefundsNeeded counts paid bookings that could not be kept.
 func (c *Control) CountRefundsNeeded(ctx context.Context, tenantID int64) (int, error) {
 	var n int
-	err := c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE tenant_id = ? AND status = 'refund_needed'`, tenantID).Scan(&n)
+	err := c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE tenant_id = ? AND status = 'refund_needed' AND refunded_kobo < amount_kobo`, tenantID).Scan(&n)
 	return n, err
 }
 

@@ -1,0 +1,37 @@
+# Unprivileged signing rehearsal: builds the supported release binaries,
+# signs with an ephemeral test key, verifies them, and publishes nothing.
+name: Release rehearsal
+
+on:
+  pull_request:
+    paths:
+      - "cmd/sign-release/**"
+      - "internal/update/**"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/release-rehearsal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Cross-build actual executables
+        run: |
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/rehearsal/hms-linux-amd64" ./cmd/hms
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/rehearsal/hms-linux-arm64" ./cmd/hms
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/rehearsal/hms.exe" ./cmd/hms
+      - name: Sign and verify with ephemeral rehearsal key
+        run: |
+          HMS_RELEASE_REHEARSAL_DIR="$RUNNER_TEMP/rehearsal" go test -count=1 -v ./cmd/sign-release
