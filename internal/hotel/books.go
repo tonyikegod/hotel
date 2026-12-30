@@ -505,7 +505,11 @@ func numbered(out []JournalEntry) ([]JournalEntry, error) {
 	day, n := "", 0
 	for i := range out {
 		e := &out[i]
-		if net := e.sum(); net != 0 { // can't happen; never let it reach QuickBooks
+		net, err := entryDifference(e.Lines)
+		if err != nil {
+			return nil, err
+		}
+		if net != 0 { // can't happen; never let it reach QuickBooks
 			return nil, fmt.Errorf("journal entry %s %s on %s is out by %d kobo", e.Kind, e.Ref, e.Date, net)
 		}
 		sort.SliceStable(e.Lines, func(i, j int) bool { return e.Lines[i].Kobo > 0 && e.Lines[j].Kobo < 0 }) // debits first
