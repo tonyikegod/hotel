@@ -462,6 +462,13 @@ func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
 
 // worked is the journal as the records stand now, whatever was closed.
 func (h *Hotel) worked(q queryer, from, to string) ([]JournalEntry, error) {
+	return h.workedWith(q, from, to, h.saleEntries)
+}
+
+// entriesOf finds one kind of entry in a period.
+type entriesOf func(q queryer, rules []taxRule, from, to, fromUTC, toUTC string) ([]JournalEntry, error)
+
+func (h *Hotel) workedWith(q queryer, from, to string, sales entriesOf) ([]JournalEntry, error) {
 	if _, _, err := h.period(from, to); err != nil {
 		return nil, err
 	}
@@ -478,8 +485,8 @@ func (h *Hotel) worked(q queryer, from, to string) ([]JournalEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range []func(queryer, []taxRule, string, string, string, string) ([]JournalEntry, error){
-		h.stayEntries, h.guestMoney, h.saleEntries, h.expenseEntries, h.shiftEntries, h.postedEntries,
+	for _, f := range []entriesOf{
+		h.stayEntries, h.guestMoney, sales, h.expenseEntries, h.shiftEntries, h.postedEntries,
 	} {
 		list, err := f(q, rules, from, to, fromUTC, toUTC)
 		if err != nil {
@@ -506,12 +513,8 @@ func numbered(out []JournalEntry) ([]JournalEntry, error) {
 	day, n := "", 0
 	for i := range out {
 		e := &out[i]
-		net, err := entryDifference(e.Lines)
-		if err != nil {
+		if err := e.balanced(); err != nil {
 			return nil, err
-		}
-		if net != 0 { // can't happen; never let it reach QuickBooks
-			return nil, fmt.Errorf("journal entry %s %s on %s is out by %d kobo", e.Kind, e.Ref, e.Date, net)
 		}
 		sort.SliceStable(e.Lines, func(i, j int) bool { return e.Lines[i].Kobo > 0 && e.Lines[j].Kobo < 0 }) // debits first
 		if e.Date != day {
