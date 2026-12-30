@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func strconvF(f float64) string { return strconv.FormatFloat(f, 'f', 2, 64) }
@@ -159,23 +160,69 @@ func (h *Hotel) VacantRoomPower(ctx context.Context) ([]PowerDevice, error) {
 // RecordPower stores the result of switching or checking a device.
 func (h *Hotel) RecordPower(ctx context.Context, id int64, state, errMsg string) error {
 	return h.write(ctx, func(tx *sql.Tx) error {
-		now := h.now()
-		seen := ""
-		if errMsg == "" {
-			seen = ts(now)
-		}
-		// Health and incidents (T31): unreachable after 3 failures in a row,
-		// tamper resolved when the power is seen off.
-		if err := h.recordHealth(tx, now, id, state, errMsg); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE power_devices SET state = CASE WHEN ? = '' THEN state ELSE ? END, last_error = ?,
-			last_seen = CASE WHEN ? = '' THEN last_seen ELSE ? END, updated_at = ? WHERE id = ?`,
-			state, state, errMsg, seen, seen, ts(now), id); err != nil {
-			return err
-		}
-		return logChange(tx, now, "power_devices", id)
+		return h.recordPowerTx(tx, h.now(), id, state, errMsg)
 	})
+}
+
+// ObservePower saves a monitor result only if the device has not been edited
+// or updated since the probe started. Unchanged healthy readings are coalesced
+// into a one-minute heartbeat; failures and recovery are always persisted.
+func (h *Hotel) ObservePower(ctx context.Context, d PowerDevice, state, errMsg string) error {
+	// A recent matching snapshot needs neither a write transaction nor a
+	// replication wake-up. If a concurrent change won, the next round sees it.
+	if freshPowerObservation(h.now(), d, state, errMsg) {
+		return nil
+	}
+	return h.write(ctx, func(tx *sql.Tx) error {
+		now := h.now()
+		var current PowerDevice
+		err := tx.QueryRow(`SELECT device_id, local_key, ip, version, switch_dp, state,
+			last_error, last_seen, health, fail_count FROM power_devices WHERE id = ?`, d.ID).
+			Scan(&current.DeviceID, &current.LocalKey, &current.IP, &current.Version, &current.SwitchDP,
+				&current.State, &current.LastError, &current.LastSeen, &current.Health, &current.FailCount)
+		if err == sql.ErrNoRows {
+			return nil // removed during the probe
+		}
+		if err != nil {
+			return err
+		}
+		if current.DeviceID != d.DeviceID || current.LocalKey != d.LocalKey ||
+			current.IP != d.IP || current.Version != d.Version || current.SwitchDP != d.SwitchDP ||
+			current.State != d.State || current.LastError != d.LastError || current.LastSeen != d.LastSeen ||
+			current.Health != d.Health || current.FailCount != d.FailCount {
+			return nil // a newer observation, switch or device edit won
+		}
+		if freshPowerObservation(now, current, state, errMsg) {
+			return nil
+		}
+		return h.recordPowerTx(tx, now, d.ID, state, errMsg)
+	})
+}
+
+func freshPowerObservation(now time.Time, d PowerDevice, state, errMsg string) bool {
+	if errMsg != "" || d.State != state || d.Health != "ok" || d.FailCount != 0 || d.LastError != "" {
+		return false
+	}
+	seen, err := time.Parse(time.RFC3339, d.LastSeen)
+	return err == nil && !now.Before(seen) && now.Sub(seen) < time.Minute
+}
+
+func (h *Hotel) recordPowerTx(tx *sql.Tx, now time.Time, id int64, state, errMsg string) error {
+	seen := ""
+	if errMsg == "" {
+		seen = ts(now)
+	}
+	// Health and incidents (T31): unreachable after 3 failures in a row,
+	// tamper resolved when the power is seen off.
+	if err := h.recordHealth(tx, now, id, state, errMsg); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE power_devices SET state = CASE WHEN ? = '' THEN state ELSE ? END, last_error = ?,
+		last_seen = CASE WHEN ? = '' THEN last_seen ELSE ? END, updated_at = ? WHERE id = ?`,
+		state, state, errMsg, seen, seen, ts(now), id); err != nil {
+		return err
+	}
+	return logChange(tx, now, "power_devices", id)
 }
 
 // ImportTuyaDevices reads the devices.json written by the tinytuya wizard and
