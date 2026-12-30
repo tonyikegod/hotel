@@ -80,7 +80,27 @@ func TestReviewPageWithManyReviews(t *testing.T) {
 		t.Fatal(w.Code, w.Body.Len())
 	}
 	t.Logf("%s, %d bytes before compression", took, w.Body.Len())
-	if took > 3*time.Second {
-		t.Error("too slow:", took)
+	// No clock here: with the race checker on a busy machine it says nothing
+	// about the server. What keeps the page quick is what the database reads.
+	plan := func(q string, args ...any) string {
+		rows, err := s.control.db.Query("EXPLAIN QUERY PLAN "+q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var all []string
+		for rows.Next() {
+			var a, b, c int
+			var how string
+			rows.Scan(&a, &b, &c, &how)
+			all = append(all, how)
+		}
+		return strings.Join(all, "; ")
+	}
+	if how := plan(`SELECT count(*),coalesce(sum(rating),0),coalesce(sum(clean),0),coalesce(sum(value),0) FROM stay_reviews WHERE tenant_id=? AND rating IS NOT NULL AND removed=0`, 1); !strings.Contains(how, "COVERING INDEX stay_reviews_figures") {
+		t.Error("the figures read the reviews themselves:", how)
+	}
+	if how := plan(reviewCols+`v.tenant_id=? ORDER BY v.submitted_at DESC,v.id DESC LIMIT 11`, 1); strings.Contains(how, "TEMP B-TREE") {
+		t.Error("a page sorts every review:", how)
 	}
 }
