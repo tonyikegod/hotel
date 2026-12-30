@@ -257,7 +257,11 @@ func TestBookingPageTellsTheTruthAfterCancelling(t *testing.T) {
 			t.Errorf("the page still says %q", no)
 		}
 	}
-	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "method": "transfer", "amount_kobo": 9000000, "description": "Refund", "request_id": "refund-1"})
+	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "method": "transfer", "amount_kobo": 3000000, "description": "Refund", "request_id": "refund-1"})
+	if p := getPage(t, ts.URL+page); !strings.Contains(p, "To be given back to you") || !strings.Contains(p, "₦60,000") {
+		t.Error("after part of the money is back, the page should show what is still owed")
+	}
+	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "method": "transfer", "amount_kobo": 6000000, "description": "Refund", "request_id": "refund-2"})
 	if p := getPage(t, ts.URL+page); !strings.Contains(p, "Refund: Bank transfer") || strings.Contains(p, "To be given back") || strings.Contains(p, "Paid in full") {
 		t.Error("after the refund is recorded the page should show it and nothing owed")
 	}

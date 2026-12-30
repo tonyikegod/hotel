@@ -1,0 +1,14 @@
+{{template "pagehead" (private .Tenant.Name)}}
+{{template "reviewcss"}}
+<p class="links"><a href="{{.Base}}reviews">← Reviews</a></p>
+{{if .Done}}<h1>Thank you</h1><p>A person at {{.Brand}} will look at this review. It stays on the page until they decide.</p>
+{{else}}<h1>What is wrong with this review?</h1>
+{{template "onereview" (reviewIn .Review "")}}
+{{with .Error}}<div class="error" role="alert">{{.}}</div>{{end}}
+<style>form.card{display:grid;gap:14px;justify-items:start}form.card label{width:100%}form.card textarea,form.card select{width:100%}</style>
+<form class="card" method="post" action="{{.Base}}reviews/report"><input type="hidden" name="id" value="{{.Review.ID}}">
+<label>What is wrong <select name="why" required><option value="">Choose</option>{{range .Whys}}<option value="{{.Key}}"{{if eq .Key $.Why}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+<label>Tell us more (needed for “Something else”) <textarea name="words" rows="3" maxlength="1000">{{.Words}}</textarea></label>
+<p class="muted small">The hotel isn’t told who reported it; we don’t ask your name.</p>
+<button>Send</button></form>{{end}}
+{{template "foot"}}

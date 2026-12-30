@@ -1,6 +1,13 @@
-{{template "head" "Review your stay"}}
-<section class="card"><h1>How was your stay at {{.}}?</h1>
-<p>Your comment will be public. Leave out your personal details.</p>
-<form method="post"><label>Rating out of 5<select name="rating" required><option value="">Choose</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
-<label>Comment<textarea name="comment" maxlength="1000" required></textarea></label><button class="btn">Publish review</button></form></section>
+{{template "pagehead" (private "Review your stay")}}
+<style>.pick{border:0;padding:0;margin:18px 0;min-width:0}.pick legend{font-weight:600;padding:0;margin-bottom:8px}.pick .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.pick label{position:relative;min-width:0;display:grid;place-items:center;min-height:48px;margin:0;border:1px solid var(--line-2);border-radius:12px;font-weight:600;cursor:pointer}
+.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.pick label:has(:checked){background:var(--blue);border-color:var(--blue);color:#fff}.pick label:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}.ends{display:flex;justify-content:space-between;margin:4px 0 0}
+.pick+label{margin-bottom:14px}.parts{display:grid;gap:14px;margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}textarea,.parts select{width:100%}</style>
+<h1>How was your stay at {{.Hotel}}?</h1>
+<p class="muted">Your review is public, without your name. Leave out phone numbers and other private details.</p>
+{{with .Error}}<div class="error" role="alert">{{.}}</div>{{end}}
+<form class="card" method="post">
+<fieldset class="pick"><legend>Your rating</legend><div class="five">{{range .Five}}<label><input type="radio" name="rating" value="{{.}}" required aria-label="{{.}} out of 5"{{if eq . $.Rating}} checked{{end}}>{{.}}</label>{{end}}</div><p class="ends muted small" aria-hidden="true"><span>Poor</span><span>Excellent</span></p></fieldset>
+<label>What should other guests know? <textarea name="comment" rows="5" maxlength="1000" required>{{.Comment}}</textarea></label>
+<details{{if .Open}} open{{end}}><summary>Rate parts of your stay (optional)</summary><div class="parts">{{range .Parts}}{{$p := .}}<label>{{.Name}} <select name="{{.Key}}"><option value="">Not rated</option>{{range $.Five}}<option value="{{.}}"{{if eq . $p.Got}} selected{{end}}>{{.}} out of 5</option>{{end}}</select></label>{{end}}</div></details>
+<p><button>Publish review</button></p></form>
 {{template "foot"}}

@@ -1,0 +1,170 @@
+# Guest experience: gap register
+
+30 December 2026. Checked against `main` at `89b3020` plus the two draft pull
+requests T188 (#212) and T189. It answers the brief "Competitive Gap Closure".
+
+- **Verified**: built, and an automated test covers it end to end.
+- **Partial**: some of it is built; what is missing is written down.
+- **Absent**: not built.
+- **Blocked**: needs a person, a device, an account or a server we don't have
+  here. Never counted as a pass.
+
+"Verified" means against fakes on a test machine. No real phone, bank, SMS
+company or hotel took part.
+
+## A. Booking and guest self-service
+
+| Requirement | State | Where, and the test | Owner / next |
+|---|---|---|---|
+| One private page for a booking: dates, room, bill, payments, receipt, cancel | Verified | `/r/{token}`, `receipts.go`; `TestBankTransferFromBookingToReceipt`, `TestGuestAsksToCancel` | |
+| The page says the true state of the booking and what is owed back | Verified in #212 | `StayState`; `TestBookingPageTellsTheTruthAfterCancelling`. Before: a cancelled booking looked live and money owed back read "Paid in full" | |
+| Lost booking code | Verified in #212 | `/d`; `TestLostBookingCode` | Email-only guests still have to call |
+| Private links expire or can be cancelled | Absent | Links are long and random but work for as long as the booking exists | Owner: how long should a link work? |
+| Price, taxes, party and policy fixed at checkout | Verified | `TestCheckoutPreservesChoice`, `TestPartyAndQuoteAtCheckout` | |
+| Several rooms, all or none | Verified | `TestRoomsTogetherAllOrNone`, `TestRoomsTogetherRace` | |
+| Paying: repeats, late money, closed tab, hotel offline | Verified | `TestCheckoutReplaysAndSettlement`, `TestPayNowOnlineAndWhileHotelOffline`, `TestHoldExpiryAndLatePayment` | |
+| The payment went to this hotel's Paystack account | Partial | Amount, currency and reference are checked; the subaccount in Paystack's answer isn't | Payments agent, with #75 |
+| Guest changes dates or asks for something | Partial | A request to the hotel (#212); staff change the stay (`TestChangeStay`) | The guest can't change dates alone, on purpose |
+| Room moves on one bill | Partial | #198, not merged | #198 |
+
+## B. Help and disputes
+
+| Requirement | State | Where, and the test | Owner / next |
+|---|---|---|---|
+| Requests with a number, states, deadline and history | Verified in #212 | `guesthelp.go`; `TestHelpMoves`, `TestGuestHelpFromAskToSolved` | |
+| Answer and its message saved together | Verified in #212 | `TestHelpAnswerAndMessageAreOneStep` | |
+| Private notes, card numbers removed, limits | Verified in #212 | `TestHelpWordsAreCleaned`, `TestGuestHelpLimits` | |
+| Other hotels, guests and roles kept out | Verified in #212 | the e2e tests above, `TestOwnerLoginNeverCrossesHotels`, `TestConsoleRoles` | |
+| Platform support, only when the guest asks | Verified in #212 | `TestGuestAsksSupportWhenTheHotelIsLate` | **Blocked** in practice until someone is named to answer |
+| Front desk answers from the staff app | Absent | Owner dashboard only | Next slice of T188 |
+| Assigning a request to a person | Absent | | Only useful with several support staff |
+| Photos in a request | Absent | On purpose: text first | Owner, if wanted |
+| Refund steps (approved, sent, failed) shown to the guest | Partial | The page shows refunds staff recorded and what is still owed. "Failed" and "unknown" don't exist in the hotel's records | Accounting agent |
+| Deleting old requests | Absent | | Owner: how long to keep them |
+
+## C. Reviews and trust
+
+| Requirement | State | Where, and the test | Owner / next |
+|---|---|---|---|
+| One review per finished stay, private one-use link | Verified | `TestReviewAfterCheckout` | |
+| An invitation can't be lost in a crash, or by a day offline | Verified in T189 (crash); partial (offline) | `TestReviewInvitationAndMessageAreOneStep`. The seven-day window for a hotel that was offline has no test of its own | |
+| Six parts of a stay; not rated is not zero | Verified in T189 | `TestReviewSpread` | |
+| How ratings are spread, with counts; none below three | Verified in T189 | `TestReviewSpread`, `TestRatingLine` | |
+| Report a review; a person decides; recorded | Verified in T189 | `TestReviewReportsCountUp`, `TestReviewAfterCheckout` | |
+| All reviews, page by page, 100,000 rows | Verified in T189 | `/reviews`; `TestReviewsStayQuick` | |
+| Search reviews by topic, summaries | Absent | Only a filter by stars | A word filter first; AI only with the owner's approval |
+| Writing back to a guest whose review was removed | Absent | | Owner: is there an appeal? |
+| What is known, unknown or old about a hotel | Partial | Setup checklist and location grades exist; no "last checked" date for facilities | With #209 |
+
+## D. Finding and comparing
+
+Agent C's #209 owns search and result cards. **Comparing 2 to 4 hotels side
+by side is absent.** It touches the same files as #209 and will start once
+that is merged. Questions and answers per hotel: absent.
+
+## E. Phones, access and speed
+
+| Requirement | State | Evidence |
+|---|---|---|
+| Works without JavaScript | Verified for the new guest pages | Sent a request with JavaScript off in Chromium |
+| 320, 390 and 1280 px without sideways scrolling | Verified for the new pages | Chromium only |
+| 360, 430, 768, 1024, 1440 px, landscape, 200% zoom | Not checked for the new pages | |
+| Safari, Firefox, screen readers, real phones | Blocked | Not available here |
+| WCAG 2.2 AA | Not claimed | No full audit was done |
+| 2 GB server, 500 to 1,000 hotels at once | Not measured here | #200 owns the tools |
+| 24-hour run | Blocked | Needs an approved test server |
+
+## F. Search engines, travel sites, releases
+
+Address rules and site maps are verified (`TestSiteMaps`,
+`TestRobotsLetSearchEnginesSeeNoindex`); the new reviews page is offered to
+search engines only from three reviews. Calendar safety is #210 and signed
+releases #203, neither merged. Live links to travel sites: blocked, no partner
+agreement.
+
+## The 65 scenarios
+
+| # | Scenario | State | Test or reason |
+|---|---|---|---|
+| 01 | Wrong or similar city | Verified | `TestSearchForgivesSpelling` |
+| 02 | Unclear landmark | Partial | `TestLandmarksOnThePublicPage`; asking which one is with #209 |
+| 03 | Poor GPS | Partial | `TestNearestHotelIsTheClosestAndStaysPrivate`; not tried on a phone |
+| 04 | No map pin | Verified | `TestNearWithoutPositions` |
+| 05 | Unknown facilities | Verified | `TestHotelPagesSayOnlyWhatWeKnow` |
+| 06 | Unknown prices | Verified | `TestHotelPagesSayOnlyWhatWeKnow` |
+| 07 | Total for exact dates | Verified | `TestPartyAndQuoteAtCheckout` |
+| 08 | Too many people for a room | Verified | `TestPartyAndQuoteAtCheckout` |
+| 09 | Several rooms | Verified | `TestSeveralRoomsPaidOnline` |
+| 10 | Old price | Verified | `TestPartyAndQuoteAtCheckout` |
+| 11 | Race for the last room | Verified | `TestConcurrentHoldsNeverOverbook`, `TestLastRoomAcrossTwoPrograms` |
+| 12 | Hotel goes offline | Verified | `TestEdgeHotelOnlineOfflineBooking` |
+| 13 | Hotel comes back | Verified | `TestLongOutageThenSyncOnce` |
+| 14 | Double tap | Verified | `TestPressedTwiceSavedOnce`, `TestGuestHelpFromAskToSolved` |
+| 15 | Payment notice repeated | Verified | `TestCheckoutReplaysAndSettlement` |
+| 16 | Paid to another merchant | Partial | The subaccount isn't compared |
+| 17 | Wrong currency | Verified | `TestCheckoutReplaysAndSettlement` |
+| 18 | Wrong amount | Verified | `TestCheckoutReplaysAndSettlement` |
+| 19 | Payment arrives late | Verified | `TestHoldExpiryAndLatePayment`, `TestTransferDeadlinesAndLateMoney` |
+| 20 | Lost confirmation | Verified in #212 | `TestLostBookingCode` |
+| 21 | Hold ran out | Verified | `TestHoldEndsWhileConfirming` |
+| 22 | Cancelling against checking in | Partial | `TestDeskConflictAndLifecycle` checks the order, not a true race |
+| 23 | Asking for a change | Verified in #212 | `TestGuestHelpFromAskToSolved` |
+| 24 | Part refund shown | Verified in T189 | `TestBookingPageTellsTheTruthAfterCancelling` |
+| 25 | Failed refund shown | Absent | No such state in the records |
+| 26 | Guest link cancelled | Absent | Owner decision |
+| 27 | Another hotel's booking | Verified | `TestStaffTokenNeverCrossesHotels` |
+| 28 | Another hotel's request | Verified in #212 | `TestGuestHelpFromAskToSolved` |
+| 29 | Staff without permission | Verified | `TestRoleAccessMatrix` |
+| 30 | Crash in the help queue | Verified in #212 | `TestHelpAnswerAndMessageAreOneStep` |
+| 31 | SMS company down | Verified | `TestSMSCompanyDown` |
+| 32 | Same message twice | Verified in #212 | `TestGuestHelpFromAskToSolved` |
+| 33 | Request opened again | Verified in #212 | `TestGuestHelpFromAskToSolved` |
+| 34 | Private note leaking | Verified in #212 | `TestGuestHelpFromAskToSolved` |
+| 35 | Unsafe upload | Verified for photos | `TestDecodeRefusesBadAndHugeFiles`; requests take no files |
+| 36 | Too many tries | Verified | `TestLoginLimits`, `TestGuestHelpLimits` |
+| 37 | Crash while inviting a review | Verified in T189 | `TestReviewInvitationAndMessageAreOneStep` |
+| 38 | Second review | Verified | `TestReviewAfterCheckout` |
+| 39 | Review without a stay | Verified in T189 | `TestReviewAfterCheckout` |
+| 40 | Score unknown | Verified in T189 | `TestReviewSpread` |
+| 41 | Moderator decides | Verified in T189 | `TestReviewAfterCheckout` |
+| 42 | Hotel replies | Verified | `TestReviewAfterCheckout` |
+| 43 | Summary from few reviews | Verified for figures | None below three; there are no written summaries |
+| 44 | HTML in a review | Verified in T189 | `TestReviewAfterCheckout` |
+| 45 | Old hotel facts | Partial | #209 |
+| 46 | Correcting a hotel | Verified | `TestReportsWaitForAPerson` |
+| 47 | Comparing with missing facts | Absent | After #209 |
+| 48 | Browser back | Partial | `TestGuestBrowser` runs only where Chromium is set up |
+| 49 | Slow internet | Partial | Page sizes are tested; no slow phone was |
+| 50 | No JavaScript | Verified by hand | Chromium |
+| 51 | Narrow phone, large text | Partial | 320 px yes, large text no |
+| 52 | Screen reader | Blocked | |
+| 53 | Keyboard only | Partial | Standard controls; not walked through by a person |
+| 54 | No map pictures | Partial | `TestDamagedMapFallsBack` covers a damaged map file, not a page without pictures |
+| 55 | Old copy kept by the app | Partial | Private pages say "don't keep"; not tried on a phone |
+| 56 | Address rules for search engines | Verified | `TestRobotsLetSearchEnginesSeeNoindex` |
+| 57 | Private address in the site map | Verified | `TestEveryPageInTheSiteMapIsReady` |
+| 58 | Broken calendar feed | Partial | `TestInvalidCalendar`; the rest is #210 |
+| 59 | Old hotel program with a new server | Partial | No test runs a real old release |
+| 60 | Update interrupted | Verified | `TestInstallAndRollback` |
+| 61 | Restore | Verified | `TestReplaceDeadHotelPC`, `TestCloudBackupAndRestore` |
+| 62 | Everything at once | Blocked here | #200's tools |
+| 63 | 2 GB server | Blocked here | #200's tools |
+| 64 | 24 hours on a test server | Blocked | |
+| 65 | A real hotel | Blocked | |
+
+## Score
+
+These are one engineer's opinion of the code, not a measurement, and no
+rival was measured.
+
+| Area | Before | With #212 and T189 | What holds it back |
+|---|---|---|---|
+| Booking and payment | 8.5 | 9 | Link expiry, the merchant check, no live payment |
+| Help and disputes | 3 | 7.5 | Staff app, refund steps, a person to answer |
+| Reviews | 6 | 8.5 | Topic search, appeals |
+| Finding and comparing | 7 | 7 | #209, then comparison |
+| Phones and access | 7.5 | 7.5 | Real phones, screen readers |
+| Proof in the real world | 3 | 3 | Everything marked blocked |
+
+**9.8 is not reached and shouldn't be claimed.** The largest gaps left are
+real-world proof and hotel comparison.
