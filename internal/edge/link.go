@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -146,7 +147,7 @@ func (s *Server) pollLoop(ctx context.Context) {
 	fails := 0
 	for ctx.Err() == nil {
 		var pr link.PollResponse
-		err := s.do(ctx, http.MethodGet, link.PathPoll, nil, &pr)
+		err := s.do(ctx, http.MethodGet, link.PathPoll+"?"+link.PollSeq+"="+s.lastChange(ctx), nil, &pr)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -178,6 +179,18 @@ func (s *Server) pollLoop(ctx context.Context) {
 			s.log.Warn("could not send replies", "err", err)
 		}
 	}
+}
+
+// lastChange is what a poll says about this hotel's records.
+func (s *Server) lastChange(ctx context.Context) string {
+	s.mu.Lock()
+	stuck := s.syncBlocked != ""
+	s.mu.Unlock()
+	seq, err := s.Hotel.LastChangeSeq(ctx)
+	if stuck || err != nil {
+		return link.PollStuck
+	}
+	return strconv.FormatInt(seq, 10)
 }
 
 // handle runs one request from the VPS against the local database.

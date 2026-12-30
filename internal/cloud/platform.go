@@ -79,7 +79,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 		}
 		r2 := r.Clone(r.Context())
 		r2.URL.Path, r2.URL.RawPath = "/platform_web/"+file, ""
-		if b := mapBundles[file]; b != nil {
+		if b := scriptBundles[file]; b != nil {
 			w.Header().Set("Cache-Control", keep)
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Write(b)
@@ -130,9 +130,9 @@ var pageCSS = func() template.CSS {
 	return template.CSS(regexp.MustCompile(`\n\s*`).ReplaceAll(b, nil))
 }()
 
-// mapBundles are the map's scripts in one file each: map-own.js draws our own
-// map, map-outside.js only the outside picture map. One file, one wait.
-var mapBundles = func() map[string][]byte {
+// scriptBundles keeps one request per map type and ships the stay picker
+// with nearby search without adding another request to the landing page.
+var scriptBundles = func() map[string][]byte {
 	join := func(names ...string) []byte {
 		var out []byte
 		for _, n := range names {
@@ -142,7 +142,11 @@ var mapBundles = func() map[string][]byte {
 		}
 		return out
 	}
-	return map[string][]byte{"map-own.js": join("leaflet.js", "protomaps-leaflet.js", "map.js"), "map-outside.js": join("leaflet.js", "map.js")}
+	return map[string][]byte{
+		"near.js":        join("near.js", "trip.js"),
+		"map-own.js":     join("leaflet.js", "protomaps-leaflet.js", "map.js"),
+		"map-outside.js": join("leaflet.js", "map.js"),
+	}
 }()
 
 // asset is the versioned address of a platform file.

@@ -109,7 +109,7 @@ func TestSearchByDates(t *testing.T) {
 		t.Error("five guests in two rooms:", got)
 	}
 	page := get(s, "/find?check_in="+in+"&check_out="+out+"&adults=2").Body.String()
-	for _, want := range []string{"3 hotels with a room free", "Sold out on your dates", "Free from ", "Free on your dates", "2 adults"} {
+	for _, want := range []string{"3 hotels with rooms available", "Sold out on your dates", "Available from ", "Available on your dates", "2 adults"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
 		}
@@ -119,7 +119,7 @@ func TestSearchByDates(t *testing.T) {
 	}
 	// Without dates, or with dates gone by, nothing is said.
 	for _, q := range []string{"/find", "/find?check_in=2020-01-01&check_out=2020-01-03", "/find?check_in=" + in + "&check_out=" + in, "/find?check_in=" + in + "&check_out=" + out + "&adults=x"} {
-		if p := get(s, q).Body.String(); strings.Contains(p, "on your dates</span>") || strings.Contains(p, "with a room free") {
+		if p := get(s, q).Body.String(); strings.Contains(p, "on your dates</span>") || strings.Contains(p, "with rooms available") {
 			t.Error("says rooms are free without knowing:", q)
 		}
 	}
@@ -255,7 +255,7 @@ func TestDatedResultsAreSmall(t *testing.T) {
 		s.freeRooms.all[s.directory.list[i].ID] = o
 	}
 	b := get(s, "/find?has=wifi,pool&free=on&check_in="+s.now().AddDate(0, 0, 9).Format("2006-01-02")+"&check_out="+s.now().AddDate(0, 0, 11).Format("2006-01-02")).Body
-	if n := strings.Count(b.String(), "Free on your dates"); n != 24 || b.Len() > 56500 {
+	if n := strings.Count(b.String(), "Available on your dates"); n != 24 || b.Len() > 56500 {
 		t.Error(n, "hotels,", b.Len(), "bytes")
 	}
 	// One form reports a problem with any hotel on the page.

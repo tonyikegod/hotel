@@ -66,7 +66,7 @@ func TestCompareHotels(t *testing.T) {
 
 	p := get(s, "/compare?h=inn001&h=inn002&h=inn003&h=inn004"+dates).Body.String()
 	for row, want := range map[string]string{
-		"On your dates":              "✓ Room free | Sold out Free from " + shortDay(out) + " | No room for your party | We can’t say now |",
+		"On your dates":              "✓ Room available | Sold out Free from " + shortDay(out) + " | No room for your party | We can’t say now |",
 		"Whole stay, taxes included": "₦90,000 Double | Not known | Not known | Not known |",
 		"Card payment online":        "✓ Yes | No, pay the hotel | No, pay the hotel | No, pay the hotel |",
 		"Guest rating":               "4.5 out of 5 12 reviews | Too few reviews | No reviews yet | No reviews yet |",
@@ -92,7 +92,7 @@ func TestCompareHotels(t *testing.T) {
 		t.Error(cells(t, p, "On your dates"))
 	}
 	// Without dates there is no total and nothing is called free.
-	if p := get(s, "/compare?h=inn001&h=inn002").Body.String(); strings.Contains(p, "On your dates") || strings.Contains(p, "Room free") || !strings.Contains(p, "Show prices for my dates") {
+	if p := get(s, "/compare?h=inn001&h=inn002").Body.String(); strings.Contains(p, "On your dates") || strings.Contains(p, "Room available") || !strings.Contains(p, "Show prices for my dates") {
 		t.Error("without dates nothing may be called free")
 	}
 	for path, want := range map[string]string{

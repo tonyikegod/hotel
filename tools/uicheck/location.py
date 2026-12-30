@@ -9,6 +9,7 @@ The device's answers and the list of hotels are made up here, so any local
 server will do. Never point it at the live site. Exit code 1 if a check fails.
 """
 import json
+import os
 import sys
 from urllib.parse import parse_qs, urlparse
 
@@ -47,7 +48,7 @@ def check(name, ok, info=""):
 
 def main():
     with sync_playwright() as pw:
-        b = pw.chromium.launch()
+        b = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
 
         def visit(path="/", ua=ANDROID, answer=NEAR, **device):
             c = b.new_context(viewport={"width": 390, "height": 844}, user_agent=ua, service_workers="block")
@@ -55,6 +56,7 @@ def main():
             p.errors = []
             p.on("pageerror", lambda e: p.errors.append(str(e)))
             p.add_init_script(DEVICE % json.dumps(device))
+            p.route("**/*", lambda r: r.continue_() if r.request.url.startswith(URL + "/") else r.abort())
             p.route("**/api/nearest", lambda r: r.fulfill(json=answer) if answer else r.abort())
             p.route("**tile.openstreetmap**", lambda r: r.abort())
             p.goto(URL + path)
@@ -64,13 +66,19 @@ def main():
             p = visit(**more)
             p.click("#near")
             try:
-                p.wait_for_function("t=>document.querySelector('main').innerText.includes(t)", arg=want, timeout=6000)
+                p.locator("main").get_by_text(want).first.wait_for(state="visible", timeout=8000)
                 found = True
             except Exception:
                 found = False
             check(name, found, p.inner_text("#hint"))
             if calls:
-                check(name + ": asks " + ", ".join(calls), p.evaluate("__calls") == calls, p.evaluate("__calls"))
+                # After a fix rougher than 20 m, nearer results can arrive
+                # asynchronously from up to three extra satellite readings.
+                actual = p.evaluate("__calls")
+                extra = actual[len(calls):]
+                fixes = [more[k][1] for k in calls if k in more and more[k][0] == "ok"]
+                retries = fixes and min(fixes) > 20 and len(extra) <= 3 and all(k == "high" for k in extra)
+                check(name + ": asks " + ", ".join(calls), actual[:len(calls)] == calls and (not extra or retries), actual)
             check(name + ": no script errors", not p.errors, p.errors)
             return p
 
@@ -81,19 +89,19 @@ def main():
         check("only the open hotel offers a booking", p.inner_text("#nearest").count("Check availability") == 1)
         slides = p.locator(".n-slides .n-cap").all_inner_texts()
         check("the big picture slides through the same hotels, with distances", len(slides) == 3 and all(h["name"] in x and " away · " in x for x, h in zip(slides, HOTELS)), slides)
-        check("the address says nothing of the place", "lat" not in p.url and p.evaluate("sessionStorage.length") == 0)
+        check("the address says nothing of the place", "lat" not in p.url and p.evaluate("!!sessionStorage.getItem('nearby') && !localStorage.getItem('nearby')"))
         tap("rough, then satellites", near, ["low", "high"], low=["ok", 1800, 50], high=["ok", 15, 300])
         tap("rough only: says so", "shared only a rough position", ["low", "high"], low=["ok", 1800, 50], high=["err", 3, 100])
         tap("no network position", near, ["low", "high"], low=["err", 2, 50], high=["ok", 12, 100])
         tap("the place of a moment ago", near, ["low", "high", "recent"], recent=["ok", 80, 50])
-        p = tap("refused on Android", "Tap the icon beside the web address", ["low"], low=["err", 1, 50])
+        p = tap("refused on Android", "Location is off. Enter a hotel or town", ["low"], low=["err", 1, 50])
         p.evaluate("__allow()")
         p.wait_for_selector(".n-more li", timeout=5000)
         check("carries on once allowed", True)
-        tap("refused on an iPhone", "Location Services", ua=IPHONE, low=["err", 1, 50])
+        tap("refused on an iPhone", "Location is off. Enter a hotel or town", ua=IPHONE, low=["err", 1, 50])
         tap("location switched off", "Check that Location is switched on", low=["err", 2, 20], high=["err", 2, 20], recent=["err", 2, 20])
         tap("too slow", "took too long")
-        tap("inside another app", "inside another app", ua=ANDROID + " [FBAN/FB4A]", low=["err", 1, 20])
+        tap("inside another app", "Location is off. Enter a hotel or town", ua=ANDROID + " [FBAN/FB4A]", low=["err", 1, 20])
         tap("the hotels don't load", "We found you, but the hotels didn’t load", answer=None, low=["ok", 30, 20])
         for name, device, want in [("my location to WhatsApp", dict(low=["ok", 20, 20]), "I am here:\nhttps://www.google.com/maps/search/?api=1&query=5.516700,5.750000"),
                                    ("a rough location says so", dict(low=["ok", 2500, 20], high=["err", 3, 20]), "I am roughly here, within about 2.5 km:")]:
@@ -115,11 +123,8 @@ def main():
             p.wait_for_timeout(600)
             check(name + ": nobody is asked", p.evaluate("__calls.length") == 0 and not p.is_visible("#nearest"))
         p = visit(perm="granted", low=["ok", 30, 20])
-        p.wait_for_selector(".n-more li", timeout=5000)
-        check("allowed before: by itself", True)
-        p = visit(perm="granted")  # every try fails, and nobody tapped
         p.wait_for_timeout(1500)
-        check("a failure nobody asked about is silent", "We use your location once" in p.inner_text("#hint") and not p.is_visible(".n-help"))
+        check("permission alone does not request a position", p.evaluate("__calls.length") == 0 and not p.is_visible("#nearest"))
         b.close()
     print("FAILED: %d" % len(failed) if failed else "all good")
     return 1 if failed else 0

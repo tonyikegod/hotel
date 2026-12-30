@@ -56,6 +56,7 @@ type listing struct {
 	Until     string `json:"free_until,omitempty"`
 	has       int    // guide.Facilities the hotel says it has, as bits
 	payOnline bool   // guests can pay it on Paystack
+	named     int    // how many of the words searched for are in its name
 }
 type catalogue struct {
 	sync.RWMutex
@@ -300,7 +301,7 @@ func hasWords(h listing, words []string) bool {
 	}
 	text := guide.ExpandPlaces(joinedText(h))
 	for _, w := range words {
-		if !strings.Contains(text, w) {
+		if !strings.Contains(text, " "+w) { // "aba" is not in the middle of a word
 			return false
 		}
 	}
@@ -370,6 +371,7 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 		return nil, e
 	}
 	words := searchWords(q.Get("q"))
+	plan, read := s.reading(q.Get("q"))
 	km := nearKm
 	if len(words) > 0 || q.Get("state") != "" || q.Get("city") != "" {
 		km = 2000 // a named place or hotel can be far from here
@@ -410,6 +412,7 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 	free := dated && q.Get("free") != ""     // only hotels with a room
 	cancel := dated && q.Get("cancel") != "" // that can still be cancelled for nothing
 	has, _ := guide.Wanted(q["has"])
+	has |= plan.Has // "with a pool"
 	online := q.Get("pay") == "online"
 	// current returns a private snapshot. Compact it in place instead of
 	// copying each listing into several growing slices on every search.
@@ -436,8 +439,14 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 				h.Price = h.Fit.RateKobo
 			}
 		}
-		if (maxPrice > 0 && (h.Price <= 0 || h.Price > maxPrice)) || h.Price < minPrice || h.Rating < rating || !hasWords(h, words) {
+		if (maxPrice > 0 && (h.Price <= 0 || h.Price > maxPrice)) || h.Price < minPrice || h.Rating < rating || !read && !hasWords(h, words) {
 			continue
+		}
+		if read {
+			var ok bool
+			if h.named, ok = joinedFits(h, plan); !ok {
+				continue
+			}
 		}
 		if near {
 			h.Distance = haversine(float64(a)/1e6, float64(b)/1e6, h.Lat, h.Lng)
@@ -485,9 +494,11 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 		}
 		return out, nil
 	}
+	// Someone who typed a hotel's name wants that hotel, whoever is featured.
+	first := byName(out)
 	promoted, rest := []listing{}, make([]listing, 0, len(out))
-	for _, h := range out {
-		if h.Featured && len(promoted) < 3 {
+	for i, h := range out {
+		if h.Featured && len(promoted) < 3 && i < first {
 			promoted = append(promoted, h)
 		} else {
 			rest = append(rest, h)
@@ -643,6 +654,12 @@ func coarse(v string) (string, bool) {
 }
 
 func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[string]any) bool {
+	if r.URL.Path == "/find" {
+		if dest := tripLink(r.URL.Query(), s.now()); dest != "" {
+			http.Redirect(w, r, dest, http.StatusFound)
+			return false
+		}
+	}
 	asked := r.URL.Query()
 	q := r.URL.Query()
 	q.Del("centre") // ours alone
@@ -701,7 +718,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		q.Set("has", keys)
 		asked.Set("has", keys)
 	}
-	list, e := s.matches(q)
+	var list []listing
+	var e error
+	adults, _ := strconv.Atoi(q.Get("adults"))
+	rooms, _ := strconv.Atoi(q.Get("rooms"))
+	if path == "/find" && rooms > max(1, adults) {
+		d["GuestError"] = true
+		e = fmt.Errorf("Each room needs at least one adult. Add an adult or choose fewer rooms.")
+	} else {
+		list, e = s.matches(q)
+	}
 	if e != nil {
 		// Keep the original search visible instead of silently dropping bad bounds.
 		d["SearchError"] = e.Error()

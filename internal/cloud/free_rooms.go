@@ -24,6 +24,7 @@ import (
 type freeRooms struct {
 	mu    sync.RWMutex
 	all   map[int64]hotel.OpenNights
+	upTo  map[int64]int64 // the change each was read at, for a hotel with its own PC
 	stale map[int64]bool
 }
 
@@ -46,6 +47,23 @@ func (f *freeRooms) get(id int64) (hotel.OpenNights, bool) {
 	}
 	o, ok := f.all[id]
 	return o, ok
+}
+
+// openNights is what may be said of a hotel's rooms now. A hotel whose own PC
+// has changes we haven't got yet is not known: the last room may just have been
+// sold at the desk (T187).
+func (s *Server) openNights(id int64) (hotel.OpenNights, bool) {
+	o, ok := s.freeRooms.get(id)
+	if !ok {
+		return o, false
+	}
+	s.freeRooms.mu.RLock()
+	seq := s.freeRooms.upTo[id]
+	s.freeRooms.mu.RUnlock()
+	if s.hub != nil && s.hub.Behind(id, seq) {
+		return hotel.OpenNights{}, false
+	}
+	return o, true
 }
 
 // freeRoomsFor is the most of each round spent reading: after a restart every
@@ -79,6 +97,7 @@ func (s *Server) refreshFreeRooms(ctx context.Context) {
 		for id := range f.all {
 			if !listed[id] {
 				delete(f.all, id)
+				delete(f.upTo, id)
 			}
 		}
 		for id := range f.stale {
@@ -98,6 +117,10 @@ func (s *Server) refreshFreeRooms(ctx context.Context) {
 		f.mu.Unlock()
 		h, err := s.hotels.get(id)
 		var o hotel.OpenNights
+		var seq int64
+		if err == nil {
+			seq, err = h.ReplicaSeq(ctx) // before reading, so never too late
+		}
 		if err == nil {
 			o, err = h.OpenNights(ctx)
 		}
@@ -109,7 +132,7 @@ func (s *Server) refreshFreeRooms(ctx context.Context) {
 			continue
 		}
 		f.mu.Lock()
-		f.all[id] = o
+		f.all[id], f.upTo[id] = o, seq
 		f.mu.Unlock()
 	}
 }
@@ -145,7 +168,7 @@ func (s *Server) fitOf(h listing, w hotel.StayWanted) hotel.StayFit {
 	if !h.Open {
 		return hotel.StayFit{}
 	}
-	o, ok := s.freeRooms.get(h.ID)
+	o, ok := s.openNights(h.ID)
 	if !ok {
 		return hotel.StayFit{}
 	}
@@ -154,7 +177,7 @@ func (s *Server) fitOf(h listing, w hotel.StayWanted) hotel.StayFit {
 
 // freeUntil is until when a stay at a hotel can be cancelled for nothing.
 func (s *Server) freeUntil(id int64, checkIn string) (time.Time, bool) {
-	o, ok := s.freeRooms.get(id)
+	o, ok := s.openNights(id)
 	if !ok {
 		return time.Time{}, false
 	}
@@ -192,7 +215,7 @@ func (s *Server) nearbyDays(path string, asked url.Values, w hotel.StayWanted, l
 			if !h.Open {
 				continue
 			}
-			o, ok := s.freeRooms.get(h.ID)
+			o, ok := s.openNights(h.ID)
 			if !ok {
 				continue
 			}
@@ -252,7 +275,7 @@ func filtersOn(path string, asked url.Values) []filterOn {
 			add(words+" "+Naira(n), key, "")
 		}
 	}
-	for _, x := range []struct{ key, name string }{{"free", "Free on my dates"}, {"cancel", "Free cancellation"}, {"pay", "Pay online"}, {"open", "Books online now"}, {"verified", "Verified"}} {
+	for _, x := range []struct{ key, name string }{{"free", "Available on my dates"}, {"cancel", "Free cancellation"}, {"pay", "Pay online"}, {"open", "Books online now"}, {"verified", "Verified"}} {
 		if asked.Get(x.key) != "" {
 			add(x.name, x.key, "")
 		}
@@ -311,7 +334,7 @@ func (s *Server) staySays(d map[string]any, w hotel.StayWanted, all, shown []lis
 			shown[i].Until = t.In(lagos()).Format("Mon 2 Jan, 3:04pm")
 		}
 		if shown[i].Fit.State == hotel.StayFull {
-			if o, ok := s.freeRooms.get(shown[i].ID); ok {
+			if o, ok := s.openNights(shown[i].ID); ok {
 				shown[i].Fit.Next, shown[i].Fit.NextOut = o.Next(w)
 			}
 		}

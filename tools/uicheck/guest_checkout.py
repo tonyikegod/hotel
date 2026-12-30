@@ -18,10 +18,13 @@ def check(browser, base, arrival, departure):
     find = page.locator
     page.goto(base + "/")
     form = find("form.trip")
-    for key, value in (("q", "garden"), ("check_in", arrival), ("check_out", departure),
+    form.locator('[name="q"]').fill("garden")
+    form.locator(".trip-more").click()
+    for key, value in (("check_in", arrival), ("check_out", departure),
                        ("adults", "2"), ("children", "1")):
         form.locator(f'[name="{key}"]').fill(value)
-    form.locator("button:not(#near)").click()
+    form.locator(".stay-done").click()
+    form.get_by_role("button", name="Search", exact=True).click()
     page.wait_for_url("**/find?*")
     find('a[href="#filters"]').first.click()
     find('[name="min"]').fill("40000")

@@ -16,7 +16,7 @@ func TestNoBookingsHereIsSaidPlainly(t *testing.T) {
 		{"/find?open=on", "No hotel here takes online bookings right now", `href="/find"`},
 		{"/find?q=Ikeja&open=on", "No hotel here takes online bookings right now", `href="/find?q=Ikeja"`},
 		{"/find?q=Ikeja&pay=online", "No hotel here takes online bookings right now", `href="/find?q=Ikeja"`},
-		{"/find?q=Ikeja&check_in=2030-03-01&check_out=2030-03-03&free=on", "No hotel here has a room free on your dates", `href="/find?check_in=2030-03-01&amp;check_out=2030-03-03&amp;q=Ikeja"`},
+		{"/find?q=Ikeja&check_in=2030-03-01&check_out=2030-03-03&free=on", "No hotel here shows availability for your dates", `href="/find?check_in=2030-03-01&amp;check_out=2030-03-03&amp;q=Ikeja"`},
 	} {
 		w := get(s, c.path)
 		b := w.Body.String()

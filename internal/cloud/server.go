@@ -265,7 +265,7 @@ func New(cfg Config) (*Server, error) {
 		staff:        map[int64]*staffapi.API{},
 	}
 	s.hotels = newHotelPool(filepath.Join(cfg.DataDir, "tenants"), typedOpenHotels(cfg.OpenHotels), cfg.HotelIdle, s.kickEvents)
-	s.freeRooms = freeRooms{all: map[int64]hotel.OpenNights{}, stale: map[int64]bool{}} // T162
+	s.freeRooms = freeRooms{all: map[int64]hotel.OpenNights{}, stale: map[int64]bool{}, upTo: map[int64]int64{}} // T162
 	s.hotels.onChange = s.freeRooms.mark
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.log = slog.New(keepErrors{slog.Default().Handler(), s.errs})

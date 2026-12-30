@@ -142,7 +142,7 @@ func (s *Server) compareRows(ctx context.Context, list []compareHotel, stay hote
 			case !h.Open:
 				return unknown("Online booking is paused")
 			case h.Fit.State == hotel.StayFree:
-				return compareCell{Text: "Room free", Known: true, Good: true}
+				return compareCell{Text: "Room available", Known: true, Good: true}
 			case h.Fit.State == hotel.StayFull:
 				c := known("Sold out")
 				if h.Fit.Next != "" {
