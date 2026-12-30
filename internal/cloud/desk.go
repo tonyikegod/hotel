@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -26,23 +27,69 @@ func (s *Server) deskURL(t Tenant) string { return s.HotelURL(t.Slug) + "d" }
 // deskPage is what a guest sees after scanning; POST looks up a booking.
 func (s *Server) deskPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
 	w.Header().Set("Cache-Control", "no-store")
-	status, msg := http.StatusOK, ""
+	status, msg, sent := http.StatusOK, "", false
+	lost := r.Method == http.MethodPost && r.FormValue("do") == "lost" // T188
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		to := ""
 		if !s.limiter.allow("find|" + t.Slug + "|" + s.clientIP(r)) {
 			status, msg = http.StatusTooManyRequests, "Too many tries. Please wait a minute, or ask at the front desk."
+		} else if lost {
+			if NigerianNumber(r.FormValue("phone")) == "" {
+				status, msg = http.StatusBadRequest, "Write the phone number like 0803 123 4567."
+			} else {
+				s.sendLostCode(t, r.FormValue("phone"))
+				sent = true
+			}
 		} else if to = s.findBooking(r, t, prefix); to == "" {
 			// The same words whichever part is wrong, so codes can't be guessed.
 			status, msg = http.StatusNotFound, "We can't find that booking. Check the code and use the phone number you booked with."
 		}
-		if msg == "" {
+		if msg == "" && !lost {
 			http.Redirect(w, r, to, http.StatusSeeOther)
 			return
 		}
 	}
 	s.page(w, status, "desk", map[string]any{"Tenant": t, "Base": prefix + "/", "Error": msg, "Code": r.FormValue("code"), "Phone": r.FormValue("phone"),
+		"Lost": lost, "Sent": sent, "CanSend": s.canTell(t) && s.smsProvider().enabled(),
 		"WhatsApp": s.whatsappLink(r.Context(), t, "Hello "+t.Name+", I need help at the front desk.")})
+}
+
+// sendLostCode texts a guest the link to their stays here. The page says the
+// same thing whether or not the number has one, and the looking up happens
+// after it has answered, so neither the words nor the time taken tell anyone
+// who is staying. One SMS for a booking in a day: this can't run up a bill
+// or pester someone.
+func (s *Server) sendLostCode(t Tenant, phone string) {
+	if !s.canTell(t) || !s.smsProvider().enabled() {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.life, 20*time.Second)
+		defer cancel()
+		h, err := s.hotelDB(t)
+		if err != nil {
+			return
+		}
+		refs, err := h.StaysByPhone(ctx, phone)
+		if err != nil {
+			s.log.Error("lost booking code", "err", err)
+			return
+		}
+		for _, ref := range refs {
+			b, err := h.Stay(ctx, ref)
+			// Only to the number the booking itself was made with.
+			if err != nil || NigerianNumber(b.Guest.Phone) != NigerianNumber(phone) {
+				continue
+			}
+			link := s.receiptLink(ctx, t.ID, ref)
+			if link == "" {
+				continue
+			}
+			s.guests.add(guestJob{tenant: t.ID, purpose: "lost_code", booking: ref, dedupe: fmt.Sprintf("lost|%d|%s|%s", t.ID, ref, lagosDate(s.now())), Phone: b.Guest.Phone, Hotel: t.Name,
+				SMS: fitBest(t.Name, "{hotel}: your booking "+ref+", "+prettyDate(b.CheckIn)+" to "+prettyDate(b.CheckOut)+". See it here: "+link, "{hotel}: your booking "+ref+": "+link)})
+		}
+	}()
 }
 
 // findBooking gives the page for a booking code and the phone it was booked

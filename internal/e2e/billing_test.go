@@ -25,8 +25,9 @@ type testClock struct {
 	t  time.Time
 }
 
-func (c *testClock) now() time.Time  { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
-func (c *testClock) set(t time.Time) { c.mu.Lock(); c.t = t; c.mu.Unlock() }
+func (c *testClock) now() time.Time       { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *testClock) set(t time.Time)      { c.mu.Lock(); c.t = t; c.mu.Unlock() }
+func (c *testClock) move(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
 
 // fakeTermii keeps every SMS sent.
 type fakeTermii struct {

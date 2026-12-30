@@ -9,12 +9,13 @@ const METHODS = { cash: 'Cash', pos: 'POS / card', transfer: 'Bank transfer', pa
 
 // The four tabs used every day, and the rest under More (T73).
 const MAIN_TABS = [['overview', 'Overview'], ['bookings', 'Bookings'], ['transfers', 'Payments'], ['rooms', 'Rooms']];
-const MORE_TABS = [['page', 'Booking page'], ['listing', 'Listing and reviews'], ['payments', 'Paystack payments'], ['shifts', 'Cash shifts'], ['activity', 'Staff activity'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['billing', 'Subscription']];
+const MORE_TABS = [['help', 'Guest help'], ['page', 'Booking page'], ['listing', 'Listing and reviews'], ['payments', 'Paystack payments'], ['shifts', 'Cash shifts'], ['activity', 'Staff activity'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['billing', 'Subscription']];
 
 // T128: the menu, grouped as in the sidebar; the first group is also the
 // phone's tab bar.
 const OWNER_NAV = [
   { sec: '', items: [['overview', 'Overview', 'home'], ['bookings', 'Bookings', 'calendar'], ['transfers', 'Payments', 'cash'], ['rooms', 'Rooms', 'bed']] },
+  { sec: 'Guests', items: [['help', 'Guest help', 'help']] },
   { sec: 'Your page', items: [['page', 'Booking page', 'door'], ['listing', 'Listing and reviews', 'list'], ['jobs', 'Jobs', 'users']] },
   { sec: 'Money', items: [['payments', 'Paystack payments', 'money'], ['shifts', 'Cash shifts', 'receipt'], ['billing', 'Subscription', 'key']] },
   { sec: 'Team and settings', items: [['activity', 'Staff activity', 'users'], ['alerts', 'Alerts', 'bell'], ['settings', 'Settings', 'gear']] },
@@ -24,7 +25,7 @@ function owner() {
   return {
     MAIN_TABS, MORE_TABS, OWNER_NAV, inMore() { return MORE_TABS.some(t => t[0] === this.tab); },
     tabName() { for (const s of OWNER_NAV) for (const [k, v] of s.items) if (k === this.tab) return v; return 'Overview'; },
-    navCount(k) { return !this.st ? 0 : k === 'transfers' ? (this.st.transfers_to_check || 0) : k === 'bookings' ? (this.st.cancels_to_check || 0) : k === 'jobs' ? (this.st.job_apps_new || 0) : 0; },
+    navCount(k) { return !this.st ? 0 : k === 'transfers' ? (this.st.transfers_to_check || 0) : k === 'bookings' ? (this.st.cancels_to_check || 0) : k === 'jobs' ? (this.st.job_apps_new || 0) : k === 'help' ? (this.st.help_to_answer || 0) : 0; },
     energyDay: '', energyRows: null,
     async loadEnergy() {
       this.energyRows = null;
@@ -47,6 +48,7 @@ function owner() {
     ...ownerAlerts(), // owner_alerts.js: the Alerts tab
     ...ownerReports(), // owner_reports.js: daily and weekly emails, on the Alerts tab
     ...ownerTransfers(), // owner_transfers.js: the Bank transfers tab
+    ...ownerHelp(), // owner_help.js: guests' requests for help (T188)
     ...ownerJobs(), // owner_jobs.js: the Jobs tab (T137)
     ...ownerBilling(), // owner_billing.js: the Subscription tab
 
@@ -183,7 +185,7 @@ function owner() {
         delete this.tabAt[tab];
         if (tab === 'overview') this.ov = this.report = this.today = null;
       }
-      const names = { overview: "today's figures", bookings: 'bookings', rooms: 'rooms', transfers: 'payments', payments: 'online payments', activity: 'staff activity', shifts: 'cash shifts', billing: 'your subscription', alerts: 'alerts', settings: 'settings', jobs: 'jobs' };
+      const names = { overview: "today's figures", bookings: 'bookings', rooms: 'rooms', transfers: 'payments', payments: 'online payments', activity: 'staff activity', shifts: 'cash shifts', billing: 'your subscription', alerts: 'alerts', settings: 'settings', jobs: 'jobs', help: 'guest help' };
       try {
         if (tab === 'settings') {
           this.calendarLink = '';
@@ -217,6 +219,7 @@ function owner() {
           this[tab] = rows || [];
         }
         if (tab === 'activity') await this.loadOwnerAudit(current);
+        if (tab === 'help') await this.loadHelp(current);
         if (tab === 'alerts') await Promise.all([this.loadAlerts(), this.loadReports()]);
         if (current()) { this.tabErr = ''; this.viewKeys[tab] = key; this.tabAt[tab] = new Date().toISOString(); }
       } catch (e) {

@@ -57,8 +57,24 @@ func newGuestSender(s *Server) *guestSender {
 	return g
 }
 
+// execer is a database or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 // add queues a message. The same dedupe name is only ever queued once.
 func (g *guestSender) add(j guestJob) error {
+	if err := g.put(context.Background(), g.server.control.db, j); err != nil {
+		return err
+	}
+	g.nudge()
+	return nil
+}
+
+// put writes a message to the queue, in the caller's transaction when the
+// message must exist exactly when something else does (T188): then a crash
+// can't keep one and lose the other. Call nudge after the commit.
+func (g *guestSender) put(ctx context.Context, db execer, j guestJob) error {
 	if j.dedupe == "" {
 		j.dedupe = auth.RandomToken(12)
 	}
@@ -67,17 +83,20 @@ func (g *guestSender) add(j guestJob) error {
 		return err
 	}
 	now := stamp(time.Now())
-	_, err = g.server.control.db.Exec(`INSERT INTO guest_outbox(tenant_id,dedupe,purpose,booking_ref,payload,next_at,created_at,updated_at)
+	_, err = db.ExecContext(ctx, `INSERT INTO guest_outbox(tenant_id,dedupe,purpose,booking_ref,payload,next_at,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe) DO NOTHING`, j.tenant, j.dedupe, j.purpose, j.booking, string(body), now, now, now)
 	if err != nil {
 		g.server.log.Error("guest message not queued", "purpose", j.purpose, "err", err)
-		return err
 	}
+	return err
+}
+
+// nudge has the queue looked at now instead of at the next tick.
+func (g *guestSender) nudge() {
 	select {
 	case g.wake <- struct{}{}:
 	default:
 	}
-	return nil
 }
 
 func (g *guestSender) run(ctx context.Context) {

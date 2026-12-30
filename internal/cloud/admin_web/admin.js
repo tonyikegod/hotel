@@ -34,6 +34,7 @@ const MENU = [
     ['notices', 'Notices to owners', 'News on the owners’ dashboard', 'mail', 'hotels'],
     ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'pin', 'hotels guide'],
     ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
+    ['guesthelp', 'Guest help', 'Guests who asked ghms.ng to look because their hotel had not answered', 'help', 'support'],
     ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
     ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support'],
     ['jobs', 'Hotel jobs', 'Job adverts and people looking for work: take down what breaks the rules', 'users', 'support'],
@@ -215,7 +216,7 @@ function admin() {
           if (g) keep('/guide/overview', g);
         }
         g = g || {}; s = s || {};
-        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
+        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, guesthelp: this.can('support') ? s.guest_help || 0 : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
       } catch (e) { /* only badges */ }
     },
     // ---- where we are ----

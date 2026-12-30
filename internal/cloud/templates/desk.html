@@ -7,5 +7,9 @@
   <label>Phone you booked with <input name="phone" type="tel" required maxlength="20" autocomplete="tel" value="{{.Phone}}"></label>
   <button>Open my booking</button>
 </form>
+{{if .Sent}}<p class="note" role="status"><strong>Check your messages.</strong> If that number has a stay here now or still to come, its link is on the way by SMS. Nothing after a few minutes? {{with .Tenant.Phone}}Call <a href="tel:{{.}}">{{.}}</a>.{{else}}Ask the hotel.{{end}}</p>
+{{else if .CanSend}}<details class="quiet"{{if .Lost}} open{{end}}><summary>I don’t have my booking code</summary><form method="post" action="{{.Base}}d"><input type="hidden" name="do" value="lost">
+<p>We send the link to your booking to the phone it was made with.</p>
+<label>Phone you booked with <input name="phone" type="tel" required maxlength="20" autocomplete="tel" value="{{.Phone}}"></label><button>Send me the link</button></form></details>{{end}}
 <div class="links"><a class="btn" href="{{.Base}}">Book a room</a>{{with .WhatsApp}}<a class="btn" href="{{.}}" rel="noopener">WhatsApp us</a>{{end}}</div>
 {{template "foot"}}

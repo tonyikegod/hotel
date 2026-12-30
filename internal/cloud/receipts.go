@@ -52,7 +52,42 @@ type receipt struct {
 	Account *transferAccount // where to pay what is left, if the hotel takes transfers
 	Proof   string           // WhatsApp to the hotel, once they have
 	Cancel  cancelAsk
+
+	Refunded     int64 // what the hotel has recorded as given back
+	HelpAnswered bool  // T188: an answer the guest hasn't opened
+	HelpOpen     int
 }
+
+// StayState is where the booking stands in the hotel's own records, in words
+// for the guest. Payment is said apart: money received is not a room, and
+// asking to cancel is not cancelled.
+type StayState struct{ Title, Text, Tone string }
+
+func (rc receipt) State() StayState {
+	switch rc.Booking.Status {
+	case "confirmed":
+		return StayState{"Confirmed", "The room is booked for you.", "ok"}
+	case "checked_in":
+		return StayState{"You are checked in", "", "ok"}
+	case "checked_out":
+		return StayState{"Stay completed", "", ""}
+	case "cancelled":
+		return StayState{"Cancelled", "This booking is cancelled, so no room is kept for you.", "bad"}
+	case "no_show":
+		return StayState{"Marked as not arrived", "The hotel recorded that you did not arrive, so no room is kept for you.", "bad"}
+	case "hold":
+		return StayState{"Not confirmed yet", "The room is held for a short time while the payment is checked.", "warn"}
+	}
+	return StayState{"Ask the hotel", "We can't say where this booking stands.", "warn"}
+}
+
+// Ended says no more money is expected: a cancelled or no-show booking.
+func (rc receipt) Ended() bool {
+	return rc.Booking.Status == "cancelled" || rc.Booking.Status == "no_show"
+}
+
+// Owed is what the hotel's bill says goes back to the guest.
+func (rc receipt) Owed() int64 { return max(-rc.Balance, 0) }
 
 var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transfer": "Bank transfer", "paystack": "Online (Paystack)", "other": "Other"}
 
@@ -93,7 +128,7 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 		rc.Lines = append(rc.Lines, x)
 	}
 	rc.Tax, rc.Paid, rc.Balance = f.TaxKobo, f.PaymentsKobo-f.RefundsKobo, f.BalanceKobo
-	rc.Total = rc.Balance + rc.Paid
+	rc.Total, rc.Refunded = rc.Balance+rc.Paid, f.RefundsKobo
 	return rc, nil
 }
 
@@ -117,6 +152,7 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 			rc.Proof = s.whatsappLink(r.Context(), rc.Tenant, fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
 				rc.Tenant.Name, Naira(rc.Balance), rc.Booking.Ref, rc.Booking.Guest.Name))
 		}
+		rc.HelpAnswered, rc.HelpOpen = s.helpWaiting(r.Context(), rc.Tenant.ID, rc.Booking.Ref)
 		if r.PathValue("token") != "" { // only at our own address, where the form is answered
 			rc.Cancel = s.cancelAsk(r.Context(), rc)
 		}

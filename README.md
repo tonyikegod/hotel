@@ -290,6 +290,28 @@ and no tax is added to what it keeps.
   bill as money owed to the guest, as before.
 - The same rule applies to no-shows marked at Close the day.
 
+**When a guest needs help (T188).** The private booking page a guest gets by
+SMS or email now says plainly where the booking stands (confirmed, you are
+staying, cancelled…), what was paid back, and what the hotel still owes them.
+**Get help with this booking** sends the hotel a request with its own number
+(HR-…).
+- The owner gets an alert and answers under **Guest help** in the owner
+  dashboard, with the booking and its figures beside the conversation. Private
+  notes are never shown to the guest.
+- The guest gets one SMS or email saying there is an answer; more answers
+  cost nothing until they have opened it.
+- The hotel should answer within 2 hours for arriving or room problems during
+  the stay, 24 hours otherwise. After that the guest may ask ghms.ng to look
+  too, and only then can platform support read the request
+  (Console → Guest help).
+- A request never changes the booking or the bill. Refunds, date changes and
+  cancelling are still done at the front desk.
+- Card numbers typed by mistake are removed before anything is saved.
+
+**Lost booking code.** On the hotel's page, **Find my booking → I don't have
+my booking code** texts the link to the phone number on the booking, once a
+day. The page says the same thing whether or not that number has a booking.
+
 ## Group and multi-room bookings
 
 For a wedding party, a company team or a choir: **Groups → New group
