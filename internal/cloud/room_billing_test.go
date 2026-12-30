@@ -77,7 +77,7 @@ func (b *bank) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&q)
 	kobo, _ := strconv.ParseInt(q.Amount, 10, 64)
-	tx := map[string]any{"status": "abandoned", "amount": kobo, "reference": q.Reference, "customer": map[string]any{"email": q.Email}}
+	tx := map[string]any{"status": "abandoned", "amount": kobo, "currency": "NGN", "reference": q.Reference, "customer": map[string]any{"email": q.Email}}
 	b.txns[q.Reference] = tx
 	if q.Code == "" { // a checkout page
 		say(200, true, "", map[string]any{"authorization_url": b.server.URL + "/pay/" + q.Reference, "reference": q.Reference})
@@ -469,7 +469,7 @@ func TestLostWebhookIsFound(t *testing.T) {
 	w.run()
 	inv = w.bills(id2)[0]
 	w.s.control.AddAttempt(t.Context(), Attempt{Reference: "sub-x", InvoiceID: inv.ID, Kind: "link", Amount: inv.YearKobo, Months: 12})
-	w.s.billingPaid(t.Context(), "sub-x", paystackCharge{Status: "success", Amount: inv.AmountKobo, Reference: "sub-x"})
+	w.s.billingPaid(t.Context(), "sub-x", paystackCharge{Status: "success", Currency: "NGN", Amount: inv.AmountKobo, Reference: "sub-x"})
 	if a, _ := w.s.control.AttemptByReference(t.Context(), "sub-x"); w.bills(id2)[0].Status != "open" || a.Status != "refund_needed" {
 		t.Fatalf("%+v %+v", w.bills(id2)[0], a)
 	}
@@ -726,7 +726,20 @@ func TestBillingManyHotels(t *testing.T) {
 	}
 	w.bank.set("")
 	step()
-	plan := planFor(ownerPlan, Subscription{}, "")
+	// Worked out here room by room in naira, not with the code under test.
+	month := func(rooms int) (naira int64) {
+		for r := 1; r <= rooms; r++ {
+			if r <= 50 {
+				naira += 1500
+			} else {
+				naira += 1000
+			}
+		}
+		if naira < 7500 {
+			naira = 7500
+		}
+		return naira
+	}
 	var paid int64
 	for _, g := range all {
 		seen, kobo := map[string]bool{}, int64(0)
@@ -735,9 +748,9 @@ func TestBillingManyHotels(t *testing.T) {
 				t.Fatalf("hotel %d has two bills for %s", g.id, b.PeriodStart)
 			}
 			seen[b.PeriodStart] = true
-			want := plan.month(g.rooms)
+			want := month(g.rooms) * 100
 			if b.Months == 12 {
-				want = plan.year(g.rooms)
+				want *= 10
 			}
 			if b.AmountKobo != want || b.Rooms != g.rooms {
 				t.Fatalf("hotel %d with %d rooms: %+v", g.id, g.rooms, b)
@@ -767,8 +780,11 @@ func TestBillingManyHotels(t *testing.T) {
 			}
 		}
 	}
-	if n, _ := w.s.control.CountBillingRefunds(t.Context()); n != 0 {
-		t.Fatalf("%d refunds needed", n)
+	if d, err := w.s.control.CheckBilling(t.Context()); err != nil || d.total() != 0 {
+		t.Fatalf("records that don't agree: %+v %v", d, err)
+	}
+	if kept, err := w.s.control.KeptMessages(t.Context()); err != nil || len(kept) != 0 {
+		t.Fatalf("%d messages never went out: %v", len(kept), err)
 	}
 	var most, sum int64
 	for _, v := range took {
@@ -779,4 +795,112 @@ func TestBillingManyHotels(t *testing.T) {
 	st, _ := os.Stat(filepath.Join(w.s.cfg.DataDir, "control.db"))
 	t.Logf("%d hotels, %d rooms, %d runs: %d ms on average, %d ms at most; %s billed and paid; %d MB from Go; control.db %d KB",
 		hotels, rooms, len(took), sum/int64(len(took)), most, Naira(paid), m.Sys>>20, st.Size()>>10)
+}
+
+// The server stops while a reminder is on its way: it goes out later, once,
+// and a receipt isn't forgotten although nothing asks for it again.
+func TestReminderSurvivesACrash(t *testing.T) {
+	w := newBillingWorld(t)
+	w.prices(ownerPlan)
+	id := w.hotel(1, 10)
+	w.run()
+	w.day.Store(23)
+	bill := func() Invoice { return w.bills(id)[0] }
+	// Begun by a run that died at once.
+	if err := w.s.runBilling(context.WithValue(t.Context(), billRunKey{}, &billRun{}), &billRun{}); err != nil {
+		t.Fatal(err)
+	}
+	key := fmt.Sprintf("due_soon:%d", bill().ID)
+	if ok, err := w.s.control.ClaimNotice(t.Context(), key, "sms"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if r := w.run(); w.sms.count("free trial ends") != 0 || r.Unsent != 1 {
+		t.Fatalf("sent while somebody may still be at it: %+v", r)
+	}
+	w.day.Store(24)
+	w.run()
+	w.run()
+	if n := w.sms.count("free trial ends"); n != 1 {
+		t.Fatalf("sent %d times after the crash", n)
+	}
+	// A declined card is told once, at that moment. The line is down.
+	w.card(id, "CARD", false)
+	w.day.Store(30)
+	w.bank.set("decline")
+	w.sms.down.Store(true)
+	w.run()
+	w.sms.down.Store(false)
+	w.bank.set("")
+	w.day.Store(31)
+	w.run()
+	w.run()
+	if n := w.sms.count("card payment"); n != 1 {
+		t.Fatalf("told %d times about the card", n)
+	}
+}
+
+// Money in another currency, or a payment that isn't the one asked about,
+// never settles a bill.
+func TestPaymentMustMatchTheBill(t *testing.T) {
+	w := newBillingWorld(t)
+	w.prices(ownerPlan)
+	id := w.hotel(1, 10)
+	w.run()
+	w.day.Store(23)
+	w.run()
+	inv := w.bills(id)[0]
+	for ref, ch := range map[string]paystackCharge{
+		"sub-usd":   {Status: "success", Currency: "USD", Amount: inv.AmountKobo, Reference: "sub-usd"},
+		"sub-none":  {Status: "success", Amount: inv.AmountKobo, Reference: "sub-none"},
+		"sub-other": {Status: "success", Currency: "NGN", Amount: inv.AmountKobo, Reference: "sub-somebody"},
+		"sub-less":  {Status: "success", Currency: "NGN", Amount: inv.AmountKobo - 1, Reference: "sub-less"},
+	} {
+		w.s.control.AddAttempt(t.Context(), Attempt{Reference: ref, InvoiceID: inv.ID, Kind: "link", Amount: inv.AmountKobo})
+		if ok, err := w.s.billingPaid(t.Context(), ref, ch); ok || err != nil || w.bills(id)[0].Status != "open" {
+			t.Errorf("%s settled the bill: %v %v", ref, ok, err)
+		}
+	}
+	d, err := w.s.control.CheckBilling(t.Context())
+	if err != nil || d.PaidTwice != 3 || d.PaidNotShown+d.NoPayment+d.Behind != 0 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	// A payment recorded on a bill nobody marked as paid shows up.
+	w.s.control.AddAttempt(t.Context(), Attempt{Reference: "sub-lost", InvoiceID: inv.ID, Kind: "link", Amount: inv.AmountKobo})
+	w.s.control.SetAttempt(t.Context(), "sub-lost", "success", "")
+	if d, _ := w.s.control.CheckBilling(t.Context()); d.PaidNotShown != 1 {
+		t.Fatalf("%+v", d)
+	}
+}
+
+// Several billing runs and the owner's payment at the same moment: one bill,
+// one payment, one receipt.
+func TestBillingRunsOverlap(t *testing.T) {
+	w := newBillingWorld(t)
+	w.prices(ownerPlan)
+	var ids []int64
+	for i := 1; i <= 12; i++ {
+		id := w.hotel(i, 10)
+		ids = append(ids, id)
+	}
+	w.run()
+	for _, id := range ids {
+		w.card(id, fmt.Sprint("C", id), false)
+	}
+	for _, d := range []int64{23, 30} {
+		w.day.Store(d)
+		var wg sync.WaitGroup
+		for range 5 {
+			wg.Add(1)
+			go func() { defer wg.Done(); w.s.RunBilling(context.Background()) }()
+		}
+		wg.Wait()
+	}
+	for i, id := range ids {
+		if b := w.bills(id); len(b) != 1 || b[0].Status != "paid" || w.bank.taken[fmt.Sprint("C", id)] != 1 {
+			t.Errorf("hotel %d: %+v, card %d times", id, b, w.bank.taken[fmt.Sprint("C", id)])
+		}
+		if n := w.sms.count(fmt.Sprintf("Inn %04d", i+1)); n != 1 {
+			t.Errorf("hotel %d got %d messages", id, n)
+		}
+	}
 }

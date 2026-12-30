@@ -1,0 +1,39 @@
+# Drills on real Windows and Linux machines of GitHub's (T174): the program we
+# ship is built for that system, started, stopped hard, backed up, restored
+# into an empty folder and started again, and the update package tests run
+# there. Test data and a test signing key only. This is not the sign-off on a
+# hotel's own PC: that needs a person (docs/pilot-checklist.md).
+#
+# Start it from the Actions tab, or by pushing a branch named drill/<anything>.
+name: Drill
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["drill/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Updates, rollback, backups and database, on this system
+        run: go test -count=1 ./internal/update ./internal/backup ./internal/store ./cmd/hms ./cmd/sign-release
+      - name: Build what we ship
+        run: go build -trimpath -o hms-drill.exe ./cmd/hms
+      - name: Drill
+        run: python tools/drill/drill.py ./hms-drill.exe

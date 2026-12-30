@@ -6,10 +6,12 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"hms/internal/hotel"
 	"hms/internal/store"
 )
 
@@ -468,6 +470,14 @@ func (s *Server) billingPaid(ctx context.Context, ref string, ch paystackCharge)
 	if a.Amount > 0 {
 		want = a.Amount
 	}
+	if ch.Reference != ref || ch.Currency != "NGN" {
+		// Not this payment, or not naira: 45,000 of another money isn't ₦45,000.
+		s.log.Error("subscription payment doesn't match the bill", "reference", ref, "answered", ch.Reference, "currency", ch.Currency)
+		if ch.Reference == ref {
+			s.control.SetAttempt(ctx, ref, "refund_needed", "paid in "+ch.Currency+", not naira")
+		}
+		return false, nil
+	}
 	if ch.Amount < want {
 		s.log.Error("subscription payment lower than the bill", "reference", ref, "got", ch.Amount, "want", want)
 		s.control.SetAttempt(ctx, ref, "refund_needed", "less was paid than the bill")
@@ -502,17 +512,23 @@ func (s *Server) billingPaid(ctx context.Context, ref string, ch paystackCharge)
 	return false, nil
 }
 
-// billingWebhook handles charge.success for subscription references.
-func (s *Server) billingWebhook(ctx context.Context, body []byte) {
+// billingWebhook handles charge.success for subscription references. An error
+// means it could not be recorded, and Paystack should send it again.
+func (s *Server) billingWebhook(ctx context.Context, body []byte) error {
 	var ev struct {
 		Data paystackCharge `json:"data"`
 	}
 	if json.Unmarshal(body, &ev) != nil || ev.Data.Status != "success" {
-		return
+		return nil
 	}
-	if _, err := s.billingPaid(ctx, ev.Data.Reference, ev.Data); err != nil {
+	_, err := s.billingPaid(ctx, ev.Data.Reference, ev.Data)
+	if errors.Is(err, hotel.ErrNotFound) {
+		return nil // not one of ours: sending it again changes nothing
+	}
+	if err != nil {
 		s.log.Error("subscription webhook", "reference", ev.Data.Reference, "err", err)
 	}
+	return err
 }
 
 // askAboutPayments asks Paystack about payments that never reported back: a

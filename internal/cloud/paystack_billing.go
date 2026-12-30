@@ -32,6 +32,7 @@ func (c Card) Label() string {
 type paystackCharge struct {
 	Status          string `json:"status"`
 	Amount          int64  `json:"amount"`
+	Currency        string `json:"currency"`
 	Reference       string `json:"reference"`
 	GatewayResponse string `json:"gateway_response"`
 	Authorization   struct {
