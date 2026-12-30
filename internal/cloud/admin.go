@@ -76,6 +76,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 		{"support", "POST /admin/api/enquiries/{id}", s.answerEnquiry},
 		{"support", "POST /admin/api/jobs/remove", s.adminRemoveJobPost}, // T137: like removing a review
 		{"money", "GET /admin/api/payments", s.adminPayments},
+		{"money", "POST /admin/api/payments/{id}", s.adminPayment}, // T192
 		{"money", "GET /admin/api/ledger", s.adminLedger},
 		{"all", "GET /admin/api/delivery", s.adminDelivery},
 		{"all", "POST /admin/api/delivery", s.sure(s.adminDelivery)},

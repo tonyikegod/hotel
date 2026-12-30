@@ -191,9 +191,23 @@ No new settings, dependencies or database migrations are needed.
 
 If checkout has already started, check the original payment and the booking
 before trying again. A pending payment does not say whether the guest was
-debited. An unmatched Paystack charge needs manual reconciliation against
-the reference, NGN currency and exact amount in kobo before any new payment
-or refund. Do not ask the guest to pay twice.
+debited. Do not ask the guest to pay twice.
+
+**When nobody tells us (T192).** Paystack's notice can be lost and a guest can
+close the page. The VPS then asks Paystack itself, five times over six hours,
+before a checkout counts as abandoned. No answer is never taken as "not paid".
+
+**When the money doesn't fit.** A room is confirmed only when Paystack shows
+the exact amount, in naira, for the hotel account the checkout was made for.
+Anything else is put aside: the guest is told not to pay again, and finance
+staff see it in Console → Guest payments → To check, where they ask Paystack
+again or close it with a note.
+
+**When a refund is due.** The platform never sends money back by itself. Pay
+the guest back, then record the refund on the booking's bill at the front desk.
+"Refund needed" closes by itself when the bill shows it. Refunds made in the
+Paystack dashboard are followed through Paystack's signed notices, and a failed
+one alerts the owner. Turn on the `refund.*` events for the same webhook.
 
 1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
    key). Also set `HMS_PAYSTACK_WEBHOOK_SECRET` (the `whsec_…` signing

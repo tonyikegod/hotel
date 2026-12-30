@@ -253,11 +253,17 @@ func (s *Server) adminPayments(w http.ResponseWriter, r *http.Request, a Admin) 
 	where, v := `1`, vals{}
 	if x := q.Get("status"); x != "" {
 		where, v = `p.status=@status`, v.with("status", x)
+		switch x {
+		case "refund_needed":
+			where += ` AND p.refunded_kobo<p.amount_kobo`
+		case "problem":
+			where = `p.problem!=''`
+		}
 	}
 	where, v = find(where, `t.name||' '||p.reference||' '||p.booking_ref`, v, q.Get("q"))
 	page, size := paging(q, 25)
-	res, err := s.pageRows(r.Context(), `p.id,p.tenant_id hotel,t.name,p.amount_kobo amount,p.reference,p.booking_ref booking,p.status,p.method,p.updated_at updated`,
-		`payments p JOIN tenants t ON t.id=p.tenant_id`, where, `p.status='refund_needed' DESC,p.updated_at DESC,p.id DESC`, v, page, size)
+	res, err := s.pageRows(r.Context(), `p.id,p.tenant_id hotel,t.name,p.amount_kobo amount,p.reference,p.booking_ref booking,p.status,p.method,p.problem,p.refunded_kobo refunded,p.updated_at updated`,
+		`payments p JOIN tenants t ON t.id=p.tenant_id`, where, `p.problem!='' DESC,p.status='refund_needed' AND p.refunded_kobo<p.amount_kobo DESC,p.updated_at DESC,p.id DESC`, v, page, size)
 	if err != nil {
 		s.writeErr(w, err)
 		return
