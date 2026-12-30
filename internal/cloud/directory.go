@@ -643,6 +643,12 @@ func coarse(v string) (string, bool) {
 }
 
 func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[string]any) bool {
+	if r.URL.Path == "/find" {
+		if dest := tripLink(r.URL.Query(), s.now()); dest != "" {
+			http.Redirect(w, r, dest, http.StatusFound)
+			return false
+		}
+	}
 	asked := r.URL.Query()
 	q := r.URL.Query()
 	q.Del("centre") // ours alone

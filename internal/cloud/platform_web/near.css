@@ -1,4 +1,4 @@
-/* Loaded by near.js: what only "near me" needs, so the home page stays small (T113) */
+/* Loaded by near.js for nearby hotels and enhanced guest search. */
 /* T112: the hotels near the visitor, in place of the drawing */
 .near-show.on>img,.n-dots[hidden]{display:none}.n-slides{position:absolute;inset:0}.n-slides ul{display:flex;height:100%;margin:0;padding:0;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .n-slides li{flex:0 0 100%;padding:0;scroll-snap-align:start}.n-slide{position:relative;display:block;width:100%;max-width:none;height:100%;color:#fff;background:#1e3a8a}.n-slide img{position:absolute;width:100%;height:100%;object-fit:cover}
@@ -31,3 +31,59 @@
 .near-show.on .n-cap{animation:n-rise .6s .15s cubic-bezier(.2,.8,.2,1) both}
 #nearest:not([hidden]):not(.waiting) .stay,#nearest:not([hidden]) .n-more>li{animation:n-rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*70ms)}
 @keyframes n-rise{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}}
+
+/* The trip editor belongs to the search form. It uses the same inputs when
+   the page is enhanced, with a bottom sheet on phones and a desktop dialog. */
+body:has(.stay-picker[open]){overflow:hidden}
+form.sbar.trip-ready{grid-template-columns:minmax(0,1fr) minmax(250px,1fr) auto}
+form.trip-ready .sbar-more{display:flex;text-align:left;justify-content:flex-start;align-items:center;gap:12px;color:var(--blue);background:var(--blue-soft);padding:10px 16px;font-size:15px;line-height:1.45;margin-right:8px;border:0;min-height:48px}
+form.trip-ready .sbar-more:after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 0 0 auto;flex:none}
+.hero .trip-ready>.trip-more{min-height:46px;line-height:1.4;text-align:left}
+.stay-picker{width:min(480px,calc(100% - 24px));padding:0;border:0;border-radius:22px;background:white;color:var(--ink);box-shadow:0 18px 70px #07193a40;overflow:hidden;text-align:left;max-height:94vh;max-height:94dvh}
+.stay-picker[open]{display:flex;flex-direction:column}
+.stay-picker::backdrop{background:rgba(5,19,45,.54)}
+.stay-head,.stay-duration,.stay-count{display:flex;align-items:center;justify-content:space-between}
+.stay-head{padding:14px 20px 10px;border-bottom:1px solid var(--line)}
+form.trip-ready .stay-head h2{margin:0;font-size:22px;line-height:1.3;color:var(--ink)}
+.stay-body{padding:18px 20px 8px;overflow:auto;overscroll-behavior:contain}
+form.trip-ready .stay-picker button,.stay-filters button{min-height:44px;width:auto;border:1px solid var(--line-2);background:white;color:var(--blue);border-radius:12px;box-shadow:none;padding:0 12px;font-size:15px;line-height:1.25}
+form.trip-ready .stay-picker button:is(:hover,:focus-visible):not(:disabled),.stay-filters button:hover{background:var(--blue-soft)}
+form.trip-ready .stay-picker button[aria-pressed=true],.stay-filters button[aria-pressed=true]{background:var(--blue-soft);box-shadow:inset 0 0 0 1px var(--blue);border-color:var(--blue);color:var(--blue-hi)}
+form.trip-ready .stay-picker .stay-close{width:44px;background:var(--soft);border:none;border-radius:50%;font-size:26px;color:var(--ink);padding:0}
+.stay-quick{display:grid;grid-template-columns:1fr 1.1fr 1.35fr;gap:6px}
+form.trip-ready .stay-quick button{font-size:14px;padding:4px}
+.stay-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+form.trip-ready .stay-picker label{display:block;min-width:0;font-size:15px;color:var(--ink);font-weight:600;line-height:1.4;border:0;margin:0;padding:0;box-shadow:none}
+form.trip-ready .stay-picker input{width:100%;min-width:0;max-width:100%;min-height:46px;background:white;color:var(--ink);font-size:16px;line-height:1.3;font-weight:400;border:1px solid var(--line-2);border-radius:10px;padding:6px;margin-top:6px;color-scheme:light}
+form.trip-ready .stay-picker :is(input,button):focus-visible,.stay-filters button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.stay-duration{min-height:50px;color:var(--muted);gap:6px;font-size:14px}
+form.trip-ready .stay-picker .stay-link{padding:0 3px;border:none;font-size:14px;flex:none}
+form.trip-ready .stay-picker [hidden]{display:none}
+.stay-count{gap:6px;padding:9px 0;border-top:1px solid var(--line)}
+form.trip-ready .stay-count label{margin-right:auto;font-size:16px}
+form.trip-ready .stay-count input{width:46px;text-align:center;appearance:textfield;margin:0;border:0;padding:0;font-weight:600;font-size:18px}
+.stay-count input::-webkit-inner-spin-button,.stay-count input::-webkit-outer-spin-button{appearance:none}
+form.trip-ready .stay-picker .stay-step{border-radius:50%;width:44px;font-size:23px;padding:0;border-color:var(--blue-line)}
+form.trip-ready .stay-picker .stay-step:disabled{opacity:.48;color:var(--muted);cursor:default}
+.stay-footer{border-top:1px solid var(--line);padding:14px 20px max(16px,env(safe-area-inset-bottom))}
+.stay-error:not(:empty){color:var(--err);font-size:15px;margin-bottom:12px}
+form.trip-ready .stay-picker button.stay-done{background:var(--blue);color:white;width:100%;font-size:17px;min-height:50px;border:0}
+form.trip-ready .stay-picker button.stay-done:hover:not(:disabled){background:var(--blue-hi)}
+.stay-filters{display:flex;gap:8px;overflow:auto;scrollbar-width:thin;padding:4px;margin:6px -4px 0}
+.stay-filters button{white-space:nowrap;border-radius:24px;color:var(--ink);font-size:14px;flex:none}
+.stay-filters button[aria-pressed=true]:before{content:"✓ ";color:var(--blue)}
+@media(max-width:760px){
+ form.sbar.trip-ready{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ form.sbar.trip-ready .q{grid-column:1/-1}
+ form.trip-ready .sbar-more{grid-column:1;grid-row:2;margin:0;font-size:14px;padding:8px 10px}
+ form.sbar.trip-ready>button:not(.sbar-more){grid-column:2;grid-row:2;min-height:48px;width:auto;padding:0 15px}
+ .stay-picker{margin:auto 0 0;width:100%;max-width:none;border-radius:22px 22px 0 0}
+}
+@media(max-width:370px){
+ .stay-body{padding:12px}.stay-dates{gap:5px}
+ form.trip-ready .stay-picker input[type=date]{padding:3px;font-size:14px}
+ form.trip-ready .stay-quick button{font-size:13px}
+ .stay-duration{font-size:13px}
+}
+.n-help:has(>button+button){display:flex;gap:8px;flex-wrap:wrap}
+.stay-retry{white-space:normal;text-align:center}
