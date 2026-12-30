@@ -23,6 +23,7 @@
 <script src="pos_extras.js"></script>
 <script src="pager.js"></script>
 <script src="dash.js"></script>
+<script src="desk.js"></script>
 <script src="roomready.js"></script>
 <script src="shell.js"></script>
 <script src="app.js"></script>
@@ -124,8 +125,9 @@
       <div class="crumb"><template x-if="myRole()!==title()"><span x-text="myRole() + ' /'"></span></template><b x-text="title()"></b></div>
       <div class="find rel" x-show="canFind()" :class="!find.phone && 'closed'" @click.outside="find.open=false">
         <label class="search"><span class="sr">Search</span><i x-icon="search"></i>
-          <input id="find-q" type="search" x-model="find.q" @input="findInput()" @keydown="findKey($event)" @focus="find.open = find.q.trim().length > 0"
-            placeholder="Find a guest, room or booking code" autocomplete="off" role="combobox" aria-controls="find-hits" :aria-expanded="find.open">
+          <input id="find-q" type="search" x-model="find.q" @input="findInput()" @keydown="findKey($event)" @focus="findOpen()" @keydown.window="findShortcut($event)"
+            placeholder="Find a guest or room, or type out 204" autocomplete="off" role="combobox" aria-controls="find-hits" :aria-expanded="find.open">
+          <kbd class="deskonly" x-show="!find.q" aria-hidden="true">/</kbd>
           <button type="button" class="iconbtn" x-show="find.phone" @click="findClose()" aria-label="Close search"><i x-icon="x"></i></button>
         </label>
         <div class="hits" id="find-hits" role="listbox" x-show="find.open">
@@ -134,7 +136,8 @@
               <svg class="i" aria-hidden="true"><use :href="'icons.svg#' + h.icon"/></svg><span><span x-text="h.text"></span><br><small x-text="h.sub"></small></span>
             </button>
           </template>
-          <p class="muted small" style="margin:8px 10px" x-show="!findHits().length" x-text="find.q.trim().length < 2 || find.busy ? 'Keep typing…' : 'Nothing found for “' + find.q.trim() + '”.'"></p>
+          <p class="muted small" style="margin:4px 10px 8px" x-show="!find.q.trim() && has('booking.manage')">Type a name, a room, or a job with it: <b>in 104</b>, <b>out 204</b>, <b>pay Ada</b>, <b>book 105</b>.</p>
+          <p class="muted small" style="margin:8px 10px" x-show="find.q.trim() && !findHits().length" x-text="find.q.trim().length < 2 || find.busy ? 'Keep typing…' : 'Nothing found for “' + find.q.trim() + '”.'"></p>
         </div>
       </div>
       <div class="tools">
@@ -233,6 +236,12 @@
             <div class="alert" :class="al.cls" role="status"><i x-icon="alert"></i><span><span x-text="al.text"></span> <a x-show="al.href" :href="'#/' + al.href" x-text="al.link"></a></span></div>
           </template>
           <div class="alert bad" role="alert" x-show="homeFailed.length"><i x-icon="alert"></i><span><span x-text="homeProblem()"></span> <a href="#" @click.prevent="loadHome()">Try again</a></span></div>
+          <template x-if="nextUp()"><div class="nextup" :class="nextUp().cls" role="region" aria-label="Next to do">
+            <span class="ic"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + (nextUp() || {}).icon"/></svg></span>
+            <span class="grow"><small x-text="'Next' + ((nextUp() || {}).of > 1 ? ' · ' + nextUp().at + ' of ' + nextUp().of : '')"></small><b x-text="(nextUp() || {}).text"></b><span x-text="(nextUp() || {}).sub"></span></span>
+            <button type="button" class="btn ghost" x-show="(nextUp() || {}).of > 1" @click="nextAt++">Skip</button>
+            <button type="button" class="btn" @click="nextUp().go()" :disabled="busy" x-text="(nextUp() || {}).btn"></button>
+          </div></template>
           <div class="dashflow">
           <div class="kpis"><template x-for="x in dv.nums" :key="x.l"><a class="kpi" :class="[x.money && 'money', x.unknown && 'unknown']" :href="'#/' + x.href"><span x-text="x.l"></span><b x-text="x.v"></b><small x-text="x.s"></small></a></template></div>
           <div class="qa"><h2>Quick actions</h2>
@@ -398,38 +407,41 @@
         <template x-for="f in roomFilters()" :key="f[0]"><button type="button" :aria-pressed="roomShow===f[0]" @click="roomShow=f[0]; pageReset('board')" x-text="f[1] + ' ' + f[2]"></button></template></div></div>
       <p class="muted" x-show="!board.length">No rooms yet. An admin can add them under Setup.</p><p class="empty" x-show="board.length && !roomsShown().length">No rooms like that right now.</p>
       <div class="tiles">
-        <template x-for="t in paged('board', roomsShown(), 24)" :key="t.id">
+        <template x-for="(t, i) in paged('board', roomsShown(), 48)" :key="t.id"><div class="cell">
+          <h2 class="floor" x-show="floorHead(paged('board', roomsShown(), 48), i)" x-text="floorHead(paged('board', roomsShown(), 48), i)"></h2>
           <button type="button" class="tile" :class="t.state" @click="openTile(t)">
             <span class="spread"><span class="n" x-text="t.number"></span><span class="chip" :class="t.hk_status" x-text="hkRoom(t.hk_status)"></span></span><strong class="small" x-text="roomState(t)"></strong>
             <strong x-text="t.block"></strong><strong x-show="t.dnd">Do not disturb</strong><div class="muted small" x-text="t.type_name"></div>
             <div class="small" x-show="t.current && t.current.guest" x-text="t.current && t.current.guest"></div>
             <div class="small" x-show="!t.current && t.arrival && t.arrival.guest" x-text="t.arrival && ('Arriving: ' + t.arrival.guest)"></div>
             <div class="muted small" x-show="t.hk_note" x-text="t.hk_note"></div>
-          </button>
+            <span class="chip warn owes" x-show="t.current && owes[t.current.ref] > 0" x-text="t.current && ('Owes ' + naira(owes[t.current.ref] || 0))"></span>
+          </button></div>
         </template>
-      </div><div class="pager" x-pager="['board', roomsShown(), 24]"></div>
+      </div><div class="pager" x-pager="['board', roomsShown(), 48]"></div>
 
       <template x-if="tile">
       <div class="overlay" @click.self="tile=null">
         <div class="drawer">
           <div class="spread"><h1 x-text="'Room ' + tile.number"></h1><button class="btn ghost sm" @click="tile=null">Close</button></div>
           <p class="muted" x-text="tile.type_name + ' · ' + roomState(tile)"></p>
+          <div class="acts" x-show="roomActs(tile).length"><template x-for="(a, k) in roomActs(tile)" :key="a.key">
+            <button type="button" class="btn" :class="k && 'ghost'" @click="doRoom(a)" :disabled="busy"><svg class="i" aria-hidden="true"><use :href="'icons.svg#' + a.icon"/></svg><span x-text="a.text"></span></button></template></div>
           <template x-if="tile.current"><div class="card">
             <h3>In the room</h3>
             <div x-text="tile.current.guest || 'A guest is in this room'"></div>
             <div class="muted small" x-text="fmtDate(tile.current.check_in) + ' → ' + fmtDate(tile.current.check_out)"></div>
-            <button class="btn sm ghost" style="margin-top:8px" x-show="has('booking.view')" @click="go('booking', tile.current.ref)">Open booking</button>
           </div></template>
           <template x-if="tile.arrival"><div class="card">
             <h3>Arriving today</h3>
             <div x-text="tile.arrival.guest || 'A guest arrives today'"></div>
-            <button class="btn sm ghost" style="margin-top:8px" x-show="has('booking.view')" @click="go('booking', tile.arrival.ref)">Open booking</button>
+            <button class="btn sm ghost" style="margin-top:8px" x-show="has('booking.view') && tile.current" @click="go('booking', tile.arrival.ref)">Open booking</button>
           </div></template>
           <strong x-show="tile.dnd">Do not disturb · skip this room</strong>
           <button class="btn ghost sm" x-show="has('rooms.dnd')" @click="setDND()" :disabled="busy" x-text="tile.dnd?'Clear do not disturb':'Set do not disturb'"></button>
           <h2>Room notes</h2>
           <form class="form" x-show="has('housekeeping.work')" @submit.prevent="notesFor(tile.id,true)">
-            <label>New note<input x-model="roomNote" maxlength="500" required></label><button class="btn sm" :disabled="busy">Add note</button>
+            <label>New note<input x-model="roomNote" maxlength="500" required></label><button class="btn sm ghost" :disabled="busy">Add note</button>
           </form>
           <template x-for="n in paged('notes', roomNotes, 10)"><p class="small" x-text="fmtTime(n.created_at)+' · '+n.author+' · '+n.note"></p></template><div class="pager" x-pager="['notes', roomNotes, 10]"></div>
           <h2>Housekeeping</h2>

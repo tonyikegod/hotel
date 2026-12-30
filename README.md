@@ -1330,6 +1330,8 @@ ghms.ng itself is the shared shop window.
 
 ## Deploy on the VPS
 
+**Try a recovery.** `python tools/drill/drill.py path/to/hms` stops the hotel program hard in mid-booking, backs up, restores into an empty folder and checks every booking, with made-up data in a folder of its own.
+
 **How big a VPS?** One vCPU and 2 GB is plenty for 200 hotels. In the load
 test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
@@ -1493,6 +1495,7 @@ Each hotel pays the platform every month.
 - **Paid by bank transfer or cash?** In the hotel's panel, **Paid by transfer or
   cash** settles its open bill for a month or a year, with the reference you
   write, and switches the hotel back on. It counts as income, as free days don't.
+- **System health** in the console compares bills, payments and hotels, and says when they don't agree.
 - **If a payment's answer is lost** (the server restarted, or Paystack didn't
   answer), the next check asks Paystack what happened and settles the bill. A
   card is never charged again while an earlier charge is still unknown.
@@ -2029,6 +2032,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 **Approving hotel photos in bulk (T89).** In Photo centre, write a real permission down once, for photos, hotels or an import, then approve one photo or thousands. Photos without permission, without a file or with a doubtful hotel are left out and the reason is shown. See "Photos" in [docs/hotel-guide.md](docs/hotel-guide.md).
 
 **The staff dashboards (T87).** The owner, front desk, cashier and housekeeper each open on one screen of their own: four numbers, four quick actions, the work list and what needs attention (`internal/staffapi/web/dash.js`, rules in `docs/design.md`). *Guest bills* lists who owes, most first; *Receipts* prints a receipt again without a new payment. A hotel adds the Cashier role under Setup → Roles & permissions → *Add a Cashier role*. Every list that can grow has numbered pages. A payment tapped twice on a bad network is recorded once (`folio_lines.request_id`, migration 0035). App files are sent compressed and by fingerprint, so an update never mixes old and new scripts (`internal/staffapi/static.go`). Going back: install the previous `hms`; it runs on the same database.
+
+**One box, rooms that act, and what is next (T186).** Press `/` (or Ctrl+K), or tap the search on a phone. Type a name or a room, or a job with it: `in 104`, `out 204`, `pay ada`, `clean 108`, `book 105`, or a screen's name. Tapping a room offers what can be done there now: check in, take what is owed, check out, book, mark as clean. The board is grouped by floor when room numbers say so (101, 204), shows who owes money to staff who may see bills, and refreshes itself every 30 seconds. Home has a **Next** card with the most urgent guest or room and its button. Every action goes through the same checks as on its own screen, a guest who owes is never checked out from the box, and nobody sees an action their role doesn't allow. The code is `internal/staffapi/web/desk.js`; `python3 tools/uicheck/desk.py --hms ./hms` presses through it and checks the records.
 
 **Dashboards that never guess (T92, T57).** Each part of a staff Home loads on its own. If one fails (room status, guest bills, the cash shift), Home says which, shows a dash instead of a number, keeps what it had with the time it was last right, and offers Try again; a cashier is never told "No shift open" when the shift could not be checked. The owner dashboard says "Can't reach ghms.ng" instead of showing the login form, and marks old figures with their time. `/today` carries `owing` (who in the hotel owes, from one query, for staff who may take payments) and the front desk's Take payment tile uses it. `tools/uicheck` checks that a failed request never shows as a figure. Audit: [docs/audit-2026-12-20.md](docs/audit-2026-12-20.md).
 

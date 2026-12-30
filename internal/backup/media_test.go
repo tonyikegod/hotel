@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,7 @@ func TestNightlyPhotoBackup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "media", "1", "cccc-800.jpg.tmp")); err == nil {
 		t.Fatal("a photo still being written was copied")
 	}
-	if fi, _ := os.Stat(filepath.Join(root, "media", "1", "aaaa-800.jpg")); fi.Mode().Perm() != filePerm {
+	if fi, _ := os.Stat(filepath.Join(root, "media", "1", "aaaa-800.jpg")); runtime.GOOS != "windows" && fi.Mode().Perm() != filePerm {
 		t.Fatalf("copy has mode %v", fi.Mode().Perm())
 	}
 
