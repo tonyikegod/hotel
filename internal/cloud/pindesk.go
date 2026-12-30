@@ -45,6 +45,25 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 		}
 		return out, nil
 	})
+	// The second check (Agent D): another person looks at a building pin.
+	do(false, "/second-check/next", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		p, err := s.guide.NextCheck(r.Context(), a.Email, str(in, "state"))
+		if err != nil {
+			return nil, err
+		}
+		n, err := s.guide.SecondCheckCounts(r.Context(), a.Email)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"pin": p, "counts": n, "map": nil}
+		if m := s.ourMap(); m != nil {
+			out["map"] = map[string]any{"squares": "/map/" + m.Version + "/", "bounds": m.Bounds(), "zoom": m.MaxZoom, "files": []string{asset("leaflet.js"), asset("protomaps-leaflet.js")}, "style": asset("leaflet.css"), "credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
+		}
+		return out, nil
+	})
+	do(false, "/second-check/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.CheckPinAgain(r.Context(), a.Email, pathID(r), str(in, "at"), str(in, "verdict"), str(in, "note"))
+	})
 	do(false, "/pin-desk/{id}/place", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		la, lo, err := parsePin(fmt.Sprint(in["lat"]), fmt.Sprint(in["lng"]), str(in, "link"))
 		if err != nil {

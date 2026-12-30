@@ -52,7 +52,8 @@ type Shift struct {
 	TransferDiffKobo    *int64 `json:"transfer_difference_kobo"`
 	Note                string `json:"note,omitempty"`
 
-	Payments []ShiftPayment `json:"payments,omitempty"` // on the handover
+	ReviewPayments bool           `json:"review_payments,omitempty"`
+	Payments       []ShiftPayment `json:"payments,omitempty"` // on the handover
 }
 
 // ShiftPayment is one payment or refund in a shift.
@@ -232,6 +233,13 @@ func (h *Hotel) GetShift(ctx context.Context, id int64, withPayments bool) (Shif
 	}
 	if s.Open {
 		s.tally(list)
+	} else {
+		// The persisted close is authoritative. Timestamp ranges cannot prove
+		// membership when a payment follows a close within the same second.
+		detail := Shift{}
+		detail.tally(list)
+		s.ReviewPayments = detail.CashInKobo != s.CashInKobo || detail.CashOutKobo != s.CashOutKobo ||
+			detail.POSKobo != s.POSKobo || detail.TransferKobo != s.TransferKobo || detail.OtherKobo != s.OtherKobo
 	}
 	if withPayments {
 		s.Payments = list

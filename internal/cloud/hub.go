@@ -3,6 +3,8 @@ package cloud
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -30,10 +32,14 @@ type Hub struct {
 
 type hotelLink struct {
 	lastSeen time.Time
-	polling  int
-	queue    []link.Request
-	wake     chan struct{}
-	waiting  map[string]chan link.Response
+	// told is the last change in the hotel's own records, as its last poll
+	// said; notTold until it says so, each time it comes back (T187).
+	told    int64
+	tells   bool // it is a PC that says so
+	polling int
+	queue   []link.Request
+	wake    chan struct{}
+	waiting map[string]chan link.Response
 }
 
 func newHub(lease time.Duration) *Hub {
@@ -56,6 +62,42 @@ func (h *Hub) Online(tenantID int64) bool {
 	defer h.mu.Unlock()
 	l := h.links[tenantID]
 	return l != nil && (l.polling > 0 || h.now().Sub(l.lastSeen) < h.lease)
+}
+
+const notTold = math.MaxInt64
+
+// Told keeps what a poll says about the hotel's records. "" is a PC from
+// before T187, which can't say.
+func (h *Hub) Told(tenantID int64, seq string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := h.get(tenantID)
+	if l.tells = seq != ""; !l.tells {
+		l.told = 0
+		return
+	}
+	n, err := strconv.ParseInt(seq, 10, 64)
+	if err != nil || n < 0 {
+		n = notTold // "stuck": nothing we have can be trusted
+	}
+	l.told = n
+}
+
+// Behind says whether our copy, which goes to change seq, misses changes the
+// hotel already has. A hotel that was away says first how far it is.
+func (h *Hub) Behind(tenantID, seq int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := h.links[tenantID]
+	return l != nil && l.tells && l.told > seq
+}
+
+// back notes that a hotel that was away is here again. Called with h.mu held,
+// before lastSeen changes.
+func (h *Hub) back(l *hotelLink) {
+	if l.tells && l.polling == 0 && h.now().Sub(l.lastSeen) >= h.lease {
+		l.told = notTold
+	}
 }
 
 // Seen lists the hotels whose server is connected now, and when each hotel
@@ -86,7 +128,9 @@ func (h *Hub) LastSeen(tenantID int64) time.Time {
 // Touch records contact (any authenticated call from the hotel server).
 func (h *Hub) Touch(tenantID int64) {
 	h.mu.Lock()
-	h.get(tenantID).lastSeen = h.now()
+	l := h.get(tenantID)
+	h.back(l)
+	l.lastSeen = h.now()
 	h.mu.Unlock()
 }
 

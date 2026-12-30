@@ -16,6 +16,8 @@
 .owner-shell .side .foot{display:grid;gap:2px}
 .owner-shell .who>span:last-child{min-width:0;overflow:hidden}.owner-shell .who small{display:block}.owner-shell .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .owner-shell .who .av .i{width:18px;height:18px}
+/* An amount stays on one line (it was "₦246,70" over "0" on phones); owner.js makes a figure smaller when it doesn't fit */
+.stat{min-width:0}.stat .v{display:block;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
 /* T128: today's figures as one night-blue panel, money first */
 .today-panel{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:0;padding:8px;border-radius:22px;background:var(--night);box-shadow:0 24px 48px -24px rgba(12,26,54,.6);margin-bottom:28px}
 .today-panel .stat{background:none;border:0;box-shadow:none;border-radius:16px;padding:18px 20px;color:var(--night-ink)}

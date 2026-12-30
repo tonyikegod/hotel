@@ -216,3 +216,30 @@ func TestCompareOverture(t *testing.T) {
 		t.Error("the wrong format should say what to do:", err)
 	}
 }
+
+// Scenario 17: an Overture line with a broken or missing point, a shape
+// instead of a point, or a point outside Nigeria is skipped; it never becomes
+// a proposal. A line that isn't JSON stops the run with its line number.
+func TestOvertureSkipsBrokenGeometry(t *testing.T) {
+	file := strings.Join([]string{
+		`{"type":"Feature","geometry":{"type":"Point","coordinates":[3.35]},"properties":{"names":{"primary":"Half Point Hotel"},"basic_category":"hotel"}}`,
+		`{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[3.3,6.6],[3.4,6.6],[3.4,6.7],[3.3,6.6]]]},"properties":{"names":{"primary":"Shape Hotel"},"basic_category":"hotel"}}`,
+		`{"type":"Feature","geometry":{"type":"Point","coordinates":[-0.12,51.5]},"properties":{"names":{"primary":"London Hotel"},"basic_category":"hotel"}}`,
+		`{"type":"Feature","geometry":null,"properties":{"names":{"primary":"No Place Hotel"},"basic_category":"hotel"}}`,
+		`{"type":"Feature","geometry":{"type":"Point","coordinates":[3.3515,6.6018]},"properties":{"names":{"primary":"Good Point Hotel"},"basic_category":"hotel"}}`,
+	}, "\n")
+	places, _, err := readOverture(strings.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(places) != 1 || places[0].name != "Good Point Hotel" {
+		names := []string{}
+		for _, p := range places {
+			names = append(names, p.name)
+		}
+		t.Fatalf("kept %v, want only Good Point Hotel", names)
+	}
+	if _, _, err := readOverture(strings.NewReader(file + "\nnot json at all")); err == nil || !strings.Contains(err.Error(), "line 6") {
+		t.Fatalf("a broken line: %v", err)
+	}
+}

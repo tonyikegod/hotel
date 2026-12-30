@@ -54,3 +54,39 @@ function pinDesk() { let map = null, pin = null, marks = null, gone = false; ret
     const name = this.h.name; if (await this.act('/guide/pin-desk/' + this.h.id + '/place', { ...at, exact: this.exact, how: this.how }, name + ' is on the map')) this.next();
   },
   async leave() { if (this.why && await this.act('/guide/pin-desk/' + this.h.id + '/leave', { why: this.why }, 'Put aside for two months')) this.next(); } }; }
+
+// The second check (Agent D): another person looks at a building pin someone
+// approved, on the same map, and says right, not right, or can't tell. A
+// "not right" doesn't move the pin: a third person settles it.
+function secondCheck() { let map = null, mark = null, gone = false; return { c: null, n: null, m: null, ready: false, err: '', verdict: '', note: '',
+  init() { this.next(); },
+  destroy() { gone = true; if (map) map.remove(); map = null; },
+  async next() {
+    this.err = ''; this.ready = false;
+    try {
+      const r = await this.api('POST', '/guide/second-check/next', {}); if (gone) return;
+      Object.assign(this, { c: r.pin, n: r.counts, m: r.map, verdict: '', note: '', ready: true });
+      if (this.c && this.m) { await getMapFiles(this.m); if (!gone) this.$nextTick(() => this.draw()); }
+    } catch (e) { this.err = e.message; this.ready = true; }
+  },
+  draw() {
+    const box = this.$refs.cmap; if (!box || gone) return;
+    if (map && map.getContainer() !== box) { map.remove(); map = null; }
+    if (!map) {
+      const [w, s, e, n] = this.m.bounds.split(',').map(Number), base = this.m.squares;
+      map = L.map(box, { attributionControl: false, minZoom: 5, maxBounds: L.latLngBounds([s, w], [n, e]).pad(.3) }).setView([9, 8], 6);
+      L.control.attribution({ prefix: false }).addTo(map);
+      protomapsL.leafletLayer({ url: { getZxy: async (z, x, y, signal) => { const r = await fetch(base + z + '/' + x + '/' + y, { signal }); if (!r.ok || r.status === 204) return null; return { data: await r.arrayBuffer() }; } }, maxDataZoom: this.m.zoom, flavor: 'light', lang: 'en', maxZoom: 19, attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> <a href="https://protomaps.com">Protomaps</a>' }).addTo(map);
+    }
+    const at = [this.c.lat_e6 / 1e6, this.c.lng_e6 / 1e6];
+    if (mark) mark.remove();
+    mark = L.marker(at, { title: 'The approved pin', icon: L.divIcon({ className: 'desk-pin', html: '<b></b>', iconSize: [30, 30], iconAnchor: [15, 30] }) }).addTo(map);
+    map.invalidateSize(); map.setView(at, 18);
+  },
+  when(t) { return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; },
+  web() { return 'https://www.google.com/search?q=' + encodeURIComponent([this.c.name, this.c.address, this.c.state].filter(Boolean).join(' ')); },
+  async save() {
+    if (!this.verdict) return;
+    const name = this.c.name, words = { agree: 'right', dispute: 'not right: a third person will settle it', unsure: 'can’t tell' }[this.verdict];
+    if (await this.act('/guide/second-check/' + this.c.pin, { at: this.c.decided_at, verdict: this.verdict, note: this.note }, name + ': ' + words)) this.next();
+  } }; }

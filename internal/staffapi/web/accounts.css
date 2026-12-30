@@ -182,6 +182,21 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 
 /* one account's page */
 .ac-back{margin:-8px 0 12px -10px}
+/* Bank comparison shares the ledger's date controls and amount grid. */
+.ac-bank{border-bottom:1px solid var(--line);background:var(--surface-2);padding:0 clamp(16px,3vw,28px)}
+.ac-bank summary{cursor:pointer;font-weight:600;padding:16px 0}
+.ac-bank summary span{display:inline-block;color:var(--text-2);font-size:var(--t-small);margin-left:8px}
+.ac-bank form{padding-bottom:18px}
+.ac-bank p{margin:0 0 10px}
+.ac-bank code{display:block;overflow-wrap:anywhere;font-size:var(--t-small)}
+.ac-bank-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:18px 0}
+.ac-bank-fields label,.ac-bank-fields input{min-width:0;width:100%;display:block}
+.ac-bank-fields input{margin-top:6px;min-height:44px}
+.ac-bank-result,.ac-bank [role=alert]{margin-top:16px}
+.ac-bank-result .ac-four{background:var(--surface);border:1px solid var(--line);margin-bottom:10px}
+.ac-bank-result .ac-four div{padding:12px}
+@media(max-width:480px){.ac-bank-result .ac-four{grid-template-columns:1fr}.ac-bank-result .ac-four div+div{border-left:none;border-top:1px solid var(--line)}}
+
 .ac-four{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border-bottom:1px solid var(--line)}
 .ac-four div{padding:18px 28px;min-width:0}.ac-four div+div{border-left:1px solid var(--line)}
 .ac-four dt{color:var(--text-2);font-size:var(--t-small)}.ac-four dd{margin:4px 0 0;font-size:var(--t-lead);font-weight:600;overflow-wrap:anywhere}
@@ -239,6 +254,36 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-tabs{gap:20px}.ac-tabs .full{display:none}.ac-tabs .brief{display:inline}
   .ac-tools label{flex:1 1 140px}.ac-tools .btn{margin-left:0}
 }
+
+/* Keep the period and checks next to the amounts they describe. */
+.ac-refresh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.ac-refresh small{display:block;color:var(--text-2);margin-top:3px}
+.ac-refresh b{font-weight:500}
+.ac-empty{align-self:center;color:var(--night-ink)}
+.ac-figures,.ac-four>div{min-width:0;container-type:inline-size}
+.ac-state .big,.ac-state dd,.ac-four dd{white-space:nowrap;overflow-wrap:normal;max-width:100%;overflow-x:auto}
+.ac-state .big{font-size:clamp(14px,var(--amount-size,10cqi),46px);line-height:1.25}
+.ac-state dl div{flex-wrap:wrap;gap:4px 10px}
+.ac-state dd{margin-left:auto}
+.ac-four dd{font-size:clamp(14px,7.6cqi,var(--t-lead))}
+.ac-tabs button:focus-visible,.ac-refresh button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+@media(max-width:600px){
+  .ac-four{grid-template-columns:minmax(0,1fr)}
+  .ac-four div+div{border-left:0;border-top:1px solid var(--line)}
+  .ac-beam .spread,.ac-beam li,.ac-row{flex-wrap:wrap}
+  .ac-beam .mono,.ac-row .mono{max-width:100%;white-space:nowrap;overflow-x:auto}
+}
+
+@media(max-width:600px){
+  .ac-agree table,.ac-agree tbody,.ac-agree tr,.ac-agree td{display:block;width:100%;min-width:0}
+  .ac-agree tr:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ac-agree td{padding:4px 10px;border:0;white-space:normal}
+  .ac-agree td:first-child{font-weight:600;padding-top:14px}
+  .ac-agree td[data-label]{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;white-space:nowrap}
+  .ac-agree td[data-label]::before{content:attr(data-label);color:var(--text-2)}
+  .ac-agree td:last-child{padding-bottom:14px;border-bottom:1px solid var(--line)}
+}
+
 @media (max-width:640px){.ac-paper .then{display:none!important}.ac-paper th:nth-child(2),.ac-paper td:nth-child(2){padding-right:20px}
   .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
 @media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}

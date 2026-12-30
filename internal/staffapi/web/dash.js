@@ -191,3 +191,17 @@ function dashPage() {
     },
   };
 }
+
+// A big amount on the home tiles stays on one line: one too wide for its
+// tile is made a little smaller instead of breaking on a narrow phone.
+(() => {
+  const fit = () => document.querySelectorAll('.kpi b').forEach(v => {
+    v.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(v).fontSize);
+    while (v.scrollWidth > v.clientWidth + 1 && size > 13) { size -= 1; v.style.fontSize = size + 'px'; }
+  });
+  let frame = 0;
+  const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+  addEventListener('DOMContentLoaded', () => new MutationObserver(soon).observe(document.body, { childList: true, characterData: true, subtree: true }));
+  addEventListener('resize', soon);
+})();

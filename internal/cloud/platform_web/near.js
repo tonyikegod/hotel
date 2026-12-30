@@ -1,10 +1,4 @@
-// "Use my location" (T109), for the home page, search, the directory and the
-// sign-up's map pin. On the home page it looks by itself (T181, the owner's
-// wish): at once when the visitor already said yes, and otherwise it asks once
-// per tab as the page opens. Location turned off: it says how to turn it on.
-// A place is never guessed: without a position from the device itself it says
-// why, and offers to choose an area instead.
-
+// On first visit, keep the destination field ready. Ask only on Near me.
 // ---- finding the device
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
 const permission=()=>Promise.resolve(navigator.permissions?.query({name:'geolocation'})).catch(()=>{});
@@ -93,7 +87,13 @@ function choose(){
 function trouble(text,again=locate){
  help?.remove();say(text+' ');
  const b=make('button','Try again','light');b.type='button';b.onclick=()=>again(true);
- help=make('div',null,'n-help');help.append(b,choose());hint.after(help);
+ help=make('div',null,'n-help');
+ const field=document.querySelector('input[name=q]');
+ if(field){
+  const type=make('button','Type a place','light');type.type='button';type.onclick=()=>{help.remove();help=null;say(...said);field.focus()};
+  help.append(type,b);
+ }else help.append(b,choose());
+ hint.after(help);
 }
 
 // ---- find them, then the hotels
@@ -108,7 +108,7 @@ async function locate(tapped){
   work();if(home)box.hidden=true;
   if(e.why==='denied'){remember(false);forget()}
   if(!asked)return say(...said); // nobody asked, so there is nothing to explain
-  trouble(whyNot(e.why));
+  trouble(e.why==='denied'?'Location is off. Enter a hotel or town instead.':whyNot(e.why));
   if(e.why==='denied')permission().then(p=>{if(p)p.onchange=()=>{if(p.state==='granted'&&help)locate(true)}});
   return;
  }
@@ -400,26 +400,17 @@ if(!home)return;
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
 if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
 const had=kept();
-if(had){me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2]};fill(had.r)}
-// By itself only after an earlier yes. Anyone else sees the page as it is.
+// A position deliberately picked in this tab can be reused. A permission
+// setting on its own never starts a new location request.
+if(!had){box.hidden=true;remember(false);return}
 permission().then(async p=>{
- if(had){
-  if(p?.state==='denied'){forget();remember(false);me=null;list=[];box.hidden=true;return showcase({hotels:[]})}
-  // the same place, but prices and free rooms may have changed
-  if(Date.now()-had.at>OLD&&!busy)await quietly(show);
-  if(p?.state==='granted')moved();
-  return;
- }
- if(p?.state!=='granted'){box.hidden=true;remember(false);return auto(p?.state)}
- box.classList.add('waiting');box.hidden=false;locate(false);
+ if(busy||asked)return;
+ if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
+ me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2]};fill(had.r);
+ if(p?.state!=='granted')return;
+ if(Date.now()-had.at>OLD&&!busy)await quietly(show);
+ moved();
 });
-// Not yet asked in this tab: ask now, without a tap. Said no before, or
-// location is off: say once how to turn it on. Never more than once a tab.
-function auto(state){
- try{if(sessionStorage.getItem('nearAsked'))return;sessionStorage.setItem('nearAsked','1')}catch{return}
- if(state==='denied')return trouble(whyNot('denied'));
- setTimeout(()=>{if(!busy&&!me)locate('auto')},700);
-}
 })();
 // The saved home page (sw.js) was made for the other answer.
 function forgetHome(){window.caches?.keys().then(all=>all.filter(k=>k.startsWith('allhotel-pages-')).forEach(k=>caches.open(k).then(c=>c.delete(location.origin+'/')))).catch(()=>{})}
