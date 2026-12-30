@@ -179,7 +179,7 @@ func (h *Hotel) OpenNights(ctx context.Context) (OpenNights, error) {
 		}
 	}
 	inHouse := false
-	taken, err := h.db.QueryContext(ctx, `SELECT room_id, check_in, check_out, status, coalesce(hold_expires_at, '') FROM bookings b
+	taken, err := h.db.QueryContext(ctx, `SELECT room_id, check_in, check_out, status, coalesce(hold_expires_at, '') FROM stay_rooms b
 		WHERE `+blocking+` AND (check_out > ? OR status = 'checked_in')
 		UNION ALL SELECT room_id, check_in, check_out, 'block', '' FROM room_blocks WHERE check_out > ?`, ts(now), h.Today(), h.Today())
 	if err != nil {
