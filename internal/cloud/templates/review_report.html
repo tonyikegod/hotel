@@ -9,6 +9,6 @@
 <form class="card" method="post" action="{{.Base}}reviews/report"><input type="hidden" name="id" value="{{.Review.ID}}">
 <label>What is wrong <select name="why" required><option value="">Choose</option>{{range .Whys}}<option value="{{.Key}}"{{if eq .Key $.Why}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 <label>Tell us more (needed for “Something else”) <textarea name="words" rows="3" maxlength="1000">{{.Words}}</textarea></label>
-<p class="muted small">A low rating is not a reason to remove a review. The hotel isn’t told who reported it; we don’t ask your name.</p>
+<p class="muted small">The hotel isn’t told who reported it; we don’t ask your name.</p>
 <button>Send</button></form>{{end}}
 {{template "foot"}}
