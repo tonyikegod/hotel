@@ -325,7 +325,7 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
-**Private links (T192).** A replaced link opens nothing, anywhere: the page
+**Private links (T197).** A replaced link opens nothing, anywhere: the page
 about the bank transfer ends with it, and no page shows the new one, which only
 goes to the phone or email on the booking. Links work for as long as the
 booking exists unless `HMS_LINK_DAYS` says how many days after check-out new

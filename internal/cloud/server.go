@@ -61,7 +61,7 @@ type Config struct {
 	HoldTTL    time.Duration // default 15 minutes
 	RPCTimeout time.Duration // default 8 seconds
 	// LinkDays is how many days after check-out a guest's private link stops
-	// working, for links made from then on; 0 is never (T192).
+	// working, for links made from then on; 0 is never (T197).
 	LinkDays int
 	// DeliveryEvery is how often paid bookings are retried for offline hotels.
 	DeliveryEvery time.Duration // default 10 seconds

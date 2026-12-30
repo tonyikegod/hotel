@@ -16,7 +16,7 @@ func (h *Hotel) StaysByPhone(ctx context.Context, phone string) ([]string, error
 	return h.staysOf(ctx, `p.phone_key = ?`, key)
 }
 
-// StaysByEmail is StaysByPhone for a guest who booked with an email (T192).
+// StaysByEmail is StaysByPhone for a guest who booked with an email (T197).
 func (h *Hotel) StaysByEmail(ctx context.Context, email string) ([]string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if !strings.Contains(email, "@") {
