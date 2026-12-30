@@ -9,6 +9,14 @@ name: Drill
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/drill/**"
+      - "tools/loadtest/capacity.sh"
+      - "tools/loadtest/test_capacity.py"
+      - "tools/loadtest/monitor.py"
+      - "tools/loadtest/test_monitor.py"
+      - ".github/workflows/drill.yml"
   push:
     branches: ["drill/**"]
 
@@ -16,6 +24,15 @@ permissions:
   contents: read
 
 jobs:
+  harness-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n tools/loadtest/capacity.sh
+      - run: python3 tools/loadtest/test_capacity.py -v
+      - run: python3 tools/drill/test_drill.py -v
+      - run: python3 tools/loadtest/test_monitor.py -v
   drill:
     strategy:
       fail-fast: false
