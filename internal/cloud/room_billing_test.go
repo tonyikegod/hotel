@@ -861,7 +861,7 @@ func TestPaymentMustMatchTheBill(t *testing.T) {
 		}
 	}
 	d, err := w.s.control.CheckBilling(t.Context())
-	if err != nil || d.PaidTwice != 3 || d.PaidNotShown+d.NoPayment+d.Behind != 0 {
+	if err != nil || d.PaidTwice != 2 || d.PaidNotShown+d.NoPayment+d.Behind != 0 {
 		t.Fatalf("%+v %v", d, err)
 	}
 	// A payment recorded on a bill nobody marked as paid shows up.

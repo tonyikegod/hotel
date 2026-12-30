@@ -94,7 +94,7 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 			return
 		}
 		card.Charges++
-		tx := &fakeTxn{Amount: amt, Status: "success", Email: in.Email, Card: in.AuthorizationCode}
+		tx := &fakeTxn{Currency: "NGN", Amount: amt, Status: "success", Email: in.Email, Card: in.AuthorizationCode}
 		if card.Declined {
 			tx.Status = "failed"
 		}

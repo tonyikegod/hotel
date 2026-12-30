@@ -473,7 +473,7 @@ func (s *Server) billingPaid(ctx context.Context, ref string, ch paystackCharge)
 	if ch.Reference != ref || ch.Currency != "NGN" {
 		// Not this payment, or not naira: 45,000 of another money isn't ₦45,000.
 		s.log.Error("subscription payment doesn't match the bill", "reference", ref, "answered", ch.Reference, "currency", ch.Currency)
-		if ch.Reference == ref {
+		if ch.Reference == ref && ch.Currency != "" { // without one we don't know: the next run asks Paystack
 			s.control.SetAttempt(ctx, ref, "refund_needed", "paid in "+ch.Currency+", not naira")
 		}
 		return false, nil
