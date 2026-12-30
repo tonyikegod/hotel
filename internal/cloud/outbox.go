@@ -117,7 +117,7 @@ func (g *guestSender) run(ctx context.Context) {
 		if time.Since(cleaned) > 6*time.Hour { // keep the record a month
 			cleaned = time.Now()
 			g.server.control.db.ExecContext(ctx, `DELETE FROM guest_outbox WHERE status!='waiting' AND updated_at<?`, stamp(cleaned.AddDate(0, 0, -30)))
-			if _, err := g.server.forgetHelp(ctx); err != nil {
+			if _, err := g.server.forgetHelp(ctx, g.server.cfg.HelpKeepDays); err != nil {
 				g.server.log.Error("old help requests", "err", err)
 			}
 		}
