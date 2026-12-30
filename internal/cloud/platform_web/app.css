@@ -794,3 +794,5 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 @media(max-width:1100px){.sbar{grid-template-columns:repeat(6,minmax(0,1fr))}.sbar .q{grid-column:1/-1;border-bottom:1px solid var(--line)}.sbar label{grid-column:span 3}.sbar .n{grid-column:span 2;border-top:1px solid var(--line)}.sbar .q+label,.sbar .q+label+label+.n{border-left:0}.sbar button{grid-column:1/-1;min-height:50px;margin-top:6px}}
 @media(max-width:560px){.days{grid-auto-columns:116px;margin-inline:-16px;padding-inline:16px}.sbar label{padding-inline:12px}}
 .amiss{margin:20px 0;max-width:520px}.amiss label{display:block;margin:10px 0}
+/* T187: how a search was read, and which place was meant */
+.read{margin:14px 0 0;font-size:18px;font-weight:600}.read+.range{margin-top:4px}.which{margin:14px 0 0}.which>p:first-child{margin:0;font-weight:600}.which .ons{margin-top:8px}.ons small{font-size:13px;font-weight:500;color:var(--muted)}.unsaid{margin:14px 0 0}

@@ -69,6 +69,14 @@ func (s *Server) placesLike(r *http.Request, q string) (out []guide.Suggestion) 
 	for i, t := range towns {
 		out = append(out, guide.Suggestion{Name: t.Name, Where: "Town in " + stateSaid(states[i]) + " · " + hotelsN(t.N), URL: townURL(states[i], t.Name), Kind: "town"})
 	}
+	if len(out) == 0 && len(k) > 3 { // a place spelt wrong: "port harcort"
+		if p, ok := s.reading(q); ok && p.Meant != "" && p.State != "" && len(p.Words) == 0 {
+			if p.Town == "" {
+				return []guide.Suggestion{{Name: stateSaid(p.State), Where: "Whole state · " + hotelsN(count[p.State]), URL: stateURL(p.State), Kind: "state"}}
+			}
+			return []guide.Suggestion{{Name: p.Town, Where: "Town in " + stateSaid(p.State), URL: townURL(p.State, p.Town), Kind: "town"}}
+		}
+	}
 	return out
 }
 
