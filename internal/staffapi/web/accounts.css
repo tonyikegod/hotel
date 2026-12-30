@@ -243,3 +243,22 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
 @media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
 @media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}
+
+/* Keep the period and checks next to the amounts they describe. */
+.ac-refresh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.ac-refresh small{display:block;color:var(--text-2);margin-top:3px}
+.ac-refresh b{font-weight:500}
+.ac-empty{align-self:center;color:var(--night-ink)}
+.ac-figures,.ac-four>div{min-width:0;container-type:inline-size}
+.ac-state .big,.ac-state dd,.ac-four dd{white-space:nowrap;overflow-wrap:normal;max-width:100%;overflow-x:auto}
+.ac-state .big{font-size:clamp(16px,10cqi,46px);line-height:1.25}
+.ac-state dl div{flex-wrap:wrap;gap:4px 10px}
+.ac-state dd{margin-left:auto}
+.ac-four dd{font-size:clamp(14px,7.6cqi,var(--t-lead))}
+.ac-tabs button:focus-visible,.ac-refresh button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+@media(max-width:600px){
+  .ac-four{grid-template-columns:minmax(0,1fr)}
+  .ac-four div+div{border-left:0;border-top:1px solid var(--line)}
+  .ac-beam .spread,.ac-beam li,.ac-row{flex-wrap:wrap}
+  .ac-beam .mono,.ac-row .mono{max-width:100%;white-space:nowrap;overflow-x:auto}
+}

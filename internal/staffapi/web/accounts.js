@@ -20,21 +20,44 @@ function accountsPage() {
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
+    acRequest: 0, acStatus: '', acReadAt: '',
     async loadAccounts() {
+      const id = ++this.acRequest, tab = this.actab;
+      const report = tab === 'overview' || tab === 'statements';
+      this.acStatus = report ? 'loading' : '';
+      try {
+        await this.acFetch(id, tab);
+      } finally {
+        if (report && id === this.acRequest && this.acStatus === 'loading') this.acStatus = 'error';
+      }
+    },
+    async acFetch(id, tab) {
+      const current = () => this.acRequest === id && this.actab === tab;
       if (!this.rp.month) this.rp.month = this.today.slice(0, 7);
       if (!this.rp.from) { this.rp.from = this.rp.month + '-01'; this.rp.to = this.today; }
       const { from, to } = this.period(), q = `?from=${from}&to=${to}`;
       if (this.actab === 'quickbooks') return this.loadQB();
       if (this.actab === 'closing') return this.loadClosing();
       if (!this.acNames || this.actab === 'accounts') this.acNames = await this.run(() => this.api('GET', '/accounts/names')) || this.acNames;
-      if (this.actab === 'journals') return this.loadWritten();
+      if (!current()) return;
+      if (tab === 'journals') return this.loadWritten();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
+        if (!current() || !s) return;
+        if (tab === 'overview') {
+          const books = await this.run(() => this.api('GET', '/accounts/summary' + q));
+          if (!current() || !books) return;
+          this.acBooks = books;
+          this.acAt = -1;
+          this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+        }
         if (s) { this.acS = s; this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo])); }
         if (this.actab === 'accounts') { if (this.acLKey) await this.loadLedger(); return; }
-        if (this.actab === 'statements') return;
+        this.acStatus = 'ready';
+        return;
       }
       const b = await this.run(() => this.api('GET', '/accounts/summary' + q));
+      if (!current()) return;
       if (b) { this.acBooks = b; this.acAt = -1; }
       if (this.actab === 'journal') await this.loadJournal();
     },
@@ -68,7 +91,7 @@ function accountsPage() {
     acEnd(i) { const b = this.acBars().at(i); return b ? this.acLabel(b.key) : ''; },
     acRead() {
       const b = this.acBars()[this.acAt];
-      return b ? this.acLabel(b.key) + ': earned ' + naira(b.earned) + ', spent ' + naira(b.spent) : 'Earned above the line, spent below it';
+      return b ? this.acLabel(b.key) + ': earned ' + this.acMoney(b.earned) + ', spent ' + this.acMoney(b.spent) : 'Earned above the line, spent below it';
     },
     acMove(n) { this.acAt = Math.min(this.acBars().length - 1, Math.max(0, this.acAt < 0 && n < 0 ? 1e4 : this.acAt + n)); },
     // ---- the T-account: side 1 is debits, -1 credits ----
@@ -84,6 +107,7 @@ function accountsPage() {
       return `<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
     },
     // An amount with its kobo: accounts must agree exactly.
+    acMoney(k) { return Number.isSafeInteger(k) ? this.exact(k) : 'Unavailable'; },
     exact(k) {
       const a = Math.abs(k || 0);
       return (k < 0 ? '−' : '') + '₦' + Math.floor(a / 100).toLocaleString('en-NG') + '.' + String(a % 100).padStart(2, '0');

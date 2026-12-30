@@ -77,7 +77,7 @@ type Result struct {
 // Shadow is a single item, base unit and policy in one property. Its lifetime
 // is one bounded fixture replay. It is never shared between writers.
 type Shadow struct {
-	last string
+	last   string
 	stores map[string]Balance
 	seen   map[string]Result
 }
