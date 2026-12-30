@@ -69,7 +69,7 @@ Also to decide: who answers for ghms.ng when a guest asks it to look.
 | G14 | A removed review looked at again | Pass, off | `TestReviewAfterCheckout` |
 | G15 | Few reviews | Pass | `TestWhatGuestsSay`, `TestReviewSpread` |
 | G16 | HTML in reviews, answers and requests | Pass | `TestReviewAfterCheckout`, `TestHotelFacts`, `TestGuestHelpFromAskToSolved` |
-| G17 | 100,000 reviews | Pass | The page of a hotel with 50,000 took 47 ms here, 18 KB before compression |
+| G17 | 100,000 reviews | Pass | The page of a hotel with 50,000 took 39 ms here, 18 KB before compression, with the development driver. The shipped driver is slower; on GitHub, with the race checker, it took 3 seconds. Not measured on a server like the live one |
 | G18 | A part not rated | Pass | `TestReviewSpread` |
 | G19 | An old answer | Pass | Shows its month; the owner is asked again after six months |
 | G20 | The hotel says two things | Pass | Guests are told to ask until both agree |
