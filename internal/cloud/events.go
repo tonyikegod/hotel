@@ -116,6 +116,15 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 		if err != nil || len(list) == 0 {
 			return err
 		}
+		// Invitations to review come before the place in the list is saved:
+		// asking twice is harmless (one per stay), so stopping here can't lose
+		// one. A hotel back after a day without internet still asks its guests,
+		// although its old alerts are dropped (T189).
+		for _, e := range list {
+			if at, err := time.Parse(time.RFC3339, e.CreatedAt); err == nil && e.Kind == hotel.EventCheckOut && time.Since(at) < 7*24*time.Hour {
+				s.inviteReview(ctx, t, h, e.Subject)
+			}
+		}
 		after = list[len(list)-1].ID
 		if err := h.SetMeta(ctx, metaEventsSent, strconv.FormatInt(after, 10)); err != nil {
 			return err
@@ -130,9 +139,6 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 			if age > maxAge {
 				dropped++
 				continue
-			}
-			if e.Kind == hotel.EventCheckOut {
-				s.inviteReview(ctx, t, h, e.Subject)
 			}
 			if e.Kind == hotel.EventPayment {
 				s.tellReceipt(ctx, t, h, e)

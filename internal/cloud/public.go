@@ -59,6 +59,7 @@ func parseTemplates() *template.Template {
 		"feature":  func(code string) string { return hotel.LabelOf(hotel.RoomFeatures, code) },
 		"slidekey": func(p Photo) string { return slideKey("p", p) },
 		"stars":    stars,
+		"reviewIn": func(v stayReview, base string) map[string]any { return map[string]any{"Review": v, "Base": base} },
 	}).ParseFS(templatesFS, "templates/*.html"))
 }
 
@@ -163,6 +164,10 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		}
 	case path == "/" && r.Method == http.MethodGet:
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
+	case path == "/reviews" && r.Method == http.MethodGet: // T189
+		s.allReviews(w, r, t, prefix)
+	case path == "/reviews/report" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
+		s.reportReview(w, r, t, prefix)
 	case path == "/book" && r.Method == http.MethodPost:
 		s.bookForm(w, r, t, prefix)
 	case path == "/rooms" && r.Method == http.MethodGet: // T160: several rooms at once
@@ -365,6 +370,9 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 	}
 	reviews, reviewErr := s.readReviews(r.Context(), t.ID, 5)
 	data["Reviews"], data["ReviewsLoaded"] = reviews, reviewErr == nil
+	if len(reviews) > 0 {
+		data["Spread"], _ = s.reviewSpread(r.Context(), t.ID) // T189
+	}
 	data["Rating"] = s.ratingLine(r.Context(), t.ID)
 	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
 	var lat, lng float64
@@ -707,10 +715,9 @@ func (s *Server) hotelLoginPage(w http.ResponseWriter, r *http.Request, t Tenant
 // review still shown. A hotel with fewer than three shows none, so one
 // review can't stand for the hotel (T124).
 func (s *Server) ratingLine(ctx context.Context, tenantID int64) string {
-	var stars float64
-	var many int
-	if s.control.db.QueryRowContext(ctx, `SELECT coalesce(avg(rating),0),count(*) FROM stay_reviews WHERE tenant_id=? AND removed=0 AND rating IS NOT NULL`, tenantID).Scan(&stars, &many) != nil || many < 3 {
+	var stars, many int
+	if s.control.db.QueryRowContext(ctx, `SELECT coalesce(sum(rating),0),count(*) FROM stay_reviews WHERE tenant_id=? AND removed=0 AND rating IS NOT NULL`, tenantID).Scan(&stars, &many) != nil || many < enoughReviews {
 		return ""
 	}
-	return fmt.Sprintf("%.1f · %d reviews", stars, many)
+	return fmt.Sprintf("%s · %d reviews", oneDecimal(tenths(stars, many)), many) // the same figure as beside the reviews
 }
