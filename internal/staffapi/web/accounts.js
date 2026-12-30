@@ -20,28 +20,72 @@ function accountsPage() {
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
+    acRequest: 0, acStatus: '', acReadAt: '',
     async loadAccounts() {
+      const id = ++this.acRequest, tab = this.actab;
+      const report = ['overview', 'statements', 'accounts', 'journal'].includes(tab);
+      if (report && this.rp.custom && (!this.rp.from || !this.rp.to || this.rp.to < this.rp.from)) {
+        this.acStatus = 'dates';
+        return;
+      }
+      this.acStatus = report ? 'loading' : '';
+      try {
+        await this.acFetch(id, tab);
+      } finally {
+        if (report && id === this.acRequest && this.acStatus === 'loading') this.acStatus = 'error';
+      }
+    },
+    async acFetch(id, tab) {
+      const current = () => this.acRequest === id && this.actab === tab;
       if (!this.rp.month) this.rp.month = this.today.slice(0, 7);
       if (!this.rp.from) { this.rp.from = this.rp.month + '-01'; this.rp.to = this.today; }
       const { from, to } = this.period(), q = `?from=${from}&to=${to}`;
       if (this.actab === 'quickbooks') return this.loadQB();
       if (this.actab === 'closing') return this.loadClosing();
-      if (!this.acNames || this.actab === 'accounts') this.acNames = await this.run(() => this.api('GET', '/accounts/names')) || this.acNames;
-      if (this.actab === 'journals') return this.loadWritten();
+      if (!this.acNames || tab === 'accounts') {
+        const names = await this.run(() => this.api('GET', '/accounts/names'));
+        if (!current() || (!names && tab === 'accounts')) return;
+        if (names) this.acNames = names;
+      }
+      if (!current()) return;
+      if (tab === 'journals') return this.loadWritten();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
-        if (s) { this.acS = s; this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo])); }
-        if (this.actab === 'accounts') { if (this.acLKey) await this.loadLedger(); return; }
-        if (this.actab === 'statements') return;
+        if (!current() || !s) return;
+        if (s.from !== from || s.to !== to || !s.upto) { this.acStatus = 'mismatch'; return; }
+        if (tab === 'overview') {
+          const books = await this.run(() => this.api('GET', '/accounts/summary' + q));
+          if (!current() || !books) return;
+          if (books.from !== from || books.to !== to || books.upto !== s.upto) {
+            this.acStatus = 'mismatch';
+            return;
+          }
+          this.acBooks = books;
+          this.acAt = -1;
+          this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+        }
+        this.acS = s;
+        this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo]));
+        if (tab === 'accounts' && this.acLKey) {
+          const ledger = await this.loadLedger();
+          if (!current() || !ledger) return;
+        }
+        this.acStatus = 'ready';
+        return;
       }
       const b = await this.run(() => this.api('GET', '/accounts/summary' + q));
-      if (b) { this.acBooks = b; this.acAt = -1; }
-      if (this.actab === 'journal') await this.loadJournal();
+      if (!current() || !b) return;
+      if (b.from !== from || b.to !== to) { this.acStatus = 'mismatch'; return; }
+      const journal = await this.loadJournal();
+      if (!current() || !journal) return;
+      this.acBooks = b;
+      this.acAt = -1;
+      this.acStatus = 'ready';
     },
     async showAccounts(tab) { this.actab = tab; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
     async loadJournal() {
       const { from, to } = this.period();
-      await this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
+      return this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
         v => { this.acList = v; this.acOpen = ''; });
     },
     openAccount(name) { const a = this.acNames.find(x => x.name === name); if (a) this.openLedger(a.key); },
@@ -68,7 +112,7 @@ function accountsPage() {
     acEnd(i) { const b = this.acBars().at(i); return b ? this.acLabel(b.key) : ''; },
     acRead() {
       const b = this.acBars()[this.acAt];
-      return b ? this.acLabel(b.key) + ': earned ' + naira(b.earned) + ', spent ' + naira(b.spent) : 'Earned above the line, spent below it';
+      return b ? this.acLabel(b.key) + ': earned ' + this.acMoney(b.earned) + ', spent ' + this.acMoney(b.spent) : 'Earned above the line, spent below it';
     },
     acMove(n) { this.acAt = Math.min(this.acBars().length - 1, Math.max(0, this.acAt < 0 && n < 0 ? 1e4 : this.acAt + n)); },
     // ---- the T-account: side 1 is debits, -1 credits ----
@@ -84,6 +128,22 @@ function accountsPage() {
       return `<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
     },
     // An amount with its kobo: accounts must agree exactly.
+    acMoney(k, absolute = false) {
+      return Number.isSafeInteger(k) ? this.exact(absolute ? Math.abs(k) : k) : 'Unavailable';
+    },
+    acResults() {
+      const s = this.acS;
+      return [
+        ['Operating result', s.operating],
+        ['Before tax', s.before_tax],
+        [s.income_tax?.kobo < 0 ? 'Income tax credit' : 'Income tax', s.income_tax],
+        ['Net result', s.net_profit],
+      ].map(([name, total]) => ({ name, amount: this.acMoney(total?.kobo) }));
+    },
+    acFit(k) {
+      const chars = this.acMoney(k, true).length;
+      return { '--amount-size': Math.min(15, 155 / chars) + 'cqi' };
+    },
     exact(k) {
       const a = Math.abs(k || 0);
       return (k < 0 ? '−' : '') + '₦' + Math.floor(a / 100).toLocaleString('en-NG') + '.' + String(a % 100).padStart(2, '0');
@@ -160,7 +220,7 @@ function accountsPage() {
     openLedger(key) { this.jvSeen = false; this.actab = 'accounts'; this.acEdit = null; this.acLKey = key; this.acLFind = ''; this.loadAccounts(); window.scrollTo(0, 0); },
     async loadLedger() {
       const { from, to } = this.period(), key = this.acLKey;
-      await this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
+      return this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
         if (key === this.acLKey) { this.acL = r; this.acLRows = r.rows.items; }
         return r.rows;
       });
@@ -380,6 +440,109 @@ function accountsPage() {
       a.download = m ? m[1] : name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
+  };
+}
+
+// Bank check stays in this browser. Only accept the documented, unquoted
+// NGN template. No CSV data goes into the app's request or retry caches.
+function bankKobo(value, label) {
+  const s = value.trim();
+  if (!/^-?\d{1,17}(?:\.\d{1,2})?$/.test(s)) throw Error(label + ': use 1250.00 or -1250.00, without commas.');
+  const [whole, fraction = ''] = s.replace(/^-/, '').split('.');
+  const k = (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))) * (s.startsWith('-') ? -1n : 1n);
+  return bankLimit(k, label);
+}
+
+function bankLimit(k, label) {
+  if (k < -9223372036854775807n || k > 9223372036854775807n) throw Error(label + ': amount too large.');
+  return k;
+}
+
+function bankAmount(k) {
+  const a = k < 0n ? -k : k;
+  return (k < 0n ? '−' : '') + '₦' + (a / 100n).toLocaleString('en-NG') + '.' + String(a % 100n).padStart(2, '0');
+}
+
+async function checkBankCSV(file, ledger, start, end, progress, cancelled) {
+  if (!file || !file.size || file.size > 12 * 1024 * 1024) throw Error('Choose a non-empty CSV up to 12 MB.');
+  if (![ledger.opening_kobo, ledger.closing_kobo].every(Number.isSafeInteger)) throw Error('Ledger totals exceed browser precision.');
+  const opening = bankKobo(start, 'Opening balance'), closing = bankKobo(end, 'Closing balance');
+  const seen = new Set(), began = performance.now(), decoder = new TextDecoder('utf-8', { fatal: true });
+  let count = 0, repeats = 0, incoming = 0n, outgoing = 0n, balance = opening, pending = '', row = 0, split = false;
+  function read(line) {
+    row++;
+    const label = 'Row ' + row;
+    if (line.length > 256 || /[\x00-\x1f"\x7f]/.test(line)) throw Error(label + ': use short, unquoted fields.');
+    const cells = line.split(',').map(x => x.trim());
+    if (row === 1) {
+      const header = cells.join(',').toLowerCase();
+      split = header === 'date,reference,debit,credit';
+      if (!split && header !== 'date,reference,amount') throw Error('Check the column names and order shown above.');
+      return;
+    }
+    if (++count > 100000) throw Error('Choose a shorter period, up to 100,000 rows.');
+    if (cells.length !== (split ? 4 : 3)) throw Error(label + ': check the number of columns.');
+    const [day, ref, amount, credit] = cells;
+    const d = new Date(day + 'T00:00:00Z');
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(+d) || d.toISOString().slice(0, 10) !== day ||
+        day < ledger.from || day >= ledger.to) throw Error(label + ': use a valid YYYY-MM-DD date in this period.');
+    if (ref && !/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/.test(ref)) throw Error(label + ': use a short transaction reference or leave it blank.');
+    let k = bankKobo(amount || '0', label);
+    if (split) {
+      const c = bankKobo(credit || '0', label);
+      if (c < 0n || k < 0n || (k && c)) throw Error(label + ': enter one positive debit or credit.');
+      k = c - k;
+    }
+    if (!k) throw Error(label + ': missing or zero movement.');
+    balance = bankLimit(balance + k, label);
+    if (k > 0n) incoming = bankLimit(incoming + k, label);
+    else outgoing = bankLimit(outgoing - k, label);
+    const key = day + ':' + k + ':' + ref.toUpperCase();
+    if (seen.has(key)) repeats++;
+    else seen.add(key);
+  }
+  const chunk = 32768;
+  for (let i = 0; i < file.size; i += chunk) {
+    if (cancelled()) throw Error('Check stopped.');
+    if (performance.now() - began > 30000) throw Error('Check timed out. Try a shorter period.');
+    let text;
+    try { text = decoder.decode(await file.slice(i, i + chunk).arrayBuffer(), { stream: i + chunk < file.size }); }
+    catch { throw Error('Could not read the file. Save as UTF-8 CSV.'); }
+    const lines = (pending + text).split('\n');
+    pending = lines.pop();
+    for (const line of lines) read(line.replace(/\r$/, ''));
+    if (pending.length > 257) throw Error('Row ' + (row + 1) + ': line too long.');
+    progress(Math.min(100, Math.floor(100 * (i + chunk) / file.size)));
+  }
+  if (pending) read(pending.replace(/\r$/, ''));
+  if (!count) throw Error('The file needs at least one movement.');
+  if (balance !== closing) throw Error('The file ends at ' + bankAmount(balance) + '. Check the rows and closing balance.');
+  const before = opening - BigInt(ledger.opening_kobo), after = closing - BigInt(ledger.closing_kobo);
+  return { count, repeats, incoming: bankAmount(incoming), outgoing: bankAmount(outgoing),
+    before: bankAmount(before), after: bankAmount(after), agrees: !before && !after };
+}
+
+function bankCheck() {
+  let generation = 0;
+  return {
+    start: '', end: '', result: null, problem: '', busy: false, percent: 0,
+    resetCheck() { generation++; this.busy = false; this.result = null; this.problem = ''; },
+    destroy() { generation++; },
+    async compare(file, ledger) {
+      this.resetCheck();
+      const current = generation;
+      this.busy = true;
+      this.percent = 0;
+      try {
+        const result = await checkBankCSV(file, ledger, this.start, this.end,
+          n => { if (current === generation) this.percent = n; }, () => current !== generation);
+        if (current === generation) this.result = result;
+      } catch (error) {
+        if (current === generation) this.problem = error.message;
+      } finally {
+        if (current === generation) this.busy = false;
+      }
     },
   };
 }

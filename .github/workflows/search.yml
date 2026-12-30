@@ -1,0 +1,33 @@
+# How well and how fast hotel search is (T187), with the real pure-Go SQLite
+# driver and no race checker: the build we ship. Made-up hotels only; it never
+# talks to ghms.ng. Start it from the Actions tab, or push a branch named
+# searchcheck/<anything>. The numbers are on the run's summary page.
+name: Search check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["searchcheck/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Ask and time
+        env:
+          CGO_ENABLED: "0"
+          HMS_SEARCHCHECK: holdout
+          HMS_SEARCHSIZES: "8000,20000,50000,100000"
+        run: |
+          set -o pipefail
+          taskset -c 0,1 go test -count=1 -timeout 25m -run TestSearchReport -v ./internal/guide/ | tee out.txt
+          { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

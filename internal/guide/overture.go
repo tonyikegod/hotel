@@ -38,8 +38,10 @@ type place struct {
 type overtureFeature struct {
 	ID       string `json:"id"`
 	Geometry struct {
-		Type        string    `json:"type"`
-		Coordinates []float64 `json:"coordinates"`
+		Type string `json:"type"`
+		// Read only for a Point: a line or shape is skipped, not an error
+		// that stops the whole file (scenario 17).
+		Coordinates json.RawMessage `json:"coordinates"`
 	} `json:"geometry"`
 	Properties struct {
 		ID    string `json:"id"`
@@ -103,8 +105,12 @@ func readOverture(in io.Reader) (places []*place, all int, err error) {
 				return nil, 0, problem("line %d is not a place. Download the file with -f geojsonseq (%v)", n, err)
 			}
 			p := f.Properties
-			if g := f.Geometry; g.Type == "Point" && len(g.Coordinates) >= 2 && InNigeria(g.Coordinates[1], g.Coordinates[0]) {
-				at := &place{id: f.ID, name: p.Names.Primary, lat: g.Coordinates[1], lng: g.Coordinates[0], closed: p.Status == "temporarily_closed"}
+			var xy []float64
+			if f.Geometry.Type == "Point" {
+				json.Unmarshal(f.Geometry.Coordinates, &xy)
+			}
+			if len(xy) >= 2 && InNigeria(xy[1], xy[0]) {
+				at := &place{id: f.ID, name: p.Names.Primary, lat: xy[1], lng: xy[0], closed: p.Status == "temporarily_closed"}
 				key := at.point()
 				points[key]++
 				if at.id == "" {

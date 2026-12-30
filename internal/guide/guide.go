@@ -58,12 +58,13 @@ type Store struct {
 	bestRev  int64
 	bestDay  int
 
-	knownMu    sync.Mutex // words of the public hotels, for putting spelling right
-	knownRev   int64
-	knownWords map[string]int
-	areaMu     sync.Mutex // where towns are on the map (areas.go)
-	areaAt     map[string]areaSpot
-	areaMap    string
+	find    atomic.Pointer[finder] // what search looks in (finder.go)
+	finding atomic.Bool
+	knownMu sync.Mutex // one search makes it, the others wait
+
+	areaMu  sync.Mutex // where towns are on the map (areas.go)
+	areaAt  map[string]areaSpot
+	areaMap string
 
 	factsMu  sync.Mutex
 	factsRev int64
