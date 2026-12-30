@@ -1,8 +1,17 @@
 # Changing room during a stay, from a date (T176, the rest of T64)
 
-**Status: design only, 27 December 2026.** Nothing here is built. The bill
-side needs the accounting work (T133 onwards, another agent) and the owner's
-agreement before any code that touches charges is written.
+**Status: built, 30 December 2026.** `internal/hotel/room_moves.go`, `staychanges.go`, hotel migration 0042.
+
+What was decided while building:
+
+- **The bill.** No new price rule was made. The desk chooses each time between the three choices the app already had, now for the nights after the move: keep what the guest pays (chosen unless changed), the price list, or a special price. The nights before keep their share of the stay's cost. No bill line is touched: the stay's room charge changes as it does today, and the change is kept in its history. If the owner later wants one fixed rule, it is a setting on top of this.
+- **Segments cover the whole stay.** A stay that moves has a row in `booking_rooms` for all its nights; one that doesn't has none. The view `stay_rooms` gives every stay's rooms and nights, and availability, the calendar, travel-site calendars, search and the room figures read it.
+- **Rows are marked dropped, not deleted**, so the copy on the VPS and a restore follow.
+- **A planned move is done by a person.** On the day, Home and the room board say so, and "Move now" does it. Until then the guest counts as in the old room. If it is done late, the nights slept count where the guest was.
+- **A room change without a date** for a guest who is in now also keeps the past nights in the old room.
+- **Not in this version:** one booking swapping rooms with another in one step; the two rooms on printed bills and PDFs, which name the room the guest is in now.
+
+Proof: `room_moves_test.go` (the scenarios of section 5, and 3,200 random actions after each of which no night is sold twice and every stay has one room each night), and `tools/uicheck/room_move.py`, which presses through it. With 20,000 stays, a list of free rooms takes 0.6 ms.
 
 ## 1. What the hotel asked for
 

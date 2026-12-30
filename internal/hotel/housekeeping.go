@@ -65,6 +65,7 @@ type BoardBooking struct {
 	CheckIn  string `json:"check_in"`
 	CheckOut string `json:"check_out"`
 	Status   string `json:"status"`
+	MoveTo   string `json:"move_to,omitempty"` // the room they are due to move to today
 }
 
 // BoardRoom is one tile on the room board.
@@ -144,6 +145,18 @@ func (h *Hotel) RoomBoard(ctx context.Context) ([]BoardRoom, error) {
 	}
 	if err := jobs.Err(); err != nil {
 		return nil, err
+	}
+	leaving, coming, err := h.movesDue(ctx, today)
+	if err != nil {
+		return nil, err
+	}
+	for id, m := range leaving {
+		if current[id] != nil {
+			current[id].MoveTo = m.number
+		}
+	}
+	for id, m := range coming {
+		labels[id] = m.guest + " moves in today"
 	}
 	out := make([]BoardRoom, 0, len(rooms))
 	for _, r := range rooms {

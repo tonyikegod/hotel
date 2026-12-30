@@ -7,12 +7,24 @@
   <p>We are confirming your room with {{.Tenant.Name}}. Please do not pay again. This page refreshes by itself.</p>
   <p class="muted">Booking reference: <span class="ref">{{.Payment.BookingRef}}</span></p>
 </section>
+{{else if and (eq .Payment.Status "refund_needed") (ge .Payment.RefundedKobo .Payment.AmountKobo)}}
+<h1>Your money was given back</h1>
+<section class="card">
+  <p>{{.Tenant.Name}} recorded that your payment of <strong>{{naira .Payment.AmountKobo}}</strong> was paid back. A bank can take a few days to show it.</p>
+  <p>If you don’t have it, show the hotel this reference: <strong>{{.Payment.Reference}}</strong>{{with .Tenant.Phone}}. Call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
+</section>
 {{else if eq .Payment.Status "refund_needed"}}
 <h1>Payment received, room no longer available</h1>
 <section class="card">
   <p>Your payment of <strong>{{naira .Payment.AmountKobo}}</strong> arrived after the room you chose was taken.</p>
-  <p>{{.Tenant.Name}} has been told and will refund you or offer another room.{{with .Tenant.Phone}} You can call them on <a href="tel:{{.}}">{{.}}</a>.{{end}}</p>
+  <p>{{.Tenant.Name}} has been told and will refund you or offer another room.{{if .Payment.RefundedKobo}} {{naira .Payment.RefundedKobo}} has been paid back so far.{{end}}{{with .Tenant.Phone}} You can call them on <a href="tel:{{.}}">{{.}}</a>.{{end}}</p>
   <p class="muted">Payment reference: {{.Payment.Reference}}</p>
+</section>
+{{else if .Payment.Problem}}
+<h1>We are checking your payment</h1>
+<section class="card">
+  <p>Something about your payment of <strong>{{naira .Payment.AmountKobo}}</strong> needs a person to look at it. Your room is not confirmed yet. Please do not pay again.</p>
+  <p>Give {{.Tenant.Name}} this reference: <strong>{{.Payment.Reference}}</strong>{{with .Tenant.Phone}}. Call <a href="tel:{{.}}">{{.}}</a>{{end}}.</p>
 </section>
 {{else}}
 <h1>Payment not yet verified</h1>

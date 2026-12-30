@@ -200,7 +200,7 @@ func (c *Control) PaymentTotals(ctx context.Context, from, to string) (count int
 	if err != nil {
 		return
 	}
-	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE method = 'paystack' AND status = 'refund_needed'`).Scan(&refunds)
+	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE method = 'paystack' AND status = 'refund_needed' AND refunded_kobo < amount_kobo`).Scan(&refunds)
 	return
 }
 

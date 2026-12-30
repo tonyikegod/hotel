@@ -177,7 +177,7 @@ func (h *Hotel) Availability(ctx context.Context, checkIn, checkOut string, onli
 		SELECT rt.id, rt.name, rt.description, rt.capacity, rt.rate_kobo, rt.weekend_rate_kobo, rt.sell_online, rt.bed, rt.features,
 		  (SELECT COUNT(*) FROM rooms r
 		    WHERE r.room_type_id = rt.id AND r.active = 1 AND r.hk_status != 'out_of_order'
-		      AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
+		      AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM stay_rooms b
 		        WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`))
 		FROM room_types rt
 		WHERE (? = 0 OR rt.sell_online = 1)
@@ -223,7 +223,7 @@ func (h *Hotel) FreeOfType(ctx context.Context, typeID int64, checkIn, checkOut 
 	var n int
 	err = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rooms r
 		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM stay_rooms b
 		    WHERE b.room_id = r.id AND `+overlaps+` AND `+blocking+`)`, typeID, checkOut, checkIn, checkOut, cutoff, tomorrow, checkIn, now).Scan(&n)
 	return n, err
 }
@@ -259,7 +259,7 @@ func freeRoomOfType(tx *sql.Tx, typeID int64, in, out, now string, excludeBookin
 	}
 	err = tx.QueryRow(`SELECT r.id FROM rooms r
 		WHERE r.room_type_id = ? AND r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM stay_rooms b
 		    WHERE b.room_id = r.id AND b.id != ? AND `+overlaps+` AND `+blocking+`)
 		ORDER BY r.number LIMIT 1`, typeID, out, in, excludeBooking, out, cutoff, tomorrow, in, now).Scan(&id)
 	return id, err
@@ -276,7 +276,7 @@ func roomFree(tx *sql.Tx, roomID int64, in, out, now string, excludeBooking int6
 	if err != nil {
 		return false, err
 	}
-	err = tx.QueryRow(`SELECT 1 FROM room_blocks WHERE room_id=? AND check_in<? AND check_out>? UNION ALL SELECT 1 FROM bookings b
+	err = tx.QueryRow(`SELECT 1 FROM room_blocks WHERE room_id=? AND check_in<? AND check_out>? UNION ALL SELECT 1 FROM stay_rooms b
 		WHERE b.room_id = ? AND b.id != ? AND `+overlaps+` AND `+blocking+` LIMIT 1`,
 		roomID, out, in, roomID, excludeBooking, out, cutoff, tomorrow, in, now).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -824,6 +824,12 @@ func (h *Hotel) checkIn(ctx context.Context, ref string, ov *RoomOverride) (Book
 			return &Error{"too_early", "this booking starts on " + d.Format("Mon 2 Jan") +
 				". To check the guest in today, change the arrival date to today first"}
 		}
+		// Late for a stay that moves: they go straight to the room of tonight.
+		list, _, err := roomsOf(tx, id)
+		if err != nil {
+			return err
+		}
+		roomID = roomOn(list, h.Today()).RoomID
 		if err := roomStillOccupied(tx, roomID, id); err != nil {
 			return err
 		}
@@ -838,8 +844,8 @@ func (h *Hotel) checkIn(ctx context.Context, ref string, ov *RoomOverride) (Book
 			return err
 		}
 		now := h.now()
-		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_in', checked_in_at = ?, hold_expires_at = NULL,
-			updated_at = ? WHERE id = ?`, ts(now), ts(now), id); err != nil {
+		if _, err := tx.Exec(`UPDATE bookings SET status = 'checked_in', room_id = ?, checked_in_at = ?, hold_expires_at = NULL,
+			updated_at = ? WHERE id = ?`, roomID, ts(now), ts(now), id); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "bookings", id); err != nil {
@@ -1077,7 +1083,7 @@ func (h *Hotel) FreeRoomsExcept(ctx context.Context, checkIn, checkOut, exceptRe
 		EXISTS (SELECT 1 FROM bookings o WHERE o.room_id = r.id AND o.status = 'checked_in' AND o.ref != ?)
 		FROM rooms r JOIN room_types t ON t.id = r.room_type_id
 		WHERE r.active = 1 AND r.hk_status != 'out_of_order'
-		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
+		  AND `+noCalendarBlock+` AND NOT EXISTS (SELECT 1 FROM stay_rooms b WHERE b.room_id = r.id AND b.ref != ? AND `+overlaps+` AND `+blocking+`)
 		ORDER BY t.rate_kobo, r.number`, exceptRef, checkOut, checkIn, exceptRef, checkOut, cutoff, tomorrow, checkIn, now)
 	if err != nil {
 		return nil, err
