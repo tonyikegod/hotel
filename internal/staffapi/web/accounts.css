@@ -182,6 +182,21 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 
 /* one account's page */
 .ac-back{margin:-8px 0 12px -10px}
+/* Bank comparison shares the ledger's date controls and amount grid. */
+.ac-bank{border-bottom:1px solid var(--line);background:var(--surface-2);padding:0 clamp(16px,3vw,28px)}
+.ac-bank summary{cursor:pointer;font-weight:600;padding:16px 0}
+.ac-bank summary span{display:inline-block;color:var(--text-2);font-size:var(--t-small);margin-left:8px}
+.ac-bank form{padding-bottom:18px}
+.ac-bank p{margin:0 0 10px}
+.ac-bank code{display:block;overflow-wrap:anywhere;font-size:var(--t-small)}
+.ac-bank-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:18px 0}
+.ac-bank-fields label,.ac-bank-fields input{min-width:0;width:100%;display:block}
+.ac-bank-fields input{margin-top:6px;min-height:44px}
+.ac-bank-result,.ac-bank [role=alert]{margin-top:16px}
+.ac-bank-result .ac-four{background:var(--surface);border:1px solid var(--line);margin-bottom:10px}
+.ac-bank-result .ac-four div{padding:12px}
+@media(max-width:480px){.ac-bank-result .ac-four{grid-template-columns:1fr}.ac-bank-result .ac-four div+div{border-left:none;border-top:1px solid var(--line)}}
+
 .ac-four{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border-bottom:1px solid var(--line)}
 .ac-four div{padding:18px 28px;min-width:0}.ac-four div+div{border-left:1px solid var(--line)}
 .ac-four dt{color:var(--text-2);font-size:var(--t-small)}.ac-four dd{margin:4px 0 0;font-size:var(--t-lead);font-weight:600;overflow-wrap:anywhere}
