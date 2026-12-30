@@ -338,6 +338,7 @@ func (s *Server) staffAPI(t Tenant) (*staffapi.API, error) {
 		},
 		OnlineBooking:    func(ctx context.Context) bool { return current(ctx).BookingEnabled },
 		SetOnlineBooking: func(ctx context.Context, on bool) error { return s.control.SetBookingEnabled(ctx, id, on) },
+		Content:          staffContent{s: s, id: id}, // T63
 	})
 	s.staff[id] = api
 	return api, nil
@@ -376,6 +377,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST "+link.PathChanges, s.edgeAuth(s.edgeChanges))
 	m.HandleFunc("GET "+link.PathSnapshot, s.edgeAuth(s.edgeSnapshot))
 	m.HandleFunc("GET "+update.Path+"{target}", s.edgeAuth(s.release))
+	s.edgeContentRoutes(m) // T63: a hotel PC's staff change the booking page's photos and rules
 
 	// Hotel owners (remote dashboard).
 	// Platform admin console.
@@ -458,6 +460,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/owner/api/photos",
 		strings.HasPrefix(r.URL.Path, "/owner/api/announcements/") && strings.HasSuffix(r.URL.Path, "/photo"): // T125: a post's photo
 		limit = MaxPhotoUpload + 4096 // a photo for the booking page
+	case strings.HasSuffix(r.URL.Path, "/api/v1/content/photos") && r.Method == http.MethodPost:
+		limit = staffapi.MaxPhotoBody // T63: a photo from the staff app (made smaller by the app first)
 	case r.URL.Path == "/signup/photo":
 		limit = signupPhotoMax*MaxPhotoUpload + 64<<10 // photos at sign-up (T121): shrunk by the page, whole without script
 	case r.URL.Path == "/admin/api/site/picture":

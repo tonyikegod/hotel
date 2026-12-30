@@ -87,6 +87,7 @@ const (
 	PermRatesManage    Perm = "rates.manage"
 	PermSettingsView   Perm = "settings.view"
 	PermSettingsManage Perm = "settings.manage"
+	PermContent        Perm = "content.manage" // T63: the booking page's photos and house rules
 	PermStaffManage    Perm = "staff.manage"
 	PermAuditView      Perm = "audit.view"
 	PermBackup         Perm = "backup.manage"
@@ -179,6 +180,7 @@ var Permissions = []PermInfo{
 	{PermRatesManage, "Setup", "Change room types, rooms, prices, seasons and taxes", adminOnly},
 	{PermSettingsView, "Setup", "See hotel settings", deskTeam},
 	{PermSettingsManage, "Setup", "Change hotel settings and the hotel's profile", adminOnly},
+	{PermContent, "Setup", "Change the booking page's photos and house rules", adminOnly},
 	{PermExport, "Setup", "Download guest records and hotel data", adminOnly},
 	{PermStaffManage, "Setup", "Manage staff, roles and permissions", adminOnly},
 	{PermAuditView, "Setup", "See the activity log", adminOnly},

@@ -48,6 +48,7 @@ func (s *Server) routes() {
 		},
 		Power:   s.power,
 		Backups: s.backup,
+		Content: edgeContent{s}, // T63
 		Log:     s.log,
 	})
 }
