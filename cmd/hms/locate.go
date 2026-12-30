@@ -41,6 +41,11 @@ On either server, against a directory folder (-data):
           same seed, spread across stands and states; reads only (docs/map-pilot.md)
   pilot-report [-seed 2026] [-n 200] -file a.csv,b.csv [-out report.md]
           adds the reviewers' files up against that sample
+  pilot-sample -cohort exact [-seed S] [-n 299] [-exclude pilot.csv] -out audit.csv
+          the certification audit: only checked building pins, the pilot's hotels left out;
+          writes audit.csv.manifest.txt with the seed, cohort fingerprint and population
+  pilot-report -cohort exact [-seed S] [-n 299] [-exclude pilot.csv] -file a.csv,b.csv
+          exact-pin precision with its one-sided 95% bound; refused if the cohort changed
   compare -run N -file overture.geojsonseq -out compare.csv
           look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
   overture -file overture.geojsonseq [-pilot | -state S] [-limit N]
@@ -74,6 +79,9 @@ func runLocate(args []string) error {
 	dry := fs.Bool("dry-run", false, "check and count, change nothing")
 	asJSON := fs.Bool("json", false, "print JSON")
 	seed := fs.Int64("seed", 2026, "pilot: which draw")
+	cohort := fs.String("cohort", "", "pilot: \"exact\" for the certification audit of checked building pins")
+	exclude := fs.String("exclude", "", "pilot: a sample file whose hotels are left out (the audit is a fresh holdout)")
+	manifest := fs.String("manifest", "", "pilot-report -cohort exact: the audit's manifest; the report is refused if the pins changed since")
 	fs.Parse(args[1:])
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -110,6 +118,9 @@ func runLocate(args []string) error {
 	defer g.Close()
 	switch cmd {
 	case "pilot-sample", "pilot-report":
+		if *cohort == "exact" {
+			return auditCmd(ctx, g, cmd, *seed, *n, *exclude, *file, *out, *manifest)
+		}
 		return pilotCmd(ctx, g, cmd, *seed, *n, *file, *out)
 	case "start":
 		id, count, err := g.StartLocate(ctx, who, guide.LocateScope{Pilot: *pilot, State: *state, Limit: *limit, Workers: *workers})
@@ -520,4 +531,109 @@ func pilotCmd(ctx context.Context, g *guide.Store, cmd string, seed int64, n int
 	}
 	guide.MakePilotReport(sample, reviews).Markdown(w, pop, total, seed)
 	return nil
+}
+
+// auditCmd is the certification audit (Agent D): draw it, or add it up.
+func auditCmd(ctx context.Context, g *guide.Store, cmd string, seed int64, n int, exclude, files, out, manifest string) error {
+	if n == 25 {
+		n = 299 // the least that can show 99% at 95% with no failures
+	}
+	skip := map[int64]bool{}
+	if exclude != "" {
+		f, err := os.Open(exclude)
+		if err != nil {
+			return err
+		}
+		skip, err = guide.PilotIDs(f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("%s: %w", exclude, err)
+		}
+	}
+	sample, fingerprint, population, err := g.PilotCohort(ctx, seed, n, skip)
+	if err != nil {
+		return err
+	}
+	line := fmt.Sprintf("seed %d, cohort %s, %d checked building pins (%d left out from %s), %d drawn", seed, fingerprint, population, len(skip), orNone(exclude), len(sample))
+	if cmd == "pilot-sample" {
+		if out == "" {
+			return errors.New("give -out audit.csv")
+		}
+		f, err := os.Create(out)
+		if err != nil {
+			return err
+		}
+		if err := guide.WritePilotSample(f, sample); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		m := line + "\ndrawn " + time.Now().UTC().Format(time.RFC3339) + "\nRule: unsure, disagreed and not reviewed count as not right. Fix the rule before reviewing; don't change it after.\n"
+		if err := os.WriteFile(out+".manifest.txt", []byte(m), 0o644); err != nil {
+			return err
+		}
+		fmt.Println(line)
+		if len(sample) < 299 {
+			fmt.Println("Fewer than 299 pins: even with none wrong this can't show 99% at 95% confidence. Audit them all and report the cohort as it is.")
+		}
+		fmt.Println("Manifest:", out+".manifest.txt. Nothing in the directory was changed.")
+		return nil
+	}
+	if files == "" {
+		return errors.New("give -file with the reviewers' files, separated by commas")
+	}
+	if manifest != "" {
+		b, err := os.ReadFile(manifest)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(b), "cohort "+fingerprint+",") {
+			return fmt.Errorf("the pins have changed since the audit was drawn (cohort now %s): report against the manifest's cohort isn't possible; draw a new audit", fingerprint)
+		}
+	}
+	var reviews []guide.PilotReview
+	for _, name := range strings.Split(files, ",") {
+		f, err := os.Open(strings.TrimSpace(name))
+		if err != nil {
+			return err
+		}
+		rs, err := guide.ReadPilotReviews(f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		reviews = append(reviews, rs...)
+	}
+	p := guide.AuditPrecision(sample, reviews)
+	w := io.Writer(os.Stdout)
+	if out != "" {
+		f, err := os.Create(out)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		w = f
+	}
+	verdict := "does NOT show 99%"
+	if p.Meets99 {
+		verdict = "shows at least 99% (one-sided 95% lower bound)"
+	}
+	fmt.Fprintf(w, "# Exact-pin audit\n\n%s.\n\n| Measure | Result |\n|---|---|\n", line)
+	fmt.Fprintf(w, "| Right, unsure and not reviewed counted as not right | %s |\n| One-sided 95%% bounds | %.4f to %.4f |\n| Right, of those decided | %s |\n| Verdict | %s |\n",
+		p.Strict, p.Lower, p.Upper, p.Decided, verdict)
+	if !p.Meets99 && p.Strict.In == p.Strict.Of {
+		fmt.Fprintf(w, "\nAudit at least %d pins, all right, to show 99%%.\n", p.NeededForFailures)
+	} else if !p.Meets99 && p.NeededForFailures > 0 {
+		fmt.Fprintf(w, "\nWith %d not right, %d audited pins would be needed to show 99%%, if no more were wrong. Fix the causes first and audit a new sample.\n", p.Strict.In-p.Strict.Of, p.NeededForFailures)
+	}
+	return nil
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "no file"
+	}
+	return s
 }

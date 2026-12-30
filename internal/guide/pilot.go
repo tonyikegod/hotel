@@ -465,6 +465,10 @@ func (r PilotReport) Markdown(w io.Writer, population map[string]int, total int,
 	} {
 		fmt.Fprintf(w, "| %s | %s |\n", m.name, m.v)
 	}
+	if r.BuildingRight.In > 0 {
+		fmt.Fprintf(w, "\nBuilding positions: one-sided 95%% lower bound %.3f. A pilot finds mistakes; it can't certify 99%% (that needs `pilot-sample -cohort exact`, at least %d pins).\n",
+			LowerBound(r.BuildingRight.Of, r.BuildingRight.In, .95), MinAuditForTarget(.99, .95, 0))
+	}
 	fmt.Fprintf(w, "\n## By stand\n\n| Stand | In the directory | In the sample, by verdict |\n|---|---|---|\n")
 	for _, s := range PilotStands {
 		var parts []string
@@ -487,4 +491,124 @@ func (r PilotReport) Markdown(w io.Writer, population map[string]int, total int,
 		fmt.Fprintf(w, "\n%d review line(s) have no evidence reference; ask the reviewer to add one before relying on them.\n", r.WithoutEvidenceReferences)
 	}
 	fmt.Fprintf(w, "\n## What these numbers can't say\n\n- A street position being right says nothing about the building.\n- The sample gives each stand an equal share, so its percentages are per stand, not for the whole directory.\n- Reviews done from satellite pictures or calls are weaker than a visit; the evidence column says which.\n- Nothing here changed the map. Corrections go through the console's review, with its history.\n")
+}
+
+// ---- the certification audit (Agent D) ----
+//
+// The 200-hotel pilot finds mistakes; it can't prove 99%. The audit that can
+// is drawn only from public pins graded verified_building (the location
+// contract), as a simple random sample with a seed, leaving out every hotel
+// the pilot looked at so the audit is a fresh holdout. Its manifest names
+// the seed, the population, the cohort's fingerprint and the directory's
+// revision; a report against another cohort is refused.
+
+// PilotCohort draws n of the public exact pins (all of them when there are
+// fewer), leaving out the hotels in exclude.
+func (g *Store) PilotCohort(ctx context.Context, seed int64, n int, exclude map[int64]bool) (sample []PilotHotel, fingerprint string, population int, err error) {
+	if n < 1 || n > 5000 {
+		return nil, "", 0, problem("choose between 1 and 5,000 pins")
+	}
+	all, err := g.pilotAll(ctx)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	ids := make([]int64, 0, len(all))
+	for _, h := range all {
+		ids = append(ids, h.ID)
+	}
+	grade := map[int64]string{}
+	for len(ids) > 0 { // in chunks the contract accepts
+		k := min(len(ids), MaxLocationRecords)
+		recs, err := g.LocationRecords(ctx, ids[:k])
+		if err != nil {
+			return nil, "", 0, err
+		}
+		for id, r := range recs {
+			grade[id] = r.Grade
+		}
+		ids = ids[k:]
+	}
+	var pool []PilotHotel
+	for _, h := range all {
+		if grade[h.ID] == GradeBuilding && !exclude[h.ID] {
+			pool = append(pool, h)
+		}
+	}
+	sort.Slice(pool, func(a, b int) bool { return pool[a].ID < pool[b].ID })
+	f := sha256.New()
+	for _, h := range pool {
+		fmt.Fprintf(f, "%d|%.6f|%.6f\n", h.ID, h.Lat, h.Lng)
+	}
+	fingerprint = fmt.Sprintf("%x", f.Sum(nil))[:16]
+	key := func(id int64) uint64 { return hash(fmt.Sprint("cohort", seed, id)) }
+	sort.Slice(pool, func(a, b int) bool { return key(pool[a].ID) < key(pool[b].ID) })
+	return pool[:min(n, len(pool))], fingerprint, len(pool), nil
+}
+
+// PilotIDs reads the hotel_id column of a sample file, for -exclude.
+func PilotIDs(r io.Reader) (map[int64]bool, error) {
+	c := csv.NewReader(r)
+	head, err := c.Read()
+	if err != nil {
+		return nil, err
+	}
+	col := -1
+	for i, h := range head {
+		if strings.TrimSpace(h) == "hotel_id" {
+			col = i
+		}
+	}
+	if col < 0 {
+		return nil, fmt.Errorf("the file has no hotel_id column")
+	}
+	out := map[int64]bool{}
+	for {
+		row, err := c.Read()
+		if err == io.EOF {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if col < len(row) {
+			if id, err := strconv.ParseInt(strings.TrimSpace(row[col]), 10, 64); err == nil {
+				out[id] = true
+			}
+		}
+	}
+}
+
+// Precision is the audit's answer: how many exact pins were right, with
+// "unsure" and disagreements counted as not right (the strict figure the
+// claim rests on), and the same leaving those out, for comparison.
+type Precision struct {
+	Strict, Decided   Ratio
+	Lower, Upper      float64 // one-sided 95% bounds of Strict
+	Meets99           bool
+	NeededForFailures int // audit size that would show 99% with the failures seen
+}
+
+// AuditPrecision works out Precision for the exact pins in the sample.
+func AuditPrecision(sample []PilotHotel, reviews []PilotReview) Precision {
+	rep := MakePilotReport(sample, reviews)
+	exact := 0
+	for _, h := range sample {
+		if h.Stand == StandBuilding {
+			exact++
+		}
+	}
+	unsure := rep.ByStand[StandBuilding]["unsure"]
+	var p Precision
+	p.Decided = Ratio{rep.ByStand[StandBuilding]["building"], rep.ByStand[StandBuilding]["building"]}
+	for v, n := range rep.ByStand[StandBuilding] {
+		if v != "unsure" && v != "building" {
+			p.Decided.In += n
+		}
+	}
+	_ = unsure
+	p.Strict = Ratio{p.Decided.Of, exact} // unsure, disagreed and not reviewed all count as not right
+	p.Lower, p.Upper = LowerBound(p.Strict.Of, p.Strict.In, .95), UpperBound(p.Strict.Of, p.Strict.In, .95)
+	p.Meets99 = p.Lower >= .99
+	p.NeededForFailures = MinAuditForTarget(.99, .95, p.Strict.In-p.Strict.Of)
+	return p
 }

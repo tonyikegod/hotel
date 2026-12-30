@@ -1,0 +1,165 @@
+# Where hotels are: the trust rules (Agent D)
+
+This page says what "exact", "street" and "not known" mean on ghms.ng, which
+code decides it, what the sources allow, and what is still unproven. It
+builds on [locate.md](locate.md) (how positions are found),
+[map-pilot.md](map-pilot.md) (the reviews by people) and
+[agent1-discovery-map-completion.md](agent1-discovery-map-completion.md).
+
+Base: main `d5e559c`, 30 Dec 2026.
+
+## 1. One rule for what is exact: the location contract (v1)
+
+`guide.Store.LocationRecords(ctx, ids)` in `internal/guide/trust.go` gives
+each hotel one grade. Search, "near me", the map and anything else that uses
+positions should read it rather than work positions out again.
+
+| Grade | When | Position given | Directions |
+|---|---|---|---|
+| `verified_building` | a person approved the position at the building, that one approval still matches the stored position, and the hotel has a street address | exact (6 decimals) | yes |
+| `verified_street` | approved as the hotel's street, not its building | approximate only (3 decimals, about 100 m), for grouping and "about N km" | no: "call the hotel for directions" |
+| `needs_audit` | a position is stored, but its approval doesn't back it up (older pins, two approvals, no address) | none | no |
+| `pending` | proposals wait for a person | none | no |
+| `no_address` | no street address, so nothing can be approved yet | none | no |
+| `unlocated` | nothing | none | no |
+| `not_public` | draft, archived or registered hotel | none | no |
+
+- **Same rule as the coverage screen.** The grade comes from the same query
+  as the console's coverage screen (`outcomesSQL`), so a hotel's grade and
+  the counts never disagree.
+- **Labels.** `Label` gives each grade a sentence that is safe to show
+  guests.
+- **Revision.** `Revision` changes whenever anything in the record changes.
+  A cache keyed on it can't keep a revoked or moved pin.
+  `TestLocationRecordContract` checks a revoke, an archive, each grade, and
+  that nothing private is given.
+- **Size limit.** At most 500 hotels per call.
+- **Versions.** A change that removes a field or changes what one means gets
+  `ContractVersion` 2. Adding fields doesn't.
+- **What it never holds.** No reviewer names, notes, phone numbers, link
+  tokens or proposals' positions.
+
+**Owner decision needed: older pins.** Some hotels have a position from
+before approvals were recorded with evidence (`needs_audit`). Public pages
+still show them as they did, because the rules say a pin isn't taken off the
+public map without an agreed policy. The contract already treats them as not
+exact. Choose one of these:
+- **(a) Keep them** shown until each is checked again.
+- **(b) Hide them.** Their directions buttons and exact distances go away
+  until each is checked. This is safer; it is a one-line change in
+  `public.go`, and nothing is deleted.
+
+## 2. What "99%" means, and how it is measured
+
+- **Verified exact-pin precision.** This is the share of public
+  `verified_building` pins that are on the right hotel: its entrance or
+  building, within 25 m in towns, or inside the compound for a large site.
+  - A pin on the hotel across the road, another branch, a street or a town
+    centre is wrong, however close it is.
+  - The claim "at least 99%" may be made only when the one-sided 95% lower
+    bound (Clopper–Pearson) from an independent random sample is at least
+    0.99.
+  - With no wrong pins that needs **299** audited pins. With 1 wrong it
+    needs 473, with 2 it needs 628, with 3 it needs 773, and with 5 it needs
+    1,049 (`MinAuditForTarget`, checked against SciPy in
+    `TestClopperPearsonAgainstReference`).
+  - 200 of 200 right does **not** show 99%.
+- **Strict counting.** In the figure the claim rests on, "unsure", a
+  disagreement between reviewers, and a pin that wasn't reviewed all count
+  as **not right**. The same figure leaving those out is shown beside it,
+  never instead of it (`AuditPrecision`).
+- **Holdout, not tuning.** The 200-hotel pilot (`pilot-sample`) is for
+  finding and fixing mistakes. The certification audit is a fresh holdout:
+  ```bash
+  hms locate pilot-sample -cohort exact -seed 7 -n 299 -exclude pilot-2026.csv -out audit.csv
+  ```
+  - It draws only `verified_building` pins and leaves out every hotel the
+    pilot looked at.
+  - It writes `audit.csv.manifest.txt` with the seed, the population and a
+    fingerprint of the cohort.
+  - `pilot-report -cohort exact -manifest audit.csv.manifest.txt` refuses to
+    report if any pin in the cohort moved since the audit was drawn.
+  - If fewer than 299 pins exist, audit them all and report the cohort as it
+    is, without a 99% claim.
+- **Coverage is a separate figure.** Coverage is `verified_building` hotels
+  out of all public hotels. It is reported separately and is never traded
+  for precision. Every public hotel is still counted once on the map and in
+  the lists (the coverage screen), with or without a pin.
+- **Street figures are separate too.** Street and area accuracy are their
+  own figures and are never called exact.
+
+## 2a. A second person checks every building pin
+
+Console → Pin desk → **Second check** (`internal/guide/secondcheck.go`,
+migration `0016_second_check.sql`).
+
+- **Who sees which pin.** A reviewer sees one exact pin at a time: never one
+  they approved, never one they already checked. The approver's name is not
+  shown, because the checker judges the spot, not the person.
+- **Order.** Hotels a guest reported as "the address or map is wrong" come
+  first (from the existing guest reports), then disputed pins waiting for a
+  third person, then the oldest.
+- **Answers.** The checker answers "Right", "Not right" (with what they
+  found, required) or "I can't tell".
+- **What "Not right" does.** It never moves or hides the pin. A third person
+  settles it, by agreeing or by correcting the pin through the usual review.
+- **Old screens.** A check is refused if the pin changed since the screen was
+  opened. A moved or re-approved pin is a new pin, and its checks start
+  again.
+- **What the contract says.** It gives every building pin a `second_check`
+  of `one_person`, `agreed` or `disputed`. The desk shows how many exact pins
+  still rest on one person's word.
+- **Tests.** `TestSecondCheck` covers the approver, an old screen, a
+  dispute needing words, the third person, two people at once, a moved pin
+  and the audit log. `TestSecondCheckInTheConsole` covers the permissions.
+- **Not an audit.** The second check is part of the daily work. The 99%
+  audit (section 2) is separate: a sample drawn by seed, judged against the
+  ground.
+
+## 3. Sources and what their licences ask
+
+| Source | Licence | What we do | Obligation |
+|---|---|---|---|
+| OpenStreetMap (Nigeria extract) | ODbL 1.0 | our own tiles and index, offline (`hms locate index`) | "© OpenStreetMap contributors" on the map: done in `map.js` |
+| Overture Places | Most records CDLA-Permissive-2.0; records from Foursquare Apache-2.0 (since the 2025-09 release); AllThePlaces CC0-1.0 | proposals only, run offline from a downloaded file (`hms locate overture`, `compare`) | CDLA asks for no credit. Apache-2.0 asks for its licence text and a note of changes when the data itself is passed on. Whether a position a person checked and approved counts as passing the data on is an **owner and legal question**; until then, attribute "Overture Maps Foundation" with the map credits |
+| Hotels' own links (T144) | the hotel sends it | proposals only, waiting as "Sent by the hotel" | consent shown on the page |
+
+- **Overture is a separate source.** Overture's places theme says it holds no
+  OpenStreetMap data, so it is a separate source from our map index for
+  place names and points. A record found in both still counts as two
+  sources, but agreement alone is never proof: a person approves.
+- **What we never use.** No scraped map or search results, no paid
+  geocoders, and no imagery we have no licence for.
+- **Owner decision needed: credits page.** Add an "Map data" section beside
+  "Photo credits" on the terms page:
+  - © OpenStreetMap contributors (ODbL);
+  - Overture Maps Foundation (CDLA-Permissive-2.0);
+  - Foursquare-sourced records under Apache-2.0.
+
+  The legal pages are only changed with your agreement.
+
+## 4. Checks that already stand (and their tests)
+
+| Guard | Where | Test |
+|---|---|---|
+| NaN, zero, swapped latitude and longitude, outside Nigeria, a town centre, far from the state | `CheckPin` | `TestHotelSendsItsPlace`, `TestPlaceLinkOnceUnderRacesAndSaysHow` |
+| Abuja vs Suleja, the same street elsewhere, a landmark hotel, the same name in another state, missing state | `Locate` | `TestLocatePilotMistakes`, `TestLocateMoreAddressCases` |
+| A candidate never overwrites an approved pin; an old screen can't decide | `DecidePins`, `versionSQL` | `TestAPlacedHotelIsOnlyChangedOnPurpose`, `TestADecisionOnAnOldScreenIsRefused`, `TestOneApprovalForAHotel` |
+| One reviewer per hotel on the Pin desk | `pin_desk` | `TestPinDesk` |
+| Run undo keeps reviewed pins; a dry run changes nothing | `hms locate apply -dry-run`, `undo` | `TestLocateRunAppliesSafelyAndUndoes`, `TestCompareOverture` |
+| Every public hotel counted once | `outcomesSQL` | `TestEveryHotelHasOneOutcome`, `TestWaitingCountsHotelsOnce` |
+| Exact distance only for building pins | `nearby.go` | `TestStreetOnlyPositionIsNotAPlaceToGoTo`, `TestNearWithoutPositions` |
+| Map screens fast at 20,000 hotels | | `TestMapConsoleSpeed` (p95 under 125 ms with the test driver) |
+
+## 5. Not yet proven
+
+- **No hotels checked by people yet.** The 200-hotel pilot and the 299-pin
+  audit need the owner's reviewers. Until then there is **no measured
+  precision**, and the site must not claim one.
+- **Counts on the live server.** Live counts by grade need a read-only run
+  on the server (the console's coverage screen shows them). They are not in
+  this document because this workspace can't reach production data.
+- **Speed with the production driver.** The production driver (pure-Go) on
+  the server is unmeasured. Run `TestMapConsoleSpeed` there once.
+- **Real phones.** No real Android or iPhone has been tested with hotel
+  links or "near me".

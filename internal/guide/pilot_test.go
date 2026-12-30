@@ -115,3 +115,64 @@ func TestPilotSampleAndReport(t *testing.T) {
 		}
 	}
 }
+
+// The certification audit draws only checked building pins, leaves out the
+// pilot's hotels, names its cohort, and counts unsure as not right: 299 of
+// 299 meets 99%, 298 right and one unsure doesn't.
+func TestCertificationCohortAndPrecision(t *testing.T) {
+	g := open(t)
+	for i := 1; i <= 700; i++ {
+		var lat any
+		prec := ""
+		if i%2 == 0 {
+			lat, prec = 6500000+i, "building"
+		}
+		g.DB.Exec(`INSERT INTO hotels(id,source,source_id,name,name_key,state,city,address,address_ok,source_hash,import_id,lifecycle,lat_e6,lng_e6,pin_precision,created_at,updated_at)
+			VALUES(?,'t',?,?,?,'Lagos','Ikeja','5 Road',1,'',0,'published',?,?,?,'x','x')`, i, fmt.Sprint(i), fmt.Sprint("Hotel ", i), fmt.Sprint("hotel ", i), lat, lat, prec)
+		if lat != nil && i != 4 { // hotel 4's position has no approval behind it: needs an audit, not in the cohort
+			g.DB.Exec(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,source,class,status,precision,created_at) VALUES(?,?,?,'OpenStreetMap','high','approved','building','x')`, i, lat, lat)
+		}
+	}
+	pilot := map[int64]bool{2: true, 6: true, 10: true}
+	a, fp, pop, err := g.PilotCohort(ctx, 9, 299, pilot)
+	if err != nil || len(a) != 299 || pop != 350-1-3 {
+		t.Fatal(len(a), pop, err)
+	}
+	b, fp2, _, _ := g.PilotCohort(ctx, 9, 299, pilot)
+	for i := range a {
+		if a[i].ID%2 != 0 || a[i].ID == 4 || pilot[a[i].ID] || a[i].Stand != StandBuilding || a[i].ID != b[i].ID {
+			t.Fatalf("hotel %d should not be in the cohort, or the draw changed", a[i].ID)
+		}
+	}
+	if fp == "" || fp != fp2 {
+		t.Fatal("the cohort fingerprint must be stable")
+	}
+	g.DB.Exec(`UPDATE hotels SET lat_e6=lat_e6+1 WHERE id=8`)
+	g.DB.Exec(`UPDATE pins SET lat_e6=lat_e6+1 WHERE hotel_id=8`)
+	if _, fp3, _, _ := g.PilotCohort(ctx, 9, 299, pilot); fp3 == fp {
+		t.Fatal("a moved pin must change the fingerprint")
+	}
+	all := func(last string) []PilotReview {
+		var rs []PilotReview
+		for i, h := range a {
+			v := "building"
+			if i == len(a)-1 {
+				v = last
+			}
+			rs = append(rs, PilotReview{Hotel: h.ID, Stand: h.Stand, Reviewer: "ada", Verdict: v, Evidence: "visit"})
+		}
+		return rs
+	}
+	if p := AuditPrecision(a, all("building")); !p.Meets99 || p.Strict != (Ratio{299, 299}) || p.Lower < .99 {
+		t.Fatalf("299 of 299: %+v", p)
+	}
+	if p := AuditPrecision(a, all("unsure")); p.Meets99 || p.Strict != (Ratio{298, 299}) || p.Decided != (Ratio{298, 298}) || p.NeededForFailures != 473 {
+		t.Fatalf("one unsure: %+v", p)
+	}
+	if p := AuditPrecision(a, all("wrong")); p.Meets99 || p.Strict.Of != 298 {
+		t.Fatalf("one wrong: %+v", p)
+	}
+	if p := AuditPrecision(a, all("building")[:290]); p.Meets99 || p.Strict != (Ratio{290, 299}) {
+		t.Fatalf("not all reviewed: %+v", p)
+	}
+}
