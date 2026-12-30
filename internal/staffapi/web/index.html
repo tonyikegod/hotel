@@ -844,9 +844,10 @@
 
       <div class="card tablewrap">
         <h2>Bill</h2>
+        <p class="printonly" x-show="stayRooms().length > 1" x-text="stayRoomsText()"></p>
         <table>
           <tr><th>Date</th><th>Item</th><th class="hide-sm">By</th><th class="right">Amount</th><th class="noprint"></th></tr>
-          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="(stayRooms().length > 1 ? 'Rooms ' + stayRooms().map(r => r.room).join(' and ') : 'Room ' + folio.booking.room_number) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="roomNames(stayRooms(), folio.booking) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
             <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
           <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
             <td x-text="fmtDate(l.created_at) + ', ' + fmtClock(l.created_at)"></td>
@@ -3012,12 +3013,13 @@
       <div><small>Bill to</small><div class="pre" x-text="printing.inv.bill_to || b.guest.name"></div>
         <div class="small" x-show="printing.inv.bill_to" x-text="'Guest: ' + b.guest.name"></div>
         <div class="small" x-show="!printing.inv.bill_to" x-text="[b.guest.phone, b.guest.email].filter(Boolean).join(' · ')"></div></div>
-      <div><small>Stay</small><div x-text="'Booking ' + b.ref + ' · Room ' + b.room_number + ' (' + b.room_type + ')'"></div>
+      <div><small>Stay</small><div x-text="'Booking ' + b.ref + (f.rooms ? '' : ' · Room ' + b.room_number + ' (' + b.room_type + ')')"></div>
+        <div x-show="f.rooms" x-text="roomsText(f.rooms)"></div>
         <div x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out) + ' · ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></div></div>
     </div>
     <table class="inv-table">
       <tr><th>Item</th><th class="right">Amount</th></tr>
-      <tr><td x-text="'Room ' + b.room_number + ', ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></td><td class="right" x-text="naira(f.room_kobo)"></td></tr>
+      <tr><td x-text="roomNames(f.rooms, b) + ', ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></td><td class="right" x-text="naira(f.room_kobo)"></td></tr>
       <template x-for="l in invItems(f)" :key="l.id"><tr><td x-text="l.description"></td>
         <td class="right" x-text="(l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td></tr></template>
       <template x-for="t in f.taxes" :key="t.name"><tr><td x-text="t.name + ' ' + (t.rate_bp/100) + '%'"></td><td class="right" x-text="naira(t.amount_kobo)"></td></tr></template>

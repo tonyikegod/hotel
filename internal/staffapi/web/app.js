@@ -717,7 +717,13 @@ function app() {
     },
     // ---- a stay in two rooms (T176) ----
     stayRooms() { return (this.folio && this.folio.rooms) || []; },
-    stayRoomsText() { return this.stayRooms().map((r, i) => (i ? 'then room ' : 'Room ') + r.room + ' ' + fmtDate(r.from) + ' to ' + fmtDate(r.to)).join(', '); },
+    stayRoomsText() { return this.roomsText(this.stayRooms()); },
+    roomsText(l) { return (l || []).map((r, i) => (i ? 'then room ' : 'Room ') + r.room + ' ' + fmtDate(r.from) + ' to ' + fmtDate(r.to)).join(', '); },
+    // The rooms of a stay, each once: "Rooms 101 and 205".
+    roomNames(l, b) {
+      const n = [...new Set((l || []).map(r => r.room))];
+      return n.length > 1 ? 'Rooms ' + n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : 'Room ' + (n[0] || b.room_number);
+    },
     // The move still to come: the first room after the one the guest is in.
     nextRoom() {
       const l = this.stayRooms(), b = this.folio && this.folio.booking; if (!l.length || !['confirmed', 'checked_in'].includes(b.status)) return null;

@@ -434,6 +434,7 @@ type stayDay struct {
 	room, kept, bar int64 // bar: items charged to the room, already in the bar's sales
 	lines           []JournalLine
 	charges, less   int64
+	number, typ     string // the room that night, when the guest changed room
 }
 
 func (s *stayBooks) day(d string) *stayDay {
@@ -568,6 +569,33 @@ func (h *Hotel) stayEntries(q queryer, rules []taxRule, from, to, fromUTC, toUTC
 	}
 	rows.Close()
 
+	// A guest who changed room earned each room's income on the nights spent
+	// in it, so a later move never rewrites nights already in the books.
+	moved, err := q.Query(`SELECT m.booking_id, m.from_date, m.to_date, r.number, r.room_type_id FROM booking_rooms m JOIN rooms r ON r.id = m.room_id
+		WHERE m.dropped = 0 AND m.booking_id IN (`+staysInPeriod+`)`, from, to, fromUTC, toUTC)
+	if err != nil {
+		return nil, err
+	}
+	defer moved.Close()
+	for moved.Next() {
+		var id int64
+		var a, b, number, typ string
+		if err := moved.Scan(&id, &a, &b, &number, &typ); err != nil {
+			return nil, err
+		}
+		if s := byID[id]; s != nil {
+			for date, d := range s.days {
+				if date >= a && date < b {
+					d.number, d.typ = number, typ
+				}
+			}
+		}
+	}
+	if err := moved.Err(); err != nil {
+		return nil, err
+	}
+	moved.Close()
+
 	// Everything on those bills so far, not only this period's lines: the
 	// tax for a day depends on what came before it.
 	lines, err := q.Query(`SELECT l.booking_id, l.kind, l.description, l.amount_kobo, l.reference, l.voided, l.created_at,
@@ -629,9 +657,13 @@ func (h *Hotel) stayEntries(q queryer, rules []taxRule, from, to, fromUTC, toUTC
 				now[taxKey(t.Name)] += t.AmountKobo
 				names[taxKey(t.Name)] = t.Name
 			}
-			where := s.ref + ", room " + s.room
+			number, typ := s.room, s.typ
+			if d.number != "" {
+				number, typ = d.number, d.typ
+			}
+			where := s.ref + ", room " + number
 			e := JournalEntry{Date: date, Kind: "stay", Ref: s.ref, Memo: "Bill of " + where, id: s.id}
-			e.add("rooms:"+s.typ, -d.room, "Night of "+plainDay(date)+", "+where)
+			e.add("rooms:"+typ, -d.room, "Night of "+plainDay(date)+", "+where)
 			e.add("kept", -d.kept, "Kept from a "+strings.ReplaceAll(s.status, "_", "-")+" booking, "+s.ref)
 			for _, l := range d.lines {
 				e.add(l.Key, l.Kobo, l.Memo+", "+s.ref)
