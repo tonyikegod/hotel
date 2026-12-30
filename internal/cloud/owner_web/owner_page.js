@@ -31,6 +31,28 @@ function ownerPage() {
     async loadPage() {
       try { this.setPage(await this.api('GET', '/page')); } catch (e) { this.toast(e.message, true); }
       this.loadAnnouncements();
+      try { this.fx = await this.api('GET', '/facts'); } catch (e) { this.toast(e.message, true); }
+    },
+    // ---- questions guests ask (T194): each answer is saved as it is chosen ----
+    fx: null, fxQ: { id: 0, question: '', answer: '' },
+    fxDone() { return this.fx ? this.fx.facts.filter(f => f.answer).length + ' of ' + this.fx.facts.length + ' answered' : ''; },
+    fxChoices(f) { return [['yes', 'Yes'], ...(f.extra ? [['paid', 'Costs extra']] : []), ['no', 'No'], ['', 'Not said']]; },
+    async fxSave(f, answer, note) {
+      if (this.busy) return;
+      this.busy = true;
+      try { this.fx = await this.api('POST', '/facts', { code: f.code, answer, note, rev: f.rev }); this.toast('Saved. Guests see it now.'); }
+      catch (e) { this.toast(e.message, true); this.fx = await this.api('GET', '/facts').catch(() => this.fx); } finally { this.busy = false; }
+    },
+    async fxStill() {
+      this.busy = true;
+      try { this.fx = await this.api('POST', '/facts', { still: true }); this.toast('Thank you. The answers carry this month.'); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
+    },
+    async fxAsk(q) {
+      if (q.delete && !confirm('Delete this question from your page?')) return;
+      this.busy = true;
+      try { this.fx.questions = await this.api('POST', '/questions', q); this.fxQ = { id: 0, question: '', answer: '' }; this.toast('Saved'); }
+      catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
     // ---- announcements (T66) ----
     newAnnouncement() { this.annFile = null; return { id: 0, title: '', body: '', show_from: '', show_until: '', kind: 'news', urgent: false, photo: '' }; },

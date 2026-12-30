@@ -56,6 +56,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.growthRoutes(m)
 	s.reviewRoutes(m)
 	s.helpRoutes(m) // T188
+	s.factRoutes(m) // T194
 	for _, p := range []string{"/for-hotels", "/questions", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}

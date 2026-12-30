@@ -178,6 +178,8 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
   {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
 
+{{if .Known}}<section id="questions"><h2>Questions guests ask</h2>{{template "facts" .}}<p><a href="{{.Base}}questions">All questions, and how to ask your own</a></p></section>{{end}}
+
 {{if .Reviews}}<section id="reviews"><h2>Guest reviews</h2>{{template "reviewcss"}}{{template "spread" .}}{{range .Reviews}}{{template "onereview" (reviewIn . $.Base)}}{{end}}{{with .Spread}}{{if gt .Many (len $.Reviews)}}<p class="links"><a class="btn" href="{{$.Base}}reviews">See all {{.Many}} reviews</a></p>{{end}}{{end}}</section>{{else if .ReviewsLoaded}}<section><h2>Guest reviews</h2><p class="muted">No guest reviews yet.</p></section>{{end}}
 </div>
 

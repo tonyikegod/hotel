@@ -227,7 +227,23 @@ func (s *Server) compareRows(ctx context.Context, list []compareHotel, stay hote
 			rows = append(rows, x)
 		}
 	}
+	// What the hotels answered themselves (T194). A question about something
+	// on the amenities list takes that row's place, so nothing shows twice.
+	ids := make([]int64, len(list))
+	for i, h := range list {
+		ids[i] = h.ID
+	}
+	facts, err := s.factsOf(ctx, ids)
+	if err != nil {
+		s.log.Error("compare facts", "err", err)
+	}
+	answered := func(i int) bool {
+		return err == nil && slices.ContainsFunc(list, func(h compareHotel) bool { return facts[h.ID][i].Known() })
+	}
 	for i, f := range guide.Facilities {
+		if q := slices.IndexFunc(factAsks, func(a factAsk) bool { return a.facility == f.Key }); q >= 0 && answered(q) {
+			continue
+		}
 		if slices.ContainsFunc(list, func(h compareHotel) bool { return h.has&(1<<i) != 0 }) {
 			row(f.Name, func(h compareHotel) compareCell {
 				if h.has&(1<<i) != 0 {
@@ -236,6 +252,21 @@ func (s *Server) compareRows(ctx context.Context, list []compareHotel, stay hote
 				return unknown("Not listed")
 			})
 		}
+	}
+	for i, a := range factAsks {
+		if !answered(i) {
+			continue
+		}
+		row(a.Name, func(h compareHotel) compareCell {
+			f := facts[h.ID][i]
+			switch {
+			case f.Known():
+				return compareCell{Text: f.Words(), Sub: "Hotel’s answer, " + f.Month(), Known: true, Good: f.Answer == "yes"}
+			case !f.Clash && h.has&factBit(a.facility) != 0:
+				return compareCell{Text: "Yes", Sub: "On the hotel’s list", Known: true, Good: true}
+			}
+			return unknown("Not answered. Ask the hotel")
+		})
 	}
 	return rows
 }

@@ -125,3 +125,45 @@ func TestComparePageIsSmall(t *testing.T) {
 		t.Log(fmt.Sprint(n, " bytes before compression"))
 	}
 }
+
+// Several rooms for a larger party: every hotel is priced for the same rooms,
+// guests and nights, and the total is the one the hotel's own search gives.
+func TestCompareSeveralRooms(t *testing.T) {
+	s := landingServer(t, 3)
+	ctx := context.Background()
+	in, out := s.now().AddDate(0, 0, 9).Format("2006-01-02"), s.now().AddDate(0, 0, 12).Format("2006-01-02")
+	for id, rooms := range map[int64]int{1: 2, 2: 1, 3: 3} {
+		h, err := s.hotels.get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt, err := h.SaveRoomType(ctx, hotel.RoomType{Name: "Double", Capacity: 2, RateKobo: id * 1_000_000, SellOnline: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n := range rooms {
+			if _, err := h.SaveRoom(ctx, hotel.Room{Number: fmt.Sprint(n + 1), RoomTypeID: rt.ID, Active: true, HKStatus: "clean"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		o, err := h.OpenNights(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.freeRooms.mu.Lock()
+		s.freeRooms.all[id] = o
+		delete(s.freeRooms.stale, id)
+		s.freeRooms.mu.Unlock()
+	}
+	ask := "&check_in=" + in + "&check_out=" + out + "&adults=4&rooms=2"
+	p := get(s, "/compare?h=inn001&h=inn002&h=inn003"+ask).Body.String()
+	if got := cells(t, p, "Whole stay, taxes included"); got != "₦60,000 2 rooms | Not known | ₦180,000 2 rooms |" {
+		t.Error(got)
+	}
+	if strings.Count(p, "rooms=2") < 3 || !strings.Contains(p, "adults=4") {
+		t.Error("the party must go with every link")
+	}
+	if f := get(s, "/find?q=inn"+ask).Body.String(); !strings.Contains(f, "₦60,000") || !strings.Contains(f, "₦180,000") {
+		t.Error("the results show other totals")
+	}
+}

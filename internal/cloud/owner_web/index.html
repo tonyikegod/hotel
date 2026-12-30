@@ -554,6 +554,25 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       </form>
     </div>
 
+    <div class="card" x-show="fx" id="facts">
+      <div class="spread"><h2>Questions guests ask</h2><span class="chip" x-text="fxDone()"></span></div>
+      <p class="muted small">Guests see your answer, with the month you gave it, on your page and beside other hotels. Leave out what you are not sure of: guests are told to ask you.</p>
+      <template x-if="fx"><div>
+        <div class="row" x-show="fx.facts.some(f => f.old)"><p class="grow" style="margin:0">Some answers are more than six months old. Read them all. Still right?</p><button type="button" class="btn sm" :disabled="busy" @click="fxStill()">All still right</button></div>
+        <template x-for="f in fx.facts" :key="f.code"><div class="fact"><div class="rule" role="radiogroup" :aria-label="f.question">
+          <span x-text="f.question"></span>
+          <template x-for="o in fxChoices(f)" :key="o[0]"><label class="opt"><input type="radio" :name="'fact-' + f.code" :value="o[0]" :checked="f.answer === o[0]" :disabled="busy" @change="fxSave(f, o[0], f.note)"> <span x-text="o[1]"></span></label></template></div>
+          <div class="row" x-show="f.answer"><input :value="f.note" maxlength="140" :aria-label="'Say more: ' + f.question" placeholder="Say more, for example hours or price" style="flex:1 1 240px" @change="fxSave(f, f.answer, $event.target.value)"><span class="muted small" x-text="'Answered ' + fmtDay(f.checked_at.slice(0, 10))"></span></div>
+          <p class="error" x-show="f.clash">Your amenities list says you have this, but you answered No. Guests are told to ask you until both say the same.</p></div></template>
+        <h3>Your own questions</h3>
+        <template x-for="q in fx.questions" :key="q.id"><div class="ann-row"><div class="grow"><strong x-text="q.question"></strong><div class="muted small" x-text="q.answer"></div></div><button type="button" class="btn sm ghost" @click="fxQ = {...q}">Edit</button><button type="button" class="btn sm ghost" :disabled="busy" @click="fxAsk({ id: q.id, delete: true })">Delete</button></div></template>
+        <form class="page-form" x-show="fxQ.id || fx.questions.length < fx.most" @submit.prevent="fxAsk(fxQ)" style="margin-top:12px">
+          <label class="full">Question <input x-model="fxQ.question" maxlength="120" required placeholder="Can I hold a small party in the garden?"></label>
+          <label class="full">Answer <textarea rows="2" maxlength="500" x-model="fxQ.answer" required></textarea></label>
+          <div class="full row"><button class="btn" :disabled="busy" x-text="fxQ.id ? 'Save changes' : 'Add question'"></button><button type="button" class="btn ghost" x-show="fxQ.id" @click="fxQ = { id: 0, question: '', answer: '' }">Cancel</button></div></form>
+      </div></template>
+    </div>
+
     <div class="card">
       <h2>Cover photo</h2>
       <p class="muted small">The large photo at the top of your page, also used when the link is shared. A wide photo of the outside or the lobby works best.</p>
