@@ -11,6 +11,7 @@
 # DUR     how long to measure                         (default 10m)
 # VIEWS, BOOKINGS, SEARCHES  per second, over all hotels
 # OPEN    HMS_OPEN_HOTELS                            (default 1024, what a 2 GB VPS gets)
+# ROOMS   rooms in each real or light hotel         (default 10)
 # CORES   processor cores the platform may use        (default 2, as the VPS)
 # MEMMAX  memory the platform may use, e.g. 2G: it runs in its own cgroup with
 #         no swap, as on a 2 GB VPS, and is killed if it goes over (T167).
@@ -19,7 +20,7 @@
 #         runs with and without it.
 set -u
 L=$(realpath "${1:?usage: capacity.sh <work dir>}")
-REAL=${REAL:-200} LIGHT=${LIGHT:-0} IDLE=${IDLE:-0} DUR=${DUR:-10m} CORES=${CORES:-2}
+REAL=${REAL:-200} LIGHT=${LIGHT:-0} IDLE=${IDLE:-0} DUR=${DUR:-10m} CORES=${CORES:-2} ROOMS=${ROOMS:-10}
 CONN=$((REAL + LIGHT))
 VIEWS=${VIEWS:-$(python3 -c "print(max(20,$CONN/10))")} BOOKINGS=${BOOKINGS:-$(python3 -c "print(max(1,$REAL/50))")} SEARCHES=${SEARCHES:-20}
 ulimit -n "$(ulimit -Hn)"
@@ -40,11 +41,13 @@ if [ -n "${MEMMAX:-}" ]; then
 fi
 sleep 3
 {
-  echo "## $CONN hotels connected ($REAL real, $LIGHT light), $IDLE more registered"
+  echo "## $CONN hotels connected ($REAL real, $LIGHT light), $IDLE more registered, $ROOMS rooms each"
+  echo
+  echo "Commit $(cat commit 2>/dev/null || echo unknown), $(uname -sr), $(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo | xargs)"
   echo
   echo "$(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB; platform on $CORES cores${MEMMAX:+, held to $MEMMAX of memory with no swap}${GOMEMLIMIT:+, GOMEMLIMIT=$GOMEMLIMIT}; kept open at most about ${OPEN:-1024} hotels; open-file limit $(ulimit -n)"
 } > res/summary.md
-taskset -c "$LOADCPUS" ./hmsload -fake-sms -cloud http://127.0.0.1:8090 -data "$L/hotels" -hotels "$CONN" -light "$LIGHT" -idle "$IDLE" -signups 8 \
+taskset -c "$LOADCPUS" ./hmsload -fake-sms -cloud http://127.0.0.1:8090 -data "$L/hotels" -hotels "$CONN" -light "$LIGHT" -idle "$IDLE" -rooms "$ROOMS" -signups 8 \
   -duration "$DUR" -views "$VIEWS" -bookings "$BOOKINGS" -searches "$SEARCHES" -pid $CPID 2>&1 | tee res/run.txt
 OK=${PIPESTATUS[0]}
 {
