@@ -121,7 +121,7 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 		// one. A hotel back after a day without internet still asks its guests,
 		// although its old alerts are dropped (T189).
 		for _, e := range list {
-			if at, err := time.Parse(time.RFC3339, e.CreatedAt); err == nil && e.Kind == hotel.EventCheckOut && time.Since(at) < 7*24*time.Hour {
+			if invitesReview(e, time.Now()) {
 				s.inviteReview(ctx, t, h, e.Subject)
 			}
 		}
@@ -197,4 +197,13 @@ func eventText(e hotel.Event) string {
 		return "Power device not answering: " + e.Subject + ". " + e.Details
 	}
 	return ""
+}
+
+// inviteWithin is how long after a check-out the guest is still asked for a
+// review, for a hotel that was without internet.
+const inviteWithin = 7 * 24 * time.Hour
+
+func invitesReview(e hotel.Event, now time.Time) bool {
+	at, err := time.Parse(time.RFC3339, e.CreatedAt)
+	return err == nil && e.Kind == hotel.EventCheckOut && now.Sub(at) < inviteWithin
 }

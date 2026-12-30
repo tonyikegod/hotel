@@ -158,7 +158,7 @@ func (s *Server) summary(ctx context.Context, q hotelAsk) (map[string]any, error
 	var since string
 	var used, tasks, late, enquiries, help, reported int
 	err = s.control.db.QueryRowContext(ctx, `SELECT started,(SELECT count(*) FROM signups WHERE created_at>?),(SELECT count(*) FROM support_tasks WHERE closed_at IS NULL),
- (SELECT count(*) FROM support_tasks WHERE closed_at IS NULL AND due<?),(SELECT count(*) FROM enquiries WHERE done_at=''),(SELECT count(*) FROM guest_help WHERE platform=1 AND status IN ('waiting_hotel','looking')),(SELECT count(*) FROM review_reports WHERE decided='') FROM usage_start WHERE id=1`,
+ (SELECT count(*) FROM support_tasks WHERE closed_at IS NULL AND due<?),(SELECT count(*) FROM enquiries WHERE done_at=''),(SELECT count(*) FROM guest_help WHERE platform=1 AND status IN ('waiting_hotel','looking')),(SELECT count(*) FROM review_reports WHERE decided='')+(SELECT count(*) FROM review_appeals WHERE decided='') FROM usage_start WHERE id=1`,
 		stamp(q.now.Add(-24*time.Hour)), q.today).Scan(&since, &used, &tasks, &late, &enquiries, &help, &reported)
 	if err != nil {
 		return nil, err

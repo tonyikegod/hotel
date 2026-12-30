@@ -125,7 +125,7 @@ func runCloud(args []string) error {
 	cfg := cloud.Config{
 		ReleaseSource: os.Getenv("HMS_RELEASE_SOURCE"),
 		DataDir:       *data, BaseDomain: *domain, PublicURL: *publicURL,
-		OpenHotels: openHotels, LinkDays: linkDays, HelpKeepDays: helpKeep,
+		OpenHotels: openHotels, LinkDays: linkDays, HelpKeepDays: helpKeep, ReviewAppeals: os.Getenv("HMS_REVIEW_APPEALS") == "1",
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
 		PreviousSecrets: strings.Split(os.Getenv("HMS_SECRET_PREVIOUS"), ","),
 		BackupDir:       backupFolder(*backupDir, *data),

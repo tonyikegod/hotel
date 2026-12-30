@@ -19,6 +19,7 @@ type stayReview struct {
 	Comment, Reply string
 	Stayed         string // "December 2026"; empty for reviews from before T189
 	Parts          string // "Cleanliness 4 · Staff 5"
+	Sent           string // when it was posted
 	Reported       bool   // someone at ghms.ng is to look at it
 }
 
@@ -147,12 +148,12 @@ func (s *Server) readReviews(ctx context.Context, tid int64, limit int) ([]stayR
 	return s.someReviews(ctx, tid, 0, limit, 0)
 }
 
-const reviewCols = `SELECT v.id,t.slug,v.rating,v.comment,v.reply,v.stayed,v.clean,v.staff,v.comfort,v.place,v.facilities,v.value,EXISTS(SELECT 1 FROM review_reports x WHERE x.review_id=v.id AND x.decided='')
+const reviewCols = `SELECT v.id,t.slug,v.rating,v.comment,v.reply,v.stayed,v.clean,v.staff,v.comfort,v.place,v.facilities,v.value,v.submitted_at,EXISTS(SELECT 1 FROM review_reports x WHERE x.review_id=v.id AND x.decided='')
 	FROM stay_reviews v JOIN tenants t ON v.tenant_id=t.id WHERE v.removed=0 AND v.rating IS NOT NULL AND `
 
 func scanReview(row interface{ Scan(...any) error }) (v stayReview, err error) {
 	got, month := make([]int, len(reviewParts)), ""
-	err = row.Scan(&v.ID, &v.Slug, &v.Rating, &v.Comment, &v.Reply, &month, &got[0], &got[1], &got[2], &got[3], &got[4], &got[5], &v.Reported)
+	err = row.Scan(&v.ID, &v.Slug, &v.Rating, &v.Comment, &v.Reply, &month, &got[0], &got[1], &got[2], &got[3], &got[4], &got[5], &v.Sent, &v.Reported)
 	v.Stayed, v.Parts = stayedIn(month), partsLine(got)
 	return v, err
 }
@@ -257,9 +258,19 @@ func (s *Server) adminReviews(w http.ResponseWriter, r *http.Request, a Admin) {
 			ID     int64
 			Reason string
 			Keep   bool // the report was looked at and the review stays
+			// About a removed review (T195): "back" or "stays_off".
+			Removed string
 		}
 		if readJSON(w, r, &in, 4096) != nil || strings.TrimSpace(in.Reason) == "" {
 			s.writeErr(w, bad("Give a reason"))
+			return
+		}
+		if in.Removed != "" {
+			if in.Removed != "back" && in.Removed != "stays_off" {
+				s.writeErr(w, bad("choose what to do"))
+				return
+			}
+			s.reply(w, map[string]bool{"ok": true}, s.decideRemoved(ctx, a, in.ID, in.Removed == "back", in.Reason))
 			return
 		}
 		tx, e := s.control.db.BeginTx(ctx, nil)

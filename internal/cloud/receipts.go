@@ -57,6 +57,7 @@ type receipt struct {
 	Refunded     int64 // what the hotel has recorded as given back
 	HelpAnswered bool  // T188: an answer the guest hasn't opened
 	HelpOpen     int
+	Review       removedReview // T195
 }
 
 // StayState is where the booking stands in the hotel's own records, in words
@@ -166,6 +167,7 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 		rc.HelpAnswered, rc.HelpOpen = s.helpWaiting(r.Context(), rc.Tenant.ID, rc.Booking.Ref)
 		if r.PathValue("token") != "" { // only at our own address, where the form is answered
 			rc.Cancel = s.cancelAsk(r.Context(), rc)
+			rc.Review = s.removedReview(r.Context(), rc.Tenant.ID, rc.Booking.Ref)
 		}
 		s.page(w, http.StatusOK, "receipt", rc)
 		return

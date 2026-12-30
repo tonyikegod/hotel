@@ -325,6 +325,14 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**A second look at reviews (T195).** The reviews page starts with what guests
+mention most in the last twelve months: how many, how those guests rated their
+stay, and a sentence from each side, copied from reviews and never written by
+us. It needs three reviews on a topic. Under Console → Guest reviews → Removed
+a removed review can be put back, with a reason in the activity log. With
+`HMS_REVIEW_APPEALS=1` a guest sees on their booking page that their review was
+removed and may ask once for a second look; it is off until the owner agrees.
+
 **Questions guests ask (T194).** Under Booking page an owner answers fourteen
 questions guests ask before booking (light, hot water, Wi-Fi, breakfast,
 parking, late check-in, steps, wheelchair users and so on) and can add up to

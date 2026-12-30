@@ -230,6 +230,10 @@ func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		}
 		return prefix + "/reviews?" + v.Encode()
 	}
+	var say []topicSay
+	if page == 1 && stars == 0 && about == "" && word == "" {
+		say = whatGuestsSay(recent, s.now())
+	}
 	type pick struct {
 		Name, URL string
 		Many      int
@@ -248,7 +252,7 @@ func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, pr
 	meta := pageMeta{Title: "Guest reviews of " + t.Name, Description: fmt.Sprintf("%d reviews from guests who stayed at %s.", spread.Many, t.Name), Canonical: s.HotelURL(t.Slug) + "reviews",
 		NoIndex: stars > 0 || page > 1 || about != "" || word != "" || spread.Many < enoughReviews}
 	s.page(w, http.StatusOK, "reviews", map[string]any{"Meta": meta, "Tenant": t, "Base": prefix + "/", "Spread": spread, "Reviews": list, "Stars": stars, "About": about, "Word": word,
-		"ByStars": byStars, "ByTopic": byTopic, "AnyStars": link("stars", ""), "AnyTopic": link("about", ""), "Found": found, "Newest": topicReviews, "Old": spread.Many > topicReviews,
+		"Say": say, "Months": sayMonths, "ByStars": byStars, "ByTopic": byTopic, "AnyStars": link("stars", ""), "AnyTopic": link("about", ""), "Found": found, "Newest": topicReviews, "Old": spread.Many > topicReviews,
 		"Page": page, "Prev": link("page", strconv.Itoa(page-1)), "Next": link("page", strconv.Itoa(page+1)), "More": more, "Brand": Brand()})
 }
 
