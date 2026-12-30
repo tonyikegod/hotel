@@ -89,6 +89,7 @@ type Server struct {
 
 	mu         sync.Mutex
 	lastPollOK time.Time
+	helpCount  helpCount // guesthelp.go (T190)
 	linkErr    string
 	// syncBlocked says why uploads to the VPS are stopped. Unlike linkErr,
 	// a successful poll does not clear it: the problem is with the data,

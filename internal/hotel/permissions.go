@@ -88,6 +88,7 @@ const (
 	PermSettingsView   Perm = "settings.view"
 	PermSettingsManage Perm = "settings.manage"
 	PermContent        Perm = "content.manage" // T63: the booking page's photos and house rules
+	PermGuestHelp      Perm = "guest.help"     // T190: guests' requests from their booking page
 	PermStaffManage    Perm = "staff.manage"
 	PermAuditView      Perm = "audit.view"
 	PermBackup         Perm = "backup.manage"
@@ -131,6 +132,7 @@ var Permissions = []PermInfo{
 	{PermBookingManage, "Front desk", "Make and change bookings and groups; check guests in and out", deskTeam},
 	{PermCheckoutOwing, "Front desk", "Check out guests and groups who still owe money", adminOnly},
 	{PermGuestManage, "Front desk", "See and edit guest records", deskTeam},
+	{PermGuestHelp, "Front desk", "Answer guests who ask for help from their booking page, and replace a guest's private link", deskTeam},
 	{PermGuestMerge, "Front desk", "Merge two guest records", adminOnly},
 	{PermGuestRegister, "Front desk", "See the guest register for the police", deskTeam},
 	{PermDayClose, "Front desk", "Close the day (night audit)", deskTeam},

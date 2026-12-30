@@ -47,6 +47,8 @@ GET /api/v1/groups  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/groups/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/guests  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/guests/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/help  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/help/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/hk/amenities  +admin +frontdesk +housekeeping -pos -kitchen -store
 GET /api/v1/hk/staff  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/hk/supplies  +admin +frontdesk +housekeeping -pos -kitchen -store
@@ -166,6 +168,8 @@ POST /api/v1/groups/{id}/check-out  +admin +frontdesk -housekeeping -pos -kitche
 POST /api/v1/groups/{id}/payments  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/guests/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/guests/{id}/merge  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/help/new-link  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/help/{id}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/hk/amenities  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/hk/assign  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/hk/tasks/{id}/done  +admin +frontdesk +housekeeping -pos -kitchen -store

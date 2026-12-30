@@ -1,0 +1,46 @@
+<!-- Guests who ask for help (T190): loaded with guesthelp.js when first opened. -->
+<style>
+.gh{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start;margin-top:14px}.gh-list{display:grid;gap:8px}
+.gh-item{display:grid;gap:3px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-height:0;width:100%;white-space:normal;justify-content:stretch}.gh-item.on,.gh-item:hover{border-color:var(--accent)}
+.gh-top{display:flex;justify-content:space-between;gap:8px;align-items:center}.gh-top b{min-width:0;overflow:hidden;text-overflow:ellipsis}.gh-top .chip{white-space:nowrap}
+.gh-talk{list-style:none;padding:0;margin:14px 0;display:grid;gap:8px;max-height:60vh;overflow:auto}.gh-talk li{background:var(--surface-2);border-radius:12px;padding:10px 14px;margin-right:10%}.gh-talk li.hotel{background:var(--accent-soft);margin:0 0 0 10%}.gh-talk li.private{background:none;border:1px dashed var(--line);margin:0}
+.gh-talk p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}.gh-facts{background:var(--surface-2);border-radius:12px;padding:12px 14px}.gh-facts p{margin:0 0 6px}.gh-one{margin:0}.gh-one h2{margin:0}
+@media(max-width:900px){.gh{grid-template-columns:minmax(0,1fr)}.gh:has(.gh-one) .gh-list{display:none}}
+</style>
+<div>
+  <h1>Guest help</h1>
+  <p class="muted">Guests who asked for help from their booking page. Your answer shows there, and they get a message.</p>
+  <div x-show="ghState==='loading'" aria-busy="true"><span class="sr">Opening the requests</span><span class="skel tall"></span></div>
+  <div class="card" x-show="ghState==='offline'||ghState==='error'" role="alert"><h2 x-text="ghState==='offline'?'Can\'t reach ghms.ng right now':'The requests could not open'"></h2><p x-text="ghError"></p><button class="btn sm" @click="loadGuestHelp()">Try again</button></div>
+  <template x-if="ghState==='ready' && gh"><div>
+    <div class="row" role="group" aria-label="Which requests"><button class="btn sm" :class="ghShow!=='open' && 'ghost'" :aria-pressed="ghShow==='open'" @click="ghPick('open')">To answer</button><button class="btn sm" :class="ghShow!=='done' && 'ghost'" :aria-pressed="ghShow==='done'" @click="ghPick('done')">Sorted out</button></div>
+    <div class="card" x-show="!gh.items.length" style="margin-top:14px"><p x-text="ghShow==='open'?'No guest is waiting for an answer.':'Nothing here yet.'"></p></div>
+    <div class="gh">
+      <div class="gh-list">
+        <template x-for="x in gh.items" :key="x.request.id"><button type="button" class="gh-item" :class="ghOne && ghOne.request.id===x.request.id && 'on'" @click="ghOpen(x.request.id)">
+          <span class="gh-top"><b x-text="x.guest || x.request.ref"></b><span class="chip" :class="x.request.late ? 'bad' : x.request.status==='waiting_hotel' && 'warn'" x-text="ghWord(x.request)"></span></span>
+          <span x-text="x.about"></span><span class="muted small" x-text="x.request.ref + (x.check_in ? ' · ' + fmtDate(x.check_in) + ' to ' + fmtDate(x.check_out) : '')"></span></button></template>
+        <div class="row" x-show="gh.total > gh.size"><button class="btn sm ghost" :disabled="gh.page < 2" @click="ghGo(gh.page - 1)">Newer</button><span class="muted small" x-text="'Page ' + gh.page + ' of ' + Math.ceil(gh.total / gh.size)"></span><button class="btn sm ghost" :disabled="gh.page * gh.size >= gh.total" @click="ghGo(gh.page + 1)">Older</button></div>
+      </div>
+      <template x-if="ghOne"><section class="card gh-one" id="gh-one" tabindex="-1">
+        <div class="spread"><h2 x-text="ghOne.about"></h2><button type="button" class="btn sm ghost" @click="ghOne=null">Close</button></div>
+        <p class="muted" x-text="'Request ' + ghOne.request.code + ' · ' + ghWord(ghOne.request)"></p>
+        <p class="muted" x-show="ghOne.request.platform">The guest asked ghms.ng to look too, because there was no answer in time.</p>
+        <template x-if="ghOne.booking"><div class="gh-facts"><p><b x-text="ghOne.booking.guest"></b> · <span x-text="ghOne.booking.room + ', ' + fmtDate(ghOne.booking.check_in) + ' to ' + fmtDate(ghOne.booking.check_out)"></span></p>
+          <p class="muted" x-text="'Paid ' + naira(ghOne.booking.paid_kobo) + (ghOne.booking.balance_kobo > 0 ? ' · owes ' + naira(ghOne.booking.balance_kobo) : ghOne.booking.balance_kobo < 0 ? ' · we owe the guest ' + naira(-ghOne.booking.balance_kobo) : '')"></p>
+          <div class="row"><a class="btn sm ghost" x-show="ghOne.booking.phone" :href="'tel:' + ghOne.booking.phone">Call the guest</a><a class="btn sm ghost" x-show="has('booking.view')" :href="'#/booking/' + ghOne.request.ref">Open the booking</a></div></div></template>
+        <ol class="gh-talk"><template x-for="(l, i) in ghOne.log" :key="i"><li :class="l.private ? 'private' : l.who"><b x-text="ghWho(l)"></b> <small class="muted" x-text="fmtTime(l.at)"></small><p x-text="ghSaid(l)"></p></li></template></ol>
+        <form @submit.prevent="ghSend('wrote')"><label>Your answer (the guest sees it)<textarea x-model="ghText" rows="3" maxlength="1000"></textarea></label>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" x-show="ghOne.request.status!=='closed'" :disabled="busy || !ghText.trim()">Send answer</button>
+            <button type="button" class="btn ghost" x-show="!['closed','resolved'].includes(ghOne.request.status)" :disabled="busy || !ghText.trim()" @click="ghSend('resolved')">Send and mark sorted out</button>
+            <button type="button" class="btn ghost" x-show="ghOne.request.status==='waiting_hotel'" :disabled="busy" @click="ghSend('looking')">We are looking into it</button>
+            <button type="button" class="btn ghost" :disabled="busy || !ghText.trim()" @click="ghSend('note')">Save as private note</button></div>
+          <p class="muted small">The guest never sees private notes; ghms.ng support can, if the guest asks them to look. Answering changes nothing on the booking or the bill.</p></form>
+      </section></template>
+    </div>
+    <details class="card" style="margin-top:16px"><summary>A guest's link went to the wrong person?</summary>
+      <form class="row" style="align-items:flex-end;margin-top:10px" @submit.prevent="ghNewLink()"><label style="flex:1 1 200px">Booking code<input x-model="ghRef" maxlength="20" placeholder="BK-" autocapitalize="characters" autocomplete="off" required></label><button class="btn" :disabled="busy">Replace the link</button></form>
+      <p class="muted small">The old link stops working at once. The new one goes only to the phone and email on the booking, so correct those first if they are wrong.</p></details>
+  </div></template>
+</div>

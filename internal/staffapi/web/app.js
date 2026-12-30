@@ -183,6 +183,19 @@ function app() {
       this.ctReady = true;
       return this.loadContent();
     },
+    // Guests' requests for help (T190), the same way: guesthelp.js and .html.
+    ghReady: false, ghPage: '',
+    async loadGuestHelp() {
+      const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
+      try {
+        await Promise.all([new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'guesthelp.js' + v, onload: ok, onerror: no }))),
+          fetch('guesthelp.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.ghPage = t; })]);
+      }
+      catch { this.toast('Guest help could not open. Check the connection to the hotel server, then try again.', true); return; }
+      Object.assign(this, guestHelpPage());
+      this.ghReady = true;
+      return this.loadGuestHelp();
+    },
     acReady: false, acPage: '',
     async loadAccounts() {
       const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
@@ -463,6 +476,7 @@ function app() {
         case 'maintenance': return this.loadMaintenance();
         case 'setup': return this.loadSetup();
         case 'content': return this.loadContent();
+        case 'guesthelp': return this.loadGuestHelp();
         case 'audit': await this.loadAudit(); break;
       }
     },

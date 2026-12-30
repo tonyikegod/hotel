@@ -77,6 +77,7 @@ type helpLine struct {
 	Words   string `json:"words"`
 	Private bool   `json:"private"`
 	At      string `json:"at"`
+	By      string `json:"by,omitempty"` // which of the hotel's staff (T190); for the hotel and support, not the guest
 }
 
 func (r helpRequest) AboutName() string {
@@ -125,7 +126,7 @@ func (s *Server) helpList(ctx context.Context, where string, args ...any) ([]hel
 
 // helpLog is what was said, the oldest first. Notes only when asked for.
 func (s *Server) helpLog(ctx context.Context, id int64, notes bool) ([]helpLine, error) {
-	rows, err := s.control.db.QueryContext(ctx, `SELECT who,did,words,private,created_at FROM (SELECT * FROM guest_help_log WHERE help_id=? AND (?=1 OR private=0) ORDER BY id DESC LIMIT ?) ORDER BY id`, id, notes, helpLogMost)
+	rows, err := s.control.db.QueryContext(ctx, `SELECT who,did,words,private,created_at,CASE WHEN ?1 AND who='hotel' THEN by_name ELSE '' END FROM (SELECT * FROM guest_help_log WHERE help_id=?2 AND (?1 OR private=0) ORDER BY id DESC LIMIT ?3) ORDER BY id`, notes, id, helpLogMost)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +134,7 @@ func (s *Server) helpLog(ctx context.Context, id int64, notes bool) ([]helpLine,
 	out := []helpLine{}
 	for rows.Next() {
 		var l helpLine
-		if err := rows.Scan(&l.Who, &l.Did, &l.Words, &l.Private, &l.At); err != nil {
+		if err := rows.Scan(&l.Who, &l.Did, &l.Words, &l.Private, &l.At, &l.By); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -470,6 +471,7 @@ func (s *Server) helpRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /owner/api/help", s.ownerAuth(s.ownerHelpList))
 	m.HandleFunc("GET /owner/api/help/{id}", s.ownerAuth(s.ownerHelp))
 	m.HandleFunc("POST /owner/api/help/{id}", s.ownerAuth(s.ownerHelp))
+	m.HandleFunc("POST /owner/api/help/new-link", s.ownerAuth(s.ownerNewLink)) // T190
 	m.HandleFunc("GET /admin/api/help/{id}", s.adminMay("support", s.adminHelp))
 	m.HandleFunc("POST /admin/api/help/{id}", s.adminMay("support", s.adminHelp))
 }
@@ -590,35 +592,38 @@ func helpPageNo(r *http.Request) int {
 }
 
 func (s *Server) ownerHelpList(w http.ResponseWriter, r *http.Request, t Tenant) {
+	v, err := s.hotelHelpList(r.Context(), t, r.URL.Query().Get("show"), helpPageNo(r))
+	s.reply(w, v, err)
+}
+
+// hotelHelpList is a page of a hotel's requests: those to answer, the most
+// pressing first, or (show "done") those sorted out.
+func (s *Server) hotelHelpList(ctx context.Context, t Tenant, show string, page int) (map[string]any, error) {
 	where, order := `r.tenant_id=? AND r.status IN ('waiting_hotel','looking','waiting_guest')`, `r.status='waiting_guest',r.due_at,r.id`
-	if r.URL.Query().Get("show") == "done" {
+	if show == "done" {
 		where, order = `r.tenant_id=? AND r.status IN ('resolved','closed')`, helpDoneOrder
 	}
 	var total int
-	if err := s.control.db.QueryRowContext(r.Context(), `SELECT count(*) FROM guest_help r WHERE `+where, t.ID).Scan(&total); err != nil {
-		s.writeErr(w, err)
-		return
+	if err := s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM guest_help r WHERE `+where, t.ID).Scan(&total); err != nil {
+		return nil, err
 	}
-	page := helpPageNo(r)
-	list, err := s.helpList(r.Context(), where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, t.ID, helpPageSize, (page-1)*helpPageSize)
+	list, err := s.helpList(ctx, where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, t.ID, helpPageSize, (page-1)*helpPageSize)
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
 	h, err := s.hotelDB(t)
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
 	items := []map[string]any{}
 	for _, x := range list {
 		one := map[string]any{"request": x, "about": x.AboutName()}
-		if b, err := h.Stay(r.Context(), x.Ref); err == nil {
+		if b, err := h.Stay(ctx, x.Ref); err == nil {
 			one["guest"], one["room"], one["check_in"], one["check_out"] = b.Guest.Name, b.RoomType, b.CheckIn, b.CheckOut
 		}
 		items = append(items, one)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "size": helpPageSize, "total": total})
+	return map[string]any{"items": items, "page": page, "size": helpPageSize, "total": total}, nil
 }
 
 // helpToAnswer counts the requests waiting for this hotel.
@@ -629,7 +634,22 @@ func (s *Server) helpToAnswer(ctx context.Context, tenant int64) (n int) {
 
 func (s *Server) ownerHelp(w http.ResponseWriter, r *http.Request, t Tenant) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	s.answerHelp(w, r, t, `r.id=? AND r.tenant_id=?`, []any{id, t.ID}, "hotel", "", nil)
+	var m *helpMove
+	if r.Method == http.MethodPost {
+		m = &helpMove{}
+		if err := readJSON(w, r, m, 16<<10); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		m.who, m.by = "hotel", "Owner"
+	}
+	v, err := s.hotelHelp(r.Context(), t, id, m)
+	s.reply(w, v, err)
+}
+
+// hotelHelp opens one of a hotel's own requests, after a move when m is one.
+func (s *Server) hotelHelp(ctx context.Context, t Tenant, id int64, m *helpMove) (map[string]any, error) {
+	return s.oneHelp(ctx, t, `r.id=? AND r.tenant_id=?`, []any{id, t.ID}, m)
 }
 
 // adminHelp is ghms.ng support's side: only requests a guest asked ghms.ng
@@ -646,53 +666,52 @@ func (s *Server) adminHelp(w http.ResponseWriter, r *http.Request, a Admin) {
 		s.writeErr(w, err)
 		return
 	}
-	s.answerHelp(w, r, t, `r.id=? AND r.platform=1`, []any{id}, "ghms", a.Email, func(do, code string) error {
-		return s.control.RecordAdmin(r.Context(), a, "guest_help_"+do, t.ID, code)
-	})
+	var m *helpMove
+	if r.Method == http.MethodPost {
+		m = &helpMove{}
+		if err := readJSON(w, r, m, 16<<10); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		m.who, m.by = "ghms", a.Email
+	}
+	v, err := s.oneHelp(r.Context(), t, `r.id=? AND r.platform=1`, []any{id}, m)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if m != nil {
+		if err := s.control.RecordAdmin(r.Context(), a, "guest_help_"+m.Do, t.ID, v["request"].(helpRequest).Code); err != nil {
+			s.log.Error("admin record", "err", err)
+		}
+	}
+	v["hotel"], v["hotel_id"], v["hotel_phone"] = t.Name, t.ID, t.Phone
+	writeJSON(w, http.StatusOK, v)
 }
 
-func (s *Server) answerHelp(w http.ResponseWriter, r *http.Request, t Tenant, where string, args []any, who, by string, record func(do, code string) error) {
-	ctx := r.Context()
+func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any, m *helpMove) (map[string]any, error) {
 	one := func() (helpRequest, error) {
 		return s.scanHelp(s.control.db.QueryRowContext(ctx, `SELECT `+helpCols+` FROM guest_help r WHERE `+where, args...))
 	}
 	x, err := one()
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
 	told := false
-	if r.Method == http.MethodPost {
-		var m helpMove
-		if err := readJSON(w, r, &m, 16<<10); err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		m.who, m.by = who, by
-		if told, err = s.moveHelp(ctx, x, m); err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		if record != nil {
-			if err := record(m.Do, x.Code); err != nil {
-				s.log.Error("admin record", "err", err)
-			}
+	if m != nil {
+		if told, err = s.moveHelp(ctx, x, *m); err != nil {
+			return nil, err
 		}
 		if x, err = one(); err != nil {
-			s.writeErr(w, err)
-			return
+			return nil, err
 		}
 	}
 	full, err := s.helpFull(ctx, t, x)
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return nil, err
 	}
-	if r.Method == http.MethodPost {
+	if m != nil {
 		full["told"] = told
 	}
-	if who == "ghms" {
-		full["hotel"], full["hotel_id"], full["hotel_phone"] = t.Name, t.ID, t.Phone
-	}
-	writeJSON(w, http.StatusOK, full)
+	return full, nil
 }

@@ -80,6 +80,12 @@ var actionNames = map[string]string{
 	"page_photo_labelled": "Booking page photo labelled",
 	"page_photo_removed":  "Booking page photo removed",
 	"page_rules_changed":  "House rules changed",
+	// T190: guests' requests for help, from the staff app
+	"guest_help_wrote":    "Guest answered",
+	"guest_help_looking":  "Guest told we are looking into it",
+	"guest_help_resolved": "Guest's request sorted out",
+	"guest_help_note":     "Private note on a guest's request",
+	"guest_link_replaced": "Guest's private link replaced",
 	"season_saved":        "Season price saved",
 	"tax_saved":           "Tax saved",
 	"parking_in":          "Car parked",

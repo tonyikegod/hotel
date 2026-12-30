@@ -17,6 +17,7 @@ import (
 // each result has a plain name.
 var dynamicActions = map[string][]string{
 	`"folio_" + l.Kind`:                    {"folio_charge", "folio_payment", "folio_discount", "folio_refund"},
+	`"guest_help_" + in.Do`:                {"guest_help_wrote", "guest_help_looking", "guest_help_resolved", "guest_help_note"}, // T190; the VPS refuses anything else
 	`"invoice_" + req.Status`:              {"invoice_paid", "invoice_unpaid", "invoice_void"},
 	`"power_" + state`:                     {"power_on", "power_off"},
 	`"stock_" + req.Kind`:                  {"stock_receive", "stock_issue", "stock_count"},

@@ -323,6 +323,13 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
 - A request never changes the booking or the bill. Refunds, date changes and
   cancelling are still done at the front desk.
 - Card numbers typed by mistake are removed before anything is saved.
+- **From the front desk (T190).** Admin and front desk staff answer the same
+  requests in the staff app under **Guest help**; the menu shows how many are
+  waiting. The hotel sees which person answered, the guest sees only the
+  hotel. A hotel PC needs the internet for this screen and nothing else.
+- **A link in the wrong hands.** Staff or the owner can replace a booking's
+  private link. The old one stops working at once and the new one goes to the
+  phone or email on the booking, at most three times a day.
 
 **Lost booking code.** On the hotel's page, **Find my booking → I don't have
 my booking code** texts the link to the phone number on the booking, once a
@@ -333,7 +340,8 @@ They give a rating and a comment, and may rate cleanliness, staff, comfort,
 location, facilities and value; what they skip counts as "not rated", never
 as zero. The hotel's page shows the average (from three reviews on), how the
 ratings are spread and the month of the stay. **See all reviews** lists every
-one, newest first. The hotel can reply, not remove. Guests and the hotel can
+one, newest first, and finds those that mention water, light, noise and other
+topics or a word. The hotel can reply, not remove. Guests and the hotel can
 report a review; it stays up until a person decides under Console → Guest
 reviews → Reported, and the decision goes in the activity log.
 
