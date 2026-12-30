@@ -288,3 +288,19 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
 @media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
 @media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}
+.bk-row .nm{flex:1;min-width:0}
+.bk-read{margin:18px 0}
+.bk-read .ac-diff{margin:12px 0}
+.bk-do p{margin:0 0 12px}
+.bk-line{border-top:1px solid var(--line);padding:16px clamp(16px,3vw,28px)}
+.bk-top{display:flex;gap:16px;justify-content:space-between;align-items:baseline}
+.bk-top .nm,.bk-could .nm{min-width:0;overflow-wrap:anywhere;flex:1}
+.bk-top small,.bk-could small{display:block;color:var(--text-2)}
+.bk-is{display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;color:var(--text-2);overflow-wrap:anywhere}
+.bk-is.off{color:var(--bad)}
+.bk-line .row{margin-top:10px}
+.bk-line .row:not(:has(>:not([style*="none"]))){display:none}
+.bk-pick{margin-top:14px;padding:14px;background:var(--surface-2);border-radius:var(--r-2,8px)}
+.bk-pick label.bk-could{display:flex;flex-direction:row;gap:12px;align-items:center;min-height:48px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.bk-pick .bk-could input{flex:none;margin:0;width:20px;height:20px}
+.bk-read~.form+.ac-note,.bk-read~.row{margin-top:18px}
