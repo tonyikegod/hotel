@@ -1,7 +1,7 @@
 # Guest experience: gap register
 
-30 December 2026. Checked against `main` at `89b3020` plus the two draft pull
-requests T188 (#212), T189 (#213), T190 and T191. It answers the brief "Competitive Gap Closure".
+30 December 2026. Checked against `main` at `9f702cd` plus the four draft pull
+requests T188 (#212), T189 (#213), T190 (#215) and T191 (#216). It answers the brief "Competitive Gap Closure".
 
 - **Verified**: built, and an automated test covers it end to end.
 - **Partial**: some of it is built; what is missing is written down.
@@ -56,11 +56,11 @@ company or hotel took part.
 | Search reviews by topic and word | Verified in T189 | Eight topics found by whole words, with counts; says "mentions", never good or bad. `TestReviewTopics` | |
 | Written summaries of reviews | Absent | | AI only with the owner's approval |
 | Writing back to a guest whose review was removed | Absent | | Owner: is there an appeal? |
-| What is known, unknown or old about a hotel | Partial | Setup checklist and location grades exist; no "last checked" date for facilities | With #209 |
+| What is known, unknown or old about a hotel | Partial | Setup checklist and location grades exist; no "last checked" date for facilities | Next |
 
 ## D. Finding and comparing
 
-Agent C's #209 owns search and result cards.
+Search and result cards are T187, now on main.
 
 | Requirement | State | Where, and the test |
 |---|---|---|
@@ -95,7 +95,7 @@ agreement.
 | # | Scenario | State | Test or reason |
 |---|---|---|---|
 | 01 | Wrong or similar city | Verified | `TestSearchForgivesSpelling` |
-| 02 | Unclear landmark | Partial | `TestLandmarksOnThePublicPage`; asking which one is with #209 |
+| 02 | Unclear landmark | Partial | `TestLandmarksOnThePublicPage`; one name in several towns is now asked, not guessed (T187) |
 | 03 | Poor GPS | Partial | `TestNearestHotelIsTheClosestAndStaysPrivate`; not tried on a phone |
 | 04 | No map pin | Verified | `TestNearWithoutPositions` |
 | 05 | Unknown facilities | Verified | `TestHotelPagesSayOnlyWhatWeKnow` |
@@ -138,7 +138,7 @@ agreement.
 | 42 | Hotel replies | Verified | `TestReviewAfterCheckout` |
 | 43 | Summary from few reviews | Verified for figures | None below three; there are no written summaries |
 | 44 | HTML in a review | Verified in T189 | `TestReviewAfterCheckout` |
-| 45 | Old hotel facts | Partial | #209 |
+| 45 | Old hotel facts | Partial | Free rooms are never shown from an old copy (`TestSearchNeverSaysFreeFromAnOldCopy`); facilities carry no "last checked" date |
 | 46 | Correcting a hotel | Verified | `TestReportsWaitForAPerson` |
 | 47 | Comparing with missing facts | Verified in T191 | `TestCompareHotels` |
 | 48 | Browser back | Partial | `TestGuestBrowser` runs only where Chromium is set up |
@@ -170,7 +170,7 @@ rival was measured.
 | Booking and payment | 8.5 | 9.2 | The merchant check, link expiry, no live payment |
 | Help and disputes | 3 | 9 | Refund steps, a named person to answer, how long to keep requests |
 | Reviews | 6 | 9.2 | Appeals |
-| Finding and comparing | 7 | 8.7 | #209; meals and step-free access aren't collected |
+| Finding and comparing | 7 | 8.7 | T187's sealed test on the real directory; meals and step-free access aren't collected |
 | Phones and access | 7.5 | 8.7 | Real phones, Safari, screen readers |
 | Proof in the real world | 3 | 3 | Everything marked blocked |
 
