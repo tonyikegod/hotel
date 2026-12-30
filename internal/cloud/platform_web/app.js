@@ -228,10 +228,10 @@ for(const form of document.querySelectorAll('form[action="/find"]')){
 }
 // ---- suggestions while typing: places, then hotels. Enter still searches.
 document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
- const form=box.form,list=document.createElement('ul');let timer,asked=0,at=-1;
+ const form=box.form,list=document.createElement('ul');let timer,asked=0,at=-1,pending;
  list.className='sug';list.id='sug-'+n;list.setAttribute('role','listbox');list.setAttribute('aria-label','Suggestions');
  for(const [k,v] of [['role','combobox'],['aria-autocomplete','list'],['aria-expanded','false'],['aria-controls',list.id]])box.setAttribute(k,v);
- const shut=()=>{asked++;clearTimeout(timer);list.remove();at=-1;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant')};
+ const shut=()=>{asked++;pending?.abort();clearTimeout(timer);list.remove();at=-1;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant')};
  const mark=i=>{const all=[...list.querySelectorAll('a')];at=(i+all.length+1)%(all.length+1);if(at===all.length)at=-1;all.forEach((a,j)=>a.setAttribute('aria-selected',j===at));
   if(at<0)box.removeAttribute('aria-activedescendant');else{box.setAttribute('aria-activedescendant',all[at].id);all[at].scrollIntoView({block:'nearest'})}};
  // T165: the list floats right under the box, above the dates and anything
@@ -255,17 +255,31 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
   timer=setTimeout(async()=>{
    const me=++asked;
    try{
-    const res=await fetch('/api/suggest?q='+encodeURIComponent(q.toLowerCase()));if(!res.ok||me!==asked)return;
+    pending=new AbortController();
+    const res=await fetch('/api/suggest?q='+encodeURIComponent(q.toLowerCase()),{signal:pending.signal});if(!res.ok||me!==asked)return;
     const found=await res.json();if(me!==asked)return;if(!found.length)return shut();
+    const choices=new FormData(form);
+    const filters=['min','max','rating','sort','pay','verified','open','free','cancel','has'];
+    const keep=choices.get('check_in')||+choices.get('adults')>1||+choices.get('children')||+choices.get('rooms')>1||
+     filters.some(k=>choices.get(k)&&choices.get(k)!=='distance');
     list.replaceChildren(...found.map((s,i)=>{
      const li=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),w=document.createElement('span');
      li.setAttribute('role','none');a.setAttribute('role','option');a.setAttribute('aria-selected','false');a.id=list.id+'-'+i;a.tabIndex=-1;a.href=s.url;
-     if(s.kind==='book'||((s.kind==='town'||s.kind==='state')&&new FormData(form).get('check_in'))) {
-      if(s.kind!=='book')a.href='/find?q='+encodeURIComponent(s.name);
-      const dest=new URL(a.href);
-      for(const key of ['check_in','check_out','adults','children','rooms']) {
-       const value=form.elements.namedItem(key)?.value;
-       if(value)dest.searchParams.set(key,value);
+     if(s.kind==='book'||(keep&&(s.kind==='town'||s.kind==='state'))){
+      const dest=new URL(s.kind==='book'?a.href:'/find',location.origin);
+      for(const key of ['check_in','check_out','adults','children','rooms']){
+       if(choices.get(key))dest.searchParams.set(key,choices.get(key));
+      }
+      if(s.kind!=='book'){
+       // A town name can occur in several states. Keep the selected place.
+       const [,root,state]=new URL(a.href).pathname.split('/');
+       if(state&&(root==='directory'||root==='hotels')){
+        dest.searchParams.set('state',decodeURIComponent(state));
+        if(s.kind==='town')dest.searchParams.set('city',s.name);
+       }else dest.searchParams.set('q',s.name);
+       for(const key of filters){
+        for(const v of choices.getAll(key))if(v&&v!=='distance')dest.searchParams.append(key,v);
+       }
       }
       a.href=dest.href;
      }
@@ -280,8 +294,8 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
   else if(e.key==='Enter'&&at>=0){e.preventDefault();list.querySelectorAll('a')[at].click()}
  });
  form.addEventListener('submit',shut);
- document.addEventListener('click',e=>{if(!form.contains(e.target))shut()});
- box.addEventListener('blur',()=>setTimeout(()=>{if(!form.contains(document.activeElement))shut()},200));
+ document.addEventListener('click',e=>{if(e.target!==box&&!list.contains(e.target))shut()});
+ box.addEventListener('blur',()=>setTimeout(()=>{if(!list.contains(document.activeElement)&&document.activeElement!==box)shut()},200));
 });
 
 // T182: the home search shows one line, the place, Near me and Search. Dates
@@ -290,8 +304,23 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
 document.querySelectorAll('form.trip').forEach(f=>{
  const more=f.querySelector('.trip-more'),d=f.querySelector('.trip-dates');if(!more||!d)return;
  const set=open=>{f.classList.toggle('compact',!open);more.setAttribute('aria-expanded',open);more.textContent=open?'Hide dates and guests':'Add dates and guests'};
- const held=()=>{if([...d.querySelectorAll('input')].some(i=>i.value!==i.defaultValue))set(true)};
+ const held=()=>{if(f.classList.contains('trip-ready'))return;if([...d.querySelectorAll('input')].some(i=>i.value!==i.defaultValue))set(true)};
  set(false);held();addEventListener('pageshow',held);addEventListener('load',held); // the browser puts back what was typed after this runs
  more.onclick=()=>{const open=f.classList.contains('compact');set(open);if(open)d.querySelector('input')?.focus()};
- f.querySelector('input[name=q]')?.addEventListener('pointerdown',()=>f.classList.contains('compact')&&set(true));
+ f.querySelector('input[name=q]')?.addEventListener('pointerdown',()=>!f.classList.contains('trip-ready')&&f.classList.contains('compact')&&set(true));
 });
+
+// T187: after a search on a phone, dates and guests fold away under one line
+// that says what they are. Without this script they all show, as before.
+{const f=document.querySelector('form.sbar'),q=f?.elements.namedItem('q');
+ if(f&&(q.value||new URLSearchParams(location.search).get('state'))){
+  const v=n=>f.elements.namedItem(n)?.value||'',b=document.createElement('button');b.type='button';b.className='sbar-more';
+  const day=x=>new Date(x+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),some=(n,one,many)=>n+' '+(n==1?one:many);
+  const words=()=>{const kids=+v('children'),rooms=+v('rooms');
+   return (v('check_in')&&v('check_out')?day(v('check_in'))+' to '+day(v('check_out'))+' · ':'')+some(v('adults')||1,'adult','adults')+(kids?', '+some(kids,'child','children'):'')+(rooms>1?', '+rooms+' rooms':'')};
+  const set=open=>{f.classList.toggle('slim',!open);b.setAttribute('aria-expanded',open);b.textContent=open?'Hide dates and guests':(v('check_in')&&v('check_out')?'':'Add dates · ')+words()+' ▾'};
+  b.onclick=()=>{const open=f.classList.contains('slim');set(open);if(open)f.elements.namedItem('check_in').focus()};
+  f.append(b);set(false);
+  f.addEventListener('invalid',()=>{if(!f.classList.contains('trip-ready'))set(true)},true); // never hide a field the browser wants put right
+  addEventListener('pageshow',()=>f.classList.contains('slim')&&set(false));
+ }}
