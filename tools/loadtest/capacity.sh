@@ -54,6 +54,9 @@ python3 - <<'PY' || die "test ports 8090 and 18091 must be free"
 import socket
 for port in (8090, 18091):
     with socket.socket() as s:
+        # A connection closed a moment ago holds the port for a minute; only
+        # a program still listening is in the way.
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind(("127.0.0.1", port))
 PY
 ulimit -n "$(ulimit -Hn)"
