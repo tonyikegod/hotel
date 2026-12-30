@@ -331,6 +331,12 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
   private link. The old one stops working at once and the new one goes to the
   phone or email on the booking, at most three times a day.
 
+**Compare hotels (T191).** Guests tick two to four hotels in the search
+results and see them side by side for the same dates and party: a free room or
+not, the total for the stay with taxes, free cancellation, ratings and
+facilities. The figures are the ones search shows. What a hotel hasn't told us
+says "Not listed", never "no", and no hotel is named the best.
+
 **Lost booking code.** On the hotel's page, **Find my booking → I don't have
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
