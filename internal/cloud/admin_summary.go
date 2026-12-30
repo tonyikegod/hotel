@@ -272,7 +272,7 @@ var ledgerKinds = map[string][3]string{
 	"failed": {`b.rowid id,i.tenant_id hotel,t.name,i.amount_kobo amount,i.period_start "from",i.period_end "to",i.rooms,b.updated_at at,b.kind||' · '||b.reference||CASE b.message WHEN '' THEN '' ELSE ' · '||b.message END note,b.status`,
 		`billing_attempts b JOIN billing_invoices i ON i.id=b.invoice_id JOIN tenants t ON t.id=i.tenant_id`, `b.status IN ('failed','refund_needed')`},
 	"adjusted": {`a.id,a.tenant_id hotel,coalesce(t.name,'') name,0 amount,'' "from",'' "to",0 rooms,a.created_at at,a.admin_email||' · '||a.details note,a.action status`,
-		`admin_audit a LEFT JOIN tenants t ON t.id=a.tenant_id`, `a.action IN ('billing_extend','billing_free','billing_free_end')`},
+		`admin_audit a LEFT JOIN tenants t ON t.id=a.tenant_id`, `a.action IN ('billing_extend','billing_free','billing_free_end','billing_price','billing_paid')`},
 }
 
 func (s *Server) ledger(ctx context.Context, q url.Values, page, size int) (map[string]any, error) {

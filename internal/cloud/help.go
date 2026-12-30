@@ -37,7 +37,7 @@ func (g HelpGuide) URL() string { return "/help/" + g.Slug }
 var helpFor = [][2]string{{"guests", "For guests"}, {"hotels", "For hotels"}, {"work", "For people looking for work"}}
 
 func helpGuides(b BillingSettings) []HelpGuide {
-	free := freeWords(b.TrialDays)
+	free := freeWords(b.FreeDays())
 	if free != "" {
 		free += ", and you don't need a card to start."
 	} else {

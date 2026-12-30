@@ -11,21 +11,44 @@ import (
 
 // BillingSettings are the platform's prices, set in the admin console.
 type BillingSettings struct {
-	PricePerRoomKobo int64  `json:"price_per_room_kobo"`
-	MinimumKobo      int64  `json:"minimum_kobo"`
-	TrialDays        int    `json:"trial_days"`
-	GraceDays        int    `json:"grace_days"`
-	UpdatedAt        string `json:"updated_at"`
+	PricePerRoomKobo int64 `json:"price_per_room_kobo"`
+	MinimumKobo      int64 `json:"minimum_kobo"`
+	TrialDays        int   `json:"trial_days"`
+	GraceDays        int   `json:"grace_days"`
+	// T185; each is off at 0.
+	ExtraAfter     int    `json:"extra_after"`     // rooms after this many cost ExtraRoomKobo each
+	ExtraRoomKobo  int64  `json:"extra_room_kobo"` //
+	YearMonths     int    `json:"year_months"`     // a year at once costs this many months
+	FoundingHotels int    `json:"founding_hotels"` // the first so many new hotels
+	FoundingDays   int    `json:"founding_days"`   // get this many free days
+	CountHighest   bool   `json:"count_highest"`   // bill the most rooms of the last 31 days
+	FoundingLeft   int    `json:"founding_left"`   // places left, counted when read
+	UpdatedAt      string `json:"updated_at"`
+}
+
+// FreeDays is the free time a hotel that joins now gets.
+func (b BillingSettings) FreeDays() int {
+	if b.FoundingLeft > 0 {
+		return max(b.FoundingDays, b.TrialDays)
+	}
+	return b.TrialDays
 }
 
 func (c *Control) BillingSettings(ctx context.Context) (BillingSettings, error) {
 	var b BillingSettings
-	err := c.db.QueryRowContext(ctx, `SELECT price_per_room_kobo, minimum_kobo, trial_days, grace_days, updated_at
-		FROM billing_settings WHERE id = 1`).Scan(&b.PricePerRoomKobo, &b.MinimumKobo, &b.TrialDays, &b.GraceDays, &b.UpdatedAt)
+	// A hotel that just joined and has no subscription record yet takes a
+	// place too, so the pages never promise more places than there are.
+	err := c.db.QueryRowContext(ctx, `SELECT price_per_room_kobo, minimum_kobo, trial_days, grace_days, extra_after, extra_room_kobo,
+		year_months, founding_hotels, founding_days, count_highest, updated_at,
+		CASE WHEN founding_hotels = 0 THEN 0 ELSE max(0, founding_hotels - (SELECT count(*) FROM subscriptions WHERE founding = 1)
+			- (SELECT count(*) FROM tenants WHERE id NOT IN (SELECT tenant_id FROM subscriptions))) END
+		FROM billing_settings WHERE id = 1`).Scan(&b.PricePerRoomKobo, &b.MinimumKobo, &b.TrialDays, &b.GraceDays, &b.ExtraAfter, &b.ExtraRoomKobo,
+		&b.YearMonths, &b.FoundingHotels, &b.FoundingDays, &b.CountHighest, &b.UpdatedAt, &b.FoundingLeft)
 	return b, err
 }
 
-func (c *Control) SetBillingSettings(ctx context.Context, b BillingSettings) error {
+// check says what is wrong with prices before they are saved or tried.
+func (b BillingSettings) check() error {
 	switch {
 	case b.PricePerRoomKobo < 0 || b.MinimumKobo < 0:
 		return bad("prices cannot be negative")
@@ -35,9 +58,28 @@ func (c *Control) SetBillingSettings(ctx context.Context, b BillingSettings) err
 		return bad("the trial must be between 0 and 365 days")
 	case b.GraceDays < 0 || b.GraceDays > 60:
 		return bad("the grace period must be between 0 and 60 days")
+	case b.ExtraAfter < 0 || b.ExtraAfter > 10_000 || b.ExtraRoomKobo < 0:
+		return bad("the number of rooms and the price for extra rooms cannot be negative")
+	case b.ExtraAfter > 0 && b.ExtraRoomKobo > b.PricePerRoomKobo:
+		return bad("extra rooms should not cost more than the first ones")
+	case b.YearMonths < 0 || b.YearMonths > 12:
+		return bad("a year can cost between 1 and 12 months; 0 switches yearly payment off")
+	case b.FoundingHotels < 0 || b.FoundingHotels > 100_000 || b.FoundingDays < 0 || b.FoundingDays > 730:
+		return bad("the first hotels can get at most 730 free days")
+	case b.FoundingHotels > 0 && b.FoundingDays <= b.TrialDays:
+		return bad("the first hotels should get more free days than everybody else")
+	}
+	return nil
+}
+
+func (c *Control) SetBillingSettings(ctx context.Context, b BillingSettings) error {
+	if err := b.check(); err != nil {
+		return err
 	}
 	_, err := c.db.ExecContext(ctx, `UPDATE billing_settings SET price_per_room_kobo = ?, minimum_kobo = ?, trial_days = ?,
-		grace_days = ?, updated_at = ? WHERE id = 1`, b.PricePerRoomKobo, b.MinimumKobo, b.TrialDays, b.GraceDays, c.ts())
+		grace_days = ?, extra_after = ?, extra_room_kobo = ?, year_months = ?, founding_hotels = ?, founding_days = ?,
+		count_highest = ?, updated_at = ? WHERE id = 1`, b.PricePerRoomKobo, b.MinimumKobo, b.TrialDays, b.GraceDays,
+		b.ExtraAfter, b.ExtraRoomKobo, b.YearMonths, b.FoundingHotels, b.FoundingDays, b.CountHighest, c.ts())
 	return err
 }
 
@@ -52,22 +94,32 @@ type Subscription struct {
 	CardAuth   string // secret: never returned or logged
 	CardLabel  string
 	CardEmail  string
+	Founding   bool // one of the first hotels, with their longer free time
+	Yearly     bool // the saved card pays a year at a time
+	// A price agreed with this hotel alone, until OwnUntil ("" = no end).
+	OwnPrice, OwnMinimum sql.NullInt64
+	OwnUntil             string
 }
 
-const subCols = `tenant_id, due_date, anchor_day, trial, auto_charge, card_auth, card_label, card_email, free`
+const subCols = `tenant_id, due_date, anchor_day, trial, auto_charge, card_auth, card_label, card_email, free, founding, yearly,
+	own_price_kobo, own_minimum_kobo, own_until`
 
 func scanSub(sc interface{ Scan(...any) error }) (Subscription, error) {
 	var s Subscription
-	err := sc.Scan(&s.TenantID, &s.DueDate, &s.AnchorDay, &s.Trial, &s.AutoCharge, &s.CardAuth, &s.CardLabel, &s.CardEmail, &s.Free)
+	err := sc.Scan(&s.TenantID, &s.DueDate, &s.AnchorDay, &s.Trial, &s.AutoCharge, &s.CardAuth, &s.CardLabel, &s.CardEmail, &s.Free,
+		&s.Founding, &s.Yearly, &s.OwnPrice, &s.OwnMinimum, &s.OwnUntil)
 	return s, err
 }
 
 // EnsureSubscriptions gives every hotel without a subscription a free trial
 // counted from the day it signed up. Hotels get their record here rather
-// than at signup, so the signup code is not involved.
+// than at signup, so the signup code is not involved. While there are places
+// left among the first hotels (T185), they go in order of joining.
 func (c *Control) EnsureSubscriptions(ctx context.Context, trialDays int) error {
+	c.mu.Lock() // two requests at once must not both take the last place
+	defer c.mu.Unlock()
 	rows, err := c.db.QueryContext(ctx, `SELECT id, created_at FROM tenants
-		WHERE id NOT IN (SELECT tenant_id FROM subscriptions)`)
+		WHERE id NOT IN (SELECT tenant_id FROM subscriptions) ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -85,14 +137,27 @@ func (c *Control) EnsureSubscriptions(ctx context.Context, trialDays int) error 
 		list = append(list, p)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil || len(list) == 0 {
+		return err
+	}
+	var places, founding, longer int
+	if err := c.db.QueryRowContext(ctx, `SELECT founding_hotels, founding_days, (SELECT count(*) FROM subscriptions WHERE founding = 1)
+		FROM billing_settings WHERE id = 1`).Scan(&places, &longer, &founding); err != nil {
+		return err
+	}
 	for _, p := range list {
+		days, first := trialDays, founding < places
+		if first {
+			days = max(longer, trialDays)
+			founding++
+		}
 		start := lagosDate(c.now())
 		if t, err := time.Parse(time.RFC3339, p.created); err == nil {
 			start = lagosDate(t)
 		}
-		due := addDays(start, trialDays)
-		if _, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO subscriptions (tenant_id, due_date, anchor_day, updated_at)
-			VALUES (?, ?, ?, ?)`, p.id, due, dayOf(due), c.ts()); err != nil {
+		due := addDays(start, days)
+		if _, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO subscriptions (tenant_id, due_date, anchor_day, founding, updated_at)
+			VALUES (?, ?, ?, ?, ?)`, p.id, due, dayOf(due), first, c.ts()); err != nil {
 			return err
 		}
 	}
@@ -129,6 +194,51 @@ func (c *Control) SetBillingState(ctx context.Context, tenantID int64, state str
 	return err
 }
 
+// SetBillingStateFor is SetBillingState for the billing run: it changes
+// nothing if the hotel paid or got free days since sub was read, so a payment
+// that arrives at the same moment is never undone.
+func (c *Control) SetBillingStateFor(ctx context.Context, sub Subscription, state string) (bool, error) {
+	res, err := c.db.ExecContext(ctx, `UPDATE tenants SET billing_state = ? WHERE id = ? AND EXISTS
+		(SELECT 1 FROM subscriptions WHERE tenant_id = ? AND due_date = ? AND free = ? AND trial = ?)`,
+		state, sub.TenantID, sub.TenantID, sub.DueDate, sub.Free, sub.Trial)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// SetYearly is whether the saved card pays a year at a time.
+func (c *Control) SetYearly(ctx context.Context, tenantID int64, on bool) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE subscriptions SET yearly = ?, updated_at = ? WHERE tenant_id = ?`, on, c.ts(), tenantID)
+	return err
+}
+
+// SetOwnPrice agrees a price with one hotel, or with price nil goes back to
+// everybody's. It applies from the next bill.
+func (c *Control) SetOwnPrice(ctx context.Context, tenantID int64, price, minimum *int64, until string) error {
+	for _, v := range []*int64{price, minimum} {
+		if v != nil && (*v < 0 || *v > 1_000_000_000) {
+			return bad("that price is not right; prices are in naira per month")
+		}
+	}
+	if price == nil {
+		minimum, until = nil, ""
+	}
+	if until != "" && parseDay(until).IsZero() {
+		return bad("choose the last day of the price")
+	}
+	res, err := c.db.ExecContext(ctx, `UPDATE subscriptions SET own_price_kobo = ?, own_minimum_kobo = ?, own_until = ?, updated_at = ?
+		WHERE tenant_id = ?`, price, minimum, until, c.ts(), tenantID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return hotel.ErrNotFound
+	}
+	return nil
+}
+
 // SaveCard keeps a reusable card from a successful payment. Automatic
 // charging stays as the owner set it.
 func (c *Control) SaveCard(ctx context.Context, tenantID int64, auth, label, email string) error {
@@ -157,6 +267,11 @@ type Invoice struct {
 	Rooms            int    `json:"rooms"`
 	PricePerRoomKobo int64  `json:"price_per_room_kobo"`
 	AmountKobo       int64  `json:"amount_kobo"`
+	ExtraRooms       int    `json:"extra_rooms,omitempty"`     // of Rooms, how many at ExtraRoomKobo
+	ExtraRoomKobo    int64  `json:"extra_room_kobo,omitempty"` //
+	RoomsDay         string `json:"rooms_day,omitempty"`       // the earlier day this many rooms were on
+	YearKobo         int64  `json:"year_kobo,omitempty"`       // the price of a year at once, if offered
+	Months           int    `json:"months"`                    // 1, or 12 once paid for a year
 	Status           string `json:"status"`
 	PaidAt           string `json:"paid_at,omitempty"`
 	PaidBy           string `json:"paid_by,omitempty"`
@@ -164,12 +279,14 @@ type Invoice struct {
 	CreatedAt        string `json:"created_at"`
 }
 
-const invCols = `id, tenant_id, period_start, period_end, rooms, price_per_room_kobo, amount_kobo, status, paid_at, paid_by, paid_reference, created_at`
+const invCols = `id, tenant_id, period_start, period_end, rooms, price_per_room_kobo, amount_kobo, status, paid_at, paid_by, paid_reference, created_at,
+	extra_rooms, extra_room_kobo, rooms_day, year_kobo, months`
 
 func scanInv(sc interface{ Scan(...any) error }) (Invoice, error) {
 	var i Invoice
 	err := sc.Scan(&i.ID, &i.TenantID, &i.PeriodStart, &i.PeriodEnd, &i.Rooms, &i.PricePerRoomKobo, &i.AmountKobo,
-		&i.Status, &i.PaidAt, &i.PaidBy, &i.PaidReference, &i.CreatedAt)
+		&i.Status, &i.PaidAt, &i.PaidBy, &i.PaidReference, &i.CreatedAt,
+		&i.ExtraRooms, &i.ExtraRoomKobo, &i.RoomsDay, &i.YearKobo, &i.Months)
 	return i, err
 }
 
@@ -178,9 +295,11 @@ func scanInv(sc interface{ Scan(...any) error }) (Invoice, error) {
 // change never alters a bill that was issued).
 func (c *Control) IssueInvoice(ctx context.Context, inv Invoice) (Invoice, bool, error) {
 	res, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO billing_invoices
-		(tenant_id, period_start, period_end, rooms, price_per_room_kobo, amount_kobo, status, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`,
-		inv.TenantID, inv.PeriodStart, inv.PeriodEnd, inv.Rooms, inv.PricePerRoomKobo, inv.AmountKobo, c.ts())
+		(tenant_id, period_start, period_end, rooms, price_per_room_kobo, amount_kobo, status, created_at,
+		 extra_rooms, extra_room_kobo, rooms_day, year_kobo)
+		VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+		inv.TenantID, inv.PeriodStart, inv.PeriodEnd, inv.Rooms, inv.PricePerRoomKobo, inv.AmountKobo, c.ts(),
+		inv.ExtraRooms, inv.ExtraRoomKobo, inv.RoomsDay, inv.YearKobo)
 	if err != nil {
 		return Invoice{}, false, err
 	}
@@ -206,6 +325,24 @@ func (c *Control) OpenInvoice(ctx context.Context, tenantID int64, periodStart s
 		return i, false, nil
 	}
 	return i, err == nil, err
+}
+
+// OpenInvoices are all unpaid bills by hotel, the newest of each.
+func (c *Control) OpenInvoices(ctx context.Context) (map[int64]Invoice, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT `+invCols+` FROM billing_invoices WHERE status = 'open' ORDER BY period_start`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]Invoice{}
+	for rows.Next() {
+		i, err := scanInv(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[i.TenantID] = i
+	}
+	return out, rows.Err()
 }
 
 func (c *Control) Invoices(ctx context.Context, tenantID int64, limit int) ([]Invoice, error) {
@@ -244,6 +381,12 @@ func (c *Control) SettleInvoice(ctx context.Context, inv Invoice, by, reference,
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return false, nil
+	}
+	if inv.Months == 12 { // the owner took the year offered on this bill
+		if _, err := tx.ExecContext(ctx, `UPDATE billing_invoices SET amount_kobo = ?, months = 12, period_end = ? WHERE id = ?`,
+			inv.AmountKobo, inv.PeriodEnd, inv.ID); err != nil {
+			return false, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET due_date = ?, anchor_day = ?, trial = 0, updated_at = ?
 		WHERE tenant_id = ?`, newDue, anchor, c.ts(), inv.TenantID); err != nil {
@@ -306,6 +449,8 @@ type Attempt struct {
 	Reference string `json:"reference"`
 	InvoiceID int64  `json:"invoice_id"`
 	Kind      string `json:"kind"`
+	Amount    int64  `json:"amount_kobo"` // asked for; 0 on payments from before T185
+	Months    int    `json:"months"`
 	Status    string `json:"status"`
 	Message   string `json:"message,omitempty"`
 	CreatedAt string `json:"created_at"`
@@ -316,8 +461,8 @@ type Attempt struct {
 // most once a day.
 func (c *Control) AddAttempt(ctx context.Context, a Attempt) (bool, error) {
 	res, err := c.db.ExecContext(ctx, `INSERT OR IGNORE INTO billing_attempts
-		(reference, invoice_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)`,
-		a.Reference, a.InvoiceID, a.Kind, c.ts(), c.ts())
+		(reference, invoice_id, kind, status, amount_kobo, months, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
+		a.Reference, a.InvoiceID, a.Kind, a.Amount, max(1, a.Months), c.ts(), c.ts())
 	if err != nil {
 		return false, err
 	}
@@ -327,12 +472,40 @@ func (c *Control) AddAttempt(ctx context.Context, a Attempt) (bool, error) {
 
 func (c *Control) AttemptByReference(ctx context.Context, ref string) (Attempt, error) {
 	var a Attempt
-	err := c.db.QueryRowContext(ctx, `SELECT reference, invoice_id, kind, status, message, created_at
-		FROM billing_attempts WHERE reference = ?`, ref).Scan(&a.Reference, &a.InvoiceID, &a.Kind, &a.Status, &a.Message, &a.CreatedAt)
+	err := c.db.QueryRowContext(ctx, `SELECT `+attCols+`
+		FROM billing_attempts a WHERE reference = ?`, ref).Scan(a.into()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, hotel.ErrNotFound
 	}
 	return a, err
+}
+
+const attCols = `a.reference, a.invoice_id, a.kind, a.status, a.message, a.created_at, a.amount_kobo, a.months`
+
+func (a *Attempt) into() []any {
+	return []any{&a.Reference, &a.InvoiceID, &a.Kind, &a.Status, &a.Message, &a.CreatedAt, &a.Amount, &a.Months}
+}
+
+// PendingAttempts are payments whose outcome we never heard, started between
+// 10 minutes and 3 days ago: the owner may have paid while a webhook was lost.
+func (c *Control) PendingAttempts(ctx context.Context, limit int) ([]Attempt, error) {
+	now := c.now()
+	return c.attempts(ctx, `a.status = 'pending' AND a.created_at > ? AND a.created_at < ? ORDER BY a.updated_at LIMIT ?`,
+		stamp(now.Add(-72*time.Hour)), stamp(now.Add(-10*time.Minute)), limit)
+}
+
+// PendingCard is the automatic charge of a bill whose outcome isn't known.
+func (c *Control) PendingCard(ctx context.Context, invoiceID int64) (Attempt, bool, error) {
+	l, err := c.attempts(ctx, `a.invoice_id = ? AND a.kind = 'card' AND a.status = 'pending' ORDER BY a.created_at LIMIT 1`, invoiceID)
+	if err != nil || len(l) == 0 {
+		return Attempt{}, false, err
+	}
+	return l[0], true, nil
+}
+
+// Looked moves a payment that is still unknown to the back of the line.
+func (c *Control) Looked(ctx context.Context, ref string) {
+	c.db.ExecContext(ctx, `UPDATE billing_attempts SET updated_at = ? WHERE reference = ? AND status = 'pending'`, c.ts(), ref)
 }
 
 // SetAttempt records the outcome of a charge. A final status (success,
@@ -348,9 +521,11 @@ func (c *Control) SetAttempt(ctx context.Context, ref, status, msg string) (bool
 }
 
 func (c *Control) Attempts(ctx context.Context, tenantID int64, limit int) ([]Attempt, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT a.reference, a.invoice_id, a.kind, a.status, a.message, a.created_at
-		FROM billing_attempts a JOIN billing_invoices i ON i.id = a.invoice_id
-		WHERE i.tenant_id = ? ORDER BY a.created_at DESC LIMIT ?`, tenantID, limit)
+	return c.attempts(ctx, `a.invoice_id IN (SELECT id FROM billing_invoices WHERE tenant_id = ?) ORDER BY a.created_at DESC LIMIT ?`, tenantID, limit)
+}
+
+func (c *Control) attempts(ctx context.Context, where string, args ...any) ([]Attempt, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT `+attCols+` FROM billing_attempts a WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +533,7 @@ func (c *Control) Attempts(ctx context.Context, tenantID int64, limit int) ([]At
 	out := []Attempt{}
 	for rows.Next() {
 		var a Attempt
-		if err := rows.Scan(&a.Reference, &a.InvoiceID, &a.Kind, &a.Status, &a.Message, &a.CreatedAt); err != nil {
+		if err := rows.Scan(a.into()...); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -393,7 +568,7 @@ func (c *Control) ReleaseNotice(ctx context.Context, key, channel string) {
 // (RFC 3339 UTC), and how many subscription payments need a refund.
 func (c *Control) SubscriptionTotals(ctx context.Context, from, to string) (kobo int64, refunds int, err error) {
 	err = c.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_kobo), 0) FROM billing_invoices
-		WHERE status = 'paid' AND paid_by IN ('link', 'card') AND paid_at >= ? AND paid_at < ?`, from, to).Scan(&kobo)
+		WHERE status = 'paid' AND paid_by IN ('link', 'card', 'hand') AND paid_at >= ? AND paid_at < ?`, from, to).Scan(&kobo)
 	if err != nil {
 		return
 	}

@@ -248,7 +248,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 			s.writeErr(w, e)
 			return
 		}
-		d["Free"], d["Tiles"] = freeWords(b.TrialDays), firstPlaces
+		d["Free"], d["Tiles"] = freeWords(b.FreeDays()), firstPlaces
 	}
 	own := s.ownWords(r.Context(), r.URL.Path)
 	if d["Title"] = own.Title; own.Title == "" {

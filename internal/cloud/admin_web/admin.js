@@ -360,7 +360,7 @@ function hotelPick() {
 
 function oneHotel() {
   return {
-    h: null, bills: null, log: null, secret: null, view: 'about', err: '', days: 7, why: '', note: '', stop: false, hide: '', opener: null,
+    h: null, bills: null, log: null, secret: null, view: 'about', err: '', own: { price: '', minimum: '', until: '' }, days: 7, why: '', note: '', stop: false, hide: '', opener: null,
     async init() { this.opener = document.activeElement; await this.look(); },
     shut() { this.set({ id: '' }, true); backTo(this.opener); },
     async look() {
@@ -372,6 +372,8 @@ function oneHotel() {
     },
     seen(h) { return h.mode === 'cloud' ? ['Online only', 'blue'] : h.online ? ['PC online', 'good'] : !h.last_seen ? ['PC never connected', 'bad'] : ['PC silent since ' + fmtTime(h.last_seen), h.offline_long ? 'bad' : 'warn']; },
     async change(path, body, done) { const r = await this.act('/hotels/' + this.h.id + path, body, done); if (r) { this.why = this.note = ''; this.stop = false; await this.look(); this.again(); } return r; },
+    async paidByHand(i, months) { const kobo = months === 12 ? i.year_kobo : i.amount_kobo; if (!await this.ask('Did ' + naira(kobo) + ' arrive?', 'Check your bank first. ' + this.h.name + ' is marked as paid for ' + (months === 12 ? 'a year' : 'one month') + '. This can’t be taken back here.', 'It arrived')) return; await this.change('/billing/paid', { invoice: i.id, months, reason: this.why }, 'Bill paid'); },
+    async ownPrice(end) { const o = this.own; if (await this.change('/billing/price', { price_per_room_kobo: end ? null : toKobo(o.price), minimum_kobo: end || o.minimum === '' ? null : toKobo(o.minimum), until: end ? '' : o.until, reason: this.why }, 'Saved for its next bill')) this.own = { price: '', minimum: '', until: '' }; },
     async history() { this.view = 'history'; if (!this.log) try { this.log = await this.api('GET', '/hotels/' + this.h.id + '/audit'); } catch (e) { this.toast(e.message, true); } },
     async suspend(on) { if (!on && !await this.ask('Switch booking back on?', this.h.name + ' can take online bookings again.', 'Switch on')) return; await this.change('/suspend', { suspended: on, reason: on ? this.why : '' }, on ? 'Online booking stopped' : 'Online booking is back on'); },
     async password() {
@@ -394,15 +396,24 @@ function followUps() { return { ...feed(p => '/list/' + (p.done ? 'tasks_closed'
   async flip(t) { if (await this.act('/tasks', { action: t.closed ? 'reopen' : 'close', id: t.id, hotel: t.hotel }, t.closed ? 'Open again' : 'Done')) { this.reload(); this.count(); } } }; }
 
 // ---- money ----
-function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?' + query({ kind: p.kind || 'open', q: p.q, page: p.page, months: 1 })), set_: null, refer: null,
+function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?' + query({ kind: p.kind || 'open', q: p.q, page: p.page, months: 1 })), set_: null, refer: null, tried: null,
   start() { this.prices(); this.$watch('route', () => this.prices()); },
   async prices() {
     if (this.p.kind !== 'prices' || this.set_) return;
-    try { const p = await this.api('GET', '/billing/settings'); this.set_ = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at }; if (this.can('all')) this.refer = (await this.api('GET', '/directory')).days; } catch (e) { this.toast(e.message, true); }
+    try { const p = await this.api('GET', '/billing/settings'); this.set_ = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, after: p.extra_after, extra: p.extra_room_kobo / 100, yearFree: p.year_months ? 12 - p.year_months : 0, first: p.founding_hotels, firstDays: p.founding_days, left: p.founding_hotels ? p.founding_left : null, highest: p.count_highest, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at, run: p.last_run }; if (this.can('all')) this.refer = (await this.api('GET', '/directory')).days; } catch (e) { this.toast(e.message, true); }
   },
+  body() {
+    const s = this.set_, free = Number(s.yearFree);
+    return { price_per_room_kobo: toKobo(s.price), minimum_kobo: toKobo(s.minimum), extra_after: Number(s.after), extra_room_kobo: toKobo(s.extra), year_months: free ? 12 - free : 0,
+      founding_hotels: Number(s.first), founding_days: Number(s.firstDays), count_highest: !!s.highest, trial_days: Number(s.trial), grace_days: Number(s.grace) };
+  },
+  // The owner's plan of December 2026: a starting point, saved only on Save.
+  suggest() { this.tried = null; Object.assign(this.set_, { price: 1500, minimum: 7500, after: 50, extra: 1000, yearFree: 2, first: 100, firstDays: 365, left: null, highest: true, trial: 30, grace: 3 }); },
+  async tryPrices() { this.busy = true; try { this.tried = await this.api('POST', '/billing/preview', this.body()); } catch (e) { this.toast(e.message, true); } this.busy = false; },
+  ranWords(r) { return 'Bills last checked ' + fmtTime(r.at) + ': ' + plural(r.hotels, 'hotel') + ' in ' + (r.took_ms / 1000).toFixed(1) + ' seconds, ' + plural(r.bills, 'new bill') + ', ' + plural(r.messages, 'reminder') + ' sent' + (r.unsent ? ', ' + r.unsent + ' to try again' : '') + (r.errors ? ', ' + plural(r.errors, 'problem') : '') + '.'; },
   async savePrices() {
-    const s = this.set_; if (!await this.ask('Change the prices?', 'Each hotel pays the new price from its next bill. Bills already sent keep their amount.', 'Change')) return;
-    if (await this.act('/billing/settings', { price_per_room_kobo: toKobo(s.price), minimum_kobo: toKobo(s.minimum), trial_days: Number(s.trial), grace_days: Number(s.grace) }, 'Prices saved')) { this.set_ = null; this.prices(); }
+    if (!await this.ask('Change the prices?', 'Each hotel pays the new price from its next bill. Bills already sent keep their amount.', 'Change')) return;
+    if (await this.act('/billing/settings', this.body(), 'Prices saved')) { this.set_ = this.tried = null; this.prices(); }
   } }; }
 
 function featured() { return { ...feed(p => '/list/feature?' + query({ q: p.q, page: p.page })), ...hotelPick(), o: null, from: '', until: '',

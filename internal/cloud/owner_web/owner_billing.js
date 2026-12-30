@@ -7,13 +7,13 @@ function ownerBilling() {
     unpaid() { return this.st && this.st.tenant.billing_state === 'suspended'; },
     billState(s) { return BILL_STATES[s] || label(s); },
     async loadBilling() { try { this.bill = await this.api('GET', '/billing'); } catch (e) { this.toast(e.message, true); } },
-    async payBill() {
+    async payBill(months) {
       this.busy = true;
-      try { const r = await this.api('POST', '/billing/pay'); window.location.href = r.url; }
+      try { const r = await this.api('POST', '/billing/pay', { months }); window.location.href = r.url; }
       catch (e) { this.toast(e.message, true); this.busy = false; }
     },
-    async setAuto(on) {
-      try { await this.api('POST', '/billing/auto', { on }); this.toast(on ? 'Your card will be charged automatically' : 'Automatic payment switched off'); await this.loadBilling(); }
+    async setAuto(on, yearly) {
+      try { await this.api('POST', '/billing/auto', yearly === undefined ? { on } : { on, yearly }); this.toast(on ? 'Your card will be charged automatically' : 'Automatic payment switched off'); await this.loadBilling(); }
       catch (e) { this.toast(e.message, true); }
     },
     async forgetCard() {
