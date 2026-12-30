@@ -8,7 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="/platform_web/logo.svg">
 <link rel="stylesheet" href="assets/app.css">
 <style>
-p a:not(.btn),.note a:not(.btn){text-decoration:underline}
+p a:not(.btn),.note a:not(.btn),.err a{text-decoration:underline}
+.hp-talk li.mark{background:none;margin:0;padding:0 14px;color:var(--muted)}.hp-talk li.mark p{display:inline;margin:0 0 0 4px}.fact .error{color:var(--bad)}
 /* T87: colours come from the staff app's app.css, the same blue */
 /* T128: the app shell */
 .owner-shell .side .place img{width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
@@ -300,7 +301,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <button type="button" class="btn sm ghost" x-show="hpOne.request.taken_by==='Owner'" :disabled="busy" @click="hpSend('gave_back')">Give it back</button>
           <button type="button" class="btn sm ghost" :disabled="busy" :aria-pressed="hpOne.request.urgent" @click="hpSend(hpOne.request.urgent?'not_urgent':'urgent')" x-text="hpOne.request.urgent?'Not urgent any more':'Mark urgent'"></button></div>
         <button type="button" class="btn sm ghost" x-show="hpOne.earlier" :disabled="busy" @click="hpEarlier()">Show earlier messages</button>
-        <ol class="hp-talk" tabindex="0" aria-label="What was said"><template x-for="(l,i) in hpOne.log" :key="l.id||i"><li :class="l.private?'note-line':l.who"><b x-text="l.private?'Private note'+(l.by&&l.by!=='Owner'?' by '+l.by:''):({guest:'Guest',hotel:l.by&&l.by!=='Owner'?l.by:'You',ghms:'ghms.ng support'})[l.who]"></b> <small class="muted" x-text="fmtTime(l.at)"></small><p x-text="l.words||({looking:'Said you are looking into it.',solved:'Closed the request.',ghms_asked:'Asked ghms.ng to look too.',took: 'Took this request.', gave_back: 'Gave it back.', urgent: 'Marked it urgent.', not_urgent: 'Took off the urgent mark.'})[l.did]"></p></li></template></ol>
+        <ol class="hp-talk" tabindex="0" aria-label="What was said"><template x-for="(l,i) in hpOne.log" :key="l.id||i"><li :class="HP_MARKS[l.did]?'mark':l.private?'note-line':l.who"><b x-text="HP_MARKS[l.did]?(l.by==='Owner'?'You':l.by||'ghms.ng support'):l.private?'Private note'+(l.by&&l.by!=='Owner'?' by '+l.by:''):({guest:'Guest',hotel:l.by&&l.by!=='Owner'?l.by:'You',ghms:'ghms.ng support'})[l.who]"></b> <small class="muted" x-text="fmtTime(l.at)"></small><p x-text="l.words||({looking:'Said you are looking into it.',solved:'Closed the request.',ghms_asked:'Asked ghms.ng to look too.',took: 'took this request', gave_back: 'gave it back', urgent: 'marked it urgent', not_urgent: 'took off the urgent mark'})[l.did]"></p></li></template></ol>
       <form @submit.prevent="hpSend('wrote')"><label>Your answer (the guest sees it)<textarea x-model="hpText" rows="3" maxlength="1000"></textarea></label>
         <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><template x-if="hpOne.request.status!=='closed'"><button type="button" class="btn" :disabled="busy||!hpText.trim()" @click="hpSend('wrote')">Send answer</button></template>
           <template x-if="!['closed','resolved'].includes(hpOne.request.status)"><button type="button" class="btn ghost" :disabled="busy||!hpText.trim()" @click="hpSend('resolved')">Send and mark sorted out</button></template>

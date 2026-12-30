@@ -28,6 +28,7 @@ function ownerHelp() {
       try { const r = await this.api('POST', '/help/new-link', { ref: this.hpOne.request.ref }); this.toast(r.told ? 'Done. The guest gets the new link by message.' : 'Done, but we could not message this guest. They can use Find my booking on your page.'); }
       catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    HP_MARKS,
     // A long conversation opens at its newest lines.
     async hpEarlier() {
       const one = this.hpOne;
