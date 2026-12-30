@@ -614,6 +614,10 @@
     <template x-if="view==='content' && !ctReady"><div aria-busy="true"><h1>Booking page</h1><span class="sr">Opening the booking page</span><span class="skel" style="height:220px"></span><span class="skel tall"></span></div></template>
     <template x-if="view==='content' && ctReady"><div x-html="ctPage"></div></template>
 
+    <!-- ---------- GUEST HELP (T190, guesthelp.js) ---------- -->
+    <template x-if="view==='guesthelp' && !ghReady"><div aria-busy="true"><h1>Guest help</h1><span class="skel tall"></span></div></template>
+    <template x-if="view==='guesthelp' && ghReady"><div x-html="ghPage"></div></template>
+
     <!-- ---------- MAINTENANCE (T19, maintenance.js) ---------- -->
     <template x-if="view==='maintenance' && mtNew">
     <div>

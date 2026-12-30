@@ -15,6 +15,7 @@ function shellPage() {
       { href: 'calendar', label: 'Calendar', icon: 'calendar', show: a => a.has('booking.view') },
       { href: 'groups', label: 'Groups', icon: 'users', views: ['groups', 'group'], show: a => a.has('booking.manage') },
       { href: 'guests', label: 'Guests', icon: 'user', views: ['guests', 'guest'], show: a => a.has('guest.manage') },
+      { href: 'guesthelp', label: a => 'Guest help' + (a.status.guest_help ? ' (' + a.status.guest_help + ')' : ''), icon: 'help', show: a => a.has('guest.help') },
       { href: 'register', label: 'Guest register', icon: 'shield', show: a => a.has('guest.register') },
       { href: 'parking', label: 'Parking', icon: 'car', show: a => a.has('parking.manage') },
     ] },
@@ -52,7 +53,7 @@ function shellPage() {
   ];
   // The handbook section for each screen (the "?" button).
   const HELP = { home: 'start', today: 'desk', new: 'desk', bookings: 'desk', booking: 'desk', calendar: 'desk', groups: 'desk',
-    guests: 'desk', guest: 'desk', register: 'desk', parking: 'desk', bills: 'cash', receipts: 'cash', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
+    guests: 'desk', guest: 'desk', guesthelp: 'desk', register: 'desk', parking: 'desk', bills: 'cash', receipts: 'cash', invoices: 'cash', close: 'cash', shifts: 'cash', expenses: 'cash',
     rooms: 'clean', hk: 'clean', maintenance: 'clean', power: 'power', pos: 'food', kitchen: 'food', stock: 'store',
     reports: 'reports', accounts: 'reports', audit: 'team', setup: 'team', content: 'team', computer: 'backup' };
   const TITLES = { home: 'Home', booking: 'Booking', guest: 'Guest', group: 'Group' };

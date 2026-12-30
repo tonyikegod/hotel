@@ -58,7 +58,9 @@ type Options struct {
 	// Content is the booking page's photos and house rules (T63), kept on
 	// the VPS; nil on a hotel PC that isn't paired.
 	Content PropertyContent
-	Log     *slog.Logger
+	// Help is the hotel's guests' requests for help (T190), kept on the VPS.
+	Help GuestHelp
+	Log  *slog.Logger
 	// LoginFails counts wrong passwords per address. The VPS shares one
 	// across every hotel (and its owner and admin logins); a hotel PC gets
 	// its own. Usernames are locked in the hotel's database (T06).
@@ -220,6 +222,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/stock/{id}/moves", a.with(hotel.PermStockManage, a.stockMoves))
 
 	a.contentRoutes(m) // content.go (T63)
+	a.helpRoutes(m)    // guesthelp.go (T190)
 	m.HandleFunc("GET /api/v1/power", a.with(hotel.PermPowerView, a.listPower))
 	m.HandleFunc("GET /api/v1/power/discovered", a.with(hotel.PermPowerManage, a.discoveredPower))
 	m.HandleFunc("GET /api/v1/power/energy", a.with(hotel.PermPowerManage, a.powerEnergy))
