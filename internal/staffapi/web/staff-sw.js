@@ -5,7 +5,7 @@ const prefix = 'hms-staff-' + scope.pathname + ':';
 const version = prefix + 'BUILD';
 const files = [
   './', 'app.css', 'app.js', 'install.js', 'alpine.min.js', 'dash.js', 'roomready.js', 'pager.js', 'expenses.js', 'accounts.js', 'accounts.css', 'accounts.html', 'groups.js',
-  'housekeeping.js', 'maintenance.js', 'content.js', 'content.css', 'notifications.js', 'pos_extras.js', 'power2.js',
+  'housekeeping.js', 'maintenance.js', 'content.js', 'content.css', 'content.html', 'notifications.js', 'pos_extras.js', 'power2.js',
   'help/', 'help/guide.css', 'help/today.png', 'help/stock.png', 'help/kitchen.png',
   'roles.js', 'shifts.js', 'shell.js', 'icons.svg', 'manifest.webmanifest', '192.png', '512.png', 'logo.svg',
   'fonts/outfit-latin-400-normal.woff2', 'fonts/outfit-latin-500-normal.woff2', 'fonts/outfit-latin-600-normal.woff2'
