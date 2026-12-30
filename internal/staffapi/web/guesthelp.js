@@ -18,8 +18,9 @@ function guestHelpPage() {
     ghPick(show) { this.ghShow = show; this.ghPageNo = 1; this.ghOne = null; this.loadGuestHelp(); },
     ghGo(n) { this.ghPageNo = n; this.loadGuestHelp(); },
     ghWord(r) { return r.status === 'waiting_hotel' ? (r.late ? 'Late: answer now' : 'Waiting for us') : { looking: 'We are looking', waiting_guest: 'Answered', resolved: 'Sorted out', closed: 'Closed' }[r.status]; },
-    ghWho(l) { return l.private ? 'Private note' + (l.by ? ' by ' + l.by : '') : { guest: 'Guest', hotel: l.by || 'Hotel', ghms: 'ghms.ng support' }[l.who]; },
-    ghSaid(l) { return l.words || { looking: 'Said we are looking into it.', solved: 'Closed the request.', ghms_asked: 'Asked ghms.ng to look too.', took: 'Took this request.', gave_back: 'Gave it back.', urgent: 'Marked it urgent.', not_urgent: 'Took off the urgent mark.' }[l.did] || ''; },
+    GH_MARKS,
+    ghWho(l) { return GH_MARKS[l.did] ? l.by || 'ghms.ng support' : l.private ? 'Private note' + (l.by ? ' by ' + l.by : '') : { guest: 'Guest', hotel: l.by || 'Hotel', ghms: 'ghms.ng support' }[l.who]; },
+    ghSaid(l) { return l.words || { looking: 'Said we are looking into it.', solved: 'Closed the request.', ghms_asked: 'Asked ghms.ng to look too.', took: 'took this request', gave_back: 'gave it back', urgent: 'marked it urgent', not_urgent: 'took off the urgent mark' }[l.did] || ''; },
     async ghOpen(id) {
       const r = await this.run(() => this.send('GET', '/help/' + id));
       if (!r) return;
