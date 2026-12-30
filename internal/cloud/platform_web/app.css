@@ -794,3 +794,8 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 @media(max-width:1100px){.sbar{grid-template-columns:repeat(6,minmax(0,1fr))}.sbar .q{grid-column:1/-1;border-bottom:1px solid var(--line)}.sbar label{grid-column:span 3}.sbar .n{grid-column:span 2;border-top:1px solid var(--line)}.sbar .q+label,.sbar .q+label+label+.n{border-left:0}.sbar button{grid-column:1/-1;min-height:50px;margin-top:6px}}
 @media(max-width:560px){.days{grid-auto-columns:116px;margin-inline:-16px;padding-inline:16px}.sbar label{padding-inline:12px}}
 .amiss{margin:20px 0;max-width:520px}.amiss label{display:block;margin:10px 0}
+/* T187: how a search was read, and which place was meant */
+.read{margin:14px 0 0;font-size:18px;font-weight:600}.read+.range{margin-top:4px}.which{margin:14px 0 0}.which>p:first-child{margin:0;font-weight:600}.which .ons{margin-top:8px}.ons small{font-size:13px;font-weight:500;color:var(--muted)}.unsaid{margin:14px 0 0}
+/* after a search on a phone: the place and Search on one line, the rest one tap away, so the first hotel shows. Only with script. */
+.sbar-more{display:none}#g-more{margin-top:18px;font-size:24px}
+@media(max-width:860px){.sbar.slim{grid-template-columns:minmax(0,1fr) auto}.sbar.slim .q{grid-column:1;border:0}.sbar.slim label:not(.q){display:none}.sbar.slim button:not(.sbar-more){grid-column:2;grid-row:1;min-height:52px;margin:0}.sbar .sbar-more{display:block;grid-column:1/-1;min-height:44px;margin:0;padding:6px 14px;background:none;color:var(--blue-hi);font-size:14px;font-weight:600;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;justify-content:flex-start}}

@@ -309,3 +309,18 @@ document.querySelectorAll('form.trip').forEach(f=>{
  more.onclick=()=>{const open=f.classList.contains('compact');set(open);if(open)d.querySelector('input')?.focus()};
  f.querySelector('input[name=q]')?.addEventListener('pointerdown',()=>!f.classList.contains('trip-ready')&&f.classList.contains('compact')&&set(true));
 });
+
+// T187: after a search on a phone, dates and guests fold away under one line
+// that says what they are. Without this script they all show, as before.
+{const f=document.querySelector('form.sbar'),q=f?.elements.namedItem('q');
+ if(f&&(q.value||new URLSearchParams(location.search).get('state'))){
+  const v=n=>f.elements.namedItem(n)?.value||'',b=document.createElement('button');b.type='button';b.className='sbar-more';
+  const day=x=>new Date(x+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),some=(n,one,many)=>n+' '+(n==1?one:many);
+  const words=()=>{const kids=+v('children'),rooms=+v('rooms');
+   return (v('check_in')&&v('check_out')?day(v('check_in'))+' to '+day(v('check_out'))+' · ':'')+some(v('adults')||1,'adult','adults')+(kids?', '+some(kids,'child','children'):'')+(rooms>1?', '+rooms+' rooms':'')};
+  const set=open=>{f.classList.toggle('slim',!open);b.setAttribute('aria-expanded',open);b.textContent=open?'Hide dates and guests':(v('check_in')&&v('check_out')?'':'Add dates · ')+words()+' ▾'};
+  b.onclick=()=>{const open=f.classList.contains('slim');set(open);if(open)f.elements.namedItem('check_in').focus()};
+  f.append(b);set(false);
+  f.addEventListener('invalid',()=>set(true),true); // never hide a field the browser wants put right
+  addEventListener('pageshow',()=>f.classList.contains('slim')&&set(false));
+ }}
