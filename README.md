@@ -1330,6 +1330,8 @@ ghms.ng itself is the shared shop window.
 
 ## Deploy on the VPS
 
+**Try a recovery.** `python tools/drill/drill.py path/to/hms` stops the hotel program hard in mid-booking, backs up, restores into an empty folder and checks every booking, with made-up data in a folder of its own.
+
 **How big a VPS?** One vCPU and 2 GB is plenty for 200 hotels. In the load
 test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
@@ -1493,6 +1495,7 @@ Each hotel pays the platform every month.
 - **Paid by bank transfer or cash?** In the hotel's panel, **Paid by transfer or
   cash** settles its open bill for a month or a year, with the reference you
   write, and switches the hotel back on. It counts as income, as free days don't.
+- **System health** in the console compares bills, payments and hotels, and says when they don't agree.
 - **If a payment's answer is lost** (the server restarted, or Paystack didn't
   answer), the next check asks Paystack what happened and settles the bill. A
   card is never charged again while an earlier charge is still unknown.

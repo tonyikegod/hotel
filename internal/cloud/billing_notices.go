@@ -17,8 +17,9 @@ import (
 // owner's alert switches: they are how the owner learns how to restore it.
 
 type billMsg struct {
-	subject, text, sms string
-	sms2               bool // also by SMS
+	Subject, Text, SMS string
+	SMS2               bool // also by SMS
+	Once               bool // sent at one moment only, never asked for again by a later run
 }
 
 // billNotice sends one kind of reminder about a bill.
@@ -43,9 +44,10 @@ func (s *Server) billNoticeExtra(ctx context.Context, t Tenant, kind string, inv
 
 // reminder is one message waiting for the end of a billing run.
 type reminder struct {
-	t   Tenant
-	key string
-	m   billMsg
+	t    Tenant
+	key  string
+	m    billMsg
+	kept bool // from billing_messages
 }
 
 const (
@@ -70,6 +72,19 @@ func (c *channelTrouble) of(channel string) *atomic.Int32 {
 // answer is tried for a few hotels, then left alone: what wasn't sent is
 // queued again by the next run.
 func (s *Server) sendReminders(ctx context.Context, run *billRun) {
+	if kept, err := s.control.KeptMessages(ctx); err != nil {
+		s.log.Error("reading unsent billing messages", "err", err)
+	} else {
+		have := map[string]bool{}
+		for _, r := range run.queue {
+			have[r.key] = true
+		}
+		for _, r := range kept {
+			if !have[r.key] {
+				run.queue = append(run.queue, r)
+			}
+		}
+	}
 	jobs := make(chan reminder)
 	var trouble channelTrouble
 	var sent, unsent atomic.Int64
@@ -99,11 +114,19 @@ func (s *Server) sendReminders(ctx context.Context, run *billRun) {
 // remindOwner sends one reminder by every channel the owner has, each once.
 // During a billing run it waits until the bills are done.
 func (s *Server) remindOwner(ctx context.Context, t Tenant, key string, m billMsg) {
+	r := reminder{t: t, key: key, m: m}
+	if m.Once {
+		if err := s.control.KeepMessage(ctx, t.ID, key, m); err != nil {
+			s.log.Error("keeping a billing message", "hotel", t.Slug, "notice", key, "err", err)
+		} else {
+			r.kept = true
+		}
+	}
 	if run := runOf(ctx); run != nil {
-		run.queue = append(run.queue, reminder{t, key, m})
+		run.queue = append(run.queue, r)
 		return
 	}
-	s.sendReminder(ctx, reminder{t, key, m}, &channelTrouble{})
+	s.sendReminder(ctx, r, &channelTrouble{})
 }
 
 func (s *Server) sendReminder(ctx context.Context, r reminder, trouble *channelTrouble) (sent, unsent int) {
@@ -122,7 +145,14 @@ func (s *Server) sendReminder(ctx context.Context, r reminder, trouble *channelT
 			return
 		}
 		claimed, err := s.control.ClaimNotice(ctx, key, channel)
-		if err != nil || !claimed {
+		if err != nil {
+			unsent++
+			return
+		}
+		if !claimed {
+			if busy, err := s.control.NoticeBusy(ctx, key, channel); busy || err != nil {
+				unsent++ // begun by a run that was cut off: taken up again when noticeStuck is over
+			}
 			return
 		}
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -134,6 +164,9 @@ func (s *Server) sendReminder(ctx context.Context, r reminder, trouble *channelT
 		if err == nil {
 			sent++
 			bad.Store(0)
+			if err := s.control.NoticeSent(context.WithoutCancel(ctx), key, channel); err != nil {
+				s.log.Error("noting a sent reminder", "hotel", t.Slug, "notice", key, "err", err)
+			}
 		} else {
 			unsent++
 			bad.Add(1)
@@ -143,15 +176,18 @@ func (s *Server) sendReminder(ctx context.Context, r reminder, trouble *channelT
 		}
 	}
 	send("email", s.emailProvider().enabled() && strings.Contains(email, "@"), func(c context.Context) error {
-		return s.emailProvider().Send(c, email, "HMS", t.Name+": "+m.subject, t.Name+"\n\n"+m.text)
+		return s.emailProvider().Send(c, email, "HMS", t.Name+": "+m.Subject, t.Name+"\n\n"+m.Text)
 	})
-	send("sms", m.sms2 && s.smsProvider().enabled() && NigerianNumber(t.Phone) != "", func(c context.Context) error {
-		return s.smsProvider().Send(c, NigerianNumber(t.Phone), m.sms)
+	send("sms", m.SMS2 && s.smsProvider().enabled() && NigerianNumber(t.Phone) != "", func(c context.Context) error {
+		return s.smsProvider().Send(c, NigerianNumber(t.Phone), m.SMS)
 	})
 	bot := s.bot()
 	send("telegram", bot.enabled() && t.TelegramChatID != "", func(c context.Context) error {
-		return bot.Send(c, t.TelegramChatID, t.Name+"\n"+m.text)
+		return bot.Send(c, t.TelegramChatID, t.Name+"\n"+m.Text)
 	})
+	if r.kept && unsent == 0 {
+		s.control.DropMessage(context.WithoutCancel(ctx), key)
+	}
 	return sent, unsent
 }
 
@@ -174,8 +210,8 @@ func (s *Server) trialEnding(ctx context.Context, t Tenant, sub Subscription, se
 	}
 	day := shortDate(sub.DueDate)
 	s.remindOwner(ctx, t, fmt.Sprintf("trial30:%d:%s", t.ID, sub.DueDate), billMsg{
-		subject: "Your free time ends on " + day,
-		text: fmt.Sprintf("Your free time on %s ends on %s. After that it is about %s a month for the rooms you have now. You don't need to do anything yet: your first bill comes a week before. Nothing is taken from you unless you pay a bill, or switch on automatic payment. See it here: %s",
+		Subject: "Your free time ends on " + day,
+		Text: fmt.Sprintf("Your free time on %s ends on %s. After that it is about %s a month for the rooms you have now. You don't need to do anything yet: your first bill comes a week before. Nothing is taken from you unless you pay a bill, or switch on automatic payment. See it here: %s",
 			Brand(), day, Naira(cost), s.payURL()),
 	})
 }
@@ -212,44 +248,44 @@ func (s *Server) billMessage(t Tenant, kind string, inv Invoice, sub Subscriptio
 	}
 	pay := " Pay here: " + s.payURL()
 	short := s.shortPayURL()
-	var m billMsg
+	m := billMsg{Once: kind == "paid" || kind == "card_failed"}
 	switch kind {
 	case "due_soon":
-		m.sms2 = true
+		m.SMS2 = true
 		if sub.Trial {
-			m.subject = "Your free trial ends on " + due
-			m.text = fmt.Sprintf("Your free HMS trial ends on %s. The subscription is %s a month (%s).%s%s", due, amount, how, card, pay)
-			m.sms = fitSMS("HMS: {hotel} free trial ends "+due+". Pay "+smsAmount+" at "+short, t.Name)
+			m.Subject = "Your free trial ends on " + due
+			m.Text = fmt.Sprintf("Your free HMS trial ends on %s. The subscription is %s a month (%s).%s%s", due, amount, how, card, pay)
+			m.SMS = fitSMS("HMS: {hotel} free trial ends "+due+". Pay "+smsAmount+" at "+short, t.Name)
 		} else {
-			m.subject = "Your HMS subscription is due on " + due
-			m.text = fmt.Sprintf("Your HMS subscription of %s (%s) is due on %s.%s%s", amount, how, due, card, pay)
-			m.sms = fitSMS("HMS: {hotel} subscription "+smsAmount+" due "+due+". Pay at "+short, t.Name)
+			m.Subject = "Your HMS subscription is due on " + due
+			m.Text = fmt.Sprintf("Your HMS subscription of %s (%s) is due on %s.%s%s", amount, how, due, card, pay)
+			m.SMS = fitSMS("HMS: {hotel} subscription "+smsAmount+" due "+due+". Pay at "+short, t.Name)
 		}
 	case "overdue":
-		m.sms2 = true
-		m.subject = "Your HMS subscription is overdue"
-		m.text = fmt.Sprintf("Your HMS subscription of %s is overdue: it was due on %s. Online booking will stop on %s unless it is paid. Your hotel PC and staff app keep working.%s",
+		m.SMS2 = true
+		m.Subject = "Your HMS subscription is overdue"
+		m.Text = fmt.Sprintf("Your HMS subscription of %s is overdue: it was due on %s. Online booking will stop on %s unless it is paid. Your hotel PC and staff app keep working.%s",
 			amount, due, suspendOn, pay)
-		m.sms = fitSMS("HMS: {hotel} subscription "+smsAmount+" is overdue. Online booking stops "+suspendOn+". Pay at "+short, t.Name)
+		m.SMS = fitSMS("HMS: {hotel} subscription "+smsAmount+" is overdue. Online booking stops "+suspendOn+". Pay at "+short, t.Name)
 	case "suspended":
-		m.sms2 = true
-		m.subject = "Online booking suspended: subscription unpaid"
-		m.text = fmt.Sprintf("Online booking suspended: your HMS subscription of %s (due %s) is unpaid. Guest messages and alerts are paused too. Your hotel PC, staff app and all your data keep working. Everything comes back as soon as you pay.%s",
+		m.SMS2 = true
+		m.Subject = "Online booking suspended: subscription unpaid"
+		m.Text = fmt.Sprintf("Online booking suspended: your HMS subscription of %s (due %s) is unpaid. Guest messages and alerts are paused too. Your hotel PC, staff app and all your data keep working. Everything comes back as soon as you pay.%s",
 			amount, due, pay)
-		m.sms = fitSMS("HMS: {hotel} online booking suspended, subscription unpaid. Hotel PC still works. Pay "+smsAmount+" at "+short, t.Name)
+		m.SMS = fitSMS("HMS: {hotel} online booking suspended, subscription unpaid. Hotel PC still works. Pay "+smsAmount+" at "+short, t.Name)
 	case "paid":
-		m.subject = "Payment received: thank you"
+		m.Subject = "Payment received: thank you"
 		forWhat := "your HMS subscription"
 		if inv.Months > 1 {
 			forWhat = "a year of your HMS subscription"
 		}
-		m.text = fmt.Sprintf("We received %s for %s. Thank you. Your next bill is due on %s.", amount, forWhat, shortDate(sub.DueDate))
+		m.Text = fmt.Sprintf("We received %s for %s. Thank you. Your next bill is due on %s.", amount, forWhat, shortDate(sub.DueDate))
 	case "card_failed":
-		m.sms2 = true
-		m.subject = "We could not charge your card"
-		m.text = fmt.Sprintf("We could not charge your %s for your HMS subscription of %s (%s). We will try again tomorrow, or you can pay another way now.%s",
+		m.SMS2 = true
+		m.Subject = "We could not charge your card"
+		m.Text = fmt.Sprintf("We could not charge your %s for your HMS subscription of %s (%s). We will try again tomorrow, or you can pay another way now.%s",
 			sub.CardLabel, amount, why, pay)
-		m.sms = fitSMS("HMS: {hotel} card payment of "+smsAmount+" failed. Pay at "+short, t.Name)
+		m.SMS = fitSMS("HMS: {hotel} card payment of "+smsAmount+" failed. Pay at "+short, t.Name)
 	}
 	return m
 }

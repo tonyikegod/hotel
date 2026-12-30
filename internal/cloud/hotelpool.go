@@ -30,6 +30,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,9 @@ const (
 	defaultHotelIdle = 5 * time.Minute  // written to, then unused this long
 	hotelReadIdle    = 20 * time.Second // only read
 	hotelBusyFor     = 5 * time.Second  // never closed this soon after use
+
+	minOpenHotels = 16    // fewer would open and close files all day
+	maxOpenHotels = 20000 // about three files each
 )
 
 // openHotelsFor is how many hotels to keep open on a computer with this much
@@ -55,18 +59,43 @@ func openHotelsFor(memory int64) int {
 	return int(min(max(memory/(2<<20), 200), 4000))
 }
 
+// typedOpenHotels is the operator's own number (HMS_OPEN_HOTELS) within what
+// can work: a typing mistake must not stop or sink the server. 0 is none.
+func typedOpenHotels(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return min(max(n, minOpenHotels), maxOpenHotels)
+}
+
 // memoryFor is the memory this program may use: the machine's, or less when
 // a container or a service limit says so. Under Docker or a systemd
 // MemoryMax, /proc/meminfo still shows the whole machine, and the VPS would
 // keep open as many hotels as a big host could (T177). root is "" except in
 // tests.
+//
+// Limits nest: a service without one may sit in a slice that has one, so
+// every group from this program's own up to the top counts, and the smallest
+// wins. Anything missing, unreadable or not a number is no limit.
 func memoryFor(root string) int64 {
 	m := procNumbers(root+"/proc/meminfo", "MemTotal")["MemTotal"]
 	files := []string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"}
 	if b, err := os.ReadFile(root + "/proc/self/cgroup"); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
-			if rest, ok := strings.CutPrefix(line, "0::"); ok && rest != "/" && rest != "" { // cgroup v2: this program's own group
-				files = append([]string{"/sys/fs/cgroup" + path.Clean(rest) + "/memory.max"}, files...)
+			part := strings.SplitN(strings.TrimSpace(line), ":", 3) // number:controllers:group
+			if len(part) != 3 || !strings.HasPrefix(part[2], "/") {
+				continue
+			}
+			base, file := "", ""
+			if part[0] == "0" && part[1] == "" { // cgroup v2
+				base, file = "/sys/fs/cgroup", "/memory.max"
+			} else if slices.Contains(strings.Split(part[1], ","), "memory") { // v1
+				base, file = "/sys/fs/cgroup/memory", "/memory.limit_in_bytes"
+			} else {
+				continue
+			}
+			for g := path.Clean(part[2]); g != "/"; g = path.Dir(g) {
+				files = append(files, base+g+file)
 			}
 		}
 	}

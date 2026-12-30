@@ -141,6 +141,15 @@ func (s *Server) health(ctx context.Context) (list []check) {
 		}
 	}
 
+	if d, err := s.control.CheckBilling(ctx); err != nil {
+		add("Subscription records", "warn", "Could not be checked.")
+	} else if d.total() > 0 {
+		add("Subscription records", "warn", fmt.Sprintf("%d paid twice, %d paid but not shown on the bill, %d bills without their payment, %d card payments still unknown after 3 days, %d hotels behind their last payment. Look at Subscriptions, Failed payments.",
+			d.PaidTwice, d.PaidNotShown, d.NoPayment, d.Unknown, d.Behind))
+	} else {
+		add("Subscription records", "ok", "Bills, payments and hotels agree.")
+	}
+
 	var lost int
 	count(s.guide.DB, &lost, `SELECT count(*) FROM imports WHERE status='failed' AND finished_at>=?`, stamp(now.Add(-7*24*time.Hour)))
 	if lost > 0 {
