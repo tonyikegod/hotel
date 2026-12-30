@@ -125,12 +125,14 @@ func (s *Server) health(ctx context.Context) (list []check) {
 
 	var stuck, refunds int
 	count(s.control.db, &stuck, `SELECT count(*) FROM payments WHERE status='paid' AND updated_at<?`, stamp(now.Add(-time.Hour)))
-	count(s.control.db, &refunds, `SELECT count(*) FROM payments WHERE status='refund_needed'`)
+	count(s.control.db, &refunds, `SELECT count(*) FROM payments WHERE status='refund_needed' AND refunded_kobo<amount_kobo`)
+	var odd int
+	count(s.control.db, &odd, `SELECT count(*) FROM payments WHERE problem!=''`)
 	state = "ok"
-	if stuck+refunds > 0 {
+	if stuck+refunds+odd > 0 {
 		state = "warn"
 	}
-	add("Payments", state, fmt.Sprintf("%d paid but not yet confirmed by the hotel for over an hour, %d waiting for a refund.", stuck, refunds))
+	add("Payments", state, fmt.Sprintf("%d paid but not yet confirmed by the hotel for over an hour, %d waiting for a refund, %d where the money doesn't fit.", stuck, refunds, odd))
 
 	if at := s.billedAt.Load(); at > 0 || time.Since(s.startedAt) > 2*time.Hour {
 		last := time.Unix(at, 0)

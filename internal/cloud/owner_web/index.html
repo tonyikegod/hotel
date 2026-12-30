@@ -436,7 +436,9 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <td class="small" x-text="fmtTime(p.created_at)"></td>
         <td><span x-text="p.guest_name"></span><div class="muted small" x-text="p.email"></div></td>
         <td class="mono" x-text="p.booking_ref"></td>
-        <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="label(p.status)"></span>
+        <td><span class="chip" :class="{confirmed:'checked_in',paid:'hold',refund_needed:'cancelled',pending:''}[p.status]" x-text="p.problem && p.status!=='confirmed' ? 'Being checked' : p.status==='refund_needed' && p.refunded_kobo>=p.amount_kobo ? 'Paid back' : label(p.status)"></span>
+          <div class="muted small" x-show="p.status==='refund_needed' && p.refunded_kobo<p.amount_kobo" x-text="(p.refunded_kobo ? naira(p.refunded_kobo)+' paid back so far. ' : '')+'Pay the guest back, then record the refund on this booking\'s bill at the front desk. This closes by itself.'"></div>
+          <div class="muted small" x-show="p.problem && p.status!=='confirmed'">The money doesn't match this booking. The room is not confirmed. ghms.ng is looking at it.</div>
           <div class="muted small" x-show="p.status==='paid'">Payment verified. Waiting for the hotel to confirm the room.</div></td>
         <td class="right mono" x-text="naira(p.amount_kobo)"></td></tr></template>
     </table><div class="pager" x-pager="['payments', payments]"></div>

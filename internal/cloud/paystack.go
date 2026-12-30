@@ -63,7 +63,7 @@ func (p *Paystack) call(ctx context.Context, method, path string, body, out any)
 		return fmt.Errorf("paystack: bad response (%d)", resp.StatusCode)
 	}
 	if !env.Status || resp.StatusCode >= 300 {
-		return fmt.Errorf("paystack: %s", env.Message)
+		return &paystackSaidNo{Code: resp.StatusCode, Message: env.Message}
 	}
 	return json.Unmarshal(env.Data, out)
 }
@@ -93,12 +93,34 @@ func (p *Paystack) Initialize(ctx context.Context, email string, amountKobo int6
 	return out.AuthorizationURL, nil
 }
 
+// paystackSaidNo is a clear answer from Paystack, unlike no answer at all.
+type paystackSaidNo struct {
+	Code    int
+	Message string
+}
+
+func (e *paystackSaidNo) Error() string { return "paystack: " + e.Message }
+
 // bookingCharge is common to signed notifications and server verification.
 type bookingCharge struct {
 	Reference string `json:"reference"`
 	Status    string `json:"status"`
 	Amount    int64  `json:"amount"`
 	Currency  string `json:"currency"`
+	// Subaccount is the hotel's account the money was split to. Paystack
+	// gives an object with its code when it verifies a payment; a notice may
+	// leave it out or send it empty.
+	Subaccount json.RawMessage `json:"subaccount"`
+}
+
+// account is the code of the hotel's account the money went to, or "" when
+// Paystack didn't say.
+func (c bookingCharge) account() string {
+	var o struct {
+		Code string `json:"subaccount_code"`
+	}
+	json.Unmarshal(c.Subaccount, &o) // anything else than the object says nothing
+	return o.Code
 }
 
 func (c bookingCharge) matches(p Payment) bool {
