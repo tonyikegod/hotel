@@ -65,6 +65,8 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
   take some away. Changing their role puts them back to that role's.
 - **Checked every time.** Permissions are worked out from the database on
   every request, so a change, or disabling someone, takes effect at once.
+- **A refund is never more than the guest paid**, less what was already given
+  back (T201). A payment can't be voided while a refund still rests on it.
 - **Out of the box**, only admins can give discounts or refunds, void bill
   lines, whole bar orders or invoices, or check out a guest who still owes
   money. Bar staff can remove an item from an open order. Every void goes
