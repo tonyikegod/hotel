@@ -475,6 +475,12 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// Two records of one hotel: on to the one that stayed (T196). Not for
+		// good, as the decision can be taken back.
+		if kept := s.guide.KeptFor(r.Context(), id); kept != 0 {
+			http.Redirect(w, r, fmt.Sprintf("/directory/hotel/%d/-", kept), http.StatusFound)
+			return
+		}
 		s.guidePage(w, r, http.StatusNotFound, "Hotel not found", map[string]any{"View": "message", "Text": "This hotel isn't in the directory.", "NoIndex": true})
 		return
 	}
