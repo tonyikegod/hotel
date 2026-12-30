@@ -37,6 +37,10 @@ On either server, against a directory folder (-data):
   pause | resume | stop
   sample  -run N [-n 25] -out sample.csv                results to check by hand, a few of each class
   accuracy -file sample.csv                             how many of the checked results were right
+  pilot-sample [-seed 2026] [-n 200] -out pilot.csv     the 200-hotel map pilot (T175): the same hotels for the
+          same seed, spread across stands and states; reads only (docs/map-pilot.md)
+  pilot-report [-seed 2026] [-n 200] -file a.csv,b.csv [-out report.md]
+          adds the reviewers' files up against that sample
   compare -run N -file overture.geojsonseq -out compare.csv
           look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
   overture -file overture.geojsonseq [-pilot | -state S] [-limit N]
@@ -69,6 +73,7 @@ func runLocate(args []string) error {
 	n := fs.Int("n", 25, "results of each class")
 	dry := fs.Bool("dry-run", false, "check and count, change nothing")
 	asJSON := fs.Bool("json", false, "print JSON")
+	seed := fs.Int64("seed", 2026, "pilot: which draw")
 	fs.Parse(args[1:])
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -104,6 +109,8 @@ func runLocate(args []string) error {
 	}
 	defer g.Close()
 	switch cmd {
+	case "pilot-sample", "pilot-report":
+		return pilotCmd(ctx, g, cmd, *seed, *n, *file, *out)
 	case "start":
 		id, count, err := g.StartLocate(ctx, who, guide.LocateScope{Pilot: *pilot, State: *state, Limit: *limit, Workers: *workers})
 		if err != nil {
@@ -441,5 +448,76 @@ func accuracy(path string) error {
 		fmt.Println(line)
 	}
 	fmt.Println("For “unmatched”, “right” means the hotel really isn't on the map. For “conflict”, that one of the positions is right.")
+	return nil
+}
+
+// pilotCmd draws the map pilot's sample, or adds the reviews up (T175).
+// Both only read the directory.
+func pilotCmd(ctx context.Context, g *guide.Store, cmd string, seed int64, n int, files, out string) error {
+	if n == 25 { // the flag's default is for "sample"; the pilot is 200
+		n = 200
+	}
+	sample, err := g.PilotSample(ctx, seed, n)
+	if err != nil {
+		return err
+	}
+	if cmd == "pilot-sample" {
+		if out == "" {
+			return errors.New("give -out pilot.csv")
+		}
+		f, err := os.Create(out)
+		if err != nil {
+			return err
+		}
+		if err := guide.WritePilotSample(f, sample); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		by := map[string]int{}
+		for _, h := range sample {
+			by[h.Stand]++
+		}
+		fmt.Printf("%d hotels written to %s (seed %d).\n", len(sample), out, seed)
+		for _, s := range guide.PilotStands {
+			if by[s] > 0 {
+				fmt.Printf("  %-18s %d\n", s, by[s])
+			}
+		}
+		fmt.Println("Give each reviewer a copy and docs/map-pilot.md. Nothing in the directory was changed.")
+		return nil
+	}
+	if files == "" {
+		return errors.New("give -file with the reviewers' files, separated by commas")
+	}
+	var reviews []guide.PilotReview
+	for _, name := range strings.Split(files, ",") {
+		f, err := os.Open(strings.TrimSpace(name))
+		if err != nil {
+			return err
+		}
+		rs, err := guide.ReadPilotReviews(f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		reviews = append(reviews, rs...)
+	}
+	pop, total, err := g.PilotPopulation(ctx)
+	if err != nil {
+		return err
+	}
+	w := io.Writer(os.Stdout)
+	if out != "" {
+		f, err := os.Create(out)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		w = f
+	}
+	guide.MakePilotReport(sample, reviews).Markdown(w, pop, total, seed)
 	return nil
 }

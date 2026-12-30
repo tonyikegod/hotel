@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"hms/internal/guide"
 )
@@ -73,7 +74,14 @@ func (s *Server) placeSent(w http.ResponseWriter, r *http.Request) {
 		s.placeShow(w, r, p, err.Error())
 		return
 	}
-	if p, err = s.guide.SendPlace(r.Context(), token, f.Get("name"), f.Get("role"), f.Get("address"), float64(la)/1e6, float64(lo)/1e6); err != nil {
+	how := guide.How{Way: f.Get("how")}
+	if acc, err := strconv.ParseFloat(f.Get("acc"), 64); err == nil && acc > 0 && acc < 1e5 {
+		how.Accuracy = acc
+	}
+	if f.Get("link") != "" {
+		how.Way = "typed"
+	}
+	if p, err = s.guide.SendPlace(r.Context(), token, f.Get("name"), f.Get("role"), f.Get("address"), how, float64(la)/1e6, float64(lo)/1e6); err != nil {
 		var why guide.Problem
 		if errors.As(err, &why) {
 			s.placeShow(w, r, p, string(why))
