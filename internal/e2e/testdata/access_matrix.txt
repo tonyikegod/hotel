@@ -4,6 +4,8 @@ DELETE /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -sto
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/profile/logo  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/roles/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/bank  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/bank/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/closing  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/corrections  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/csv/{name}  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -105,6 +107,7 @@ GET /api/v1/settings/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/settings/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/shifts  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/shifts/current  +admin +frontdesk -housekeeping +pos -kitchen -store
+GET /api/v1/shifts/outside  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/shifts/{id}  +admin +frontdesk -housekeeping +pos -kitchen -store
 GET /api/v1/staff  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/status  +admin +frontdesk +housekeeping +pos +kitchen +store
@@ -115,6 +118,12 @@ GET /api/v1/taxes  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/today  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/welcome  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/welcome/logo  +admin +frontdesk +housekeeping +pos +kitchen +store
+POST /api/v1/accounts/bank  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/bank/read  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/bank/{id}/agree  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/bank/{id}/match  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/bank/{id}/undo  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/bank/{id}/unmatch  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/chart  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/closing  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/closing/late  +admin -frontdesk -housekeeping -pos -kitchen -store

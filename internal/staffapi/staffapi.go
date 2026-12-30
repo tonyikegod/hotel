@@ -243,6 +243,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/sources", a.with(hotel.PermReportView, a.sourcesReport))
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(hotel.PermReportView, a.reportCSV))
 	a.expenseRoutes(m) // expenses.go: expenses and the profit view
+	a.bankRoutes(m)    // bank.go: bank statements checked against the books
 	a.booksRoutes(m)   // books.go: the accounts and QuickBooks
 	a.ledgerRoutes(m)  // ledger.go: statements, journals, closing months (T164)
 	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
@@ -337,7 +338,11 @@ func wantsPage(r *http.Request) (page, size int, ok bool) {
 
 // readJSON decodes the body; an empty body leaves v unchanged.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return readJSONUpTo(w, r, v, 64<<10)
+}
+
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, most int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, most)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
