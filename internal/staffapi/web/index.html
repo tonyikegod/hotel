@@ -930,11 +930,18 @@
         </div>
       </div>
 
+      <div class="card noprint" x-show="stayRooms().length > 1 && nextRoom()">
+        <h2 x-text="nextRoom() && (moveDue() ? 'Moves to room ' + nextRoom().room + ' today' : 'Moves to room ' + nextRoom().room + ' on ' + fmtDate(nextRoom().from))"></h2>
+        <p class="muted" x-text="stayRoomsText()"></p>
+        <div class="row" x-show="has('booking.manage')"><button type="button" class="btn" x-show="moveDue()" @click="moveNow()" :disabled="busy" x-text="nextRoom() && 'Move to room ' + nextRoom().room + ' now'"></button>
+          <button type="button" class="btn ghost" @click="dropMove()" :disabled="busy" x-text="'Stay in room ' + folio.booking.room_number"></button></div>
+      </div>
+
       <div class="card tablewrap">
         <h2>Bill</h2>
         <table>
           <tr><th>Date</th><th>Item</th><th class="hide-sm">By</th><th class="right">Amount</th><th class="noprint"></th></tr>
-          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="'Room ' + folio.booking.room_number + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="(stayRooms().length > 1 ? 'Rooms ' + stayRooms().map(r => r.room).join(' and ') : 'Room ' + folio.booking.room_number) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
             <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
           <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
             <td x-text="fmtDate(l.created_at) + ', ' + fmtClock(l.created_at)"></td>
@@ -1024,17 +1031,19 @@
         <div class="form">
           <label>Arrives <input type="date" x-date x-model="chg.check_in" :disabled="chg.status==='checked_in'" @change="chgRooms()"></label>
           <label>Leaves <input type="date" x-date x-model="chg.check_out" @change="chgRooms()"></label>
+          <label x-show="nights(chg.check_in, chg.check_out) > 1" class="wide">To move room only: first night in the new room <input type="date" x-date x-model="chg.from" :min="chg.status==='checked_in' ? today : chg.check_in" :max="addDaysJS(chg.check_out, -1)" @change="chgRooms()"></label>
           <label class="wide">Room <select x-model="chg.room_id" @change="chgPreview()">
             <template x-for="r in chg.rooms" :key="r.id"><option :value="String(r.id)" :selected="String(r.id)===chg.room_id"
-              :disabled="r.occupied && chg.status==='checked_in'"
-              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? ' (guest still in)' : r.hk_status==='cleaning' ? ' (being cleaned)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
+              :disabled="r.occupied && chg.status==='checked_in' && chg.from <= today"
+              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? (chg.from > today ? '' : ' (guest still in)') : r.hk_status==='cleaning' ? ' (being cleaned)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
           </select></label>
         </div>
         <h3 style="margin-top:14px">Price</h3>
         <div style="display:flex;flex-direction:column;gap:6px">
+          <p class="muted small" x-show="chgPart()" x-text="'The nights before ' + fmtDate(chg.from) + ' stay in room ' + folio.booking.room_number + ', on the same bill.'"></p>
           <label class="check"><input type="radio" value="keep" x-model="chg.pricing" @change="chgPreview()"> Keep what the guest pays now; new nights from the price list</label>
-          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> Price list for the whole stay (for a better room)</label>
-          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> Special price per night</label>
+          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> <span x-text="chgPart() ? 'Price list for the nights in the new room' : 'Price list for the whole stay (for a better room)'"></span></label>
+          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> <span x-text="chgPart() ? 'Special price per night in the new room' : 'Special price per night'"></span></label>
           <label x-show="chg.pricing==='rate'">Price per night (₦) <input x-model="chg.rate" inputmode="decimal" @input.debounce.400ms="chgPreview()"></label>
         </div>
         <label style="margin-top:12px">Reason <input x-model="chg.reason" placeholder="e.g. staying longer, AC broken in old room"></label>
@@ -1043,7 +1052,7 @@
         <template x-if="chg.preview"><div class="card" style="margin-top:12px">
           <div class="spread"><span class="muted">Room charge</span>
             <strong class="mono" x-text="naira(chg.preview.old_total_kobo) + ' → ' + naira(chg.preview.new_total_kobo)"></strong></div>
-          <div class="small" x-text="plural(nights(chg.preview.new_check_in, chg.preview.new_check_out), 'night', 'nights') + ' in room ' + chg.preview.new_room + ' · ' + diffText(chg.preview)"></div>
+          <div class="small" x-text="plural(nights(chg.preview.from || chg.preview.new_check_in, chg.preview.new_check_out), 'night', 'nights') + ' in room ' + chg.preview.new_room + (chg.preview.from ? ' from ' + fmtDate(chg.preview.from) : '') + ' · ' + diffText(chg.preview)"></div>
         </div></template>
         <div class="actionbar">
           <button type="button" class="btn ghost" @click="chg=null">Cancel</button>
