@@ -466,6 +466,9 @@ func faultList(which string, roomID int64) (where, order string, args []any, err
 	return "", "", nil, invalid("show must be active or closed")
 }
 
+// maintenanceDetailLimit caps only the report detail preview, not its totals.
+const maintenanceDetailLimit = 500
+
 // MaintenanceReport sums up requests reported on hotel days in [from, to).
 type MaintenanceReport struct {
 	From      string `json:"from"`
@@ -480,6 +483,8 @@ type MaintenanceReport struct {
 	ByPriority    map[string]int     `json:"by_priority"`
 	ByPlace       []MaintenancePlace `json:"by_place"`
 	Requests      []Maintenance      `json:"requests"`
+	// RequestsTruncated indicates that Requests is a preview, while totals cover the full interval.
+	RequestsTruncated bool `json:"requests_truncated"`
 }
 
 // MaintenancePlace is one room or area in the report.
@@ -499,14 +504,27 @@ func (h *Hotel) MaintenanceReport(ctx context.Context, from, to string) (Mainten
 	}
 	start, _ := h.dayBoundsUTC(from)
 	end, _ := h.dayBoundsUTC(to)
-	list, err := h.faultsWhere(ctx, "m.created_at >= ? AND m.created_at < ?", "m.id", start, end)
+	// The ordinary fault list is capped. Reports must count the entire
+	// interval, but retain only a bounded preview of individual requests.
+	// One result set keeps the preview and totals on the same read snapshot.
+	rows, err := h.db.QueryContext(ctx, faultSelect+" WHERE m.created_at >= ? AND m.created_at < ? ORDER BY m.id", start, end)
 	if err != nil {
 		return rep, err
 	}
-	rep.Requests = list
+	defer rows.Close()
+	rep.Requests = []Maintenance{}
 	places := map[string]*MaintenancePlace{}
 	var hours float64
-	for _, m := range list {
+	for rows.Next() {
+		m, err := scanFault(rows)
+		if err != nil {
+			return rep, err
+		}
+		if len(rep.Requests) < maintenanceDetailLimit {
+			rep.Requests = append(rep.Requests, m)
+		} else {
+			rep.RequestsTruncated = true
+		}
 		rep.Reported++
 		rep.ByPriority[m.Priority]++
 		p := places[m.Place()]
@@ -528,6 +546,9 @@ func (h *Hotel) MaintenanceReport(ctx context.Context, from, to string) (Mainten
 		default:
 			rep.StillOpen++
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return rep, err
 	}
 	if rep.Done > 0 {
 		rep.AvgHoursToFix = math.Round(hours/float64(rep.Done)*10) / 10
