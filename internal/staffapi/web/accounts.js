@@ -23,7 +23,11 @@ function accountsPage() {
     acRequest: 0, acStatus: '', acReadAt: '',
     async loadAccounts() {
       const id = ++this.acRequest, tab = this.actab;
-      const report = tab === 'overview' || tab === 'statements';
+      const report = ['overview', 'statements', 'accounts', 'journal'].includes(tab);
+      if (report && this.rp.custom && (!this.rp.from || !this.rp.to || this.rp.to < this.rp.from)) {
+        this.acStatus = 'dates';
+        return;
+      }
       this.acStatus = report ? 'loading' : '';
       try {
         await this.acFetch(id, tab);
@@ -38,34 +42,50 @@ function accountsPage() {
       const { from, to } = this.period(), q = `?from=${from}&to=${to}`;
       if (this.actab === 'quickbooks') return this.loadQB();
       if (this.actab === 'closing') return this.loadClosing();
-      if (!this.acNames || this.actab === 'accounts') this.acNames = await this.run(() => this.api('GET', '/accounts/names')) || this.acNames;
+      if (!this.acNames || tab === 'accounts') {
+        const names = await this.run(() => this.api('GET', '/accounts/names'));
+        if (!current() || (!names && tab === 'accounts')) return;
+        if (names) this.acNames = names;
+      }
       if (!current()) return;
       if (tab === 'journals') return this.loadWritten();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
         if (!current() || !s) return;
+        if (s.from !== from || s.to !== to || !s.upto) { this.acStatus = 'mismatch'; return; }
         if (tab === 'overview') {
           const books = await this.run(() => this.api('GET', '/accounts/summary' + q));
           if (!current() || !books) return;
+          if (books.from !== from || books.to !== to || books.upto !== s.upto) {
+            this.acStatus = 'mismatch';
+            return;
+          }
           this.acBooks = books;
           this.acAt = -1;
           this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
         }
         this.acS = s;
         this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo]));
-        if (this.actab === 'accounts') { if (this.acLKey) await this.loadLedger(); return; }
+        if (tab === 'accounts' && this.acLKey) {
+          const ledger = await this.loadLedger();
+          if (!current() || !ledger) return;
+        }
         this.acStatus = 'ready';
         return;
       }
       const b = await this.run(() => this.api('GET', '/accounts/summary' + q));
-      if (!current()) return;
-      if (b) { this.acBooks = b; this.acAt = -1; }
-      if (this.actab === 'journal') await this.loadJournal();
+      if (!current() || !b) return;
+      if (b.from !== from || b.to !== to) { this.acStatus = 'mismatch'; return; }
+      const journal = await this.loadJournal();
+      if (!current() || !journal) return;
+      this.acBooks = b;
+      this.acAt = -1;
+      this.acStatus = 'ready';
     },
     async showAccounts(tab) { this.actab = tab; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
     async loadJournal() {
       const { from, to } = this.period();
-      await this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
+      return this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
         v => { this.acList = v; this.acOpen = ''; });
     },
     openAccount(name) { const a = this.acNames.find(x => x.name === name); if (a) this.openLedger(a.key); },
@@ -110,6 +130,15 @@ function accountsPage() {
     // An amount with its kobo: accounts must agree exactly.
     acMoney(k, absolute = false) {
       return Number.isSafeInteger(k) ? this.exact(absolute ? Math.abs(k) : k) : 'Unavailable';
+    },
+    acResults() {
+      const s = this.acS;
+      return [
+        ['Operating result', s.operating],
+        ['Before tax', s.before_tax],
+        [s.income_tax?.kobo < 0 ? 'Income tax credit' : 'Income tax', s.income_tax],
+        ['Net result', s.net_profit],
+      ].map(([name, total]) => ({ name, amount: this.acMoney(total?.kobo) }));
     },
     acFit(k) {
       const chars = this.acMoney(k, true).length;
@@ -191,7 +220,7 @@ function accountsPage() {
     openLedger(key) { this.jvSeen = false; this.actab = 'accounts'; this.acEdit = null; this.acLKey = key; this.acLFind = ''; this.loadAccounts(); window.scrollTo(0, 0); },
     async loadLedger() {
       const { from, to } = this.period(), key = this.acLKey;
-      await this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
+      return this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
         if (key === this.acLKey) { this.acL = r; this.acLRows = r.rows.items; }
         return r.rows;
       });

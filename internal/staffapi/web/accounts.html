@@ -19,8 +19,9 @@
   </nav>
 
   <p class="ac-nil" role="status" x-show="acStatus==='loading'">Loading accounts…</p>
-  <div class="ac-refresh" x-show="acStatus==='error'" role="alert">
-    <span>Couldn’t load these dates. Check your connection and try again.</span>
+  <p class="ac-nil" role="alert" x-show="acStatus==='dates'">Choose both dates. The end date must be on or after the start date.</p>
+  <div class="ac-refresh" x-show="acStatus==='error' || acStatus==='mismatch'" role="alert">
+    <span x-text="acStatus==='mismatch' ? 'The report dates do not agree. Refresh to load the same period.' : 'Couldn’t load these dates. Check your connection and try again.'"></span>
     <button class="btn sm ghost" @click="loadAccounts()">Try again</button>
   </div>
 
@@ -34,8 +35,8 @@
         </div>
         <section class="ac-state" aria-label="How the period went">
           <div class="ac-figures">
-            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Accounting loss before tax' : 'Accounting profit before tax'"></p>
-            <strong class="big" :style="acFit(acBooks.profit_kobo)" x-text="acMoney(acBooks.profit_kobo, true)"></strong>
+            <p class="q" x-text="acS.net_profit?.kobo < 0 ? 'Net loss' : 'Net profit'"></p>
+            <strong class="big" :style="acFit(acS.net_profit?.kobo)" x-text="acMoney(acS.net_profit?.kobo, true)"></strong>
             <dl>
               <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="acMoney(acBooks.income_kobo)"></dd></div>
               <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="acMoney(acBooks.expenses_kobo)"></dd></div>
@@ -68,6 +69,13 @@
           </table></div>
         </details></template>
 
+    <section class="ac-sheet">
+      <header><h2>How profit was calculated</h2>
+        <button class="btn sm ghost" @click="acShow='profit'; showAccounts('statements')">Profit and loss</button></header>
+      <dl class="ac-four">
+        <template x-for="r in acResults()" :key="r.name"><div><dt x-text="r.name"></dt><dd class="mono" x-text="r.amount"></dd></div></template>
+      </dl>
+    </section>
     <section class="ac-sheet ac-eq">
       <header><div><h2>What the hotel has and owes</h2><p x-text="'On ' + fmtDate(acS.upto) + '. Everything it has was paid for by what it owes and what the owner put in or earned.'"></p></div>
         <button class="btn sm ghost" @click="acShow='balance'; showAccounts('statements')">Balance sheet</button></header>
@@ -135,7 +143,7 @@
   </div></template>
 
   <!-- ==== Accounts: the list, and one account's page ==== -->
-  <template x-if="actab==='accounts' && acNames && !acL"><div>
+  <template x-if="actab==='accounts' && acStatus==='ready' && acNames && !acL"><div>
     <div class="ac-tools">
       <label class="find">Find an account <input type="search" x-model="acFind" placeholder="Name or number"></label>
       <label class="tick"><input type="checkbox" x-model="acAll"> Show unused accounts</label>
@@ -162,7 +170,7 @@
     </section>
   </div></template>
 
-  <template x-if="actab==='accounts' && acL"><div>
+  <template x-if="actab==='accounts' && acStatus==='ready' && acL"><div>
     <button class="btn sm quiet ac-back" @click="acL = null; acLKey = ''"><i x-icon="back"></i>All accounts</button>
     <section class="ac-sheet">
       <header><div><h2 x-text="acL.account.name"></h2><p x-text="acL.account.code + ', ' + acTypes[acL.account.type].toLowerCase() + '. ' + acL.account.use + '.'"></p></div>
@@ -185,7 +193,7 @@
   </div></template>
 
   <!-- ==== Daily entries ==== -->
-      <template x-if="actab==='journal' && acBooks"><div>
+      <template x-if="actab==='journal' && acStatus==='ready' && acBooks"><div>
         <div class="ac-tools">
           <label>Account <select :value="acAccount" @change="acAccount = $event.target.value; loadJournal()"><option value="">All accounts</option>
             <template x-for="t in acBooks.accounts" :key="t.name"><option :value="t.name" :selected="t.name === acAccount" x-text="t.name"></option></template></select></label>

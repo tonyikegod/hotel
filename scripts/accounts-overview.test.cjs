@@ -11,7 +11,7 @@ function page() {
     acNames: [], today: '2026-12-30', rp: { month: '2026-12' },
     period() { return { from: this.rp.month + '-01', to: this.today }; },
     run: fn => fn(),
-    api: async (_, url) => url.includes('statements') ? { trial: [], url } : { url },
+    api: async (_, url) => ({ ...Object.fromEntries(new URLSearchParams(url.split('?')[1])), upto: '2026-12-29', trial: [], url }),
   });
 }
 
@@ -54,4 +54,49 @@ test('keyboard readout preserves kobo and unavailable values stay unknown', () =
   a.acBooks = { days: [{ date: '2026-12-01', income_kobo: 321, expenses_kobo: 1 }] };
   a.acMove(1);
   assert.match(a.acRead(), /₦3.21, spent ₦0.01/);
+});
+
+test('invalid date selections never silently show the default month', async () => {
+  const a = page();
+  a.rp = { custom: true, month: '2026-12', from: '2026-12-10', to: '2026-12-02' };
+  a.api = () => assert.fail('invalid period requested');
+  await a.loadAccounts();
+  assert.equal(a.acStatus, 'dates');
+});
+
+test('the summary and statement must describe the same period and cutoff', async () => {
+  for (const field of ['from', 'to', 'upto']) {
+    const a = page(), original = a.api;
+    a.api = async (_, url) => {
+      const result = await original(_, url);
+      if (url.includes('/summary')) result[field] = '2025-11-01';
+      return result;
+    };
+    await a.loadAccounts();
+    assert.equal(a.acStatus, 'mismatch');
+    assert.equal(a.acBooks, null);
+  }
+});
+
+test('profit breakdown uses statement values, including a tax credit', () => {
+  const a = page();
+  a.acS = { operating: { kobo: 700 }, before_tax: { kobo: -300 }, income_tax: { kobo: -200 }, net_profit: { kobo: -100 } };
+  assert.deepEqual(Array.from(a.acResults(), r => r.amount), ['₦7.00', '−₦3.00', '−₦2.00', '−₦1.00']);
+  assert.equal(a.acResults()[2].name, 'Income tax credit');
+  a.acS.net_profit.kobo = null;
+  assert.equal(a.acResults()[3].amount, 'Unavailable');
+});
+
+test('failed ledger or daily entries do not leave a stale export on screen', async () => {
+  for (const tab of ['accounts', 'journal']) {
+    const a = page();
+    a.actab = tab;
+    if (tab === 'accounts') a.acLKey = 'transfer';
+    a.farList = async () => null;
+    await a.loadAccounts();
+    assert.equal(a.acStatus, 'error');
+    a.farList = async () => ({});
+    await a.loadAccounts();
+    assert.equal(a.acStatus, 'ready');
+  }
 });
