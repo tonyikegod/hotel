@@ -114,7 +114,7 @@ func (h *Hotel) blockClashes(tx *sql.Tx, now time.Time, f FeedBlocks, blk Block)
 		return nil, err
 	}
 	rows, err := tx.Query(`SELECT b.ref, g.name, r.number, b.check_in, b.check_out
-		FROM bookings b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
+		FROM stay_rooms b JOIN guests g ON g.id = b.guest_id JOIN rooms r ON r.id = b.room_id
 		WHERE b.room_id = ? AND `+overlaps+` AND `+blocking+` ORDER BY b.check_in LIMIT 20`,
 		f.RoomID, blk.End, cutoff, tomorrow, blk.Start, ts(now))
 	if err != nil {
@@ -146,7 +146,7 @@ func (h *Hotel) blockClashes(tx *sql.Tx, now time.Time, f FeedBlocks, blk Block)
 
 // BusyDates contains no guest information.
 func (h *Hotel) BusyDates(ctx context.Context, room int64) ([]Block, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT 'stay-'||id,check_in,check_out FROM bookings WHERE room_id=? AND (status IN ('confirmed','checked_in','checked_out') OR (status='hold' AND hold_expires_at>?))
+	rows, err := h.db.QueryContext(ctx, `SELECT 'stay-'||id,check_in,check_out FROM stay_rooms WHERE room_id=? AND (status IN ('confirmed','checked_in','checked_out') OR (status='hold' AND hold_expires_at>?))
  UNION ALL SELECT 'block-'||id,check_in,check_out FROM room_blocks WHERE room_id=? ORDER BY 2`, room, ts(h.now()), room)
 	if err != nil {
 		return nil, err

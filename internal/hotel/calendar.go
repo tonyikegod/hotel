@@ -61,7 +61,7 @@ func (h *Hotel) Calendar(ctx context.Context, from string, days int) (Calendar, 
 	// Two plain reads, put in order here: as one query with a UNION and an
 	// ORDER BY, SQLite copied every row through a temporary table twice.
 	if err := calendarStays(ctx, h.db, &cal.Stays, `SELECT b.ref, b.room_id, g.name, b.check_in, b.check_out, b.status, b.source
-		FROM bookings b JOIN guests g ON g.id = b.guest_id
+		FROM stay_rooms b JOIN guests g ON g.id = b.guest_id
 		WHERE +b.check_in < ? AND b.check_out > ?
 		  AND (b.status IN ('confirmed', 'checked_in', 'checked_out') OR (b.status = 'hold' AND b.hold_expires_at > ?))
 		LIMIT 5000`, to, from, ts(h.now())); err != nil {

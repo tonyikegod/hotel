@@ -38,8 +38,9 @@ var replicated = map[string][]string{
 	"hotel_profile": {"id", "address", "phone", "email", "website", "logo", "check_in_time", "checkout_time",
 		"late_fee_kobo", "late_fee_pct", "registration_required", "invoice_header", "invoice_footer", "receipt_width",
 		"cancel_free_hours", "cancel_keep", "updated_at"},
-	"day_closes": {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
-	"stay_changes": {"id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
+	"day_closes":    {"id", "date", "closed_by", "automatic", "totals", "no_shows", "not_arrived", "overstays", "created_at"},
+	"booking_rooms": {"id", "booking_id", "room_id", "from_date", "to_date", "dropped", "created_at", "updated_at"},
+	"stay_changes": {"from_date", "id", "booking_id", "old_room_id", "new_room_id", "old_check_in", "old_check_out", "new_check_in",
 		"new_check_out", "old_total_kobo", "new_total_kobo", "pricing", "reason", "staff_id", "staff_name", "created_at"},
 	"departments":    {"id", "name", "updated_at"},
 	"stock_requests": {"id", "item_id", "department_id", "units", "status", "requested_by", "handled_by", "created_at", "updated_at"},
@@ -93,7 +94,7 @@ var replicated = map[string][]string{
 }
 
 // replicatedOrder lists the tables parents-first, for full snapshots.
-var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "stay_changes", "invoices", "folio_lines", "audit_log",
+var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "booking_rooms", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports", "ledger_settings", "journals", "journal_lines", "ledger_closes",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks", "register_prints"}
 

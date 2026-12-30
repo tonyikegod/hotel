@@ -54,6 +54,8 @@ type Folio struct {
 	BalanceKobo int64 `json:"balance_kobo"`
 	// Changes to the stay's dates, room or room charge, oldest first.
 	Changes []StayChange `json:"changes"`
+	// Rooms of a stay that moves, night by night; left out when it doesn't.
+	Rooms []StayRoom `json:"rooms,omitempty"`
 }
 
 var methods = map[string]bool{"cash": true, "pos": true, "transfer": true, "paystack": true, "other": true}
@@ -298,6 +300,11 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 		return f, err
 	}
 	f.Booking = b
+	if list, stored, err := roomsOf(h.db, b.ID); err != nil {
+		return Folio{}, err
+	} else if stored {
+		f.Rooms = list
+	}
 	if f.Changes, err = stayChanges(h.db, b.ID); err != nil {
 		return f, err
 	}
