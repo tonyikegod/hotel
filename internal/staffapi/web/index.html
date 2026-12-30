@@ -1258,7 +1258,8 @@
           <tr x-show="shiftView.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shiftView.other_kobo)"></td><td></td><td></td></tr>
         </table>
         <p x-show="shiftView.note" x-text="'Note: ' + shiftView.note"></p>
-        <h3>Payments in this shift</h3>
+        <p role="alert" class="err" x-show="shiftView.review_payments">The payment list differs from the saved close. Check receipts and voids with a manager before signing. The totals above are unchanged.</p>
+        <h3 x-text="shiftView.review_payments ? 'Payments to review' : 'Payments in this shift'"></h3>
         <p class="muted small" x-show="!(shiftView.payments||[]).length">None.</p>
         <div class="tablewrap" x-show="(shiftView.payments||[]).length"><table>
           <tr><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
