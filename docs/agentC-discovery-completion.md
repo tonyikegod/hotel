@@ -119,10 +119,13 @@ a new one is made, at most a tenth of the time.
 
 ## Position contract (with Agent D)
 
-Search reads only what `hotels` already says of an approved position:
-`lat_e6`, `lng_e6` and `pin_precision` (`building`, `street`, else an area).
-A proposal is never read. Directions go only to `building`. When D publishes a
-versioned contract, `cardCols` and `Spots` are the two places to change.
+Agent D's contract v1 (`guide.LocationRecords`, pull request 202) isn't in
+main yet, so this branch doesn't use it. Both merge without a conflict and
+their tests pass together. Until then search reads what the public pages read:
+an approved position with `pin_precision`. A proposal is never read, a street
+says "about", and directions go only to a `building`. Once 202 is merged,
+`cardCols` and `Spots` should read the grade. What to do with older pins
+(`needs_audit`) is the owner's decision, set out in Agent D's document.
 
 ## Not done, said plainly
 
