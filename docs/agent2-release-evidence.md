@@ -156,3 +156,28 @@ stay in the databases and the older program ignores them, which
   so it would sell the room they are due to move to. Before going back past
   #198, drop the moves still to come (Home and the room board list today's);
 - a payment confirmed by T192 stays confirmed.
+
+## 7. Merge register, 30 December 2026
+
+Every commit below was checked on GitHub before it was merged, and main's own
+run passed before the next one.
+
+| Pull request | Commit in main | Note |
+|---|---|---|
+| #200 recovery and capacity tools | `36ec72f6` | tools and documents only |
+| #203 release checks | `c8b1bab4` | |
+| #198 changing room | `58e96b15` | hotel 0042 |
+| #212 guest help (Agent 1) | `99b31ff4` | main's first run hit the 30 minute limit on a slow machine; the second passed |
+| #232, holding #210, #228, #221, #229, #230 and #219 | `ec31ac53` | hotel 0043 and 0044, platform 0046 |
+| #233 slowest tests on their own machines | this document's own merge | a run now takes about 15 minutes, not 22 to 45 |
+
+Not merged, and why:
+
+- **#213, #215, #216, #222 to #226:** Agent 1's guest work, for Agent 1 to land.
+- **#217, #218, #220, #227:** small repairs from another agent, outside this
+  brief.
+- **#75:** section 4.
+
+The server installs a commit by itself after its checks pass. Whether it did
+can be read on the server with `cat /etc/hms/deployed-commit`; it couldn't be
+seen from where this was written.
