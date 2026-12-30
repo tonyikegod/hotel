@@ -1,15 +1,19 @@
 {{template "pagehead" (private .Tenant.Name)}}
+<style>.state{margin:14px 0 16px;padding:12px 16px;border-radius:12px;background:var(--soft)}.state.ok{background:#e8f5ee;color:#0f5a2c}.state.bad{background:var(--err-bg);color:var(--err)}.state.warn{background:var(--warn-bg);color:var(--warn)}a.btn.go{background:var(--blue);border-color:var(--blue);color:#fff}</style>
 <h1>{{if .Lines}}Receipt{{else}}Your booking{{end}}</h1>
 <p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}</p>
+{{with .State}}<p class="state {{.Tone}}" role="status"><strong>{{.Title}}</strong>{{with .Text}} {{.}}{{end}}</p>{{end}}
 <section class="card">
   <div class="scan"><div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
-  <div><p class="ref">{{.Booking.Ref}}</p><p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p><p class="muted small">Show this at the front desk.</p></div></div>
+  <div><p class="ref">{{.Booking.Ref}}</p><p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p>{{if not .Ended}}<p class="muted small">Show this at the front desk.</p>{{end}}</div></div>
 </section>
 <section class="card">
   {{range .Lines}}<div class="row"><span>{{.What}}<br><span class="muted small">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{end}}
   <div class="row sum"><span>Total{{if .Tax}} with taxes{{end}}</span><strong>{{naira .Total}}</strong></div>
-  {{if gt .Balance 0}}<div class="row"><span>Left to pay</span><strong class="price">{{naira .Balance}}</strong></div>{{else if .Lines}}<div class="row"><span>Paid in full</span><strong>✓</strong></div>{{end}}
+  {{if gt .Balance 0}}<div class="row"><span>Left to pay</span><strong class="price">{{naira .Balance}}</strong></div>{{else if .Owed}}<div class="row"><span>To be given back to you</span><strong class="price">{{naira .Owed}}</strong></div>{{else if and .Lines (not .Ended)}}<div class="row"><span>Paid in full</span><strong>✓</strong></div>{{end}}
+  {{if .Owed}}<p class="muted small">{{.Tenant.Name}} gives this back, not {{brand}}. It shows above once they record it.</p>{{else if and .Ended .Paid}}<p class="muted small">The hotel kept {{naira .Paid}} by its cancellation rule.</p>{{end}}
 </section>
+<a class="btn {{if .HelpAnswered}}go {{end}}full noprint" href="{{.Link}}/help">{{if .HelpAnswered}}You have an answer about this booking{{else if .HelpOpen}}See my request for help{{else}}Get help with this booking{{end}}</a>
 {{with .Account}}<section class="card">
   <p class="muted">Pay {{naira $.Balance}} by transfer</p>
   <p class="ref acct">{{.AccountNumber}}</p>

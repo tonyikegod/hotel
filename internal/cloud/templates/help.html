@@ -1,0 +1,30 @@
+{{template "pagehead" (private .R.Tenant.Name)}}
+<style>.ref-s{font-weight:700;letter-spacing:.02em}.note{background:var(--soft);border-radius:12px;padding:12px 16px}
+.thread .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.thread h2{margin:0;font-size:1.2rem}.thread{scroll-margin-top:16px}.thread:target{border-color:var(--blue)}
+.tag{padding:3px 12px;border-radius:99px;background:var(--panel-2);font-size:.875rem;font-weight:600;white-space:nowrap}.tag.waiting_guest{background:var(--blue);color:#fff}.tag.resolved{background:#e8f5ee;color:#0f5a2c}
+.talk{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}.talk li{background:var(--soft);border-radius:4px 14px 14px 14px;padding:10px 14px;margin-right:12%;min-width:0}.talk li.guest{background:var(--blue-soft);border-radius:14px 4px 14px 14px;margin:0 0 0 12%}
+.talk p{margin:4px 0 0}.said{white-space:pre-line;overflow-wrap:anywhere}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.acts button{flex:1 1 170px;margin:0}button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line-2)}
+form label{display:grid;gap:6px;margin-top:12px}textarea{width:100%;resize:vertical}select{width:100%}</style>
+<p class="noprint"><a href="{{.R.Link}}">← My booking</a></p>
+<h1>Help with your booking</h1>
+<p class="muted">{{.R.Tenant.Name}} · <span class="ref-s">{{.R.Booking.Ref}}</span> · {{date .R.Booking.CheckIn}} to {{date .R.Booking.CheckOut}}</p>
+{{with .R.Contact.Phone}}<p class="note"><strong>Can’t wait?</strong> Call the hotel on <a href="tel:{{$.R.Contact.PhoneLink}}">{{.}}</a>{{with $.WhatsApp}} or <a href="{{.}}" rel="noopener">write on WhatsApp</a>{{end}}.</p>{{end}}
+{{with .Error}}<div class="error" role="alert">{{.}}</div>{{end}}
+{{range .Threads}}{{$t := .}}<section class="card thread" id="{{.Code}}" aria-label="Request {{.Code}}">
+  <div class="top"><h2>{{.AboutName}}</h2><span class="tag {{.Status}}">{{if eq .Status "waiting_hotel"}}Waiting for {{if .Platform}}an answer{{else}}the hotel{{end}}{{else if eq .Status "looking"}}Being looked into{{else if eq .Status "waiting_guest"}}Answered{{else if eq .Status "resolved"}}Sorted out{{else}}Closed{{end}}</span></div>
+  <p class="muted small">Request {{.Code}}{{if and .Due (not .Late) (not .Platform)}} · if there is no answer by {{.DueText}}, you can ask {{$.Brand}} to look too{{end}}</p>
+  <ol class="talk">{{range .Lines}}<li class="{{.Who}}"><b>{{if eq .Who "guest"}}You{{else if eq .Who "hotel"}}{{$.R.Tenant.Name}}{{else}}{{$.Brand}} support{{end}}</b> <span class="muted small">{{when .At}}</span>
+    {{if eq .Did "looking"}}<p class="muted">{{with .Words}}{{.}}{{else}}Is looking into it.{{end}}</p>{{else if eq .Did "solved"}}<p class="muted">Closed this request.</p>{{else if eq .Did "ghms_asked"}}<p class="muted">Asked {{$.Brand}} to look too.</p>{{else}}<p class="said">{{.Words}}</p>{{if eq .Did "resolved"}}<p class="muted small">Marked as sorted out. Not so? Write below and it opens again.</p>{{end}}{{end}}</li>{{end}}</ol>
+  {{if .Open}}<form method="post" action="#{{.Code}}"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="once" value="{{$.Once}}{{.Rev}}">
+    <label>Write back <textarea name="words" maxlength="1000" rows="3"></textarea></label>
+    <div class="acts"><button name="do" value="wrote">Send</button>{{if .CanGHMS}}<button class="ghost" name="do" value="ghms_asked">No answer: ask {{$.Brand}} to look</button>{{end}}<button class="ghost" name="do" value="solved">It is sorted out</button></div></form>
+  {{else}}<p class="muted">This request is closed.</p>{{end}}
+</section>{{end}}
+{{if .CanAsk}}{{$about := .Form.Get "about"}}<section class="card" id="new"><h2>{{if .Threads}}Ask about something else{{else}}What do you need?{{end}}</h2>
+  <form method="post"><input type="hidden" name="once" value="{{.Once}}">
+    <label>About <select name="about" required><option value="">Choose</option>{{range .About}}<option value="{{.Key}}"{{if eq .Key $about}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>Tell the hotel <textarea name="words" maxlength="1000" rows="5" required>{{if not (.Form.Get "code")}}{{.Form.Get "words"}}{{end}}</textarea></label>
+    <p class="muted small">Never write a password, a PIN, a code from an SMS or a full card number. To cancel, use “I need to cancel” on <a href="{{.R.Link}}">your booking</a>.</p>
+    <button>Send to {{.R.Tenant.Name}}</button></form>
+</section>{{end}}
+{{template "foot"}}

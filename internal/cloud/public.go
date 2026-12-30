@@ -46,6 +46,7 @@ func parseTemplates() *template.Template {
 		},
 		"naira":   Naira,
 		"date":    prettyDate,
+		"when":    lagosTime,
 		"night":   shortDay,
 		"pct":     func(bp int) string { return strconv.FormatFloat(float64(bp)/100, 'f', -1, 64) + "%" },
 		"meta":    func(title string) pageMeta { return pageMeta{Title: title} },
