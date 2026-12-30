@@ -1,4 +1,4 @@
--- A guest's private link can end, and a replaced one stays dead (T192).
+-- A guest's private link can end, and a replaced one stays dead (T197).
 --
 -- days: the link stops working this many days after check-out; 0, which every
 -- link made before this has, is never. until: a later day a guest was given
