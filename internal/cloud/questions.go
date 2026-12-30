@@ -200,7 +200,7 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 		}},
 		{"guests", "Guest reservations and stays", []Question{
 			{"Do I need an account to book a room?", "The guest booking form asks for your details; follow the instructions shown on the hotel's page.", false},
-			{"How do I check room availability?", "Search with your dates, guests and number of rooms. Hotels that take bookings here say if they have a room free and the price of the whole stay. Or open a hotel's page and pick your dates.", false},
+			{"How do I check room availability?", "Search with your dates, guests and number of rooms. Hotels that take bookings here show availability and the price of the whole stay. Or open a hotel's page and pick your dates.", false},
 			{"What if my selected room is sold out?", "Choose another room or check the alternative dates shown, when available.", false},
 			{"Can I pay when I arrive?", "Yes, when the hotel offers Pay at hotel. Check the payment choices before confirming.", false},
 			{"Is my final booking price shown first?", "The booking form shows the room charge, applicable taxes and total, before you choose how to pay.", false},

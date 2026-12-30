@@ -310,6 +310,9 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 	}
 	d["Hotels"], d["Pager"], d["Has"], d["Facilities"], d["HasOn"], d["Calls"] = l.Hotels, p, keys, all, on, anyPhone(l.Hotels)
 	d["Meant"], d["Close"] = l.Meant, l.Close
+	if f.Q != "" {
+		s.sayPlan(d, path, asked, l)
+	}
 	return l.Hotels, true
 }
 

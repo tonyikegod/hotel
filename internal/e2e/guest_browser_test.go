@@ -91,7 +91,7 @@ func TestFreeRoomsBrowser(t *testing.T) {
 	}
 	eventually(t, "the hotels in search, with who is free", func() bool {
 		p := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out)
-		return strings.Contains(p, "Sold out on your dates") && strings.Contains(p, "Free on your dates")
+		return strings.Contains(p, "Sold out on your dates") && strings.Contains(p, "Available on your dates")
 	})
 	args := []string{"../../tools/uicheck/free_rooms.py", ts.URL, in, out}
 	if dir := os.Getenv("HMS_SHOTS"); dir != "" {
