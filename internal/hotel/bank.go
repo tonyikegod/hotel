@@ -373,7 +373,7 @@ func (h *Hotel) checkStatement(q queryer, id int64) (BankCheck, error) {
 	}
 	taken.Close()
 
-	pos, err := h.positions(q, []string{c.To}, "", nil)
+	pos, err := h.positions(q, []string{c.To}, "", c.To, nil)
 	if err != nil {
 		return c, err
 	}
