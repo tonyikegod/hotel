@@ -168,6 +168,18 @@ function app() {
     // Accounts (T133) brings its own script and styles the first time it is
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
+    // The booking page's photos and rules (T63) come the same way: content.js
+    // and content.css only when the screen is first opened.
+    ctReady: false,
+    async loadContent() {
+      const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
+      const add = (tag, set) => new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), set, { onload: ok, onerror: no }); document.head.append(el); });
+      try { await Promise.all([add('script', { src: 'content.js' + v }), add('link', { rel: 'stylesheet', href: 'content.css' + v })]); }
+      catch { this.toast('The booking page screen could not open. Check the connection to the hotel server, then try again.', true); return; }
+      Object.assign(this, contentPage()); // its own loadContent replaces this one
+      this.ctReady = true;
+      return this.loadContent();
+    },
     acReady: false, acPage: '',
     async loadAccounts() {
       const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
@@ -444,6 +456,7 @@ function app() {
         case 'hk': return this.loadHK();
         case 'maintenance': return this.loadMaintenance();
         case 'setup': return this.loadSetup();
+        case 'content': return this.loadContent();
         case 'audit': await this.loadAudit(); break;
       }
     },

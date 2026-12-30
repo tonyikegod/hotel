@@ -697,30 +697,9 @@ func (s *Server) ownerPageSave(w http.ResponseWriter, r *http.Request, t Tenant)
 func (s *Server) ownerPhotoUpload(w http.ResponseWriter, r *http.Request, t Tenant) {
 	kind := r.URL.Query().Get("kind")
 	roomTypeID, _ := strconv.ParseInt(r.URL.Query().Get("room_type_id"), 10, 64)
-	switch {
-	case kind == "cover" || kind == "hotel":
-		roomTypeID = 0
-	case kind == "room" && roomTypeID > 0:
-		h, err := s.hotelDB(t)
-		if err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		types, err := h.ListRoomTypes(r.Context(), false)
-		if err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		found := false
-		for _, rt := range types {
-			found = found || rt.ID == roomTypeID
-		}
-		if !found {
-			s.writeErr(w, bad("that room type doesn't exist"))
-			return
-		}
-	default:
-		s.writeErr(w, bad("say whether this is the cover photo, a photo of the hotel or a room type's photo"))
+	roomTypeID, err := s.photoTarget(r.Context(), t, kind, roomTypeID)
+	if err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoUpload))

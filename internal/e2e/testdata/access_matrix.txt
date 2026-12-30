@@ -1,3 +1,4 @@
+DELETE /api/v1/content/photos/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/notifications/{id}  +admin +frontdesk +housekeeping +pos +kitchen +store
 DELETE /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 DELETE /api/v1/power/schedules/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -31,6 +32,8 @@ GET /api/v1/bookings/{ref}/cancel-quote  +admin +frontdesk -housekeeping -pos -k
 GET /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/calendar  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/computer  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/content  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/content/thumb/{name}  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/day-closes/{date}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/departments  +admin +frontdesk +housekeeping +pos +kitchen +store
@@ -140,6 +143,9 @@ POST /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -
 POST /api/v1/bookings/{ref}/transfer-received  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/{action}  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/computer/update  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/content/photos  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/content/photos/{id}/label  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/content/rules  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/day-close  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/departments  +admin -frontdesk -housekeeping -pos -kitchen +store
 POST /api/v1/expenses  +admin +frontdesk -housekeeping -pos -kitchen -store
