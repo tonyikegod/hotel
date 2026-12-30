@@ -12,6 +12,7 @@ import (
 func (a *API) shiftRoutes(m *routeMux) {
 	m.HandleFunc("GET /api/v1/shifts/current", a.with(hotel.PermShiftOwn, a.currentShift))
 	m.HandleFunc("GET /api/v1/shifts", a.with(hotel.PermShiftOwn, a.listShifts))
+	m.HandleFunc("GET /api/v1/shifts/outside", a.with(hotel.PermShiftAll, a.outsideShifts)) // T198
 	m.HandleFunc("POST /api/v1/shifts", a.with(hotel.PermShiftOwn, a.openShift))
 	m.HandleFunc("GET /api/v1/shifts/{id}", a.with(hotel.PermShiftOwn, a.getShift))
 	m.HandleFunc("POST /api/v1/shifts/{id}/close", a.with(hotel.PermShiftOwn, a.closeShift))
@@ -40,6 +41,13 @@ func (a *API) listShifts(w http.ResponseWriter, r *http.Request, st hotel.Staff)
 	}
 	list, err := a.o.Hotel.ListShifts(r.Context(), from, to, staffID)
 	a.ok(w, list, err)
+}
+
+// outsideShifts lists money taken with no shift open, for the manager.
+func (a *API) outsideShifts(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+	page, size, _ := wantsPage(r)
+	pg, err := a.o.Hotel.OutsideShifts(r.Context(), page, size)
+	a.ok(w, pg, err)
 }
 
 func (a *API) openShift(w http.ResponseWriter, r *http.Request, st hotel.Staff) {

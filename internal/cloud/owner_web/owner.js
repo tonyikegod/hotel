@@ -284,7 +284,7 @@ function owner() {
       if (s.online) return { cls: 'ok', text: 'Hotel system online' };
       return { cls: 'bad', text: s.last_seen ? 'Hotel system offline since ' + fmtTime(s.last_seen) : 'Hotel system not connected yet' };
     },
-    refunds() { return this.payments.filter(p => p.status === 'refund_needed'); },
+    refunds() { return this.payments.filter(p => p.status === 'refund_needed' && p.refunded_kobo < p.amount_kobo); },
     async save(body, msg) {
       this.busy = true;
       try { await this.api('POST', '/settings', body); this.toast(msg); await this.loadStatus(); }

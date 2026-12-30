@@ -78,8 +78,12 @@ func (h *Hotel) orderPayment(tx *sql.Tx, now time.Time, orderID int64, method st
 	if method != "cash" && method != "pos" && method != "transfer" {
 		method = "other"
 	}
-	res, err := tx.Exec(`INSERT INTO order_payments (order_id, method, amount_kobo, staff_id, staff_name, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, orderID, method, amount, by.ID, by.Name, ts(now))
+	shift, err := openShiftOf(tx, by.ID)
+	if err != nil {
+		return err
+	}
+	res, err := tx.Exec(`INSERT INTO order_payments (order_id, method, amount_kobo, staff_id, staff_name, created_at, shift_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, orderID, method, amount, by.ID, by.Name, ts(now), shift)
 	if err != nil {
 		return err
 	}
