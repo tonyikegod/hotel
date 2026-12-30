@@ -1,6 +1,6 @@
 package hotel
 
-// Adding up bar and restaurant sales without reading every order (T194).
+// Adding up bar and restaurant sales without reading every order (T199).
 //
 // Balances only need what each day added to each account. Orders are by far
 // the most entries a hotel has, so for those days SQLite groups the orders

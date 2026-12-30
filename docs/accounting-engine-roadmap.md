@@ -94,7 +94,7 @@ hand, and pull request.
 
 `HMS_LEDGER_SPEED=1 go test -run TestLedgerSpeed -v ./internal/hotel`: 60
 rooms, three years, 100,740 entries in a year. Measured on 30 December 2026
-with the **real** driver on a shared GitHub machine, before and after T194,
+with the **real** driver on a shared GitHub machine, before and after T199,
 in the same run. Middle of several runs, in milliseconds. The VPS itself has
 not been measured.
 
