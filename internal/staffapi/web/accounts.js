@@ -51,7 +51,8 @@ function accountsPage() {
           this.acAt = -1;
           this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
         }
-        if (s) { this.acS = s; this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo])); }
+        this.acS = s;
+        this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo]));
         if (this.actab === 'accounts') { if (this.acLKey) await this.loadLedger(); return; }
         this.acStatus = 'ready';
         return;
@@ -107,7 +108,13 @@ function accountsPage() {
       return `<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
     },
     // An amount with its kobo: accounts must agree exactly.
-    acMoney(k) { return Number.isSafeInteger(k) ? this.exact(k) : 'Unavailable'; },
+    acMoney(k, absolute = false) {
+      return Number.isSafeInteger(k) ? this.exact(absolute ? Math.abs(k) : k) : 'Unavailable';
+    },
+    acFit(k) {
+      const chars = this.acMoney(k, true).length;
+      return { '--amount-size': Math.min(15, 155 / chars) + 'cqi' };
+    },
     exact(k) {
       const a = Math.abs(k || 0);
       return (k < 0 ? '−' : '') + '₦' + Math.floor(a / 100).toLocaleString('en-NG') + '.' + String(a % 100).padStart(2, '0');

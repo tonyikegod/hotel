@@ -28,14 +28,14 @@
   <template x-if="actab==='overview' && acStatus==='ready' && acBooks && acS"><div>
         <div class="ac-refresh">
           <div><b x-text="acStateText()"></b>
-            <small x-text="'Through ' + fmtDate(acS.upto) + ' · Loaded at ' + acReadAt + ' (device time)'"></small>
+            <small x-text="'Through ' + fmtDate(acS.upto) + ' · Loaded at ' + acReadAt + ' (device time) · Sync time unavailable'"></small>
           </div>
           <button class="btn sm ghost" @click="loadAccounts()">Refresh</button>
         </div>
         <section class="ac-state" aria-label="How the period went">
           <div class="ac-figures">
-            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Loss before tax' : 'Profit before tax'"></p>
-            <strong class="big" x-text="acMoney(Math.abs(acBooks.profit_kobo ?? NaN))"></strong>
+            <p class="q" x-text="acBooks.profit_kobo < 0 ? 'Accounting loss before tax' : 'Accounting profit before tax'"></p>
+            <strong class="big" :style="acFit(acBooks.profit_kobo)" x-text="acMoney(acBooks.profit_kobo, true)"></strong>
             <dl>
               <div><i class="ac-key"></i><dt>Earned</dt><dd x-text="acMoney(acBooks.income_kobo)"></dd></div>
               <div><i class="ac-key out"></i><dt>Spent</dt><dd x-text="acMoney(acBooks.expenses_kobo)"></dd></div>
@@ -64,7 +64,7 @@
           <div class="tablewrap"><table>
             <tr><th>Figure</th><th class="right">Accounts</th><th class="right">Reports</th><th></th></tr>
             <template x-for="c in acBooks.checks" :key="c.name"><tr>
-              <td x-text="c.name"></td><td class="right mono" x-text="exact(c.books_kobo)"></td><td class="right mono" x-text="exact(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
+              <td x-text="c.name"></td><td class="right mono" data-label="Accounts" x-text="acMoney(c.books_kobo)"></td><td class="right mono" data-label="Reports" x-text="acMoney(c.report_kobo)"></td><td x-text="c.ok ? 'Agrees' : 'Differs'"></td></tr></template>
           </table></div>
         </details></template>
 
