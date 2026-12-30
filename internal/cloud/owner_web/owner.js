@@ -292,3 +292,18 @@ function owner() {
     },
   };
 }
+
+// Big amounts stay on one line: a figure too wide for its card is made a
+// little smaller instead of breaking ("₦246,70" over "0" on a phone).
+(() => {
+  const fit = () => document.querySelectorAll('.stat .v').forEach(v => {
+    v.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(v).fontSize);
+    while (v.scrollWidth > v.clientWidth + 1 && size > 14) { size -= 1; v.style.fontSize = size + 'px'; }
+  });
+  let frame = 0;
+  const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+  new MutationObserver(soon).observe(document.body, { childList: true, characterData: true, subtree: true });
+  addEventListener('resize', soon);
+  soon();
+})();
