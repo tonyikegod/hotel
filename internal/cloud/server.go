@@ -173,15 +173,16 @@ type Server struct {
 	spaceKept    map[string]any
 	spaceAt      time.Time
 
-	mapMu     sync.Mutex
-	mapNow    *ownMap   // our own map file, opened when first needed (ownmap.go)
-	mapBad    time.Time // date of a map file found damaged
-	seenMu    sync.Mutex
-	seenSaved map[int64]time.Time // when last_seen_at was last written, per hotel
-	events    eventQueue          // hotels with new events to send (T28)
-	eventsMu  sync.Mutex
-	billingMu sync.Mutex // one billing run at a time
-	reportMu  sync.Mutex // one email report run at a time (T30)
+	mapMu       sync.Mutex
+	mapNow      *ownMap   // our own map file, opened when first needed (ownmap.go)
+	mapBad      time.Time // date of a map file found damaged
+	seenMu      sync.Mutex
+	seenSaved   map[int64]time.Time // when last_seen_at was last written, per hotel
+	events      eventQueue          // hotels with new events to send (T28)
+	eventsMu    sync.Mutex
+	billingMu   sync.Mutex // one billing run at a time
+	lastBilling atomic.Pointer[billRun]
+	reportMu    sync.Mutex // one email report run at a time (T30)
 }
 
 // New opens the databases and builds the routes.

@@ -222,8 +222,8 @@ func (s *Server) ownWords(ctx context.Context, path string) PageWords {
 		return PageWords{"Hotels in Nigeria by state", "Find hotels in every state of Nigeria: addresses, phone numbers and the closest ones to you."}
 	case "/for-hotels":
 		w := PageWords{Title: "List your hotel and take online bookings in Nigeria", Desc: "Get a booking page for your hotel, take payments and run the front desk, even when the internet is down."}
-		if b, err := s.control.BillingSettings(ctx); err == nil && b.TrialDays > 0 {
-			w.Desc += " " + freeWords(b.TrialDays) + ", no card needed."
+		if b, err := s.control.BillingSettings(ctx); err == nil && b.FreeDays() > 0 {
+			w.Desc += " " + freeWords(b.FreeDays()) + ", no card needed."
 		}
 		return w
 	case "/questions":

@@ -517,7 +517,11 @@ func (s *Server) incomeAhead(ctx context.Context, v url.Values) (map[string]any,
 		at[k] = i
 		months = append(months, map[string]any{"month": k, "paying": int64(0), "trial": int64(0), "hotels": 0})
 	}
-	rows, err := s.control.db.QueryContext(ctx, `SELECT t.billing_state,s.due_date,coalesce(f.rooms,0) FROM tenants t JOIN subscriptions s ON s.tenant_id=t.id LEFT JOIN hotel_figures f ON f.tenant_id=t.id WHERE t.billing_state IN ('trial','active')`)
+	subs, err := s.control.Subscriptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.control.db.QueryContext(ctx, `SELECT t.id,t.billing_state,s.due_date,coalesce(f.rooms,0) FROM tenants t JOIN subscriptions s ON s.tenant_id=t.id LEFT JOIN hotel_figures f ON f.tenant_id=t.id WHERE t.billing_state IN ('trial','active')`)
 	if err != nil {
 		return nil, err
 	}
@@ -525,8 +529,9 @@ func (s *Server) incomeAhead(ctx context.Context, v url.Values) (map[string]any,
 	empty := 0
 	for rows.Next() {
 		var state, due string
+		var id int64
 		var rooms int
-		if err := rows.Scan(&state, &due, &rooms); err != nil {
+		if err := rows.Scan(&id, &state, &due, &rooms); err != nil {
 			return nil, err
 		}
 		if rooms == 0 {
@@ -540,8 +545,16 @@ func (s *Server) incomeAhead(ctx context.Context, v url.Values) (map[string]any,
 		for i := 0; i < 24; i++ {
 			k := time.Date(d.Year(), d.Month()+time.Month(i), 1, 0, 0, 0, 0, time.UTC).Format("2006-01")
 			if n, ok := at[k]; ok {
+				plan := planFor(set, subs[id], d.AddDate(0, i, 0).Format("2006-01-02"))
+				kobo := plan.month(rooms)
+				if subs[id].Yearly && plan.YearMonths > 0 { // pays once a year
+					if i%12 != 0 {
+						continue
+					}
+					kobo = plan.year(rooms)
+				}
 				key := map[string]string{"trial": "trial", "active": "paying"}[state]
-				months[n][key] = months[n][key].(int64) + billAmount(rooms, set)
+				months[n][key] = months[n][key].(int64) + kobo
 				months[n]["hotels"] = months[n]["hotels"].(int) + 1
 			}
 		}
@@ -550,9 +563,15 @@ func (s *Server) incomeAhead(ctx context.Context, v url.Values) (map[string]any,
 		return nil, err
 	}
 	page, size := paging(v, 25)
-	ending, err := s.pageRows(ctx, `t.id,t.name,t.city,t.state,coalesce(f.rooms,0) rooms,`+bookings+` bookings,s.due_date due,max(coalesce(f.rooms,0)*@price,@least) amount`, strings.TrimPrefix(hotelFrom, " FROM "), hotelFilters["ending"], `s.due_date,t.id`, q.vals.with("price", set.PricePerRoomKobo).with("least", set.MinimumKobo), page, size)
+	ending, err := s.pageRows(ctx, `t.id,t.name,t.city,t.state,coalesce(f.rooms,0) rooms,`+bookings+` bookings,s.due_date due`, strings.TrimPrefix(hotelFrom, " FROM "), hotelFilters["ending"], `s.due_date,t.id`, q.vals, page, size)
 	if err != nil {
 		return nil, err
+	}
+	for _, r := range ending["rows"].([]map[string]any) {
+		id, _ := r["id"].(int64)
+		rooms, _ := r["rooms"].(int64)
+		due, _ := r["due"].(string)
+		r["amount"] = planFor(set, subs[id], due).month(int(rooms))
 	}
 	return map[string]any{"months": months, "price": set.PricePerRoomKobo, "minimum": set.MinimumKobo, "no_rooms": empty, "ending": ending}, nil
 }

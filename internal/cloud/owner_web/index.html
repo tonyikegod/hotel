@@ -658,8 +658,10 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <span class="pill" :class="{free:'ok',trial:'ok',active:'ok',past_due:'warn',suspended:'bad'}[bill.state]"><i></i><span x-text="billState(bill.state)"></span></span></div>
         <p x-show="bill.state==='free'"><strong>Your hotel uses the platform free, with no end date.</strong></p>
         <p x-show="bill.plan.price_per_room_kobo > 0 && bill.state!=='free'">
-          <span x-text="naira(bill.plan.price_per_room_kobo)"></span> per room each month<span x-show="bill.plan.minimum_kobo > 0"> (at least <span x-text="naira(bill.plan.minimum_kobo)"></span>)</span>.
-          With <span x-text="bill.plan.rooms"></span> rooms that is <strong x-text="naira(bill.plan.estimate_kobo)"></strong> a month.</p>
+          <span x-text="naira(bill.plan.price_per_room_kobo)"></span> per room each month<span x-show="bill.plan.extra_after > 0">, <span x-text="naira(bill.plan.extra_room_kobo)"></span> for each one after the first <span x-text="bill.plan.extra_after"></span></span><span x-show="bill.plan.minimum_kobo > 0"> (at least <span x-text="naira(bill.plan.minimum_kobo)"></span>)</span>.
+          With <span x-text="bill.plan.rooms"></span> rooms that is <strong x-text="naira(bill.plan.estimate_kobo)"></strong> a month.<span x-show="bill.plan.own"> This is a price agreed with your hotel.</span></p>
+        <p class="muted small" x-show="bill.state!=='free' && bill.plan.rooms_day" x-text="'You have ' + bill.plan.rooms_now + ' rooms switched on now, and had ' + bill.plan.rooms + ' on ' + fmtDate(bill.plan.rooms_day) + '. A bill counts the most rooms you had switched on in the last month.'"></p>
+        <p x-show="bill.state!=='free' && bill.plan.year_free > 0 && bill.plan.year_kobo > 0 && !bill.open_invoice">Pay for a whole year at once and <span x-text="bill.plan.year_free === 1 ? 'one month is' : bill.plan.year_free + ' months are'"></span> free. You can choose this on your bill.</p>
         <p x-show="bill.plan.price_per_room_kobo === 0 && bill.plan.minimum_kobo === 0" class="muted">There is nothing to pay at the moment.</p>
         <p x-show="bill.trial && bill.state==='trial'">Your free time ends on <strong x-text="fmtDate(bill.due_date)"></strong><span x-text="', '+(bill.days_left===1?'1 day':bill.days_left+' days')+' from today'"></span>. Nothing is taken after that unless you pay a bill, or switch on automatic payment.</p>
         <p x-show="!bill.trial && bill.state==='active'">Paid until <strong x-text="fmtDate(bill.due_date)"></strong>.</p>
@@ -668,10 +670,12 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <template x-if="bill.open_invoice"><div class="card">
           <div class="spread"><div>
             <h3 style="margin:0">Bill due <span x-text="fmtDate(bill.open_invoice.period_start)"></span></h3>
-            <div class="muted small" x-text="fmtDate(bill.open_invoice.period_start) + ' to ' + fmtDate(bill.open_invoice.period_end) + ' · ' + bill.open_invoice.rooms + ' rooms'"></div></div>
+            <div class="muted small" x-text="fmtDate(bill.open_invoice.period_start) + ' to ' + fmtDate(bill.open_invoice.period_end) + ' · ' + bill.open_invoice.rooms + ' rooms' + (bill.open_invoice.rooms_day ? ', your most in the last month, on ' + fmtDate(bill.open_invoice.rooms_day) : '')"></div></div>
             <div class="v mono" style="font-size:1.4rem" x-text="naira(bill.open_invoice.amount_kobo)"></div></div>
-          <p class="small" x-show="bill.card && bill.card.auto_charge">Your <span x-text="bill.card && bill.card.label"></span> will be charged automatically on the due date.</p>
-          <button class="btn" @click="payBill()" :disabled="busy || !bill.paystack">Pay now</button>
+          <p class="small" x-show="bill.card && bill.card.auto_charge">Your <span x-text="bill.card && bill.card.label"></span> will be charged <span x-text="naira(bill.card && bill.card.yearly && bill.open_invoice.year_kobo || bill.open_invoice.amount_kobo)"></span> automatically on the due date.</p>
+          <div class="row"><button class="btn" @click="payBill(1)" :disabled="busy || !bill.paystack" x-text="bill.open_invoice.year_kobo ? 'Pay one month' : 'Pay now'"></button>
+            <button class="btn ghost" x-show="bill.open_invoice.year_kobo" @click="payBill(12)" :disabled="busy || !bill.paystack" x-text="'Pay a year, ' + naira(bill.open_invoice.year_kobo || 0)"></button></div>
+          <p class="small" x-show="bill.open_invoice.year_kobo" x-text="'A year at once saves you ' + naira(12 * bill.open_invoice.amount_kobo - (bill.open_invoice.year_kobo || 0)) + '.'"></p>
           <p class="muted small">Card, bank transfer or USSD, through Paystack.</p>
           <p class="muted small" x-show="!bill.paystack">Online payment is not set up yet. Please contact support.</p>
         </div></template>
@@ -681,6 +685,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <template x-if="bill.card"><div>
           <p>Saved card: <strong x-text="bill.card.label"></strong></p>
           <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" :checked="bill.card.auto_charge" @change="setAuto($event.target.checked)" style="width:auto"> Charge this card automatically on each due date</label>
+          <label x-show="bill.card.auto_charge && (bill.plan.year_kobo > 0 || bill.card.yearly)">Each time, pay for <select @change="setAuto(true, $event.target.value === '12')" style="width:auto"><option value="1" :selected="!bill.card.yearly" x-text="'one month'"></option><option value="12" :selected="bill.card.yearly" x-text="'a whole year' + (bill.plan.year_kobo ? ', about ' + naira(bill.plan.year_kobo) : '')"></option></select></label>
           <button class="btn sm ghost" @click="forgetCard()">Remove card</button>
         </div></template>
         <p class="muted" x-show="!bill.card">Pay once by card and that card is saved here, so you can have it charged automatically each month.</p>

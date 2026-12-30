@@ -1443,10 +1443,22 @@ What each screen is for, who may open it, and how it was tested:
 
 Each hotel pays the platform every month.
 
-- **Price.** Set it in the admin console under **Prices**: a price per active
-  room, and an optional monthly minimum per hotel. While both are ₦0 nobody
+- **Price.** Set it in the admin console under **Subscriptions → Prices**: a price per
+  active room, and an optional monthly minimum per hotel. While both are ₦0 nobody
   is charged. A change applies from each hotel's **next** bill; a bill
   already sent keeps its amount.
+- **More ways to price (T185).** Each is off until it is set on the same screen:
+  a lower price for rooms after the first so many; a whole year for the price of
+  fewer months, which the owner chooses on the bill; longer free time for the
+  first so many new hotels (counted from when it is switched on); and counting
+  the **most rooms switched on in the last month**, so rooms switched off on
+  bill day still count. **See what it brings in** works out every hotel's bill
+  with the prices typed in, and saves nothing. **Fill in the suggested prices**
+  types in ₦1,500 a room, at least ₦7,500, ₦1,000 after 50 rooms, 2 months free
+  for a year, and the first 100 hotels free for a year; nothing changes until
+  **Save prices**.
+- **One hotel's own price.** In its panel, under Subscription: a price per room and a
+  minimum of its own, with a last day if you want one. It applies from its next bill.
 - **Trial and grace.** New hotels get a free trial: one year (T83; 30 days before). The public
   pages say whatever is set here, and a change never moves the end date of a
   hotel that already has one. When
@@ -1454,7 +1466,8 @@ Each hotel pays the platform every month.
   default) before anything stops. Both are set under **Prices**. Hotels that
   existed before subscriptions were switched on got a full trial from that day.
 - **Bills.** Each bill is made a week before it falls due, for the hotel's
-  active rooms on that day (rooms x price, or the minimum).
+  active rooms on that day, or the most in the last 31 days (T185). It keeps
+  its rooms, prices and amount for good.
 - **Paying.** The owner pays under **Subscription** on their dashboard, with
   **Pay now** (Paystack: card, bank transfer or USSD). Money goes to the
   platform's own Paystack account, not the hotel's subaccount. After paying by
@@ -1477,14 +1490,20 @@ Each hotel pays the platform every month.
 - **Paid twice?** If an owner pays the same bill twice (for example in two
   browser tabs), the bill is settled once and the second payment is listed as
   needing a refund in the admin console. Refund it from the Paystack dashboard.
+- **Paid by bank transfer or cash?** In the hotel's panel, **Paid by transfer or
+  cash** settles its open bill for a month or a year, with the reference you
+  write, and switches the hotel back on. It counts as income, as free days don't.
+- **If a payment's answer is lost** (the server restarted, or Paystack didn't
+  answer), the next check asks Paystack what happened and settles the bill. A
+  card is never charged again while an earlier charge is still unknown.
 - **Free days.** In a hotel's panel in the admin console, **Give free days**
-  moves its due date on, for a promotion or for a payment received outside
-  Paystack (for example a bank transfer to you). The reason is recorded.
+  moves its due date on, for a promotion. The reason is recorded.
 - **Admin console.** Every hotel's subscription state and due date, an
   "unpaid" filter, money received this month, and each hotel's bills and
   payment attempts.
 
-The billing check runs once an hour on the VPS. Saved cards are kept as
+The billing check runs once an hour on the VPS. With 1,000 hotels it takes one
+to two seconds; see [docs/room-billing.md](docs/room-billing.md). Saved cards are kept as
 Paystack authorization codes, which are secrets: they are never shown, logged
 or sent anywhere except back to Paystack.
 
@@ -1786,10 +1805,13 @@ POST /api/book
 **Platform admin, at `/admin/api`** (admin token from `POST /admin/api/login`): `GET /me`, `GET /totals`,
 `GET /hotels?q=&filter=all|offline|suspended|edge|cloud&page=&fresh=1`, `GET /hotels/{id}/audit`,
 `POST /hotels/{id}/suspend {suspended, reason}`, `POST /hotels/{id}/reset-owner`, `POST /hotels/{id}/pairing-code`, `GET /audit`,
-`GET|POST /billing/settings {price_per_room_kobo, minimum_kobo, trial_days, grace_days}`, `GET /hotels/{id}/billing`,
+`GET|POST /billing/settings {price_per_room_kobo, minimum_kobo, trial_days, grace_days, extra_after, extra_room_kobo, year_months,
+founding_hotels, founding_days, count_highest}` (one left out stays as it is), `POST /billing/preview` (the same body; saves nothing),
+`GET /hotels/{id}/billing`, `POST /hotels/{id}/billing/price {price_per_room_kobo, minimum_kobo, until, reason}` (null price: everybody's again),
+`POST /hotels/{id}/billing/paid {invoice, months, reason}`,
 `POST /hotels/{id}/billing/extend {days, reason}`. The hotel list also takes `filter=unpaid`.
 
-**Owner subscription, at `/owner/api`** (owner token): `GET /billing`, `POST /billing/pay -> {url}`, `POST /billing/auto {on}`,
+**Owner subscription, at `/owner/api`** (owner token): `GET /billing`, `POST /billing/pay {months: 1|12} -> {url}`, `POST /billing/auto {on, yearly}`,
 `POST /billing/forget-card`. Paystack sends the owner back to `GET /owner/billing/return`. While a subscription is
 unpaid, every other owner endpoint except `GET /status` answers `402 payment_required`.
 

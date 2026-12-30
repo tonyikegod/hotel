@@ -37,7 +37,10 @@ func freeWords(days int) string {
 // priceWords is what we charge, in one honest sentence. With no price set
 // nobody is charged, and the page must not call that "₦0 per room".
 func priceWords(b BillingSettings) string {
-	if f := freeWords(b.TrialDays); f != "" {
+	if f := freeWords(b.FreeDays()); f != "" {
+		if b.FoundingLeft > 0 {
+			f += fmt.Sprintf(", for our first %d hotels: %s left", b.FoundingHotels, plural(b.FoundingLeft, "place"))
+		}
 		return f + ". " + priceAfter(b)
 	}
 	return priceAfter(b)
@@ -46,7 +49,7 @@ func priceWords(b BillingSettings) string {
 // priceAfter is priceWords without the free start.
 func priceAfter(b BillingSettings) string {
 	after := "It is "
-	if b.TrialDays > 0 {
+	if b.FreeDays() > 0 {
 		after = "After that it is "
 	}
 	switch {
@@ -56,10 +59,17 @@ func priceAfter(b BillingSettings) string {
 		return after + Naira(b.MinimumKobo) + " a month."
 	}
 	after += Naira(b.PricePerRoomKobo) + " for each active room a month"
+	if b.ExtraAfter > 0 {
+		after += fmt.Sprintf(", %s for each one after the first %d", Naira(b.ExtraRoomKobo), b.ExtraAfter)
+	}
 	if b.MinimumKobo > 0 {
 		after += ", and at least " + Naira(b.MinimumKobo) + " a month"
 	}
-	return after + "."
+	after += "."
+	if b.YearMonths > 0 && b.YearMonths < 12 {
+		after += fmt.Sprintf(" Pay for a whole year at once and %s free.", map[bool]string{true: "one month is", false: fmt.Sprintf("%d months are", 12-b.YearMonths)}[b.YearMonths == 11])
+	}
+	return after
 }
 
 // examplePrice is a month for a hotel with 20 rooms, or "" with no price set.
@@ -67,7 +77,7 @@ func examplePrice(b BillingSettings) string {
 	if b.PricePerRoomKobo <= 0 {
 		return ""
 	}
-	return Naira(max(20*b.PricePerRoomKobo, b.MinimumKobo))
+	return Naira(billAmount(20, b))
 }
 
 func questions(b BillingSettings, c signupChecks) []QuestionGroup {
@@ -79,6 +89,10 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 		if c.SMS {
 			confirm, email = "Confirm your phone and email with a code", "Yes. We send a code to your phone and one to your email. You can sign in with either."
 		}
+	}
+	active := "A room that is switched on in your system on the day a bill is made. Rooms you have switched off are not counted."
+	if b.CountHighest {
+		active = "A room that is switched on in your system. A bill counts the most rooms you had switched on at the same time in the last month. Rooms that stayed switched off are not counted."
 	}
 	late := "We remind you first. "
 	if b.GraceDays > 0 {
@@ -103,7 +117,7 @@ func questions(b BillingSettings, c signupChecks) []QuestionGroup {
 		{"price", "Price", []Question{
 			{"How much does it cost?", priceWords(b), true},
 			{"Do I need a card to start?", "No. You can set up your hotel without giving any payment details.", false},
-			{"What is an active room?", "A room that is switched on in your system on the day a bill is made. Rooms you have switched off are not counted.", false},
+			{"What is an active room?", active, false},
 			{"How do I pay for the system?", "From your dashboard, by card, bank transfer or USSD through Paystack.", false},
 			{"What if I pay late?", late, false},
 			{"Where can I see the current subscription?", "Open your owner dashboard to see the subscription, any amount due and available payment options.", false},
@@ -242,7 +256,7 @@ func (s *Server) addQuestions(r *http.Request, d map[string]any) error {
 		return err
 	}
 	groups := questions(b, s.signupChecks(r.Context()))
-	d["Free"], d["Billing"], d["PriceWords"], d["PriceAfter"], d["Example"], d["Contact"] = freeWords(b.TrialDays), b, priceWords(b), priceAfter(b), examplePrice(b), contactDetails()
+	d["Free"], d["Billing"], d["PriceWords"], d["PriceAfter"], d["Example"], d["Contact"] = freeWords(b.FreeDays()), b, priceWords(b), priceAfter(b), examplePrice(b), contactDetails()
 	if r.URL.Path == "/questions" {
 		d["Questions"] = groups
 	}
