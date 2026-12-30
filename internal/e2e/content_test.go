@@ -170,7 +170,7 @@ func TestHotelPCBookingPageContentNeedsInternet(t *testing.T) {
 	if v := admin.must("GET", "/api/v1/content", nil); v["cover"] != nil {
 		t.Fatalf("a new hotel has no cover yet: %v", v)
 	}
-	res, body := send(t, "POST", pc.http.URL+"/api/v1/content/photos?kind=cover", "", admin.token, "", phonePhoto(1000, 700, false))
+	res, body := send(t, "POST", pc.http.URL+"/api/v1/content/photos?kind=cover", "", admin.token, "", phonePhoto(640, 480, false))
 	if res.StatusCode != 200 {
 		t.Fatalf("upload from the hotel PC: %d %s", res.StatusCode, body)
 	}

@@ -1,0 +1,95 @@
+<!-- The booking page's photos and house rules (T63): loaded with content.js when first opened. -->
+    <div class="ct">
+      <div class="spread">
+        <div><h1>Booking page</h1>
+          <p class="muted ct-lede">The photos and house rules guests see before they book. Changes show on the page straight away.</p></div>
+        <a class="btn ghost sm" x-show="ct && ct.preview_url" :href="ct && ct.preview_url" target="_blank" rel="noopener">See the page</a>
+      </div>
+      <input type="file" id="ct-file" accept="image/*" hidden>
+
+      <div x-show="ctState==='loading'" aria-busy="true"><span class="sr">Opening the booking page</span><span class="skel" style="height:220px"></span><span class="skel tall"></span></div>
+
+      <div class="card ct-off" x-show="ctState==='offline' || ctState==='error'" role="alert">
+        <i x-icon="cloud"></i>
+        <div><h2 x-text="ctState==='offline' ? 'Can\'t reach ghms.ng right now' : 'The booking page could not open'"></h2>
+          <p x-text="ctError"></p>
+          <p class="muted small" x-show="ctState==='offline'">Photos and house rules live on ghms.ng, where guests see them. Bookings, bills and the rest of this app keep working without the internet.</p>
+          <button class="btn sm" @click="loadContent()">Try again</button></div>
+      </div>
+
+      <template x-if="ctState==='ready' && ct">
+      <div>
+        <section class="card">
+          <div class="spread ct-head">
+            <h2>Photos</h2>
+            <div class="ct-use" :title="ctMB(ct.usage.bytes) + ' of ' + ctMB(ct.limits.bytes) + ' MB used'">
+              <span x-text="ct.usage.photos + ' of ' + ct.limits.photos + ' photos'"></span>
+              <span class="ct-bar" aria-hidden="true"><i :style="'width:' + Math.min(100, 100 * ct.usage.photos / ct.limits.photos) + '%'"></i></span>
+            </div>
+          </div>
+          <p class="muted small">Daylight, straight lines and tidy rooms sell best. Photos are made smaller on this device before they are sent, so they go quickly even on slow internet.</p>
+
+          <h3 class="ct-sub">Cover photo <span class="muted small">the first picture guests see</span></h3>
+          <div class="ct-cover">
+            <template x-if="ct.cover"><figure class="ct-tile big">
+              <img :src="ctThumbs[ct.cover.file] || ''" :alt="'Cover photo of the hotel'" x-show="ctThumbs[ct.cover.file]">
+              <figcaption class="ct-acts">
+                <button class="btn sm" @click="ctPick({kind:'cover'})">Change cover</button>
+              </figcaption></figure></template>
+            <template x-for="s in ctSendingIn({kind:'cover'})" :key="s.key"><figure class="ct-tile big" :class="s.step"><img :src="s.preview" alt=""><figcaption class="ct-state" x-text="s.step==='failed' ? s.error : (s.step==='shrinking' ? 'Making it smaller…' : 'Sending…')"></figcaption>
+              <div class="ct-acts" x-show="s.step==='failed'"><button class="btn sm" x-show="s.retry" @click="ctRetry(s)">Send again</button><button class="btn ghost sm" @click="ctForget(s)" x-text="s.retry ? 'Remove' : 'OK'"></button></div></figure></template>
+            <button class="ct-add big" x-show="!ct.cover && !ctSendingIn({kind:'cover'}).length" @click="ctPick({kind:'cover'})">
+              <i x-icon="plus"></i><b>Add a cover photo</b><span>The front of the hotel works well</span></button>
+          </div>
+
+          <template x-for="place in [{kind:'hotel'}].concat((ct.room_types||[]).map(r => ({kind:'room', room:r.id})))" :key="place.kind + (place.room||'')">
+          <div class="ct-place">
+            <h3 class="ct-sub"><span x-text="ctPlaceName(place)"></span>
+              <span class="muted small" x-text="place.kind==='hotel' ? ct.hotel_photos.length + ' of ' + ct.limits.hotel_photos + ' · building, reception, pool, restaurant' : (ctRoom(place).photos.length + ' of ' + ct.limits.per_room_type)"></span></h3>
+            <div class="ct-grid" :class="!(place.kind==='hotel' ? ct.hotel_photos : ctRoom(place).photos).length && !ctSendingIn(place).length && 'empty'">
+              <template x-for="p in (place.kind==='hotel' ? ct.hotel_photos : ctRoom(place).photos)" :key="p.id"><figure class="ct-tile">
+                <img :src="ctThumbs[p.file] || ''" :alt="(p.label ? ct.labels.find(l => l.key===p.label)?.name + ' photo' : 'Photo') + ' of ' + ctPlaceName(place)" x-show="ctThumbs[p.file]" loading="lazy">
+                <figcaption :class="place.kind!=='hotel' && 'bare'">
+                  <label x-show="place.kind==='hotel'" class="ct-label"><span class="sr">What it shows</span>
+                    <select :value="p.label" @change="ctLabel(p, $event.target.value)">
+                      <option value="">What it shows…</option>
+                      <template x-for="l in ct.labels" :key="l.key"><option :value="l.key" x-text="l.name" :selected="l.key===p.label"></option></template>
+                    </select></label>
+                  <button class="iconbtn ct-del" @click="ctRemove(p, ctPlaceName(place))" :aria-label="'Remove this photo from ' + ctPlaceName(place)" title="Remove photo"><i x-icon="x"></i></button>
+                </figcaption></figure></template>
+              <template x-for="s in ctSendingIn(place)" :key="s.key"><figure class="ct-tile" :class="s.step">
+                <img :src="s.preview" alt="">
+                <figcaption class="ct-state" role="status" x-text="s.step==='failed' ? s.error : (s.step==='shrinking' ? 'Making it smaller…' : 'Sending…')"></figcaption>
+                <div class="ct-acts" x-show="s.step==='failed'"><button class="btn sm" x-show="s.retry" @click="ctRetry(s)">Send again</button><button class="btn ghost sm" @click="ctForget(s)" x-text="s.retry ? 'Remove' : 'OK'"></button></div>
+              </figure></template>
+              <button class="ct-add" x-show="ctRoomLeft(place) > 0" @click="ctPick(place)" :aria-label="'Add photos to ' + ctPlaceName(place)">
+                <i x-icon="plus"></i><b>Add photos</b><span x-text="ctRoomLeft(place) + ' more can go here'"></span></button>
+              <p class="muted small ct-full" x-show="ctRoomLeft(place) <= 0">This is full. Remove a photo to add another.</p>
+            </div>
+          </div>
+          </template>
+          <p class="muted small" x-show="!(ct.room_types||[]).length">Room photos can be added once room types are set up (Setup, then Rooms).</p>
+        </section>
+
+        <section class="card">
+          <h2>House rules</h2>
+          <p class="muted small">Answer only what you want guests to know. "Not shown" leaves it off the page.</p>
+          <div class="ct-rules">
+            <template x-for="c in ct.rule_choices" :key="c.code">
+            <fieldset class="ct-rule"><legend x-text="c.label"></legend>
+              <div class="ct-seg" role="radiogroup" :aria-label="c.label">
+                <template x-for="o in [['allowed','Allowed'],['not_allowed','Not allowed'],['','Not shown']]" :key="o[0]">
+                  <label :class="(ctRules[c.code]||'')===o[0] ? 'on ' + (o[0]||'none') : ''"><input type="radio" :name="'rule-' + c.code" :value="o[0]" :checked="(ctRules[c.code]||'')===o[0]" @change="ctSetRule(c.code, o[0])"><span x-text="o[1]"></span></label>
+                </template>
+              </div></fieldset>
+            </template>
+          </div>
+          <div class="ct-save" :class="ctRulesChanged() && 'on'">
+            <span x-text="ctRulesChanged() ? 'You have changes that guests can\'t see yet.' : 'Guests see these rules now.'"></span>
+            <div class="row"><button class="btn ghost sm" x-show="ctRulesChanged()" @click="ctUndoRules()">Undo changes</button>
+              <button class="btn" :disabled="busy || !ctRulesChanged()" @click="ctSaveRules()">Save house rules</button></div>
+          </div>
+        </section>
+      </div>
+      </template>
+    </div>
