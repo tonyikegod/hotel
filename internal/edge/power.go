@@ -105,16 +105,49 @@ func (p *power) switchRoom(roomID int64, on bool, why string) {
 	p.switchDevices(ctx, list, on, why)
 }
 
+// waitPowerRetry waits only while this switching operation is still live.
+func waitPowerRetry(ctx context.Context, delay time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return ctx.Err()
+	}
+}
+
+// retryPowerSwitch preserves three attempts and the original backoff between
+// attempts, without sleeping after a final failure or starting after expiry.
+func retryPowerSwitch(ctx context.Context, attempt func() error, wait func(context.Context, time.Duration) error) error {
+	for n := 1; n <= 3; n++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := attempt()
+		if err == nil || n == 3 {
+			return err
+		}
+		if err := wait(ctx, time.Duration(n)*2*time.Second); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // switchDevices switches devices one at a time, retrying each a few times.
+// Once the shared deadline expires, do not walk the rest of the device list.
 func (p *power) switchDevices(ctx context.Context, list []hotel.PowerDevice, on bool, why string) {
 	for _, d := range list {
-		var err error
-		for attempt := 1; attempt <= 3; attempt++ { // devices drop the odd connection
-			if err = p.set(ctx, d, on, why); err == nil {
-				break
-			}
-			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		if ctx.Err() != nil {
+			return
 		}
+		err := retryPowerSwitch(ctx, func() error {
+			return p.set(ctx, d, on, why)
+		}, waitPowerRetry)
 		if err != nil {
 			p.s.log.Warn("could not switch room power", "room", d.RoomNumber, "device", d.Name, "err", err)
 		}
