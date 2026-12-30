@@ -147,16 +147,19 @@ func mentions(comment, topic, word string) bool {
 
 // countTopics is how many reviews mention each topic, those with none left out.
 func countTopics(list []stayReview) []topicCount {
-	var out []topicCount
-	for _, x := range reviewTopics {
-		n := 0
-		for _, v := range list {
-			if mentions(v.Comment, x.Key, "") {
-				n++
+	many := make([]int, len(reviewTopics))
+	for _, v := range list {
+		words := reviewWords(v.Comment) // once for all the topics
+		for i, x := range reviewTopics {
+			if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(x.Words, w) }) {
+				many[i]++
 			}
 		}
-		if n > 0 {
-			out = append(out, topicCount{x.Key, x.Name, n})
+	}
+	var out []topicCount
+	for i, x := range reviewTopics {
+		if many[i] > 0 {
+			out = append(out, topicCount{x.Key, x.Name, many[i]})
 		}
 	}
 	return out
