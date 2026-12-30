@@ -2303,6 +2303,28 @@ The combined export includes outlets, menu recipes, departments, requests, the s
 
 ### Check a bank statement in Accounts
 
+**Bank statements (T200).** Accounts, **Bank**, keeps a check of the bank's
+statement against the books:
+
+- Add the bank's CSV file (day before month, naira only, up to 5,000 lines).
+  The headings decide which column is which. Rows that can't be read are
+  listed and nothing is guessed. The opening balance and the movements must
+  make the closing balance, and each statement starts where the last ended.
+- Lines with the same slip number or booking code are offered together. When
+  only the amount and days agree, or several entries fit, a person chooses.
+  One line can take several entries, or part of one.
+- A line the books don't have is written as an ordinary journal, with its
+  usual approval. **Matching never posts anything.**
+- A statement is finished only when every line is matched and the balances are
+  explained. It can then be undone (last one first, with a reason), never
+  changed. If a matched payment is voided later, it says so.
+- Money from before the first statement is taken to have reached the bank
+  already. Start with a month when nothing was on its way.
+- Adding and matching need the right to write journals; finishing and undoing
+  need the right to approve them. The activity log keeps totals, never lines.
+
+Tried only with made-up files, not yet with a real Nigerian bank's.
+
 Staff with journal-writing and report access can open **Accounts → Accounts → Hotel Bank Account → Check a bank statement**. Select the statement dates first. Enter the two bank balances in naira. Choose a UTF-8 CSV with the exact header `Date,Reference,Amount` or `Date,Reference,Debit,Credit`. Use YYYY-MM-DD dates, plain amounts with up to two decimal places and no quotes or thousands separators. For money out use a negative amount or a positive debit. A reference can be blank. Use only NGN statements for the selected account. Confirm the account and currency yourself.
 
 The file stays in this browser. The check compares against the displayed ledger snapshot. Reload the ledger after new postings. A positive difference means the bank figure is higher. Possible repeats share a day, amount and reference. All rows count. Review individual entries even if both balances agree. No import, match, payment or journal is saved. Next steps require approved formats, persistence and independent review.
