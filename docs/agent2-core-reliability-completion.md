@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | T01 release | CI tests the pure-Go driver with the race checker and cross-builds; signing and verification exist | Built and started on real Windows and Linux machines | `drill.yml` run 52718824717; `TestInstallAndRollback`, `TestSigningSecretStaysPrivate` | External validation pending | Owner: approve a first tag, and set the signing key |
 | T09 pilot | Checklist and `hms doctor` | Nothing | `docs/pilot-checklist.md` | Not started | Owner: a consenting hotel, staff, printer |
-| T64, T176 room change | Whole-stay change works; design for a move from a date | Races of today's move are tested. The dated move is **not** built | `TestRoomMoveRaces`; `docs/change-room-design.md` | Not started | Owner and accounting: which price the nights after a move have (design, section 4) |
+| T64, T176 room change | Whole-stay change works; design for a move from a date | Move from a date, on one booking and bill, built as one feature. The desk chooses the price, as today | `internal/hotel/room_moves_test.go`, `tools/uicheck/room_move.py`; [design](change-room-design.md) | Improved, CI pending | Accounting: look at how a changed stay is shown. T09 for a real check |
 | T135 kitchen | The boards read the whole order history on every refresh | Look up only what they show; long history tested | `TestKitchenBoardsWithLongHistory`, `TestMeasureKitchen` | Improved, CI pending | – |
 | T159 integrity | One-program race tests | Two programs on one database: last room, moves, a hold running out, cash taps, closing a shift. No fault found | `internal/hotel/integrity_test.go` | Improved, CI pending | T09 for a real check |
 | T167 capacity | 10 rooms a hotel | 30 rooms a hotel, three runs at 1,000, commit and processor in the report | run 52716921625 | Complete with evidence for these sizes | – |
@@ -66,7 +66,7 @@ GitHub's Windows and Linux machines, a build like the one we ship, a folder with
 
 - **Agent 1:** no change to what search reads.
 - **Accounting:** no journal, folio or shift rule changed. For your attention: a payment in the same second just after a shift closes is in neither that shift nor the next; it is on the bill and in the day's figures.
-- **Migrations taken:** hotel 0041, cloud 0043. Renumber on rebase if another branch lands first.
+- **Migrations taken:** hotel 0041 and 0042, cloud 0043. Renumber on rebase if another branch lands first.
 
 ## Honest score
 

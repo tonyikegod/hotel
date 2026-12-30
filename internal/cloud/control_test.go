@@ -88,7 +88,7 @@ func TestOnlyOneCheckoutAndFinalOutcome(t *testing.T) {
 		t.Fatalf("payments: %v %v", rows, err)
 	}
 	ref := rows[0].Reference
-	if ok, err := c.MarkPaid(ctx, ref); !ok || err != nil {
+	if ok, err := c.MarkPaid(ctx, ref, ""); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if ok, err := c.SetPaymentStatus(ctx, ref, "confirmed", ""); !ok || err != nil {
