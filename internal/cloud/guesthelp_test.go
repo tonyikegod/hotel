@@ -154,7 +154,6 @@ func TestLongAndOldRequests(t *testing.T) {
 	s, _ := consoleServer(t)
 	ctx := context.Background()
 	now := time.Now()
-	s.cfg.Now = func() time.Time { return now }
 	add := func(code, status string, days int) (id int64) {
 		at := stamp(now.AddDate(0, 0, -days))
 		res, err := s.control.db.Exec(`INSERT INTO guest_help(code,tenant_id,booking_ref,about,status,created_at,updated_at) VALUES(?,1,'BK-1','other',?,?,?)`, code, status, at, at)
@@ -208,11 +207,11 @@ func TestLongAndOldRequests(t *testing.T) {
 		}
 		return l[len(l)-1].Words != ""
 	}
-	if n, err := s.forgetHelp(ctx); n != 0 || err != nil || !kept(old) {
+	if n, err := s.forgetHelp(ctx, 0); n != 0 || err != nil || !kept(old) {
 		t.Fatal("nothing may go before the owner chooses", n, err)
 	}
-	s.cfg.HelpKeepDays = 1 // never less than a guest may still write
-	if n, err := s.forgetHelp(ctx); n != 1 || err != nil {
+	// Never less than a guest may still write.
+	if n, err := s.forgetHelp(ctx, 1); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	if kept(old) || !kept(recent) || !kept(open) || !kept(long) {
