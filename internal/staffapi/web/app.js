@@ -189,6 +189,7 @@ function app() {
     ...pagerPage(), // pager.js: page numbers for every list
     ...roomReady(), // roomready.js: a room that isn't clean yet (T102)
     ...dashPage(), // dash.js: the four dashboards, guest bills and receipts (T87)
+    ...deskPage(), // desk.js: one box for everything, rooms that act, what is next (T186)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
     naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES,
@@ -425,6 +426,8 @@ function app() {
           this.board = (await this.run(() => this.api('GET', '/board'))) || [];
           const r = this.param && this.board.find(x => x.number === this.param); // #/rooms/104 opens that room
           if (r) this.openTile(r);
+          this.loadOwes();
+          this.homeTimer = setInterval(() => this.boardTick(), 30000);
           break;
         }
         case 'bookings': return this.loadBookings();
@@ -511,11 +514,12 @@ function app() {
     roomShow: '', homeTimer: null, paidNow: null,
     roomFilters() {
       const b = this.board, n = k => b.filter(r => this.roomIs(r, k)).length;
-      return [['', 'All', b.length], ['ready', 'Ready', n('ready')], ['in', 'Guest in', n('in')], ['clean', 'To clean', n('clean')], ['ooo', 'Out of order', n('ooo')]];
+      return [['', 'All', b.length], ['ready', 'Ready', n('ready')], ['in', 'Guest in', n('in')], ...(n('owe') ? [['owe', 'Owes money', n('owe')]] : []), ['clean', 'To clean', n('clean')], ['ooo', 'Out of order', n('ooo')]];
     },
     roomIs(r, k) {
       if (k === 'ready') return ['vacant', 'arriving'].includes(r.state) && ['clean', 'inspected'].includes(r.hk_status);
       if (k === 'in') return !!r.current;
+      if (k === 'owe') return !!(r.current && this.owes[r.current.ref] > 0);
       if (k === 'clean') return ['dirty', 'cleaning'].includes(r.hk_status);
       if (k === 'ooo') return r.state === 'out_of_order';
       return true;
