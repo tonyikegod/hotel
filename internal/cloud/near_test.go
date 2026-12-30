@@ -385,17 +385,12 @@ func TestHomePictureWaitsForTheVisitor(t *testing.T) {
 	}
 }
 
-// TestNearbyLooksByItself (T181): the "Finding hotels near you" pill was
-// white on white, and the home page waited for a tap. It now asks once per tab
-// by itself, explains how to turn location on after a no, and the pill can be
-// read. Checked here in the script and styles; the browser run is in the PR.
-func TestNearbyLooksByItself(t *testing.T) {
+// A new visit must not ask for location. Keep the explicit Near me path.
+func TestNearbyWaitsForTap(t *testing.T) {
 	s, _ := guideServer(t)
 	js := get(s, asset("near.js")).Body.String()
-	for _, need := range []string{"function auto(state)", "sessionStorage.setItem('nearAsked'", "locate('auto')", "whyNot('denied')"} {
-		if !strings.Contains(js, need) {
-			t.Errorf("near.js lacks %s", need)
-		}
+	if strings.Contains(js, "locate('auto')") || strings.Contains(js, "locate(false)") || !strings.Contains(js, "near.onclick=()=>locate(true)") {
+		t.Error("location needs a deliberate tap")
 	}
 	css, err := platform.ReadFile("platform_web/near.css")
 	if err != nil {
