@@ -20,10 +20,10 @@ import (
 // difference shows on the handover. The totals are written into the shift
 // at close, so a handover never changes afterwards.
 //
-// Each payment is given its shift when it is taken, in the same step (T193),
+// Each payment is given its shift when it is taken, in the same step (T198),
 // so what a shift holds is a fact and not worked out from the time. A payment
 // taken with no shift open belongs to none and is listed for the manager
-// (OutsideShifts). Shifts opened before T193 still go by time.
+// (OutsideShifts). Shifts opened before T198 still go by time.
 //
 // Expenses are not part of the drawer: they are paid from whatever purse
 // the expense says.
@@ -58,7 +58,7 @@ type Shift struct {
 	Note                string `json:"note,omitempty"`
 
 	// ReviewPayments: the list of payments doesn't add up to the saved close.
-	// It can only happen on a shift from before T193.
+	// It can only happen on a shift from before T198.
 	ReviewPayments bool `json:"review_payments,omitempty"`
 	// LateVoidsKobo is money that was counted at the close and voided since
 	// (refunds taken off).
@@ -153,7 +153,7 @@ func (s Shift) payments(q queryer, to string) ([]ShiftPayment, error) {
 }
 
 // paymentsByTime is what staffID took from `from` up to and including `to`:
-// all that can be said about a shift from before T193.
+// all that can be said about a shift from before T198.
 func paymentsByTime(q queryer, staffID int64, from, to string) ([]ShiftPayment, error) {
 	return readPayments(q.Query(`SELECT l.created_at, 'bill', l.kind, l.method, l.amount_kobo, b.ref, l.description, 0, ''
 		FROM folio_lines l JOIN bookings b ON b.id = l.booking_id
@@ -463,7 +463,7 @@ func (h *Hotel) clockTime(stamp string) string {
 
 // OutsideShifts is one page of the money staff took with no shift open,
 // newest first: in no handover, so nobody has counted it. It starts with the
-// first shift kept exactly (T193); before that nothing can be said. Money
+// first shift kept exactly (T198); before that nothing can be said. Money
 // that came online has no cashier and isn't here.
 func (h *Hotel) OutsideShifts(ctx context.Context, page, size int) (Paged[ShiftPayment], error) {
 	return onePage(ctx, h.db, `SELECT at, place, kind, method, amount_kobo, ref, description, 0, staff_name`, `FROM (

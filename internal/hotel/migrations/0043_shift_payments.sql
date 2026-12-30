@@ -1,5 +1,5 @@
 -- Which cash shift a payment belongs to, written down when the money is
--- taken instead of worked out from the time (T193). Two things in the same
+-- taken instead of worked out from the time (T198). Two things in the same
 -- second, or a clock put right, can no longer move a payment between shifts.
 --
 -- shift_id 0: no shift was open, or the payment is from before this. Old

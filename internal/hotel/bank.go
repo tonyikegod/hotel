@@ -1,6 +1,6 @@
 package hotel
 
-// Bank statements checked against the books (T195).
+// Bank statements checked against the books (T200).
 //
 // A statement comes in from a file, each of its lines is matched with what
 // the books say about the same account, and it is agreed once every line is

@@ -1,6 +1,6 @@
 package staffapi
 
-// Bank statements checked against the books (T195). A statement names the
+// Bank statements checked against the books (T200). A statement names the
 // people who paid, so only those who write in the books see it, and the
 // activity log keeps counts and totals, never a line of it.
 

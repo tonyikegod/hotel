@@ -1,6 +1,6 @@
 package hotel
 
-// Reading a bank's statement (T195): a CSV file with a row of headings. Banks
+// Reading a bank's statement (T200): a CSV file with a row of headings. Banks
 // name and order their columns differently, so the headings decide. What
 // can't be read is said, row by row; nothing is guessed.
 

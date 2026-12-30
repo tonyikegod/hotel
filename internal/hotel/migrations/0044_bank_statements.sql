@@ -1,4 +1,4 @@
--- Bank statements checked against the books (T195). Nothing here is money:
+-- Bank statements checked against the books (T200). Nothing here is money:
 -- it only says which line of the bank's statement is which entry in the
 -- books. Neither a statement nor a match ever posts anything.
 CREATE TABLE bank_statements (

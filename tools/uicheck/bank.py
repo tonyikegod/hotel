@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """bank: check a made-up bank statement against the books, pressed as an
-accountant presses it (T195, dev only).
+accountant presses it (T200, dev only).
 
   python3 tools/uicheck/bank.py --hms ./hms [--shots DIR]
 

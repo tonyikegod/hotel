@@ -12,7 +12,7 @@ import (
 func (a *API) shiftRoutes(m *routeMux) {
 	m.HandleFunc("GET /api/v1/shifts/current", a.with(hotel.PermShiftOwn, a.currentShift))
 	m.HandleFunc("GET /api/v1/shifts", a.with(hotel.PermShiftOwn, a.listShifts))
-	m.HandleFunc("GET /api/v1/shifts/outside", a.with(hotel.PermShiftAll, a.outsideShifts)) // T193
+	m.HandleFunc("GET /api/v1/shifts/outside", a.with(hotel.PermShiftAll, a.outsideShifts)) // T198
 	m.HandleFunc("POST /api/v1/shifts", a.with(hotel.PermShiftOwn, a.openShift))
 	m.HandleFunc("GET /api/v1/shifts/{id}", a.with(hotel.PermShiftOwn, a.getShift))
 	m.HandleFunc("POST /api/v1/shifts/{id}/close", a.with(hotel.PermShiftOwn, a.closeShift))
