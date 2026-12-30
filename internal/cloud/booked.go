@@ -17,7 +17,7 @@ func (s *Server) bookedPage(w http.ResponseWriter, r *http.Request, t Tenant, pr
 	c := s.contactFor(ctx, t)
 	data := map[string]any{"Tenant": t, "Booking": b, "Base": prefix + "/", "Paid": paid, "Contact": c}
 	if b.CheckIn != "" { // a hotel PC's booking can be a second away from our copy
-		if link := s.receiptLink(ctx, t.ID, b.Ref); link != "" {
+		if link := s.shownLink(ctx, t.ID, b.Ref); link != "" {
 			data["Manage"] = link
 		}
 		if h, err := s.hotelDB(t); err == nil {

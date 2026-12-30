@@ -21,7 +21,7 @@
 {{else if eq $s "confirmed"}}
 <h1>Booking confirmed</h1>
 <section class="card"><p>We received <strong>{{naira $x.AmountKobo}}</strong>.{{if .Left}} You have <strong>{{naira .Left}}</strong> left to pay.{{end}}</p></section>
-{{with .Receipt}}<a class="btn wa full" href="{{.}}">See my receipt</a>{{end}}
+{{with .Receipt}}<a class="btn wa full" href="{{.}}">See my receipt</a>{{else}}<a class="btn wa full" href="{{.Base}}d">Find my booking</a>{{end}}
 {{else if eq $s "refund_needed"}}
 <h1>Your room was taken</h1>
 <section class="card"><p>We received your <strong>{{naira $x.AmountKobo}}</strong>, but after the room had gone. The hotel will refund you or offer another room.</p></section>

@@ -209,6 +209,8 @@ func (s *Server) Start(ctx context.Context) {
 
 // payReturn is where Paystack sends the guest back.
 func (s *Server) payReturn(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	ref := r.URL.Query().Get("reference")
 	if ref == "" {
 		ref = r.URL.Query().Get("trxref")
