@@ -53,3 +53,50 @@ func TestConsoleScriptsShareNoNames(t *testing.T) {
 		}
 	}
 }
+
+// The second check in the console: the approver never gets her own pin, a
+// colleague does and agrees, finance can't, and an old screen is refused.
+func TestSecondCheckInTheConsole(t *testing.T) {
+	s, _ := consoleServer(t)
+	ada, tunde, money := admin(t, s, "ada@x.example", "reviewer"), admin(t, s, "tunde@x.example", "reviewer"), admin(t, s, "money@x.example", "finance")
+	if _, err := s.guide.DB.Exec(`INSERT INTO hotels(id,source,source_id,name,name_key,state,city,address,address_ok,source_hash,import_id,lifecycle,lat_e6,lng_e6,pin_precision,created_at,updated_at)
+		VALUES(900,'t','sc','Check Hotel','check hotel','Lagos','Ikeja','1 Allen Avenue',1,'',0,'published',6604400,3355500,'building','x','x')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.guide.DB.Exec(`INSERT INTO pins(id,hotel_id,lat_e6,lng_e6,source,class,status,precision,decided_by,decided_at,review_note,created_at)
+		VALUES(900,900,6604400,3355500,'Pin desk','owner','approved','building','ada@x.example','2026-12-20T09:00:00Z','Called the hotel','x')`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(s, money, "POST", "/guide/second-check/next", map[string]any{}); code != 403 {
+		t.Fatal("finance:", code)
+	}
+	// The fixture's own exact pin (approved by someone else) comes first for
+	// both; it is checked, then only Check Hotel is left.
+	for _, who := range []string{ada, tunde} {
+		_, r := call(s, who, "POST", "/guide/second-check/next", map[string]any{})
+		p := r["pin"].(map[string]any)
+		if p["name"] == "Check Hotel" {
+			continue
+		}
+		if code, r := call(s, who, "POST", "/guide/second-check/"+strconv.FormatInt(int64(p["pin"].(float64)), 10), map[string]any{"at": p["decided_at"], "verdict": "unsure"}); code != 200 {
+			t.Fatal(code, r)
+		}
+	}
+	if _, r := call(s, ada, "POST", "/guide/second-check/next", map[string]any{}); r["pin"] != nil {
+		t.Fatalf("the approver got her own pin: %v", r)
+	}
+	code, r := call(s, tunde, "POST", "/guide/second-check/next", map[string]any{})
+	p, _ := r["pin"].(map[string]any)
+	if code != 200 || p == nil || p["name"] != "Check Hotel" || p["decided_by"] != nil {
+		t.Fatal(code, r)
+	}
+	if code, _ := call(s, tunde, "POST", "/guide/second-check/900", map[string]any{"at": "2026-01-01", "verdict": "agree"}); code != 400 {
+		t.Fatal("an old screen:", code)
+	}
+	if code, r := call(s, tunde, "POST", "/guide/second-check/900", map[string]any{"at": p["decided_at"], "verdict": "agree", "note": "Saw the sign"}); code != 200 {
+		t.Fatal(code, r)
+	}
+	if _, r := call(s, ada, "POST", "/guide/second-check/next", map[string]any{}); r["counts"].(map[string]any)["agreed"] != float64(1) {
+		t.Fatalf("counts after: %v", r["counts"])
+	}
+}

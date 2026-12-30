@@ -88,7 +88,9 @@
 <div class="empty" x-show="d&&!d.total"><b>Nothing here.</b><p>Look some hotels up, or choose another list.</p></div><div class="pager" x-pager="nums()"></div></section></div></template>
 
 <!-- ==== the Pin desk (T145) ==== -->
-<template x-if="tab==='pindesk'"><div x-data="pinDesk()">
+<template x-if="tab==='pindesk'"><div x-data="{mode:'place'}">
+<div class="tabs" role="group" aria-label="What to do"><button type="button" :aria-pressed="mode==='place'" @click="mode='place'">Place hotels</button><button type="button" :aria-pressed="mode==='check'" @click="mode='check'">Second check</button></div>
+<template x-if="mode==='place'"><div x-data="pinDesk()">
 <template x-if="n"><div class="kpis"><template x-for="k in [['Still to place',n.left_,'With a street address and no position'],['Placed by you today',n.mine_today,'Approved at once'],['Put aside',n.set_aside,'They come back after two months'],['No street address',n.no_address,'Can’t be placed until the record has one']]" :key="k[0]"><div class="kpi"><span x-text="k[0]"></span><strong x-text="number(k[1])"></strong><small x-text="k[2]"></small></div></template></div></template>
 <div class="filters"><select aria-label="State" @change="set({state:$event.target.value})"><option value="">All states, big towns first</option><template x-for="x in STATES" :key="x"><option :selected="state===x" x-text="x"></option></template></select></div>
 <p class="err" role="alert" x-show="err" x-text="err"></p>
@@ -102,9 +104,31 @@
 <label>Or paste a position<input x-model="link" placeholder="6.4598, 7.5380"></label>
 <label>What is at this spot?<select x-model="exact"><option value="building">The hotel’s building</option><option value="street">Only the right street</option></select></label>
 <label>How do you know?<input x-model="how" list="desk-how" required minlength="10" maxlength="300" placeholder="Called the hotel: opposite First Bank"></label><datalist id="desk-how"><template x-for="x in HOW" :key="x"><option :value="x"></option></template></datalist>
-<button class="btn" :disabled="busy||!(spot||link.trim())">Save and next</button><p><small>Guests see it at once. Never copy a position from Google Maps: its terms don’t allow keeping it. Use it only to compare.</small></p></form>
+<button class="btn" :disabled="busy||!(spot||link.trim())">Save and next</button><p><small>Guests see it at once, and another person checks it a second time. Never copy a position from Google Maps: its terms don’t allow keeping it. Use it only to compare.</small></p></form>
 <form class="row" @submit.prevent="leave()"><select aria-label="Why you leave it" x-model="why" required><option value="">Can’t place it?</option><template x-for="(v,k) in LEAVE" :key="k"><option :value="k" x-text="v"></option></template></select><button class="btn ghost" :disabled="busy||!why">Put aside</button></form></section>
 <section class="card deskmap" x-show="m"><div x-ref="map" role="application" aria-label="Map: tap where the hotel is"></div></section></div></template>
+</div></template>
+<template x-if="mode==='check'"><div x-data="secondCheck()">
+<template x-if="n"><div class="kpis"><template x-for="k in [['Exact pins',n.exact,'Public, approved at the building'],['Checked by two people',n.agreed,'Another person agreed'],['On one person’s word',n.one_person,'Waiting for a second look'],['Disputed',n.disputed,'Waiting for a third person']]" :key="k[0]"><div class="kpi"><span x-text="k[0]"></span><strong x-text="number(k[1])"></strong><small x-text="k[2]"></small></div></template></div></template>
+<p class="note" x-show="n&&n.reports"><span x-text="n?plural(n.reports,'guest report')+(n.reports===1?' says':' say')+' the address or map is wrong. Those hotels come first here.':''"></span> <a :href="to('review',{view:'reports'})">See the reports</a></p>
+<p class="err" role="alert" x-show="err" x-text="err"></p>
+<div class="empty" x-show="ready&&!c&&!err"><b>Nothing to check.</b><p>Every exact pin you didn’t approve yourself has been looked at by you.</p></div>
+<template x-if="c"><div class="pindesk"><section class="card"><h2 x-text="c.name"></h2><p x-text="[c.address,c.city,c.state].filter(Boolean).join(', ')"></p>
+<p class="note bad" x-show="c.reported" role="status">A guest said the address or map is wrong for this hotel.</p>
+<p class="note warn" x-show="c.disputes" x-text="'Someone found it not right: '+c.why"></p>
+<p><small x-text="'Approved '+when(c.decided_at)+', from '+c.source+'. You judge the spot, not the person.'"></small></p>
+<template x-if="c.review_note"><div><h3>How the first person knew</h3><p x-text="c.review_note"></p></div></template>
+<div class="row"><a class="btn ghost" target="_blank" rel="noopener noreferrer" :href="web()">Search the web</a><a class="btn ghost" :href="to('directory',{rec:c.hotel})">Open the record</a></div>
+<form @submit.prevent="save()"><h3>Is the hotel at this pin?</h3>
+<fieldset class="verdicts"><legend class="sr">Your answer</legend>
+<label class="tick"><input type="radio" value="agree" x-model="verdict"><span>Right: the hotel’s building or gate is at this pin</span></label>
+<label class="tick"><input type="radio" value="dispute" x-model="verdict"><span>Not right</span></label>
+<label class="tick"><input type="radio" value="unsure" x-model="verdict"><span>I can’t tell</span></label></fieldset>
+<label x-show="verdict==='dispute'">What did you find?<textarea x-model="note" :required="verdict==='dispute'" minlength="10" maxlength="300" rows="3" placeholder="The hotel is across the road, by the filling station"></textarea></label>
+<label x-show="verdict==='agree'">How do you know? (optional)<input x-model="note" maxlength="300" placeholder="Called the hotel; saw the sign from the road"></label>
+<button class="btn" :disabled="busy||!verdict">Save and next</button><p><small>“Not right” doesn’t move or hide the pin. A third person settles it. Never copy a position from Google Maps; use it only to compare.</small></p></form></section>
+<section class="card deskmap" x-show="m"><div x-ref="cmap" role="application" aria-label="Map: the approved pin"></div></section></div></template>
+</div></template>
 </div></template>
 
 <!-- ==== hotel positions ==== -->
