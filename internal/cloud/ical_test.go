@@ -30,7 +30,10 @@ func TestCalendarRejectsIncompleteOrAmbiguousSnapshots(t *testing.T) {
 		data string
 	}{
 		{"cancel message", calendarSnapshot("METHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:one\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n")},
-		{"publish message", calendarSnapshot("METHOD:PUBLISH\r\n" + calendarEvent("one", ""))},
+		{"request message", calendarSnapshot("METHOD:REQUEST\r\n" + calendarEvent("one", ""))},
+		{"two methods", calendarSnapshot("METHOD:PUBLISH\r\nMETHOD:CANCEL\r\n" + calendarEvent("one", ""))},
+		{"method inside an event", calendarSnapshot(calendarEvent("one", "METHOD:PUBLISH\r\n"))},
+		{"time zone cut short", calendarSnapshot("BEGIN:VTIMEZONE\r\nTZID:Africa/Lagos\r\n")},
 		{"empty without version", "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"},
 		{"wrong version", "BEGIN:VCALENDAR\r\nVERSION:1.0\r\nEND:VCALENDAR\r\n"},
 		{"duplicate version", calendarSnapshot("VERSION:2.0\r\n")},
@@ -47,7 +50,7 @@ func TestCalendarRejectsIncompleteOrAmbiguousSnapshots(t *testing.T) {
 		{"recurrence", calendarSnapshot(calendarEvent("one", "RRULE:FREQ=DAILY\r\n"))},
 		{"legacy recurrence exclusion", calendarSnapshot(calendarEvent("one", "EXRULE:FREQ=DAILY\r\n"))},
 		{"duration conflicts with end", calendarSnapshot(calendarEvent("one", "DURATION:P2D\r\n"))},
-		{"transparent event", calendarSnapshot(calendarEvent("one", "TRANSP:TRANSPARENT\r\n"))},
+		{"unknown transparency", calendarSnapshot(calendarEvent("one", "TRANSP:MAYBE\r\n"))},
 		{"timezone on date", calendarSnapshot(strings.Replace(calendarEvent("one", ""), "VALUE=DATE", "TZID=UTC", 1))},
 		{"timestamp", calendarSnapshot(strings.Replace(calendarEvent("one", ""), "20270103", "20270103T150000Z", 1))},
 		{"zero nights", calendarSnapshot(strings.Replace(calendarEvent("one", ""), "20270105", "20270103", 1))},
@@ -93,6 +96,15 @@ func TestCalendarCompleteSnapshotCompatibility(t *testing.T) {
 		events, err := readCalendar(calendarSnapshot(calendarEvent("one", "STATUS:CANCELLED\r\n") + calendarEvent("two", "STATUS:TENTATIVE\r\n")))
 		if err != nil || len(events) != 1 || events[0].UID != auth.HashToken("two") {
 			t.Fatalf("complete snapshot: %v, %v", events, err)
+		}
+	})
+	// What Google Calendar sends for a calendar's address: the whole calendar,
+	// marked PUBLISH, with time zone rules and whole days shown as free.
+	t.Run("ordinary export marked PUBLISH", func(t *testing.T) {
+		zone := "BEGIN:VTIMEZONE\r\nTZID:Africa/Lagos\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n"
+		events, err := readCalendar(calendarSnapshot("PRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-TIMEZONE:Africa/Lagos\r\n" + zone + calendarEvent("one", "STATUS:CONFIRMED\r\nTRANSP:TRANSPARENT\r\n")))
+		if err != nil || len(events) != 1 || events[0].Start != "2027-01-03" || events[0].End != "2027-01-05" {
+			t.Fatalf("whole calendar refused: %v, %v", events, err)
 		}
 	})
 	t.Run("date-only legacy", func(t *testing.T) {

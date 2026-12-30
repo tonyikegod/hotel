@@ -15,8 +15,10 @@ import (
 )
 
 // Parse complete all-day calendar snapshots only. iTIP scheduling messages
-// (including PUBLISH and CANCEL) may contain only a subset of events; they
-// must never be interpreted as a complete replacement of the saved feed.
+// (CANCEL, REQUEST, REPLY…) may contain only some events, so they must never
+// replace the saved feed. METHOD:PUBLISH is different: Google Calendar and
+// other ordinary exports put it on the whole calendar at a calendar's address.
+// Refusing those would stop new bookings elsewhere from blocking the room.
 // Unsupported or incomplete input leaves every previous block in force.
 func readCalendar(data string) ([]hotel.Block, error) {
 	const maxEvents = 2000
@@ -37,7 +39,7 @@ func readCalendar(data string) ([]hotel.Block, error) {
 	}
 	var events []hotel.Block
 	var item hotel.Block
-	var version, inside bool
+	var version, method, inside, zone bool
 	var count int
 	var status, transparency string
 	seen := make(map[string]bool)
@@ -53,6 +55,15 @@ func readCalendar(data string) ([]hotel.Block, error) {
 		name = strings.ToUpper(name)
 		if name == "" {
 			return nil, invalid
+		}
+		// Time zone rules come with many exports and say nothing about whole days.
+		if zone {
+			zone = name != "END" || !strings.EqualFold(value, "VTIMEZONE")
+			continue
+		}
+		if name == "BEGIN" && !inside && !hasParams && strings.EqualFold(value, "VTIMEZONE") {
+			zone = true
+			continue
 		}
 		switch name {
 		case "BEGIN":
@@ -83,9 +94,11 @@ func readCalendar(data string) ([]hotel.Block, error) {
 			}
 			version = true
 		case "METHOD":
-			// A method identifies a scheduling message, not a guaranteed
-			// snapshot. Do not interpret a delta as the entire calendar.
-			return nil, invalid
+			// Any other method is a message about some events, not a snapshot.
+			if inside || method || hasParams || !strings.EqualFold(value, "PUBLISH") {
+				return nil, invalid
+			}
+			method = true
 		case "RRULE", "RDATE", "EXDATE", "EXRULE", "RECURRENCE-ID", "DURATION":
 			return nil, invalid
 		case "STATUS":
@@ -97,12 +110,13 @@ func readCalendar(data string) ([]hotel.Block, error) {
 				return nil, invalid
 			}
 		case "TRANSP":
-			if !inside || transparency != "" || hasParams || !strings.EqualFold(value, "OPAQUE") {
-				// Transparent events do not mean a sold room. This importer
-				// supports busy all-day reservations, not general calendars.
+			// Whole-day events are often exported as TRANSPARENT ("free"), also
+			// by booking tools. The dates still block, as they always have here:
+			// a blocked day can be opened again, a room sold twice can't.
+			if !inside || transparency != "" || hasParams || !strings.EqualFold(value, "OPAQUE") && !strings.EqualFold(value, "TRANSPARENT") {
 				return nil, invalid
 			}
-			transparency = "OPAQUE"
+			transparency = value
 		case "UID":
 			if !inside || strings.TrimSpace(value) == "" || item.UID != "" {
 				return nil, invalid
@@ -131,7 +145,7 @@ func readCalendar(data string) ([]hotel.Block, error) {
 			}
 		}
 	}
-	if inside || !version {
+	if inside || zone || !version {
 		return nil, invalid
 	}
 	return events, nil
