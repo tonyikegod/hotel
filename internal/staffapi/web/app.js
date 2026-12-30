@@ -169,12 +169,15 @@ function app() {
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
     // The booking page's photos and rules (T63) come the same way: content.js
-    // and content.css only when the screen is first opened.
-    ctReady: false,
+    // content.css and content.html only when the screen is first opened.
+    ctReady: false, ctPage: '',
     async loadContent() {
       const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
       const add = (tag, set) => new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), set, { onload: ok, onerror: no }); document.head.append(el); });
-      try { await Promise.all([add('script', { src: 'content.js' + v }), add('link', { rel: 'stylesheet', href: 'content.css' + v })]); }
+      try {
+        await Promise.all([add('script', { src: 'content.js' + v }), add('link', { rel: 'stylesheet', href: 'content.css' + v }),
+          fetch('content.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.ctPage = t; })]);
+      }
       catch { this.toast('The booking page screen could not open. Check the connection to the hotel server, then try again.', true); return; }
       Object.assign(this, contentPage()); // its own loadContent replaces this one
       this.ctReady = true;
