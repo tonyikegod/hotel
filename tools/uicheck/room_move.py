@@ -81,6 +81,15 @@ def main():
             pg.click("button:has-text('Move to room 205 now')"); pg.wait_for_timeout(300); pg.locator(".overlay button:has-text('Move to room 205'):visible").click(); pg.wait_for_timeout(1000)
             f = api("GET", "/bookings/" + ref); rooms = {r["number"]: r for r in api("GET", "/board")}
             check("moved: in 205, same price", f["booking"]["room_number"] == "205" and f["booking"]["total_kobo"] == 12500000, f["booking"])
+            pg.evaluate("window.print = () => {}"); inv = api("POST", f"/bookings/{ref}/invoices", {"bill_to": ""})
+            pg.goto(base + "/#/calendar"); pg.wait_for_timeout(500); pg.goto(base + "/#/booking/" + ref); pg.wait_for_timeout(1200)
+            pg.evaluate("window.print = () => {}"); pg.emulate_media(media="print"); pg.wait_for_timeout(200)
+            check("the printed bill has both rooms", "Rooms 101 and 205" in pg.locator("body").inner_text() and "then room 205" in pg.locator("body").inner_text())
+            if a.shots: pg.screenshot(path=f"{a.shots}/bill-print.png", full_page=True)
+            pg.evaluate("i => Alpine.$data(document.body).printInvoice(i)", inv); pg.wait_for_timeout(700)
+            t = pg.locator(".invoice").inner_text()
+            check("the invoice has both rooms and their nights", "Rooms 101 and 205, 5 nights" in t and "then room 205" in t, t[:400])
+            if a.shots: pg.screenshot(path=f"{a.shots}/invoice.png")
             check("101 is to be cleaned", rooms["101"]["hk_status"] == "dirty" and rooms["101"].get("current") is None, rooms["101"])
             br.close()
     finally:

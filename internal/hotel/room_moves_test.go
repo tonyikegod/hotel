@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -327,14 +328,15 @@ func TestMovesReachTheCopy(t *testing.T) {
 	}
 }
 
-// Eight months of 400 random bookings, moves, changes, arrivals, departures and days gone
-// by: no night is ever sold twice, and every stay has one room each night.
+// Eight months of 1,300 random bookings, moves, changes, arrivals, departures,
+// cancellations and days gone by: no night is ever sold twice, and every stay
+// has one room each night.
 func TestMovesAtRandom(t *testing.T) {
 	done := map[string]int{}
 	for month := range uint64(8) {
 		randomMoves(t, month, done)
 	}
-	for _, what := range []string{"book", "move", "change", "check in", "check out"} {
+	for _, what := range []string{"book", "move", "change", "check in", "check out", "cancel"} {
 		if done[what] < 40 {
 			t.Errorf("only %d of %q worked: the test proves little", done[what], what)
 		}
@@ -356,7 +358,7 @@ func randomMoves(t *testing.T, month uint64, done map[string]int) {
 			t.Fatal(what, err)
 		}
 	}
-	for i := range 400 {
+	for i := range 1300 {
 		in := min(27, today+r.IntN(6))
 		out := min(28, in+1+r.IntN(6))
 		room := w.rooms[names[r.IntN(4)]]
@@ -364,7 +366,7 @@ func randomMoves(t *testing.T, month uint64, done map[string]int) {
 		if len(refs) > 0 {
 			ref = refs[r.IntN(len(refs))]
 		}
-		switch r.IntN(9) {
+		switch r.IntN(10) {
 		case 0, 1, 2:
 			b, err := w.h.CreateDeskBooking(ctx, DeskBooking{RoomID: room, CheckIn: day(in), CheckOut: day(out), Guest: guest, CheckInNow: in == today && r.IntN(2) == 0})
 			note("book", err)
@@ -385,10 +387,13 @@ func randomMoves(t *testing.T, month uint64, done map[string]int) {
 			_, err := w.h.CheckOut(ctx, ref, true)
 			note("check out", err)
 		case 8:
-			if today < 24 && r.IntN(3) == 0 {
+			if today < 24 && r.IntN(6) == 0 {
 				today++
 				w.to(today)
 			}
+		case 9:
+			_, err := w.h.Cancel(ctx, ref, "changed plans")
+			note("cancel", err)
 		}
 		var twice, holes, wrong int
 		if err := w.h.db.QueryRow(`SELECT
@@ -403,4 +408,58 @@ func randomMoves(t *testing.T, month uint64, done map[string]int) {
 			t.Fatalf("after step %d: %d nights sold twice, %d stays with holes, %d rooms with two guests", i, twice, holes, wrong)
 		}
 	}
+}
+
+// At one desk a guest is moved, checked in, checked out and cancelled at the
+// same moment while others take the rooms. Whoever comes first wins, and what
+// is left makes sense: run with -race.
+func TestMoveRaces(t *testing.T) {
+	ctx := context.Background()
+	ended := map[string]int{}
+	for round := range 25 {
+		w := newMoveWorld(t)
+		b := w.book("101", 1, 5, false)
+		start, all := make(chan struct{}), sync.WaitGroup{}
+		race := func(what string, f func() error) {
+			all.Add(1)
+			go func() {
+				defer all.Done()
+				<-start
+				if err := f(); err != nil && CodeOf(err) == "" {
+					t.Errorf("%s: %v", what, err)
+				}
+			}()
+		}
+		race("move", func() error { _, err := w.move(b.Ref, "205", 1+round%3, "keep"); return err })
+		race("move elsewhere", func() error { _, err := w.move(b.Ref, "102", 2, "list"); return err })
+		race("check in", func() error { _, err := w.h.CheckIn(ctx, b.Ref); return err })
+		race("cancel", func() error { _, err := w.h.Cancel(ctx, b.Ref, "changed plans"); return err })
+		for _, room := range []string{"102", "205"} {
+			race("book", func() error {
+				_, err := w.h.CreateDeskBooking(ctx, DeskBooking{RoomID: w.rooms[room], CheckIn: day(2), CheckOut: day(4), Guest: guest})
+				return err
+			})
+		}
+		close(start)
+		all.Wait()
+		var status string
+		var twice, holes int
+		if err := w.h.db.QueryRow(`SELECT (SELECT status FROM bookings WHERE ref = ?1),
+			(SELECT count(*) FROM stay_rooms x JOIN stay_rooms y ON x.room_id=y.room_id AND x.id<y.id AND x.check_in<y.check_out AND y.check_in<x.check_out
+				WHERE x.status IN ('confirmed','checked_in') AND y.status IN ('confirmed','checked_in')),
+			(SELECT sum(julianday(check_out)-julianday(check_in)) <> 4 FROM stay_rooms WHERE ref = ?1)`, b.Ref).Scan(&status, &twice, &holes); err != nil {
+			t.Fatal(err)
+		}
+		ended[status]++
+		if twice+holes > 0 || status != "checked_in" && status != "cancelled" {
+			t.Fatalf("round %d: %s, %d nights sold twice, holes %d", round, status, twice, holes)
+		}
+		// Cancelled and here at once can't both have been said to the desk.
+		if status == "cancelled" {
+			if _, err := w.h.CheckIn(ctx, b.Ref); err == nil {
+				t.Fatal("a cancelled guest was checked in")
+			}
+		}
+	}
+	t.Log(ended)
 }
