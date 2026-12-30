@@ -45,11 +45,33 @@ var webFiles = sync.OnceValue(func() map[string]webFile {
 	return pack(out)
 })
 
+// withoutNotes leaves out the lines of a script that are only a comment. They
+// are for us, not for a phone on slow hotel Wi-Fi (T186). A line inside a
+// `text over several lines` is never touched: such a script is left whole.
+func withoutNotes(name string, b []byte) []byte {
+	if path.Ext(name) != ".js" || strings.HasSuffix(name, ".min.js") {
+		return b
+	}
+	var out bytes.Buffer
+	ticks := 0
+	for _, line := range bytes.SplitAfter(b, []byte("\n")) {
+		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("//")) {
+			if ticks%2 != 0 {
+				return b
+			}
+			continue
+		}
+		ticks += bytes.Count(line, []byte("`"))
+		out.Write(line)
+	}
+	return out.Bytes()
+}
+
 // pack gives each file its kind, fingerprint and compressed copy.
 func pack(files map[string][]byte) map[string]webFile {
 	names, out := make([]string, 0, len(files)), map[string]webFile{}
 	for name, b := range files {
-		names, out[name] = append(names, name), webFile{body: b}
+		names, out[name] = append(names, name), webFile{body: withoutNotes(name, b)}
 	}
 	sort.Strings(names)
 	all := sha256.New()

@@ -217,8 +217,8 @@ function shellPage() {
     findInput() {
       clearTimeout(this.findTimer);
       const q = this.find.q.trim();
-      this.find.open = q.length > 0; this.find.sel = -1;
-      if (q.length < 2) { this.find.guests = []; this.find.bookings = []; this.find.rooms = this.findRooms(q); return; }
+      this.find.open = true; this.find.sel = -1;
+      if (q.length < 2 || this.findJob(q).job) { this.find.busy = false; if (this.findJob(q).job) { this.find.guests = []; this.find.bookings = []; this.find.rooms = []; return; } this.find.guests = []; this.find.bookings = []; this.find.rooms = this.findRooms(q); return; }
       this.findTimer = setTimeout(() => this.findRun(q), 250);
     },
     findRooms(q) {
@@ -240,7 +240,8 @@ function shellPage() {
       this.find.rooms = this.findRooms(q);
       this.find.busy = false;
     },
-    findHits() {
+    // Rooms, bookings and guests found; desk.js puts what can be done before them.
+    foundHits() {
       const f = this.find;
       return [
         ...f.rooms.map(r => ({ key: 'r' + r.id, icon: 'bed', text: 'Room ' + r.number, sub: r.current && r.current.guest ? r.current.guest : this.roomWord(r),
