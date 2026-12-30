@@ -1,7 +1,7 @@
 # Guest experience: gap register
 
 30 December 2026. Checked against `main` at `9f702cd` plus the drafts T188 (#212),
-T189 (#213), T190 (#215), T191 (#216) and, stacked on them, T192 to T196. None of
+T189 (#213), T190 (#215), T191 (#216) and, stacked on them, T197 to T196. None of
 these is merged. It answers the brief "Competitive Gap Closure"; the 46 checks of
 the final brief are in `agent1-guest-trust-completion.md`.
 
@@ -20,8 +20,8 @@ company or hotel took part.
 |---|---|---|---|
 | One private page for a booking: dates, room, bill, payments, receipt, cancel | Verified | `/r/{token}`, `receipts.go`; `TestBankTransferFromBookingToReceipt`, `TestGuestAsksToCancel` | |
 | The page says the true state of the booking and what is owed back | Verified in #212 | `StayState`; `TestBookingPageTellsTheTruthAfterCancelling`. Before: a cancelled booking looked live and money owed back read "Paid in full" | |
-| Lost booking code, by phone or email | Verified in T192 | `/d`; `TestLostBookingCode`, `TestLostBookingCodeByEmail` | |
-| Private links can be cancelled | Verified in T192 | T190 left a way round: the page about the bank transfer still led to the new link. `TestReplacedLinkStaysDead` tries every private address, four replacements at once | |
+| Lost booking code, by phone or email | Verified in T197 | `/d`; `TestLostBookingCode`, `TestLostBookingCodeByEmail` | |
+| Private links can be cancelled | Verified in T197 | T190 left a way round: the page about the bank transfer still led to the new link. `TestReplacedLinkStaysDead` tries every private address, four replacements at once | |
 | Private links expire by themselves | Built, off | `HMS_LINK_DAYS`; only links made after it is set. `TestPrivateLinksEnd` | Owner: how long should a link work? |
 | Price, taxes, party and policy fixed at checkout | Verified | `TestCheckoutPreservesChoice`, `TestPartyAndQuoteAtCheckout` | |
 | Several rooms, all or none | Verified | `TestRoomsTogetherAllOrNone`, `TestRoomsTogetherRace` | |
@@ -126,7 +126,7 @@ agreement.
 | 23 | Asking for a change | Verified in #212 | `TestGuestHelpFromAskToSolved` |
 | 24 | Part refund shown | Verified in T189 | `TestBookingPageTellsTheTruthAfterCancelling` |
 | 25 | Failed refund shown | Absent | No such state in the records; accounting agent |
-| 26 | Guest link cancelled | Verified in T192 | `TestReplacedLinkStaysDead` |
+| 26 | Guest link cancelled | Verified in T197 | `TestReplacedLinkStaysDead` |
 | 27 | Another hotel's booking | Verified | `TestStaffTokenNeverCrossesHotels` |
 | 28 | Another hotel's request | Verified in #212 | `TestGuestHelpFromAskToSolved` |
 | 29 | Staff without permission | Verified | `TestRoleAccessMatrix` |
@@ -169,7 +169,7 @@ agreement.
 
 ## Count of the 65
 
-49 verified, 10 partial, 5 blocked, 1 absent. Before T192 to T196: 47 verified, 11 partial, 1 absent, 1 checked by hand, 5 blocked.
+49 verified, 10 partial, 5 blocked, 1 absent. Before T197 to T196: 47 verified, 11 partial, 1 absent, 1 checked by hand, 5 blocked.
 
 ## Score
 

@@ -217,7 +217,7 @@ apply to every task here.
 | T195 | What guests mention most, in their words; a removed review can come back; the guest may ask once for a second look (`HMS_REVIEW_APPEALS`, off) | P1 | S | T189 | [~] |
 | T194 | Hotels answer what guests ask before booking, dated, on their page, when comparing and in search; unknown is never a no | P1 | M | T191 | [~] |
 | T193 | Guests' requests: who has it, urgent ones first, whether the message went out, long conversations, how long words are kept (`HMS_HELP_KEEP_DAYS`, off) | P1 | S | T190 | [~] |
-| T192 | A replaced private link stays dead on every page; links can end some days after check-out (`HMS_LINK_DAYS`, off); a lost link by email | P0 | S | T190 | [~] |
+| T197 | A replaced private link stays dead on every page; links can end some days after check-out (`HMS_LINK_DAYS`, off); a lost link by email | P0 | S | T190 | [~] |
 | T191 | Compare two to four hotels side by side for the same dates and party, from the search results, without JavaScript; what isn't known says so | P1 | M | T162 | [~] |
 | T190 | The front desk answers guests' requests in the staff app, on hotels with and without a hotel PC; a booking's private link can be replaced when it went to the wrong person | P0 | M | T188 | [~] |
 | T189 | Reviews: invitations that can't be lost, six parts of a stay, how ratings are spread, a page with all of them, and reporting one to a person. State of every guest-facing gap: [gap register](docs/guest-experience-gap-register.md). | P1 | M | T188 | [~] |

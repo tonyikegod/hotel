@@ -355,7 +355,7 @@ passed to the SMS or email company, or could not be sent. The words of a
 request that is over are kept for good unless `HMS_HELP_KEEP_DAYS` says for how
 many days (at least 90); what was done, and when, always stays.
 
-**Private links (T192).** A replaced link opens nothing, anywhere: the page
+**Private links (T197).** A replaced link opens nothing, anywhere: the page
 about the bank transfer ends with it, and no page shows the new one, which only
 goes to the phone or email on the booking. Links work for as long as the
 booking exists unless `HMS_LINK_DAYS` says how many days after check-out new
