@@ -24,6 +24,14 @@ const (
 	PathSnapshot = "/edge/v1/snapshot"
 )
 
+// PollSeq goes with each poll (T187): the last change in the hotel's own
+// records, or PollStuck when it can't send them now. The VPS then knows
+// whether its copy is behind. A hotel PC from before this sends nothing.
+const (
+	PollSeq   = "seq"
+	PollStuck = "stuck"
+)
+
 // Defaults shared by both sides.
 const (
 	PollWait = 20 * time.Second // how long the VPS holds a poll open
