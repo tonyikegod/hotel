@@ -217,7 +217,7 @@ func (h *Hotel) OpeningHint(ctx context.Context, date string) (OpeningHint, erro
 		return out, err
 	}
 	defer tx.Rollback()
-	p, err := h.positions(tx, []string{date}, "", nil)
+	p, err := h.positions(tx, []string{date}, "", date, nil)
 	out.GuestsKobo = p.at[date].nets["guests"]
 	return out, err
 }
