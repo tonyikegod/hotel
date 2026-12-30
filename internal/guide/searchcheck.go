@@ -460,3 +460,43 @@ func ReadPeopleQuestions(r io.Reader) ([]SearchQuestion, error) {
 	}
 	return out, nil
 }
+
+// AskAsPage asks as the /find page does.
+func (g *Store) AskAsPage() Asker {
+	return func(ctx context.Context, q string, size int) (Listing, error) {
+		f := Find{Q: q}
+		if len(q) > 100 {
+			f.Q = strings.ToValidUTF8(q[:100], "")
+		}
+		if st := State(f.Q); st != "" {
+			f.State, f.Q = st, ""
+		}
+		return g.Numbered(ctx, f, 1, size)
+	}
+}
+
+// Why prints how a question is read, and the points of the first answers. For
+// whoever looks after the directory; guests never see points.
+func (g *Store) Why(ctx context.Context, w io.Writer, q string) error {
+	f, err := g.finder(ctx)
+	if err != nil {
+		return err
+	}
+	l, list := f.answer(Find{Q: q})
+	p := l.Plan
+	fmt.Fprintf(w, "Words: %q  kind: %q  has: %q\nPlace: %q state %q town %q sure %v near me %v\nPut right: %q  only close: %v  hotels: %d  don't say: %d\n",
+		p.Words, p.Kinds, facilityNames(p.Has), p.Said, p.State, p.Town, p.Sure, p.Near, l.Meant, l.Close, len(list), l.Unsaid)
+	for _, c := range l.Choices {
+		fmt.Fprintf(w, "Could be: %s %s (%d)\n", c.Town, c.State, c.N)
+	}
+	for i, x := range list[:min(10, len(list))] {
+		c, err := g.cards(ctx, f, list[i:i+1])
+		if err != nil {
+			return err
+		}
+		if len(c) == 1 {
+			fmt.Fprintf(w, "%5d  %s, %s\n", x.points, c[0].Name, c[0].Where())
+		}
+	}
+	return nil
+}

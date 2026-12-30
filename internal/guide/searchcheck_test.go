@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -202,7 +203,7 @@ func TestSearchReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := g.ScoreSearch(ctx, qs, findAsks(g))
+	list, err := g.ScoreSearch(ctx, qs, g.AskAsPage())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,12 +224,20 @@ var speedAsks = []struct{ name, q string }{
 
 func searchSpeed(t *testing.T, n int) {
 	g := madeDirectory(t, 7, n)
-	ask := findAsks(g)
+	ask := g.AskAsPage()
 	var name string
 	g.DB.QueryRow(`SELECT name||' '||city FROM hotels WHERE id=101`).Scan(&name)
 	start := time.Now()
 	ask(ctx, "warm up", 24)
-	t.Logf("%d hotels, first search after a change: %s", n, time.Since(start).Round(time.Millisecond))
+	first := time.Since(start)
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	g.find.Store(nil)
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	t.Logf("%d hotels, first search after a change: %s, memory kept %.1f MB", n, first.Round(time.Millisecond), float64(after.HeapAlloc-before.HeapAlloc)/1e6)
+	ask(ctx, "warm up", 24)
 	for _, a := range speedAsks {
 		if a.q == "" {
 			a.q = name
@@ -252,22 +261,4 @@ func searchSpeed(t *testing.T, n int) {
 		}
 		t.Logf("  suggest %-12q mean %6.2f ms", q, float64(time.Since(at).Microseconds())/40000)
 	}
-}
-
-// findAsks asks as the /find page does.
-func findAsks(g *Store) Asker {
-	return func(ctx context.Context, q string, size int) (Listing, error) {
-		f := Find{Q: clip100(q)}
-		if st := State(f.Q); st != "" {
-			f.State, f.Q = st, ""
-		}
-		return g.Numbered(ctx, f, 1, size)
-	}
-}
-
-func clip100(s string) string {
-	if len(s) > 100 {
-		return strings.ToValidUTF8(s[:100], "")
-	}
-	return s
 }

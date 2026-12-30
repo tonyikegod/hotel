@@ -111,6 +111,9 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		more += "?" + v.Encode()
 	}
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
+	if p.Total > 0 && !p.Close {
+		d["GuideCount"] = hotelsN(p.Total)
+	}
 	if d["Meant"] == nil && d["Total"] == 0 || p.Meant != "" { // the hotels that take bookings may have been found by another spelling
 		d["Meant"] = p.Meant
 	}

@@ -498,12 +498,19 @@ func (f *finder) saysIt(i uint32, w []string) bool {
 	return true
 }
 
+// sameKind writes hotel, suite and apartment always the same way.
+var singular = strings.NewReplacer(" hotels ", " hotel ", " suites ", " suite ", " apartments ", " apartment ", " resorts ", " resort ", " lodges ", " lodge ")
+
+func sameKind(key string) string { return singular.Replace(" " + key + " ") }
+
 // nameIs is what the name as a whole is worth.
 func (f *finder) nameIs(i uint32, typed, core string, p Plan) (n int32) {
 	e := &f.list[i]
 	switch {
 	case e.key == typed || e.key == typed+" "+strings.Join(p.either, " "):
 		n = forWhole + forCore
+	case sameKind(e.key) == sameKind(typed): // "Royal Hotels" for "royal hotel"
+		n = forWhole + forCore - 10
 	case core != "" && e.core == core:
 		n = forCore
 		if len(p.Kinds) > 0 {
