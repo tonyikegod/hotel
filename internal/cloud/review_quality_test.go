@@ -152,3 +152,20 @@ func TestReviewsStayQuick(t *testing.T) {
 		t.Fatal(how)
 	}
 }
+
+// Topics come from whole words: "generous" isn't the generator, and a review
+// that says nothing is about nothing.
+func TestReviewTopics(t *testing.T) {
+	list := []stayReview{{Comment: "No light until 9pm, the GEN was off."}, {Comment: "Generous portions at breakfast"}, {Comment: "Wi-Fi good; hot water, always."}, {Comment: ""}}
+	if got := fmt.Sprint(countTopics(list)); got != "[{power Light and generator 1} {water Water 1} {food Food and breakfast 1} {wifi Wi-Fi 1}]" {
+		t.Fatal(got)
+	}
+	for _, x := range []struct {
+		topic, word string
+		want        bool
+	}{{"", "", true}, {"", "wat", true}, {"", "HOT water", true}, {"", "cold water", false}, {"water", "always", true}, {"power", "water", false}, {"nothing", "", false}, {"", "%", true}} {
+		if mentions(list[2].Comment, x.topic, x.word) != x.want {
+			t.Errorf("%+v", x)
+		}
+	}
+}

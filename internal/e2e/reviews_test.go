@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReviewAfterCheckout(t *testing.T) {
@@ -19,6 +20,9 @@ func TestReviewAfterCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts, _ := startCloudWith(t, dir, func(c *cloud.Config) {
+		// Every event counts as old, as after a day without internet: alerts
+		// are dropped, the invitation to review isn't (T189).
+		c.EventMaxAge = time.Nanosecond
 		c.Mail = &cloud.Mailer{Host: host, Port: port, User: "u", Pass: "p", From: "hotel@example.org"}
 	})
 	signup(t, ts.URL, "reviewinn", "cloud")
@@ -70,6 +74,13 @@ func TestReviewAfterCheckout(t *testing.T) {
 	}
 	if !strings.Contains(page, "Staff 5 · Value for money 3") || strings.Contains(page, "Cleanliness") || !strings.Contains(page, "Stayed in ") || !strings.Contains(page, "noindex") {
 		t.Fatal(page)
+	}
+
+	for q, found := range map[string]bool{"q=garden": true, "q=pool": false, "about=power": false, "stars=5&q=enjoy": true, "stars=1": false, "q=%3Cscript%3E": true, "about=x&page=-4": true} {
+		p := getPage(t, ts.URL+"/h/reviewinn/reviews?"+q)
+		if strings.Contains(p, "Enjoyed the garden") != found || strings.Contains(p, "<script>") {
+			t.Errorf("reviews?%s: found should be %v", q, found)
+		}
 	}
 
 	// Reported by a guest and by the hotel: it stays until a person decides.

@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // What reviews say together, all of them on a page of their own, and
@@ -88,18 +91,103 @@ func (s *Server) reviewSpread(ctx context.Context, tenantID int64) (reviewSpread
 
 const reviewsPage = 10
 
+// topicReviews is how many of the newest reviews are looked through for
+// topics and words. The page says so when a hotel has more.
+const topicReviews = 1000
+
+// reviewTopics are things guests here write about, found by the words they
+// use. It says a review mentions something, never whether it was good or bad.
+var reviewTopics = []struct {
+	Key, Name string
+	Words     []string
+}{
+	{"power", "Light and generator", []string{"light", "power", "electricity", "generator", "gen", "nepa", "solar", "inverter"}},
+	{"water", "Water", []string{"water", "shower", "heater", "bathroom", "toilet"}},
+	{"clean", "Cleanliness", []string{"clean", "cleaned", "cleaning", "cleanliness", "neat", "tidy", "dirty", "dust", "dusty", "smell", "smelly", "cockroach", "cockroaches", "mosquito", "mosquitoes"}},
+	{"staff", "Staff", []string{"staff", "receptionist", "reception", "service", "manager", "polite", "rude", "friendly", "welcoming"}},
+	{"food", "Food and breakfast", []string{"food", "breakfast", "restaurant", "meal", "meals", "kitchen", "lunch", "dinner"}},
+	{"noise", "Noise", []string{"noise", "noisy", "loud", "quiet", "peaceful", "music"}},
+	{"wifi", "Wi-Fi", []string{"wifi", "wi-fi", "internet", "network"}},
+	{"safe", "Security and parking", []string{"security", "secure", "safe", "safety", "parking", "park", "gate"}},
+}
+
+type topicCount struct {
+	Key, Name string
+	Many      int
+}
+
+func reviewWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && !unicode.Is(unicode.Mn, r)
+	})
+}
+
+// mentions says whether a review is about a topic, and has a word (or the
+// start of one) a guest typed. Both empty is yes.
+func mentions(comment, topic, word string) bool {
+	if topic != "" {
+		has := false
+		words := reviewWords(comment)
+		for _, x := range reviewTopics {
+			if x.Key == topic {
+				has = slices.ContainsFunc(words, func(w string) bool { return slices.Contains(x.Words, w) })
+			}
+		}
+		if !has {
+			return false
+		}
+	}
+	for _, typed := range reviewWords(word) {
+		if !slices.ContainsFunc(reviewWords(comment), func(w string) bool { return strings.HasPrefix(w, typed) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// countTopics is how many reviews mention each topic, those with none left out.
+func countTopics(list []stayReview) []topicCount {
+	var out []topicCount
+	for _, x := range reviewTopics {
+		n := 0
+		for _, v := range list {
+			if mentions(v.Comment, x.Key, "") {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, topicCount{x.Key, x.Name, n})
+		}
+	}
+	return out
+}
+
 // allReviews shows every review of a hotel, newest first, ten at a time.
 // The hotel can't choose or reorder them.
 func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
-	stars, _ := strconv.Atoi(r.URL.Query().Get("stars"))
+	q := r.URL.Query()
+	stars, _ := strconv.Atoi(q.Get("stars"))
 	if stars < 1 || stars > 5 {
 		stars = 0
 	}
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	word := strings.TrimSpace(q.Get("q"))
+	if l := []rune(word); len(l) > 40 {
+		word = string(l[:40])
+	}
+	about := ""
+	for _, x := range reviewTopics {
+		if x.Key == q.Get("about") {
+			about = x.Key
+		}
+	}
+	page, _ := strconv.Atoi(q.Get("page"))
 	page = max(1, min(page, 1000))
 	spread, err := s.reviewSpread(r.Context(), t.ID)
-	var list []stayReview
+	var recent, list []stayReview
 	if err == nil {
+		recent, err = s.someReviews(r.Context(), t.ID, 0, topicReviews, 0)
+	}
+	if err == nil && about == "" && word == "" {
 		list, err = s.someReviews(r.Context(), t.ID, stars, reviewsPage+1, (page-1)*reviewsPage)
 	}
 	if err != nil {
@@ -107,15 +195,68 @@ func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.page(w, http.StatusServiceUnavailable, "message", map[string]any{"Title": "We can't show the reviews now", "Text": "Please try again in a minute."})
 		return
 	}
+	found, topics := 0, countTopics(recent)
+	if about != "" || word != "" {
+		skip := (page - 1) * reviewsPage
+		for _, v := range recent {
+			if stars != 0 && v.Rating != stars || !mentions(v.Comment, about, word) {
+				continue
+			}
+			if found++; found > skip && len(list) <= reviewsPage {
+				list = append(list, v)
+			}
+		}
+	}
 	more := len(list) > reviewsPage
 	if more {
 		list = list[:reviewsPage]
 	}
+	// link is this list with one thing changed.
+	link := func(key, value string) string {
+		v := url.Values{}
+		for k, x := range map[string]string{"stars": strconv.Itoa(stars), "about": about, "q": word} {
+			if k == key {
+				x = value
+			}
+			if x != "" && x != "0" {
+				v.Set(k, x)
+			}
+		}
+		if key == "page" && value != "1" {
+			v.Set("page", value)
+		}
+		if len(v) == 0 {
+			return prefix + "/reviews"
+		}
+		return prefix + "/reviews?" + v.Encode()
+	}
+	type pick struct {
+		Name, URL string
+		Many      int
+		On        bool
+	}
+	var byStars, byTopic []pick
+	for _, x := range spread.Stars {
+		if x.Many > 0 {
+			byStars = append(byStars, pick{starName(x.Stars), link("stars", strconv.Itoa(x.Stars)), x.Many, x.Stars == stars})
+		}
+	}
+	for _, x := range topics {
+		byTopic = append(byTopic, pick{x.Name, link("about", x.Key), x.Many, x.Key == about})
+	}
 	// One address for search engines, and only once there is something to read.
 	meta := pageMeta{Title: "Guest reviews of " + t.Name, Description: fmt.Sprintf("%d reviews from guests who stayed at %s.", spread.Many, t.Name), Canonical: s.HotelURL(t.Slug) + "reviews",
-		NoIndex: stars > 0 || page > 1 || spread.Many < enoughReviews}
-	s.page(w, http.StatusOK, "reviews", map[string]any{"Meta": meta, "Tenant": t, "Base": prefix + "/", "Spread": spread, "Reviews": list, "Only": stars,
-		"Page": page, "Prev": page - 1, "Next": page + 1, "More": more, "Brand": Brand()})
+		NoIndex: stars > 0 || page > 1 || about != "" || word != "" || spread.Many < enoughReviews}
+	s.page(w, http.StatusOK, "reviews", map[string]any{"Meta": meta, "Tenant": t, "Base": prefix + "/", "Spread": spread, "Reviews": list, "Stars": stars, "About": about, "Word": word,
+		"ByStars": byStars, "ByTopic": byTopic, "AnyStars": link("stars", ""), "AnyTopic": link("about", ""), "Found": found, "Newest": topicReviews, "Old": spread.Many > topicReviews,
+		"Page": page, "Prev": link("page", strconv.Itoa(page-1)), "Next": link("page", strconv.Itoa(page+1)), "More": more, "Brand": Brand()})
+}
+
+func starName(n int) string {
+	if n == 1 {
+		return "1 star"
+	}
+	return strconv.Itoa(n) + " stars"
 }
 
 // reportReview takes "something is wrong with this review" from anyone.
