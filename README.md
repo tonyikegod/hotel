@@ -2265,3 +2265,9 @@ Run the normal `hms edge` service after pairing. Once a night, at a time of its 
 Run `hms doctor -data DIR` on the hotel PC or `hms doctor -vps` on the VPS with the service environment. These list configuration status without printing credentials. Add `-check` explicitly for harmless calls. Only the VPS checks messaging and payment accounts. The PC reads device status and checks local printers and its VPS. SMTP checks connectivity only. Next, complete the [pilot checklist](docs/pilot-checklist.md) on real equipment and accounts, recording costs and outcomes before ticking T09.
 
 The combined export includes outlets, menu recipes, departments, requests, the stock journal and daily room energy. Journal units are thousandths of a stock unit. Divide by 1,000 for the original quantity.
+
+### Check a bank statement in Accounts
+
+Staff with journal-writing and report access can open **Accounts → Accounts → Hotel Bank Account → Check a bank statement**. Select the statement dates first. Enter the two bank balances in naira. Choose a UTF-8 CSV with the exact header `Date,Reference,Amount` or `Date,Reference,Debit,Credit`. Use YYYY-MM-DD dates, plain amounts with up to two decimal places and no quotes or thousands separators. For money out use a negative amount or a positive debit. A reference can be blank. Use only NGN statements for the selected account. Confirm the account and currency yourself.
+
+The file stays in this browser. The check compares against the displayed ledger snapshot. Reload the ledger after new postings. A positive difference means the bank figure is higher. Possible repeats share a day, amount and reference. All rows count. Review individual entries even if both balances agree. No import, match, payment or journal is saved. Next steps require approved formats, persistence and independent review.

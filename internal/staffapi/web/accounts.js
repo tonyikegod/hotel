@@ -383,3 +383,106 @@ function accountsPage() {
     },
   };
 }
+
+// Bank check stays in this browser. Only accept the documented, unquoted
+// NGN template. No CSV data goes into the app's request or retry caches.
+function bankKobo(value, label) {
+  const s = value.trim();
+  if (!/^-?\d{1,17}(?:\.\d{1,2})?$/.test(s)) throw Error(label + ': use 1250.00 or -1250.00, without commas.');
+  const [whole, fraction = ''] = s.replace(/^-/, '').split('.');
+  const k = (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))) * (s.startsWith('-') ? -1n : 1n);
+  return bankLimit(k, label);
+}
+
+function bankLimit(k, label) {
+  if (k < -9223372036854775807n || k > 9223372036854775807n) throw Error(label + ': amount too large.');
+  return k;
+}
+
+function bankAmount(k) {
+  const a = k < 0n ? -k : k;
+  return (k < 0n ? '−' : '') + '₦' + (a / 100n).toLocaleString('en-NG') + '.' + String(a % 100n).padStart(2, '0');
+}
+
+async function checkBankCSV(file, ledger, start, end, progress, cancelled) {
+  if (!file || !file.size || file.size > 12 * 1024 * 1024) throw Error('Choose a non-empty CSV up to 12 MB.');
+  if (![ledger.opening_kobo, ledger.closing_kobo].every(Number.isSafeInteger)) throw Error('Ledger totals exceed browser precision.');
+  const opening = bankKobo(start, 'Opening balance'), closing = bankKobo(end, 'Closing balance');
+  const seen = new Set(), began = performance.now(), decoder = new TextDecoder('utf-8', { fatal: true });
+  let count = 0, repeats = 0, incoming = 0n, outgoing = 0n, balance = opening, pending = '', row = 0, split = false;
+  function read(line) {
+    row++;
+    const label = 'Row ' + row;
+    if (line.length > 256 || /[\x00-\x1f"\x7f]/.test(line)) throw Error(label + ': use short, unquoted fields.');
+    const cells = line.split(',').map(x => x.trim());
+    if (row === 1) {
+      const header = cells.join(',').toLowerCase();
+      split = header === 'date,reference,debit,credit';
+      if (!split && header !== 'date,reference,amount') throw Error('Check the column names and order shown above.');
+      return;
+    }
+    if (++count > 100000) throw Error('Choose a shorter period, up to 100,000 rows.');
+    if (cells.length !== (split ? 4 : 3)) throw Error(label + ': check the number of columns.');
+    const [day, ref, amount, credit] = cells;
+    const d = new Date(day + 'T00:00:00Z');
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(+d) || d.toISOString().slice(0, 10) !== day ||
+        day < ledger.from || day >= ledger.to) throw Error(label + ': use a valid YYYY-MM-DD date in this period.');
+    if (ref && !/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/.test(ref)) throw Error(label + ': use a short transaction reference or leave it blank.');
+    let k = bankKobo(amount || '0', label);
+    if (split) {
+      const c = bankKobo(credit || '0', label);
+      if (c < 0n || k < 0n || (k && c)) throw Error(label + ': enter one positive debit or credit.');
+      k = c - k;
+    }
+    if (!k) throw Error(label + ': missing or zero movement.');
+    balance = bankLimit(balance + k, label);
+    if (k > 0n) incoming = bankLimit(incoming + k, label);
+    else outgoing = bankLimit(outgoing - k, label);
+    const key = day + ':' + k + ':' + ref.toUpperCase();
+    if (seen.has(key)) repeats++;
+    else seen.add(key);
+  }
+  const chunk = 32768;
+  for (let i = 0; i < file.size; i += chunk) {
+    if (cancelled()) throw Error('Check stopped.');
+    if (performance.now() - began > 30000) throw Error('Check timed out. Try a shorter period.');
+    let text;
+    try { text = decoder.decode(await file.slice(i, i + chunk).arrayBuffer(), { stream: i + chunk < file.size }); }
+    catch { throw Error('Could not read the file. Save as UTF-8 CSV.'); }
+    const lines = (pending + text).split('\n');
+    pending = lines.pop();
+    for (const line of lines) read(line.replace(/\r$/, ''));
+    if (pending.length > 257) throw Error('Row ' + (row + 1) + ': line too long.');
+    progress(Math.min(100, Math.floor(100 * (i + chunk) / file.size)));
+  }
+  if (pending) read(pending.replace(/\r$/, ''));
+  if (!count) throw Error('The file needs at least one movement.');
+  if (balance !== closing) throw Error('The file ends at ' + bankAmount(balance) + '. Check the rows and closing balance.');
+  const before = opening - BigInt(ledger.opening_kobo), after = closing - BigInt(ledger.closing_kobo);
+  return { count, repeats, incoming: bankAmount(incoming), outgoing: bankAmount(outgoing),
+    before: bankAmount(before), after: bankAmount(after), agrees: !before && !after };
+}
+
+function bankCheck() {
+  let generation = 0;
+  return {
+    start: '', end: '', result: null, problem: '', busy: false, percent: 0,
+    resetCheck() { generation++; this.busy = false; this.result = null; this.problem = ''; },
+    destroy() { generation++; },
+    async compare(file, ledger) {
+      this.resetCheck();
+      const current = generation;
+      this.busy = true;
+      this.percent = 0;
+      try {
+        const result = await checkBankCSV(file, ledger, this.start, this.end,
+          n => { if (current === generation) this.percent = n; }, () => current !== generation);
+        if (current === generation) this.result = result;
+      } catch (error) {
+        if (current === generation) this.problem = error.message;
+      } finally {
+        if (current === generation) this.busy = false;
+      }
+    },
+  };
+}

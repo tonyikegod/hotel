@@ -158,6 +158,39 @@
       <dl class="ac-four">
         <div><dt>At the start</dt><dd class="mono" x-text="side(acL.opening_kobo)"></dd></div><div><dt>Debits</dt><dd class="mono" x-text="exact(acL.debit_kobo)"></dd></div>
         <div><dt>Credits</dt><dd class="mono" x-text="exact(acL.credit_kobo)"></dd></div><div><dt>At the end</dt><dd class="mono" x-text="side(acL.closing_kobo)"></dd></div></dl>
+      <template x-if="has('ledger.write') && acL.account.active && acL.account.key==='transfer' && acL.from===period().from && acL.to===period().to">
+        <details class="ac-bank" x-data="bankCheck()" x-effect="acL; resetCheck()" @toggle="if (!$el.open) resetCheck()">
+          <summary>Check a bank statement <span>CSV · NGN</span></summary>
+          <form @submit.prevent="compare($refs.statement.files[0], acL)" @input="resetCheck()" @change="resetCheck()">
+            <p>Compare this account for <b x-text="periodText()"></b>. The file stays on this device. Nothing is posted.</p>
+            <p class="small muted">Use a UTF-8 CSV with one of these headers and no quotes. Use YYYY-MM-DD dates and amounts like 1250.00. Money out is negative in Amount, or positive in Debit.</p>
+            <code>Date,Reference,Amount</code><code>Date,Reference,Debit,Credit</code>
+            <div class="ac-bank-fields">
+              <label>Opening balance (₦)<input type="text" required autocomplete="off" maxlength="22" x-model="start" placeholder="0.00"></label>
+              <label>Closing balance (₦)<input type="text" required autocomplete="off" maxlength="22" x-model="end" placeholder="0.00"></label>
+              <label>Statement (up to 12 MB)<input type="file" required accept=".csv,text/csv" x-ref="statement"></label>
+            </div>
+            <div class="row">
+              <button class="btn" type="submit" :disabled="busy" x-text="busy ? 'Checking… ' + percent + '%' : 'Compare balances'"></button>
+              <button class="btn quiet" type="button" @click="resetCheck(); start=end=''; $refs.statement.value=''" x-text="busy ? 'Cancel' : 'Clear'"></button>
+            </div>
+            <p role="alert" class="ac-diff off" x-show="problem" x-text="problem"></p>
+            <div role="status" aria-live="polite">
+              <template x-if="result"><div class="ac-bank-result">
+                <strong class="ac-diff" :class="result.agrees ? 'on' : 'off'" x-text="result.agrees ? 'Opening and closing balances agree' : 'Balances differ'"></strong>
+                <p x-text="'Movements: ' + result.count + ' · Possible repeats included: ' + result.repeats"></p>
+                <dl class="ac-four">
+                  <div><dt>Money in</dt><dd class="mono" x-text="result.incoming"></dd></div>
+                  <div><dt>Money out</dt><dd class="mono" x-text="result.outgoing"></dd></div>
+                  <div><dt>Opening difference</dt><dd class="mono" x-text="result.before"></dd></div>
+                  <div><dt>Closing difference</dt><dd class="mono" x-text="result.after"></dd></div>
+                </dl>
+                <p class="small muted">Difference = statement minus ledger. Review individual entries below. Equal totals can hide missing or repeated payments.</p>
+              </div></template>
+            </div>
+          </form>
+        </details>
+      </template>
       <div class="ac-pad"><label class="find">Find in this account <input type="search" x-model="acLFind" @input.debounce.400ms="loadLedger()" placeholder="Booking code, order, words"></label></div>
       <template x-for="(r, i) in acLRows" :key="r.no + i"><div>
         <h3 class="ac-day" x-show="!i || (acLRows[i - 1] || {}).date !== r.date" x-text="fmtDate(r.date)"></h3>

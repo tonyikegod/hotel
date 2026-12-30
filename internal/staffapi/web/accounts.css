@@ -243,3 +243,18 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
   .ac-grid .gh{display:none}.ac-grid .gr{grid-template-columns:1fr 1fr 44px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ac-grid .gr label:first-child{grid-column:1/-1}}
 @media (max-width:480px){.ac-head{gap:6px}.ac-head>.ac-when{width:100%;justify-content:space-between;flex-wrap:nowrap}.ac-when .ac-when{gap:0}.ac-when b{min-width:8.6em}.ac-when .ac-when:has(input){gap:6px;flex-wrap:wrap}.ac-pick{grid-template-columns:1fr}.ac-line .no{display:none}}
 @media (prefers-reduced-motion:reduce){.ac-entry>i .i{transition:none}}
+
+/* Bank comparison shares the ledger's date controls and amount grid. */
+.ac-bank{border-bottom:1px solid var(--line);background:var(--surface-2);padding:0 clamp(16px,3vw,28px)}
+.ac-bank summary{cursor:pointer;font-weight:600;padding:16px 0}
+.ac-bank summary span{display:inline-block;color:var(--text-2);font-size:var(--t-small);margin-left:8px}
+.ac-bank form{padding-bottom:18px}
+.ac-bank p{margin:0 0 10px}
+.ac-bank code{display:block;overflow-wrap:anywhere;font-size:var(--t-small)}
+.ac-bank-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:18px 0}
+.ac-bank-fields label,.ac-bank-fields input{min-width:0;width:100%;display:block}
+.ac-bank-fields input{margin-top:6px;min-height:44px}
+.ac-bank-result,.ac-bank [role=alert]{margin-top:16px}
+.ac-bank-result .ac-four{background:var(--surface);border:1px solid var(--line);margin-bottom:10px}
+.ac-bank-result .ac-four div{padding:12px}
+@media(max-width:480px){.ac-bank-result .ac-four{grid-template-columns:1fr}.ac-bank-result .ac-four div+div{border-left:none;border-top:1px solid var(--line)}}
