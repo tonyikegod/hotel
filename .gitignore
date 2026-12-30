@@ -25,3 +25,6 @@ HMS-backups/
 
 # OpenStreetMap extracts are large and downloaded again (T111)
 *.osm.pbf
+
+# Compiled Python
+__pycache__/
