@@ -48,7 +48,10 @@ const blue=getComputedStyle(document.body).getPropertyValue('--blue').trim();
 const tag=text=>{const b=document.createElement('strong');b.textContent=text;return b};
 window.sizeMap=()=>map.invalidateSize();
 if(el('gps')){
- let pin,ring,byHand=false,hunt=0,stopWatch=null;
+ let pin,ring,byHand=false,hunt=0,stopWatch=null,lastAcc=0;
+ // T144: how the pin got there, as evidence for the person who checks (never proof).
+ const how=document.querySelector('[name=how]'),acc=document.querySelector('[name=acc]');
+ const said=(w,m)=>{if(how)how.value=w;if(acc)acc.value=m?String(Math.ceil(m)):''};
  const gps=el('gps'),lat=el('lat'),lng=el('lng'),link=document.querySelector('[name=link]'),say=t=>el('accuracy').textContent=t;
  const gpsLabel=el('gps-label'),accept=el('gps-accept');
  const metres=m=>m<950?Math.ceil(m)+' m':(m/1000).toFixed(1)+' km';
@@ -65,21 +68,21 @@ if(el('gps')){
   pin.setLatLng(point);
   lat.value=point.lat.toFixed(6);lng.value=point.lng.toFixed(6);
   link.value='';
-  if(!auto){byHand=true;stopGPS();ring?.remove();ring=null;say('Pin placed manually. Check that it is on your hotel entrance.')}
+  if(!auto){byHand=true;stopGPS();ring?.remove();ring=null;said('hand');say('Pin placed manually. Check that it is on your hotel entrance.')}
  }
  if(hasPin()){const point=L.latLng(+lat.value,+lng.value);move(point);map.setView(point,16)}
  else if(mapNode.dataset.start)map.setView([+mapNode.dataset.lat,+mapNode.dataset.lng],+mapNode.dataset.start); // the hotel's town (T144)
  map.on('click',e=>move(e.latlng));
  // Typing a position or pasting a map link must also win over late GPS fixes.
  for(const input of [lat,lng,link])input.addEventListener('input',()=>{
-  byHand=true;stopGPS();ring?.remove();ring=null;say('Using your entered position. Check the numbers or link before continuing.');
+  byHand=true;stopGPS();ring?.remove();ring=null;said('typed');say('Using your entered position. Check the numbers or link before continuing.');
  });
  // Hotel registration needs a fresh fix, not the visitor-search cached fallback.
  // Only a fix within 20 m is automatically placed. Rougher fixes stay as a
  // blue search area until explicitly accepted or the owner taps the entrance.
  const TARGET=10,GOOD=20,MAX_ACCEPT=100;
  const showCircle=c=>{
-  const point=L.latLng(c.latitude,c.longitude),off=c.accuracy;
+  const point=L.latLng(c.latitude,c.longitude),off=c.accuracy;lastAcc=off;
   reach([point]);ring?.remove();
   ring=L.circle(point,{radius:off,color:'#1d4ed8',weight:1,fillOpacity:.1,interactive:false}).addTo(map);
   map.setView(point,off>3000?11:off>300?14:off>60?16:18);
@@ -103,14 +106,14 @@ if(el('gps')){
    if(!best){say(whyNot(why)+' Or tap your hotel on the map.');return}
    const off=best.accuracy;
    if(off<=GOOD){
-    move(showCircle(best),true);
+    move(showCircle(best),true);said('phone',lastAcc);
     say('Location found · within about '+metres(off)+'. Check that the pin is on your hotel entrance.');
    }else if(off<=MAX_ACCEPT){
     const token=hunt;
     accept.hidden=false;
     accept.onclick=()=>{
      if(token!==hunt)return;
-     accept.hidden=true;move(showCircle(best),true);
+     accept.hidden=true;move(showCircle(best),true);said('phone',lastAcc);
      say('Approximate position · within about '+metres(off)+'. Drag the pin onto your hotel entrance if needed.');
     };
     say('Location is still approximate (about '+metres(off)+'). '+(hasPin()?'Your existing pin was kept. ':'')+'Try again, tap the hotel entrance, or use this approximate position.');
@@ -150,7 +153,7 @@ if(el('gps')){
  // T120: find the hotel from its address, and place the pin there to start.
  const q=el('place-q'),list=el('place-list'),psay=t=>el('place-say').textContent=t;
  const choose=h=>{const p=L.latLng(h.lat,h.lng);stopGPS();ring?.remove();ring=null;reach([p]);map.setView(p,h.zoom);
-  if(h.pin){move(p,true);byHand=false;say('✓ '+h.what+'. Zoom in and drag the pin onto your gate if it’s off.')}else say(h.what+'.')};
+  if(h.pin){move(p,true);said('search');byHand=false;say('✓ '+h.what+'. Zoom in and drag the pin onto your gate if it’s off.')}else say(h.what+'.')};
  const find=async auto=>{
   const v=q.value.trim(),requestHunt=hunt;if(!v)return psay('Type your street and town first.');
   psay('Looking…');list.hidden=true;
