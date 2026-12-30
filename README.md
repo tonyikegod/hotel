@@ -65,6 +65,8 @@ Guest ──▶ grandview.yourdomain.com ──▶ VPS (hms cloud) ◀── Own
   take some away. Changing their role puts them back to that role's.
 - **Checked every time.** Permissions are worked out from the database on
   every request, so a change, or disabling someone, takes effect at once.
+- **A refund is never more than the guest paid**, less what was already given
+  back (T201). A payment can't be voided while a refund still rests on it.
 - **Out of the box**, only admins can give discounts or refunds, void bill
   lines, whole bar orders or invoices, or check out a guest who still owes
   money. Bar staff can remove an item from an open order. Every void goes
@@ -189,9 +191,23 @@ No new settings, dependencies or database migrations are needed.
 
 If checkout has already started, check the original payment and the booking
 before trying again. A pending payment does not say whether the guest was
-debited. An unmatched Paystack charge needs manual reconciliation against
-the reference, NGN currency and exact amount in kobo before any new payment
-or refund. Do not ask the guest to pay twice.
+debited. Do not ask the guest to pay twice.
+
+**When nobody tells us (T192).** Paystack's notice can be lost and a guest can
+close the page. The VPS then asks Paystack itself, five times over six hours,
+before a checkout counts as abandoned. No answer is never taken as "not paid".
+
+**When the money doesn't fit.** A room is confirmed only when Paystack shows
+the exact amount, in naira, for the hotel account the checkout was made for.
+Anything else is put aside: the guest is told not to pay again, and finance
+staff see it in Console → Guest payments → To check, where they ask Paystack
+again or close it with a note.
+
+**When a refund is due.** The platform never sends money back by itself. Pay
+the guest back, then record the refund on the booking's bill at the front desk.
+"Refund needed" closes by itself when the bill shows it. Refunds made in the
+Paystack dashboard are followed through Paystack's signed notices, and a failed
+one alerts the owner. Turn on the `refund.*` events for the same webhook.
 
 1. **Platform keys.** On the VPS set `HMS_PAYSTACK_SECRET` (your `sk_live_…`
    key). Also set `HMS_PAYSTACK_WEBHOOK_SECRET` (the `whsec_…` signing
@@ -938,6 +954,12 @@ shift*):
 - **Handover.** A printable page with what should have been there, what was
   counted, the differences, every payment in the shift, and lines to sign.
   The figures are fixed at close, so they never change afterwards.
+- **Which shift a payment is in** is written down when the money is taken
+  (T198), so two payments in the same second, or a clock put right, can't move
+  one to another shift. A payment voided after the shift was counted stays on
+  the handover, marked. Shifts opened before this update still go by time.
+- **Money taken with no shift open** is in nobody's handover. Managers see it
+  in its own list on the same screen.
 - **Who sees what.** Cashiers see their own shifts. Admins see everyone's,
   can close a shift someone forgot to close, and get a bell notification
   when a shift closes short. Opening and closing are in the activity log,
@@ -2117,6 +2139,8 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **The staff dashboards (T87).** The owner, front desk, cashier and housekeeper each open on one screen of their own: four numbers, four quick actions, the work list and what needs attention (`internal/staffapi/web/dash.js`, rules in `docs/design.md`). *Guest bills* lists who owes, most first; *Receipts* prints a receipt again without a new payment. A hotel adds the Cashier role under Setup → Roles & permissions → *Add a Cashier role*. Every list that can grow has numbered pages. A payment tapped twice on a bad network is recorded once (`folio_lines.request_id`, migration 0035). App files are sent compressed and by fingerprint, so an update never mixes old and new scripts (`internal/staffapi/static.go`). Going back: install the previous `hms`; it runs on the same database.
 
+**Moving to another room from a day (T176).** Under **Change dates or room**, give the first night in the new room and choose it. The nights before stay in the old room, on the same booking and bill, and the old room can be sold from that day. Printed bills and invoices name both rooms, and Accounts credit each room type with its own nights. The desk chooses the price of the nights after the move: as now, the price list, or a special price. On the day, Home and the room board remind the desk; **Move to room … now** on the booking does it and sends the old room to cleaning, and **Stay in room …** drops the plan. See [docs/change-room-design.md](docs/change-room-design.md).
+
 **One box, rooms that act, and what is next (T186).** Press `/` (or Ctrl+K), or tap the search on a phone. Type a name or a room, or a job with it: `in 104`, `out 204`, `pay ada`, `clean 108`, `book 105`, or a screen's name. Tapping a room offers what can be done there now: check in, take what is owed, check out, book, mark as clean. The board is grouped by floor when room numbers say so (101, 204), shows who owes money to staff who may see bills, and refreshes itself every 30 seconds. Home has a **Next** card with the most urgent guest or room and its button. Every action goes through the same checks as on its own screen, a guest who owes is never checked out from the box, and nobody sees an action their role doesn't allow. The code is `internal/staffapi/web/desk.js`; `python3 tools/uicheck/desk.py --hms ./hms` presses through it and checks the records.
 
 **Dashboards that never guess (T92, T57).** Each part of a staff Home loads on its own. If one fails (room status, guest bills, the cash shift), Home says which, shows a dash instead of a number, keeps what it had with the time it was last right, and offers Try again; a cashier is never told "No shift open" when the shift could not be checked. The owner dashboard says "Can't reach ghms.ng" instead of showing the login form, and marks old figures with their time. `/today` carries `owing` (who in the hotel owes, from one query, for staff who may take payments) and the front desk's Take payment tile uses it. `tools/uicheck` checks that a failed request never shows as a figure. Audit: [docs/audit-2026-12-20.md](docs/audit-2026-12-20.md).
@@ -2356,6 +2380,28 @@ Run `hms doctor -data DIR` on the hotel PC or `hms doctor -vps` on the VPS with 
 The combined export includes outlets, menu recipes, departments, requests, the stock journal and daily room energy. Journal units are thousandths of a stock unit. Divide by 1,000 for the original quantity.
 
 ### Check a bank statement in Accounts
+
+**Bank statements (T200).** Accounts, **Bank**, keeps a check of the bank's
+statement against the books:
+
+- Add the bank's CSV file (day before month, naira only, up to 5,000 lines).
+  The headings decide which column is which. Rows that can't be read are
+  listed and nothing is guessed. The opening balance and the movements must
+  make the closing balance, and each statement starts where the last ended.
+- Lines with the same slip number or booking code are offered together. When
+  only the amount and days agree, or several entries fit, a person chooses.
+  One line can take several entries, or part of one.
+- A line the books don't have is written as an ordinary journal, with its
+  usual approval. **Matching never posts anything.**
+- A statement is finished only when every line is matched and the balances are
+  explained. It can then be undone (last one first, with a reason), never
+  changed. If a matched payment is voided later, it says so.
+- Money from before the first statement is taken to have reached the bank
+  already. Start with a month when nothing was on its way.
+- Adding and matching need the right to write journals; finishing and undoing
+  need the right to approve them. The activity log keeps totals, never lines.
+
+Tried only with made-up files, not yet with a real Nigerian bank's.
 
 Staff with journal-writing and report access can open **Accounts → Accounts → Hotel Bank Account → Check a bank statement**. Select the statement dates first. Enter the two bank balances in naira. Choose a UTF-8 CSV with the exact header `Date,Reference,Amount` or `Date,Reference,Debit,Credit`. Use YYYY-MM-DD dates, plain amounts with up to two decimal places and no quotes or thousands separators. For money out use a negative amount or a positive debit. A reference can be blank. Use only NGN statements for the selected account. Confirm the account and currency yourself.
 

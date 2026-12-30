@@ -9,6 +9,7 @@ function accountsPage() {
     jvOn: false, jvSeen: false, jv: { do: {}, f: {}, lines: [], memo: '', kind: '' }, jvOne: { lines: [], memo: '', number: '', status: '', date: '', created_at: '', posted_at: '' }, jvAsk: null, jvList: [], jvWaiting: 0, jvHintKobo: 0, acRules: null, cl: null, clNote: '', clOpen: null,
     acList: [], acAccount: '', acKind: '', acNames: null, acEdit: null,
     acAt: -1, acOpen: '',
+    bkList: [], bkOn: false, bk: { rows: [], entries: [], status: '', from: '2026-01-01', to: '2026-02-01', name: '' }, bkAdding: false, bkNew: { read: null }, bkAll: false, bkPick: 0, bkFind: '', bkTick: [], bkUndo: null,
     qb: null, qbList: [], qbFix: [], qbUndo: null,
     acKinds: { stay: 'Guest bill', payment: 'Payment', refund: 'Refund', sale: 'Bar & restaurant', expense: 'Expense', shift: 'Cash shift', journal: 'Journal', held: 'Held back' },
     acTypes: { money: 'Cash and bank', asset: 'Owed to the hotel, stock, paid ahead', fixed: 'Property and equipment', liability: 'To pay within a year', loan: 'To pay later',
@@ -16,7 +17,7 @@ function accountsPage() {
     acKindsOf: [['profit', 'Profit and loss'], ['balance', 'Balance sheet'], ['cash', 'Cash flow'], ['owner', 'Owner’s money'], ['trial', 'Trial balance']],
     acCsv: { profit: 'profit-and-loss', balance: 'balance-sheet', cash: 'cash-flow', owner: 'owners-money', trial: 'full-trial-balance' },
     acTabs() {
-      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'Accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ['closing', 'Closing']];
+      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'Accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ...(this.has('ledger.write') ? [['bank', 'Bank']] : []), ['closing', 'Closing']];
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
@@ -49,6 +50,7 @@ function accountsPage() {
       }
       if (!current()) return;
       if (tab === 'journals') return this.loadWritten();
+      if (tab === 'bank') return this.loadBank();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
         if (!current() || !s) return;
@@ -371,6 +373,86 @@ function accountsPage() {
     },
     async bringLate() { if (await this.run(() => this.api('POST', '/accounts/closing/late', {}), 'Brought into this month')) await this.loadClosing(); },
     async saveRules() { const r = await this.run(() => this.api('POST', '/accounts/rules', this.acRules), 'Rules saved'); if (r) this.acRules = r; },
+
+    // ---- bank statements ----
+    async loadBank() {
+      const list = await this.run(() => this.api('GET', '/accounts/bank'));
+      if (list) this.bkList = list;
+      if (this.bkOn) await this.bkOpen(this.bk.id);
+    },
+    bkName(s) { return this.clName(s); },
+    bkStates: { open: 'Not finished', agreed: 'Agreed', undone: 'Undone' },
+    bkAccounts() { return (this.acNames || []).filter(a => a.type === 'money' && a.key !== 'cash' && a.active); },
+    async bkOpen(id) {
+      const c = await this.run(() => this.api('GET', '/accounts/bank/' + id));
+      if (c) this.bkShow(c);
+    },
+    bkShow(c) { this.bk = c; this.bkOn = true; this.bkPick = 0; this.bkTick = []; this.bkFind = ''; this.bkUndo = null; },
+    bkStart() {
+      const key = (this.bkList.find(s => s.status !== 'undone') || { account: 'transfer' }).account;
+      this.bkNew = { account: key, name: '', text: '', from: '', upto: '', opening: '', closing: '', read: null };
+      this.bkAdding = true;
+      this.bkFollow();
+    },
+    // The next statement starts where the last one of the account ended.
+    bkFollow() {
+      const n = this.bkNew, last = this.bkList.find(s => s.account === n.account && s.status !== 'undone');
+      n.last = last || null;
+      if (last) { n.from = last.to; n.opening = (last.closing_kobo / 100).toFixed(2); }
+    },
+    async bkFile(ev) {
+      const file = ev.target.files[0], n = this.bkNew;
+      n.read = null; n.text = ''; n.name = '';
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { this.toast('That file is too large. Ask the bank for one month at a time', true); ev.target.value = ''; return; }
+      const text = await file.text(), read = await this.run(() => this.api('POST', '/accounts/bank/read', { text }));
+      if (!read || this.bkNew !== n) { ev.target.value = ''; return; }
+      n.read = read; n.text = text; n.name = file.name;
+      if (!n.last) n.from = read.from ? read.from.slice(0, 7) + '-01' : '';
+      if (read.upto) {
+        const next = new Date(read.upto.slice(0, 7) + '-01T00:00:00Z'); next.setUTCMonth(next.getUTCMonth() + 1);
+        const end = addDays(next.toISOString().slice(0, 10), -1);
+        n.upto = end > this.today ? read.upto : end;
+      }
+      if (read.balances) { if (!n.last) n.opening = (read.opening_kobo / 100).toFixed(2); n.closing = (read.closing_kobo / 100).toFixed(2); }
+    },
+    async bkSave() {
+      const n = this.bkNew;
+      const c = await this.run(() => this.api('POST', '/accounts/bank', { account: n.account, from: n.from, to: addDays(n.upto, 1), opening_kobo: toKobo(n.opening), closing_kobo: toKobo(n.closing), file_name: n.name, text: n.text }));
+      if (c) { this.bkAdding = false; this.bkShow(c); this.bkAll = false; window.scrollTo(0, 0); }
+    },
+    bkRows() { return this.bk.rows.filter(r => this.bkAll || this.bk.status !== 'open' || r.left_kobo || r.matches.some(m => m.gone)); },
+    bkSure() { return this.bk.rows.filter(r => r.sure && r.offer); },
+    bkEntry(source) { return this.bk.entries.find(e => e.source === source) || { memo: '', date: this.today }; },
+    async bkSend(what, body, done) {
+      const c = await this.run(() => this.api('POST', `/accounts/bank/${this.bk.id}/${what}`, body), done);
+      if (c) this.bkShow(c);
+      return c;
+    },
+    bkMatch(rows) { return this.bkSend('match', { pairs: rows.map(r => ({ line: r.id, source: r.offer })) }, rows.length > 1 ? rows.length + ' lines matched' : 'Matched'); },
+    bkMatchTicked(r) { return this.bkSend('match', { pairs: this.bkTick.map(source => ({ line: r.id, source })) }, 'Matched'); },
+    // What could be this line: money the same way, the nearest amount first.
+    bkCould(r) {
+      const find = this.bkFind.trim().toLowerCase(), far = e => Math.abs(e.left_kobo - r.left_kobo);
+      return this.bk.entries.filter(e => e.left_kobo > 0 === r.left_kobo > 0 && (!find || (e.memo + ' ' + e.ref).toLowerCase().includes(find)))
+        .sort((a, b) => far(a) - far(b) || Math.abs(new Date(a.date) - new Date(r.date)) - Math.abs(new Date(b.date) - new Date(r.date))).slice(0, 30);
+    },
+    bkTicked() { return this.bkTick.reduce((n, s) => n + this.bkEntry(s).left_kobo, 0); },
+    // A line the books don't have: a journal, written and approved as always.
+    async bkWrite(r) {
+      const key = this.bk.account, out = r.left_kobo < 0, v = (Math.abs(r.left_kobo) / 100).toFixed(2);
+      await this.showAccounts('journals');
+      this.jvStart(out ? { id: 'own', kind: 'general', name: 'Money the bank took', hint: 'Choose what it was for, such as Bank Charges', eg: 'Bank charges for December' }
+        : { id: 'own', kind: 'general', name: 'Money the bank received', hint: 'Choose where it came from, such as card payments waiting for the bank', eg: 'Card payments paid in' });
+      this.jv.date = r.date; this.jv.lines = [];
+      this.jvLine({ key: out ? '' : key, debit: v });
+      this.jvLine({ key: out ? key : '', credit: v });
+    },
+    async bkAgree() { if (await this.bkSend('agree', {}, 'The bank and the books agree')) await this.loadBank(); },
+    async bkUndoNow() {
+      const s = await this.run(() => this.api('POST', `/accounts/bank/${this.bk.id}/undo`, { reason: this.bkUndo.reason }), 'Statement undone');
+      if (s) { this.bkOn = false; this.bkUndo = null; await this.loadBank(); }
+    },
 
     // ---- QuickBooks ----
     async loadQB() {

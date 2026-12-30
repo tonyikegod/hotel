@@ -13,12 +13,16 @@ import (
 )
 
 func TestEdgeCalendarSync(t *testing.T) {
-	var active atomic.Bool
+	var active, badSnapshot atomic.Bool
 	active.Store(true)
 	date := time.Now().AddDate(0, 0, 7)
 	in, out := date.Format("2006-01-02"), date.AddDate(0, 0, 1).Format("2006-01-02")
 	feed := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")
+		if badSnapshot.Load() {
+			io.WriteString(w, "METHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:one\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+			return
+		}
 		if active.Load() {
 			io.WriteString(w, "BEGIN:VEVENT\r\nUID:one\r\nDTSTART;VALUE=DATE:"+date.Format("20060102")+"\r\nDTEND;VALUE=DATE:"+date.AddDate(0, 0, 1).Format("20060102")+"\r\nEND:VEVENT\r\n")
 		}
@@ -56,6 +60,16 @@ func TestEdgeCalendarSync(t *testing.T) {
 		}
 	}
 	free(0)
+	// An individual cancellation message is not a complete snapshot. The
+	// edge hotel must hold the last successfully imported reservation.
+	badSnapshot.Store(true)
+	s.SyncCalendars(ctx)
+	free(0)
+	feeds, _ := owner.must("GET", api, nil)["feeds"].([]any)
+	if len(feeds) != 1 || feeds[0].(map[string]any)["status"] != "Check calendar format" {
+		t.Fatalf("expected malformed feed status: %v", feeds)
+	}
+	badSnapshot.Store(false)
 	pc.stop()
 	active.Store(false)
 	eventually(t, "offline", func() bool { return owner.must("GET", "/owner/api/status", nil)["online"] == false })

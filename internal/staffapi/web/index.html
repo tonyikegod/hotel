@@ -839,11 +839,19 @@
         </div>
       </div>
 
+      <div class="card noprint" x-show="stayRooms().length > 1 && nextRoom()">
+        <h2 x-text="nextRoom() && (moveDue() ? 'Moves to room ' + nextRoom().room + ' today' : 'Moves to room ' + nextRoom().room + ' on ' + fmtDate(nextRoom().from))"></h2>
+        <p class="muted" x-text="stayRoomsText()"></p>
+        <div class="row" x-show="has('booking.manage')"><button type="button" class="btn" x-show="moveDue()" @click="moveNow()" :disabled="busy" x-text="nextRoom() && 'Move to room ' + nextRoom().room + ' now'"></button>
+          <button type="button" class="btn ghost" @click="dropMove()" :disabled="busy" x-text="'Stay in room ' + folio.booking.room_number"></button></div>
+      </div>
+
       <div class="card tablewrap">
         <h2>Bill</h2>
+        <p class="printonly" x-show="stayRooms().length > 1" x-text="stayRoomsText()"></p>
         <table>
           <tr><th>Date</th><th>Item</th><th class="hide-sm">By</th><th class="right">Amount</th><th class="noprint"></th></tr>
-          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="'Room ' + folio.booking.room_number + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="roomNames(stayRooms(), folio.booking) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
             <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
           <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
             <td x-text="fmtDate(l.created_at) + ', ' + fmtClock(l.created_at)"></td>
@@ -933,17 +941,19 @@
         <div class="form">
           <label>Arrives <input type="date" x-date x-model="chg.check_in" :disabled="chg.status==='checked_in'" @change="chgRooms()"></label>
           <label>Leaves <input type="date" x-date x-model="chg.check_out" @change="chgRooms()"></label>
+          <label x-show="nights(chg.check_in, chg.check_out) > 1" class="wide">To move room only: first night in the new room <input type="date" x-date x-model="chg.from" :min="chg.status==='checked_in' ? today : chg.check_in" :max="addDaysJS(chg.check_out, -1)" @change="chgRooms()"></label>
           <label class="wide">Room <select x-model="chg.room_id" @change="chgPreview()">
             <template x-for="r in chg.rooms" :key="r.id"><option :value="String(r.id)" :selected="String(r.id)===chg.room_id"
-              :disabled="r.occupied && chg.status==='checked_in'"
-              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? ' (guest still in)' : r.hk_status==='cleaning' ? ' (being cleaned)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
+              :disabled="r.occupied && chg.status==='checked_in' && chg.from <= today"
+              x-text="r.number + ' · ' + r.type_name + (r.id==folio.booking.room_id ? ' (now)' : r.occupied ? (chg.from > today ? '' : ' (guest still in)') : r.hk_status==='cleaning' ? ' (being cleaned)' : r.hk_status==='dirty' ? ' (needs cleaning)' : '')"></option></template>
           </select></label>
         </div>
         <h3 style="margin-top:14px">Price</h3>
         <div style="display:flex;flex-direction:column;gap:6px">
+          <p class="muted small" x-show="chgPart()" x-text="'The nights before ' + fmtDate(chg.from) + ' stay in room ' + folio.booking.room_number + ', on the same bill.'"></p>
           <label class="check"><input type="radio" value="keep" x-model="chg.pricing" @change="chgPreview()"> Keep what the guest pays now; new nights from the price list</label>
-          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> Price list for the whole stay (for a better room)</label>
-          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> Special price per night</label>
+          <label class="check"><input type="radio" value="list" x-model="chg.pricing" @change="chgPreview()"> <span x-text="chgPart() ? 'Price list for the nights in the new room' : 'Price list for the whole stay (for a better room)'"></span></label>
+          <label class="check"><input type="radio" value="rate" x-model="chg.pricing" @change="chgPreview()"> <span x-text="chgPart() ? 'Special price per night in the new room' : 'Special price per night'"></span></label>
           <label x-show="chg.pricing==='rate'">Price per night (₦) <input x-model="chg.rate" inputmode="decimal" @input.debounce.400ms="chgPreview()"></label>
         </div>
         <label style="margin-top:12px">Reason <input x-model="chg.reason" placeholder="e.g. staying longer, AC broken in old room"></label>
@@ -952,7 +962,7 @@
         <template x-if="chg.preview"><div class="card" style="margin-top:12px">
           <div class="spread"><span class="muted">Room charge</span>
             <strong class="mono" x-text="naira(chg.preview.old_total_kobo) + ' → ' + naira(chg.preview.new_total_kobo)"></strong></div>
-          <div class="small" x-text="plural(nights(chg.preview.new_check_in, chg.preview.new_check_out), 'night', 'nights') + ' in room ' + chg.preview.new_room + ' · ' + diffText(chg.preview)"></div>
+          <div class="small" x-text="plural(nights(chg.preview.from || chg.preview.new_check_in, chg.preview.new_check_out), 'night', 'nights') + ' in room ' + chg.preview.new_room + (chg.preview.from ? ' from ' + fmtDate(chg.preview.from) : '') + ' · ' + diffText(chg.preview)"></div>
         </div></template>
         <div class="actionbar">
           <button type="button" class="btn ghost" @click="chg=null">Cancel</button>
@@ -1263,12 +1273,13 @@
         </table>
         <p x-show="shiftView.note" x-text="'Note: ' + shiftView.note"></p>
         <p role="alert" class="err" x-show="shiftView.review_payments">The payment list differs from the saved close. Check receipts and voids with a manager before signing. The totals above are unchanged.</p>
+        <p role="alert" class="err" x-show="shiftView.late_voids" x-text="naira(shiftView.late_voids_kobo) + ' of this money was voided after the shift was closed and counted. Ask why before you sign.'"></p>
         <h3 x-text="shiftView.review_payments ? 'Payments to review' : 'Payments in this shift'"></h3>
         <p class="muted small" x-show="!(shiftView.payments||[]).length">None.</p>
         <div class="tablewrap" x-show="(shiftView.payments||[]).length"><table>
           <tr><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
           <template x-for="(p, i) in paged('shiftpays', shiftView.payments)" :key="i"><tr>
-            <td class="small" x-text="fmtTime(p.at)"></td><td x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref + (p.description ? ' · ' + p.description : '')"></td>
+            <td class="small" x-text="fmtTime(p.at)"></td><td x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref + (p.description ? ' · ' + p.description : '') + (p.voided_late ? ' · voided after closing' : '')"></td>
             <td x-text="methodName(p.method)"></td>
             <td class="right mono" x-text="(p.kind === 'refund' ? '−' : '') + naira(p.amount_kobo)"></td></tr></template>
         </table><div class="pager" x-pager="['shiftpays', shiftView.payments]"></div></div>
@@ -1285,6 +1296,14 @@
             <td class="right"><span class="chip" :class="s.cash_difference_kobo < 0 ? 'warn' : ''" x-text="s.open ? 'open' : diffWords(s.cash_difference_kobo)"></span></td>
             <td class="right"><button class="btn sm ghost" x-show="s.open && has('shift.all') && s.staff_id !== me.id" @click.stop="viewShift(s.id).then(() => { shift = shiftView; shiftView = null })">Close for them</button></td></tr></template>
         </table><div class="pager" x-pager="far.shiftlist || ['shiftlist', shiftList]"></div>
+      </div>
+      <div class="card tablewrap noprint" x-show="!shiftView && outList.length">
+        <h2>Taken with no shift open</h2>
+        <p class="muted small">This money is in nobody's handover, so nobody has counted it.</p>
+        <table><tr><th>Who</th><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
+          <template x-for="(p, i) in paged('outside', outList)" :key="i"><tr><td x-text="p.staff"></td><td class="small" x-text="fmtTime(p.at)"></td><td x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref"></td><td x-text="methodName(p.method)"></td>
+            <td class="right mono" x-text="(p.kind === 'refund' ? '−' : '') + naira(p.amount_kobo)"></td></tr></template>
+        </table><div class="pager" x-pager="far.outside || ['outside', outList]"></div>
       </div>
     </div>
     </template>
@@ -2998,12 +3017,13 @@
       <div><small>Bill to</small><div class="pre" x-text="printing.inv.bill_to || b.guest.name"></div>
         <div class="small" x-show="printing.inv.bill_to" x-text="'Guest: ' + b.guest.name"></div>
         <div class="small" x-show="!printing.inv.bill_to" x-text="[b.guest.phone, b.guest.email].filter(Boolean).join(' · ')"></div></div>
-      <div><small>Stay</small><div x-text="'Booking ' + b.ref + ' · Room ' + b.room_number + ' (' + b.room_type + ')'"></div>
+      <div><small>Stay</small><div x-text="'Booking ' + b.ref + (f.rooms ? '' : ' · Room ' + b.room_number + ' (' + b.room_type + ')')"></div>
+        <div x-show="f.rooms" x-text="roomsText(f.rooms)"></div>
         <div x-text="fmtDate(b.check_in) + ' to ' + fmtDate(b.check_out) + ' · ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></div></div>
     </div>
     <table class="inv-table">
       <tr><th>Item</th><th class="right">Amount</th></tr>
-      <tr><td x-text="'Room ' + b.room_number + ', ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></td><td class="right" x-text="naira(f.room_kobo)"></td></tr>
+      <tr><td x-text="roomNames(f.rooms, b) + ', ' + plural(nights(b.check_in, b.check_out), 'night', 'nights')"></td><td class="right" x-text="naira(f.room_kobo)"></td></tr>
       <template x-for="l in invItems(f)" :key="l.id"><tr><td x-text="l.description"></td>
         <td class="right" x-text="(l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td></tr></template>
       <template x-for="t in f.taxes" :key="t.name"><tr><td x-text="t.name + ' ' + (t.rate_bp/100) + '%'"></td><td class="right" x-text="naira(t.amount_kobo)"></td></tr></template>

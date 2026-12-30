@@ -177,6 +177,10 @@ func TestRefundDiscountVoidReconcile(t *testing.T) {
 	if f2 := post(map[string]any{"kind": "refund", "method": "cash", "amount_kobo": 1149950, "description": "Change given back", "request_id": "ref-1"}); f2["refunds_kobo"] != 1149950.0 {
 		t.Fatalf("refund twice: %v", f2["refunds_kobo"])
 	}
+	// More than was paid can't be given back, and the desk is told why.
+	if code, m := admin.call("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "method": "cash", "amount_kobo": 4850051}); code != 400 || m["code"] != "too_much" {
+		t.Fatalf("a refund over what was paid: %d %v", code, m)
+	}
 	net := int64(6000000 - 1149950)
 	if rep := admin.must("GET", "/api/v1/reports/payments?from="+today+"&to="+addDate(t, today, 1), nil); int64(rep["total_kobo"].(float64)) != net {
 		t.Errorf("payments report %v, want %d", rep["total_kobo"], net)
