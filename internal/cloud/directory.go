@@ -718,7 +718,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		q.Set("has", keys)
 		asked.Set("has", keys)
 	}
-	list, e := s.matches(q)
+	var list []listing
+	var e error
+	adults, _ := strconv.Atoi(q.Get("adults"))
+	rooms, _ := strconv.Atoi(q.Get("rooms"))
+	if path == "/find" && rooms > max(1, adults) {
+		d["GuestError"] = true
+		e = fmt.Errorf("Each room needs at least one adult. Add an adult or choose fewer rooms.")
+	} else {
+		list, e = s.matches(q)
+	}
 	if e != nil {
 		// Keep the original search visible instead of silently dropping bad bounds.
 		d["SearchError"] = e.Error()

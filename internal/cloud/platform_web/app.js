@@ -321,6 +321,6 @@ document.querySelectorAll('form.trip').forEach(f=>{
   const set=open=>{f.classList.toggle('slim',!open);b.setAttribute('aria-expanded',open);b.textContent=open?'Hide dates and guests':(v('check_in')&&v('check_out')?'':'Add dates · ')+words()+' ▾'};
   b.onclick=()=>{const open=f.classList.contains('slim');set(open);if(open)f.elements.namedItem('check_in').focus()};
   f.append(b);set(false);
-  f.addEventListener('invalid',()=>set(true),true); // never hide a field the browser wants put right
+  f.addEventListener('invalid',()=>{if(!f.classList.contains('trip-ready'))set(true)},true); // never hide a field the browser wants put right
   addEventListener('pageshow',()=>f.classList.contains('slim')&&set(false));
  }}

@@ -11,11 +11,10 @@
   if (inputs.some(x => !x)) return;
   const destination = field('q');
   const placeholder = destination.placeholder;
-  // Leave the current place visible even when it came from a town filter.
-  const selectedPlace = [field('city')?.value, field('state')?.value].filter(Boolean).join(', ');
-  if (!home && selectedPlace && !destination.value) destination.placeholder = selectedPlace;
-  destination.addEventListener('focus', () => destination.placeholder = 'Try “Hotels in Enugu with a pool”');
-  destination.addEventListener('blur', () => destination.placeholder = selectedPlace || placeholder);
+  const selectedPlace = () => [field('city')?.value, field('state')?.value].filter(Boolean).join(', ');
+
+  destination.addEventListener('focus', () => destination.placeholder = selectedPlace() || 'Try “Ikeja tonight”');
+  destination.addEventListener('blur', () => destination.placeholder = selectedPlace() || placeholder);
   const node = (tag, cls, text) => {
     const el = document.createElement(tag);
     el.className = cls;
@@ -28,6 +27,33 @@
     el.onclick = handler;
     return el;
   };
+  // A place chosen from suggestions is stored in separate filters. Let a
+  // guest start another destination without clearing the dates or amenities.
+  if (!home) {
+    const change = action('Change place', 'stay-place', () => {
+      for (const key of ['city','state','km','lat','lng']) {
+        const input = field(key);
+        if (input) {
+          input.value = '';
+          if (input.type === 'hidden') input.disabled = true;
+        }
+      }
+      if (field('sort')?.value === 'distance') field('sort').value = '';
+      destination.value = '';
+      destination.dispatchEvent(new Event('input', {bubbles:true}));
+      updatePlace();
+      destination.focus();
+    });
+    function updatePlace() {
+      const place = selectedPlace();
+      change.hidden = !place;
+      destination.placeholder = place || placeholder;
+    }
+    destination.closest('label').after(change);
+    for (const key of ['city','state']) field(key)?.addEventListener('change',updatePlace);
+    addEventListener('pageshow',updatePlace);
+    updatePlace();
+  }
   const plural = (n, one, many = one + 's') => n + ' ' + (+n === 1 ? one : many);
   const day = 86400000;
   const date = x => new Date(x + 'T00:00:00Z');
@@ -48,7 +74,7 @@
   };
 
   const trigger = form.querySelector('.trip-more,.sbar-more') || action('', 'sbar-more', null);
-  if (!trigger.parentNode) form.insertBefore(trigger, form.querySelector('button:not([type])'));
+  if (!home) form.insertBefore(trigger, form.querySelector('button:not([type])'));
   const panel = node('dialog', 'stay-picker');
   panel.id = 'stay-options';
   panel.setAttribute('aria-labelledby', 'stay-title');
@@ -69,8 +95,21 @@
     arrival.value = departure.value = '';
     refresh();
   });
+  const lengthStep = delta => {
+    const button = action(delta > 0 ? '+' : '−', 'stay-step', () => {
+      departure.value = add(departure.value, delta);
+      refresh();
+    });
+    button.setAttribute('aria-label', delta > 0 ? 'Add a night' : 'Remove a night');
+    return button;
+  };
+  const less = lengthStep(-1), more = lengthStep(1);
   nights.append(duration, clear);
-  body.append(quick, dateRow, nights);
+  const length = node('div','stay-count stay-length');
+  const number = node('strong','');
+  number.setAttribute('role', 'status');
+  length.append(node('span','','Nights'), less, number, more);
+  body.append(quick, dateRow, nights, length);
   const counts = node('div', 'stay-counts');
   const steppers = [];
   for (const input of [adults, children, rooms]) {
@@ -125,7 +164,11 @@
     const len = lengths();
     const valid = len > 0 && len <= 365 && start >= today();
     if (valid) durationDays = len;
-    duration.textContent = valid ? plural(len,'night') + ' · ' + short(start) + ' – ' + short(end)
+    length.hidden = !valid;
+    number.textContent = valid ? len : '';
+    less.disabled = !valid || len <= 1;
+    more.disabled = !valid || len >= 365;
+    duration.textContent = valid ? short(start) + ' – ' + short(end)
       : !start && !end ? 'Dates are optional' : !start ? 'Choose check-in' : !end ? 'Choose check-out' : 'Check your dates';
     clear.hidden = !start && !end;
     error.textContent = '';
@@ -169,6 +212,11 @@
       bad.focus();
       return;
     }
+    if (+rooms.value > +adults.value) {
+      error.textContent = 'Each room needs at least one adult. Add an adult or choose fewer rooms.';
+      adults.focus();
+      return;
+    }
     saved = null;
     if (!arrival.value) for (const k of ['free','cancel']) {
       const check = field(k);
@@ -190,6 +238,11 @@
   form.addEventListener('invalid', e => {
     if (panel.contains(e.target) && !panel.open) open();
   }, true);
+  document.querySelector('.edit-guests')?.addEventListener('click', e => {
+    e.preventDefault();
+    open();
+    adults.focus();
+  });
   trigger.onclick = open;
   describe();
   addEventListener('pageshow',describe);

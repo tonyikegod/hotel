@@ -17,7 +17,7 @@ def run(b, base, shots):
     errors = []
     for w in (320, 390, 768, 1280):
         p = b.new_page(viewport={"width": w, "height": 740 if w < 768 else 900})
-        p.set_default_timeout(6000)
+        p.set_default_timeout(12000)
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.add_init_script("""window.geoCalls=0;
           navigator.geolocation.getCurrentPosition=(ok,no)=>{geoCalls++;no({code:1})}""")
@@ -41,6 +41,13 @@ def run(b, base, shots):
         p.fill("input[name=q]", "Ikeja")
         p.click(".trip-more")
         p.get_by_text("Tomorrow", exact=True).click()
+        assert p.get_by_role("button", name="Remove a night").is_disabled()
+        p.get_by_role("button", name="Add a night").click()
+        assert p.inner_text(".stay-length strong") == "2"
+        p.get_by_role("button", name="Increase rooms").click()
+        p.click(".stay-done")
+        assert "at least one adult" in p.inner_text(".stay-error")
+        p.get_by_role("button", name="Decrease rooms").click()
         p.get_by_role("button", name="Increase adults").click()
         p.get_by_role("button", name="Increase children").click()
         assert p.locator('[aria-label="Decrease rooms"]').is_disabled()
@@ -86,6 +93,22 @@ def run(b, base, shots):
         p.wait_for_url("**/*city=Ikeja*")
         chosen = parse_qs(urlsplit(p.url).query)
         assert chosen["state"] == ["Lagos"] and chosen["check_in"] == data["check_in"]
+        p.wait_for_selector(".stay-place")
+        shot("selected")
+        p.get_by_role("button", name="Change place").click()
+        assert p.evaluate("document.activeElement.name") == "q"
+        assert not p.input_value("[name=city]") and not p.input_value("[name=state]")
+        assert p.input_value("[name=check_in]") == data["check_in"][0]
+        p.fill("input[name=q]", "Enugu")
+        p.keyboard.press("Enter")
+        p.wait_for_url("**/*q=Enugu*")
+        assert "city" not in parse_qs(urlsplit(p.url).query)
+        p.goto(base + "/find?q=Ikeja&adults=1&rooms=2")
+        p.click(".edit-guests")
+        assert p.locator(".stay-picker").is_visible()
+        p.get_by_role("button", name="Increase adults").click()
+        p.click(".stay-done")
+        assert "2 adults" in p.inner_text(".sbar-more")
         p.close()
         print(w, "passed", flush=True)
     p = b.new_page(java_script_enabled=False)

@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,6 +33,13 @@ func TestTripIntent(t *testing.T) {
 		{"Hotels in Enugu with a pool and parking under ₦50k tonight", "has=wifi", "/find?check_in=2027-01-01&check_out=2027-01-02&has=wifi%2Cpool%2Cparking&max=49999&q=Enugu"},
 		{"Hotel in New Haven for 2 adults this weekend", "adults=1", "/find?adults=2&check_in=2027-01-01&check_out=2027-01-03&q=New+Haven"},
 		{"Hotels in Owerri tomorrow up to NGN 35,000", "sort=price", "/find?check_in=2027-01-02&check_out=2027-01-03&max=35000&q=Owerri&sort=price"},
+		{"Ikeja tonight for 3 nights", "", "/find?check_in=2027-01-01&check_out=2027-01-04&q=Ikeja"},
+		{"Enugu for 2 adults and 1 child tomorrow", "children=0", "/find?adults=2&check_in=2027-01-02&check_out=2027-01-03&children=1&q=Enugu"},
+		{"Lekki with parking", "", "/find?has=parking&q=Lekki"},
+		{"Hotels in Aba for 2 nights tomorrow", "", "/find?check_in=2027-01-02&check_out=2027-01-04&q=Aba"},
+		{"Ikeja for 366 nights tonight", "", ""}, {"Ikeja for 2 nights", "", ""},
+		{"Abuja this weekend for 4 nights", "", ""}, {"Hotel Paradise Tonight", "", ""},
+		{"New Haven tomorrow", "", ""}, {"Enugu for 2 adults and 1 child", "children=3", ""},
 		{"Hotels in Lekki with power backup", "", "/find?has=power&q=Lekki"},
 		{"Hotels in Aba for 2 adults for 1 adult", "", ""}, {"Hotels in Aba under 1", "", ""},
 		{"Hotels in Aba under 12k", "q=other", ""}, {"Hotels in Aba", "", ""},
@@ -46,5 +54,16 @@ func TestTripIntent(t *testing.T) {
 		if got := tripLink(q, now); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.words, got, tc.want)
 		}
+	}
+}
+
+func TestTripRequiresAdultForEachRoom(t *testing.T) {
+	s := landingServer(t, 3)
+	page := get(s, "/find?q=Ikeja&adults=1&rooms=2").Body.String()
+	if !strings.Contains(page, "Each room needs at least one adult") || !strings.Contains(page, "Edit guests and rooms") {
+		t.Fatal("missing correction for a room without an adult")
+	}
+	if strings.Contains(get(s, "/find?q=Ikeja&adults=2&rooms=2").Body.String(), "Each room needs at least one adult") {
+		t.Fatal("valid room count rejected")
 	}
 }
