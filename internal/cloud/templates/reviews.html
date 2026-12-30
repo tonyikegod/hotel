@@ -1,0 +1,28 @@
+{{template "pagehead" .Meta}}
+{{template "reviewcss"}}
+<p class="links"><a href="{{.Base}}">← {{.Tenant.Name}}</a></p>
+<h1>Guest reviews</h1>
+{{template "spread" .}}
+{{if .Spread.Many}}<form class="rv-find" action="{{.Base}}reviews" role="search">{{with .Stars}}<input type="hidden" name="stars" value="{{.}}">{{end}}{{with .About}}<input type="hidden" name="about" value="{{.}}">{{end}}<label>Search the reviews <input type="search" name="q" maxlength="40" value="{{.Word}}" placeholder="Try hot water or parking"></label><button>Search</button></form>{{end}}
+{{if .ByStars}}<nav class="links rv-pick" aria-label="By rating"><a href="{{.AnyStars}}"{{if not .Stars}} aria-current="true"{{end}}>Any rating</a>{{range .ByStars}}<a href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Name}} ({{.Many}})</a>{{end}}</nav>{{end}}
+{{if .ByTopic}}<nav class="links rv-pick" aria-label="Reviews that mention"><a href="{{.AnyTopic}}"{{if not .About}} aria-current="true"{{end}}>Any topic</a>{{range .ByTopic}}<a href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Name}} ({{.Many}})</a>{{end}}</nav>
+<p class="muted small">A topic counts reviews that mention it, good or bad{{if .Old}}, in the newest {{.Newest}}{{end}}.</p>{{end}}
+{{if or .About .Word}}<p role="status"><strong>{{.Found}} review{{if ne .Found 1}}s{{end}}</strong>{{with .Word}} with “{{.}}”{{end}}. <a href="{{.Base}}reviews">Show all</a></p>{{end}}
+{{range .Reviews}}{{template "onereview" (reviewIn . $.Base)}}{{else}}<p class="muted">{{if or .Stars .About .Word}}No reviews match that.{{else}}No guest reviews{{if gt .Page 1}} on this page{{else}} yet{{end}}.{{end}}</p>{{end}}
+{{if or .More (gt .Page 1)}}<nav class="links" aria-label="Pages">{{if gt .Page 1}}<a class="btn" rel="prev" href="{{.Prev}}">Newer</a>{{end}}{{if .More}}<a class="btn" rel="next" href="{{.Next}}">Older</a>{{end}}</nav>{{end}}
+<p class="links"><a class="btn" href="{{.Base}}">See rooms and prices</a></p>
+{{template "foot"}}
+
+{{define "reviewcss"}}<style>.rv-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px 32px;margin:16px 0 18px}.rv-sum .rv-bars{align-content:start}.rv-sum p+.rv-bars{margin-top:12px}.rv-big{font-size:2.4rem;font-weight:700;line-height:1;margin:0}
+.rv-bars{list-style:none;margin:0;padding:0;display:grid;gap:7px}.rv-bars li{display:grid;grid-template-columns:minmax(64px,auto) 1fr auto;gap:10px;align-items:center;font-size:.95rem}.rv-bars.parts li{grid-template-columns:130px 1fr auto}
+.rv-bars progress{appearance:none;width:100%;height:8px;border:0;border-radius:9px;overflow:hidden;background:var(--panel-2)}.rv-bars progress::-webkit-progress-bar{background:var(--panel-2)}.rv-bars progress::-webkit-progress-value{background:var(--blue)}.rv-bars progress::-moz-progress-bar{background:var(--blue)}
+.review p{overflow-wrap:anywhere}.review .stars{color:#b45309;letter-spacing:2px;margin:0}.rv-pick a[aria-current]{font-weight:700;color:var(--ink);text-decoration:none}.rv-find{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:16px 0}.rv-find label{flex:1 1 220px}.rv-find input[type=search]{width:100%}.rv-foot{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:.875rem}</style>{{end}}
+
+{{/* The average, how the stars are spread, and the parts of the stay. */}}
+{{define "spread"}}{{with .Spread}}{{if .Avg}}<div class="rv-sum"><div><p class="rv-big">{{.Avg}} <small class="muted">out of 5</small></p><p class="muted">{{.Many}} guest reviews</p>
+<ul class="rv-bars">{{$all := .Many}}{{range .Stars}}<li><span>{{.Stars}} star{{if ne .Stars 1}}s{{end}}</span><progress max="{{$all}}" value="{{.Many}}" aria-hidden="true"></progress><span>{{.Many}}</span></li>{{end}}</ul></div>
+{{if .Parts}}<ul class="rv-bars parts">{{range .Parts}}<li><span>{{.Name}}</span><progress max="50" value="{{.Tens}}" aria-hidden="true"></progress><span>{{.Avg}} <small class="muted">({{.Many}})</small></span></li>{{end}}</ul>{{end}}</div>
+{{else if .Many}}<p class="muted">{{.Many}} guest review{{if ne .Many 1}}s{{end}}. An average shows from three.</p>{{end}}{{end}}
+<p class="muted small">Only guests who booked and checked out are asked. The hotel can answer but can’t change or remove a review. Anyone can report one, and a person at {{brand}} looks at it.</p>{{end}}
+
+{{define "onereview"}}<article class="card review"><p class="stars" role="img" aria-label="{{.Review.Rating}} out of 5">{{stars .Review.Rating}}</p>{{with .Review.Stayed}}<p class="muted small">Stayed in {{.}}</p>{{end}}{{with .Review.Comment}}<p>{{.}}</p>{{end}}{{with .Review.Parts}}<p class="muted small">{{.}}</p>{{end}}{{with .Review.Reply}}<p class="muted">Hotel reply · {{.}}</p>{{end}}{{if .Base}}<p class="rv-foot"><a class="muted" rel="nofollow" href="{{.Base}}reviews/report?id={{.Review.ID}}">Report this review</a></p>{{end}}</article>{{end}}

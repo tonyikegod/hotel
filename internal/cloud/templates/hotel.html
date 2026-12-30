@@ -178,7 +178,7 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
   {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
 </section>{{end}}
 
-{{if .Reviews}}<section><h2>Guest reviews</h2>{{range .Reviews}}<article class="card review"><p class="stars" aria-label="{{.Rating}} out of 5">{{stars .Rating}}</p><p>{{.Comment}}</p>{{if .Reply}}<p class="muted">Hotel reply · {{.Reply}}</p>{{end}}</article>{{end}}</section>{{else if .ReviewsLoaded}}<section><h2>Guest reviews</h2><p class="muted">No guest reviews yet.</p></section>{{end}}
+{{if .Reviews}}<section id="reviews"><h2>Guest reviews</h2>{{template "reviewcss"}}{{template "spread" .}}{{range .Reviews}}{{template "onereview" (reviewIn . $.Base)}}{{end}}{{with .Spread}}{{if gt .Many (len $.Reviews)}}<p class="links"><a class="btn" href="{{$.Base}}reviews">See all {{.Many}} reviews</a></p>{{end}}{{end}}</section>{{else if .ReviewsLoaded}}<section><h2>Guest reviews</h2><p class="muted">No guest reviews yet.</p></section>{{end}}
 </div>
 
 <aside class="hp-side" aria-label="Contact and location">

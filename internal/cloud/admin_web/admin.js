@@ -216,7 +216,7 @@ function admin() {
           if (g) keep('/guide/overview', g);
         }
         g = g || {}; s = s || {};
-        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, guesthelp: this.can('support') ? s.guest_help || 0 : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
+        this.badges = { tasks: this.can('support') ? s.tasks_late : 0, enquiries: this.can('support') ? s.enquiries : 0, reviews: this.can('support') ? s.reviews_reported || 0 : 0, guesthelp: this.can('support') ? s.guest_help || 0 : 0, review: (g.reports_waiting || 0) + (this.can('all') ? g.claims_waiting || 0 : 0), imports: g.import && g.import.status === 'running' ? 1 : 0 };
       } catch (e) { /* only badges */ }
     },
     // ---- where we are ----

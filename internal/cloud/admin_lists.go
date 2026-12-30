@@ -23,6 +23,8 @@ var plainLists = map[string]plainList{
 	"enquiries_done": {"support", `id,created_at at,kind,slug,details text,done_at done,done_by "by",note`, `enquiries`, `done_at!=''`, `id DESC`, `kind||' '||slug||' '||details`},
 	"reviews": {"support", `v.id,v.tenant_id hotel,t.name,t.slug,v.rating,coalesce(v.comment,'') comment,coalesce(v.reply,'') reply,v.submitted_at at`, `stay_reviews v JOIN tenants t ON t.id=v.tenant_id`,
 		`v.removed=0 AND v.rating IS NOT NULL`, `v.submitted_at DESC,v.id DESC`, `t.name||' '||coalesce(v.comment,'')`},
+	"reviews_reported": {"support", `v.id,v.tenant_id hotel,t.name,t.slug,v.rating,v.comment,v.reply,x.created_at at,x.why,x.words,x.from_hotel,x.times,(SELECT count(*) FROM review_reports k WHERE k.review_id=v.id AND k.decided='kept') kept`,
+		`review_reports x JOIN stay_reviews v ON v.id=x.review_id JOIN tenants t ON t.id=v.tenant_id`, `x.decided='' AND v.removed=0`, `x.id`, `t.name||' '||v.comment||' '||x.words`},
 	"audit": {"all", `a.id,a.admin_email,a.action,a.tenant_id,coalesce(t.name,'') tenant_name,a.details,a.created_at`, `admin_audit a LEFT JOIN tenants t ON t.id=a.tenant_id`,
 		`1`, `a.id DESC`, `a.admin_email||' '||a.action||' '||replace(a.action,'_',' ')||' '||coalesce(t.name,'')||' '||a.details`},
 	"jobs": {"support", `a.id,a.tenant_id hotel,t.name hotel_name,a.title,a.role,a.state,a.town,a.details,a.phone,a.open,a.closes_on,a.created_at at,(SELECT count(*) FROM job_applications p WHERE p.job_id=a.id) apps`, `job_ads a JOIN tenants t ON t.id=a.tenant_id`,

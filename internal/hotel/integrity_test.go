@@ -189,3 +189,37 @@ func TestHoldEndsWhileConfirming(t *testing.T) {
 		}
 	}
 }
+
+// A guest is cancelled at one desk while being checked in at another: one of
+// the two happens, never both, and the room is never left half taken.
+func TestCancelAgainstCheckIn(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC)}
+	h := newTestHotel(t, c)
+	seed(t, h, "101")
+	rooms, _ := h.ListRooms(ctx)
+	for i := range 40 {
+		b, err := h.CreateDeskBooking(ctx, DeskBooking{RoomID: rooms[0].ID, CheckIn: "2026-12-12", CheckOut: "2026-12-13", Guest: guest})
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		var in, out error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _, in = h.CheckIn(ctx, b.Ref) }()
+		go func() { defer wg.Done(); _, out = h.Cancel(ctx, b.Ref, "changed plans") }()
+		wg.Wait()
+		now, err := h.Stay(ctx, b.Ref)
+		if err != nil || (in == nil) == (out == nil) || in == nil && now.Status != "checked_in" || out == nil && now.Status != "cancelled" {
+			t.Fatalf("round %d: check-in %v, cancel %v, booking %s %v", i, in, out, now.Status, err)
+		}
+		if in == nil {
+			if _, err := h.CheckOut(ctx, b.Ref, true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.Exec(`UPDATE rooms SET hk_status='clean'`); err != nil {
+				t.Log(err)
+			}
+		}
+	}
+}

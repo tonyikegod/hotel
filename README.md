@@ -328,6 +328,15 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**Reviews (T189).** After check-out the guest gets a private, one-use link.
+They give a rating and a comment, and may rate cleanliness, staff, comfort,
+location, facilities and value; what they skip counts as "not rated", never
+as zero. The hotel's page shows the average (from three reviews on), how the
+ratings are spread and the month of the stay. **See all reviews** lists every
+one, newest first. The hotel can reply, not remove. Guests and the hotel can
+report a review; it stays up until a person decides under Console → Guest
+reviews → Reported, and the decision goes in the activity log.
+
 ## Group and multi-room bookings
 
 For a wedding party, a company team or a choir: **Groups → New group
