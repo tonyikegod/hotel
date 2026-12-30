@@ -275,7 +275,7 @@ func filtersOn(path string, asked url.Values) []filterOn {
 			add(words+" "+Naira(n), key, "")
 		}
 	}
-	for _, x := range []struct{ key, name string }{{"free", "Free on my dates"}, {"cancel", "Free cancellation"}, {"pay", "Pay online"}, {"open", "Books online now"}, {"verified", "Verified"}} {
+	for _, x := range []struct{ key, name string }{{"free", "Available on my dates"}, {"cancel", "Free cancellation"}, {"pay", "Pay online"}, {"open", "Books online now"}, {"verified", "Verified"}} {
 		if asked.Get(x.key) != "" {
 			add(x.name, x.key, "")
 		}

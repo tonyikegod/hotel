@@ -10,13 +10,14 @@ import (
 	"hms/internal/guide"
 )
 
-// Only complete phrases following a destination become filters. Never pass a
-// price or guest count to the fuzzy name matcher as if it were a place.
+// Only complete phrases following a destination become filters. For shorthand
+// without "hotels in", require a known place to avoid splitting hotel names.
 var (
 	tripStart  = regexp.MustCompile(`(?i)^hotels? (?:in|at|around) (.+)$`)
 	tripWhen   = regexp.MustCompile(`(?i) (tonight|tomorrow|this weekend)$`)
 	tripPrice  = regexp.MustCompile(`(?i) (under|below|up to|max) (?:₦|ngn|n)? *([1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}|[1-9][0-9]{0,8})(k)?(?: per night| a night)?$`)
-	tripPeople = regexp.MustCompile(`(?i) for ([1-9]|1[0-9]|20) adults?$`)
+	tripPeople = regexp.MustCompile(`(?i) for ([1-9]|1[0-9]|20) adults?(?: and ([1-9]|1[0-9]|20) (?:child|children|kids?))?$`)
+	tripLength = regexp.MustCompile(`(?i) for ([1-9][0-9]{0,2}) nights?$`)
 	tripWith   = regexp.MustCompile(`(?i) with (.+)$`)
 	tripJoin   = regexp.MustCompile(`(?i) *, *| and | & `)
 )
@@ -28,6 +29,18 @@ var tripFeatures = map[string]string{
 	"event space": "events",
 }
 
+func knownTripPlace(name string) bool {
+	if guide.State(name) != "" && !strings.ContainsAny(name, "0123456789") {
+		return true
+	}
+	for _, city := range cities {
+		if strings.EqualFold(name, city.City) {
+			return true
+		}
+	}
+	return false
+}
+
 // tripLink returns a shareable search using the existing form fields.
 // Relative dates become absolute in Nigeria before bookmarks or pagination.
 // Conflicts and incomplete phrases stay untouched for ordinary search.
@@ -37,10 +50,12 @@ func tripLink(q url.Values, now time.Time) string {
 	}
 	words := strings.Join(strings.Fields(q.Get("q")), " ")
 	m := tripStart.FindStringSubmatch(words)
-	if m == nil {
+	place := words
+	if m != nil {
+		place = m[1]
+	} else if !strings.Contains(words, " ") {
 		return ""
 	}
-	place := m[1]
 	v := url.Values{}
 	for _, key := range listKeys {
 		if len(q[key]) > 1 && key != "has" {
@@ -50,29 +65,26 @@ func tripLink(q url.Values, now time.Time) string {
 	}
 	has := append([]string(nil), q["has"]...)
 	changed, people := false, false
+	var nights int
+	var when string
 	for {
 		switch {
 		case tripWhen.MatchString(place):
-			if v.Get("check_in") != "" || v.Get("check_out") != "" {
+			if when != "" || v.Get("check_in") != "" || v.Get("check_out") != "" {
 				return ""
 			}
 			x := tripWhen.FindStringSubmatch(place)
-			day := now.In(lagos())
-			nights := 1
-			switch strings.ToLower(x[1]) {
-			case "tomorrow":
-				day = day.AddDate(0, 0, 1)
-			case "this weekend":
-				days := (5 - int(day.Weekday()) + 7) % 7
-				if day.Weekday() == time.Saturday {
-					days = 0
-				} else {
-					nights = 2
-				}
-				day = day.AddDate(0, 0, days)
+			when = strings.ToLower(x[1])
+			place = strings.TrimSuffix(place, x[0])
+		case tripLength.MatchString(place):
+			if nights != 0 {
+				return ""
 			}
-			v.Set("check_in", lagosDate(day))
-			v.Set("check_out", lagosDate(day.AddDate(0, 0, nights)))
+			x := tripLength.FindStringSubmatch(place)
+			nights, _ = strconv.Atoi(x[1])
+			if nights > 365 {
+				return ""
+			}
 			place = strings.TrimSuffix(place, x[0])
 		case tripPrice.MatchString(place):
 			if v.Get("max") != "" {
@@ -97,6 +109,12 @@ func tripLink(q url.Values, now time.Time) string {
 				return ""
 			}
 			x := tripPeople.FindStringSubmatch(place)
+			if x[2] != "" {
+				if children := v.Get("children"); children != "" && children != "0" && children != x[2] {
+					return ""
+				}
+				v.Set("children", x[2])
+			}
 			people = true
 			v.Set("adults", x[1])
 			place = strings.TrimSuffix(place, x[0])
@@ -111,8 +129,26 @@ func tripLink(q url.Values, now time.Time) string {
 			}
 			place = strings.TrimSuffix(place, x[0])
 		default:
-			if !changed || place == "" || len(place) > 100 {
+			if !changed || place == "" || len(place) > 100 || (m == nil && !knownTripPlace(place)) {
 				return ""
+			}
+			// A duration alone does not tell us when the guest will arrive.
+			if nights > 0 && (when == "" || when == "this weekend") {
+				return ""
+			}
+			if when != "" {
+				start := now.In(lagos())
+				switch when {
+				case "tomorrow":
+					start = start.AddDate(0, 0, 1)
+				case "this weekend":
+					if start.Weekday() != time.Saturday {
+						start = start.AddDate(0, 0, (5-int(start.Weekday())+7)%7)
+						nights = 2
+					}
+				}
+				v.Set("check_in", lagosDate(start))
+				v.Set("check_out", lagosDate(start.AddDate(0, 0, max(nights, 1))))
 			}
 			_, keys := guide.Wanted(has)
 			v.Set("has", keys)

@@ -42,7 +42,7 @@ func TestSearchNeverSaysFreeFromAnOldCopy(t *testing.T) {
 	uploadPhoto(t, owner, "kind=cover", phonePhoto(100, 100, false))
 	in, out := stayIn(6)
 	find := ts.URL + "/find?check_in=" + in + "&check_out=" + out
-	free := func() bool { return strings.Contains(getPage(t, find), "Free on your dates") }
+	free := func() bool { return strings.Contains(getPage(t, find), "Available on your dates") }
 	eventually(t, "the room shows as free", free)
 
 	hold.Store(true)
