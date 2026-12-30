@@ -65,15 +65,16 @@ func TestCompareHotels(t *testing.T) {
 	dates := "&check_in=" + in + "&check_out=" + out + "&adults=2"
 
 	p := get(s, "/compare?h=inn001&h=inn002&h=inn003&h=inn004"+dates).Body.String()
-	for row, want := range map[string]string{
-		"On your dates":              "✓ Room available | Sold out Free from " + shortDay(out) + " | No room for your party | We can’t say now |",
-		"Whole stay, taxes included": "₦90,000 Double | Not known | Not known | Not known |",
-		"Card payment online":        "✓ Yes | No, pay the hotel | No, pay the hotel | No, pay the hotel |",
-		"Guest rating":               "4.5 out of 5 12 reviews | Too few reviews | No reviews yet | No reviews yet |",
-		"Wi-Fi":                      "✓ Yes | Not listed | Not listed | Not listed |",
-		"Swimming pool":              "✓ Yes | ✓ Yes | Not listed | Not listed |",
-		"Lowest room price a night, before taxes": "₦1,000 | ₦2,000 | ₦3,000 | Ask the hotel |",
+	for _, x := range [][2]string{
+		{"On your dates", "✓ Room available | Sold out Free from " + shortDay(out) + " | No room for your party | We can’t say now |"},
+		{"Whole stay, taxes included", "₦90,000 Double | Not known | Not known | Not known |"},
+		{"Card payment online", "✓ Yes | No, pay the hotel | No, pay the hotel | No, pay the hotel |"},
+		{"Guest rating", "4.5 out of 5 12 reviews | Too few reviews | No reviews yet | No reviews yet |"},
+		{"Wi-Fi", "✓ Yes | Not listed | Not listed | Not listed |"},
+		{"Swimming pool", "✓ Yes | ✓ Yes | Not listed | Not listed |"},
+		{"Lowest room price a night, before taxes", "₦1,000 | ₦2,000 | ₦3,000 | Ask the hotel |"},
 	} {
+		row, want := x[0], x[1]
 		if got := cells(t, p, row); got != want {
 			t.Errorf("%s:\n got %s\nwant %s", row, got, want)
 		}
@@ -95,15 +96,16 @@ func TestCompareHotels(t *testing.T) {
 	if p := get(s, "/compare?h=inn001&h=inn002").Body.String(); strings.Contains(p, "On your dates") || strings.Contains(p, "Room available") || !strings.Contains(p, "Show prices for my dates") {
 		t.Error("without dates nothing may be called free")
 	}
-	for path, want := range map[string]string{
-		"/compare":                            "Tick two to four hotels",
-		"/compare?h=inn001":                   "at least one more hotel",
-		"/compare?h=inn001&h=inn001&h=":       "at least one more hotel",
-		"/compare?h=inn001&h=inn002&h=nobody": "One of the hotels you ticked",
-		"/compare?h=inn001&h=inn002&h=inn003&h=inn004&h=inn005":         "first four you ticked",
-		"/compare?h=inn001&h=inn002&check_in=2020-01-01&check_out=2020": "Those dates can’t be used",
-		"/compare?h=%3Cscript%3E&h=inn001":                              "at least one more hotel",
+	for _, x := range [][2]string{
+		{"/compare", "Tick two to four hotels"},
+		{"/compare?h=inn001", "at least one more hotel"},
+		{"/compare?h=inn001&h=inn001&h=", "at least one more hotel"},
+		{"/compare?h=inn001&h=inn002&h=nobody", "One of the hotels you ticked"},
+		{"/compare?h=inn001&h=inn002&h=inn003&h=inn004&h=inn005", "first four you ticked"},
+		{"/compare?h=inn001&h=inn002&check_in=2020-01-01&check_out=2020", "Those dates can’t be used"},
+		{"/compare?h=%3Cscript%3E&h=inn001", "at least one more hotel"},
 	} {
+		path, want := x[0], x[1]
 		w := get(s, path)
 		if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, want) || strings.Contains(b, "<script>&") {
 			t.Errorf("%s: %d, should say %q", path, w.Code, want)
