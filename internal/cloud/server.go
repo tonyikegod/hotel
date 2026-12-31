@@ -440,6 +440,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /owner/api/rooms", s.ownerAuth(s.ownerSaveRoom))
 	m.HandleFunc("GET /owner/api/page", s.ownerAuth(s.ownerPageGet))
 	m.HandleFunc("POST /owner/api/page", s.ownerAuth(s.ownerPageSave))
+	m.HandleFunc("GET /owner/api/social", s.ownerAuth(s.ownerSocial)) // T239
+	m.HandleFunc("POST /owner/api/social", s.ownerAuth(s.ownerSocial))
 	m.HandleFunc("GET /owner/api/announcements", s.ownerAuth(s.ownerAnnouncements)) // T66
 	m.HandleFunc("POST /owner/api/announcements", s.ownerAuth(s.ownerSaveAnnouncement))
 	m.HandleFunc("DELETE /owner/api/announcements/{id}", s.ownerAuth(s.ownerDeleteAnnouncement))
