@@ -125,6 +125,7 @@ type Config struct {
 
 // Server is the VPS application.
 type Server struct {
+	setup        setupStore // the Windows setup file (setupfile.go)
 	releaseMu    sync.Mutex
 	releases     map[string]releaseInfo // verified release builds (updates.go)
 	releaseSlots chan struct{}          // limits simultaneous release downloads
@@ -264,6 +265,7 @@ func New(cfg Config) (*Server, error) {
 		startedAt:    time.Now(),
 		told:         map[string]time.Time{},
 		releaseSlots: make(chan struct{}, releaseDownloads),
+		setup:        setupStore{slots: make(chan struct{}, setupDownloads)},
 		cfg:          cfg,
 		control:      control,
 		hub:          newHub(cfg.Lease),
@@ -363,6 +365,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /admin/api/health", s.adminMay("health", s.adminHealth))
 	m.HandleFunc("GET /{$}", s.landing)
 	s.platformRoutes(m)
+	m.HandleFunc("GET "+setupAddress, s.downloadSetup)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	m.HandleFunc("GET /tls/allow", s.tlsAllow)
 
@@ -500,7 +503,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case p == "/owner":
 			http.Redirect(w, r, "/owner/", http.StatusFound)
 			return
-		case p == asset("hotel.css") || strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
+		case p == asset("hotel.css") || p == "/platform_web/logo.svg" || strings.HasPrefix(p, "/owner/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/h/"+t.Slug+"/"):
 			s.mux.ServeHTTP(w, r)
 			return
 		}

@@ -71,7 +71,7 @@ func (s *Server) release(w http.ResponseWriter, r *http.Request, _ Tenant) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeContent(w, r, "", fi.ModTime(), f)
+	http.ServeContent(patient(w), r, "", fi.ModTime(), f)
 }
 
 // releaseFile returns the verified build and path of the cached release,
@@ -79,7 +79,7 @@ func (s *Server) release(w http.ResponseWriter, r *http.Request, _ Tenant) {
 // request after an hour fetches; others wait for it.
 func (s *Server) releaseFile(ctx context.Context, target string) (uint64, string) {
 	key := update.Key()
-	cache := filepath.Join(s.cfg.DataDir, "releases", target+".signed")
+	cache := filepath.Join(s.releasesDir(), target+".signed")
 	s.releaseMu.Lock()
 	defer s.releaseMu.Unlock()
 	if s.releases == nil {

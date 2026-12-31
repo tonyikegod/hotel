@@ -118,7 +118,12 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 		s.writeErr(w, err)
 		return
 	}
+	var setup map[string]any // T240: only a hotel with its own computer needs it
+	if t.Mode == "edge" {
+		setup = s.setupState()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"setup":              setup,
 		"cancels_to_check":   len(asks),
 		"help_to_answer":     s.helpToAnswer(r.Context(), t.ID), // T188
 		"transfers_to_check": toCheck,

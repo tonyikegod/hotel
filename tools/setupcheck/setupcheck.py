@@ -70,7 +70,8 @@ class Cloud:
     """A platform of our own, and hotels made straight in its database."""
 
     def __init__(self, exe, folder):
-        self.exe, self.dir, self.proc = exe, folder, None
+        self.exe, self.dir, self.proc = work / "platform.exe", folder, None  # a name of its own: tests kill hms.exe
+        shutil.copy(exe, self.exe)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
@@ -170,6 +171,9 @@ def installer(exe, cloud, code="", *extra, password=PW, wait=90, limit=600):
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     if any(x and x in text for x in (code, password)):
         need(False, "neither the code nor the password is in the setup log")
+    if "connect=19" in text:  # the platform's own limit on tries from one address
+        time.sleep(61)
+        return installer(exe, cloud, code, *extra, password=password, wait=wait, limit=limit)
     return r.returncode, text, took
 
 
@@ -264,7 +268,7 @@ def t3(f, cloud):
         c, text, _ = installer(f.new, cloud, code)
         need(c != 0 and f"connect={n}" in text and say in text, "said: " + say)
         nothing_installed()
-        need(not (HOME / "data" / "hotel.db").exists(), "no records were left behind")
+        need(not HOME.exists(), "no records or folders were left behind")
     c, text, _ = installer(f.new, "http://127.0.0.1:9", cloud.code(slug))
     need(c != 0 and "connect=14" in text and "can't reach ghms.ng" in text, "said: can't reach ghms.ng")
     nothing_installed()
@@ -307,7 +311,7 @@ def t5(f, cloud):
     "Update keeps everything; never an older one over a newer"
     good(f.old, cloud, cloud.code(cloud.hotel("update")))
     before = Desk().fill()
-    before("POST", "/shifts/open", {"float_kobo": 0})
+    before("POST", "/shifts", {"float_kobo": 0})
     c, text, _ = installer(f.new, cloud)
     need(c != 0 and "a cash shift is open" in text and port_answers(), "an open cash shift is not interrupted without being asked")
     text, took = good(f.new, cloud, "", "/INTERRUPT=1")

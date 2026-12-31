@@ -45,9 +45,12 @@ func sign(secret, public, version, dir string) error {
 	if err != nil || build == 0 {
 		return errors.New("invalid build number")
 	}
-	for _, target := range []string{"hms.exe", "hms-linux-amd64", "hms-linux-arm64"} {
+	for _, target := range []string{"hms.exe", "hms-linux-amd64", "hms-linux-arm64", update.Setup} {
 		file := filepath.Join(dir, target)
 		b, err := os.ReadFile(file)
+		if target == update.Setup && errors.Is(err, os.ErrNotExist) {
+			continue // -verify says whether a release may be without it
+		}
 		if err != nil {
 			return err
 		}

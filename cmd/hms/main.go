@@ -126,6 +126,11 @@ func runCloud(args []string) error {
 		return runCreateAdmin(*data, *createAdmin, *adminRole)
 	}
 
+	// The VPS builds the program from the source, which has no signing key in
+	// it. It needs the public half to check releases before it offers them.
+	if update.PublicKey == "" {
+		update.PublicKey = os.Getenv("HMS_RELEASE_PUBLIC")
+	}
 	cfg := cloud.Config{
 		ReleaseSource: os.Getenv("HMS_RELEASE_SOURCE"),
 		DataDir:       *data, BaseDomain: *domain, PublicURL: *publicURL,
