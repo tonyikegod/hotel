@@ -72,7 +72,8 @@ Test driver, two processors, made-up hotels, milliseconds on the server.
 The targets (search 150 ms, map 200 ms at p95) are met on this machine. The
 first answer after any change to the directory is the slow one. "What we know"
 is a page for staff, and with 100,000 hotels its first answer takes two
-seconds. The production driver is slower: DRIVER
+seconds. The production driver is slower. It is
+measured on GitHub, run [52955735038](https://github.com/tonyikegod/hotel/actions/runs/52955735038), and the figures are in the pull request.
 
 What is kept is bounded: 200 answers of the directory, 500 of the map, and
 about 24 bytes a placed hotel. None is named by a guest's position.
