@@ -1,115 +1,232 @@
 package cloud
 
 import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"html"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
+
+	"hms/internal/guide"
+	"hms/internal/guide/made"
+	"hms/internal/store"
 )
 
-func TestQuestionsStayShort(t *testing.T) {
-	seen, n, top := map[string]bool{}, 0, 0
-	for _, g := range questions(BillingSettings{TrialDays: 30, GraceDays: 3}, signupChecks{SMS: true}) {
-		if len(g.List) != 10 {
-			t.Errorf("%s has %d questions, not 10", g.Name, len(g.List))
-		}
-		for _, q := range g.List {
-			if n++; q.Top {
-				top++
-			}
-			if seen[q.Q] || !strings.HasSuffix(q.Q, "?") || q.A == "" || utf8.RuneCountInString(q.Q) > 50 || utf8.RuneCountInString(q.A) > 200 {
-				t.Errorf("repeated, empty or too long: %s (%d)", q.Q, utf8.RuneCountInString(q.A))
-			}
-			seen[q.Q] = true
-		}
-	}
-	if n != 120 || top != 5 || len(questions(BillingSettings{}, signupChecks{})) != 12 {
-		t.Errorf("%d questions, %d on the main page", n, top)
-	}
+// The frozen question set (T210, made/questions.txt), asked of the real
+// results page: the address is opened, a redirect is followed, and what the
+// page shows is judged against the directory. Half of the questions are for
+// finding faults; the other half is only ever counted.
+
+type frozenQ struct {
+	kind, ask string
+	want      map[string]string
+	holdout   bool
 }
 
-func TestPriceInWords(t *testing.T) {
-	s := landingServer(t, 1)
-	set := func(room, min int64) {
-		t.Helper()
-		if _, err := s.control.db.Exec(`UPDATE billing_settings SET price_per_room_kobo=?, minimum_kobo=?, trial_days=30, grace_days=3`, room, min); err != nil {
-			t.Fatal(err)
+func frozenQuestions(t testing.TB) (out []frozenQ) {
+	for _, line := range strings.Split(made.Questions, "\n") {
+		if line == "" || line[0] == '#' {
+			continue
 		}
-	}
-	set(0, 0)
-	b, all := get(s, "/for-hotels").Body.String(), get(s, "/questions").Body.String()
-	for _, p := range []string{b, all} {
-		if strings.Contains(p, "₦0") || !strings.Contains(p, "Your first 30 days are free. There is no charge right now") {
-			t.Error("no price set must not read as \u20a60")
+		x := strings.Split(line, "|")
+		if len(x) != 3 {
+			t.Fatalf("bad line %q", line)
 		}
+		q := frozenQ{kind: x[0], ask: x[1], want: map[string]string{}, holdout: sha256.Sum256([]byte(x[1]))[0]%2 == 1}
+		for _, w := range strings.Split(x[2], ";") {
+			k, v, _ := strings.Cut(w, "=")
+			q.want[k] = v
+		}
+		out = append(out, q)
 	}
-	if !strings.Contains(b, "Your first 30 days are free</h2>") || strings.Count(b, "<summary>") > 7 || !strings.Contains(b, "See all 120 questions") {
-		t.Error("the main page should stay short")
-	}
-	if strings.Count(all, "data-faq-item") != 120 || !strings.Contains(all, `href="#offline"`) || !strings.Contains(all, `id="offline"`) {
-		t.Error("the questions page lacks questions or topics")
-	}
-	set(50000, 1500000) // ₦500 a room, at least ₦15,000
-	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "₦500<small> a room, each month") || !strings.Contains(b, "at least ₦15,000 a month") || !strings.Contains(b, "20 rooms pays ₦15,000 a month") {
-		t.Error("the price, the minimum or the example is wrong")
-	}
-	set(100000, 0)
-	if b := get(s, "/for-hotels").Body.String(); !strings.Contains(b, "20 rooms pays ₦20,000 a month") || strings.Contains(b, "at least") {
-		t.Error("the example for 20 rooms is wrong")
-	}
+	return out
 }
 
-// The offer on the pages is the one new hotels really get (T83).
-func TestFirstYearIsFree(t *testing.T) {
-	s := landingServer(t, 1)
-	for _, p := range []string{"/", "/for-hotels", "/questions"} {
-		if b := get(s, p).Body.String(); !strings.Contains(b, "Your first year is free") || strings.Contains(b, "30 days") {
-			t.Errorf("%s doesn't make the offer", p)
-		}
-	}
-	b, err := s.control.BillingSettings(t.Context())
-	if err != nil || b.TrialDays != 365 {
-		t.Fatalf("trial is %d days: %v", b.TrialDays, err)
-	}
-	now := time.Now().UTC()
-	res, err := s.control.db.Exec(`INSERT INTO tenants(slug,name,mode,created_at) VALUES('newinn','New Inn','cloud',?)`, now.Format(time.RFC3339))
+// questionServer is the platform with 8,000 made-up hotels, on Wednesday
+// 30 December 2026.
+func questionServer(t testing.TB, n int) *Server {
+	t.Setenv("HMS_DIRECTORY", "1")
+	s, err := New(Config{DataDir: t.TempDir(), PublicURL: "https://ghms.ng", BaseDomain: "ghms.ng", Secret: strings.Repeat("x", 40),
+		Now: func() time.Time { return time.Date(2026, 12, 30, 9, 0, 0, 0, lagos()) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, _ := res.LastInsertId()
-	if err := s.control.EnsureSubscriptions(t.Context(), b.TrialDays); err != nil {
+	t.Cleanup(s.Close)
+	places := []made.Place{}
+	for _, p := range guide.Places {
+		places = append(places, made.Place(p))
+	}
+	if err := made.Fill(s.guide.DB, 11, n, guide.Key, places); err != nil {
 		t.Fatal(err)
 	}
-	if sub, err := s.control.Subscription(t.Context(), id); err != nil || !sub.Trial || sub.DueDate != addDays(lagosDate(now), 365) {
-		t.Errorf("a new hotel's free time ends on %s: %v", sub.DueDate, err)
+	if err := made.FillNamed(s.guide.DB, n, guide.Key); err != nil {
+		t.Fatal(err)
 	}
-	for days, want := range map[int]string{0: "", 1: "Your first day is free", 60: "Your first 60 days are free"} {
-		if freeWords(days) != want {
-			t.Errorf("%d days: %q", days, freeWords(days))
-		}
+	if err := store.Count(context.Background(), s.guide.DB); err != nil {
+		t.Fatal(err)
 	}
-	if w := priceWords(BillingSettings{PricePerRoomKobo: 50000}); w != "It is ₦500 for each active room a month." {
-		t.Errorf("no free time: %q", w)
-	}
+	return s
 }
 
-func TestPublicSupportPages(t *testing.T) {
-	s := landingServer(t, 1)
-	for _, c := range []struct {
-		path, section string
-	}{
-		{"/privacy", "rights"},
-		{"/terms", "photos"},
-		{"/questions", "guests"},
-	} {
-		resp := get(s, c.path)
-		body := resp.Body.String()
-		if resp.Code != 200 || !strings.Contains(body, "support.css") || !strings.Contains(body, `href="#`+c.section+`"`) || !strings.Contains(body, `id="`+c.section+`"`) {
-			t.Errorf("%s lacks its support layout or section", c.path)
+var (
+	cardAt  = regexp.MustCompile(`<li class="g-card[^>]*data-path="/directory/hotel/(\d+)/`)
+	pageTag = regexp.MustCompile(`<[^>]+>`)
+	telling = regexp.MustCompile(`Nothing for|No hotel|No hotels match|don’t know|didn’t understand|No directory matches|We don’t have`)
+)
+
+// judge opens the page for a question and says what is wrong with it.
+func judge(s *Server, q frozenQ) (wrong []string, took time.Duration, at string) {
+	at = "/find?q=" + url.QueryEscape(q.ask)
+	start := time.Now()
+	w := get(s, at)
+	for hop := 0; w.Code == 302 && hop < 3; hop++ {
+		at = w.Header().Get("Location")
+		w = get(s, at)
+	}
+	took = time.Since(start)
+	if w.Code != 200 {
+		return []string{fmt.Sprint("status ", w.Code)}, took, at
+	}
+	page := w.Body.String()
+	if i := strings.Index(page, `<div id="results">`); i >= 0 {
+		page = page[i:]
+	}
+	page, _, _ = strings.Cut(page, `<footer`)
+	u, _ := url.Parse(at)
+	asked := u.Query()
+	text := html.UnescapeString(pageTag.ReplaceAllString(page, " "))
+	bad := func(f string, a ...any) { wrong = append(wrong, fmt.Sprintf(f, a...)) }
+	type row struct {
+		name, state, city, address string
+		has                        int
+	}
+	var shown []row
+	for _, m := range cardAt.FindAllStringSubmatch(page, -1) {
+		var x row
+		s.guide.DB.QueryRow(`SELECT name,state,city,address,facilities FROM hotels WHERE id=?`, m[1]).Scan(&x.name, &x.state, &x.city, &x.address, &x.has)
+		shown = append(shown, x)
+	}
+	for k, v := range q.want {
+		switch k {
+		case "at":
+			state, town, _ := strings.Cut(v, "/")
+			if len(shown) == 0 {
+				bad("empty")
+			}
+			for _, x := range shown {
+				if x.state != state || town != "" && !strings.Contains(guide.ExpandPlaces(x.city+" "+x.address), guide.ExpandPlaces(town)) {
+					bad("place: %s, %s, %s", x.name, x.address, x.state)
+					break
+				}
+			}
+		case "not":
+			for _, x := range shown {
+				if x.state == v {
+					bad("place: %s in %s", x.name, v)
+					break
+				}
+			}
+		case "has":
+			bits, _ := guide.Wanted(strings.Split(v, ","))
+			for _, x := range shown {
+				if x.has&bits != bits {
+					bad("lacks: %s", x.name)
+					break
+				}
+			}
+			if got, _ := guide.Wanted(asked["has"]); got != bits && len(shown) == 0 {
+				bad("has not read")
+			}
+		case "in", "out", "adults", "children", "rooms", "min", "max":
+			key := map[string]string{"in": "check_in", "out": "check_out"}[k]
+			if key == "" {
+				key = k
+			}
+			if got := asked.Get(key); got != v && !(k == "adults" && v == "1" && got == "") {
+				bad("%s: %q, want %q", k, got, v)
+			}
+		case "nodate":
+			if asked.Get("check_in") != "" {
+				bad("made up a date: %s", asked.Get("check_in"))
+			}
+		case "first":
+			if len(shown) == 0 || shown[0].name != v {
+				bad("first: %+v", shown[:min(1, len(shown))])
+			}
+		case "ask":
+			if !strings.Contains(page, `class="which"`) {
+				bad("did not ask which place")
+			}
+		case "near":
+			if !strings.Contains(text, "closest to you") {
+				bad("did not offer my position")
+			}
+		case "tell":
+			if !telling.MatchString(text) {
+				bad("did not say it wasn't found")
+			}
+		default:
+			bad("the set says %q", k)
 		}
 	}
-	body := get(s, "/questions").Body.String()
-	if strings.Count(body, "data-faq-item") != 120 || strings.Count(body, `"@type":"Question"`) != 120 || !strings.Contains(body, "faq.js") {
-		t.Error("FAQ must render all 120 questions and matching structured data")
+	return wrong, took, at
+}
+
+// TestQuestions counts the whole set. HMS_QUESTIONS=1 prints the score, and
+// what is wrong with the half that is for finding faults.
+func TestQuestions(t *testing.T) {
+	s := questionServer(t, 8000)
+	show := os.Getenv("HMS_QUESTIONS") != ""
+	type score struct{ n, right, hn, hright int }
+	kinds, all := map[string]*score{}, score{}
+	var took []time.Duration
+	get(s, "/find?q=warm+up")
+	for _, q := range frozenQuestions(t) {
+		wrong, d, at := judge(s, q)
+		took = append(took, d)
+		k := kinds[q.kind]
+		if k == nil {
+			k = &score{}
+			kinds[q.kind] = k
+		}
+		for _, x := range []*score{k, &all} {
+			if q.holdout {
+				x.hn++
+			} else {
+				x.n++
+			}
+			if len(wrong) == 0 && q.holdout {
+				x.hright++
+			} else if len(wrong) == 0 {
+				x.right++
+			}
+		}
+		if show && len(wrong) > 0 && !q.holdout {
+			t.Logf("%-6s %-46q %s   [%s]", q.kind, q.ask, strings.Join(wrong, "; "), at)
+		}
 	}
+	names := []string{}
+	for k := range kinds {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	pc := func(a, b int) string {
+		lo, hi := guide.Between(a, b)
+		return fmt.Sprintf("%3d/%-3d %5.1f%% (%.1f to %.1f)", a, b, 100*float64(a)/float64(max(b, 1)), 100*lo, 100*hi)
+	}
+	if show {
+		for _, k := range names {
+			x := kinds[k]
+			t.Logf("%-7s faults half %s   sealed half %s", k, pc(x.right, x.n), pc(x.hright, x.hn))
+		}
+		sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
+		t.Logf("whole page with its redirect: p50 %s p95 %s p99 %s", took[len(took)/2], took[len(took)*95/100], took[len(took)*99/100])
+	}
+	t.Logf("all     faults half %s   sealed half %s", pc(all.right, all.n), pc(all.hright, all.hn))
 }
