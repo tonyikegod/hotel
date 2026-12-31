@@ -48,7 +48,13 @@ type reader interface {
 // Report computes occupancy and room revenue for nights in [from, to).
 // Room revenue is spread evenly over each booking's nights.
 func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
-	return h.report(ctx, h.db, from, to)
+	// Keep rooms, stays and receipts on one snapshot even during checkout.
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Summary{From: from, To: to}, err
+	}
+	defer tx.Rollback()
+	return h.report(ctx, tx, from, to)
 }
 
 func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary, error) {
@@ -107,11 +113,11 @@ func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary,
 		}
 		perNight := total / int64(nights)
 		remainder := total - perNight*int64(nights)
-		for n := 0; n < nights; n++ {
-			idx := int(ci.AddDate(0, 0, n).Sub(start).Hours() / 24)
-			if idx < 0 || idx >= days {
-				continue
-			}
+		// Visit only the overlap. The remainder belongs to the actual
+		// last night, even when the report ends partway through a stay.
+		offset := int(ci.Sub(start) / (24 * time.Hour))
+		for n := max(0, -offset); n < min(nights, days-offset); n++ {
+			idx := offset + n
 			amount := perNight
 			if n == nights-1 {
 				amount += remainder // keep the total exact
