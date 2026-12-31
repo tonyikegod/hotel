@@ -78,7 +78,7 @@ func (g *Store) Near(ctx context.Context, lat, lng float64, limit int) ([]Card, 
 // else may be routed to: a street's middle is not the hotel's gate.
 func (g *Store) At(ctx context.Context, id int64) (lat, lng float64, err error) {
 	var a, b int64
-	err = g.DB.QueryRowContext(ctx, `SELECT lat_e6,lng_e6 FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL AND pin_precision='building' AND `+live, id).Scan(&a, &b)
+	err = g.DB.QueryRowContext(ctx, `SELECT lat_e6,lng_e6 FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL AND pin_precision='building' AND pin_stale=0 AND `+live, id).Scan(&a, &b)
 	if err == sql.ErrNoRows {
 		err = ErrNotFound
 	}

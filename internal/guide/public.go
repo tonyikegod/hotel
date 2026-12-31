@@ -81,7 +81,9 @@ func (g *Store) Twins(ctx context.Context, c Card) bool {
 	return n > 0
 }
 
-const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,pin_precision`
+// A position whose address changed since is shown as roughly there: nobody
+// has checked it for the address on the page.
+const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,CASE WHEN pin_stale THEN 'street' ELSE pin_precision END`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var c Card

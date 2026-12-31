@@ -12,7 +12,7 @@ package guide
 //     approximate position (3 decimals, about 100 m) for grouping and "about
 //     N km", never for directions.
 //   - needs_audit: a position is stored but its approval doesn't back it up
-//     (older pins, two approvals, no address). No position here until a
+//     (older pins, two approvals, no address, or an address changed since). No position here until a
 //     person checks it again; public pages still show what they showed
 //     before, until the owner decides (docs/geospatial-trust-architecture.md).
 //   - pending: proposals wait for a person.
@@ -98,21 +98,17 @@ func (g *Store) LocationRecords(ctx context.Context, ids []int64) (map[int64]Loc
 		return out, nil
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, 0, len(ids)*2)
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	for _, id := range ids {
-		args = append(args, id)
+	args := make([]any, 0, len(ids)*4)
+	for range 4 {
+		for _, id := range ids {
+			args = append(args, id)
+		}
 	}
 	// Public hotels get their outcome from the same rule as the coverage
 	// screen; the rest are listed so a reader learns they are not public.
-	q := outcomesSQL("public") + `, approved AS (SELECT p.hotel_id,max(p.decided_at) at FROM pins p JOIN hotels h ON h.id=p.hotel_id
+	q := outcomesFor(live+` AND id IN (`+marks+`)`) + `, approved AS (SELECT p.hotel_id,max(p.decided_at) at FROM pins p JOIN hotels h ON h.id=p.hotel_id
 	  WHERE p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND p.hotel_id IN (` + marks + `) GROUP BY p.hotel_id),
-	 checked AS (SELECT c.hotel_id,sum(c.verdict='agree') agrees,sum(c.verdict='dispute') disputes FROM pin_checks c JOIN pins p ON p.id=c.pin_id JOIN hotels h ON h.id=p.hotel_id
+	 checked AS (SELECT c.hotel_id,sum(c.verdict='agree') agrees,sum(c.verdict='dispute') disputes FROM pin_checks c JOIN pins p ON p.id=c.pin_id AND c.created_at>=p.decided_at JOIN hotels h ON h.id=p.hotel_id
 	  WHERE p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND c.hotel_id IN (` + marks + `) GROUP BY c.hotel_id)
 	 SELECT h.id, r.id IS NOT NULL, CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END, h.city, coalesce(r.outcome,''), coalesce(r.proposals,0),
 	  h.lat_e6, h.lng_e6, coalesce(a.at,''), coalesce(k.agrees,0), coalesce(k.disputes,0)

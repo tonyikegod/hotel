@@ -174,7 +174,7 @@ body:has(.modal){overflow:hidden}
 .jobtime{display:flex;flex-wrap:wrap;gap:6px 24px}.jobtime b{font-weight:500}
 @media(max-width:600px){.btn.big-go{width:100%}}
 /* the Pin desk (T145) */
-.verdicts{display:grid;gap:2px;border:0;padding:0;margin:0 0 12px;min-width:0}.verdicts .tick{flex-direction:row;font-weight:500;cursor:pointer}.verdicts .tick input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:var(--blue)}
+.factline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}.factline dt{font-size:14px;color:var(--sub)}.factline dd{margin:2px 0 0;font-weight:600}.verdicts{display:grid;gap:2px;border:0;padding:0;margin:0 0 12px;min-width:0}.verdicts .tick{flex-direction:row;font-weight:500;cursor:pointer}.verdicts .tick input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:var(--blue)}
 .pindesk{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:16px;align-items:start}.pindesk>.card{margin:0}.deskmap{padding:8px;position:sticky;top:84px}.deskmap>div{height:calc(100vh - 120px);min-height:360px;border-radius:10px;z-index:0}
 .desk-mark b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#b7791f;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006}.desk-pin b{display:block;width:26px;height:26px;margin:0 2px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1d4ed8;border:3px solid #fff;box-shadow:0 1px 4px #0006}
 @media(max-width:1000px){.pindesk{grid-template-columns:minmax(0,1fr)}.deskmap{position:static;order:-1}.deskmap>div{height:46vh;min-height:280px}}

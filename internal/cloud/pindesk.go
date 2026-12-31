@@ -26,7 +26,7 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"hotel": h, "counts": n, "map": nil}
+		out := map[string]any{"hotel": h, "counts": n, "map": s.deskMap()}
 		if h != nil {
 			x, _ := s.locateMap()
 			if lat, lng, ok := s.guide.TownSpot(r.Context(), x, h["state"].(string), h["city"].(string)); ok {
@@ -40,9 +40,6 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 				}
 			}
 		}
-		if m := s.ourMap(); m != nil {
-			out["map"] = map[string]any{"squares": "/map/" + m.Version + "/", "bounds": m.Bounds(), "zoom": m.MaxZoom, "files": []string{asset("leaflet.js"), asset("protomaps-leaflet.js")}, "style": asset("leaflet.css"), "credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
-		}
 		return out, nil
 	})
 	// The second check (Agent D): another person looks at a building pin.
@@ -55,11 +52,7 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"pin": p, "counts": n, "map": nil}
-		if m := s.ourMap(); m != nil {
-			out["map"] = map[string]any{"squares": "/map/" + m.Version + "/", "bounds": m.Bounds(), "zoom": m.MaxZoom, "files": []string{asset("leaflet.js"), asset("protomaps-leaflet.js")}, "style": asset("leaflet.css"), "credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
-		}
-		return out, nil
+		return map[string]any{"pin": p, "counts": n, "map": s.deskMap()}, nil
 	})
 	do(false, "/second-check/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		return nil, s.guide.CheckPinAgain(r.Context(), a.Email, pathID(r), str(in, "at"), str(in, "verdict"), str(in, "note"))
@@ -67,7 +60,7 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 	do(false, "/pin-desk/{id}/place", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		la, lo, err := parsePin(fmt.Sprint(in["lat"]), fmt.Sprint(in["lng"]), str(in, "link"))
 		if err != nil {
-			return nil, err
+			return nil, errDeskSpot
 		}
 		return nil, s.guide.DeskPlace(r.Context(), a.Email, pathID(r), float64(la)/1e6, float64(lo)/1e6, str(in, "exact"), str(in, "how"))
 	})
@@ -86,6 +79,19 @@ func (s *Server) pinDeskRoutes(do adminDo) {
 		}
 		return map[string]any{"places": hits}, nil
 	})
+}
+
+// errDeskSpot: the words for guests and hotels name Google Maps, whose
+// positions our own reviewers may not keep.
+var errDeskSpot = bad("Tap the hotel on the map, or write the position as two numbers with four decimals or more, like 6.4598, 7.5380")
+
+// deskMap is our own map for a console screen, or nil when this server has none.
+func (s *Server) deskMap() any {
+	m := s.ourMap()
+	if m == nil {
+		return nil
+	}
+	return map[string]any{"squares": "/map/" + m.Version + "/", "bounds": m.Bounds(), "zoom": m.MaxZoom, "files": []string{asset("leaflet.js"), asset("protomaps-leaflet.js")}, "style": asset("leaflet.css"), "credit": os.Getenv("HMS_MAP_ATTRIBUTION")}
 }
 
 func pathID(r *http.Request) int64 {
