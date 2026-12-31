@@ -125,11 +125,10 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 				s.inviteReview(ctx, t, h, e.Subject)
 			}
 		}
-		after = list[len(list)-1].ID
-		if err := h.SetMeta(ctx, metaEventsSent, strconv.FormatInt(after, 10)); err != nil {
-			return err
-		}
+		// Alerts too: each event is queued once (T221), so they come first and
+		// a restart in between neither loses one nor sends it again.
 		dropped := 0
+		var receipts []hotel.Event
 		for _, e := range list {
 			at, err := time.Parse(time.RFC3339, e.CreatedAt)
 			if err != nil {
@@ -141,9 +140,18 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 				continue
 			}
 			if e.Kind == hotel.EventPayment {
-				s.tellReceipt(ctx, t, h, e)
+				receipts = append(receipts, e)
 			}
-			s.eventAlert(t, e, at, age > delayedAfter)
+			if err := s.eventAlert(t, e, at, age > delayedAfter); err != nil {
+				return err // looked at again; those already queued stay queued once
+			}
+		}
+		after = list[len(list)-1].ID
+		if err := h.SetMeta(ctx, metaEventsSent, strconv.FormatInt(after, 10)); err != nil {
+			return err
+		}
+		for _, e := range receipts {
+			s.tellReceipt(ctx, t, h, e)
 		}
 		if dropped > 0 {
 			s.log.Info("dropped old hotel events", "hotel", t.Slug, "count", dropped)
@@ -153,16 +161,16 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 
 // eventAlert sends one event to the owner, if they have that kind of alert
 // switched on (T29).
-func (s *Server) eventAlert(t Tenant, e hotel.Event, at time.Time, delayed bool) {
+func (s *Server) eventAlert(t Tenant, e hotel.Event, at time.Time, delayed bool) error {
 	kind, ok := eventAlertKind[e.Kind]
 	text := eventText(e)
 	if !ok || text == "" {
-		return
+		return nil
 	}
 	if delayed {
 		text += fmt.Sprintf("\n(Delayed: this happened at %s while the hotel was offline.)", at.In(lagos()).Format("15:04 on 2 Jan"))
 	}
-	s.alertKind(t, kind, text)
+	return s.alertOnce(t, kind, fmt.Sprintf("event|%d|%d|%s", t.ID, e.ID, e.CreatedAt), text)
 }
 
 // eventText is the alert for an event ("" for kinds that send nothing).

@@ -632,7 +632,7 @@ func (s *Server) helpFull(ctx context.Context, t Tenant, r helpRequest, before i
 	}
 	b := f.Booking
 	out["booking"] = map[string]any{"guest": b.Guest.Name, "phone": b.Guest.Phone, "room": b.RoomType, "check_in": b.CheckIn, "check_out": b.CheckOut, "status": b.Status,
-		"total_kobo": f.BalanceKobo + f.PaymentsKobo - f.RefundsKobo, "paid_kobo": f.PaymentsKobo, "refunded_kobo": f.RefundsKobo, "balance_kobo": f.BalanceKobo}
+		"total_kobo": f.BalanceKobo + f.PaymentsKobo - f.RefundsKobo + f.CompanyKobo, "paid_kobo": f.PaymentsKobo, "refunded_kobo": f.RefundsKobo, "balance_kobo": f.BalanceKobo}
 	return out, nil
 }
 

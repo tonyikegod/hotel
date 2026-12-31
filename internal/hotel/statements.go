@@ -60,6 +60,7 @@ func (h *Hotel) booksStart(q queryer) (start string, hasOpening bool, err error)
 		{`SELECT COALESCE(MIN(check_in), '') FROM bookings WHERE status IN ('confirmed','checked_in','checked_out') OR cancel_fee_kobo > 0`, false},
 		{`SELECT COALESCE(MIN(date), '') FROM expenses WHERE voided = 0`, false},
 		{`SELECT COALESCE(MIN(date), '') FROM journals WHERE status = 'posted' AND kind != 'opening'`, false},
+		{`SELECT COALESCE(MIN(date), '') FROM party_docs WHERE status = 'approved' AND kind != 'opening'`, false},
 		{`SELECT COALESCE(MIN(created_at), '') FROM folio_lines`, true},
 		{`SELECT COALESCE(MIN(closed_at), '') FROM orders WHERE status IN ('paid','charged')`, true},
 		{`SELECT COALESCE(MIN(closed_at), '') FROM shifts WHERE closed_at != ''`, true},

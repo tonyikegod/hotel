@@ -73,6 +73,7 @@ type GroupRoomBill struct {
 	TaxKobo       int64   `json:"tax_kobo"`
 	PaymentsKobo  int64   `json:"payments_kobo"`
 	RefundsKobo   int64   `json:"refunds_kobo"`
+	CompanyKobo   int64   `json:"company_kobo"` // taken over by a company (T222)
 	BalanceKobo   int64   `json:"balance_kobo"`
 }
 
@@ -89,6 +90,7 @@ type GroupBill struct {
 	TaxKobo       int64           `json:"tax_kobo"`
 	PaymentsKobo  int64           `json:"payments_kobo"`
 	RefundsKobo   int64           `json:"refunds_kobo"`
+	CompanyKobo   int64           `json:"company_kobo"`
 	BalanceKobo   int64           `json:"balance_kobo"`
 	Statuses      map[string]int  `json:"statuses"`
 }
@@ -312,7 +314,7 @@ func groupBill(ctx context.Context, q interface {
 			return gb, err
 		}
 		r := GroupRoomBill{Booking: b, RoomKobo: f.RoomKobo, ChargesKobo: f.ChargesKobo, DiscountsKobo: f.DiscountsKobo,
-			TaxKobo: f.TaxKobo, PaymentsKobo: f.PaymentsKobo, RefundsKobo: f.RefundsKobo, BalanceKobo: f.BalanceKobo}
+			TaxKobo: f.TaxKobo, PaymentsKobo: f.PaymentsKobo, RefundsKobo: f.RefundsKobo, CompanyKobo: f.CompanyKobo, BalanceKobo: f.BalanceKobo}
 		gb.Rooms = append(gb.Rooms, r)
 		gb.RoomKobo += r.RoomKobo
 		gb.ChargesKobo += r.ChargesKobo
@@ -320,6 +322,7 @@ func groupBill(ctx context.Context, q interface {
 		gb.TaxKobo += r.TaxKobo
 		gb.PaymentsKobo += r.PaymentsKobo
 		gb.RefundsKobo += r.RefundsKobo
+		gb.CompanyKobo += r.CompanyKobo
 		gb.BalanceKobo += r.BalanceKobo
 		gb.Statuses[b.Status]++
 		if b.Status == "cancelled" || b.Status == "no_show" {

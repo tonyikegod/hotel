@@ -660,6 +660,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     <div class="card">
       <h2>Which alerts to send</h2>
       <p class="muted small" x-show="!al.telegram_chat">Alerts go to Telegram. Connect your Telegram under Settings first.</p>
+      <p class="alert" role="status" x-show="al.missed" x-text="(al.missed === 1 ? '1 alert' : al.missed + ' alerts') + ' could not reach your Telegram in the last week. Send a test message below. If it fails, open the bot in Telegram, press Start, and check the chat number under Settings.'"></p>
+      <p class="muted small" x-show="al.waiting" x-text="(al.waiting === 1 ? '1 alert is' : al.waiting + ' alerts are') + ' waiting to be sent.'"></p>
       <form @submit.prevent="saveAlerts()">
         <h3>Urgent</h3>
         <template x-for="k in al.kinds.filter(k => k.urgent)" :key="k.key">

@@ -97,7 +97,8 @@ func (h *Hotel) billRows(ctx context.Context, rules []taxRule, where string, arg
 		COALESCE(SUM(CASE WHEN l.kind = 'discount' THEN l.amount_kobo END), 0),
 		COALESCE(SUM(CASE WHEN l.kind = 'payment'  THEN l.amount_kobo END), 0),
 		COALESCE(SUM(CASE WHEN l.kind = 'refund'   THEN l.amount_kobo END), 0),
-		COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0)
+		COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0),
+		(SELECT COALESCE(SUM(d.kobo), 0) FROM party_docs d WHERE d.booking_id = b.id AND d.kind = 'charge' AND d.status = 'approved')
 		FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN room_types t ON t.id = r.room_type_id
 		JOIN guests g ON g.id = b.guest_id
 		LEFT JOIN folio_lines l ON l.booking_id = b.id AND l.voided = 0
@@ -110,15 +111,15 @@ func (h *Hotel) billRows(ctx context.Context, rules []taxRule, where string, arg
 	var out []OpenBill
 	for rows.Next() {
 		var b OpenBill
-		var room, charges, discounts, payments, refunds, bar int64
+		var room, charges, discounts, payments, refunds, bar, company int64
 		if err := rows.Scan(&b.Ref, &b.Guest, &b.Room, &b.RoomType, &b.CheckIn, &b.CheckOut, &b.Status, &room,
-			&charges, &discounts, &payments, &refunds, &bar); err != nil {
+			&charges, &discounts, &payments, &refunds, &bar, &company); err != nil {
 			return nil, err
 		}
 		_, tax := taxLines(rules, b.CheckIn, room, charges, bar, discounts)
 		b.TotalKobo = room + charges - discounts + tax
 		b.PaidKobo = payments - refunds
-		b.BalanceKobo = b.TotalKobo - b.PaidKobo
+		b.BalanceKobo = b.TotalKobo - b.PaidKobo - company
 		out = append(out, b)
 	}
 	return out, rows.Err()

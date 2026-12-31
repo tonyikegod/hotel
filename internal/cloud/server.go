@@ -285,7 +285,7 @@ func New(cfg Config) (*Server, error) {
 	if err := s.loadSite(context.Background()); err != nil {
 		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
 	}
-	s.alerts = newAlerter(s.bot, s.log.Warn)
+	s.alerts = newAlerter(control.db, s.bot, s.log)
 	if e := s.loadDelivery(); e != nil {
 		control.close()
 		guideStore.Close()
@@ -306,7 +306,7 @@ func (s *Server) Close() {
 	if counting != nil {
 		<-counting
 	}
-	s.alerts.stop()
+	s.alerts.close()
 	s.guests.stop()
 	<-s.guests.done
 	s.hotels.close()

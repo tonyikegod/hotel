@@ -84,6 +84,7 @@ const (
 	PermLedgerPost     Perm = "ledger.post"
 	PermLedgerAccounts Perm = "ledger.accounts"
 	PermLedgerClose    Perm = "ledger.close"
+	PermCompanyCharge  Perm = "company.charge"
 	PermRatesManage    Perm = "rates.manage"
 	PermSettingsView   Perm = "settings.view"
 	PermSettingsManage Perm = "settings.manage"
@@ -140,6 +141,7 @@ var Permissions = []PermInfo{
 	{PermFolioPost, "Bills", "Add charges and payments to guests' bills", deskTeam},
 	{PermFolioDiscount, "Bills", "Give discounts and refunds on bills", adminOnly},
 	{PermFolioVoid, "Bills", "Void bill lines", adminOnly},
+	{PermCompanyCharge, "Bills", "Charge a guest's bill to a company that pays later, up to its limit", adminOnly},
 	{PermInvoiceManage, "Bills", "Make, send and mark invoices", deskTeam},
 	{PermInvoiceVoid, "Bills", "Void invoices", adminOnly},
 
@@ -174,8 +176,8 @@ var Permissions = []PermInfo{
 	{PermExpenseAll, "Money and reports", "See everyone's expenses, not only your own from today and yesterday", adminOnly},
 	{PermReportView, "Money and reports", "See reports, takings and profit", adminOnly},
 	{PermReportOps, "Money and reports", "See housekeeping and maintenance reports", deskTeam},
-	{PermLedgerWrite, "Money and reports", "Write journals and opening balances for someone to approve", adminOnly},
-	{PermLedgerPost, "Money and reports", "Approve and reverse journals", adminOnly},
+	{PermLedgerWrite, "Money and reports", "Write journals, supplier bills, payments and opening balances for someone to approve", adminOnly},
+	{PermLedgerPost, "Money and reports", "Approve and reverse journals, supplier bills and payments; decide how much a company may owe", adminOnly},
 	{PermLedgerAccounts, "Money and reports", "Add, move and switch off accounts", adminOnly},
 	{PermLedgerClose, "Money and reports", "Close and reopen months in Accounts", adminOnly},
 

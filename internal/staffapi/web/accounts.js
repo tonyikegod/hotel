@@ -11,13 +11,13 @@ function accountsPage() {
     acAt: -1, acOpen: '',
     bkList: [], bkOn: false, bk: { rows: [], entries: [], status: '', from: '2026-01-01', to: '2026-02-01', name: '' }, bkAdding: false, bkNew: { read: null }, bkAll: false, bkPick: 0, bkFind: '', bkTick: [], bkUndo: null,
     qb: null, qbList: [], qbFix: [], qbUndo: null,
-    acKinds: { stay: 'Guest bill', payment: 'Payment', refund: 'Refund', sale: 'Bar & restaurant', expense: 'Expense', shift: 'Cash shift', journal: 'Journal', held: 'Held back' },
+    acKinds: { stay: 'Guest bill', payment: 'Payment', refund: 'Refund', sale: 'Bar & restaurant', expense: 'Expense', company: 'Company account', supplier: 'Supplier account', shift: 'Cash shift', journal: 'Journal', held: 'Held back' },
     acTypes: { money: 'Cash and bank', asset: 'Owed to the hotel, stock, paid ahead', fixed: 'Property and equipment', liability: 'To pay within a year', loan: 'To pay later',
       equity: 'Owner’s money', income: 'Income', cost: 'Cost of sales', expense: 'Running costs', other_income: 'Other income', other_expense: 'Other costs' },
     acKindsOf: [['profit', 'Profit and loss'], ['balance', 'Balance sheet'], ['cash', 'Cash flow'], ['owner', 'Owner’s money'], ['trial', 'Trial balance']],
     acCsv: { profit: 'profit-and-loss', balance: 'balance-sheet', cash: 'cash-flow', owner: 'owners-money', trial: 'full-trial-balance' },
     acTabs() {
-      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'Accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ...(this.has('ledger.write') ? [['bank', 'Bank']] : []), ['closing', 'Closing']];
+      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'Accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ...(this.has('ledger.write') ? [['companies', 'Companies'], ['suppliers', 'Suppliers'], ['bank', 'Bank']] : []), ['equipment', 'Equipment'], ['budget', 'Budget'], ['closing', 'Closing']];
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
@@ -51,6 +51,9 @@ function accountsPage() {
       if (!current()) return;
       if (tab === 'journals') return this.loadWritten();
       if (tab === 'bank') return this.loadBank();
+      if (tab === 'equipment') return this.loadEquipment();
+      if (tab === 'budget') return this.loadBudget();
+      if (tab === 'companies' || tab === 'suppliers') return this.loadParties();
       if (this.actab !== 'journal') {
         const s = await this.run(() => this.api('GET', '/accounts/statements' + q));
         if (!current() || !s) return;
@@ -84,7 +87,7 @@ function accountsPage() {
       this.acAt = -1;
       this.acStatus = 'ready';
     },
-    async showAccounts(tab) { this.actab = tab; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
+    async showAccounts(tab) { this.actab = tab; this.ptOn = false; this.ptEditOn = this.ptFormOn = this.ptAskOn = this.poOn = this.poSeen = this.eqOn = this.eqGoneOn = this.bgOn = false; this.ptFind = ''; this.ptView = 'list'; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
     async loadJournal() {
       const { from, to } = this.period();
       return this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
@@ -126,7 +129,7 @@ function accountsPage() {
     acOff() { return this.acBooks.checks.filter(c => !c.ok).length; },
     acValue(e) { return e.lines.reduce((n, l) => n + Math.max(0, l.kobo), 0); },
     acIcon(kind) {
-      const name = { stay: 'bed', payment: 'cash', refund: 'cash', sale: 'glass', expense: 'receipt', shift: 'clock', journal: 'list', held: 'alert' }[kind];
+      const name = { stay: 'bed', payment: 'cash', refund: 'cash', sale: 'glass', expense: 'receipt', company: 'receipt', supplier: 'receipt', shift: 'clock', journal: 'list', held: 'alert' }[kind];
       return `<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
     },
     // An amount with its kobo: accounts must agree exactly.
@@ -233,6 +236,7 @@ function accountsPage() {
       if (['stay', 'payment', 'refund'].includes(r.kind)) return this.go('booking', r.ref);
       if (r.kind === 'expense') return this.go('expenses');
       if (r.kind === 'shift') return this.go('shifts');
+      if (r.kind === 'company' || r.kind === 'supplier') return this.showAccounts(r.kind === 'company' ? 'companies' : 'suppliers');
       if (r.kind === 'held') return this.showAccounts('closing');
       this.toast(r.ref + ', closed on ' + fmtDate(r.date));
     },
@@ -362,7 +366,7 @@ function accountsPage() {
       return c.from.slice(8) === '01' && c.from.slice(0, 7) === last.slice(0, 7) ? this.monthName(c.from) : fmtDate(c.from) + ' – ' + fmtDate(last);
     },
     clLast() { const c = this.cl.closes.find(x => !x.reopened); return c ? c.id : 0; },
-    clGo(where) { if (where === 'opening') return this.jvOpening(); if (where === 'written') return this.showAccounts('journals'); this.go(where); },
+    clGo(where) { if (where === 'opening') return this.jvOpening(); if (where === 'written') return this.showAccounts('journals'); if (where === 'suppliers') return this.showAccounts('suppliers'); this.go(where); },
     async closeMonth() {
       const c = this.cl, name = this.clName(c);
       if (await this.run(() => this.api('POST', '/accounts/closing', { from: c.from, to: c.to, note: this.clNote }), name + ' is closed')) { this.clNote = ''; await this.loadClosing(); }
@@ -373,6 +377,235 @@ function accountsPage() {
     },
     async bringLate() { if (await this.run(() => this.api('POST', '/accounts/closing/late', {}), 'Brought into this month')) await this.loadClosing(); },
     async saveRules() { const r = await this.run(() => this.api('POST', '/accounts/rules', this.acRules), 'Rules saved'); if (r) this.acRules = r; },
+
+    // ---- companies that pay later, suppliers who are paid later ----
+    ptOn: false, ptList: [], ptWait: [], ptFind: '', ptView: 'list', pt: { open: [], unused: [], settle: [] }, ptDocs: [], 
+    ptEditOn: false, ptFormOn: false, ptAskOn: false, ptEdit: {}, ptForm: { kind: 'receipt', settle: {} }, ptAsk: {}, ptAges: null, ptDay: '', ptFrom: '', ptTo: '', ptTry: null,
+    ptKind() { return this.actab === 'suppliers' ? 'supplier' : 'company'; },
+    ptNames: { charge: 'Guest’s bill', bill: 'Bill', opening: 'Owed from before', receipt: 'Payment received', payment: 'Payment made', credit: 'Credit note', writeoff: 'Written off' },
+    ptStates: { waiting: 'To approve', approved: '', refused: 'Refused', undone: 'Undone' },
+    ptControls: { 'std:corporate': 'Company', 'std:government': 'Government office', 'std:agents': 'Travel agent' },
+    async loadParties() {
+      if (!this.acRules) this.acRules = await this.api('GET', '/accounts/rules').catch(() => null);
+      if (this.ptOn) return this.ptOpen(this.pt.id);
+      const kind = this.ptKind();
+      await this.farList('parties', `/accounts/parties?kind=${kind}&find=${encodeURIComponent(this.ptFind)}`, v => { this.ptList = v; });
+      const w = await this.api('GET', '/accounts/parties/0/records?page=1&size=50').catch(() => null);
+      this.ptWait = w ? w.items.filter(d => ['bill', 'payment'].includes(d.kind) ? kind === 'supplier' : ['receipt', 'writeoff'].includes(d.kind) ? kind === 'company' : true) : [];
+      if (this.ptView === 'ages') await this.ptLoadAges();
+      if (this.ptView === 'orders') await this.poLoad();
+    },
+    async ptLoadAges() {
+      if (!this.ptDay) this.ptDay = this.today;
+      const a = await this.run(() => this.api('GET', `/accounts/party-ages?kind=${this.ptKind()}&as_of=${this.ptDay}`));
+      if (a) this.ptAges = a;
+    },
+    async ptShow(view) { this.ptView = view; this.poOn = this.poSeen = false; if (view === 'ages') { this.ptAges = null; await this.ptLoadAges(); } if (view === 'orders') await this.poLoad(); },
+    async ptAgesCSV() {
+      const res = await fetch(BASE + `/accounts/party-ages?format=csv&kind=${this.ptKind()}&as_of=${this.ptDay}`, { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null);
+      await this.saveFile(res, 'Who owes.csv');
+    },
+    async ptStatement() {
+      const res = await fetch(BASE + `/accounts/parties/${this.pt.id}/statement?format=csv&from=${this.ptFrom}&to=${this.ptTo}`, { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null);
+      await this.saveFile(res, 'Statement.csv');
+    },
+    async ptOpen(id) {
+      const p = await this.run(() => this.api('GET', '/accounts/parties/' + id));
+      if (!p) return;
+      if (this.pt.id !== id) { this.ptFormOn = this.ptAskOn = false; this.ptFrom = this.today.slice(0, 4) + '-01-01'; this.ptTo = this.today; }
+      this.pt = p; this.ptOn = true; this.ptEditOn = false;
+      await this.farList('ptdocs', `/accounts/parties/${id}/records?`, v => { this.ptDocs = v; });
+    },
+    ptBack() { this.ptOn = false; this.ptFormOn = this.ptAskOn = this.ptEditOn = false; this.loadParties(); },
+    ptOwes(p) { const k = p.balance_kobo; return k ? (p.kind === 'company' ? (k > 0 ? 'Owes the hotel' : 'Paid ahead') : (k > 0 ? 'The hotel owes' : 'The hotel paid ahead')) : 'Nothing owed'; },
+    ptAdd() { this.ptEdit = { id: 0, kind: this.ptKind(), name: '', phone: '', email: '', address: '', tax_no: '', control: 'std:corporate', terms_days: 30, limit: '', note: '', active: true }; this.ptEditOn = true; },
+    ptChange() { this.ptEdit = { ...this.pt, limit: (this.pt.limit_kobo / 100).toFixed(2) }; this.ptEditOn = true; window.scrollTo(0, 0); },
+    async ptSave() {
+      const e = this.ptEdit;
+      const p = await this.run(() => this.api('POST', '/accounts/parties', { id: e.id, kind: e.kind, name: e.name, phone: e.phone, email: e.email, address: e.address, tax_no: e.tax_no, control: e.control,
+        terms_days: +e.terms_days || 0, limit_kobo: toKobo(e.limit), note: e.note, active: e.active }), 'Account saved');
+      if (p) { this.ptEditOn = false; await this.ptOpen(p.id); }
+    },
+    // What can be written on this account, in the order it is needed.
+    ptDoes() {
+      return this.pt.kind === 'company'
+        ? [['receipt', 'Payment received'], ['credit', 'Credit note'], ['writeoff', 'Never to be paid'], ['opening', 'Owed from before']]
+        : [['bill', 'Bill from them'], ['payment', 'Pay them'], ['credit', 'They credited us'], ['opening', 'Owed from before']];
+    },
+    ptHint() {
+      return { receipt: 'Money that reached the hotel. Tick the bills it pays.', payment: 'Money the hotel paid. Tick the bills it pays.', bill: 'Counts as a cost on its date, though it is paid later.',
+        credit: this.pt.kind === 'company' ? 'Takes away from what they owe and from income. VAT already charged isn’t changed: ask your accountant.' : 'Goods sent back or a price put right.',
+        writeoff: 'Tick the bills. They count as bad debts.', opening: 'A debt from before these books began. It must also be in the opening balances.' }[this.ptForm.kind];
+    },
+    ptStart(kind) {
+      const f = { kind, date: this.today, due: '', amount: '', held: '', account: '', ref: '', memo: '', order: '', settle: {} };
+      if (kind === 'receipt' || kind === 'payment') f.account = 'transfer';
+      this.ptForm = f; this.ptFormOn = true; this.ptAskOn = false;
+    },
+    ptAccounts(kind) {
+      const a = (this.acNames || []).filter(x => x.active), clearing = ['pos', 'paystack', 'other'];
+      if (['receipt', 'payment'].includes(kind)) return [{ type: 'money', list: a.filter(x => x.type === 'money' || clearing.includes(x.key)) }];
+      return ['expense', 'cost', 'fixed', 'asset'].map(type => ({ type, list: a.filter(x => x.type === type && !['guests', 'cashdiff', 'std:corporate', 'std:government', 'std:agents', ...clearing].includes(x.key) && !x.key.startsWith('std:dep:')) })).filter(g => g.list.length);
+    },
+    ptSettles() { return ['receipt', 'payment', 'credit', 'writeoff'].includes(this.ptForm.kind); },
+    ptPut() { return Object.values(this.ptForm.settle).reduce((n, v) => n + toKobo(v), 0); },
+    ptLeft() { return (this.ptForm.from ? this.ptForm.from.kobo - this.ptForm.from.settled_kobo : toKobo(this.ptForm.amount)) - this.ptPut(); },
+    // Ticking a bill fills in what is still open, or what is left of the money.
+    ptTick(d, on) {
+      const s = this.ptForm.settle, open = d.kobo - d.settled_kobo;
+      if (!on) { delete s[d.id]; if (this.ptForm.kind === 'writeoff') this.ptForm.amount = (this.ptPut() / 100).toFixed(2); return; }
+      const have = this.ptForm.kind === 'writeoff' || !this.ptForm.from && !toKobo(this.ptForm.amount) ? open : Math.min(open, Math.max(0, this.ptLeft()));
+      s[d.id] = (have / 100).toFixed(2);
+      if (this.ptForm.kind === 'writeoff') this.ptForm.amount = (this.ptPut() / 100).toFixed(2);
+    },
+    ptList2() { return Object.entries(this.ptForm.settle).map(([to, v]) => ({ to: +to, kobo: toKobo(v) })).filter(x => x.kobo > 0); },
+    ptReady() {
+      const f = this.ptForm;
+      if (f.from) return this.ptList2().length > 0 && this.ptLeft() >= 0;
+      const k = toKobo(f.amount);
+      return k > 0 && !!f.date && toKobo(f.held) < k && (!this.ptSettles() || this.ptLeft() >= 0) && (['receipt', 'payment', 'bill'].includes(f.kind) || !!f.memo.trim())
+        && (!['receipt', 'payment', 'bill'].includes(f.kind) && !(f.kind === 'credit' && this.pt.kind === 'supplier') || !!f.account) && (f.kind !== 'writeoff' || this.ptList2().length > 0);
+    },
+    ptMayPost() { return this.has('ledger.post') && !(this.acRules && this.acRules.two_people); },
+    async ptSend() {
+      const f = this.ptForm, settle = this.ptSettles() ? this.ptList2() : [];
+      if (f.from) {
+        const p = await this.run(() => this.api('POST', `/accounts/party-records/${f.from.id}/settle`, { settle }), 'Put against the bills');
+        if (p) { this.ptFormOn = false; await this.ptOpen(this.pt.id); }
+        return;
+      }
+      const body = { party_id: this.pt.id, kind: f.kind, date: f.date, due_date: f.due, kobo: toKobo(f.amount), held_kobo: toKobo(f.held), account: f.account, their_ref: f.ref, memo: f.memo, order_id: +f.order || 0, settle, approve: this.ptMayPost() };
+      const what = JSON.stringify(body);
+      if (!this.ptTry || this.ptTry.what !== what) this.ptTry = { what, id: this.tap() };
+      const d = await this.run(() => this.api('POST', '/accounts/party-records', { ...body, request_id: this.ptTry.id }));
+      if (!d) return;
+      this.ptTry = null; this.ptFormOn = false;
+      this.toast(d.number + (d.status === 'approved' ? ' is in the books' : ' waits for approval'));
+      await this.ptOpen(this.pt.id);
+    },
+    ptUse(d) { this.ptForm = { kind: d.kind, from: d, settle: {} }; this.ptFormOn = true; },
+    ptUsed(id) { return this.pt.settle.filter(s => s.to === id); },
+    ptDocName(id) { const d = [...this.ptDocs, ...this.pt.unused, ...this.pt.open].find(x => x.id === id); return d ? d.number : 'a payment'; },
+    async ptUnsettle(s) { const p = await this.run(() => this.api('POST', `/accounts/party-settlements/${s.id}/undo`, {}), 'Taken back'); if (p) await this.ptOpen(this.pt.id); },
+    ptMayApprove(d) { return this.has('ledger.post') && !(this.acRules && this.acRules.two_people && d.created_by === this.me.id); },
+    async ptApprove(d) { if (await this.run(() => this.api('POST', `/accounts/party-records/${d.id}/approve`, {}), d.number + ' is in the books')) await this.loadParties(); },
+    async ptDo() {
+      const a = this.ptAsk;
+      if (await this.run(() => this.api('POST', `/accounts/party-records/${a.id}/${a.what}`, { reason: a.reason }), a.done)) { this.ptAskOn = false; await this.loadParties(); }
+    },
+    ptEnd(d) { this.ptAsk = d.status === 'waiting' ? { id: d.id, what: 'end', name: 'Refuse ' + d.number, ask: 'Why?', reason: '', done: 'Refused' } : { id: d.id, what: 'end', name: 'Undo ' + d.number, ask: 'Why? It stays on the account, marked, and no longer counts.', reason: '', done: 'Undone' }; this.ptAskOn = true; },
+    ptDispute(d) {
+      if (d.disputed) { this.ptAsk = { id: d.id, what: 'dispute', name: 'Settled between us', ask: '', reason: '', done: 'No longer disputed' }; return this.ptDo(); }
+      this.ptAsk = { id: d.id, what: 'dispute', name: 'Mark ' + d.number + ' as disputed', ask: 'What is wrong with it?', reason: '', done: 'Marked' }; this.ptAskOn = true;
+    },
+
+    // ---- orders to suppliers: quantities travel as thousandths ----
+    poList: [], poOn: false, poSeen: false, po: { lines: [] }, poOne: { lines: [], party: '', number: '', status: 'waiting' }, poCame: {}, poNote: '', poEndOn: false, poWhy: '', poStock: [], poWho: [], poTry: null,
+    poStates: { waiting: 'To approve', approved: 'Ordered', refused: 'Refused', closed: 'Closed' },
+    poQty(n) { return (n / 1000).toLocaleString('en-NG', { maximumFractionDigits: 3 }); },
+    poUnits(v) { const n = Math.round(parseFloat(String(v || '').replace(/,/g, '').replace('−', '-')) * 1000); return Number.isFinite(n) ? n : 0; },
+    async poLoad() { await this.farList('purchases', '/accounts/purchases?party=0', v => { this.poList = v; }); },
+    async poStart() {
+      const [who, stock] = await Promise.all([this.run(() => this.api('GET', '/accounts/parties?kind=supplier&page=1&size=100')), this.api('GET', '/stock').catch(() => [])]);
+      if (!who) return;
+      this.poWho = who.items.filter(p => p.active); this.poStock = (Array.isArray(stock) ? stock : stock.items || []).filter(s => s.active);
+      this.po = { party: '', account: '', memo: '', wanted: '', lines: [] }; this.poLine(); this.poOn = true; this.poSeen = false;
+    },
+    poLine() { this.po.lines.push({ id: Math.random(), item: '', name: '', unit: '', qty: '', price: '' }); },
+    poPick(l) { const s = this.poStock.find(x => String(x.id) === l.item); if (s) { l.name = s.name; l.unit = s.unit; if (!l.price && s.cost_kobo) l.price = (s.cost_kobo / 100).toFixed(2); } },
+    poSum() { return this.po.lines.reduce((n, l) => n + Math.round(this.poUnits(l.qty) * toKobo(l.price) / 1000), 0); },
+    poReady() { return !!this.po.party && !!this.po.account && this.po.lines.length > 0 && this.po.lines.every(l => (l.item || l.name.trim()) && this.poUnits(l.qty) > 0); },
+    async poSend() {
+      const p = this.po, body = { party_id: +p.party, account: p.account, memo: p.memo, wanted_on: p.wanted, approve: this.ptMayPost(),
+        lines: p.lines.map(l => ({ stock_item_id: +l.item || 0, name: l.name, unit: l.unit, qty: this.poUnits(l.qty), price_kobo: toKobo(l.price) })) };
+      const what = JSON.stringify(body);
+      if (!this.poTry || this.poTry.what !== what) this.poTry = { what, id: this.tap() };
+      const o = await this.run(() => this.api('POST', '/accounts/purchases', { ...body, request_id: this.poTry.id }));
+      if (!o) return;
+      this.poTry = null; this.toast(o.number + (o.status === 'approved' ? ' is approved' : ' waits for approval')); this.poOn = false; await this.poLoad(); this.poShow(o);
+    },
+    async poOpen(id) { const o = await this.run(() => this.api('GET', '/accounts/purchases/' + id)); if (o) this.poShow(o); },
+    poShow(o) { this.poOne = o; this.poCame = {}; this.poNote = ''; this.poEndOn = false; this.poWhy = ''; this.poSeen = true; },
+    async poDo(what, body, done) { const o = await this.run(() => this.api('POST', `/accounts/purchases/${this.poOne.id}/${what}`, body), done); if (o) { this.poShow(o); await this.poLoad(); } },
+    poCameList() { return Object.entries(this.poCame).map(([line, v]) => ({ line: +line, qty: this.poUnits(v) })).filter(x => x.qty); },
+    poAll() { for (const l of this.poOne.lines) if (l.qty > l.got) this.poCame[l.id] = String((l.qty - l.got) / 1000); },
+    async poBill() {
+      const o = this.poOne; await this.ptOpen(o.party_id); this.ptStart('bill');
+      Object.assign(this.ptForm, { order: String(o.id), account: o.account, amount: (Math.max(0, o.got_kobo - o.billed_kobo) / 100).toFixed(2) });
+    },
+    // ---- equipment ----
+    eqL: null, eqOn: false, eq: {}, eqGoneOn: false, eqG: {}, eqMonth: '', eqDue: null, eqDueWhy: '',
+    eqDeps: { 'std:building': 'building', 'std:furniture': 'furniture', 'std:generator': 'power', 'std:solar': 'power', 'std:aircon': 'aircon', 'std:computers': 'computers', 'std:kitchen': 'kitchen', 'std:laundryeq': 'kitchen', 'std:vehicles': 'vehicles' },
+    async loadEquipment() {
+      if (!this.acRules) this.acRules = await this.api('GET', '/accounts/rules').catch(() => null);
+      const l = await this.run(() => this.api('GET', '/accounts/equipment'));
+      if (l) this.eqL = l;
+      if (!this.eqMonth) this.eqMonth = addDays(this.today.slice(0, 7) + '-01', -1).slice(0, 7);
+      await this.eqLook();
+    },
+    async eqLook() {
+      this.eqDue = null; this.eqDueWhy = '';
+      try { this.eqDue = await this.api('GET', '/accounts/depreciation?month=' + this.eqMonth); } catch (e) { this.eqDueWhy = e.message; }
+    },
+    async eqWrite() {
+      const r = await this.run(() => this.api('POST', '/accounts/depreciation', { month: this.eqMonth, post: this.ptMayPost() }));
+      if (r) { this.toast(r.journal.number + (r.journal.status === 'posted' ? ' is in the books' : ' waits for approval')); await this.loadEquipment(); }
+    },
+    eqKinds(dep) { return (this.acNames || []).filter(a => a.active && a.type === 'fixed' && a.key.startsWith('std:dep:') === dep && a.key !== 'std:land' && a.key !== 'std:wip'); },
+    eqStart(e) {
+      const naira2 = k => k ? (k / 100).toFixed(2) : '';
+      this.eq = e ? { ...e, cost: naira2(e.cost_kobo), end: naira2(e.end_kobo), before: naira2(e.before_kobo) }
+        : { id: 0, name: '', account: '', dep_account: '', cost: '', end: '', before: '', months: '', first_month: this.today.slice(0, 7), bought_on: this.today, place: '', serial: '', note: '' };
+      this.eqOn = true; this.eqGoneOn = false; window.scrollTo(0, 0);
+    },
+    eqFollow() { this.eq.dep_account = 'std:dep:' + (this.eqDeps[this.eq.account] || 'other'); },
+    eqEach() { const e = this.eq, base = toKobo(e.cost) - toKobo(e.end) - toKobo(e.before); return +e.months > 0 && base > 0 ? Math.floor(base / +e.months) : 0; },
+    async eqSave(dropped) {
+      const e = this.eq, body = { id: e.id, name: e.name, account: e.account, dep_account: e.dep_account, cost_kobo: toKobo(e.cost), end_kobo: toKobo(e.end), before_kobo: toKobo(e.before), months: +e.months || 0,
+        first_month: e.first_month, bought_on: e.bought_on, place: e.place, serial: e.serial, note: e.note, dropped: !!dropped };
+      if (await this.run(() => this.api('POST', '/accounts/equipment', body), dropped ? 'Taken off the list' : 'Saved')) { this.eqOn = false; await this.loadEquipment(); }
+    },
+    eqLeave(e) { this.eqG = { id: e.id, name: e.name, worth: e.worth_kobo, date: this.today, amount: '', into: 'transfer', why: '' }; this.eqGoneOn = true; this.eqOn = false; window.scrollTo(0, 0); },
+    async eqGone() {
+      const g = this.eqG, j = await this.run(() => this.api('POST', `/accounts/equipment/${g.id}/gone`, { date: g.date, kobo: toKobo(g.amount), into: g.into, why: g.why, post: this.ptMayPost() }));
+      if (j) { this.toast(j.number + (j.status === 'posted' ? ' is in the books' : ' waits for approval')); this.eqGoneOn = false; await this.loadEquipment(); }
+    },
+    async eqCSV() { const res = await fetch(BASE + '/accounts/equipment?format=csv', { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null); await this.saveFile(res, 'Equipment.csv'); },
+    // ---- budget ----
+    bg: null, bgYear: 0, bgMonth: 0, bgOn: false, bgRows: [], bgNote: '', bgAdd: '',
+    async loadBudget() {
+      if (!this.acRules) this.acRules = await this.api('GET', '/accounts/rules').catch(() => null);
+      const start = this.acRules ? this.acRules.year_month : 1;
+      if (!this.bgYear) this.bgYear = +this.today.slice(0, 4) - (+this.today.slice(5, 7) < start ? 1 : 0);
+      const b = await this.run(() => this.api('GET', '/accounts/budget?year=' + this.bgYear));
+      if (b) { this.bg = b; if (!this.bgOn) this.bgMonth = Math.min(11, Math.max(0, b.months.indexOf(this.today.slice(0, 7)) < 0 ? (b.over ? 11 : 0) : b.months.indexOf(this.today.slice(0, 7)))); }
+    },
+    bgStep(n) { this.bgYear += n; this.loadBudget(); },
+    bgIn(r) { return ['income', 'other_income'].includes(r.type); },
+    // One month, and the year up to and with it.
+    bgLines() {
+      const m = this.bgMonth, sum = a => a.slice(0, m + 1).reduce((n, v) => n + v, 0);
+      return this.bg.rows.map(r => ({ key: r.key, name: r.name, income: this.bgIn(r), plan: r.plan[m], actual: r.actual[m], planYear: sum(r.plan), actualYear: sum(r.actual) }));
+    },
+    bgTotal(income, field) { return this.bgLines().filter(l => l.income === income).reduce((n, l) => n + l[field], 0); },
+    // Better than planned is above nought: more income, or less cost.
+    bgDiff(l) { return l.income ? l.actualYear - l.planYear : l.planYear - l.actualYear; },
+    bgWords(k) { return k ? this.exact(Math.abs(k)) + (k > 0 ? ' better' : ' worse') : 'As planned'; },
+    async bgWrite(from) {
+      let rows = this.bg.rows;
+      if (from === 'last') { const b = await this.run(() => this.api('GET', '/accounts/budget?year=' + (this.bgYear - 1))); if (!b) return; rows = b.rows.map(r => ({ ...r, plan: r.actual.map(v => Math.max(0, v)) })); }
+      this.bgRows = rows.filter(r => r.plan.some(Boolean)).map(r => ({ key: r.key, name: r.name, plan: r.plan.map(v => v ? (v / 100).toFixed(2) : '') }));
+      this.bgNote = ''; this.bgAdd = ''; this.bgOn = true; window.scrollTo(0, 0);
+    },
+    bgChoices() { return (this.acNames || []).filter(a => a.active && ['income', 'cost', 'expense', 'other_income', 'other_expense'].includes(a.type) && !this.bgRows.some(r => r.key === a.key)); },
+    bgPut() { const a = this.bgChoices().find(x => x.key === this.bgAdd); if (a) this.bgRows.push({ key: a.key, name: a.name, plan: Array(12).fill('') }); this.bgAdd = ''; },
+    bgFill(r) { r.plan = r.plan.map(() => r.plan[0]); },
+    async bgSave() {
+      const b = await this.run(() => this.api('POST', '/accounts/budget', { year: this.bgYear, note: this.bgNote, approve: this.ptMayPost(), rows: this.bgRows.map(r => ({ key: r.key, plan: r.plan.map(toKobo) })) }));
+      if (b) { this.toast(b.status === 'approved' ? 'This is the budget now' : 'Sent for approval'); this.bgOn = false; await this.loadBudget(); }
+    },
+    async bgApprove() { if (await this.run(() => this.api('POST', '/accounts/budget/approve', { year: this.bgYear, version: this.bg.waiting }), 'Approved')) await this.loadBudget(); },
+    async bgCSV() { const res = await fetch(BASE + `/accounts/budget?format=csv&year=${this.bgYear}`, { headers: { Authorization: 'Bearer ' + this.token } }).catch(() => null); await this.saveFile(res, 'Budget.csv'); },
 
     // ---- bank statements ----
     async loadBank() {

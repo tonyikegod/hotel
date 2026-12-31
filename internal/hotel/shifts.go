@@ -64,8 +64,13 @@ type Shift struct {
 	// (refunds taken off).
 	LateVoidsKobo int64 `json:"late_voids_kobo,omitempty"`
 	LateVoids     int   `json:"late_voids,omitempty"`
-	exact         bool
-	Payments      []ShiftPayment `json:"payments,omitempty"` // on the handover
+	// What a manager decided about a cash difference (T223).
+	Review     string `json:"review,omitempty"` // accepted | recover
+	ReviewNote string `json:"review_note,omitempty"`
+	ReviewName string `json:"review_name,omitempty"`
+	ReviewAt   string `json:"review_at,omitempty"`
+	exact      bool
+	Payments   []ShiftPayment `json:"payments,omitempty"` // on the handover
 }
 
 // ShiftPayment is one payment or refund in a shift.
@@ -90,13 +95,13 @@ type ShiftClose struct {
 }
 
 const shiftCols = `id, staff_id, staff_name, opened_at, float_kobo, closed_at, closed_by, cash_in_kobo, cash_out_kobo,
-	pos_kobo, transfer_kobo, other_kobo, expected_cash_kobo, counted_cash_kobo, counted_pos_kobo, counted_transfer_kobo, note, exact`
+	pos_kobo, transfer_kobo, other_kobo, expected_cash_kobo, counted_cash_kobo, counted_pos_kobo, counted_transfer_kobo, note, exact, review, review_note, review_name, review_at`
 
 func scanShift(row interface{ Scan(...any) error }) (Shift, error) {
 	var s Shift
 	var pos, transfer sql.NullInt64
 	err := row.Scan(&s.ID, &s.StaffID, &s.StaffName, &s.OpenedAt, &s.FloatKobo, &s.ClosedAt, &s.ClosedBy, &s.CashInKobo,
-		&s.CashOutKobo, &s.POSKobo, &s.TransferKobo, &s.OtherKobo, &s.ExpectedCashKobo, &s.CountedCashKobo, &pos, &transfer, &s.Note, &s.exact)
+		&s.CashOutKobo, &s.POSKobo, &s.TransferKobo, &s.OtherKobo, &s.ExpectedCashKobo, &s.CountedCashKobo, &pos, &transfer, &s.Note, &s.exact, &s.Review, &s.ReviewNote, &s.ReviewName, &s.ReviewAt)
 	s.Open = s.ClosedAt == ""
 	if pos.Valid {
 		s.CountedPOSKobo = &pos.Int64
@@ -374,6 +379,55 @@ func (h *Hotel) CloseShift(ctx context.Context, id int64, c ShiftClose, by Actor
 				nairaText(-s.CashDiffKobo)+" short. "+strings.TrimSpace(s.Note), "#/shifts", "")
 		}
 		return nil
+	})
+	if err != nil {
+		return Shift{}, err
+	}
+	return h.GetShift(ctx, id, true)
+}
+
+// ReviewShift records what a manager decided about cash that was over or
+// short: accepted, or to be paid back by the cashier. The count, the handover
+// and the books stay as they are.
+func (h *Hotel) ReviewShift(ctx context.Context, id int64, decision, note string, by Actor) (Shift, error) {
+	note = strings.TrimSpace(note)
+	if decision != "accepted" && decision != "recover" {
+		return Shift{}, invalid("choose whether it is accepted or to be paid back")
+	}
+	if note == "" || len(note) > 300 {
+		return Shift{}, invalid("say what you found, in up to 300 letters")
+	}
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		s, err := scanShift(tx.QueryRow(`SELECT `+shiftCols+` FROM shifts WHERE id = ?`, id))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case s.Open:
+			return &Error{"bad_state", "the shift is still open"}
+		case s.CashDiffKobo == 0:
+			return &Error{"bad_state", "the cash agreed: there is nothing to decide"}
+		case s.StaffID == by.ID:
+			return &Error{"not_allowed", "somebody else has to look at your own shift"}
+		case decision == "recover" && s.CashDiffKobo > 0:
+			return invalid("the cash was over, so there is nothing to pay back")
+		}
+		now := h.now()
+		if _, err := tx.Exec(`UPDATE shifts SET review = ?, review_note = ?, review_name = ?, review_at = ?, updated_at = ? WHERE id = ?`,
+			decision, note, by.Name, ts(now), ts(now), id); err != nil {
+			return err
+		}
+		if err := logChange(tx, now, "shifts", id); err != nil {
+			return err
+		}
+		what := nairaText(abs64(s.CashDiffKobo)) + " over, accepted"
+		if s.CashDiffKobo < 0 {
+			what = nairaText(-s.CashDiffKobo) + map[string]string{"accepted": " short, accepted", "recover": " short, to be paid back"}[decision]
+		}
+		return h.auditTx(tx, now, by, "shift_reviewed", s.StaffName+"'s shift", what+": "+note)
 	})
 	if err != nil {
 		return Shift{}, err

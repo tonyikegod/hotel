@@ -135,7 +135,10 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 		rc.Lines = append(rc.Lines, x)
 	}
 	rc.Tax, rc.Paid, rc.Balance = f.TaxKobo, f.PaymentsKobo-f.RefundsKobo, f.BalanceKobo
-	rc.Total, rc.Refunded = rc.Balance+rc.Paid, f.RefundsKobo
+	rc.Total, rc.Refunded = rc.Balance+rc.Paid+f.CompanyKobo, f.RefundsKobo
+	for _, c := range f.Companies { // not paid by the guest, and not owed by them either
+		rc.Lines = append(rc.Lines, receiptLine{What: "Charged to " + c.Company, Ref: c.TheirRef, Kobo: c.Kobo, When: prettyDate(c.Date)})
+	}
 	return rc, nil
 }
 

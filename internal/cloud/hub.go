@@ -66,6 +66,10 @@ func (h *Hub) Online(tenantID int64) bool {
 
 const notTold = math.MaxInt64
 
+// mostWaiting is how many questions one hotel PC may have open. A PC that
+// stopped answering must not pile up work on the VPS (T221).
+const mostWaiting = 64
+
 // Told keeps what a poll says about the hotel's records. "" is a PC from
 // before T187, which can't say.
 func (h *Hub) Told(tenantID int64, seq string) {
@@ -184,6 +188,10 @@ func (h *Hub) Call(ctx context.Context, tenantID int64, method string, params, r
 
 	h.mu.Lock()
 	l := h.get(tenantID)
+	if len(l.waiting) >= mostWaiting {
+		h.mu.Unlock()
+		return ErrOffline // never sent, so nothing can have happened there
+	}
 	l.waiting[req.ID] = ch
 	l.queue = append(l.queue, req)
 	h.mu.Unlock()

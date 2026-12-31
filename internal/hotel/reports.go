@@ -144,9 +144,11 @@ func (h *Hotel) report(ctx context.Context, q reader, from, to string) (Summary,
 	fromUTC, _ := h.dayBoundsUTC(from)
 	toUTC, _ := h.dayBoundsUTC(to)
 	s.Payments = map[string]int64{}
-	prow, err := q.QueryContext(ctx, `SELECT method, SUM(CASE WHEN kind = 'payment' THEN amount_kobo ELSE -amount_kobo END)
+	prow, err := q.QueryContext(ctx, `SELECT method, SUM(kobo) FROM (
+		SELECT method, CASE WHEN kind = 'payment' THEN amount_kobo ELSE -amount_kobo END AS kobo
 		FROM folio_lines WHERE kind IN ('payment','refund') AND voided = 0 AND created_at >= ? AND created_at < ?
-		GROUP BY method`, fromUTC, toUTC)
+		UNION ALL SELECT method, kobo FROM `+companyMoney+` WHERE date >= ? AND date < ?)
+		GROUP BY method`, fromUTC, toUTC, from, to)
 	if err != nil {
 		return s, err
 	}

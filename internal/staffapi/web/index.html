@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="app.css">
 <script src="groups.js"></script>
 <script src="expenses.js"></script>
+<script src="company.js"></script>
 <script src="power2.js"></script>
 <script src="housekeeping.js"></script>
 <script src="maintenance.js"></script>
@@ -827,6 +828,24 @@
               <button class="btn" x-show="!canPayOut()" :disabled="busy || !(toKobo(line.amount) > 0)" x-text="toKobo(line.amount) > 0 ? lineButton() : 'Type the amount first'"></button>
             </div>
           </form>
+          <div class="noprint" x-show="coMay()" style="margin-top:12px">
+            <button type="button" class="btn ghost" x-show="!coOn" @click="coOpen()" :disabled="busy">Charge to a company</button>
+            <template x-if="coOn"><form @submit.prevent="coCharge()">
+              <h3>Charge to a company</h3>
+              <p class="muted small" x-show="!coList.length">No company has an account yet. Add one under Accounts, Companies.</p>
+              <div class="form" x-show="coList.length">
+                <label>Company <select x-model="co.id" required><option value="">Choose</option>
+                  <template x-for="c in coList" :key="c.id"><option :value="String(c.id)" x-text="c.name" :selected="String(c.id) === co.id"></option></template></select></label>
+                <label>Amount (₦) <input x-model="co.amount" inputmode="decimal" required></label>
+                <label>Their order number (optional) <input x-model="co.ref" maxlength="80"></label>
+                <label x-show="coOver() && has('ledger.post')">Why may they owe more? <input x-model="co.memo" maxlength="200"></label>
+              </div>
+              <p class="small" role="status" x-show="coOne()" x-text="coOne() && (coOver() ? coOne().name + ' may owe only ' + naira(coOne().left_kobo) + ' more.' + (has('ledger.post') ? '' : ' Ask someone who approves journals.') : coOne().name + ' pays this later. The guest no longer owes it.')"></p>
+              <template x-if="coOver() && has('ledger.post')"><label style="display:flex;flex-direction:row;gap:10px;align-items:center;min-height:44px"><input type="checkbox" x-model="co.over" style="width:auto"> Let them go over their limit this time</label></template>
+              <div class="actionbar"><button class="btn" :disabled="busy || !coReady()" x-text="coOne() ? 'Charge ' + naira(toKobo(co.amount)) + ' to ' + coOne().name : 'Choose a company'"></button>
+                <button type="button" class="btn ghost" @click="coOn = false">Cancel</button></div>
+            </form></template>
+          </div>
         </div>
         <div class="card">
           <h2>Stay</h2>
@@ -866,6 +885,8 @@
             <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
           <tr><th colspan="2">Total charges</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
           <tr><th colspan="2">Paid</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
+          <template x-for="c in folio.companies || []" :key="c.id"><tr><td x-text="fmtDate(c.date)"></td><td><span x-text="'Charged to ' + c.company"></span> <span class="muted small" x-text="c.number + (c.their_ref ? ', their order ' + c.their_ref : '')"></span></td>
+            <td class="muted small hide-sm" x-text="c.by"></td><td class="right mono" x-text="'−' + naira(c.kobo)"></td><td class="noprint"></td></tr></template>
           <tr><th colspan="2">Balance</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.balance_kobo)"></th><th class="noprint"></th></tr>
         </table>
         <div x-show="folio.changes && folio.changes.length" style="margin-top:14px">
@@ -1272,6 +1293,11 @@
           <tr x-show="shiftView.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shiftView.other_kobo)"></td><td></td><td></td></tr>
         </table>
         <p x-show="shiftView.note" x-text="'Note: ' + shiftView.note"></p>
+        <p x-show="shiftView.review" x-text="(shiftView.review === 'recover' ? 'To be paid back by ' + shiftView.staff_name : 'Accepted') + ', decided by ' + shiftView.review_name + ' ' + fmtTime(shiftView.review_at) + ': ' + shiftView.review_note"></p>
+        <template x-if="!shiftView.open && shiftView.cash_difference_kobo && has('shift.all') && shiftView.staff_id !== me.id"><form class="noprint" @submit.prevent="reviewShift()">
+          <label><span x-text="shiftView.review ? 'Change your decision: what did you find?' : 'You looked at this difference: what did you find?'"></span> <input x-model="sReview" maxlength="300" required></label>
+          <div class="row" style="margin:10px 0"><button class="btn sm" @click="sDecision='accepted'" :disabled="busy">Accept it</button><button class="btn sm ghost" x-show="shiftView.cash_difference_kobo < 0" @click="sDecision='recover'" :disabled="busy">To be paid back</button></div>
+          <p class="muted small">This is only a note of the decision. The books and the count stay as they are.</p></form></template>
         <p role="alert" class="err" x-show="shiftView.review_payments">The payment list differs from the saved close. Check receipts and voids with a manager before signing. The totals above are unchanged.</p>
         <p role="alert" class="err" x-show="shiftView.late_voids" x-text="naira(shiftView.late_voids_kobo) + ' of this money was voided after the shift was closed and counted. Ask why before you sign.'"></p>
         <h3 x-text="shiftView.review_payments ? 'Payments to review' : 'Payments in this shift'"></h3>

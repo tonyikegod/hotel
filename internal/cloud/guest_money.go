@@ -136,8 +136,7 @@ func (s *Server) paymentProblem(ctx context.Context, p Payment, problem string, 
 }
 
 func (s *Server) tellPlatform(text string) {
-	bot := s.bot()
-	s.alerts.enqueue(bot.Telegram, bot.chat, Brand()+" · "+text, false)
+	s.alerts.put(ownerNote{chat: s.bot().chat, text: Brand() + " · " + text})
 }
 
 // ---- money on its way back ----

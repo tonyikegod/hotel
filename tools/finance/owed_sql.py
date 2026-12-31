@@ -24,6 +24,7 @@ schema = """
  CREATE TABLE guests(id integer primary key,name,phone,email);
  CREATE TABLE booking_groups(id integer primary key,name);
  CREATE TABLE folio_lines(booking_id INTEGER,kind,amount_kobo,reference,voided);
+ CREATE TABLE party_docs(booking_id INTEGER,kind,kobo,status); CREATE INDEX party_docs_booking ON party_docs(booking_id);
  CREATE TABLE taxes(name,rate_bp,applies_to,in_bar_prices,effective_from,effective_to,id integer primary key);
  INSERT INTO rooms VALUES(1,'101',1,'clean');
  INSERT INTO room_types VALUES(1,'Standard');
@@ -39,7 +40,8 @@ def baseline(db):
     where = " WHERE b.status='checked_in' OR (b.status='checked_out' AND b.check_out>=?)"
     for row in db.execute(booking + where, cutoff):
         db.execute("SELECT total_kobo,cancel_fee_kobo,check_in FROM bookings WHERE id=?", (row[0],)).fetchone()
-        result.append(row + db.execute(single, (row[0],)).fetchone())
+        company = db.execute("SELECT COALESCE(SUM(kobo),0) FROM party_docs WHERE booking_id=? AND kind='charge' AND status='approved'", (row[0],)).fetchone()
+        result.append(row + db.execute(single, (row[0],)).fetchone() + company)
         db.execute(tax).fetchall()
     return sorted(result)
 
