@@ -31,6 +31,7 @@ type Plan struct {
 	Typed  string   // all of it but the place, as Key writes it
 	Said   string   // the place, as typed
 	Meant  string   // the place's right spelling, when it was put right
+	lead   string   // all of it, when the place came first and could be part of a name
 	towns  []int32
 	state  int16
 	either []string // the place's words, in case they are part of a name
@@ -374,6 +375,11 @@ func (f *finder) takePlace(p *Plan, all []string, whole, asked bool) []string {
 	}
 	w := all[:end]
 	n := f.isPlace(w)
+	if n == 0 && asked {
+		if rest, ok := f.placeFirst(p, w); ok {
+			return rest
+		}
+	}
 	if n == 0 {
 		if n = f.nearlyPlace(p, w); n == 0 {
 			return all
@@ -521,6 +527,40 @@ func (f *finder) whereIs(i uint32, no int32) uint32 {
 		return l[at] & (1<<fieldBits - 1)
 	}
 	return 0
+}
+
+// placeFirst finds the place a question begins with: "Lokoja transit hotel".
+// It may as well be the start of a name ("Lagos Palace"), so it isn't sure.
+func (f *finder) placeFirst(p *Plan, w []string) ([]string, bool) {
+	at := 0
+	for at < len(w) && (idle(w[at : at+1])) && f.isPlace(w[:at+1]) == 0 {
+		at++
+	}
+	for n := min(3, len(w)-at-1); n > 0; n-- {
+		said := w[at : at+n]
+		state, towns := f.placeOf(said)
+		if state == 0 && len(towns) == 0 || f.isRoad(w, at+n) {
+			continue
+		}
+		rest := append([]string{}, w[at+n:]...)
+		if placeEnds[rest[0]] && len(rest) > 1 {
+			rest = rest[1:]
+		}
+		if state > 0 {
+			towns, p.state, p.State = nil, state, States[state-1]
+		} else {
+			for _, t := range towns {
+				if f.towns[t].state != f.towns[towns[0]].state {
+					return nil, false // several towns, and it may be a name
+				}
+			}
+			p.state = f.towns[towns[0]].state
+			p.Town, p.State = f.towns[towns[0]].name, States[p.state-1]
+		}
+		p.Said, p.either, p.towns, p.lead = strings.Join(said, " "), said, towns, strings.Join(w, " ")
+		return rest, true
+	}
+	return nil, false
 }
 
 func onlyQuiet(w []string) bool {

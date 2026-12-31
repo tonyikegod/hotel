@@ -449,7 +449,7 @@ func (t *Trip) money(text *string, cut func(int, int), odd func(*string, string)
 		return
 	}
 	for _, m := range priceBare.FindAllStringSubmatchIndex(*text, 4) {
-		if m[0] > 0 && !strings.ContainsRune(" ,\x02(", rune((*text)[m[0]-1])) || !whole(m) {
+		if m[0] > 0 && !strings.ContainsRune(" ,\x02(", rune((*text)[m[0]-1])) && (*text)[m[0]] != ' ' || !whole(m) {
 			continue
 		}
 		less := part(m, 5) != "" || part(m, 6) != ""

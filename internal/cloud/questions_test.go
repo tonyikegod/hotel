@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -191,24 +192,31 @@ func TestProbe(t *testing.T) {
 	}
 }
 
-// TestQuestions counts the whole set. HMS_QUESTIONS=1 prints the score, and
-// what is wrong with the half that is for finding faults.
+// TestQuestions counts the whole set. HMS_QUESTIONS=1 prints the score by kind
+// and what is wrong with the half that is for finding faults; 20000 does so
+// with that many hotels.
 func TestQuestions(t *testing.T) {
-	s := questionServer(t, 8000)
+	size, _ := strconv.Atoi(os.Getenv("HMS_QUESTIONS")) // 1, or how many hotels
+	s := questionServer(t, max(size, 8000))
 	show := os.Getenv("HMS_QUESTIONS") != ""
-	type score struct{ n, right, hn, hright int }
+	type score struct {
+		n, right, hn, hright, place int
+		took                        []time.Duration
+	}
 	kinds, all := map[string]*score{}, score{}
-	var took []time.Duration
 	get(s, "/find?q=warm+up")
 	for _, q := range parseQuestions(t, made.Questions) {
 		wrong, d, at := judge(s, q)
-		took = append(took, d)
 		k := kinds[q.kind]
 		if k == nil {
 			k = &score{}
 			kinds[q.kind] = k
 		}
 		for _, x := range []*score{k, &all} {
+			x.took = append(x.took, d)
+			if strings.Contains(strings.Join(wrong, " "), "place: ") {
+				x.place++
+			}
 			if q.holdout {
 				x.hn++
 			} else {
@@ -233,13 +241,35 @@ func TestQuestions(t *testing.T) {
 		lo, hi := guide.Between(a, b)
 		return fmt.Sprintf("%3d/%-3d %5.1f%% (%.1f to %.1f)", a, b, 100*float64(a)/float64(max(b, 1)), 100*lo, 100*hi)
 	}
+	line := func(name string, x *score) {
+		sort.Slice(x.took, func(i, j int) bool { return x.took[i] < x.took[j] })
+		at := func(part int) float64 { return float64(x.took[len(x.took)*part/100].Microseconds()) / 1000 }
+		t.Logf("%-7s faults half %s   sealed half %s   wrong place %d   page p50 %.1f p95 %.1f p99 %.1f ms", name, pc(x.right, x.n), pc(x.hright, x.hn), x.place, at(50), at(95), at(99))
+	}
 	if show {
 		for _, k := range names {
-			x := kinds[k]
-			t.Logf("%-7s faults half %s   sealed half %s", k, pc(x.right, x.n), pc(x.hright, x.hn))
+			line(k, kinds[k])
 		}
-		sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
-		t.Logf("whole page with its redirect: p50 %s p95 %s p99 %s", took[len(took)/2], took[len(took)*95/100], took[len(took)*99/100])
 	}
-	t.Logf("all     faults half %s   sealed half %s", pc(all.right, all.n), pc(all.hright, all.hn))
+	line("all", &all)
+	if all.n+all.hn != 390 || all.right+all.hright < 387 { // the frozen set; a change that loses more than three is looked at
+		t.Errorf("%d of %d right", all.right+all.hright, all.n+all.hn)
+	}
+}
+
+// TestFreshQuestions keeps the second set right. Its first score, before
+// anything in it was put right, was 53 of 60.
+func TestFreshQuestions(t *testing.T) {
+	s, right, n := questionServer(t, 8000), 0, 0
+	for _, q := range parseQuestions(t, made.Fresh) {
+		wrong, _, at := judge(s, q)
+		if n++; len(wrong) == 0 {
+			right++
+		} else {
+			t.Logf("%q %s [%s]", q.ask, strings.Join(wrong, "; "), at)
+		}
+	}
+	if n != 60 || right < 59 {
+		t.Errorf("%d of %d right", right, n)
+	}
 }

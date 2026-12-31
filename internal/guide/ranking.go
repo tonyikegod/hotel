@@ -564,6 +564,9 @@ func (f *finder) nameIs(i uint32, typed, core string, p Plan) (n int32) {
 		n = forWhole
 	}
 	k := " " + e.key + " "
+	if p.lead != "" && strings.Contains(sameKind(e.key), sameKind(p.lead)) { // "Delta Continental": the place is part of the name
+		n += forWhole + forPhrase
+	}
 	if strings.Contains(typed, " ") && strings.Contains(k, " "+typed+" ") {
 		n += forPhrase
 	}

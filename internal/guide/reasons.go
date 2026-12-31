@@ -62,7 +62,7 @@ func (f *finder) why(i uint32, p Plan, fd Find, near bool) (out []Reason) {
 	}
 	whole := strings.Join(plain(fd.Q), " ")
 	switch {
-	case len(p.Words) > 0 && len(name) == len(p.Words) && (e.core == strings.Join(p.Words, " ") || sameKind(e.key) == sameKind(p.Typed)), whole != "" && e.key == whole:
+	case len(p.Words) > 0 && len(name) == len(p.Words) && (sameKind(e.key) == sameKind(p.Typed) || e.key == p.Typed+" "+p.Place()), whole != "" && e.key == whole:
 		add(WhyName, "Has the name you typed")
 	case near && len(name)+len(address)+len(spelt) > 0:
 		add(WhySome, "Has "+quoted(append(append(append([]string{}, name...), address...), spelt...))+" only")

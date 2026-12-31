@@ -101,6 +101,14 @@ def main():
                     if over > 0 or small: check(f"{n} at {w}px", False, (over, small))
                     if w == 390: shot(f"{n}-390", x)
                 x.context.close()
+            axe = os.getenv("HMS_AXE") # the WCAG 2.2 A and AA rules a program can check, and text twice the size
+            for u in ("/find?q=hotels+with+pool+in+enugu+this+weekend+for+2+under+30k", "/find?q=hotels+in+aba+with+spa+for+3+nights+under+20", "/find?q=royal+hotel"):
+                for w in (390, 1280) if axe else ():
+                    x = page(w); x.goto(base + u); x.evaluate(open(axe).read())
+                    v = x.evaluate("axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}).then(r=>r.violations.map(v=>v.id+': '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(', ')))")
+                    check(f"access rules, {u[8:30]} at {w}", not v, v); x.context.close()
+                x = page(320); x.goto(base + u); x.add_style_tag(content="html{font-size:200%!important}body,p,a,b,span,label,input,button,h2,h3,li{font-size:max(1em,28px)!important;line-height:1.3!important}")
+                over = x.evaluate("document.documentElement.scrollWidth-innerWidth"); check(f"text twice the size at 320, {u[8:30]}", over <= 0, over); x.context.close()
             check("no sideways scroll, no small buttons, 320 to 1920 px", not any("px" in v for v in bad))
             x = page(390); x.goto(base + "/find?q=hotels+in+aba"); top = x.locator(".guide .g-card").first.bounding_box()["y"]
             check("a phone shows the first hotel without scrolling", top < 560, top); check("dates are one tap away", not x.locator("#f input[name=check_in]").is_visible())

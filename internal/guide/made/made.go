@@ -17,6 +17,12 @@ import (
 //go:embed questions.txt
 var Questions string
 
+// Fresh is a second set, written after search was changed and scored once
+// before anything in it was put right.
+//
+//go:embed fresh.txt
+var Fresh string
+
 // towns are real towns with real parts of town, so made-up hotels have
 // the traps real addresses have: "Aba Road" in Port Harcourt, "Abuja" in an
 // address in Suleja, towns called like their state, one name in two states.
