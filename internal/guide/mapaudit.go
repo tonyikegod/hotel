@@ -40,6 +40,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -100,8 +101,8 @@ type auditPin struct {
 func auditPool(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }) ([]auditPin, error) {
-	rows, err := q.Query(outcomesSQL("public") + `SELECT r.id,p.id,p.lat_e6,p.lng_e6,r.name,r.address,r.city,r.state,p.source,p.decided_by,p.decided_at
-	 FROM result r JOIN pins p ON p.hotel_id=r.id AND p.status='approved' WHERE r.outcome='building' ORDER BY r.id`)
+	rows, err := q.Query(outcomesSQL("public") + `SELECT r.id,p.id,p.lat_e6,p.lng_e6,h.name,h.address,h.city,r.state,p.source,p.decided_by,p.decided_at
+	 FROM result r JOIN hotels h ON h.id=r.id JOIN pins p ON p.hotel_id=r.id AND p.status='approved' WHERE r.outcome='building' ORDER BY r.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -568,6 +569,11 @@ type Certificate struct {
 // Certified works out, from the last finished audit, whether it still speaks
 // for the positions guests see today.
 func (g *Store) Certified(ctx context.Context) (Certificate, error) {
+	// It also ends by itself after some months, so it is kept a minute at most.
+	return keep(ctx, g, "certified|"+g.Now().UTC().Format("2006-01-02T15:04"), g.certified)
+}
+
+func (g *Store) certified(ctx context.Context) (Certificate, error) {
 	c := Certificate{Reasons: []string{}}
 	tx, err := g.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -642,12 +648,17 @@ func (g *Store) Audits(ctx context.Context, who string) (Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	sizes := []Row{} // how many positions allow how many mistakes
+	return Row{"rows": list, "claim": c, "sizes": auditSizes()}, nil
+}
+
+// auditSizes is how many positions allow how many mistakes. It never changes.
+var auditSizes = sync.OnceValue(func() []Row {
+	sizes := []Row{}
 	for wrong := range 6 {
 		sizes = append(sizes, Row{"wrong": int64(wrong), "size": int64(MinAuditForTarget(auditTarget, auditSure, wrong))})
 	}
-	return Row{"rows": list, "claim": c, "sizes": sizes}, nil
-}
+	return sizes
+})
 
 // AuditFaults lists the positions a finished audit found not right, for the
 // people who put them right. An open audit gives nothing away.

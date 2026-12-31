@@ -29,6 +29,10 @@ const sameSpot = 15.0 // metres: two hotels closer than this share a building or
 // since, two hotels at one spot, a place that doesn't fit the state, a second
 // person who disagrees, or a guest who says it is wrong. It changes nothing.
 func (g *Store) PinDoubts(ctx context.Context) ([]PinDoubt, error) {
+	return keep(ctx, g, "doubts", g.pinDoubts)
+}
+
+func (g *Store) pinDoubts(ctx context.Context) ([]PinDoubt, error) {
 	// The few with a dispute or a report are found once, not asked for again
 	// for each position.
 	few, err := g.rows(ctx, `SELECT p.hotel_id id,1 disputed FROM pins p JOIN pin_checks c ON c.pin_id=p.id AND c.created_at>=p.decided_at WHERE p.status='approved'
