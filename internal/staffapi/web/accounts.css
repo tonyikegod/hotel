@@ -318,3 +318,15 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 .bg-grid td:first-child .btn{display:block;padding-left:0}
 .ac-pad .form+.row,.ac-pad .form+.po-line{margin-top:18px}
 @media(max-width:600px){.ac-check{flex-wrap:wrap}}
+/* Departments, stock value and salaries (T225 to T227) */
+.dp-table{min-width:760px}.dp-table td:first-child small{display:block;color:var(--text-2)}
+.dp-table th:first-child,.dp-table td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);min-width:9em}
+.dp-table .mono{white-space:nowrap;padding-left:14px}.dp-table th{padding-left:14px}.dp-table th:first-child{padding-left:0}
+.dp-pct{display:flex;align-items:center;gap:6px}.dp-pct input{min-width:0}.dp-pct i{font-style:normal;color:var(--text-2)}
+.dp-line .ac-diff,.dp-line .btn{margin:0;align-self:center}
+.sv-only{margin:0 0 18px}.ac-pad>label+.row,.ac-pad .form+h3{margin-top:18px}.dp-table td:first-child{padding-left:0}
+.ac-pad>.sv-line{display:flex;flex-direction:row;margin:0;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--line)}.ac-pad>.sv-line:first-of-type{border-top:0}
+.sv-line .nm{flex:1;min-width:0;overflow-wrap:anywhere}.sv-line b{font-weight:500}.sv-line small{display:block;color:var(--text-2)}
+.sv-amt{display:flex;align-items:center;gap:6px;flex:0 1 240px}.sv-amt input{text-align:right;min-width:0}
+.sv-ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:4px 16px;margin-bottom:18px}
+@media(max-width:480px){.ac-pad>.sv-line{flex-wrap:wrap;gap:4px 14px}.sv-line .nm,.sv-amt{flex:1 0 100%}}

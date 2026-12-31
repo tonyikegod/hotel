@@ -334,7 +334,15 @@ func (h *Hotel) ReceiveGoods(ctx context.Context, id int64, came []GoodsCame, no
 			case c.Qty < 0 && note == "":
 				return invalid("say why it is sent back")
 			}
+			before, err := lineValue(l.Got, l.PriceKobo)
+			if err != nil {
+				return err
+			}
 			l.Got += c.Qty
+			value, err := lineValue(l.Got, l.PriceKobo)
+			if err != nil {
+				return err
+			}
 			res, err := tx.Exec(`INSERT INTO purchase_receipts (line_id, qty, note, staff_name, created_at) VALUES (?, ?, ?, ?, ?)`, l.ID, c.Qty, note, by.Name, ts(now))
 			if err != nil {
 				return err
@@ -348,7 +356,13 @@ func (h *Hotel) ReceiveGoods(ctx context.Context, id int64, came []GoodsCame, no
 				if c.Qty < 0 {
 					kind, why = "issue", "Sent back to "+o.Party+": "+note
 				}
-				if err := h.departmentMove(tx, now, 1, l.StockItemID, float64(c.Qty)/1000, kind, why, o.Number, by); err != nil {
+				move, err := h.departmentMoved(tx, now, 1, l.StockItemID, float64(c.Qty)/1000, kind, why, o.Number, by)
+				if err != nil {
+					return err
+				}
+				// The order's price is what it cost, all deliveries of a line
+				// together to the kobo (stockvalue.go).
+				if err := h.costOf(tx, now, move, value-before, "order", o.Number, by); err != nil {
 					return err
 				}
 			}

@@ -54,8 +54,9 @@ ordinary journals.
 | | |
 |---|---|
 | Built, waits for an accountant and a hotel | company accounts, limits, due dates, ageing, statements; supplier accounts, bills, payments, credits; orders and deliveries; equipment; budgets; decisions on shortages |
-| Kept off | stock value and cost of sales, tax rates, payroll |
-| Not built | profit by department, several hotels in one report, documents attached to records, statements as PDF |
+| Built after this, see `finance-final-gap-closure.md` | stock value for comparison, profit by department, salaries by department, statements as PDF |
+| Kept off | posting stock value in the books, tax rates |
+| Not built | several hotels in one report, documents attached to records |
 | Needs people | `docs/finance-pinnacle-decisions.md`, real bank files, two weeks at one hotel |
 
 ## Trying it at a hotel

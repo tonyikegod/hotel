@@ -6,6 +6,7 @@ package staffapi
 // to sign. It is made here, so the hotel computer makes it offline.
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/http"
@@ -507,20 +508,41 @@ func (a *API) statementsPDF(w http.ResponseWriter, r *http.Request, st hotel.Sta
 		return
 	}
 	prof, _ := h.GetProfile(ctx)
-	name := "Hotel"
+	name, made := a.printed(ctx, st)
+	made += ". Not audited."
+	doc := statementsDoc(s, prof, name, made, func(d *pdfdoc.Doc) *pdfdoc.Image { return pdfLogo(ctx, h, d) })
+	a.record(r, st, "statements_printed", periodName(from, to), "PDF")
+	sendPDF(w, doc, "Financial statements "+name+" "+periodName(from, to))
+}
+
+// printed is the hotel's name, and when and by whom a paper was made.
+func (a *API) printed(ctx context.Context, st hotel.Staff) (name, made string) {
+	name = "Hotel"
 	if a.o.HotelName != nil {
 		if n := a.o.HotelName(ctx); n != "" {
 			name = n
 		}
 	}
-	made := "Prepared " + h.Now().In(h.Location).Format("2 January 2006, 3:04 pm") + " by " + firstNonEmpty(st.FullName, st.Username) + ". Not audited."
-	doc := statementsDoc(s, prof, name, made, func(d *pdfdoc.Doc) *pdfdoc.Image { return pdfLogo(ctx, h, d) })
-	a.record(r, st, "statements_printed", periodName(from, to), "PDF")
-	file := regexp.MustCompile(`[^A-Za-z0-9 ._-]+`).ReplaceAllString("Financial statements "+name+" "+periodName(from, to), "")
+	h := a.o.Hotel
+	return name, "Prepared " + h.Now().In(h.Location).Format("2 January 2006, 3:04 pm") + " by " + firstNonEmpty(st.FullName, st.Username)
+}
+
+func sendPDF(w http.ResponseWriter, doc *pdfdoc.Doc, title string) {
+	file := regexp.MustCompile(`[^A-Za-z0-9 ._-]+`).ReplaceAllString(title, "")
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.TrimSpace(file)+`.pdf"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(doc.Bytes())
+}
+
+// feet writes who made it and the page number under every page.
+func feet(doc *pdfdoc.Doc, made string) {
+	for i := 0; i < doc.Pages(); i++ {
+		p := doc.Page(i)
+		p.Line(fLeft, pdfdoc.A4H-46, fRight, pdfdoc.A4H-46, 0.5, fHair)
+		p.Write(fLeft, pdfdoc.A4H-32, 8.5, pdfdoc.Regular, fGrey, made)
+		p.WriteRight(fRight, pdfdoc.A4H-32, 8.5, pdfdoc.Regular, fGrey, "Page "+strconv.Itoa(i+1)+" of "+strconv.Itoa(doc.Pages()))
+	}
 }
 
 // statementsDoc lays the document out.
@@ -580,12 +602,7 @@ func statementsDoc(s hotel.Statements, prof hotel.Profile, name, made string, lo
 	f.signatures()
 	f.contents(front, titles)
 
-	for i := 0; i < doc.Pages(); i++ {
-		p := doc.Page(i)
-		p.Line(fLeft, pdfdoc.A4H-46, fRight, pdfdoc.A4H-46, 0.5, fHair)
-		p.Write(fLeft, pdfdoc.A4H-32, 8.5, pdfdoc.Regular, fGrey, made)
-		p.WriteRight(fRight, pdfdoc.A4H-32, 8.5, pdfdoc.Regular, fGrey, "Page "+strconv.Itoa(i+1)+" of "+strconv.Itoa(doc.Pages()))
-	}
+	feet(doc, made)
 	return doc
 }
 
