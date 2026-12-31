@@ -197,8 +197,9 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, t
 		d["Private"] = true
 	}
 	s.dress(w, r, d)
-	var page bytes.Buffer
-	if err := platformPages.ExecuteTemplate(&page, "guide.html", d); err != nil {
+	page := pageBuffers.Get().(*bytes.Buffer)
+	defer releasePage(page)
+	if err := platformPages.ExecuteTemplate(page, "guide.html", d); err != nil {
 		s.writeErr(w, err)
 		return
 	}

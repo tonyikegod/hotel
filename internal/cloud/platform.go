@@ -15,6 +15,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -193,6 +194,10 @@ func sendPage(w http.ResponseWriter, r *http.Request, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", tag)
+	if r.Header.Get("If-None-Match") == "" {
+		w.Write(body)
+		return
+	}
 	for _, have := range strings.Split(r.Header.Get("If-None-Match"), ",") {
 		// Caddy adds "-gzip" or "-zstd" inside the quotes when it compresses.
 		have = strings.TrimPrefix(strings.TrimSpace(have), "W/")
@@ -239,7 +244,10 @@ func contactDetails() map[string]string {
 }
 
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	d := map[string]any{"Title": "", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn(), "Checks": s.signupChecks(r.Context())}
+	d := map[string]any{"Title": "", "Path": r.URL.Path, "Canonical": s.cfg.PublicURL + r.URL.EscapedPath(), "Tile": platformPolicy(w), "Credit": os.Getenv("HMS_MAP_ATTRIBUTION"), "Routing": routeURL() != "", "Own": s.ourMap(), "Guide": guideOn()}
+	if r.URL.Path == "/for-hotels" || r.URL.Path == "/demo" {
+		d["Checks"] = s.signupChecks(r.Context())
+	}
 	if r.URL.Path == "/for-hotels" || r.URL.Path == "/questions" {
 		if e := s.addQuestions(r, d); e != nil {
 			s.writeErr(w, e)
@@ -295,10 +303,22 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dress(w, r, d)
 	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/questions": "Questions", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
-	var page bytes.Buffer
-	if e := platformPages.ExecuteTemplate(&page, "index.html", d); e != nil {
+	page := pageBuffers.Get().(*bytes.Buffer)
+	defer releasePage(page)
+	if e := platformPages.ExecuteTemplate(page, "index.html", d); e != nil {
 		s.writeErr(w, e)
 		return
 	}
 	sendPage(w, r, page.Bytes())
+}
+
+// Reuse only scratch capacity. No response, availability or identity is cached.
+var pageBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
+func releasePage(page *bytes.Buffer) {
+	if page.Cap() <= 128<<10 {
+		clear(page.Bytes())
+		page.Reset()
+		pageBuffers.Put(page)
+	}
 }

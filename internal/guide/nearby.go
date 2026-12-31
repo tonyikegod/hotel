@@ -51,27 +51,7 @@ func (g *Store) Spots(ctx context.Context, lat, lng, km float64) ([]Measured, er
 
 // CardsAt is the card of each spot, in the same order, with its exact distance.
 func (g *Store) CardsAt(ctx context.Context, spots []Measured) ([]Card, error) {
-	out := make([]Card, 0, len(spots))
-	if len(spots) == 0 {
-		return out, nil
-	}
-	stmt, err := g.DB.PrepareContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND `+live)
-	if err != nil {
-		return nil, err
-	}
-	defer stmt.Close()
-	for _, s := range spots {
-		c, err := scanCard(stmt.QueryRowContext(ctx, s.ID))
-		if err == sql.ErrNoRows { // taken off the list a moment ago
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		c.Km = s.Km
-		out = append(out, c)
-	}
-	return out, nil
+	return g.guestCards(ctx, spots, true)
 }
 
 // Near is the published hotels closest to a point, in a straight line.
