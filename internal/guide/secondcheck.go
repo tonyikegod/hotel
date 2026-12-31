@@ -2,7 +2,8 @@ package guide
 
 // The second check (Agent D, D5): every building pin one person approved is
 // looked at by another. They agree, dispute it (with what they found) or say
-// they can't tell. A dispute doesn't move or hide the pin: it marks it, and a
+// they can't tell. An approval made again (the address changed, say) starts
+// the checks again: only those made since it count. A dispute doesn't move or hide the pin: it marks it, and a
 // third person settles it, by agreeing or by correcting the pin through the
 // usual review. Hotels a guest said were in the wrong place come first, then
 // disputed pins waiting for a third person, then the oldest.
@@ -29,13 +30,13 @@ const checkable = `SELECT p.id pin, h.id hotel, h.name, h.address, h.city, h.sta
 	 coalesce(sum(c.verdict='agree'),0) agrees, coalesce(sum(c.verdict='dispute'),0) disputes, coalesce(group_concat(CASE WHEN c.verdict='dispute' THEN c.note END, ' / '),'') why,
 	 (SELECT count(*) FROM reports r WHERE r.hotel_id=h.id AND r.status='open' AND r.why='place') reported
 	 FROM hotels h JOIN pins p ON p.hotel_id=h.id AND p.status='approved' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND p.precision='building'
-	 LEFT JOIN pin_checks c ON c.pin_id=p.id
-	 WHERE h.` + live + ` AND h.pin_precision='building'`
+	 LEFT JOIN pin_checks c ON c.pin_id=p.id AND c.created_at>=p.decided_at
+	 WHERE h.` + live + ` AND h.pin_precision='building' AND h.pin_stale=0`
 
 // NextCheck gives a person the next pin to check: not one they approved, not
 // one they checked. Nil when none is left.
 func (g *Store) NextCheck(ctx context.Context, who, state string) (Row, error) {
-	rows, err := g.rows(ctx, checkable+` AND p.decided_by!=? AND NOT EXISTS (SELECT 1 FROM pin_checks m WHERE m.pin_id=p.id AND m.who=?) AND (?='' OR h.state=?)
+	rows, err := g.rows(ctx, checkable+` AND p.decided_by!=? AND NOT EXISTS (SELECT 1 FROM pin_checks m WHERE m.pin_id=p.id AND m.who=? AND m.created_at>=p.decided_at) AND (?='' OR h.state=?)
 	 GROUP BY p.id HAVING agrees<=disputes
 	 ORDER BY reported>0 DESC, disputes>0 DESC, p.decided_at, p.id LIMIT 1`, who, who, state, state)
 	if err != nil || len(rows) == 0 {
@@ -43,6 +44,11 @@ func (g *Store) NextCheck(ctx context.Context, who, state string) (Row, error) {
 	}
 	r := rows[0]
 	delete(r, "decided_by") // the checker judges the spot, not the person
+	if r["disputes"] == int64(0) {
+		// How the first person knew would steer the second. Only the person
+		// who settles a dispute sees what was said.
+		r["review_note"] = ""
+	}
 	return r, nil
 }
 
@@ -75,7 +81,7 @@ func (g *Store) CheckPinAgain(ctx context.Context, who string, pin int64, at, ve
 		var hotel int64
 		var by, decided string
 		err := tx.QueryRow(`SELECT p.hotel_id,p.decided_by,p.decided_at FROM pins p JOIN hotels h ON h.id=p.hotel_id
-		 WHERE p.id=? AND p.status='approved' AND p.precision='building' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND h.pin_precision='building' AND h.`+live, pin).Scan(&hotel, &by, &decided)
+		 WHERE p.id=? AND p.status='approved' AND p.precision='building' AND p.lat_e6=h.lat_e6 AND p.lng_e6=h.lng_e6 AND h.pin_precision='building' AND h.pin_stale=0 AND h.`+live, pin).Scan(&hotel, &by, &decided)
 		if err != nil {
 			return missing(err)
 		}
@@ -85,7 +91,7 @@ func (g *Store) CheckPinAgain(ctx context.Context, who string, pin int64, at, ve
 		if by == who {
 			return problem("you approved this pin, so someone else must check it")
 		}
-		res, err := tx.Exec(`INSERT INTO pin_checks(pin_id,hotel_id,who,verdict,note,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(pin_id,who) DO NOTHING`, pin, hotel, who, verdict, note, g.ts())
+		res, err := tx.Exec(`INSERT INTO pin_checks(pin_id,hotel_id,who,verdict,note,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(pin_id,who) DO UPDATE SET verdict=excluded.verdict,note=excluded.note,created_at=excluded.created_at WHERE pin_checks.created_at<?`, pin, hotel, who, verdict, note, g.ts(), decided)
 		if err != nil {
 			return err
 		}

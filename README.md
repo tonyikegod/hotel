@@ -2186,6 +2186,16 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **How email is sent (T118).** Integrations → Email (SMTP) → Change asks how the platform sends: a Gmail account, Google Workspace, Microsoft 365, Zoho, a sending service (Brevo, SendGrid, Mailgun, Postmark) or another mail server (custom SMTP, such as your web host's). Each way checks what it needs before saving. A Gmail account always sends from its own address, because Gmail blocks mail it sends from any other address (550 5.7.30, DKIM). Workspace and the others send from their own domain, and a custom server must be on the public internet. The password can be left empty when only the From address or port changes. "Check what Gmail checks" looks up the From domain's SPF, DKIM and DMARC records.
 
+**Is the map right? (T220)** Hotel checker → **Map audit** answers it with
+people, not with a guess. The server draws exact positions by chance, two
+people look at each without seeing the other's answer, and "99%" is said only
+when the numbers carry it (299 looked at and none wrong, 473 with one wrong).
+The claim ends by itself after six months or when many positions are new. How
+many hotels *have* an exact position is shown beside it as a different number.
+**Look again** lists checked positions with something against them, such as an
+address that changed since: those stop being exact until a person looks. How it
+works: `docs/geospatial-trust-architecture.md`, section 2b.
+
 **Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
 
 **Before SMS is ready (T151).** With a mail server set up and no SMS, job seekers confirm their email instead of their phone; hotels are told the number wasn't checked. Once SMS works, codes go to the phone again by themselves. A phone checked by SMS takes over a post with its number; an email never can. Limits a day: 300 sign-up texts (`HMS_OTP_DAILY_CAP`), 1,000 sign-up emails (`HMS_OTP_EMAIL_DAILY_CAP`; keep it under what your mail service allows), and for one internet address 40 texts or 150 emails, because phone networks put many people behind one.
@@ -2341,6 +2351,11 @@ controlled mixed load before drawing conclusions. These short runs on a
 shared host cannot establish a production latency or capacity guarantee.
 
 ### Directory operations
+
+During a room update the hotel stays listed but dated search and comparison
+withhold availability until a fresh read completes. A second change during
+that read requires another refresh. Guests can retry after the next directory
+pass. Booking still checks with the authoritative hotel.
 
 Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Listing and reviews tab shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
 
