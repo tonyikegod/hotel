@@ -737,3 +737,29 @@ input,select,textarea{border-radius:12px}
 @media (max-width:480px){.login{place-items:end center;padding:0}.login .card{width:100%;border-radius:28px 28px 0 0;padding:28px 22px calc(28px + env(safe-area-inset-bottom))}}
 .login .forgot{margin-top:14px}.login .forgot summary{color:var(--link);font-size:var(--t-small);cursor:pointer}.login .forgot p{margin:8px 0 0}
 .dailyreg{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;border-left:4px solid var(--brass)}.dailyreg h2{margin:0 0 4px}.dailyreg p{margin:0;max-width:62ch}.dailyreg form{align-items:flex-end;gap:10px}.dailyreg label{margin:0}
+
+/* One receipt template for preview and print; no external assets. */
+.receipt-preview{display:block;position:fixed;inset:0;z-index:5000;overflow:auto;background:var(--bg,#e8edf1);padding:16px;color:var(--text,#17232c)}
+.receipt-toolbar{max-width:640px;margin:0 auto 20px;padding:16px;border-radius:12px;background:var(--panel,#fff);border:1px solid var(--line,#ccd5db);display:grid;gap:10px}
+.receipt-toolbar label{max-width:220px}.receipt-toolbar p{margin:0}
+.premium-receipt{box-sizing:border-box;overflow-wrap:anywhere;max-width:100%;font:10pt/1.4 Arial,sans-serif;color:#111;background:white}
+.receipt-preview .premium-receipt{margin:0 auto;padding:4mm;width:76mm;box-shadow:0 4px 20px #0002;border-radius:2px}
+.receipt-preview .premium-receipt.w58{width:54mm;font-size:9pt;padding:3mm}
+.receipt-preview .premium-receipt.wA4{width:186mm;padding:10mm;font-size:11pt}
+.premium-receipt .c{text-align:center}.premium-receipt .pre{white-space:pre-line}
+.premium-receipt .receipt-hotel{font-size:1.25em;line-height:1.25;margin:2mm 0}
+.premium-receipt .rt{font-size:1.05em;font-weight:700;letter-spacing:.055em;margin:3mm 0}
+.premium-receipt .rl{display:flex;justify-content:space-between;gap:2mm;padding:1mm 0;break-inside:avoid}
+.premium-receipt .rl>span{min-width:0;overflow-wrap:anywhere}
+.premium-receipt .rl>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.premium-receipt .tot{font-size:1.15em;font-weight:700;border-block:1px solid #222;padding:2mm 0;margin:1mm 0}
+.premium-receipt hr{border:0;border-top:1px dashed #777;margin:2mm 0}
+.premium-receipt .rcpt-logo{max-width:36mm;max-height:16mm;object-fit:contain}
+@media print{
+  body.printing-doc .premium-receipt{font:10pt/1.35 Arial,sans-serif;width:72mm;padding:2mm;margin:0;box-shadow:none;max-width:100%}
+  body.printing-doc .premium-receipt.w58{width:48mm;font-size:8.5pt;padding:1.5mm}
+  body.printing-doc .premium-receipt.wA4{width:100%;max-width:186mm;padding:4mm;font-size:11pt}
+  body.printing-doc .premium-receipt.wA4 .receipt-hotel{font-size:18pt}
+  body.printing-doc .premium-receipt.wA4 .rt{font-size:13pt}
+  .receipt-toolbar{display:none!important}
+}
