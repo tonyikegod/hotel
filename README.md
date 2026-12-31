@@ -326,7 +326,14 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
 - **From the front desk (T190).** Admin and front desk staff answer the same
   requests in the staff app under **Guest help**; the menu shows how many are
   waiting. The hotel sees which person answered, the guest sees only the
-  hotel. A hotel PC needs the internet for this screen and nothing else.
+  hotel. The inbox has a separate private-note composer and protects
+  unsent text when switching requests. If a send may have arrived but the
+  connection dropped, retry the exact action from the same tab; it is not
+  sent twice. A stale conversation is refreshed without losing the draft.
+  Drafts stay in this signed-in session only and are cleared on logout.
+  A hotel PC needs the internet for this screen and nothing else.
+  Run the dependency-free UI regression suite with
+  `node --test tools/test_guest_help_ux.js`.
 - **A link in the wrong hands.** Staff or the owner can replace a booking's
   private link. The old one stops working at once and the new one goes to the
   phone or email on the booking, at most three times a day.
@@ -1002,9 +1009,16 @@ notifications. It checks every 15 seconds; there is nothing to set up. The
 browser tab shows the count too, for example "(2) Palm View · HMS". Open the
 bell to see the last week's notifications:
 
-- Press one to go to the booking, room or page it is about. That also marks
-  it as read.
+- Press one to go straight to the booking, room or page it is about.
+  Marking it read happens in the background; a slow connection never
+  blocks opening the page.
 - **Mark all as read**, or **×** to remove one from your own list.
+- **Refresh** checks immediately. An unreachable server shows a warning
+  rather than an empty or falsely up-to-date list. Slow polls are not
+  started on top of one another, and older responses cannot undo a
+  confirmed read or removal.
+- Run the notification UI checks with
+  `node --test tools/test_staff_notification_ux.js`.
 - What one person reads or removes doesn't change anyone else's list.
 
 Who gets what:
@@ -2574,7 +2588,7 @@ The combined export includes outlets, menu recipes, departments, requests, the s
 
 **Equipment and budget (T223).** **Equipment** lists what the hotel owns, and each month's depreciation is worked out from what you typed: cost, worth at the end, how many months. Ask your accountant for those. **Budget** keeps a plan for each month of the financial year beside the actual figures; changing it makes a new version. In **Cash shifts**, a manager notes whether a cash difference is accepted or to be paid back. When "a second person must approve every journal" is on, it covers all of these. Questions for the accountant: [docs/finance-pinnacle-decisions.md](docs/finance-pinnacle-decisions.md); what was tested: [docs/finance-pinnacle-evidence.md](docs/finance-pinnacle-evidence.md).
 
-**Easier staff screens (T236).** *Stock* opens on what is in the store, with a search box, what is running low, and what departments are asking for; moving stock and the departments have pages of their own. *Room power* opens on the rooms; connecting a breaker, the Tuya keys and the device file are under *Set up*. *Setup* has *Backups & data* for the backups and the download of the hotel's data. On a phone every long list is shown as cards.
+**Easier staff screens (T236).** *Stock* opens on what is in the store, with a search box, what is running low, and what departments are asking for; moving stock and the departments have pages of their own. *Room power* opens on the rooms; connecting a breaker, the Tuya keys and the device file are under *Set up*. *Setup* has *Backups & data* for the backups and the download of the hotel's data. On a phone every long list, report and guest bill is shown as cards.
 
 **Reports don't hold up the desk (T237).** A long report used to open the hotel's records as if it were going to write, so a check-in or payment waited for it and could fail. Reports now only read, at most three run at once for a hotel, and sales are found by their day however many years came before. The tax report sends its bills a page at a time; its totals are always for the whole period, and the download for Excel has every bill. When something fails, staff read what to do next.
 
