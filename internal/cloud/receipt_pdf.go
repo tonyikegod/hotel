@@ -2,8 +2,14 @@ package cloud
 
 import (
 	"bytes"
+	"compress/zlib"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"strings"
+
+	"hms/internal/qr"
 )
 
 // The PDF uses only built-in PDF fonts and standard-library code. Thermal
@@ -39,6 +45,7 @@ type receiptPDFWriter struct {
 	pages []*receiptPDFPage
 	page  *receiptPDFPage
 	y     float64
+	logo  *receiptLogo
 }
 
 // PDF's built-in Courier has a fixed 0.6-em width. Escaped text is longer
@@ -153,40 +160,164 @@ func (w *receiptPDFWriter) row(label, value string) {
 	w.text(value, size, true)
 }
 
+// receiptLogo is bounded by the existing profile logo limits. Flatten alpha
+// onto white for reliable thermal printing; A4 retains the hotel's colors.
+type receiptLogo struct {
+	width, height, channels int
+	compressed              []byte
+}
+
+func makeReceiptLogo(data []byte, thermal bool) *receiptLogo {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 400 || cfg.Height > 400 || len(data) > 100<<10 {
+		return nil
+	}
+	im, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	channels := 3
+	if thermal {
+		channels = 1
+	}
+	pixels := make([]byte, 0, cfg.Width*cfg.Height*channels)
+	for y := im.Bounds().Min.Y; y < im.Bounds().Max.Y; y++ {
+		for x := im.Bounds().Min.X; x < im.Bounds().Max.X; x++ {
+			r, g, b, a := im.At(x, y).RGBA()
+			r, g, b = (r+65535-a)>>8, (g+65535-a)>>8, (b+65535-a)>>8
+			if thermal {
+				pixels = append(pixels, byte((299*r+587*g+114*b)/1000))
+			} else {
+				pixels = append(pixels, byte(r), byte(g), byte(b))
+			}
+		}
+	}
+	var buf bytes.Buffer
+	z := zlib.NewWriter(&buf)
+	if _, err := z.Write(pixels); err != nil {
+		return nil
+	}
+	if err := z.Close(); err != nil {
+		return nil
+	}
+	return &receiptLogo{cfg.Width, cfg.Height, channels, buf.Bytes()}
+}
+
+func (w *receiptPDFWriter) drawLogo() {
+	if w.logo == nil {
+		return
+	}
+	maxWidth, maxHeight := 128.0, 60.0
+	if w.paper.thermal {
+		maxWidth, maxHeight = 92, 43
+	}
+	scale := min(maxWidth/float64(w.logo.width), maxHeight/float64(w.logo.height))
+	width, height := float64(w.logo.width)*scale, float64(w.logo.height)*scale
+	x := (w.paper.width - width) / 2
+	w.ensure(height + 8)
+	fmt.Fprintf(&w.page.body, "q %.2f 0 0 %.2f %.2f %.2f cm /Logo Do Q\n", width, -height, x, w.y+height)
+	w.y += height + 8
+}
+
+func (w *receiptPDFWriter) centered(value string, size float64, bold bool) {
+	for _, line := range receiptWrap(value, int((w.paper.width-2*w.paper.margin)/(size*0.6))) {
+		w.ensure(size * 1.55)
+		font := "F1"
+		if bold {
+			font = "F2"
+		}
+		x := max(w.paper.margin, (w.paper.width-float64(len(pdfText(line)))*size*0.6)/2)
+		fmt.Fprintf(&w.page.body, "BT /%s %.2f Tf 1 0 0 -1 %.2f %.2f Tm (%s) Tj ET\n", font, size, x, w.y+size, pdfText(line))
+		w.y += size * 1.55
+	}
+}
+
+func (w *receiptPDFWriter) section(title string) {
+	w.ensure(w.paper.font*1.55 + 12)
+	width := w.paper.width - 2*w.paper.margin
+	fmt.Fprintf(&w.page.body, "q 0.93 g %.2f %.2f %.2f %.2f re f 0 g Q\n", w.paper.margin, w.y, width, w.paper.font*1.55+3)
+	w.y += 2
+	w.centered(title, w.paper.font, true)
+	w.y += 5
+}
+
+func (w *receiptPDFWriter) securityBand(rc receipt) {
+	if rc.Fingerprint == "" {
+		return
+	}
+	size := 5.5
+	if !w.paper.thermal {
+		size = 6
+	}
+	// Fine repeated text is a visual anti-copy cue, not a substitute for
+	// comparing the live verification fingerprint and financial totals.
+	w.ensure(size*1.55 + 5)
+	w.rule()
+	w.centered(strings.ToUpper(rc.Tenant.Slug)+" / "+rc.Fingerprint, size, false)
+	w.rule()
+}
+
+func (w *receiptPDFWriter) verifyQR(value string) {
+	matrix, err := qr.Matrix(value)
+	if err != nil || len(matrix) == 0 {
+		return
+	}
+	// 33 modules plus a four-module white quiet zone on all sides.
+	side := 102.0
+	if !w.paper.thermal {
+		side = 122
+	}
+	w.ensure(side + 12)
+	x := (w.paper.width - side) / 2
+	module := side / float64(len(matrix)+8)
+	fmt.Fprintf(&w.page.body, "q 1 g %.3f %.3f %.3f %.3f re f 0 g\n", x, w.y, side, side)
+	for y, row := range matrix {
+		for col, dark := range row {
+			if dark {
+				fmt.Fprintf(&w.page.body, "%.3f %.3f %.3f %.3f re f\n", x+float64(col+4)*module, w.y+float64(y+4)*module, module, module)
+			}
+		}
+	}
+	w.page.body.WriteString("Q\n")
+	w.y += side + 6
+}
+
 func receiptPDF(rc receipt) []byte {
 	paper, _ := receiptPaperFor("a4")
 	return receiptPDFForPaper(rc, paper)
 }
 
 func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
-	w := &receiptPDFWriter{paper: paper}
+	w := &receiptPDFWriter{paper: paper, logo: makeReceiptLogo(rc.Logo, paper.thermal)}
 	w.start()
-	titleSize := paper.font + 4
-	w.text(rc.Tenant.Name, titleSize, true)
+	w.drawLogo()
+	titleSize := paper.font + 5
+	w.centered(rc.Tenant.Name, titleSize, true)
 	for _, value := range []string{rc.Contact.Address, rc.Contact.Phone} {
 		if value != "" {
-			w.text(value, paper.font, false)
+			w.centered(value, paper.font, false)
 		}
 	}
-	w.rule()
+	w.securityBand(rc)
 	title := "PAYMENT RECEIPT"
 	if len(rc.Lines) == 0 {
 		title = "BOOKING SUMMARY"
 	}
-	w.text(title, paper.font+2, true)
-	w.text("NET AMOUNT RECEIVED", paper.font, false)
-	w.text(Naira(rc.Paid), paper.font+3, true)
+	w.centered(title, paper.font+2, true)
+	w.y += 4
+	w.centered("NET AMOUNT RECEIVED", paper.font, false)
+	w.centered(Naira(rc.Paid), paper.font+5, true)
 	w.text("Booking status: "+rc.State().Title, paper.font, false)
 	w.rule()
 	b := rc.Booking
-	w.text("BOOKING DETAILS", paper.font, true)
+	w.section("BOOKING DETAILS")
 	w.row("Booking", b.Ref)
 	w.row("Guest", b.Guest.Name)
 	w.row("Room", b.RoomType)
 	w.row("Check-in", prettyDate(b.CheckIn))
 	w.row("Check-out", prettyDate(b.CheckOut))
 	w.rule()
-	w.text("PAYMENT HISTORY", paper.font, true)
+	w.section("PAYMENT HISTORY")
 	if len(rc.Lines) == 0 {
 		w.text("No payment recorded yet", paper.font, false)
 	}
@@ -197,7 +328,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		w.y += 3
 	}
 	w.rule()
-	w.text("TOTALS", paper.font, true)
+	w.section("TOTALS")
 	w.row("Total bill", Naira(rc.Total))
 	if rc.Tax != 0 {
 		w.row("Taxes included", Naira(rc.Tax))
@@ -215,10 +346,17 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		w.text("PAID IN FULL", paper.font+1, true)
 	}
 	w.rule()
-	w.text("Private receipt link:", paper.font, false)
-	w.text(rc.Link, paper.font, false)
-	w.text("Updated "+rc.Printed+" WAT", paper.font, false)
-	w.text(Brand(), paper.font, true)
+	if rc.VerifyURL != "" {
+		w.section("VERIFY THIS RECEIPT")
+		w.verifyQR(rc.VerifyURL)
+		w.centered("SECURITY FINGERPRINT", paper.font-1, false)
+		w.centered(rc.Fingerprint, paper.font, true)
+		w.text(rc.VerifyURL, paper.font-1, false)
+		w.text("Compare current amounts and fingerprint.", paper.font-1, false)
+	}
+	w.securityBand(rc)
+	w.centered("Updated "+rc.Printed+" WAT", paper.font-1, false)
+	w.centered(Brand(), paper.font-1, true)
 	w.finish()
 
 	// PDF objects: catalog, pages, two fonts, info, then page/stream pairs.
@@ -226,6 +364,16 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		"<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>",
 		"<</Type/Font/Subtype/Type1/BaseFont/Courier-Bold/Encoding/WinAnsiEncoding>>",
 		"<</Title(Receipt " + pdfText(b.Ref) + ")/Producer(" + pdfText(Brand()) + ")>>"}
+	logoResource := ""
+	if w.logo != nil {
+		colorSpace := "/DeviceRGB"
+		if w.logo.channels == 1 {
+			colorSpace = "/DeviceGray"
+		}
+		logoResource = "/XObject<</Logo 6 0 R>>"
+		objects = append(objects, fmt.Sprintf("<</Type/XObject/Subtype/Image/Width %d/Height %d/ColorSpace%s/BitsPerComponent 8/Filter/FlateDecode/Length %d>>\nstream\n%sendstream",
+			w.logo.width, w.logo.height, colorSpace, len(w.logo.compressed), string(w.logo.compressed)+"\n"))
+	}
 	var kids strings.Builder
 	for i, p := range w.pages {
 		id := len(objects) + 1
@@ -234,7 +382,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		stream += fmt.Sprintf("BT /F1 %.2f Tf 1 0 0 -1 %.2f %.2f Tm (Page %d of %d) Tj ET\nQ\n",
 			paper.font-1, paper.margin, p.height-paper.margin/3, i+1, len(w.pages))
 		objects = append(objects,
-			fmt.Sprintf("<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Contents %d 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>>>", paper.width, p.height, id+1),
+			fmt.Sprintf("<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Contents %d 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>%s>>>>", paper.width, p.height, id+1, logoResource),
 			fmt.Sprintf("<</Length %d>>\nstream\n%sendstream", len(stream), stream))
 	}
 	objects[1] = fmt.Sprintf("<</Type/Pages/Kids[%s]/Count %d>>", kids.String(), len(w.pages))
