@@ -5,7 +5,7 @@ const hint=el('hint');
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
 const link=(text,href,cls)=>{const a=make('a',text,cls);a.href=href;return a};
 // The map asks only for what is in view; the server groups crowded places.
-const sum=h=>{const d=make('div');d.append(link(h.name,h.url),make('br'),h.address||'');if(h.phone)d.append(make('br'),link('Call','tel:'+h.phone));d.append(make('br'),'Online booking not available');return d};
+const sum=h=>{const d=make('div');d.append(link(h.name,h.url),make('br'),h.address||'');if(h.phone)d.append(make('br'),link('Call','tel:'+h.phone));d.append(make('br'),'No online booking yet');return d};
 // A number on the map: the towns behind it, each with its list.
 const nameOf=x=>x.name||(x.state==='FCT'?'Abuja (FCT)':x.state+' State'),hotels=n=>n===1?'1 hotel':n.toLocaleString('en')+' hotels';
 const title=a=>hotels(a.n)+(a.areas.length===1?' in '+nameOf(a.areas[0]):' in this area');
