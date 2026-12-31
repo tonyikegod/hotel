@@ -26,7 +26,7 @@ func receiptFingerprint(secret string, rc receipt) string {
 	data, _ := json.Marshal(struct {
 		Tenant                                        int64
 		Ref, Hotel, Guest, Status, In, Out, Room, Logo string
-		Total, Tax, Paid, Refunded, Balance            int64
+		Total, Tax, Paid, Refunded, Balance           int64
 		Lines                                         []receiptLine
 	}{
 		rc.Tenant.ID, rc.Booking.Ref, rc.Tenant.Name, rc.Booking.Guest.Name,

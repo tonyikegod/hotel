@@ -134,16 +134,16 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 			side := min(116, width-2*margin)
 			d.ensure(side+10)
 			mod := side / float64(len(matrix)+8)
-			x := (width-side)/2
-			d.page.Rect(x,d.y,side,side,pdfdoc.Hex("#ffffff"))
+			x := (width - side) / 2
+			d.page.Rect(x, d.y, side, side, pdfdoc.Hex("#ffffff"))
 			for yy, row := range matrix {
 				for xx, dark := range row {
 					if dark {
-						d.page.Rect(x+float64(xx+4)*mod,d.y+float64(yy+4)*mod,mod,mod,pdfdoc.Hex("#000000"))
+						d.page.Rect(x+float64(xx+4)*mod, d.y+float64(yy+4)*mod, mod, mod, pdfdoc.Hex("#000000"))
 					}
 				}
 			}
-			d.y += side+5
+			d.y += side + 5
 		}
 		d.center(code, size, true)
 		if verifyURL != "" {
@@ -158,10 +158,10 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 	d.rule()
 	d.center(name+" / "+v.Fingerprint+" / "+name, 5.5, false)
 	for i := 0; i < doc.Pages(); i++ {
-		doc.Page(i).TextRight(width-margin,height-margin/3,6,false,d.ink,fmt.Sprintf("Page %d of %d",i+1,doc.Pages()))
+		doc.Page(i).TextRight(width-margin, height-margin/3, 6, false, d.ink, fmt.Sprintf("Page %d of %d", i+1, doc.Pages()))
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type","application/pdf")
+	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `attachment; filename="hotel-receipt.pdf"`)
 	if verifyURL != "" {
 		w.Header().Set("X-Receipt-Verification", verifyURL)
@@ -170,20 +170,20 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 }
 
 type staffReceiptLayout struct {
-	doc *pdfdoc.Doc
-	page *pdfdoc.Page
-	margin,size,y float64
-	name,ref,fp string
-	ink,accent pdfdoc.Color
+	doc             *pdfdoc.Doc
+	page            *pdfdoc.Page
+	margin, size, y float64
+	name, ref, fp   string
+	ink, accent     pdfdoc.Color
 }
 
 func (d *staffReceiptLayout) start() {
 	d.page = d.doc.AddPage()
 	d.y = d.margin
-	d.page.Rect(d.margin,d.y,d.doc.W-2*d.margin,2,d.ink)
+	d.page.Rect(d.margin, d.y, d.doc.W-2*d.margin, 2, d.ink)
 	d.y += 8
 	if d.doc.Pages() > 1 {
-		d.center(d.name+" / "+d.ref,d.size,true)
+		d.center(d.name+" / "+d.ref, d.size, true)
 	}
 }
 
@@ -197,50 +197,50 @@ func (d *staffReceiptLayout) center(text string, size float64, bold bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	for _, line := range pdfdoc.Wrap(text,d.doc.W-2*d.margin,size,bold) {
+	for _, line := range pdfdoc.Wrap(text, d.doc.W-2*d.margin, size, bold) {
 		d.ensure(size*1.5)
-		d.y += size*1.5
-		d.page.Text((d.doc.W-pdfdoc.Width(line,size,bold))/2,d.y,size,bold,d.ink,line)
+		d.y += size * 1.5
+		d.page.Text((d.doc.W-pdfdoc.Width(line, size, bold))/2, d.y, size, bold, d.ink, line)
 	}
 }
 
 func (d *staffReceiptLayout) rule() {
 	d.ensure(10)
-	d.page.Line(d.margin,d.y+4,d.doc.W-d.margin,d.y+4,0.8,d.accent)
+	d.page.Line(d.margin, d.y+4, d.doc.W-d.margin, d.y+4, 0.8, d.accent)
 	d.y += 10
 }
 
-func (d *staffReceiptLayout) row(label,value string) {
-	avail := d.doc.W-2*d.margin
-	if pdfdoc.Width(label,d.size,false)+pdfdoc.Width(value,d.size,true)+8 <= avail {
+func (d *staffReceiptLayout) row(label, value string) {
+	avail := d.doc.W - 2*d.margin
+	if pdfdoc.Width(label, d.size, false)+pdfdoc.Width(value, d.size, true)+8 <= avail {
 		d.ensure(d.size*1.6)
-		d.y += d.size*1.6
-		d.page.Text(d.margin,d.y,d.size,false,d.ink,label)
-		d.page.TextRight(d.doc.W-d.margin,d.y,d.size,true,d.ink,value)
+		d.y += d.size * 1.6
+		d.page.Text(d.margin, d.y, d.size, false, d.ink, label)
+		d.page.TextRight(d.doc.W-d.margin, d.y, d.size, true, d.ink, value)
 		return
 	}
-	for _, text := range []string{label,value} {
-		for _, line := range pdfdoc.Wrap(text,avail,d.size,false) {
+	for _, text := range []string{label, value} {
+		for _, line := range pdfdoc.Wrap(text, avail, d.size, false) {
 			d.ensure(d.size*1.5)
-			d.y += d.size*1.5
-			d.page.Text(d.margin,d.y,d.size,false,d.ink,line)
+			d.y += d.size * 1.5
+			d.page.Text(d.margin, d.y, d.size, false, d.ink, line)
 		}
 	}
 }
 
 func staffReceiptMoney(kobo int64) string {
 	// Render exact minor units even for negative refunds/balances.
-	raw := strconv.FormatInt(kobo,10)
+	raw := strconv.FormatInt(kobo, 10)
 	sign := ""
-	if strings.HasPrefix(raw,"-") {
-		sign,raw = "-",raw[1:]
+	if strings.HasPrefix(raw, "-") {
+		sign, raw = "-", raw[1:]
 	}
-	for len(raw)<3 {
+	for len(raw) < 3 {
 		raw = "0"+raw
 	}
-	whole,minor := raw[:len(raw)-2],raw[len(raw)-2:]
-	for i:=len(whole)-3;i>0;i-=3 {
-		whole=whole[:i]+","+whole[i:]
+	whole, minor := raw[:len(raw)-2], raw[len(raw)-2:]
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + "," + whole[i:]
 	}
-	return sign+"NGN "+whole+"."+minor
+	return sign + "NGN " + whole + "." + minor
 }
