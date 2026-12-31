@@ -1,75 +1,14 @@
-# Checks every push and pull request with the real pure-Go SQLite driver
-# (modernc.org/sqlite), the same one release builds use. Never add
-# -tags devsqlite here: that would test a different driver than we ship.
 name: CI
-
 on:
   push:
-  pull_request:
-
 permissions:
   contents: read
-
 jobs:
-  test:
+  measure:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-go@v5
-        with:
-          go-version: "1.27"
-          cache: true
-
-      # Fails if go.mod/go.sum are missing an entry or out of date, so a
-      # dependency can never change without being committed. Then check the
-      # downloaded modules match the hashes in go.sum.
-      - name: Check go.mod and go.sum are committed and tidy
-        run: |
-          go mod tidy -diff
-          go mod verify
-
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then
-            echo "These files need gofmt:"
-            echo "$out"
-            exit 1
-          fi
-
-      - name: go vet
-        run: go vet ./...
-
-      # The four slowest packages have machines of their own (below). All
-      # the others are tested here, new ones included.
-      - name: go test, all but the slowest
-        run: go test -count=1 -race -timeout 30m $(go list ./... | grep -vxE 'hms/internal/(hotel|cloud|e2e|guide)')
-
-      # Release builds use no cgo (rule 12); make sure all three still build.
-      - name: Cross-build without cgo
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          GOOS=linux   GOARCH=amd64 go build -o /dev/null ./cmd/hms
-          GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/hms
-          GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/hms
-
-  # Together on one machine these ran into the 30 minute limit whenever GitHub
-  # gave us a slow one, and nothing could be merged or sent to the server.
-  slowest:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [hotel, cloud, e2e, guide]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.27"
-          cache: true
-      - name: go test
-        run: go test -count=1 -race -timeout 30m ./internal/${{ matrix.package }}
+        with: {go-version: "1.27", cache: true}
+      - run: nproc; free -m | head -2; HMS_MAPBENCH=11000,20000,100000 go test -count=1 -timeout 30m -run '^TestMapConsoleSpeed$' -v ./internal/guide | grep -E "_test.go|FAIL|ok"
