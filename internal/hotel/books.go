@@ -902,7 +902,7 @@ func named(list []JournalEntry, accounts []LedgerAccount) {
 // journal is the period's entries with their account names, read at one
 // moment.
 func (h *Hotel) journal(ctx context.Context, from, to string) ([]JournalEntry, []LedgerAccount, error) {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1296,7 +1296,7 @@ type CorrectionDay struct {
 
 // Corrections lists what changed on days already sent to QuickBooks.
 func (h *Hotel) Corrections(ctx context.Context) ([]CorrectionDay, error) {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, err
 	}

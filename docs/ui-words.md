@@ -42,6 +42,13 @@ pick the one a guest or a cleaner would use, then add it to this list.
 | Still to pay, Paid in full, To give back to the guest | balance due, settled, credit | The big number on a booking |
 | Take ₦19,500 cash | Post | Buttons say the amount and how; never just "Post" or "OK" |
 | Booked online | online, OTA | |
+| Bar or restaurant, Sold at | outlet | |
+| Cancel the order, Cancel the invoice | void an order or invoice | Status: "Cancelled" |
+| Remove an expense | void an expense | |
+| Rooms filled | occupancy | The share of the rooms, in percent |
+| Average price of a room sold | ADR | |
+| Income per room, sold or empty | RevPAR | |
+| Download for Excel | CSV | |
 | No-show | no_show | |
 | Close the day | night audit, day close | |
 | Ask the store | department request, requisition | |

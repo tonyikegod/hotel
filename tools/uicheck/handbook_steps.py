@@ -28,13 +28,13 @@ def staff(g, view, wait=1300):
 def by(g, words, tag="button"): return g.locator(tag + ":visible", has_text=words).first
 def center(loc): loc.evaluate("e=>e.scrollIntoView({block:'center'})"); return loc
 signin(g, "admin", PASS, "set-login")
-staff(g, "setup"); by(g, "Room types").click()
+staff(g, "setup")
 g.fill("input[x-model='rt.name']", "Standard"); g.fill("input[x-model='rt.rate']", "25000"); g.locator("input[x-model='rt.capacity']").fill("2")
 shot(g, "set-type", "input[x-model='rt.rate']", 700, top="input[x-model='rt.name']")
 uicheck.seed(U + "/h/palmviewhotel/staff")
-g.reload(); g.wait_for_timeout(1500); staff(g, "setup"); g.locator("button:visible", has_text=re.compile("^Rooms$")).first.click(); g.wait_for_timeout(500)
+g.reload(); g.wait_for_timeout(1500); staff(g, "setup"); g.locator(".pick select:visible").select_option("rooms"); g.wait_for_timeout(500); by(g, "Add a room").click()
 g.fill("input[x-model='rm.number']", "109"); shot(g, "set-room", "form:visible button.btn", 700, top="input[x-model='rm.number']")
-by(g, "Staff").click(); g.wait_for_timeout(600)
+g.locator(".pick select:visible").select_option("staff"); g.wait_for_timeout(600); by(g, "Add a person").click()
 g.fill("input[x-model='sf.username']", "blessing"); g.fill("input[x-model='sf.full_name']", "Blessing John"); g.fill("input[x-model='sf.password']", "a-new-password")
 shot(g, "set-staff", g.locator("select[x-model='sf.role']"), 640, top="input[x-model='sf.username']")
 

@@ -243,7 +243,7 @@ func isBank(a LedgerAccount) bool { return a.Type == AccMoney && a.Key != "cash"
 // BankStatement is a statement with its lines, what they were matched with
 // and what fits the rest.
 func (h *Hotel) BankStatement(ctx context.Context, id int64) (BankCheck, error) {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return BankCheck{}, err
 	}

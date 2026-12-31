@@ -301,7 +301,7 @@ type PartyAccount struct {
 // PartyAccount reads it.
 func (h *Hotel) PartyAccount(ctx context.Context, id int64) (PartyAccount, error) {
 	a := PartyAccount{Settle: []PartySettle{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return a, err
 	}
@@ -1000,7 +1000,7 @@ func (h *Hotel) PartyAges(ctx context.Context, kind, asOf string) (PartyAges, er
 	if d, err := time.Parse(dateLayout, asOf); err != nil || asOf > h.Today() || d.Year() < 2000 {
 		return r, invalid("choose a day up to today")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return r, err
 	}
@@ -1126,7 +1126,7 @@ func (h *Hotel) PartyStatement(ctx context.Context, id int64, from, to string) (
 	if err1 != nil || err2 != nil || b.Before(a) || b.Sub(a) > 2*366*24*time.Hour {
 		return s, invalid("choose dates up to two years apart")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return s, err
 	}

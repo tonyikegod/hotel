@@ -127,7 +127,7 @@ function accountsPage() {
           }
           this.acBooks = books;
           this.acAt = -1;
-          this.acReadAt = new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+          this.acReadAt = new Date().toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
         }
         this.acS = s;
         this.acBal = Object.fromEntries(s.trial.map(t => [t.key, t.closing_kobo]));

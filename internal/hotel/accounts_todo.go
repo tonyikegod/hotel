@@ -17,7 +17,7 @@ type AccountsTodo struct {
 // they may not do anything about is left out.
 func (h *Hotel) AccountsTodoFor(ctx context.Context, st Staff) ([]AccountsTodo, error) {
 	out := []AccountsTodo{}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, err
 	}

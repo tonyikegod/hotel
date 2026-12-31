@@ -34,7 +34,7 @@ func (h *Hotel) ReviewReceivables(ctx context.Context, property, asOf string, it
 	if err != nil || asOf > h.Today() || asOf < "2000-01-01" || !accountingTokenV1.MatchString(property) || len(items) > 100000 {
 		return empty, invalid("check the property, reporting day and open item count")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return empty, err
 	}
