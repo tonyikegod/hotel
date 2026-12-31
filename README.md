@@ -707,9 +707,7 @@ it is now.
 - **Invoices** print on A4, with the hotel's address, contacts and tax number
   at the top and bank details at the bottom (set in Setup → Invoices &
   receipts). They are stamped PAID or VOID.
-- **Bar and restaurant receipts** print on 80 mm or 58 mm thermal paper. Use
-  **Print bill** on an open order, **Print receipt** right after payment, or
-  print from *Closed today*.
+- **Bar, restaurant and guest payment receipts** have a preview with 58 mm, 80 mm and A4 choices. Use **Print / save PDF** in the device print dialog; choose matching printer paper, 100% scale and turn off browser headers/footers. Preview works offline; selecting a paper size does not modify hotel settings.
 
 ## Booking calendar
 
@@ -2301,7 +2299,7 @@ Owner API: `GET /owner/api/transfers`, `POST /owner/api/transfers/account`, `POS
 
 ### Receipts (T73)
 
-Guests who pay online or by transfer get a receipt link in their confirmation SMS and email: `/r/<private code>`, with a PDF to download. It is read from the hotel's bill each time, so refunds and voided payments show. Anyone holding the link can open it. Owners can also send one whenever staff take a payment (off at first, as each SMS costs money).
+Guests who pay online or by transfer get a receipt link in their confirmation SMS and email: `/r/<private code>`, with a complete payment history and a downloadable A4, 80 mm or 58 mm PDF. Thermal PDFs have their actual roll width and short receipts use a variable page height. Long receipts paginate without dropping earlier payments. The guest can share the private link on WhatsApp, choosing the recipient themselves; anyone holding the link can open it until it expires. It is read from the hotel's bill each time, so refunds and voided payments show. No automatic WhatsApp message or payment is triggered. Owners can also send one whenever staff take a payment (off at first, as each SMS costs money).
 
 ### Guest messages
 
