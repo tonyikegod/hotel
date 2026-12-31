@@ -108,8 +108,9 @@ func runCloud(args []string) error {
 	listen := fs.String("listen", env("HMS_LISTEN", "127.0.0.1:8080"), "listen address (Caddy proxies to this)")
 	domain := fs.String("domain", env("HMS_BASE_DOMAIN", ""), "platform domain for <slug>.<domain> pages")
 	publicURL := fs.String("public-url", env("HMS_PUBLIC_URL", "http://localhost:8080"), "public URL of the platform")
-	linkDays, _ := strconv.Atoi(os.Getenv("HMS_LINK_DAYS"))     // days after check-out a guest's private link works; unset is for good
-	openHotels, _ := strconv.Atoi(os.Getenv("HMS_OPEN_HOTELS")) // advanced: by default set by the memory
+	linkDays, _ := strconv.Atoi(os.Getenv("HMS_LINK_DAYS"))      // days after check-out a guest's private link works; unset is for good
+	helpKeep, _ := strconv.Atoi(os.Getenv("HMS_HELP_KEEP_DAYS")) // days the words of a closed request for help are kept; unset is for good
+	openHotels, _ := strconv.Atoi(os.Getenv("HMS_OPEN_HOTELS"))  // advanced: by default set by the memory
 	trustProxy := fs.Bool("trust-proxy", env("HMS_TRUST_PROXY", "") == "1", "trust X-Forwarded-For (behind Caddy)")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	adminRole := fs.String("role", "", "with -create-admin: super, reviewer (directory records), support, finance or marketing; a new admin is super, an existing one keeps their role")
@@ -124,7 +125,7 @@ func runCloud(args []string) error {
 	cfg := cloud.Config{
 		ReleaseSource: os.Getenv("HMS_RELEASE_SOURCE"),
 		DataDir:       *data, BaseDomain: *domain, PublicURL: *publicURL,
-		OpenHotels: openHotels, LinkDays: linkDays,
+		OpenHotels: openHotels, LinkDays: linkDays, HelpKeepDays: helpKeep,
 		Secret: os.Getenv("HMS_SECRET"), TrustProxy: *trustProxy,
 		PreviousSecrets: strings.Split(os.Getenv("HMS_SECRET_PREVIOUS"), ","),
 		BackupDir:       backupFolder(*backupDir, *data),

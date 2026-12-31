@@ -82,7 +82,7 @@ func TestHelpAnswerAndMessageAreOneStep(t *testing.T) {
 	}
 	m := helpMove{who: "hotel", Do: "wrote", Once: "once-0001"}
 	write := func(also func(*sql.Tx) error) (bool, error) {
-		return s.writeHelp(ctx, r, m, "Come from 2pm", "waiting_guest", stamp(s.now()), "", stamp(s.now()), "", false, false, also)
+		return s.writeHelp(ctx, r, m, "Come from 2pm", "waiting_guest", stamp(s.now()), "", stamp(s.now()), "", false, false, "", false, also)
 	}
 	if ok, err := write(func(tx *sql.Tx) error {
 		if err := s.guests.put(ctx, tx, guestJob{tenant: 1, purpose: "help", booking: r.Ref, dedupe: "help|x", SMS: "x"}); err != nil {
@@ -146,4 +146,75 @@ func TestHelpListsStayQuick(t *testing.T) {
 		}
 	}
 	t.Logf("a page of one hotel's requests out of 10,000: %s", time.Since(start)/100)
+}
+
+// A very long conversation is read back a page at a time, and old words go
+// only when the operator chose so, only from requests that are over (T193).
+func TestLongAndOldRequests(t *testing.T) {
+	s, _ := consoleServer(t)
+	ctx := context.Background()
+	now := time.Now()
+	add := func(code, status string, days int) (id int64) {
+		at := stamp(now.AddDate(0, 0, -days))
+		res, err := s.control.db.Exec(`INSERT INTO guest_help(code,tenant_id,booking_ref,about,status,created_at,updated_at) VALUES(?,1,'BK-1','other',?,?,?)`, code, status, at, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ = res.LastInsertId()
+		return id
+	}
+	line := func(id int64, n int) {
+		if _, err := s.control.db.Exec(`INSERT INTO guest_help_log(help_id,who,did,words,once,created_at) VALUES(?,'guest','wrote',?,?,?)`, id, fmt.Sprint("line ", n), fmt.Sprint("once-", n), stamp(now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long := add("HR-LONG", "waiting_hotel", 400)
+	for n := range 2*helpLogMost + 50 {
+		line(long, n)
+	}
+	seen, before, pages := map[string]bool{}, int64(0), 0
+	for {
+		lines, err := s.helpLog(ctx, long, true, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(lines) == 0 {
+			break
+		}
+		if pages++; pages > 3 {
+			t.Fatal("it never ends")
+		}
+		for _, l := range lines {
+			if seen[l.Words] {
+				t.Fatal("twice:", l.Words)
+			}
+			seen[l.Words] = true
+		}
+		before = lines[0].ID
+	}
+	if len(seen) != 2*helpLogMost+50 {
+		t.Fatal("lines lost:", len(seen))
+	}
+
+	old, recent, open := add("HR-OLD", "closed", 200), add("HR-NEW", "resolved", 20), add("HR-OPEN", "waiting_guest", 400)
+	for _, id := range []int64{old, recent, open} {
+		line(id, 1)
+	}
+	kept := func(id int64) bool {
+		l, err := s.helpLog(ctx, id, true, 0)
+		if err != nil || len(l) == 0 {
+			t.Fatal("the record itself went", err)
+		}
+		return l[len(l)-1].Words != ""
+	}
+	if n, err := s.forgetHelp(ctx, 0); n != 0 || err != nil || !kept(old) {
+		t.Fatal("nothing may go before the owner chooses", n, err)
+	}
+	// Never less than a guest may still write.
+	if n, err := s.forgetHelp(ctx, 1); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if kept(old) || !kept(recent) || !kept(open) || !kept(long) {
+		t.Error("the wrong words went:", kept(old), kept(recent), kept(open), kept(long))
+	}
 }

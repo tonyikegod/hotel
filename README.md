@@ -341,6 +341,14 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**Working on requests together (T193).** Anyone who may answer can take a
+request, take it over, give it back or mark it urgent (first in the list, no
+deadline changes). Whoever answers first has it. The guest never sees any of
+this. The screen says whether the message to the guest is on its way, was
+passed to the SMS or email company, or could not be sent. The words of a
+request that is over are kept for good unless `HMS_HELP_KEEP_DAYS` says for how
+many days (at least 90); what was done, and when, always stays.
+
 **Private links (T197).** A replaced link opens nothing, anywhere: the page
 about the bank transfer ends with it, and no page shows the new one, which only
 goes to the phone or email on the booking. Links work for as long as the

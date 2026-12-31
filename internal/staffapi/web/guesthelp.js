@@ -1,6 +1,7 @@
 // Guests who ask for help from their booking page (#/guesthelp, T190).
 // Loaded with guesthelp.html when first opened. The requests are kept on
 // ghms.ng, so on a hotel PC this screen needs the internet.
+const GH_MARKS = { took: 'It is yours', gave_back: 'Given back', urgent: 'Marked urgent', not_urgent: 'No longer urgent' };
 function guestHelpPage() {
   return {
     gh: null, ghState: 'loading', ghError: '', ghShow: 'open', ghPageNo: 1, ghOne: null, ghText: '', ghOnce: '', ghRef: '',
@@ -18,12 +19,18 @@ function guestHelpPage() {
     ghGo(n) { this.ghPageNo = n; this.loadGuestHelp(); },
     ghWord(r) { return r.status === 'waiting_hotel' ? (r.late ? 'Late: answer now' : 'Waiting for us') : { looking: 'We are looking', waiting_guest: 'Answered', resolved: 'Sorted out', closed: 'Closed' }[r.status]; },
     ghWho(l) { return l.private ? 'Private note' + (l.by ? ' by ' + l.by : '') : { guest: 'Guest', hotel: l.by || 'Hotel', ghms: 'ghms.ng support' }[l.who]; },
-    ghSaid(l) { return l.words || { looking: 'Said we are looking into it.', solved: 'Closed the request.', ghms_asked: 'Asked ghms.ng to look too.' }[l.did] || ''; },
+    ghSaid(l) { return l.words || { looking: 'Said we are looking into it.', solved: 'Closed the request.', ghms_asked: 'Asked ghms.ng to look too.', took: 'Took this request.', gave_back: 'Gave it back.', urgent: 'Marked it urgent.', not_urgent: 'Took off the urgent mark.' }[l.did] || ''; },
     async ghOpen(id) {
       const r = await this.run(() => this.send('GET', '/help/' + id));
       if (!r) return;
       this.ghOne = r; this.ghText = ''; this.ghOnce = requestID();
       this.$nextTick(() => { const el = document.getElementById('gh-one'); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } });
+    },
+    ghMe() { return (this.me?.full_name || '').trim() || this.me?.username; },
+    // A long conversation opens at its newest lines.
+    async ghEarlier() {
+      const one = this.ghOne, r = await this.run(() => this.send('GET', '/help/' + one.request.id + '?before=' + one.log[0].id));
+      if (r && this.ghOne === one) { one.log = [...r.log, ...one.log]; one.earlier = r.earlier; }
     },
     // The words stay in the box when sending fails, and the same number goes
     // with them again, so an answer that did arrive isn't sent twice.
@@ -32,8 +39,8 @@ function guestHelpPage() {
       this.busy = true;
       try {
         const r = await this.api('POST', '/help/' + this.ghOne.request.id, { rev: this.ghOne.request.rev, do: what, words: this.ghText, once: this.ghOnce });
-        this.ghOne = r; this.ghText = ''; this.ghOnce = requestID();
-        this.toast(what === 'note' ? 'Note saved' : what === 'looking' ? 'The guest can see we are looking into it' : r.told ? 'Sent. The guest gets a message to read it.' : 'Saved on their booking page. We could not message this guest, so please call them.');
+        this.ghOne = r; if (!GH_MARKS[what]) this.ghText = ''; this.ghOnce = requestID();
+        this.toast(GH_MARKS[what] || (what === 'note' ? 'Note saved' : what === 'looking' ? 'The guest can see we are looking into it' : r.told ? 'Sent. The guest gets a message to read it.' : 'Saved on their booking page. We could not message this guest, so please call them.'));
         await this.loadGuestHelp(); this.refreshStatus();
       } catch (e) {
         this.toast(e.message, true);

@@ -30,7 +30,8 @@ type HelpAnswer struct {
 // GuestHelp is the hotel's side of its guests' requests, as JSON.
 type GuestHelp interface {
 	List(ctx context.Context, show string, page int) (json.RawMessage, error)
-	Open(ctx context.Context, id int64) (json.RawMessage, error)
+	// Open gives one request; before is a line to read back from, or 0.
+	Open(ctx context.Context, id, before int64) (json.RawMessage, error)
 	Answer(ctx context.Context, id int64, a HelpAnswer) (json.RawMessage, error)
 	// NewLink ends a booking's private link and sends the guest another.
 	NewLink(ctx context.Context, ref, by string) (json.RawMessage, error)
@@ -67,8 +68,8 @@ func (a *API) helpList(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 		return
 	}
 	show := "open"
-	if r.URL.Query().Get("show") == "done" {
-		show = "done"
+	if s := r.URL.Query().Get("show"); s == "done" || s == "free" {
+		show = s
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	v, err := h.List(r.Context(), show, min(max(page, 1), 1000))
@@ -81,7 +82,8 @@ func (a *API) helpOpen(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	v, err := h.Open(r.Context(), id)
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	v, err := h.Open(r.Context(), id, max(before, 0))
 	a.raw(w, v, err)
 }
 

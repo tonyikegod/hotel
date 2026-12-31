@@ -40,13 +40,13 @@ func (c staffHelp) List(ctx context.Context, show string, page int) (json.RawMes
 	return c.with(ctx, func(t Tenant) (map[string]any, error) { return c.s.hotelHelpList(ctx, t, show, page) })
 }
 
-func (c staffHelp) Open(ctx context.Context, id int64) (json.RawMessage, error) {
-	return c.with(ctx, func(t Tenant) (map[string]any, error) { return c.s.hotelHelp(ctx, t, id, nil) })
+func (c staffHelp) Open(ctx context.Context, id, before int64) (json.RawMessage, error) {
+	return c.with(ctx, func(t Tenant) (map[string]any, error) { return c.s.hotelHelp(ctx, t, id, nil, before) })
 }
 
 func (c staffHelp) Answer(ctx context.Context, id int64, a staffapi.HelpAnswer) (json.RawMessage, error) {
 	return c.with(ctx, func(t Tenant) (map[string]any, error) {
-		return c.s.hotelHelp(ctx, t, id, &helpMove{Rev: a.Rev, Do: a.Do, Words: a.Words, Once: a.Once, who: "hotel", by: clip(a.By, 80)})
+		return c.s.hotelHelp(ctx, t, id, &helpMove{Rev: a.Rev, Do: a.Do, Words: a.Words, Once: a.Once, who: "hotel", by: clip(a.By, 80)}, 0)
 	})
 }
 
@@ -65,7 +65,7 @@ func (s *Server) edgeHelpRoutes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("GET /edge/v1/help/{id}", s.edgeAuth(func(w http.ResponseWriter, r *http.Request, t Tenant) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		v, err := staffHelp{s, t.ID}.Open(r.Context(), id)
+		v, err := staffHelp{s, t.ID}.Open(r.Context(), id, helpBefore(r))
 		raw(w, v, err)
 	}))
 	m.HandleFunc("POST /edge/v1/help/{id}", s.edgeAuth(func(w http.ResponseWriter, r *http.Request, t Tenant) {

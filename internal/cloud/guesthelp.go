@@ -66,12 +66,15 @@ type helpRequest struct {
 	Late     bool   `json:"late"` // the hotel should have answered by now
 	Created  string `json:"created_at"`
 	Updated  string `json:"updated_at"`
+	Taken    string `json:"taken_by"` // T193: who deals with it, for the hotel and support
+	Urgent   bool   `json:"urgent"`
 
 	tenant     int64
 	told, seen string
 }
 
 type helpLine struct {
+	ID      int64  `json:"id"`
 	Who     string `json:"who"` // guest, hotel or ghms
 	Did     string `json:"did"`
 	Words   string `json:"words"`
@@ -92,10 +95,10 @@ func (r helpRequest) AboutName() string {
 // Open says whether the guest can still write in it.
 func (r helpRequest) Open() bool { return r.Status != "closed" }
 
-const helpCols = `r.id,r.code,r.tenant_id,r.booking_ref,r.about,r.status,r.platform,r.rev,r.due_at,r.told_at,r.seen_at,r.created_at,r.updated_at`
+const helpCols = `r.id,r.code,r.tenant_id,r.booking_ref,r.about,r.status,r.platform,r.rev,r.due_at,r.told_at,r.seen_at,r.created_at,r.updated_at,r.taken_by,r.urgent`
 
 func (s *Server) scanHelp(row interface{ Scan(...any) error }) (r helpRequest, err error) {
-	err = row.Scan(&r.ID, &r.Code, &r.tenant, &r.Ref, &r.About, &r.Status, &r.Platform, &r.Rev, &r.Due, &r.told, &r.seen, &r.Created, &r.Updated)
+	err = row.Scan(&r.ID, &r.Code, &r.tenant, &r.Ref, &r.About, &r.Status, &r.Platform, &r.Rev, &r.Due, &r.told, &r.seen, &r.Created, &r.Updated, &r.Taken, &r.Urgent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, hotel.ErrNotFound
 	}
@@ -124,9 +127,10 @@ func (s *Server) helpList(ctx context.Context, where string, args ...any) ([]hel
 	return out, rows.Err()
 }
 
-// helpLog is what was said, the oldest first. Notes only when asked for.
-func (s *Server) helpLog(ctx context.Context, id int64, notes bool) ([]helpLine, error) {
-	rows, err := s.control.db.QueryContext(ctx, `SELECT who,did,words,private,created_at,CASE WHEN ?1 AND who='hotel' THEN by_name ELSE '' END FROM (SELECT * FROM guest_help_log WHERE help_id=?2 AND (?1 OR private=0) ORDER BY id DESC LIMIT ?3) ORDER BY id`, notes, id, helpLogMost)
+// helpLog is what was said, the oldest first: the newest lines, or those
+// before one when before isn't 0. Notes only when asked for.
+func (s *Server) helpLog(ctx context.Context, id int64, notes bool, before int64) ([]helpLine, error) {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT id,who,did,words,private,created_at,CASE WHEN ?1 AND who='hotel' THEN by_name ELSE '' END FROM (SELECT * FROM guest_help_log WHERE help_id=?2 AND (?1 OR private=0) AND (?4=0 OR id<?4) ORDER BY id DESC LIMIT ?3) ORDER BY id`, notes, id, helpLogMost, before)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +138,7 @@ func (s *Server) helpLog(ctx context.Context, id int64, notes bool) ([]helpLine,
 	out := []helpLine{}
 	for rows.Next() {
 		var l helpLine
-		if err := rows.Scan(&l.Who, &l.Did, &l.Words, &l.Private, &l.At, &l.By); err != nil {
+		if err := rows.Scan(&l.ID, &l.Who, &l.Did, &l.Words, &l.Private, &l.At, &l.By); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -146,7 +150,7 @@ func (s *Server) helpLog(ctx context.Context, id int64, notes bool) ([]helpLine,
 // or ok=false when that can't be done now.
 func helpNext(status, who, do string, private bool) (next string, ok bool) {
 	if private {
-		return status, who != "guest" && do == "note" // also on a closed one
+		return status, who != "guest" && (do == "note" || status != "closed") // a note also on a closed one
 	}
 	if status == "closed" {
 		return "", false
@@ -167,6 +171,10 @@ func helpNext(status, who, do string, private bool) (next string, ok bool) {
 	}
 	return "", false
 }
+
+// quietMoves are for the people answering: the guest never sees them, and
+// they change neither whose turn it is nor the deadline (T193).
+var quietMoves = map[string]bool{"note": true, "took": true, "gave_back": true, "urgent": true, "not_urgent": true}
 
 // cleanHelp tidies what was written, keeping its lines, and takes out
 // anything that is a card number: it must never be kept or shown to staff.
@@ -314,7 +322,10 @@ func (s *Server) moveHelp(ctx context.Context, r helpRequest, m helpMove) (told 
 	if err != nil {
 		return false, err
 	}
-	private := m.Do == "note"
+	private := quietMoves[m.Do]
+	if private && m.Do != "note" {
+		words = "" // nothing is hidden in a mark
+	}
 	if words == "" && (m.Do == "wrote" || m.Do == "note" || m.Do == "resolved") {
 		return false, bad("write something first")
 	}
@@ -362,6 +373,29 @@ func (s *Server) moveHelp(ctx context.Context, r helpRequest, m helpMove) (told 
 			}
 			return false, bad("that can't be done with this request now")
 		}
+		// Whoever answers first is dealing with it, unless somebody already is.
+		taken, urgent, me := r.Taken, r.Urgent, m.by
+		if m.who == "ghms" {
+			me = Brand() + " support" // the hotel isn't shown the person
+		}
+		switch m.Do {
+		case "took":
+			ok = taken != me
+			taken = me
+		case "gave_back":
+			ok = taken != ""
+			taken = ""
+		case "urgent", "not_urgent":
+			ok = urgent != (m.Do == "urgent")
+			urgent = !urgent
+		case "wrote", "looking", "resolved":
+			if m.who != "guest" && taken == "" {
+				taken = me
+			}
+		}
+		if !ok {
+			return false, bad("that is already so")
+		}
 		now, due, platform := stamp(s.now()), r.Due, r.Platform
 		switch {
 		case private:
@@ -392,7 +426,7 @@ func (s *Server) moveHelp(ctx context.Context, r helpRequest, m helpMove) (told 
 		if m.who == "guest" {
 			seen = now
 		}
-		won, err := s.writeHelp(ctx, r, m, words, next, now, due, toldAt, seen, platform, private, func(tx *sql.Tx) error {
+		won, err := s.writeHelp(ctx, r, m, words, next, now, due, toldAt, seen, platform, private, taken, urgent, func(tx *sql.Tx) error {
 			if !send {
 				return nil
 			}
@@ -423,14 +457,14 @@ func (s *Server) moveHelp(ctx context.Context, r helpRequest, m helpMove) (told 
 	}
 }
 
-func (s *Server) writeHelp(ctx context.Context, r helpRequest, m helpMove, words, next, now, due, told, seen string, platform, private bool, also func(*sql.Tx) error) (bool, error) {
+func (s *Server) writeHelp(ctx context.Context, r helpRequest, m helpMove, words, next, now, due, told, seen string, platform, private bool, taken string, urgent bool, also func(*sql.Tx) error) (bool, error) {
 	tx, err := s.control.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE guest_help SET status=?,platform=?,rev=rev+1,due_at=?,told_at=?,seen_at=max(seen_at,?),updated_at=CASE WHEN ? THEN updated_at ELSE ? END WHERE id=? AND rev=?`,
-		next, platform, due, told, seen, private, now, r.ID, r.Rev)
+	res, err := tx.ExecContext(ctx, `UPDATE guest_help SET taken_by=?,urgent=?,status=?,platform=?,rev=rev+1,due_at=?,told_at=?,seen_at=max(seen_at,?),updated_at=CASE WHEN ? THEN updated_at ELSE ? END WHERE id=? AND rev=?`,
+		taken, urgent, next, platform, due, told, seen, private, now, r.ID, r.Rev)
 	if err != nil {
 		return false, err
 	}
@@ -535,7 +569,7 @@ func (s *Server) guestHelp(w http.ResponseWriter, r *http.Request) {
 	threads, open := []helpThread{}, 0
 	for _, x := range list {
 		th := helpThread{helpRequest: x, CanGHMS: x.Late && !x.Platform, DueText: lagosTime(x.Due)}
-		if th.Lines, err = s.helpLog(ctx, x.ID, false); err != nil {
+		if th.Lines, err = s.helpLog(ctx, x.ID, false, 0); err != nil {
 			s.writeErr(w, err)
 			return
 		}
@@ -562,13 +596,26 @@ func (s *Server) helpWaiting(ctx context.Context, tenant int64, ref string) (ans
 
 // helpFull is a request with the booking beside it, read from the hotel's own
 // records now.
-func (s *Server) helpFull(ctx context.Context, t Tenant, r helpRequest) (map[string]any, error) {
+func (s *Server) helpFull(ctx context.Context, t Tenant, r helpRequest, before int64) (map[string]any, error) {
 	out := map[string]any{"request": r, "about": r.AboutName()}
-	lines, err := s.helpLog(ctx, r.ID, true)
+	lines, err := s.helpLog(ctx, r.ID, true, before)
 	if err != nil {
 		return nil, err
 	}
-	out["log"] = lines
+	out["log"], out["earlier"] = lines, false
+	if len(lines) == helpLogMost {
+		var more bool
+		if err := s.control.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM guest_help_log WHERE help_id=? AND id<?)`, r.ID, lines[0].ID).Scan(&more); err != nil {
+			return nil, err
+		}
+		out["earlier"] = more
+	}
+	if before != 0 {
+		return out, nil // only the older lines
+	}
+	// How the last message to this guest is doing: "waiting", "sent" (the SMS
+	// or email company took it, which is not the guest reading it) or "failed".
+	out["message"] = s.messageState(ctx, t.ID, r.Ref, "help")
 	h, err := s.hotelDB(t)
 	if err != nil {
 		return nil, err
@@ -597,11 +644,15 @@ func (s *Server) ownerHelpList(w http.ResponseWriter, r *http.Request, t Tenant)
 }
 
 // hotelHelpList is a page of a hotel's requests: those to answer, the most
-// pressing first, or (show "done") those sorted out.
+// pressing first, those nobody took (show "free") or those sorted out (show
+// "done").
 func (s *Server) hotelHelpList(ctx context.Context, t Tenant, show string, page int) (map[string]any, error) {
-	where, order := `r.tenant_id=? AND r.status IN ('waiting_hotel','looking','waiting_guest')`, `r.status='waiting_guest',r.due_at,r.id`
-	if show == "done" {
+	where, order := `r.tenant_id=? AND r.status IN ('waiting_hotel','looking','waiting_guest')`, `r.status='waiting_guest',r.urgent DESC,r.due_at,r.id`
+	switch show {
+	case "done":
 		where, order = `r.tenant_id=? AND r.status IN ('resolved','closed')`, helpDoneOrder
+	case "free": // nobody is dealing with it yet
+		where = `r.tenant_id=? AND r.status IN ('waiting_hotel','looking') AND r.taken_by=''`
 	}
 	var total int
 	if err := s.control.db.QueryRowContext(ctx, `SELECT count(*) FROM guest_help r WHERE `+where, t.ID).Scan(&total); err != nil {
@@ -643,13 +694,19 @@ func (s *Server) ownerHelp(w http.ResponseWriter, r *http.Request, t Tenant) {
 		}
 		m.who, m.by = "hotel", "Owner"
 	}
-	v, err := s.hotelHelp(r.Context(), t, id, m)
+	v, err := s.hotelHelp(r.Context(), t, id, m, helpBefore(r))
 	s.reply(w, v, err)
 }
 
+// helpBefore is the line a longer conversation is read back from.
+func helpBefore(r *http.Request) int64 {
+	n, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	return max(n, 0)
+}
+
 // hotelHelp opens one of a hotel's own requests, after a move when m is one.
-func (s *Server) hotelHelp(ctx context.Context, t Tenant, id int64, m *helpMove) (map[string]any, error) {
-	return s.oneHelp(ctx, t, `r.id=? AND r.tenant_id=?`, []any{id, t.ID}, m)
+func (s *Server) hotelHelp(ctx context.Context, t Tenant, id int64, m *helpMove, before int64) (map[string]any, error) {
+	return s.oneHelp(ctx, t, `r.id=? AND r.tenant_id=?`, []any{id, t.ID}, m, before)
 }
 
 // adminHelp is ghms.ng support's side: only requests a guest asked ghms.ng
@@ -675,7 +732,7 @@ func (s *Server) adminHelp(w http.ResponseWriter, r *http.Request, a Admin) {
 		}
 		m.who, m.by = "ghms", a.Email
 	}
-	v, err := s.oneHelp(r.Context(), t, `r.id=? AND r.platform=1`, []any{id}, m)
+	v, err := s.oneHelp(r.Context(), t, `r.id=? AND r.platform=1`, []any{id}, m, helpBefore(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -689,7 +746,7 @@ func (s *Server) adminHelp(w http.ResponseWriter, r *http.Request, a Admin) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any, m *helpMove) (map[string]any, error) {
+func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any, m *helpMove, before int64) (map[string]any, error) {
 	one := func() (helpRequest, error) {
 		return s.scanHelp(s.control.db.QueryRowContext(ctx, `SELECT `+helpCols+` FROM guest_help r WHERE `+where, args...))
 	}
@@ -706,7 +763,7 @@ func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any
 			return nil, err
 		}
 	}
-	full, err := s.helpFull(ctx, t, x)
+	full, err := s.helpFull(ctx, t, x, before)
 	if err != nil {
 		return nil, err
 	}
@@ -714,4 +771,22 @@ func (s *Server) oneHelp(ctx context.Context, t Tenant, where string, args []any
 		full["told"] = told
 	}
 	return full, nil
+}
+
+// forgetHelp empties the words of requests closed longer ago than the
+// operator chose to keep them (HMS_HELP_KEEP_DAYS). It is off until they
+// choose. What was asked about, when, and what was done stay on record; an
+// open request, or one the guest can still open again, is never touched. A
+// little at a time, so it holds nothing up.
+func (s *Server) forgetHelp(ctx context.Context, days int) (int64, error) {
+	if days <= 0 {
+		return 0, nil
+	}
+	before := stamp(s.now().AddDate(0, 0, -max(days, helpDays)))
+	res, err := s.control.db.ExecContext(ctx, `UPDATE guest_help_log SET words='' WHERE id IN (SELECT l.id FROM guest_help_log l JOIN guest_help r ON r.id=l.help_id
+		WHERE r.status IN ('resolved','closed') AND r.updated_at<? AND l.words!='' LIMIT 500)`, before)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
