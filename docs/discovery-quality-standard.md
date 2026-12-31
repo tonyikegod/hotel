@@ -68,6 +68,9 @@ At least 299 questions, all right, are needed before anyone may say "99%".
 200 are not enough. 1,000 are better, spread over states, small towns,
 misspellings and shared names.
 
+For places, facilities and questions that should be asked back, use
+`hms search people` instead: [search-people.md](search-people.md).
+
 ## The frozen start
 
 Main at `d5e559c`, made-up directories, cgo test driver.
