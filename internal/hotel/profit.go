@@ -446,7 +446,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 					c = place[centreNone]
 				}
 				into[cell{c, hp.key}] += part
-				if sharedBy != nil && c == centreShared {
+				if sharedBy != nil && c == place[centreShared] {
 					sharedBy[hp.rule] += part
 				}
 			}
