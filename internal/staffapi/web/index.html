@@ -3047,6 +3047,7 @@
     <div class="c" x-show="profile && profile.logo"><img class="rcpt-logo" :src="profile && profile.logo" alt=""></div>
     <div class="c receipt-hotel"><b x-text="hotel"></b></div><div class="c pre" x-text="printing.s.header"></div>
     <div class="c rt" x-text="printing.p.kind==='refund' ? 'REFUND' : 'PAYMENT RECEIPT'"></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.p.ref + '-' + printing.p.id + ' · ' + hotel"></div>
     <div class="rl"><span>No.</span><span x-text="printing.p.ref + '-' + printing.p.id"></span></div>
     <div class="rl"><span>Date</span><span x-text="fmtDate(printing.p.at) + ', ' + fmtClock(printing.p.at)"></span></div>
     <div class="rl"><span>Guest</span><span x-text="printing.p.guest"></span></div><div class="rl"><span>Room</span><span x-text="printing.p.room"></span></div>
@@ -3055,6 +3056,8 @@
     <div class="rl" x-show="printing.p.reference"><span>Slip</span><span x-text="printing.p.reference"></span></div>
     <div class="rl"><span x-text="printing.f.balance_kobo < 0 ? 'Owed to guest now' : 'Still to pay now'"></span><span x-text="naira(Math.abs(printing.f.balance_kobo))"></span></div>
     <hr><div x-text="'Recorded by ' + (printing.p.staff_name || 'the system')"></div><div x-show="printing.again" x-text="'Printed again ' + fmtDate(new Date().toISOString())"></div>
+    <div class="receipt-reconcile"><b>Hotel record reference</b><div x-text="printing.p.ref + '-' + printing.p.id"></div><small>Verify this staff copy at the hotel desk.</small></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.p.ref + '-' + printing.p.id + ' · ' + hotel"></div>
     <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
   </div>
   </template>
@@ -3065,6 +3068,7 @@
     <div class="c receipt-hotel"><b x-text="hotel"></b></div>
     <div class="c pre" x-text="printing.s.header"></div>
     <div class="c rt" x-text="receiptTitle(printing.o).toUpperCase()"></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.o.ref + ' · ' + hotel"></div>
     <div x-text="printing.o.outlet + ' · ' + (printing.o.label || printing.o.ref)"></div>
     <div x-text="fmtTime(printing.o.closed_at || printing.printed) + ' · ' + printing.o.staff_name"></div>
     <hr>
@@ -3083,7 +3087,8 @@
     <div x-show="printing.o.status==='paid' && printing.o.method!=='split'" x-text="'Paid by ' + method(printing.o.method)"></div>
     <div x-show="printing.o.status==='charged'" x-text="'Charged to room ' + printing.o.room_number + ' · ' + printing.o.guest_name"></div>
     <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
-    <div class="c" x-text="printing.o.ref"></div>
+    <div class="receipt-reconcile"><b>Hotel record reference</b><div x-text="printing.o.ref"></div><small>Verify this staff copy at the hotel desk.</small></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.o.ref + ' · ' + hotel"></div>
   </div>
   </template>
 </div>
