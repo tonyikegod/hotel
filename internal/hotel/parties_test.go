@@ -105,6 +105,9 @@ func TestCompanyAccountWorkedOutByHand(t *testing.T) {
 	if _, err := h.CheckOut(ctx, b.Ref, false); err != nil {
 		t.Fatal(err)
 	}
+	if owing, sum, err := h.MoneyOwed(ctx); err != nil || len(owing) != 0 || sum != 0 {
+		t.Errorf("the guest is still on the list of debts: %v %+v", err, owing)
+	}
 	got := addDoc(t, h, NewPartyDoc{PartyDoc: PartyDoc{PartyID: acme.ID, Kind: "receipt", Date: "2026-12-03", Kobo: room, HeldKobo: 2_500_00, Account: "transfer", TheirRef: "TRF 9"},
 		Settle: []PartySettle{{To: d.ID, Kobo: room}}})
 	s = statementsOK(t, h, "2026-12-01", "2027-01-01")

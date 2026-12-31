@@ -1293,6 +1293,11 @@
           <tr x-show="shiftView.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shiftView.other_kobo)"></td><td></td><td></td></tr>
         </table>
         <p x-show="shiftView.note" x-text="'Note: ' + shiftView.note"></p>
+        <p x-show="shiftView.review" x-text="(shiftView.review === 'recover' ? 'To be paid back by ' + shiftView.staff_name : 'Accepted') + ', decided by ' + shiftView.review_name + ' ' + fmtTime(shiftView.review_at) + ': ' + shiftView.review_note"></p>
+        <template x-if="!shiftView.open && shiftView.cash_difference_kobo && has('shift.all') && shiftView.staff_id !== me.id"><form class="noprint" @submit.prevent="reviewShift()">
+          <label><span x-text="shiftView.review ? 'Change your decision: what did you find?' : 'You looked at this difference: what did you find?'"></span> <input x-model="sReview" maxlength="300" required></label>
+          <div class="row" style="margin:10px 0"><button class="btn sm" @click="sDecision='accepted'" :disabled="busy">Accept it</button><button class="btn sm ghost" x-show="shiftView.cash_difference_kobo < 0" @click="sDecision='recover'" :disabled="busy">To be paid back</button></div>
+          <p class="muted small">This is only a note of the decision. The books and the count stay as they are.</p></form></template>
         <p role="alert" class="err" x-show="shiftView.review_payments">The payment list differs from the saved close. Check receipts and voids with a manager before signing. The totals above are unchanged.</p>
         <p role="alert" class="err" x-show="shiftView.late_voids" x-text="naira(shiftView.late_voids_kobo) + ' of this money was voided after the shift was closed and counted. Ask why before you sign.'"></p>
         <h3 x-text="shiftView.review_payments ? 'Payments to review' : 'Payments in this shift'"></h3>

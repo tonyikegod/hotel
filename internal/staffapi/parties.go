@@ -89,6 +89,7 @@ func (a *API) addPartyDoc(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		Account   string              `json:"account"`
 		TheirRef  string              `json:"their_ref"`
 		Memo      string              `json:"memo"`
+		OrderID   int64               `json:"order_id"`
 		Settle    []hotel.PartySettle `json:"settle"`
 		RequestID string              `json:"request_id"`
 		Approve   bool                `json:"approve"`
@@ -98,7 +99,7 @@ func (a *API) addPartyDoc(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		return
 	}
 	d, err := a.o.Hotel.AddPartyDoc(r.Context(), hotel.NewPartyDoc{PartyDoc: hotel.PartyDoc{PartyID: req.Party, Kind: req.Kind, Date: req.Date, DueDate: req.DueDate,
-		Kobo: req.Kobo, HeldKobo: req.HeldKobo, Account: req.Account, TheirRef: req.TheirRef, Memo: req.Memo},
+		Kobo: req.Kobo, HeldKobo: req.HeldKobo, Account: req.Account, TheirRef: req.TheirRef, Memo: req.Memo, OrderID: req.OrderID},
 		Settle: req.Settle, RequestID: req.RequestID, Approve: req.Approve}, st.Can(hotel.PermLedgerPost), actor(st))
 	a.recordParty(r, st, "party_record", d, err)
 	a.ok(w, d, err)

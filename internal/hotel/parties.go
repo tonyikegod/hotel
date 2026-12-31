@@ -100,6 +100,9 @@ type PartyDoc struct {
 	// put against bills. Only approved payments count.
 	SettledKobo int64 `json:"settled_kobo"`
 
+	OrderID   int64  `json:"order_id"`   // the order a supplier's bill is for (purchases.go)
+	MatchNote string `json:"match_note"` // how it differs from what came
+
 	Party     string `json:"party,omitempty"`
 	partyKind string
 	expense   int64
@@ -240,13 +243,13 @@ const docCols = `SELECT d.id, d.party_id, d.number, d.kind, d.status, d.date, d.
 	COALESCE((SELECT ref FROM bookings WHERE id = d.booking_id), ''), d.disputed, d.created_by, d.created_name, d.approved_name, d.end_reason, d.end_name, d.created_at,
 	CASE WHEN d.kind IN ('charge','bill','opening') THEN ` + settledOf + `
 		ELSE (SELECT COALESCE(SUM(a.kobo), 0) FROM party_allocs a WHERE a.from_doc = d.id AND a.undone = 0) END,
-	p.name, p.kind, d.expense_id, d.booking_id FROM party_docs d JOIN ledger_parties p ON p.id = d.party_id`
+	p.name, p.kind, d.expense_id, d.booking_id, d.order_id, d.match_note FROM party_docs d JOIN ledger_parties p ON p.id = d.party_id`
 
 func scanDoc(s interface{ Scan(...any) error }) (PartyDoc, error) {
 	var d PartyDoc
 	err := s.Scan(&d.ID, &d.PartyID, &d.Number, &d.Kind, &d.Status, &d.Date, &d.DueDate, &d.Kobo, &d.HeldKobo, &d.Account, &d.TheirRef, &d.Memo,
 		&d.BookingRef, &d.Disputed, &d.CreatedBy, &d.CreatedName, &d.ApprovedName, &d.EndReason, &d.EndName, &d.CreatedAt, &d.SettledKobo, &d.Party, &d.partyKind,
-		&d.expense, &d.booking)
+		&d.expense, &d.booking, &d.OrderID, &d.MatchNote)
 	return d, err
 }
 
@@ -374,6 +377,9 @@ func (h *Hotel) AddPartyDoc(ctx context.Context, d NewPartyDoc, mayApprove bool,
 				return err
 			}
 		}
+		if d.MatchNote, err = h.matchOrder(tx, &d); err != nil {
+			return err
+		}
 		if id, err = h.putDoc(tx, d.PartyDoc, d.RequestID, by); err != nil {
 			return err
 		}
@@ -491,9 +497,9 @@ func (h *Hotel) putDoc(tx *sql.Tx, d PartyDoc, request string, by Actor) (int64,
 		return 0, err
 	}
 	res, err := tx.Exec(`INSERT INTO party_docs (party_id, number, kind, status, date, due_date, kobo, held_kobo, account, their_ref, memo, booking_id,
-		created_by, created_name, request_id, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		created_by, created_name, request_id, created_at, updated_at, order_id, match_note) VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		d.PartyID, fmt.Sprintf("%s%04d", start, n+1), d.Kind, d.Date, d.DueDate, d.Kobo, d.HeldKobo, d.Account, d.TheirRef, d.Memo, d.booking,
-		by.ID, by.Name, request, ts(now), ts(now))
+		by.ID, by.Name, request, ts(now), ts(now), d.OrderID, d.MatchNote)
 	if err != nil {
 		return 0, err
 	}

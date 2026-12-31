@@ -36,6 +36,7 @@ type Journal struct {
 	CreatedAt   string        `json:"created_at"`
 	PostedAt    string        `json:"posted_at"`
 	Lines       []JournalLine `json:"lines"`
+	Source      string        `json:"source"` // what made it, such as dep:2026-12 (equipment.go)
 }
 
 const (
@@ -46,12 +47,12 @@ const (
 var journalKinds = map[string]bool{"opening": true, "general": true, "transfer": true, "adjusting": true}
 
 const journalCols = `id, number, date, kind, memo, status, total_kobo, reversal_of, reversed_by, note, created_by, created_name,
-	posted_name, created_at, posted_at`
+	posted_name, created_at, posted_at, source`
 
 func scanJournal(s interface{ Scan(...any) error }) (Journal, error) {
 	j := Journal{Lines: []JournalLine{}}
 	err := s.Scan(&j.ID, &j.Number, &j.Date, &j.Kind, &j.Memo, &j.Status, &j.TotalKobo, &j.ReversalOf, &j.ReversedBy, &j.Note,
-		&j.CreatedBy, &j.CreatedName, &j.PostedName, &j.CreatedAt, &j.PostedAt)
+		&j.CreatedBy, &j.CreatedName, &j.PostedName, &j.CreatedAt, &j.PostedAt, &j.Source)
 	return j, err
 }
 
@@ -209,6 +210,9 @@ func (h *Hotel) putJournal(tx *sql.Tx, j Journal, status string, total int64, by
 		}
 		if old.Status != "draft" && old.Status != "waiting" {
 			return 0, &Error{"bad_state", old.Number + " is " + old.Status + ": it can't be changed"}
+		}
+		if old.Source != "" {
+			return 0, &Error{"bad_state", old.Number + " was worked out from the equipment list. Discard it, put the list right, and write it again"}
 		}
 		// Whoever changes it answers for it, so with two people needed the
 		// one who changed it can't approve it either.

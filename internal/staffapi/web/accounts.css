@@ -140,7 +140,7 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 .ac-sheet>header+.ac-row,.ac-sheet>header+template+.ac-row,.ac-names h3+template+.ac-row{border-top:0}
 .ac-row .nm{flex:1;min-width:0;overflow-wrap:anywhere}.ac-row small{display:block;color:var(--text-2)}
 .ac-row .no{flex:none;width:3em;color:var(--text-2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
-.ac-row .mono{flex:none;font-weight:500}.ac-row.off{opacity:.65}
+.ac-row .mono{flex:none;font-weight:500}.ac-row.off{color:var(--text-2)}
 .ac-row.sum{border-top:1px solid var(--text);font-weight:600}
 .ac-setup p{max-width:52ch;margin:0 0 16px}
 .ac-notes{margin:0;padding:6px 28px 20px 46px;color:var(--text-2)}.ac-notes li{padding:6px 0}.ac-notes li::marker{color:var(--brass)}
@@ -310,3 +310,11 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 .pt-bill small{display:block;color:var(--text-2)}.pt-bill>input{width:11em;max-width:100%;min-height:44px;text-align:right}
 .pt-doc{border-top:1px solid var(--line)}.pt-doc:first-of-type{border-top:0}.pt-doc .ac-row{border-top:0;padding-bottom:4px}.pt-doc.off .mono{text-decoration:line-through}
 .pt-acts{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:0 28px 10px;color:var(--text-2)}
+.po-line{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;align-items:end;border:0;border-top:1px solid var(--line);margin:0;padding:12px 0}.po-line legend{float:left;width:100%;grid-column:1/-1;font-weight:600}
+.po-came input{width:7.5em;min-height:44px;text-align:right}
+.bg-grid input{width:8em;min-height:44px;text-align:right}.bg-grid td:first-child{min-width:9em}.bg-head th{padding-top:18px;color:var(--text)}
+@media(min-width:900px){.ac-tabs{flex-wrap:wrap;gap:0 24px}}
+.bg-grid th:first-child,.bg-grid td:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+.bg-grid td:first-child .btn{display:block;padding-left:0}
+.ac-pad .form+.row,.ac-pad .form+.po-line{margin-top:18px}
+@media(max-width:600px){.ac-check{flex-wrap:wrap}}

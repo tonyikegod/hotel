@@ -3,6 +3,11 @@
 function shiftsPage() {
   return {
     shift: null, shiftList: [], shiftView: null, outList: [], sOpen: { float: '' },
+    sReview: '', sDecision: '',
+    async reviewShift() {
+      const s = await this.run(() => this.api('POST', `/shifts/${this.shiftView.id}/review`, { decision: this.sDecision, note: this.sReview }), 'Decision saved');
+      if (s) { this.shiftView = s; this.sReview = ''; }
+    },
     sClose: { cash: '', pos: '', transfer: '', note: '', err: '' },
 
     async loadShifts() {

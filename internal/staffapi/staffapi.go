@@ -245,11 +245,12 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/reports/taxes", a.with(hotel.PermReportView, a.taxReport))
 	m.HandleFunc("GET /api/v1/reports/sources", a.with(hotel.PermReportView, a.sourcesReport))
 	m.HandleFunc("GET /api/v1/reports/csv/{name}", a.with(hotel.PermReportView, a.reportCSV))
-	a.expenseRoutes(m) // expenses.go: expenses and the profit view
-	a.bankRoutes(m)    // bank.go: bank statements checked against the books
-	a.booksRoutes(m)   // books.go: the accounts and QuickBooks
-	a.ledgerRoutes(m)  // ledger.go: statements, journals, closing months (T164)
-	a.partyRoutes(m)   // parties.go: companies on credit and suppliers (T222)
+	a.expenseRoutes(m)  // expenses.go: expenses and the profit view
+	a.bankRoutes(m)     // bank.go: bank statements checked against the books
+	a.booksRoutes(m)    // books.go: the accounts and QuickBooks
+	a.ledgerRoutes(m)   // ledger.go: statements, journals, closing months (T164)
+	a.planningRoutes(m) // planning.go: orders, equipment, budgets, cash differences (T223)
+	a.partyRoutes(m)    // parties.go: companies on credit and suppliers (T222)
 	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(hotel.PermStaffManage, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(hotel.PermStaffManage, a.createStaff))
@@ -369,7 +370,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 	case "offline":
 		status = http.StatusServiceUnavailable
 	case "sold_out", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed", "already_exported",
-		"table_busy", "out_of_stock":
+		"table_busy", "out_of_stock", "over_limit", "already_there", "not_received", "closed", "do_not_disturb":
 		status = http.StatusConflict
 	}
 	msg := err.Error()
