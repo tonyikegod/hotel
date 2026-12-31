@@ -20,7 +20,7 @@ func TestWhatWeKnow(t *testing.T) {
 		}
 	}
 	add := func(id int, state, town, life string, ok bool, phone string) {
-		do(`INSERT INTO hotels(id,source,source_id,name,name_key,state,city,lga,address,address_ok,phone,source_hash,import_id,lifecycle,created_at,updated_at) VALUES(?,'t',?,'Hotel '||?,'hotel',?,?,'Ikeja LGA',?||' Allen Avenue',?,?,'',0,?,'x','x')`, id, id, id, state, town, map[bool]int{true: 7, false: id}[id == 1 || id == 3 || id == 4], ok, phone, life)
+		do(`INSERT INTO hotels(id,source,source_id,name,name_key,state,city,lga,address,address_ok,phone,source_hash,import_id,lifecycle,created_at,updated_at) VALUES(?,'t',?,'Hotel '||?,'hotel',?,?,'Ikeja LGA',?||' Allen Avenue',?,?,'',0,?,'x','x')`, id, id, id, state, town, map[bool]int{true: 70, false: id}[id == 1 || id == 3 || id == 4], ok, phone, life)
 	}
 	pin := func(id, hotel int, lat int, status, exact, by, at, how string) {
 		do(`INSERT INTO pins(id,hotel_id,lat_e6,lng_e6,source,status,precision,decided_by,decided_at,review_note,created_at) VALUES(?,?,?,3351234,'t',?,?,?,?,?,'x')`, id, hotel, lat, status, exact, by, at, how)
