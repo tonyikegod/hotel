@@ -2349,6 +2349,11 @@ shared host cannot establish a production latency or capacity guarantee.
 
 ### Directory operations
 
+During a room update the hotel stays listed but dated search and comparison
+withhold availability until a fresh read completes. A second change during
+that read requires another refresh. Guests can retry after the next directory
+pass. Booking still checks with the authoritative hotel.
+
 Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Listing and reviews tab shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
 
 ### Guest reviews
