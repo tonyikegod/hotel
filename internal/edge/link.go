@@ -264,80 +264,123 @@ func (s *Server) handle(ctx context.Context, req link.Request) link.Response {
 	return resp
 }
 
+// refreshPushCursor reads the VPS checkpoint before sending or resuming after
+// an uncertain upload. A restored VPS may be behind the running hotel PC.
+// Replay is safe only when the local change log still covers that position.
+func (s *Server) refreshPushCursor(ctx context.Context) (blocked bool, err error) {
+	var st struct {
+		LastSeq *int64 `json:"last_seq"`
+	}
+	if err := s.do(ctx, http.MethodGet, link.PathState, nil, &st); err != nil {
+		return false, err
+	}
+	block := func(err error) (bool, error) {
+		s.mu.Lock()
+		s.syncBlocked = err.Error()
+		s.mu.Unlock()
+		return true, err
+	}
+	if st.LastSeq == nil || *st.LastSeq < 0 {
+		return block(errors.New("the cloud copy returned an invalid change position; not uploading"))
+	}
+	seq := *st.LastSeq
+	local, err := s.Hotel.LastChangeSeq(ctx)
+	if err != nil {
+		return block(fmt.Errorf("could not check the local change position: %w", err))
+	}
+	if err := s.checkRestoredBackup(ctx, seq); err != nil {
+		return block(err)
+	}
+	if seq > local {
+		// A replaced or restored older PC must not overwrite the VPS copy.
+		return block(fmt.Errorf("the cloud copy is ahead of this machine (cloud %d, local %d). If this PC replaced another, "+
+			"run: hms edge -data <new empty folder> -cloud <url> -pair <new code> -restore", seq, local))
+	}
+	if ok, err := s.Hotel.CanResume(ctx, seq); err != nil || !ok {
+		if err != nil {
+			return block(fmt.Errorf("could not check the retained change log: %w", err))
+		}
+		return block(errors.New("The VPS copy predates the retained changes. Restore a newer VPS backup before syncing."))
+	}
+	s.mu.Lock()
+	s.pushedSeq = seq
+	s.syncBlocked = ""
+	s.mu.Unlock()
+	return false, nil
+}
+
 // pushLoop ships the change log to the VPS copy, oldest first. Each batch is
-// acknowledged with the last change the VPS has applied, so nothing is lost
-// or applied twice across disconnects.
+// acknowledged with the last change the VPS has applied. After an uncertain
+// reply or rejected batch, read the durable checkpoint again rather than
+// retrying an obsolete cursor forever. No extra state requests while idle.
 func (s *Server) pushLoop(ctx context.Context) {
 	fails := 0
-	for ctx.Err() == nil {
-		var st link.State
-		if err := s.do(ctx, http.MethodGet, link.PathState, nil, &st); err != nil {
-			fails++
-			sleep(ctx, backoff(fails, 30*time.Second))
-			continue
-		}
-		if err := s.checkRestoredBackup(ctx, st.LastSeq); err != nil {
-			s.mu.Lock()
-			s.syncBlocked = err.Error()
-			s.mu.Unlock()
-			s.log.Error("not pushing", "err", err)
-			sleep(ctx, 5*time.Minute)
-			continue
-		}
-		if ok, err := s.Hotel.CanResume(ctx, st.LastSeq); err != nil || !ok {
-			s.mu.Lock()
-			s.syncBlocked = "The VPS copy predates the retained changes. Restore a newer VPS backup before syncing."
-			s.mu.Unlock()
-			sleep(ctx, 5*time.Minute)
-			continue
-		}
-		local, _ := s.Hotel.LastChangeSeq(ctx)
-		if st.LastSeq > local {
-			// The VPS has changes this machine does not: it was probably
-			// restored from an old backup. Do not overwrite the VPS copy.
-			s.mu.Lock()
-			s.syncBlocked = fmt.Sprintf("the cloud copy is ahead of this machine (cloud %d, local %d). If this PC replaced another, "+
-				"run: hms edge -data <new empty folder> -cloud <url> -pair <new code> -restore", st.LastSeq, local)
-			s.mu.Unlock()
-			s.log.Error("cloud copy is ahead of this hotel server; not pushing", "cloud", st.LastSeq, "local", local)
-			sleep(ctx, 5*time.Minute)
-			continue
-		}
-		s.mu.Lock()
-		s.pushedSeq = st.LastSeq
-		s.syncBlocked = ""
-		s.mu.Unlock()
-		break
-	}
-
+	needState := true
 	var nextCompact time.Time
+	compact := func(ack int64) {
+		// Compact only after freshly confirming the remote position, not from
+		// a possibly stale cursor after an outage.
+		if ack <= 0 || time.Now().Before(nextCompact) {
+			return
+		}
+		nextCompact = time.Now().Add(24 * time.Hour)
+		if _, err := s.Hotel.CompactChanges(ctx, ack); err != nil && ctx.Err() == nil {
+			s.log.Warn("change log cleanup failed", "err", err)
+		}
+	}
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	for {
+	for ctx.Err() == nil {
+		if needState {
+			blocked, err := s.refreshPushCursor(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				fails++
+				wait := backoff(fails, 30*time.Second)
+				if blocked {
+					s.log.Error("not pushing", "err", err)
+					wait = 5 * time.Minute
+				}
+				sleep(ctx, wait)
+				continue
+			}
+			needState = false
+			fails = 0
+			s.mu.Lock()
+			ack := s.pushedSeq
+			s.mu.Unlock()
+			compact(ack)
+		}
 		for ctx.Err() == nil {
 			s.mu.Lock()
 			after := s.pushedSeq
 			s.mu.Unlock()
-			if after > 0 && time.Now().After(nextCompact) {
-				nextCompact = time.Now().Add(24 * time.Hour)
-				if _, err := s.Hotel.CompactChanges(ctx, after); err != nil && ctx.Err() == nil {
-					s.log.Warn("change log cleanup failed", "err", err)
-				}
-			}
 			batch, err := s.Hotel.ChangesAfter(ctx, after, 500)
 			if err != nil || len(batch) == 0 {
 				break
 			}
 			var st link.State
 			if err := s.do(ctx, http.MethodPost, link.PathChanges, link.ChangeBatch{Changes: batch}, &st); err != nil {
-				break // offline: try again on the next tick
+				needState = true
+				break
 			}
 			if st.LastSeq <= after || st.LastSeq > batch[len(batch)-1].Seq {
-				break // Never compact data beyond the batch just sent.
+				// Never compact or advance beyond a batch we actually sent.
+				needState = true
+				break
 			}
 			s.mu.Lock()
 			s.pushedSeq = st.LastSeq
 			s.mu.Unlock()
+			compact(st.LastSeq)
+		}
+		if needState {
+			// Rate-limit state checks and retries even if desk writes keep
+			// waking this process during an outage.
+			sleep(ctx, 5*time.Second)
+			continue
 		}
 		select {
 		case <-ctx.Done():
