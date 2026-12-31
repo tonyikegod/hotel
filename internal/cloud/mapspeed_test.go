@@ -144,7 +144,7 @@ func TestMapSpeed(t *testing.T) {
 		{"console: pin desk, next", desk("POST", "/pin-desk/next")}, {"console: second check", desk("POST", "/second-check/next")}, {"console: audits", desk("GET", "/map-audits")},
 		{"console: what we know", desk("GET", "/truth")}, {"console: a list of work", desk("GET", "/truth/work?kind=phone&state=Lagos")},
 		{"a place by its name", page(func() string {
-			return "/api/directory/places?q=" + []string{"palm", "royal ma", "golden hosp", "unity"}[r.Intn(4)] + "&state=Lagos"
+			return "/api/directory/places?q=" + []string{"palm", "royal+ma", "golden+hosp", "unity"}[r.Intn(4)] + "&state=Lagos"
 		})}, {"hotels close to a place", page(func() string { return fmt.Sprintf("/api/directory/places/%d", 1+r.Intn(20000)) })},
 	} {
 		var took []time.Duration

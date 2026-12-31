@@ -71,6 +71,7 @@ func testMap(t testing.TB) *geoindex.Index {
 	node(5.5605, 5.7701, "addr:street", "Effurun-Sapele Road", "addr:housenumber", "12")
 	street("Market Road", 5.5000, 5.7400, 1)
 	street("Market Road", 5.4500, 5.8000, 1) // the same name 10 km away
+	street("Dr. Nnamdi Azikiwe Road", 5.5200, 5.7650, 2)
 	node(5.5350, 5.7250, "place", "suburb", "name", "GRA")
 	node(5.5450, 5.7450, "tourism", "hotel", "name", "Delta Bay Hotel") // a name only partly the same as "Delta Bay Royal Hotel"
 	node(6.6000, 3.3600, "tourism", "hotel", "name", "Ikeja Grand Hotel")
@@ -110,6 +111,8 @@ func TestLocateClasses(t *testing.T) {
 		{"Royal Palace Hotel", "Warri", "Warri", ClassConflict, 0, 0, 2},                           // two of that name, 3 km apart
 		{"Sunrise Inn", "12, Effurun-Sapele Road, Warri", "Warri", ClassStreet, 5.5605, 5.7701, 0}, // the house number is on the map
 		{"Blue Moon Hotel", "3 Airport Rd, Warri", "Warri", ClassStreet, -1, -1, 0},
+		{"Titled Hotel", "9 Nnamdi Azikwe Rd, Warri", "Warri", ClassStreet, -1, -1, 0}, // the map says "Dr. Nnamdi Azikiwe Road"
+		{"Other Hotel", "9 Azikiwe Rd, Warri", "Warri", ClassUnmatched, 0, 0, 0},       // which may be another road
 		{"Green Lodge", "7 Market Road", "Warri", ClassConflict, 0, 0, 2},
 		{"Quiet Hotel", "Off Okere Road, GRA", "Warri", ClassArea, 5.5350, 5.7250, 0},
 		{"Nowhere Hotel", "Warri", "Warri", ClassUnmatched, 0, 0, 0},

@@ -275,7 +275,7 @@ func sameStreet(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	if a == b {
+	if a, b = geoindex.StreetPlain(a), geoindex.StreetPlain(b); a == b {
 		return true
 	}
 	trim := func(s string) string {
@@ -460,7 +460,19 @@ func streetPieces(ctx context.Context, x *geoindex.Index, key string, box geoind
 		}
 	}
 	all, err := x.OtherStreet(ctx, key, box)
-	return filter(all, fits), err
+	if on := filter(all, fits); err != nil || len(on) > 0 {
+		return on, err
+	}
+	for _, k := range geoindex.StreetForms(key) { // "Dr. Nnamdi Azikiwe Road", "Murtala Mohammed Way"
+		all, err := x.Street(ctx, k, box, 400)
+		if err != nil {
+			return nil, err
+		}
+		if on := filter(all, fits); len(on) > 0 {
+			return on, nil
+		}
+	}
+	return nil, nil
 }
 
 func mapSpotOf(f geoindex.Feature, what string) MapSpot {
