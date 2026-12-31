@@ -16,7 +16,7 @@ import time
 FIELDS = ("utc", "elapsed_s", "pid", "rss_bytes", "fd_count", "threads",
           "cpu_ticks", "memory_current", "memory_peak", "memory_max",
           "swap_max", "oom_kill", "cpu_usage_usec", "cpu_throttled_usec",
-          "disk_free_bytes")
+          "disk_free_bytes", "cpu_max", "swap_current", "oom", "memory_high_events")
 
 
 def keyvalues(path):
@@ -44,6 +44,11 @@ def validate_limits(group, expected):
     swap = (group / "memory.swap.max").read_text().strip()
     if maximum != str(expected) or swap != "0":
         raise ValueError(f"expected memory.max={expected} and swap=0, found {maximum}, {swap}")
+    quota, period = (group / "cpu.max").read_text().split()
+    if quota == "max" or int(period) <= 0 or int(quota) != 2 * int(period):
+        raise ValueError("expected an exact 2 CPU quota in cpu.max")
+    if int((group / "memory.swap.current").read_text()) != 0:
+        raise ValueError("swap is already in use")
     return maximum, swap
 
 
@@ -57,6 +62,8 @@ def sample(proc, group, start_id, expected, disk):
     status = keyvalues(proc / "status")
     cpu = keyvalues(group / "cpu.stat")
     mem = keyvalues(group / "memory.events")
+    if int(mem["oom"]) or int(mem["oom_kill"]):
+        raise ValueError("OOM event in this cgroup")
     fs = os.statvfs(disk)
     return dict(rss_bytes=int(status["VmRSS:"].split()[0]) * 1024,
                 fd_count=len(list((proc / "fd").iterdir())), threads=int(status["Threads:"]),
@@ -64,7 +71,10 @@ def sample(proc, group, start_id, expected, disk):
                 memory_peak=int((group / "memory.peak").read_text()), memory_max=maximum,
                 swap_max=swap, oom_kill=int(mem["oom_kill"]), cpu_usage_usec=cpu["usage_usec"],
                 cpu_throttled_usec=cpu.get("throttled_usec", "unavailable"),
-                disk_free_bytes=fs.f_bavail * fs.f_frsize)
+                disk_free_bytes=fs.f_bavail * fs.f_frsize,
+                cpu_max=(group / "cpu.max").read_text().strip(),
+                swap_current=int((group / "memory.swap.current").read_text()),
+                oom=int(mem["oom"]), memory_high_events=int(mem["high"]))
 
 
 def main():
@@ -100,7 +110,7 @@ def main():
                            elapsed_s=round(elapsed, 3), pid=args.pid)
                 writer.writerow(row)
                 file.flush()
-                if row["oom_kill"] != baseline:
+                if row["oom_kill"] != baseline or row["swap_current"] != 0:
                     raise ValueError("OOM kill during measurement")
                 if elapsed >= args.seconds:
                     break

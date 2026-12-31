@@ -77,7 +77,7 @@ func registerOnly(ctx context.Context, i int) (*simHotel, error) {
 }
 
 func startLight(ctx context.Context, i int, first []hotel.Change) (*simHotel, error) {
-	p := &lightPC{ip: fmt.Sprintf("10.200.%d.%d", i/250, i%250+1), client: &http.Client{Timeout: time.Minute, Transport: lightHTTP}}
+	p := &lightPC{ip: fmt.Sprintf("10.200.%d.%d", i/250, i%250+1), client: &http.Client{Timeout: time.Minute, CheckRedirect: sameOrigin, Transport: lightHTTP}}
 	file := filepath.Join(*dataDir, slugOf(i)+".light")
 	if b, err := os.ReadFile(file); err == nil {
 		p.token = string(b)

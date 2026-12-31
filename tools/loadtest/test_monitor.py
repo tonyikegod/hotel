@@ -26,7 +26,8 @@ class MonitorTests(unittest.TestCase):
         (self.proc / "fd").mkdir()
         (self.proc / "fd" / "1").touch()
         for name, content in {"memory.max":"2147483648", "memory.swap.max":"0",
-                              "memory.events":"oom_kill 0", "memory.current":"42", "memory.peak":"80",
+                              "memory.events":"oom_kill 0\noom 0\nhigh 0", "memory.swap.current":"0",
+                              "cpu.max":"200000 100000", "memory.current":"42", "memory.peak":"80",
                               "cpu.stat":"usage_usec 10\nthrottled_usec 2"}.items():
             (self.group / name).write_text(content)
 
@@ -47,6 +48,18 @@ class MonitorTests(unittest.TestCase):
         (self.group / "memory.swap.max").write_text("max")
         with self.assertRaises(ValueError):
             validate_limits(self.group, 2147483648)
+
+    def test_cpu_swap_and_oom_without_kill(self):
+        with patch("monitor.locate_group", return_value=self.group):
+            for name, value in (("cpu.max", "max 100000"), ("cpu.max", "100000 100000"),
+                                ("memory.swap.current", "4096"),
+                                ("memory.events", "oom_kill 0\noom 1\nhigh 0")):
+                path = self.group / name
+                before = path.read_text()
+                path.write_text(value)
+                with self.assertRaises(ValueError):
+                    sample(self.proc, self.group, "123", 2147483648, self.root)
+                path.write_text(before)
 
     def test_sample_and_restarted_pid(self):
         with patch("monitor.locate_group", return_value=self.group):
