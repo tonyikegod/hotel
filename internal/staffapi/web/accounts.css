@@ -304,3 +304,9 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 .bk-pick label.bk-could{display:flex;flex-direction:row;gap:12px;align-items:center;min-height:48px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .bk-pick .bk-could input{flex:none;margin:0;width:20px;height:20px}
 .bk-read~.form+.ac-note,.bk-read~.row{margin-top:18px}
+/* companies and suppliers (T222) */
+.pt-open{border:0;padding:0;margin:20px 0}.pt-open legend{font-weight:600;margin-bottom:6px}
+.pt-bill{display:flex;gap:16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
+.pt-bill small{display:block;color:var(--text-2)}.pt-bill>input{width:11em;max-width:100%;min-height:44px;text-align:right}
+.pt-doc{border-top:1px solid var(--line)}.pt-doc:first-of-type{border-top:0}.pt-doc .ac-row{border-top:0;padding-bottom:4px}.pt-doc.off .mono{text-decoration:line-through}
+.pt-acts{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:0 28px 10px;color:var(--text-2)}

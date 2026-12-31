@@ -276,6 +276,14 @@ func (h *Hotel) monthChecks(q queryer, from, to string, late bool, accounts []Le
 	}
 	add(waiting > 0, "stop", "Journals", "Every journal is posted", some(waiting, "journal isn't posted yet", "journals aren't posted yet"), "written")
 
+	parties, err := count(`SELECT COUNT(*) FROM party_docs WHERE status = 'waiting' AND date < ?`, to)
+	if err != nil {
+		return nil, err
+	}
+	if parties > 0 {
+		add(true, "stop", "Companies and suppliers", "", some(parties, "record waits for approval", "records wait for approval"), "suppliers")
+	}
+
 	shifts, err := count(`SELECT COUNT(*) FROM shifts WHERE closed_at = '' AND opened_at < ?`, toUTC)
 	if err != nil {
 		return nil, err

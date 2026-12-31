@@ -110,6 +110,22 @@ func (h *Hotel) PaymentsByDay(ctx context.Context, from, to string) (PaymentsRep
 		}
 		add(stamp, method, v)
 	}
+	if err := rows.Err(); err != nil {
+		return r, err
+	}
+	rows.Close()
+	if rows, err = h.db.QueryContext(ctx, `SELECT date, method, kobo FROM `+companyMoney+` WHERE date >= ? AND date < ?`, from, to); err != nil {
+		return r, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var date, method string
+		var v int64
+		if err := rows.Scan(&date, &method, &v); err != nil {
+			return r, err
+		}
+		add(ts(mustLocal(date, h.Location).Add(12*time.Hour)), method, v)
+	}
 	r.Methods = sortedKeys(r.ByMethod)
 	return r, rows.Err()
 }

@@ -245,6 +245,11 @@ func (h *Hotel) TodayView(ctx context.Context) (Today, error) {
 		return t, err
 	}
 	t.PaymentsTodayKobo += posPaid
+	var company int64
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(kobo), 0) FROM `+companyMoney+` WHERE date = ?`, t.Date).Scan(&company); err != nil {
+		return t, err
+	}
+	t.PaymentsTodayKobo += company
 	if t.Arrivals, err = h.listWhere(ctx, `b.status = 'confirmed' AND b.check_in <= ?`, t.Date); err != nil {
 		return t, err
 	}

@@ -249,6 +249,7 @@ func New(o Options) *API {
 	a.bankRoutes(m)    // bank.go: bank statements checked against the books
 	a.booksRoutes(m)   // books.go: the accounts and QuickBooks
 	a.ledgerRoutes(m)  // ledger.go: statements, journals, closing months (T164)
+	a.partyRoutes(m)   // parties.go: companies on credit and suppliers (T222)
 	m.HandleFunc("GET /api/v1/audit", a.with(hotel.PermAuditView, a.audit))
 	m.HandleFunc("GET /api/v1/staff", a.with(hotel.PermStaffManage, a.listStaff))
 	m.HandleFunc("POST /api/v1/staff", a.with(hotel.PermStaffManage, a.createStaff))

@@ -164,7 +164,7 @@ function app() {
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '', night: '' }, registerList: [], printing: null,
 
     ...groupsPage(), // groups.js: group and multi-room bookings
-    ...expensesPage(), // expenses.js: expenses and the profit view
+    ...expensesPage(), ...companyDesk(), // expenses.js: expenses and the profit view
     // Accounts (T133) brings its own script and styles the first time it is
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
@@ -602,7 +602,7 @@ function app() {
       this.bkFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.bkPage = p; this.loadBookings(); } };
     },
     async loadFolio() {
-      this.regView = null;
+      this.regView = null; this.coOn = false;
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
       if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
       if (!this.cor) this.loadCheckoutRules();

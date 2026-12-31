@@ -84,8 +84,12 @@ var replicated = map[string][]string{
 		"reopened", "reopen_reason", "reopened_name", "created_at", "updated_at"},
 	"bank_statements": {"id", "account", "from_date", "to_date", "opening_kobo", "closing_kobo", "digest", "file_name", "status", "books_kobo",
 		"waiting_kobo", "undo_reason", "created_name", "agreed_name", "agreed_at", "created_at", "updated_at"},
-	"bank_lines":   {"id", "statement_id", "n", "date", "reference", "details", "kobo"},
-	"bank_matches": {"id", "line_id", "source", "kobo", "made_name", "undone", "created_at", "updated_at"},
+	"bank_lines":     {"id", "statement_id", "n", "date", "reference", "details", "kobo"},
+	"bank_matches":   {"id", "line_id", "source", "kobo", "made_name", "undone", "created_at", "updated_at"},
+	"ledger_parties": {"id", "kind", "name", "phone", "email", "address", "tax_no", "control", "terms_days", "limit_kobo", "note", "active", "created_at", "updated_at"},
+	"party_docs": {"id", "party_id", "number", "kind", "status", "date", "due_date", "kobo", "held_kobo", "account", "their_ref", "memo", "booking_id",
+		"expense_id", "disputed", "created_by", "created_name", "approved_by", "approved_name", "approved_at", "end_reason", "end_name", "request_id", "created_at", "updated_at"},
+	"party_allocs": {"id", "from_doc", "to_doc", "kobo", "undone", "made_name", "created_at", "updated_at"},
 	"accounting_exports": {"id", "from_date", "to_date", "format", "detail", "date_style", "correction", "journals", "total_kobo",
 		"snapshot", "staff_name", "undone", "undo_reason", "created_at", "updated_at"},
 	"hk_tasks": {"id", "date", "room_id", "staff_id", "staff_name", "status", "assigned_by", "started_at", "done_at", "note",
@@ -100,6 +104,7 @@ var replicated = map[string][]string{
 // replicatedOrder lists the tables parents-first, for full snapshots.
 var replicatedOrder = []string{"room_types", "seasons", "taxes", "rooms", "guests", "booking_groups", "bookings", "booking_rooms", "stay_changes", "invoices", "folio_lines", "audit_log",
 	"departments", "outlets", "stock_items", "stock_requests", "stock_journal", "stock_moves", "menu_categories", "menu_items", "restaurant_tables", "orders", "order_lines", "order_payments", "power_devices", "room_energy", "power_incidents", "power_allowances", "power_settings", "power_schedules", "day_closes", "hotel_profile", "events", "expenses", "shifts", "ledger_accounts", "accounting_exports", "ledger_settings", "journals", "journal_lines", "ledger_closes", "bank_statements", "bank_lines", "bank_matches",
+	"ledger_parties", "party_docs", "party_allocs",
 	"hk_tasks", "amenity_standards", "hk_supplies", "maintenance_requests", "room_notes", "parking", "parking_exits", "room_blocks", "register_prints"}
 
 // Change is one entry of the change log.

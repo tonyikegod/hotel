@@ -52,6 +52,10 @@ type Folio struct {
 	TaxKobo       int64       `json:"tax_kobo"`
 	// BalanceKobo > 0: guest owes the hotel. < 0: hotel owes the guest.
 	BalanceKobo int64 `json:"balance_kobo"`
+	// CompanyKobo is the part a company took over (T222): the guest no longer
+	// owes it, and it isn't money received.
+	CompanyKobo int64           `json:"company_kobo"`
+	Companies   []CompanyCharge `json:"companies,omitempty"`
 	// Changes to the stay's dates, room or room charge, oldest first.
 	Changes []StayChange `json:"changes"`
 	// Rooms of a stay that moves, night by night; left out when it doesn't.
@@ -121,7 +125,10 @@ func folioTotals(q queryer, bookingID int64, status string) (Folio, error) {
 	if f.Taxes, f.TaxKobo, err = computeTaxes(q, checkIn, taxedRoom(status, f.RoomKobo), f.ChargesKobo, bar, f.DiscountsKobo); err != nil {
 		return f, err
 	}
-	f.BalanceKobo = f.RoomKobo + f.ChargesKobo - f.DiscountsKobo + f.TaxKobo - f.PaymentsKobo + f.RefundsKobo
+	if err := q.QueryRow(`SELECT `+companyCharged, bookingID).Scan(&f.CompanyKobo); err != nil {
+		return f, err
+	}
+	f.BalanceKobo = f.RoomKobo + f.ChargesKobo - f.DiscountsKobo + f.TaxKobo - f.PaymentsKobo + f.RefundsKobo - f.CompanyKobo
 	return f, nil
 }
 
@@ -352,6 +359,11 @@ func (h *Hotel) Folio(ctx context.Context, ref string) (Folio, error) {
 		return Folio{}, err
 	} else if stored {
 		f.Rooms = list
+	}
+	if f.CompanyKobo > 0 {
+		if f.Companies, err = companyCharges(h.db, b.ID); err != nil {
+			return f, err
+		}
 	}
 	if f.Changes, err = stayChanges(h.db, b.ID); err != nil {
 		return f, err

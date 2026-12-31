@@ -15,6 +15,11 @@ GET /api/v1/accounts/journal  +admin -frontdesk -housekeeping -pos -kitchen -sto
 GET /api/v1/accounts/ledger  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/names  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/opening/hint  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/parties  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/parties/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/parties/{id}/records  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/parties/{id}/statement  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/party-ages  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/rules  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/statements  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/statements/pdf  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -33,6 +38,7 @@ GET /api/v1/bookings/{ref}  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/bookings/{ref}/cancel-quote  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/calendar  +admin +frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/companies  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/computer  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/content  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/content/thumb/{name}  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -134,6 +140,13 @@ POST /api/v1/accounts/exports  +admin -frontdesk -housekeeping -pos -kitchen -st
 POST /api/v1/accounts/exports/{id}/undo  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/names  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/opening/read  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/parties  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-records  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-records/{id}/approve  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-records/{id}/dispute  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-records/{id}/end  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-records/{id}/settle  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/accounts/party-settlements/{id}/undo  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/rules  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/written  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/accounts/written/{id}/back  +admin -frontdesk -housekeeping -pos -kitchen -store
@@ -146,6 +159,7 @@ POST /api/v1/auth/sign-out-everywhere  +admin +frontdesk +housekeeping +pos +kit
 POST /api/v1/backup  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/change  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/bookings/{ref}/company  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/folio  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/folio/{id}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/invoices  +admin +frontdesk -housekeeping -pos -kitchen -store
