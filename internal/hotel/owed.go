@@ -30,13 +30,18 @@ func (r *owedRow) Scan(dest ...any) error {
 	return r.Rows.Scan(append(dest, &r.charges, &r.discounts, &r.payments, &r.refunds, &r.bar)...)
 }
 
+// Separate the two disjoint sets so SQLite can use bookings_status and
+// bookings_check_out instead of scanning every past stay for the OR.
 const owedQuery = `SELECT stay.*,
 	COALESCE(SUM(CASE WHEN l.kind = 'charge' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'discount' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'payment' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'refund' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0)
-	FROM (` + bookingSelect + ` WHERE b.status = 'checked_in' OR (b.status = 'checked_out' AND b.check_out >= ?)) stay
+	FROM (` + bookingSelect + ` WHERE b.id IN (
+		SELECT id FROM bookings WHERE status = 'checked_in'
+		UNION ALL SELECT id FROM bookings WHERE status = 'checked_out' AND check_out >= ?
+	)) stay
 	LEFT JOIN folio_lines l ON l.booking_id = stay.id AND l.voided = 0
 	GROUP BY stay.id`
 

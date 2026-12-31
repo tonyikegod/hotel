@@ -309,6 +309,9 @@ func ReadBankFile(text string) (BankFile, error) {
 var oddCommas = regexp.MustCompile(`,\d{0,2}(\D|$)|,\d{4}|\.\d*,`)
 
 func bankKobo(s string) (int64, bool) {
+	if s != "" && s != "-" && !strings.ContainsAny(s, "0123456789") {
+		return 0, false
+	}
 	if oddCommas.MatchString(s) {
 		return 0, false
 	}

@@ -14,6 +14,7 @@ import (
 
 func TestBankReviewRejectsAmbiguousInput(t *testing.T) {
 	for name, text := range map[string]string{
+		"empty sign": "Date,Amount\n01/12/2026,500\n02/12/2026,()\n",
 		"shifted":    "Date,Amount\n01/12/2026,1,500.00\n",
 		"two prices": "Date,Amount,Amount\n01/12/2026,1,500\n",
 		"two modes":  "Date,Debit,Credit,Amount\n01/12/2026,,20,500\n",
@@ -209,5 +210,46 @@ func originalOffers(rows []CheckedLine, entries []BankEntry) {
 			continue
 		}
 		rows[i].Offer = entries[j].Source
+	}
+}
+
+func TestStatementsAcrossThirtyFiveCloses(t *testing.T) {
+	ctx := context.Background()
+	start := time.Date(2024, 1, 1, 9, 0, 0, 0, time.UTC)
+	c := &clock{start}
+	h := newTestHotel(t, c)
+	seed(t, h, "101")
+	postJournal(t, h, "opening", "2024-01-01", "Opening", "transfer", 1000000, "std:capital", -1000000)
+	c.t = start.AddDate(0, 35, 0)
+	postJournal(t, h, "general", "2024-02-29", "Leap day", "exp:rent", 12345, "transfer", -12345)
+	before := statementsOK(t, h, "2024-02-01", "2024-03-01")
+	if before.CashClosing != 987655 || before.NetProfit.Kobo != -12345 {
+		t.Fatal("unexpected leap month totals", before.CashClosing, before.NetProfit.Kobo)
+	}
+	var first, last int64
+	for i := range 35 {
+		from := start.AddDate(0, i, 0).Format(dateLayout)
+		to := start.AddDate(0, i+1, 0).Format(dateLayout)
+		closed, err := h.CloseMonth(ctx, from, to, "", owner)
+		if err != nil {
+			t.Fatal(from, err)
+		}
+		if i == 0 {
+			first = closed.ID
+		}
+		last = closed.ID
+	}
+	if _, err := h.ReopenMonth(ctx, first, "Not the latest month", owner); err == nil {
+		t.Fatal("reopened an earlier close")
+	}
+	if _, err := h.ReopenMonth(ctx, last, " ", owner); err == nil {
+		t.Fatal("reopened without a reason")
+	}
+	if _, err := h.ReopenMonth(ctx, last, "Recheck November", owner); err != nil {
+		t.Fatal(err)
+	}
+	after := statementsOK(t, h, "2024-02-01", "2024-03-01")
+	if after.State != "closed" || !reflect.DeepEqual(before.Trial, after.Trial) || before.NetProfit != after.NetProfit || before.CashClosing != after.CashClosing {
+		t.Fatal("closing changed the financial results")
 	}
 }
