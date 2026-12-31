@@ -273,3 +273,20 @@ func TestFreshQuestions(t *testing.T) {
 		t.Errorf("%d of %d right", right, n)
 	}
 }
+
+// TestThirdQuestions keeps the third, harder set right (T233). Its first
+// score, before anything in it was put right, was 115 of 124.
+func TestThirdQuestions(t *testing.T) {
+	s, right, n := questionServer(t, 8000), 0, 0
+	for _, q := range parseQuestions(t, made.Third) {
+		wrong, _, at := judge(s, q)
+		if n++; len(wrong) == 0 {
+			right++
+		} else {
+			t.Logf("%q %s [%s]", q.ask, strings.Join(wrong, "; "), at)
+		}
+	}
+	if n != 124 || right < 123 {
+		t.Errorf("%d of %d right", right, n)
+	}
+}
