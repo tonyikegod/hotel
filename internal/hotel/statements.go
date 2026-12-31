@@ -306,7 +306,7 @@ func (h *Hotel) Statements(ctx context.Context, from, to string) (Statements, er
 	if _, _, err := h.period(from, to); err != nil {
 		return s, err
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return s, err
 	}
@@ -674,7 +674,7 @@ func (h *Hotel) ledgerRows(ctx context.Context, out *LedgerPage, key, from, to, 
 	if _, _, err := h.period(from, to); err != nil {
 		return nil, err
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, err
 	}

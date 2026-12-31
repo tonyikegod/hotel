@@ -237,7 +237,9 @@ function app() {
       document.documentElement.dataset.theme = this.theme;
       // T65: the sign-in screen shows whose hotel this is
       fetch(BASE + '/welcome').then(r => r.json()).then(w => { this.welcome = w; if (w.hotel && !this.me) document.title = w.hotel + ' · Staff'; }).catch(() => {});
-      window.addEventListener('hashchange', () => this.route());
+      // Signing in opens the screen itself, and the new address asks for it
+      // again a moment later: once is enough.
+      window.addEventListener('hashchange', () => { if (location.hash !== this.opened) this.route(); this.opened = null; });
       window.addEventListener('afterprint', () => {
         document.body.classList.remove('printing-doc');
         const st = document.getElementById('page-size');
@@ -335,6 +337,7 @@ function app() {
         await this.loadMe();
         location.hash = this.deskTarget || '#/' + this.home();
         if (!this.me?.must_change_password) this.deskTarget = '';
+        this.opened = location.hash;
         this.route();
       } catch (e) { this.error = e.message; }
     },
@@ -861,8 +864,8 @@ function app() {
     },
     async invoiceStatus(inv, status) {
       let reason = '';
-      if (status === 'void') { reason = await this.confirmAsk('Void invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Void the invoice', danger: true }); if (!reason) return; }
-      const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + status);
+      if (status === 'void') { reason = await this.confirmAsk('Cancel invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Cancel the invoice', no: 'Keep it', danger: true }); if (!reason) return; }
+      const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + ({ paid: 'paid', unpaid: 'not paid', void: 'cancelled' })[status]);
       if (r) this.load();
     },
     async loadInvoices() {
@@ -886,7 +889,7 @@ function app() {
       const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
       this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
     },
-    receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
+    receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Cancelled' : 'Receipt'; },
 
     // ---- close the day ----
     async loadDayClose() {
@@ -1198,7 +1201,10 @@ function app() {
       const { from, to } = this.period();
       const path = { rooms: '/reports/summary', money: '/reports/payments', sales: '/reports/sales',
         tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources', profit: '/reports/profit' }[t];
-      const d = await this.run(() => this.api('GET', path + (t === 'stock' ? '' : `?from=${from}&to=${to}`)));
+      const q = t === 'stock' ? '' : `?from=${from}&to=${to}`;
+      const d = t === 'tax' // its bills come a page at a time; the totals are for the whole period
+        ? await this.farList('rtax', path + q, rows => { if (this.rdata.tax) this.rdata.tax.bills = rows; }, 0, r => ({ items: r.bills, page: r.page, size: r.size, total: r.bill_count }))
+        : await this.run(() => this.api('GET', path + q));
       if (d && key === this.rkey()) { d._key = key; this.rdata = { ...this.rdata, [t]: d }; }
     },
     // CSV files come from the server (UTF-8 with BOM, for Excel). The token
@@ -1273,7 +1279,7 @@ function app() {
       this.loadPosSetup();
     },
     async saveOutlet() {
-      const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Outlet saved');
+      const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Saved');
       if (ok) this.loadSetup();
     },
     editMenu(m) { this.toForm('menu'); this.om = { ...m,recipe:(m.recipe||[]).map(p=>({...p})), price: String(m.price_kobo / 100), stock_item_id: m.stock_item_id || '' }; },
@@ -1341,7 +1347,7 @@ function app() {
     },
     async voidOrder() {
       if (!await this.confirmAsk('Cancel the whole order' + (this.order.label ? ' for ' + this.order.label : '') + '?', { body: 'Every item comes off and stock is put back.', yes: 'Cancel the order', no: 'Keep it', danger: true })) return;
-      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order voided');
+      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order cancelled');
       if (o) { this.order = null; this.loadPos(); }
     },
 

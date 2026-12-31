@@ -232,8 +232,8 @@ function shellPage() {
       if (this.has('rooms.view') && !(this.homeData.board || []).length && !(this.board || []).length)
         this.homeData.board = await this.api('GET', '/board').catch(() => []);
       const [bookings, guests] = await Promise.all([
-        this.has('booking.view') ? this.api('GET', '/bookings/search?q=' + encodeURIComponent(q)).catch(() => []) : [],
-        this.has('guest.manage') ? this.api('GET', '/guests?q=' + encodeURIComponent(q)).catch(() => []) : [],
+        this.has('booking.view') ? this.api('GET', '/bookings/search?limit=6&q=' + encodeURIComponent(q)).catch(() => []) : [],
+        this.has('guest.manage') ? this.api('GET', '/guests?limit=5&q=' + encodeURIComponent(q)).catch(() => []) : [],
       ]);
       if (this.find.q.trim() !== q) return; // the person typed on
       this.find.bookings = (bookings || []).slice(0, 6);

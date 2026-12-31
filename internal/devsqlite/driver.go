@@ -20,6 +20,7 @@ static int hms_bind_blob(sqlite3_stmt *s, int i, const void *p, int n) {
 import "C"
 
 import (
+	"context"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
@@ -126,6 +127,18 @@ func (c *conn) Close() error {
 
 func (c *conn) Begin() (driver.Tx, error) {
 	if err := c.exec(c.begin); err != nil {
+		return nil, err
+	}
+	return tx{c}, nil
+}
+
+// BeginTx starts a read-only transaction without taking the write lock, as the
+// real driver does.
+func (c *conn) BeginTx(_ context.Context, o driver.TxOptions) (driver.Tx, error) {
+	if !o.ReadOnly {
+		return c.Begin()
+	}
+	if err := c.exec("BEGIN"); err != nil {
 		return nil, err
 	}
 	return tx{c}, nil

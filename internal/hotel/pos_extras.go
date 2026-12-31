@@ -206,7 +206,7 @@ func (h *Hotel) menuCategoryFor(tx *sql.Tx, now time.Time, m *MenuItem) error {
 			return invalid("unknown category")
 		}
 		if outlet != m.OutletID {
-			return invalid("that category belongs to another outlet")
+			return invalid("that category belongs to another bar or restaurant")
 		}
 		return nil
 	}
@@ -243,7 +243,7 @@ func (h *Hotel) SaveMenuCategory(ctx context.Context, c MenuCategory) (MenuCateg
 		now := h.now()
 		var one int
 		if err := tx.QueryRow(`SELECT 1 FROM outlets WHERE id = ?`, c.OutletID).Scan(&one); err != nil {
-			return invalid("unknown outlet")
+			return invalid("that bar or restaurant was not found")
 		}
 		var clash int
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM menu_categories WHERE outlet_id = ? AND name = ? COLLATE NOCASE AND id != ?`,
@@ -251,7 +251,7 @@ func (h *Hotel) SaveMenuCategory(ctx context.Context, c MenuCategory) (MenuCateg
 			return err
 		}
 		if clash > 0 {
-			return invalid("this outlet already has a category called %s", c.Name)
+			return invalid("this bar or restaurant already has a category called %s", c.Name)
 		}
 		if c.ID == 0 {
 			res, err := tx.Exec(`INSERT INTO menu_categories (outlet_id, name, sort, active, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -267,7 +267,7 @@ func (h *Hotel) SaveMenuCategory(ctx context.Context, c MenuCategory) (MenuCateg
 			return ErrNotFound
 		}
 		if outlet != c.OutletID {
-			return invalid("a category can't move to another outlet")
+			return invalid("a category can't move to another bar or restaurant")
 		}
 		if _, err := tx.Exec(`UPDATE menu_categories SET name = ?, sort = ?, active = ?, updated_at = ? WHERE id = ?`,
 			c.Name, c.Sort, c.Active, ts(now), c.ID); err != nil {
@@ -347,7 +347,7 @@ func (h *Hotel) SaveTable(ctx context.Context, t Table) (Table, error) {
 		now := h.now()
 		var one int
 		if err := tx.QueryRow(`SELECT 1 FROM outlets WHERE id = ?`, t.OutletID).Scan(&one); err != nil {
-			return invalid("unknown outlet")
+			return invalid("that bar or restaurant was not found")
 		}
 		var clash int
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM restaurant_tables WHERE outlet_id = ? AND name = ? COLLATE NOCASE AND id != ?`,
@@ -355,7 +355,7 @@ func (h *Hotel) SaveTable(ctx context.Context, t Table) (Table, error) {
 			return err
 		}
 		if clash > 0 {
-			return invalid("this outlet already has a table called %s", t.Name)
+			return invalid("this bar or restaurant already has a table called %s", t.Name)
 		}
 		if t.ID == 0 {
 			res, err := tx.Exec(`INSERT INTO restaurant_tables (outlet_id, name, seats, active, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -370,7 +370,7 @@ func (h *Hotel) SaveTable(ctx context.Context, t Table) (Table, error) {
 				return ErrNotFound
 			}
 			if outlet != t.OutletID {
-				return invalid("a table can't move to another outlet")
+				return invalid("a table can't move to another bar or restaurant")
 			}
 			if _, err := tx.Exec(`UPDATE restaurant_tables SET name = ?, seats = ?, active = ?, updated_at = ? WHERE id = ?`,
 				t.Name, t.Seats, t.Active, ts(now), t.ID); err != nil {
@@ -416,7 +416,7 @@ func freeTable(tx *sql.Tx, outletID, tableID int64, ref string) (string, error) 
 		return "", invalid("unknown table")
 	}
 	if outlet != outletID || !active {
-		return "", invalid("that table isn't in use at this outlet")
+		return "", invalid("that table isn't in use at this bar or restaurant")
 	}
 	var busy int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM orders WHERE table_id = ? AND status = 'open' AND ref != ?`, tableID, ref).Scan(&busy); err != nil {

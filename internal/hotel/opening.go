@@ -212,7 +212,7 @@ func (h *Hotel) OpeningHint(ctx context.Context, date string) (OpeningHint, erro
 	if date > h.Today() || len(date) != 10 || mustDate(date).IsZero() {
 		return out, invalid("choose a day up to today")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}

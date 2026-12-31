@@ -96,7 +96,7 @@ type EquipmentList struct {
 // Equipment reads the list.
 func (h *Hotel) Equipment(ctx context.Context) (EquipmentList, error) {
 	out := EquipmentList{Checks: []ControlCheck{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -282,7 +282,7 @@ func (h *Hotel) MonthDepreciation(ctx context.Context, month string, write, post
 		return took, nil
 	}
 	if !write {
-		tx, err := h.db.BeginTx(ctx, nil)
+		tx, err := h.reading(ctx)
 		if err != nil {
 			return nil, 0, made, err
 		}

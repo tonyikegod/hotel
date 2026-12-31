@@ -13,7 +13,7 @@ import (
 // ExportData streams one consistent read to the response. Explicit tables
 // and replication-safe columns exclude staff logins, hardware and settings.
 func (h *Hotel) ExportData(ctx context.Context, w io.Writer, photos func(*zip.Writer) error) error {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return err
 	}
