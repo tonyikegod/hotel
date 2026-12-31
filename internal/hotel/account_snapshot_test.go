@@ -30,14 +30,17 @@ func TestDepartmentPayrollReconciles(t *testing.T) {
 	if len(prev) != 0 {
 		t.Fatal("read December payroll for November")
 	}
-	// Simulate a damaged copy. Never silently replace the posted expense.
-	for _, delta := range []int{1, -2} {
-		must(t, h.write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE payroll_lines SET gross_kobo = gross_kobo + ? WHERE journal_id = ?", delta, p.Journal.ID)
-			return err
-		}))
-		if _, err := h.ProfitByCentre(ctx, from, to); err == nil {
-			t.Fatal("reported a payroll that differs from the journal by one kobo")
+	// Vary the in-memory allocation only. Posted payroll rows are immutable.
+	current, err := payrollShares(h.db, from, to)
+	must(t, err)
+	parts := current[p.Journal.ID][payGross]
+	if !payrollMatches(-12345, parts) {
+		t.Fatal("valid reversal rejected")
+	}
+	for _, k := range []int64{12344, 12346, -1, math.MaxInt64} {
+		parts[centreShared] = k
+		if payrollMatches(12345, parts) || payrollMatches(-12345, parts) {
+			t.Fatalf("accepted a mismatched allocation of %d", k)
 		}
 	}
 }

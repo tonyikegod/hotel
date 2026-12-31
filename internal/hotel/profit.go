@@ -359,6 +359,19 @@ type CentreReport struct {
 	ProfitPAR  int64 `json:"profit_par_kobo"`
 }
 
+// payrollMatches compares the unsigned allocations with either the expense
+// or its reversal. Subtract each amount so a bad total cannot wrap around.
+func payrollMatches(posted int64, parts map[string]int64) bool {
+	remaining := abs64(posted)
+	for _, k := range parts {
+		if k < 0 || k > remaining {
+			return false
+		}
+		remaining -= k
+	}
+	return remaining == 0
+}
+
 // ProfitByCentre works a period out.
 func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreReport, error) {
 	out := CentreReport{From: from, To: to, Centres: []CentreProfit{}, Rules: []ShareRule{}}
@@ -474,12 +487,10 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 					if l.Kobo < 0 {
 						sign = -1
 					}
-					remaining := abs64(l.Kobo)
+					if !payrollMatches(l.Kobo, own) {
+						return out, errors.New("department salaries do not match the posted journal")
+					}
 					for c, k := range own {
-						if k < 0 || k > remaining {
-							return out, errors.New("department salaries do not match the posted journal")
-						}
-						remaining -= k
 						i, ok := place[c]
 						if !ok {
 							i = place[centreNone]
@@ -491,9 +502,6 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 								used[rule] = true
 							}
 						}
-					}
-					if remaining != 0 {
-						return out, errors.New("department salaries do not match the posted journal")
 					}
 					continue
 				}
