@@ -1,7 +1,11 @@
 package cloud
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,5 +45,51 @@ func TestReceiptShareOnlyIncludesPrivateLink(t *testing.T) {
 	share, err := url.Parse(rc.ShareURL())
 	if err != nil || share.Host != "wa.me" || share.Query().Get("text") != "My hotel receipt: "+rc.Link || strings.Contains(share.String(), "Private") {
 		t.Fatal("share URL not limited to private link")
+	}
+}
+
+func TestReceiptVerificationAndHotelLogo(t *testing.T) {
+	secret := strings.Repeat("a", 40)
+	token := "ABCDEFGHJKMN"
+	code := receiptVerificationCode(secret, 17, "BK-123456", token)
+	tenant, ref, ok := parseReceiptVerificationCode(code)
+	if !ok || tenant != 17 || ref != "BK-123456" || strings.Contains(code, token) {
+		t.Fatal("verification code leaked private token or failed to parse")
+	}
+	if code == receiptVerificationCode(secret, 18, ref, token) ||
+		code == receiptVerificationCode(secret, tenant, "BK-654321", token) ||
+		code == receiptVerificationCode(secret, tenant, ref, "different-token") {
+		t.Fatal("verification not bound to hotel and receipt")
+	}
+	rc := receipt{Tenant: Tenant{ID: tenant, Name: "Harbour Hotel", Slug: "harbour"}, Total: 50000, Paid: 50000}
+	rc.Booking.Ref = ref
+	rc.VerifyURL = "https://ghms.ng/v/" + code
+	if len(rc.VerifyURL) > 62 || rc.VerifyQR() == "" {
+		t.Fatal("verification QR exceeds capacity")
+	}
+	beforeLogo := receiptFingerprint(secret, rc)
+	logo := image.NewRGBA(image.Rect(0, 0, 20, 10))
+	logo.Set(0, 0, color.RGBA{R: 40, G: 90, B: 60, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, logo); err != nil {
+		t.Fatal(err)
+	}
+	rc.Logo = buf.Bytes()
+	rc.Fingerprint = receiptFingerprint(secret, rc)
+	if rc.Fingerprint == beforeLogo {
+		t.Fatal("fingerprint ignores hotel logo")
+	}
+	for _, value := range []string{"a4", "58", "80"} {
+		p, _ := receiptPaperFor(value)
+		body := string(receiptPDFForPaper(rc, p))
+		if !strings.Contains(body, "/Subtype/Image") || !strings.Contains(body, "/Logo Do") ||
+			!strings.Contains(body, rc.Fingerprint) || !strings.Contains(body, "VERIFY THIS RECEIPT") ||
+			!strings.Contains(body, " re f") {
+			t.Fatalf("%s: missing logo, fingerprint or vector verification mark", value)
+		}
+	}
+	rc.Paid++
+	if receiptFingerprint(secret, rc) == rc.Fingerprint {
+		t.Fatal("fingerprint ignored changed amount")
 	}
 }
