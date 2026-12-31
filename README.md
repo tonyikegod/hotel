@@ -2258,6 +2258,8 @@ kinds of work that each start a "work I want" post.
 
 **Collected hotels (T85).** `hms-hotels` on the VPS backs up, tests on a private copy, asks, and puts them on the site; `hms-hotels undo` goes back. See `docs/hotel-guide.md`.
 
+**The console (T230).** Press Ctrl K, or /, to go to any screen, hotel or payment. The menu has nine areas; Overview starts with what needs a person. Its look, checks and every screen: [docs/console-pinnacle-evidence.md](docs/console-pinnacle-evidence.md).
+
 **Hotel guide (T77).** Hotels that haven't signed up, by state, name, map and distance, with no booking. Off until `HMS_DIRECTORY=1`. The admin console counts visitors to the public pages, what they do and the most wanted hotels, as daily totals that don't say who anyone is. Imports, checking, ownership claims, invitations, going back and what isn't done: [docs/hotel-guide.md](docs/hotel-guide.md).
 
 **Our own map (T75).** The VPS holds one file with the whole map of Nigeria, `/var/lib/hms/map/nigeria.pmtiles` (about 1.3 GB), and serves small squares of it at `/map/<version>/<z>/<x>/<y>`. Browsers keep each square, so nothing is fetched twice, there is no map fee or API key, and visitors' map views no longer go to an outside map service. `hms-update` sets it up (a good file in `/root/map/nigeria.pmtiles` is moved into place, otherwise it is downloaded in the background) and the `hms-map` timer fetches a fresh one every month; a damaged or wrong download is refused and the old map stays. Refresh by hand with `sudo systemctl start hms-map` and see `journalctl -u hms-map -n 20`. Allow 5 GB of free disk. `HMS_MAP_FILE` gives another path, and `HMS_MAP_FILE=off` turns our map off. The map isn't in the nightly backups because it can be downloaded again.
