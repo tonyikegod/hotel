@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"sort"
@@ -96,6 +97,12 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 			read += " said to have " + listed(need)
 		}
 		d["Read"] = read
+	}
+	if m := l.Maybe; m != nil {
+		d["Maybe"] = choiceLink{placeSaid(m.Town, m.State), with(map[string]string{"q": cmp.Or(m.Town, place(m.State))}), m.N}
+		if path != "/find" {
+			d["Maybe"] = choiceLink{placeSaid(m.Town, m.State), pageURL("/find", url.Values{"q": {cmp.Or(m.Town, place(m.State))}}, 1), m.N}
+		}
 	}
 	if l.Unsaid > 0 {
 		d["Unsaid"] = l.Unsaid

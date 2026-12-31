@@ -179,7 +179,7 @@ func TestPublishingTheWholeCountry(t *testing.T) {
 	}
 	second := fmt.Sprintf("%064x", 2)
 	page := get(s, h.URL).Body.String()
-	for _, want := range []string{"View all 4 photos", `data-groups="Outside,Rooms,Facilities"`, `og:image" content="https://ghms.ng/directory/photo/` + second + "-800.jpg", `"@type":"Hotel"`, "Directory only"} {
+	for _, want := range []string{"View all 4 photos", `data-groups="Outside,Rooms,Facilities"`, `og:image" content="https://ghms.ng/directory/photo/` + second + "-800.jpg", `"@type":"Hotel"`, "You can’t book this hotel online yet"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the hotel's page lacks %q", want)
 		}

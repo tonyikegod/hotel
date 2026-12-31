@@ -45,6 +45,7 @@ type Listing struct {
 	Plan    Plan
 	Choices []PlaceChoice // several places it could be
 	Clash   string        // the place asked for in words isn't the one chosen in the filter
+	Maybe   *PlaceChoice  // a much bigger place one slip away
 	Unsaid  int           // hotels left out only because nobody told us whether they have it
 }
 
@@ -722,6 +723,15 @@ func (g *Store) Numbered(ctx context.Context, fd Find, n, size int) (Listing, er
 	}
 	l, list := f.answer(fd)
 	l.Total = len(list)
+	if n <= 1 && strings.TrimSpace(fd.Q) != "" {
+		few := l.Total
+		if l.Close { // only some of the words: not found
+			few = 0
+		}
+		if c, ok := f.maybe(fd, l.Plan, few); ok {
+			l.Maybe = &c
+		}
+	}
 	if l.Close {
 		l.Total = min(l.Total, 5*size) // past a few pages they are hardly close
 	}
