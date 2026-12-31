@@ -319,3 +319,68 @@ func TestStockAndProfitReplicate(t *testing.T) {
 		}
 	}
 }
+
+// The list of what waits names each thing once, on its own page, and only to
+// somebody who can do it.
+func TestAccountsTodo(t *testing.T) {
+	ctx := context.Background()
+	h, c, it := stockHotel(t, "Star")
+	boss := Staff{ID: 1, perms: map[Perm]bool{PermReportView: true, PermLedgerWrite: true, PermLedgerPost: true, PermLedgerClose: true, PermPayroll: true}}
+	list := func(st Staff) (out []string) {
+		t.Helper()
+		l, err := h.AccountsTodoFor(ctx, st)
+		must(t, err)
+		for _, x := range l {
+			out = append(out, fmt.Sprintf("%s %s %d %d %s", x.Key, x.Tab, x.N, x.Kobo, x.Name))
+		}
+		return out
+	}
+	same := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("%s:\ngot  %q\nwant %q", what, got, want)
+		}
+	}
+	same("a new hotel", list(boss))
+	depot, acme := party(t, h, Party{Kind: "supplier", Name: "Depot"}), party(t, h, Party{Kind: "company", Name: "Acme", LimitKobo: 1_000_000_00})
+	addDoc(t, h, NewPartyDoc{PartyDoc: PartyDoc{PartyID: depot.ID, Kind: "bill", Date: "2026-12-01", DueDate: "2026-12-04", Kobo: 700_00, Account: "exp:diesel"}})
+	late := addDoc(t, h, NewPartyDoc{PartyDoc: PartyDoc{PartyID: acme.ID, Kind: "opening", Date: "2026-11-20", DueDate: "2026-11-30", Kobo: 900_00, Memo: "From before"}})
+	addDoc(t, h, NewPartyDoc{PartyDoc: PartyDoc{PartyID: acme.ID, Kind: "receipt", Date: "2026-12-01", Kobo: 400_00, Account: "cash"}})
+	h.MoveStock(ctx, it[0].ID, "receive", 2, "", owner)
+	sign(t, h, StockOpeningLine{Item: it[0].ID, Units: 2_000, Kobo: 5})
+	h.MoveStock(ctx, it[0].ID, "receive", 2, "", owner)
+	o, err := h.OrderGoods(ctx, Purchase{PartyID: depot.ID, Account: "exp:diesel", Lines: []PurchaseLine{{Name: "Diesel", Qty: 1_000, PriceKobo: 300_00}}}, "", true, true, owner)
+	must(t, err)
+	_, err = h.ReceiveGoods(ctx, o.ID, []GoodsCame{{o.Lines[0].ID, 1_000}}, "", owner)
+	must(t, err)
+	want := []string{"late companies 1 90000 Acme", "pay suppliers 1 70000 Depot", "unbilled unbilled 1 30000 ", "cost deliveries 1 0 "}
+	same("bills, orders and stock", list(boss), want...)
+	same("a reader", list(Staff{ID: 2, perms: map[Perm]bool{PermReportView: true}}))
+	// Disputed bills are being talked about: nobody is told to chase them.
+	_, err = h.DisputePartyDoc(ctx, late.ID, "Wrong room")
+	must(t, err)
+	same("in dispute", list(boss), want[1:]...)
+	// With two people, what somebody wrote waits for another.
+	_, err = h.SaveLedgerSettings(ctx, LedgerSettings{TwoPeople: true, YearMonth: 1})
+	must(t, err)
+	_, err = h.SaveJournal(ctx, Journal{Date: h.Today(), Kind: "general", Memo: "Rent", Lines: []JournalLine{{Key: "exp:rent", Kobo: 5}, {Key: "cash", Kobo: -5}}}, true, Actor{ID: 1, Name: "Boss"})
+	must(t, err)
+	same("their own journal", list(boss), want[1:]...)
+	other := boss
+	other.ID = 9
+	same("somebody else's", list(other), append([]string{"approve journals 1 0 "}, want[1:]...)...)
+	// The month is over: it can be closed, and salaries once written are expected again.
+	_, err = h.SaveLedgerSettings(ctx, LedgerSettings{YearMonth: 1})
+	must(t, err)
+	_, err = h.WritePayroll(ctx, "2026-12", []PayrollLine{{Centre: centreRooms, GrossKobo: 5}}, false, true, owner)
+	must(t, err)
+	c.t = time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC)
+	if got := list(Staff{ID: 9, perms: map[Perm]bool{PermPayroll: true}}); len(got) != 0 {
+		t.Errorf("nothing is missing yet: %q", got)
+	}
+	c.t = time.Date(2027, 2, 2, 9, 0, 0, 0, time.UTC)
+	got := list(Staff{ID: 9, perms: map[Perm]bool{PermPayroll: true, PermLedgerClose: true}})
+	if len(got) != 2 || got[0] != "salaries salaries 1 0 2027-01" || !strings.HasPrefix(got[1], "close closing ") {
+		t.Errorf("%q", got)
+	}
+}

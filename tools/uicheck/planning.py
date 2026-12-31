@@ -11,7 +11,7 @@ real hotel.
 """
 import argparse, datetime, os, subprocess, sys, tempfile, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from uicheck import free_port
+from uicheck import accounts_page, free_port
 from workday import API, PW, bad, check as same
 from playwright.sync_api import sync_playwright
 
@@ -55,7 +55,7 @@ try:
 
         pg.goto(base + "/"); pg.fill("input[autocomplete=username]", "admin"); pg.fill("input[type=password]", PW); pg.click("form button")
         pg.wait_for_selector("#staff-menu", state="attached"); pg.goto(base + "/#/accounts"); pg.wait_for_selector(".ac-tabs")
-        press("Suppliers"); press("Orders"); check("no orders yet", seen("Nothing has been ordered yet")); press("Write an order")
+        accounts_page(pg, "Suppliers"); press("Orders"); check("no orders yet", seen("Nothing has been ordered yet")); press("Write an order")
         pg.locator("select[x-model='po.party']").select_option(label="Depot Drinks"); pg.locator("select[x-model='po.account']").select_option("exp:food and drinks")
         pg.locator("select[x-model='l.item']").first.select_option(label="Star"); pg.locator("input[x-model='l.qty']").first.fill("10")
         press("Add a line"); pg.locator("input[x-model='l.name']").nth(1).fill("Ice"); pg.locator("input[x-model='l.qty']").nth(1).fill("2.5"); pg.locator("input[x-model='l.price']").nth(1).fill("400")
@@ -67,7 +67,7 @@ try:
         field("Amount").fill("56000"); field("Their bill number").fill("INV-1"); press("Put it in the books"); check("more than came needs a reason", seen("Say why in the details"))
         field("Details").fill("Transport"); press("Put it in the books"); check("and says so on the bill", seen("₦2,000 more than what came")); shot("3-bill")
 
-        press("Equipment"); check("an empty list says why it helps", seen("Nothing is on the list yet")); press("Add equipment")
+        accounts_page(pg, "Equipment"); check("an empty list says why it helps", seen("Nothing is on the list yet")); press("Add equipment")
         first = today.replace(day=1); last = (first - datetime.timedelta(days=1)).replace(day=1)
         field("Name").fill("60 kVA generator"); pg.locator("select[x-model='eq.account']").select_option("std:generator"); check("the depreciation account follows", pg.locator("select[x-model='eq.dep_account']").input_value() == "std:dep:power")
         field("Bought on").fill(str(last)); field("Cost").fill("1200000"); field("First month taken off").fill(str(last)[:7]); field("Used up over how many months").fill("12"); check("what a month takes", seen("₦100,000.00 a month")); shot("4-equipment"); press("Save")
@@ -75,7 +75,7 @@ try:
         press("Put it in the books"); check("taken off", seen("taken off up to") and seen("₦1,100,000.00")); check("not twice", seen("depreciation is already written up to"))
         press("Sold or scrapped: 60 kVA generator"); field("What became of it").fill("Scrapped"); shot("6-gone"); press("Put it in the books"); check("gone", seen("Gone on")); shot("7-gone")
 
-        press("Budget"); press("Write a budget"); pg.locator("select[x-model='bgAdd']").select_option("exp:food and drinks"); pg.wait_for_timeout(200)
+        accounts_page(pg, "Budget"); press("Write a budget"); pg.locator("select[x-model='bgAdd']").select_option("exp:food and drinks"); pg.wait_for_timeout(200)
         pg.locator(".bg-grid input").first.fill("50000"); press("Same every month for Food and Drinks"); check("every month filled", pg.locator(".bg-grid input").nth(11).input_value() == "50000"); shot("8-budget"); press("Make it the budget")
         check("worse than planned this month", seen("₦56,000.00") and seen("Left over")); shot("9-budget")
 
@@ -84,7 +84,7 @@ try:
         s = api("admin", "GET", f"/accounts/statements?from={last}&to={(today.replace(day=28) + datetime.timedelta(days=5)).replace(day=1)}")
         at = {r["key"]: r["closing_kobo"] for r in s["trial"]}
         check("the books", at.get("std:suppliers") == -5600000 and at.get("exp:depreciation") == 10000000 and at.get("std:loss") == 110000000 and at.get("std:dep:power", 0) == 0, at)
-        pg.goto(base + "/#/accounts"); pg.wait_for_selector(".ac-tabs"); press("Overview"); pg.wait_for_selector(".ac-eq"); check("the reports agree", seen("All 5 figures agree"))
+        pg.goto(base + "/#/accounts"); pg.wait_for_selector(".ac-tabs"); accounts_page(pg, "Overview"); pg.wait_for_selector(".ac-eq"); check("the reports agree", seen("All 5 figures agree"))
         check("no script errors", not [e for e in errs if "409" not in e], list(dict.fromkeys(errs))[:5]); check("nothing wider than the screen", not wide, wide); check("no access faults", not axe, axe[:8])
 finally:
     srv.terminate()

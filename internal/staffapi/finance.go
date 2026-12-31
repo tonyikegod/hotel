@@ -31,6 +31,7 @@ func (a *API) departmentRoutes(m *routeMux) {
 	m.HandleFunc("POST /api/v1/accounts/payroll", a.with(hotel.PermPayroll, a.writePayroll))
 	m.HandleFunc("POST /api/v1/accounts/payroll/read", a.with(hotel.PermPayroll, a.readPayroll))
 
+	m.HandleFunc("GET /api/v1/accounts/todo", a.with(hotel.PermReportView, a.accountsTodo))
 	m.HandleFunc("GET /api/v1/accounts/unbilled", a.with(hotel.PermLedgerWrite, a.unbilled))
 }
 
@@ -291,4 +292,10 @@ func (a *API) unbilled(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	}
 	rows = append(rows, []cell{text("Came, not billed"), text(""), text(""), text(""), text(""), naira(v.NotBilled)}, []cell{text("Billed, didn't come"), text(""), text(""), text(""), text(""), naira(-v.NotCome)})
 	writeCSV(w, "Came without a bill "+asOf+".csv", []string{"Order", "Supplier", "First delivery", "Came (₦)", "Billed (₦)", "Difference (₦)"}, rows)
+}
+
+// accountsTodo is what waits for this person: it depends on what they may do.
+func (a *API) accountsTodo(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
+	v, err := a.o.Hotel.AccountsTodoFor(r.Context(), st)
+	a.ok(w, v, err)
 }

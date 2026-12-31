@@ -4,6 +4,13 @@
 // own screen, with the same questions, and shows only to people who may do it.
 function deskPage() {
   // What a person may type for each job, longest first.
+  // The pages in Accounts: address, name, other words for it, who may.
+  const BOOKS = [
+    ['statements', 'Profit and loss, balance sheet', 'statements money made report'], ['departments', 'Profit by department', 'bar restaurant rooms earn'], ['budget', 'Budget', 'plan'],
+    ['companies', 'Companies that pay later', 'credit owe owing debt corporate', 'ledger.write'], ['suppliers', 'Suppliers and orders', 'bills purchase buy owe', 'ledger.write'],
+    ['bank', 'Bank statements', 'reconcile match', 'ledger.write'], ['salaries', 'Salaries', 'wages payroll staff pay', 'payroll.manage'], ['stock', 'Stock value', 'store worth cost inventory'],
+    ['equipment', 'Equipment and depreciation', 'generator assets'], ['journals', 'Journals', 'entries posting'], ['closing', 'Close the month', 'closing month-end'],
+  ];
   const WORDS = [
     ['out', ['check out', 'checkout', 'check-out', 'out', 'leave']],
     ['in', ['check in', 'checkin', 'check-in', 'in', 'arrive']],
@@ -128,6 +135,10 @@ function deskPage() {
       const low = q.toLowerCase();
       if (low.length > 1) for (const s of this.navMenu()) for (const i of s.items) if (i.text.toLowerCase().split(/\s+/).some(w => w.startsWith(low)) || i.text.toLowerCase().startsWith(low))
         out.push({ key: 'm' + i.href, icon: i.icon, text: i.text, sub: 'Open this screen', go: () => { location.hash = '#/' + i.href; } });
+      // The pages inside Accounts, by what people call them.
+      if (low.length > 2 && this.has('report.view')) for (const [tab, text, words, may] of BOOKS)
+        if ((!may || this.has(may)) && (text + ' ' + words).toLowerCase().split(/\s+/).some(w => w.startsWith(low)))
+          out.push({ key: 'a' + tab, icon: 'list', text, sub: 'In Accounts', go: () => { location.hash = '#/accounts/' + tab; } });
       return out.concat(this.foundHits());
     },
     // Opening the box: today's rooms and debts, so jobs can be offered at once.
