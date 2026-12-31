@@ -208,10 +208,14 @@ func (a *API) partyAges(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 var partyKinds = map[string]string{"charge": "Guest's bill", "bill": "Bill", "opening": "Owed from before", "receipt": "Payment received", "payment": "Payment made",
 	"credit": "Credit note", "writeoff": "Written off"}
 
-func (a *API) partyStatement(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+func (a *API) partyStatement(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	q := r.URL.Query()
 	from, to := q.Get("from"), q.Get("to")
 	s, err := a.o.Hotel.PartyStatement(r.Context(), pathID(r, "id"), from, to)
+	if err == nil && q.Get("format") == "pdf" {
+		a.partyPDF(w, r, st, s)
+		return
+	}
 	if err != nil || q.Get("format") != "csv" {
 		a.ok(w, s, err)
 		return
@@ -226,6 +230,8 @@ func (a *API) partyStatement(w http.ResponseWriter, r *http.Request, _ hotel.Sta
 		}
 		rows = append(rows, []cell{text(x.Date), text(x.Number), text(partyKinds[x.Kind]), text(x.Details), text(x.DueDate), more, less, naira(x.BalanceKobo)})
 	}
+	more, less := s.Sums()
+	rows = append(rows, []cell{text(to), text(""), text("At the end"), text(""), text(""), naira(more), naira(less), naira(s.ClosingKobo)})
 	file := regexp.MustCompile(`[^A-Za-z0-9 ._-]+`).ReplaceAllString("Statement "+s.Party.Name+" "+from+" to "+to, "")
 	writeCSV(w, file+".csv", []string{"Date", "Number", "What", "Details", "Pay by", "Bills (₦)", "Payments and credits (₦)", "Balance (₦)"}, rows)
 }

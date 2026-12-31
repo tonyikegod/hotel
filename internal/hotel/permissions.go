@@ -84,6 +84,7 @@ const (
 	PermLedgerPost     Perm = "ledger.post"
 	PermLedgerAccounts Perm = "ledger.accounts"
 	PermLedgerClose    Perm = "ledger.close"
+	PermPayroll        Perm = "payroll.manage"
 	PermCompanyCharge  Perm = "company.charge"
 	PermRatesManage    Perm = "rates.manage"
 	PermSettingsView   Perm = "settings.view"
@@ -180,6 +181,7 @@ var Permissions = []PermInfo{
 	{PermLedgerPost, "Money and reports", "Approve and reverse journals, supplier bills and payments; decide how much a company may owe", adminOnly},
 	{PermLedgerAccounts, "Money and reports", "Add, move and switch off accounts", adminOnly},
 	{PermLedgerClose, "Money and reports", "Close and reopen months in Accounts", adminOnly},
+	{PermPayroll, "Money and reports", "See and write a month's salaries by department", adminOnly},
 
 	{PermRatesManage, "Setup", "Change room types, rooms, prices, seasons and taxes", adminOnly},
 	{PermSettingsView, "Setup", "See hotel settings", deskTeam},

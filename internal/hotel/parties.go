@@ -874,9 +874,20 @@ func companyCharges(q queryer, booking int64) ([]CompanyCharge, error) {
 // ---- the books ----
 
 func (h *Hotel) partyEntries(q queryer, _ []taxRule, from, to, _, _ string) ([]JournalEntry, error) {
-	rows, err := q.Query(`SELECT d.id, d.number, d.kind, d.date, d.kobo, d.held_kobo, d.account, d.their_ref, d.memo, p.kind, p.name, p.control, COALESCE(b.ref, '')
+	return partyRows(q, `d.id, d.number, d.kind, d.date, d.kobo, d.held_kobo, d.account, d.their_ref, d.memo, p.kind, p.name, p.control, COALESCE(b.ref, '')`, `ORDER BY d.id`, from, to)
+}
+
+// partyTotals is partyEntries for adding up only: records that are alike on a
+// day are one entry (books_totals.go).
+func (h *Hotel) partyTotals(q queryer, _ []taxRule, from, to, _, _ string) ([]JournalEntry, error) {
+	return partyRows(q, `MIN(d.id), '', d.kind, d.date, SUM(d.kobo), SUM(d.held_kobo), d.account, '', '', p.kind, '', p.control, COALESCE(b.ref, '')`,
+		`GROUP BY d.date, d.kind, d.account, p.kind, p.control, b.ref ORDER BY 1`, from, to)
+}
+
+func partyRows(q queryer, cols, how, from, to string) ([]JournalEntry, error) {
+	rows, err := q.Query(`SELECT `+cols+`
 		FROM party_docs d JOIN ledger_parties p ON p.id = d.party_id LEFT JOIN bookings b ON b.id = d.booking_id
-		WHERE d.status = 'approved' AND d.kind != 'opening' AND d.expense_id = 0 AND d.date >= ? AND d.date < ? ORDER BY d.id`, from, to)
+		WHERE d.status = 'approved' AND d.kind != 'opening' AND d.expense_id = 0 AND d.date >= ? AND d.date < ? `+how, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -995,11 +1006,12 @@ func (h *Hotel) PartyAges(ctx context.Context, kind, asOf string) (PartyAges, er
 	}
 	defer tx.Rollback()
 	rows, err := tx.Query(`WITH docs AS (SELECT * FROM party_docs WHERE status = 'approved' AND date <= ?1),
-		used AS (SELECT a.from_doc, a.to_doc, a.kobo FROM party_allocs a JOIN docs f ON f.id = a.from_doc JOIN docs t ON t.id = a.to_doc WHERE a.undone = 0)
-		SELECT p.id, p.name, p.control, d.kind, d.due_date, d.disputed != '', d.kobo -
-			CASE WHEN d.kind IN ('charge','bill','opening') THEN COALESCE((SELECT SUM(kobo) FROM used WHERE to_doc = d.id), 0)
-			ELSE COALESCE((SELECT SUM(kobo) FROM used WHERE from_doc = d.id), 0) END AS open
-		FROM docs d JOIN ledger_parties p ON p.id = d.party_id WHERE p.kind = ?2 AND open != 0 ORDER BY lower(p.name), p.id`, asOf, kind)
+		used AS (SELECT a.from_doc, a.to_doc, a.kobo FROM party_allocs a JOIN docs f ON f.id = a.from_doc JOIN docs t ON t.id = a.to_doc WHERE a.undone = 0),
+		gone AS (SELECT to_doc AS id, SUM(kobo) AS kobo FROM used GROUP BY 1 UNION ALL SELECT from_doc, SUM(kobo) FROM used GROUP BY 1),
+		late AS (SELECT d.party_id, d.kind, d.due_date, d.disputed != '' AS disputed, SUM(d.kobo - COALESCE(g.kobo, 0)) AS open
+			FROM docs d LEFT JOIN gone g ON g.id = d.id GROUP BY 1, 2, 3, 4)
+		SELECT p.id, p.name, p.control, l.kind, l.due_date, l.disputed, l.open
+		FROM late l JOIN ledger_parties p ON p.id = l.party_id WHERE p.kind = ?2 AND l.open != 0 ORDER BY lower(p.name), p.id`, asOf, kind)
 	if err != nil {
 		return r, err
 	}
@@ -1096,6 +1108,14 @@ type PartyStatement struct {
 	OpeningKobo int64      `json:"opening_kobo"`
 	ClosingKobo int64      `json:"closing_kobo"`
 	Rows        []PartyRow `json:"rows"`
+}
+
+// Sums are the bills and the payments and credits listed.
+func (s PartyStatement) Sums() (more, less int64) {
+	for _, r := range s.Rows {
+		more, less = more+max(0, r.Kobo), less+max(0, -r.Kobo)
+	}
+	return more, less
 }
 
 // PartyStatement lists an account's approved records from one day to another.

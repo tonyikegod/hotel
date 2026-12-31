@@ -15,9 +15,15 @@ by an accountant. Write the answer, a name and a date in the last column.
 | 8 | How long equipment lasts, and what it is worth at the end | Typed for each thing. The same amount each month, from the month typed | |
 | 9 | Equipment sold in the middle of a month | Taken off up to the last month written. No part month | |
 | 10 | Opening balances | Typed or brought in by a person, and approved. Debts from before are listed again under each name, and the program shows any difference | |
-| 11 | Stock value and cost of sales | Off. Needs an approved count and value first (`internal/financeops` compares only) | |
+| 11 | Stock value and cost of sales | Shown beside the books for comparison, never written in them (Accounts, Stock value) | |
 | 12 | Cash a cashier must pay back | The decision is noted. No debt is written in the books by itself | |
-| 13 | Payroll, PAYE, pension | Not worked out. A journal by hand | |
+| 13 | Payroll, PAYE, pension | Not worked out. Somebody types a month's totals for each department, or reads them from a file; one journal is written | |
+| 14 | How stock would be valued | The average cost of what is there, one for the whole hotel | |
+| 15 | Goods found in a count | Worth the average. If there was nothing left to compare with, somebody types what they cost | |
+| 16 | Goods wasted or missing | Shown apart from goods used. The entry would go to Losses | |
+| 17 | VAT and transport on goods bought | Part of the cost only if the order's price or the typed cost has it | |
+| 18 | How shared costs are divided among departments | Not at all until a rule is approved. Then by the percentages typed, and the shared part by income or kept apart | |
+| 19 | Goods that came without a bill when a month closes | Listed for any day. No entry is written by itself | |
 
 Before a hotel relies on it: switch on "A second person must approve every
 journal" (Accounts, Closing). It covers suppliers' bills, payments, orders,

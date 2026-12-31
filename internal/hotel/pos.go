@@ -441,7 +441,7 @@ func voidLineTx(tx *sql.Tx, h *Hotel, ref string, orderID, lineID int64, by Acto
 		return err
 	}
 	if stock.Valid {
-		return h.moveStock(tx, now, stock.Int64, float64(qty)*stockQty, "sale_void", name, ref, by)
+		return h.departmentMove(tx, now, 1, stock.Int64, float64(qty)*stockQty, "sale_void", name, ref, by)
 	}
 	return nil
 }

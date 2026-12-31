@@ -21,6 +21,7 @@ var dynamicActions = map[string][]string{
 	`"invoice_" + req.Status`:              {"invoice_paid", "invoice_unpaid", "invoice_void"},
 	`p.Kind + "_account"`:                  {"company_account", "supplier_account"},
 	`"power_" + state`:                     {"power_on", "power_off"},
+	`"stock_count_" + v.Status`:            {"stock_count_approved", "stock_count_refused"},
 	`"stock_" + req.Kind`:                  {"stock_receive", "stock_issue", "stock_count"},
 	`strings.ReplaceAll(action, "-", "_")`: {"check_in", "check_out", "cancel", "no_show"},
 	`"department_" + action.Kind`: {"department_request", "department_approve", "department_cancel",
