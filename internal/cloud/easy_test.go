@@ -75,7 +75,7 @@ func TestEasyDiscovery(t *testing.T) {
 	lacks("Ikaja", b, "Directory listing", `id="g-map"`)
 	b = find("ikeja")
 	lacks("ikeja", b, "Did you mean")
-	has("ikeja", b, `id="g-map"`, `data-state="Lagos"`, "guide.js", "sbar asked")
+	has("ikeja", b, `id="g-map"`, `data-state="Lagos"`, "guide.js", "sbar trip-ready asked")
 	lacks("ikeja", b, "The map shows every hotel here")
 	has("with a facility", find("hotels with wifi in ikeja"), "The map shows every hotel here, not only the ones in your list.")
 	b = page("/find?state=Lagos&check_in=2027-03-01&check_out=2027-03-03")
