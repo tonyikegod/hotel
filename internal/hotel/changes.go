@@ -209,10 +209,9 @@ func (h *Hotel) Snapshot(ctx context.Context) ([]Change, int64, error) {
 		return nil, 0, err
 	}
 	defer tx.Rollback()
-	var last int64
-	var v string
-	if err := tx.QueryRow(`SELECT value FROM meta WHERE key = 'replica_seq'`).Scan(&v); err == nil {
-		last, _ = strconv.ParseInt(v, 10, 64)
+	last, err := replicaPosition(ctx, tx)
+	if err != nil {
+		return nil, 0, err
 	}
 	var out []Change
 	for _, table := range replicatedOrder {
@@ -307,25 +306,32 @@ func (h *Hotel) ApplyChanges(ctx context.Context, changes []Change) (int64, erro
 	}
 	defer tx.Rollback()
 
-	var last int64
-	var v string
-	err = tx.QueryRow(`SELECT value FROM meta WHERE key = 'replica_seq'`).Scan(&v)
-	switch {
-	case err == sql.ErrNoRows:
-	case err != nil:
+	last, err := replicaPosition(ctx, tx)
+	if err != nil {
 		return 0, err
-	default:
-		last, _ = strconv.ParseInt(v, 10, 64)
 	}
-
+	before := last
 	for _, c := range changes {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if c.Seq <= 0 {
+			return 0, invalid("invalid change position")
+		}
 		if c.Seq <= last {
 			continue
+		}
+		// Compaction only removes already acknowledged history.
+		if c.Seq != last+1 {
+			return 0, invalid("missing change before the next replica position")
 		}
 		if err := applyOne(tx, c); err != nil {
 			return 0, fmt.Errorf("change %d (%s %d): %w", c.Seq, c.Entity, c.EntityID, err)
 		}
 		last = c.Seq
+	}
+	if last == before {
+		return last, nil
 	}
 	if err := setMetaTx(tx, "replica_seq", strconv.FormatInt(last, 10)); err != nil {
 		return 0, err
@@ -337,6 +343,23 @@ func (h *Hotel) ApplyChanges(ctx context.Context, changes []Change) (int64, erro
 		h.OnChange()
 	}
 	return last, nil
+}
+
+// Never confuse a damaged checkpoint with a new hotel.
+func replicaPosition(ctx context.Context, tx *sql.Tx) (int64, error) {
+	var v string
+	err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key='replica_seq'").Scan(&v)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	seq, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || seq < 0 {
+		return 0, invalid("invalid replica checkpoint")
+	}
+	return seq, nil
 }
 
 func applyOne(tx *sql.Tx, c Change) error {

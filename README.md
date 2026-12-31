@@ -806,17 +806,24 @@ SMS text avoids "₦" and long dates so each message fits in a single
 ## Housekeeping: rooms to clean, inspection and supplies
 
 Each day a supervisor (front desk or admin) gives rooms out to housekeepers
-on the **Housekeeping** page. "Tick rooms to clean" ticks every dirty room
-nobody has yet; choose a housekeeper and press **Give ticked rooms**. Rooms
+on the **Housekeeping** page. Find rooms by number or type, then choose
+**Select matching unassigned dirty rooms**, or tick individual rooms. The
+selection count includes all pages; choose a housekeeper and press
+**Assign rooms**. Changing the day clears the selection, and rooms with
+started tasks or do-not-disturb are not selectable. Rooms out of order
+cannot be assigned for cleaning today. Rooms
 can be given out for today and up to 7 days ahead. A room not started yet
 can be moved to someone else (or taken back); a room already being cleaned
 can't.
 
 Housekeepers log in on a phone and land on **My rooms**: only their own
-rooms, each showing whether a guest is staying or leaving today.
+rooms, each showing whether a guest is staying or leaving today. Tap the
+status counters to filter the queue, search by room or housekeeper and
+use **View on hold** to see rooms which are out of order or do not disturb.
+A failed refresh shows a retry message instead of an empty task list.
 
-- **Start cleaning**, then **Done** (or straight to Done).
-- Done opens the room type's **standard supplies** (for example 2 soaps
+- **Start cleaning**, then **Finish cleaning** (or straight to Finish cleaning).
+- Finish cleaning opens the room type's **standard supplies** (for example 2 soaps
   and 1 toilet roll), already filled in. The housekeeper changes the numbers
   to what they really used, adds anything else, and can leave a note
   ("towel torn").
@@ -856,15 +863,19 @@ housekeeper can be given it under Setup → Roles & permissions.
 
 ## Maintenance requests
 
-Anyone on the staff can report a fault on the **Maintenance** page: in a room
+Anyone on the staff can report a fault on the **Repairs** page: in a room
 or somewhere else (the kitchen, the generator...), with how urgent it is
-(low, normal, high: today, urgent: now).
+(low, normal, high: today, urgent: now). The repair queue opens first and
+can be filtered by room across all pages; **Report a fault** opens the form.
+The Rooms board can search by room number or type, filter do-not-disturb
+rooms, and open a repair form with the selected room already filled in.
 
 - **Out of order.** Staff who look after rooms (housekeeping, front desk,
-  admin) can tick "take the room out of order" when reporting, or later on
-  the request. The room is then not sold. When the last request keeping it
-  out is fixed or cancelled, the room comes back as **dirty**, to be cleaned
-  after the work. A room that someone put back in use by hand is left alone.
+  admin) can place a maintenance hold when reporting, or later on the
+  request. The room is then not sold. Releasing a hold requires confirmation
+  and does not promise room readiness: other repair holds may remain. When
+  the last request keeping it out is fixed or cancelled, the room comes
+  back as **dirty** if it was still out of order, to be cleaned after the work.
 - **Giving the job out.** The front desk or admin gives it to a member of
   staff or to someone from outside ("Emeka (electrician)").
 - **Doing the job.** The person given the job presses **Start** and then
@@ -879,6 +890,10 @@ or somewhere else (the kitchen, the generator...), with how urgent it is
 - **Activity log.** Reports, giving jobs out, fixes (with cost),
   cancellations and out-of-order changes are recorded.
 - **VPS copy.** Requests are copied to the VPS like everything else.
+
+The task filters, assignment safeguards and repair hold confirmation have a
+small dependency-free JavaScript regression suite: run
+`node --test tools/test_staff_room_ops_ux.js` from the repository root.
 
 A repair cost is a note on the request. It is **not** added to Expenses
 automatically; record the payment there as usual.
@@ -1143,12 +1158,20 @@ everything else. The VPS sends the alert.
   hotel PC and are sent when it reconnects, marked "Delayed: this happened at
   14:05 while the hotel was offline". Events more than **6 hours** old by then
   are not sent at all, so an owner is not flooded after a long outage.
-- **Never twice.** The VPS remembers the last event it sent for each hotel, so
-  repeated uploads, a VPS restart or a hotel PC reconnecting never send an
-  alert again. (If the VPS crashes at the exact moment of sending, that one
-  alert can be lost instead.)
-- **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
-- **Delivery isolation.** Four bounded Telegram workers share 500 queue slots (125 per worker). Messages for the same chat retain arrival order; a slow delivery no longer blocks every other hotel. A busy worker can still delay chats assigned to that worker. Queue overflow and exhausted retries are logged, not guaranteed to be delivered, and queued messages are not durable across a VPS restart.
+- **When the queue is full.** Up to 300 messages can wait per chat.
+  The event reader advances only after enabled alerts are queued. It
+  retries failed pages every 30 seconds while running. A restart keeps
+  the saved position and queued messages. A hotel event still waiting
+  to enter the queue may need a new push or write to wake the reader.
+- **Delivery.** Up to eight chats can send at once, one message per chat.
+  A claim lasts 45 seconds. If Telegram accepts a message and its reply
+  is lost, a retry can deliver twice. Server acceptance does not prove
+  anyone read it. Waiting alerts normally expire after 12 hours. The
+  queue clears message text on completion or expiry and keeps the result
+  for seven days before periodic cleanup.
+- **Where to look.** Owners see waiting and missed counts in Alerts.
+  System health warns about full chats, failed sends and overdue replies.
+  Check the bot and the connection before resending.
 
 ## Daily email report and weekly digest
 
@@ -2075,6 +2098,12 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+Use [the stability evidence and rollback steps](docs/stability-final-proof.md)
+for the isolated capacity and physical recovery gates. The meter simulator
+is test-only. A lost network connection cannot establish loss of mains.
+The load generator requires numeric loopback and refuses off-origin
+redirects. No new service or environment setting is required.
 
 Review [the T159 audit and test plan](docs/ghms-engineering-2026-12-27.md).
 Pilot the PC update, changed quotes, interrupted payments and recovery with

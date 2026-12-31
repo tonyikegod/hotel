@@ -71,7 +71,14 @@ func (t *Telegram) call(ctx context.Context, method string, payload any) (string
 			Username string `json:"username"`
 		} `json:"result"`
 	}
-	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, (64<<10)+1))
+	if err != nil || len(data) > 64<<10 || json.Unmarshal(data, &out) != nil {
+		code := resp.StatusCode
+		if code == http.StatusOK {
+			code = 0
+		}
+		return "", &telegramError{code: code, why: "invalid Telegram response"}
+	}
 	if resp.StatusCode != 200 || !out.OK {
 		code := out.Code
 		if code == 0 && resp.StatusCode != 200 {
@@ -230,8 +237,12 @@ func (s *Server) maybeSummary(ctx context.Context, t Tenant) {
 		s.log.Error("summary", "tenant", t.Slug, "err", err)
 		return
 	}
-	if ok, _ := s.control.ClaimSummary(ctx, t.ID, today); ok {
-		s.alertOnce(t, "summary", fmt.Sprintf("summary|%d|%s", t.ID, today), text)
+	// The stable name makes a retry safe if claiming the day fails.
+	if err := s.alertOnce(t, "summary", fmt.Sprintf("summary|%d|%s", t.ID, today), text); err != nil {
+		return
+	}
+	if _, err := s.control.ClaimSummary(ctx, t.ID, today); err != nil && ctx.Err() == nil {
+		s.log.Error("summary not recorded", "hotel", t.ID)
 	}
 }
 

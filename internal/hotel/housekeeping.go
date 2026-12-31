@@ -33,6 +33,18 @@ func (h *Hotel) SetHousekeeping(ctx context.Context, roomID int64, status, note 
 		} else if err != nil {
 			return err
 		}
+		// A maintenance room hold must be released through the fault workflow,
+		// not by changing the housekeeping state.
+		if status != "out_of_order" {
+			var held bool
+			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM maintenance_requests
+				WHERE room_id = ? AND out_of_order = 1 AND status IN ('open', 'assigned', 'in_progress'))`, roomID).Scan(&held); err != nil {
+				return err
+			}
+			if held {
+				return invalid("room is held out of order by an active maintenance request; release the maintenance hold first")
+			}
+		}
 		res, err := tx.Exec(`UPDATE rooms SET hk_status = ?, hk_note = ?, updated_at = ? WHERE id = ?`,
 			status, note, ts(h.now()), roomID)
 		if err != nil {

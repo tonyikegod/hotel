@@ -332,8 +332,8 @@ func (s *Server) pushLoop(ctx context.Context) {
 			if err := s.do(ctx, http.MethodPost, link.PathChanges, link.ChangeBatch{Changes: batch}, &st); err != nil {
 				break // offline: try again on the next tick
 			}
-			if st.LastSeq <= after {
-				break // VPS did not move forward; avoid a tight loop
+			if st.LastSeq <= after || st.LastSeq > batch[len(batch)-1].Seq {
+				break // Never compact data beyond the batch just sent.
 			}
 			s.mu.Lock()
 			s.pushedSeq = st.LastSeq

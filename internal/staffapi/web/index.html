@@ -406,6 +406,9 @@
       <div class="spread"><h1>Rooms</h1><button class="btn ghost sm" @click="load()">Refresh</button></div>
       <div class="filterbar"><div class="seg" role="group" aria-label="Which rooms">
         <template x-for="f in roomFilters()" :key="f[0]"><button type="button" :aria-pressed="roomShow===f[0]" @click="roomShow=f[0]; pageReset('board')" x-text="f[1] + ' ' + f[2]"></button></template></div></div>
+      <div class="ops-tools"><label>Find a room <input type="search" x-model="roomQuery" @input="pageReset('board')" placeholder="Room number or type"></label>
+        <button type="button" class="btn ghost sm" x-show="roomQuery" @click="roomQuery=''; pageReset('board')">Clear search</button>
+        <span class="muted small" role="status" x-text="roomsShown().length + ' of ' + board.length + ' rooms'"></span></div>
       <p class="muted" x-show="!board.length">No rooms yet. An admin can add them under Setup.</p><p class="empty" x-show="board.length && !roomsShown().length">No rooms like that right now.</p>
       <div class="tiles">
         <template x-for="(t, i) in paged('board', roomsShown(), 48)" :key="t.id"><div class="cell">
@@ -436,10 +439,12 @@
           <template x-if="tile.arrival"><div class="card">
             <h3>Arriving today</h3>
             <div x-text="tile.arrival.guest || 'A guest arrives today'"></div>
-            <button class="btn sm ghost" style="margin-top:8px" x-show="has('booking.view') && tile.current" @click="go('booking', tile.arrival.ref)">Open booking</button>
+            <button class="btn sm ghost" style="margin-top:8px" x-show="has('booking.view')" @click="go('booking', tile.arrival.ref)">Open booking</button>
           </div></template>
           <strong x-show="tile.dnd">Do not disturb · skip this room</strong>
           <button class="btn ghost sm" x-show="has('rooms.dnd')" @click="setDND()" :disabled="busy" x-text="tile.dnd?'Clear do not disturb':'Set do not disturb'"></button>
+          <div class="ops-hold" x-show="tile.hk_status==='out_of_order'">Out of order: check the repair status before returning this room to service.</div>
+          <button type="button" class="btn ghost" x-show="has('maintenance.report')" @click="mtReportRoom(tile.id)" :disabled="busy"><i x-icon="wrench"></i>Report repair for this room</button>
           <h2>Room notes</h2>
           <form class="form" x-show="has('housekeeping.work')" @submit.prevent="notesFor(tile.id,true)">
             <label>New note<input x-model="roomNote" maxlength="500" required></label><button class="btn sm ghost" :disabled="busy">Add note</button>
@@ -447,12 +452,12 @@
           <template x-for="n in paged('notes', roomNotes, 10)"><p class="small" x-text="fmtTime(n.created_at)+' · '+n.author+' · '+n.note"></p></template><div class="pager" x-pager="['notes', roomNotes, 10]"></div>
           <h2>Housekeeping</h2>
           <p>Now: <span class="chip" :class="tile.hk_status" x-text="hkRoom(tile.hk_status)"></span></p>
-          <label>Note <input x-model="hkNote" placeholder="e.g. towels missing, AC leaking"></label>
+          <label>Housekeeping note <input x-model="hkNote" maxlength="200" placeholder="e.g. towels missing, AC leaking"></label>
           <div class="row" x-show="!tile.dnd" style="margin-top:12px">
-            <button class="btn ok" @click="setHK('clean')" :disabled="busy">Clean</button>
-            <button class="btn ghost" @click="setHK('dirty')" :disabled="busy">Dirty</button>
-            <button class="btn ghost" @click="setHK('inspected')" :disabled="busy" x-show="has('housekeeping.assign')">Inspected</button>
-            <button class="btn danger" @click="setHK('out_of_order')" :disabled="busy">Out of order</button>
+            <button class="btn ok" @click="setHK('clean')" :disabled="busy" x-show="tile.hk_status!=='out_of_order'">Mark clean</button>
+            <button class="btn ghost" @click="setHK('dirty')" :disabled="busy" x-text="tile.hk_status==='out_of_order' ? 'Return to cleaning' : 'Mark dirty'"></button>
+            <button class="btn ghost" @click="setHK('inspected')" :disabled="busy" x-show="has('housekeeping.assign') && tile.hk_status!=='out_of_order'">Mark inspected</button>
+            <button class="btn danger" @click="setHK('out_of_order')" :disabled="busy" x-show="tile.hk_status!=='out_of_order'">Out of order</button>
           </div>
         </div>
       </div>
@@ -466,90 +471,112 @@
       <div class="spread">
         <h1 x-text="hkSup() ? 'Cleaning' : 'My rooms today'"></h1>
         <div class="row">
-          <label x-show="hkSup()">Day <input type="date" x-date x-model="hk.date" :min="today" :max="addDaysJS(today, 7)" @change="loadHK()"></label>
-          <button class="btn ghost sm" @click="loadHK()">Refresh</button>
+          <label x-show="hkSup()">Day <input type="date" x-date x-model="hk.date" :min="today" :max="addDaysJS(today, 7)" @change="hkChangeDay()" :disabled="busy"></label>
+          <button class="btn ghost sm" @click="loadHK()" :disabled="hkLoading || busy">Refresh</button>
         </div>
       </div>
-      <div class="stats" x-show="hkSup()">
-        <div class="stat"><div class="v" x-text="hkCount('to_clean')"></div><div class="l">To clean</div></div>
-        <div class="stat"><div class="v" x-text="hkCount('cleaning')"></div><div class="l">Being cleaned</div></div>
-        <div class="stat"><div class="v" x-text="hkCount('done')"></div><div class="l">To inspect</div></div>
-        <div class="stat"><div class="v" x-text="hkCount('inspected')"></div><div class="l">Inspected</div></div>
+      <p class="muted" role="status" x-show="hkLoading">Loading cleaning tasks…</p>
+      <div class="card" role="alert" x-show="hkError"><p x-text="hkError"></p><button type="button" class="btn ghost" @click="loadHK()">Try again</button></div>
+      <div x-show="hkReady()">
+      <div class="stats ops-stats" role="group" aria-label="Filter cleaning tasks by status">
+        <template x-for="f in [['to_clean','To clean'],['cleaning','Being cleaned'],['done','To inspect'],['inspected','Inspected']]" :key="f[0]">
+          <button type="button" class="stat ops-stat" :aria-pressed="hkFilter===f[0]" @click="hkFilterTasks(hkFilter===f[0] ? '' : f[0])"><span class="v" x-text="hkCount(f[0])"></span><span class="l" x-text="f[1]"></span></button>
+        </template>
+      </div>
+      <div class="note" x-show="hk.tasks.some(t => hkBlocked(t))">
+        <div class="spread"><span x-text="hk.tasks.filter(t => hkBlocked(t)).length + ' task(s) on hold: do not disturb or out of order.'"></span>
+          <button type="button" class="btn ghost sm" :aria-pressed="hkFilter==='blocked'" @click="hkFilterTasks(hkFilter==='blocked' ? '' : 'blocked')">View on hold</button></div>
+      </div>
+      <div class="card ops-tools">
+        <label>Find a cleaning task <input type="search" x-model="hkQuery" @input="pageReset('mytasks'); pageReset('hktasks')" placeholder="Room, room type or housekeeper"></label>
+        <button type="button" class="btn ghost sm" x-show="hkQuery || hkFilter" @click="hkQuery=''; hkFilterTasks('')">Clear task filters</button>
+        <span class="muted small" role="status" x-text="hkTaskRows().length + ' of ' + hk.tasks.length + ' tasks'"></span>
       </div>
 
       <!-- Housekeepers: my rooms -->
       <template x-if="!hkSup()"><div>
         <p class="muted" x-show="!hk.tasks.length">No rooms have been given to you today. Ask your supervisor.</p>
-        <template x-for="t in paged('mytasks', hk.tasks, 10)" :key="t.id"><div class="card" :id="'task-' + t.id">
+        <p class="muted" x-show="hk.tasks.length && !hkTaskRows().length">No tasks match these filters.</p>
+        <template x-for="t in paged('mytasks', hkTaskRows(), 10)" :key="t.id"><div class="card" :id="'task-' + t.id">
           <div class="spread"><h2 x-text="'Room ' + t.room_number"></h2><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span></div>
-          <strong x-show="t.dnd">Do not disturb · skip this room</strong><div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
+          <div class="ops-hold" x-show="hkBlocked(t)" x-text="t.room_status==='out_of_order' ? 'Out of order · wait for maintenance' : 'Do not disturb · skip this room'"></div><div class="muted small" x-text="t.room_type + ' · ' + hkGuest(t)"></div>
           <div class="note" x-show="t.status==='to_clean' && t.sent_back > 0" x-text="'Sent back by ' + t.inspected_by + ': ' + t.inspect_note"></div>
           <div class="small" x-show="t.supplies.length" x-text="'Used: ' + hkSupplies(t.supplies)"></div>
-          <div class="row" style="margin-top:10px" x-show="!t.dnd && (t.status==='to_clean' || t.status==='cleaning')">
+          <div class="row" style="margin-top:10px" x-show="!hkBlocked(t) && (t.status==='to_clean' || t.status==='cleaning')">
             <button class="btn" x-show="t.status==='to_clean'" @click="hkStart(t)" :disabled="busy">Start cleaning</button>
-            <button class="btn ok" @click="hkOpenDone(t)" :disabled="busy">Done</button>
+            <button class="btn ok" @click="hkOpenDone(t)" :disabled="busy">Finish cleaning</button>
           </div>
-          <template x-if="hkFin && hkFin.id===t.id"><form class="card" style="margin:12px 0 0" @submit.prevent="hkFinish()">
-            <h3>Supplies you put in the room</h3>
+          <template x-if="hkFin && hkFin.id===t.id && !hkBlocked(t)"><form class="card" style="margin:12px 0 0" @submit.prevent="hkFinish()">
+            <h3 x-text="'Finish Room ' + hkFin.room"></h3><p class="muted small">Confirm the supplies actually used before marking the room clean.</p>
             <template x-for="(r, i) in (hkFin ? hkFin.rows : [])" :key="i"><div class="row" style="margin-bottom:8px">
               <select x-model="r.stock_item_id" :aria-label="'Supply ' + (i + 1)" style="flex:1;min-width:140px">
                 <option value="">Choose…</option>
                 <template x-for="it in hk.items" :key="it.stock_item_id"><option :value="it.stock_item_id" :selected="it.stock_item_id == r.stock_item_id" x-text="it.name + ' (' + it.unit + ')'"></option></template>
               </select>
               <input type="number" min="0" step="any" inputmode="decimal" x-model="r.qty" :aria-label="'How many ' + hkItemName(r.stock_item_id)" style="width:80px">
+              <button type="button" class="btn ghost sm" @click="hkFin.rows.splice(i, 1)" :aria-label="'Remove supply ' + (i + 1)">Remove</button>
             </div></template>
             <button type="button" class="btn ghost sm" @click="hkFin.rows.push({ stock_item_id: '', qty: 1 })">Add another supply</button>
             <label style="margin-top:10px">Note (optional) <input :value="hkFin ? hkFin.note : ''" @input="hkFin.note = $event.target.value" maxlength="300" placeholder="e.g. towel torn, AC remote missing"></label>
             <div class="row" style="margin-top:12px"><button class="btn ok" :disabled="busy">Room is clean</button><button type="button" class="btn ghost" @click="hkFin=null">Cancel</button></div>
           </form></template>
-        </div></template><div class="pager" x-pager="['mytasks', hk.tasks, 10]"></div>
+        </div></template><div class="pager" x-pager="['mytasks', hkTaskRows(), 10]"></div>
       </div></template>
 
       <!-- Supervisors -->
       <template x-if="hkSup()"><div>
         <div class="card">
-          <h2>Give rooms out</h2>
-          <div class="row" style="margin-bottom:10px">
-            <label>To <select x-model="hk.to">
+          <h2>Assign rooms</h2>
+          <div role="alert" class="note" x-show="hkAssignError" x-text="hkAssignError"></div>
+          <div class="ops-tools" x-show="!hkAssignError">
+            <label>Find a room <input type="search" x-model="hkRoomQuery" @input="pageReset('hkrooms')" placeholder="Room number or type"></label>
+            <label>Assign to <select x-model="hk.to" @change="hkAssigneeChanged()">
               <template x-for="s in hk.staff" :key="s.id"><option :value="String(s.id)" x-text="s.name + (s.role === 'housekeeping' ? '' : ' (' + label(s.role) + ')')"></option></template>
               <option value="0">Nobody (take rooms back)</option>
             </select></label>
-            <button class="btn ghost sm" @click="hkPickDirty()">Tick rooms to clean</button>
-            <button class="btn" @click="hkAssign()" :disabled="busy">Give ticked rooms</button>
           </div>
-          <div class="tablewrap"><table>
+          <div class="ops-selection" x-show="!hkAssignError">
+            <div class="row"><button type="button" class="btn ghost sm" @click="hkPickDirty()" :disabled="busy || hk.to==='0'">Select matching unassigned dirty rooms</button>
+              <button type="button" class="btn ghost sm" @click="hkClearPicked()" :disabled="!hkPicked().length">Clear selection</button></div>
+            <span role="status" class="small" x-text="hkPicked().length + ' selected across all pages and filters'"></span>
+            <button type="button" class="btn" @click="hkAssign()" :disabled="busy || !hkPicked().length || hkPicked().length > 500" x-text="(hk.to==='0' ? 'Take back ' : 'Assign ') + hkPicked().length + (hkPicked().length===1 ? ' room' : ' rooms')"></button>
+          </div>
+          <p class="muted small" x-show="hk.rooms.length && !hkRoomRows().length">No matching rooms.</p>
+          <div class="tablewrap" x-show="!hkAssignError"><table>
             <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
-            <template x-for="r in paged('hkrooms', hk.rooms)" :key="r.id"><tr>
-              <td><input type="checkbox" :disabled="r.dnd" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
+            <template x-for="r in paged('hkrooms', hkRoomRows())" :key="r.id"><tr>
+              <td><input type="checkbox" :disabled="busy || !!hkAssignBlock(r)" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
               <td><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
-              <td><strong x-show="r.dnd">Do not disturb</strong><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span></td>
+              <td><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span><div class="muted small" x-show="hkAssignBlock(r)" x-text="hkAssignBlock(r)"></div></td>
               <td class="small" x-text="r.current ? r.current.guest + (r.state==='due_out' ? ' (leaving)' : '') : (r.arrival ? 'Arriving: ' + r.arrival.guest : '')"></td>
               <td class="small" x-text="hkTask(r.id) ? (hkTask(r.id).staff_name || 'Nobody yet') : ''"></td>
               <td><span class="chip" x-show="hkTask(r.id)" :class="hkTask(r.id) && hkTask(r.id).status" x-text="hkTask(r.id) ? hkWord(hkTask(r.id).status) : ''"></span></td>
             </tr></template>
-          </table><div class="pager" x-pager="['hkrooms', hk.rooms]"></div></div>
-          <p class="muted small" x-show="!hk.rooms.length">No rooms yet. An admin can add them under Setup.</p>
+          </table><div class="pager" x-pager="['hkrooms', hkRoomRows()]"></div></div>
+          <p class="muted small" x-show="!hkAssignError && !hk.rooms.length">No rooms yet. An admin can add them under Setup.</p>
         </div>
 
         <div class="card tablewrap">
           <h2>Rooms to inspect and progress</h2>
           <p class="muted" x-show="!hk.tasks.length">No rooms given out for this day yet.</p>
-          <table x-show="hk.tasks.length">
+          <p class="muted" x-show="hk.tasks.length && !hkTaskRows().length">No tasks match these filters.</p>
+          <table x-show="hkTaskRows().length">
             <tr><th>Room</th><th>Housekeeper</th><th>Job</th><th>Supplies used</th><th>Note</th><th></th></tr>
-            <template x-for="t in paged('hktasks', hk.tasks)" :key="t.id"><tr>
+            <template x-for="t in paged('hktasks', hkTaskRows())" :key="t.id"><tr>
               <td><strong x-text="t.room_number"></strong> <span class="muted small" x-text="hkGuest(t)"></span></td>
               <td x-text="t.staff_name || 'Nobody yet'"></td>
-              <td><strong x-show="t.dnd">Skip · do not disturb</strong><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
+              <td><span class="chip" :class="t.status" x-text="hkWord(t.status)"></span>
+                <div class="ops-hold" x-show="hkBlocked(t)" x-text="t.room_status==='out_of_order' ? 'Maintenance hold' : 'Do not disturb'"></div>
                 <div class="muted small" x-show="t.sent_back > 0" x-text="'Sent back ' + t.sent_back + '×: ' + t.inspect_note"></div>
                 <div class="muted small" x-show="t.status==='inspected'" x-text="'By ' + t.inspected_by + ' at ' + fmtTime(t.inspected_at)"></div></td>
               <td class="small" x-text="hkSupplies(t.supplies)"></td>
               <td class="small" x-text="t.note"></td>
-              <td><div class="row" x-show="!t.dnd && t.status==='done' && t.staff_id !== me.id">
+              <td><div class="row" x-show="!hkBlocked(t) && t.status==='done' && t.staff_id !== me.id">
                 <button class="btn sm ok" @click="hkPass(t)" :disabled="busy">Pass</button>
                 <button class="btn sm ghost" @click="hkBack = { id: t.id, room: t.room_number, who: t.staff_name, note: '' }">Send back</button>
               </div></td>
             </tr></template>
-          </table><div class="pager" x-pager="['hktasks', hk.tasks]"></div>
+          </table><div class="pager" x-pager="['hktasks', hkTaskRows()]"></div>
         </div>
         <form class="card" x-show="hkBack" @submit.prevent="hkSendBack()">
           <template x-if="hkBack"><div>
@@ -608,6 +635,7 @@
           </form></template>
         </div>
       </div></template>
+      </div>
     </div>
     </template>
 
@@ -622,13 +650,18 @@
     <!-- ---------- MAINTENANCE (T19, maintenance.js) ---------- -->
     <template x-if="view==='maintenance' && mtNew">
     <div>
-      <div class="spread"><h1>Repairs</h1><button class="btn ghost sm" @click="loadMaintenance()">Refresh</button></div>
-      <form class="card" @submit.prevent="mtReport()">
-        <h2>Report a fault</h2>
+      <div class="spread"><h1>Repairs</h1><div class="row">
+        <button type="button" class="btn ghost sm" @click="loadMaintenance(false)" :disabled="busy || mtListLoading || mtPlacesLoading">Refresh</button>
+        <button type="button" class="btn" :aria-expanded="mtNewOpen" aria-controls="fault-form" @click="mtNewOpen ? mtNewOpen=false : mtOpenReport()" x-text="mtNewOpen ? 'Close fault form' : 'Report a fault'"></button>
+      </div></div>
+      <form id="fault-form" class="card ops-fault-form" x-show="mtNewOpen" @submit.prevent="mtReport()">
+        <h2>New maintenance request</h2>
+        <p role="status" class="muted small" x-show="mtPlacesLoading">Loading room locations…</p>
+        <div class="note" role="alert" x-show="mtPlacesError"><span x-text="mtPlacesError"></span> <button type="button" class="btn ghost sm" @click="loadMaintenance(false)">Retry</button></div>
         <div class="form">
-          <label>Where <select id="fault-new" x-model="mtNew.room_id">
+          <label>Where <select id="fault-new" x-model="mtNew.room_id" @change="mtNew.out_of_order=false">
             <option value="">Somewhere else…</option>
-            <template x-for="r in mt.rooms" :key="r.id"><option :value="r.id" x-text="'Room ' + r.number"></option></template>
+            <template x-for="r in mt.rooms" :key="r.id"><option :value="String(r.id)" x-text="'Room ' + r.number"></option></template>
           </select></label>
           <label x-show="!mtNew.room_id">Place <input x-model="mtNew.area" list="mt-areas" maxlength="60" placeholder="Kitchen, generator, reception…" :required="!mtNew.room_id"></label>
           <label class="wide">What is wrong <input x-model="mtNew.title" required maxlength="120" placeholder="e.g. AC not cooling, tap leaking"></label>
@@ -636,37 +669,50 @@
             <option value="low">Low: when there is time</option><option value="normal">Normal</option>
             <option value="high">High: today</option><option value="urgent">Urgent: now</option>
           </select></label>
-          <label class="wide">More details (optional) <input x-model="mtNew.details" maxlength="1000"></label>
+          <label class="wide">More details (optional) <textarea x-model="mtNew.details" maxlength="1000" rows="3" placeholder="What happened, where to look, and what is needed"></textarea></label>
         </div>
         <datalist id="mt-areas"><template x-for="a in mt.areas" :key="a"><option :value="a"></option></template></datalist>
         <label x-show="mtNew.room_id && mtRooms()" style="display:flex;flex-direction:row;gap:8px;align-items:center;margin-top:10px">
-          <input type="checkbox" x-model="mtNew.out_of_order" style="width:auto"> Take the room out of order until it is fixed (it won't be sold)</label>
-        <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Report fault</button></div>
+          <input type="checkbox" x-model="mtNew.out_of_order" style="width:auto"> Place a maintenance hold (the room cannot be sold)</label>
+        <p class="note small" x-show="mtNew.room_id && mtRooms() && mtNew.out_of_order">Release this hold through Repairs once safe. The room may still need cleaning or have another active hold.</p>
+        <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy || mtPlacesLoading || !!mtPlacesError">Report fault</button><button type="button" class="btn ghost" @click="mtNewOpen=false">Close form</button></div>
       </form>
 
-      <div class="row" style="margin-bottom:10px">
-        <button class="btn sm" :class="mt.show==='active' ? '' : 'ghost'" @click="mtShow('active')">To fix</button>
-        <button class="btn sm" :class="mt.show==='closed' ? '' : 'ghost'" @click="mtShow('closed')">Fixed or cancelled</button>
-      </div>
-      <p class="muted" x-show="!mt.list.length" x-text="mt.show==='active' ? 'Nothing to fix. Well done.' : 'Nothing fixed yet.'"></p>
-      <template x-for="m in paged('faults', mt.list)" :key="m.id"><div class="card">
+      <section class="card ops-tools" aria-label="Repair queue filters">
+        <div class="seg" role="group" aria-label="Repair status">
+          <button type="button" :aria-pressed="mt.show==='active'" @click="mtShow('active')" :disabled="busy">To fix</button>
+          <button type="button" :aria-pressed="mt.show==='closed'" @click="mtShow('closed')" :disabled="busy">Fixed or cancelled</button>
+        </div>
+        <label>Filter by room <select x-model="mtRoomFilter" @change="mtFilterRoom()" :disabled="mtPlacesLoading || busy">
+          <option value="">All locations</option>
+          <template x-for="r in mt.rooms" :key="r.id"><option :value="String(r.id)" x-text="'Room ' + r.number"></option></template>
+        </select></label>
+        <span class="muted small" role="status" x-show="!mtListLoading && !mtListError" x-text="mtQueueTotal() + (mtQueueTotal()===1 ? ' request' : ' requests') + (mt.show==='active' ? ' · most urgent first' : '')"></span>
+      </section>
+      <p role="status" class="muted" x-show="mtListLoading">Loading repair queue…</p>
+      <div class="card" role="alert" x-show="mtListError"><p x-text="mtListError"></p><button type="button" class="btn ghost" @click="mtLoadList()">Try again</button></div>
+      <section x-show="!mtListLoading && !mtListError" aria-label="Repair requests">
+      <p class="muted" x-show="!mt.list.length" x-text="mtRoomFilter ? 'No requests match this room and status.' : (mt.show==='active' ? 'No active repairs.' : 'No closed repairs.')"></p>
+      <template x-for="m in mt.list" :key="m.id"><article class="card ops-repair" :class="{'ops-urgent':m.priority==='urgent' && mt.show==='active', 'ops-repair-hold':m.out_of_order}">
         <div class="spread">
-          <h3 style="margin:0" x-text="mtPlace(m) + ': ' + m.title"></h3>
+          <div><p class="caption muted small ops-location" x-text="mtPlace(m)"></p><h3 style="margin:0" x-text="m.title"></h3></div>
           <div class="row"><span class="chip" :class="m.priority" x-text="cap(label(m.priority))"></span><span class="chip" :class="m.status" x-text="mtStatus(m.status)"></span></div>
         </div>
         <div class="muted small" x-text="'Reported by ' + m.reported_by + ', ' + fmtTime(m.created_at) + (m.assigned_to ? ' · given to ' + m.assigned_to : '')"></div>
         <div class="small" x-show="m.details" x-text="m.details"></div>
-        <div class="note" x-show="m.out_of_order" x-text="'Room ' + m.room_number + ' is out of order until this is fixed.'"></div>
+        <div class="note" x-show="m.out_of_order" x-text="'Maintenance hold · Room ' + m.room_number + ' is unavailable for sale.'"></div>
         <div class="small" x-show="m.resolution" x-text="(m.status==='cancelled' ? 'Cancelled: ' : 'Done: ') + m.resolution + ' (' + m.done_by + ', ' + fmtTime(m.done_at) + ')' + (mtManager() && m.cost_kobo ? ' · cost ' + naira(m.cost_kobo) : '')"></div>
         <div class="row" style="margin-top:10px" x-show="m.status!=='done' && m.status!=='cancelled'">
-          <button class="btn sm ghost" x-show="mtManager()" @click="mtOpen(m, 'assign')">Give to…</button>
+          <button class="btn sm ghost" x-show="mtManager()" @click="mtOpen(m, 'assign')" :disabled="busy" x-text="m.assigned_to ? 'Reassign' : 'Assign'"></button>
           <button class="btn sm" x-show="m.status!=='in_progress' && (mtManager() || mtMine(m))" @click="mtDo(m, 'start', null, 'Marked as being fixed')" :disabled="busy">Start</button>
-          <button class="btn sm ok" x-show="mtManager() || m.assigned_staff_id===me.id" @click="mtOpen(m, 'done')">Fixed</button>
-          <button class="btn sm ghost" x-show="m.room_id && mtRooms()" @click="mtDo(m, 'out-of-order', { on: !m.out_of_order }, m.out_of_order ? 'Room back in use' : 'Room out of order')"
-            x-text="m.out_of_order ? 'Put room back in use' : 'Take room out of order'" :disabled="busy"></button>
-          <button class="btn sm danger" x-show="mtManager()" @click="mtOpen(m, 'cancel')">Cancel</button>
+          <button class="btn sm ok" x-show="mtManager() || m.assigned_staff_id===me.id" @click="mtOpen(m, 'done')" :disabled="busy">Mark fixed</button>
+          <button class="btn sm ghost" x-show="m.room_id && mtRooms()" @click="mtOpen(m, 'hold')"
+            x-text="m.out_of_order ? 'Release this hold' : 'Place maintenance hold'" :disabled="busy"></button>
+          <button class="btn sm danger" x-show="mtManager()" @click="mtOpen(m, 'cancel')" :disabled="busy">Cancel request</button>
         </div>
         <template x-if="mtAct && mtAct.id===m.id"><form class="card" style="margin:12px 0 0" @submit.prevent="mtSubmit()">
+          <h3 x-text="mtAct.what"></h3>
+          <div class="note" x-show="mtAct.kind==='hold'" x-text="mtAct.holdOn ? 'This takes the room out of sale. Only release the hold when safe.' : 'Release this repair hold? Other repairs may still keep the room out of order, and it may need cleaning before check-in.'"></div>
           <div class="form">
             <template x-if="mtAct && mtAct.kind==='assign'"><label>Who will fix it <select x-model="mtAct.staff_id">
               <template x-for="s in mt.staff" :key="s.id"><option :value="String(s.id)" x-text="s.name + ' (' + label(s.role) + ')'"></option></template>
@@ -677,11 +723,12 @@
             <template x-if="mtAct && mtAct.kind==='cancel'"><label class="wide">Why cancel <input x-model="mtAct.reason" required maxlength="300" placeholder="e.g. reported twice"></label></template>
           </div>
           <div class="row" style="margin-top:12px">
-            <button class="btn" :disabled="busy" x-text="mtAct && { assign: 'Give out', done: 'Mark as fixed', cancel: 'Cancel request' }[mtAct.kind]"></button>
+            <button class="btn" :class="{'danger':mtAct.kind==='cancel' || (mtAct.kind==='hold' && mtAct.holdOn)}" :disabled="busy" x-text="mtAct.kind==='hold' ? (mtAct.holdOn ? 'Confirm maintenance hold' : 'Confirm release') : { assign: 'Assign repair', done: 'Mark as fixed', cancel: 'Cancel request' }[mtAct.kind]"></button>
             <button type="button" class="btn ghost" @click="mtAct={ id: 0 }">Back</button>
           </div>
         </form></template>
-      </div></template><div class="pager" x-pager="far.faults || ['faults', mt.list]"></div>
+      </article></template><div class="pager" x-pager="far.faults || ['faults', mt.list]"></div>
+      </section>
 
       <div class="card" x-show="mtManager()">
         <h2>Maintenance report</h2>

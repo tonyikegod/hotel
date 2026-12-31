@@ -157,7 +157,7 @@ function admin() {
     ...pagerPage(),
     // The token lives in sessionStorage: it is gone when the tab closes.
     token: sessionStorage.getItem('hms_admin') || '', me: null, checking: true, email: '', password: '', code: '', needCode: false, error: '', loading: false,
-    route: '', tab: '', p: {}, open: false, slim: false, grp: '', cmd: false, theme: themeKept(), typing: null, fresh: '', offline: !navigator.onLine,
+    unsaved: '', route: '', tab: '', p: {}, open: false, slim: false, grp: '', cmd: false, theme: themeKept(), typing: null, fresh: '', offline: !navigator.onLine,
     toasts: [], dialog: null, proof: null, badges: {}, busy: false, byHand: false, askedFrom: null,
     MENU, SCREENS, FILTERS, STATES, ROLES, ROLE_TEXT,
     naira, fmtTime, fmtHour, dayLabel, label, number, part, bytes, plural,
@@ -167,6 +167,9 @@ function admin() {
       history.scrollRestoration = 'manual';
       document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/"]'); if (a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey) this.byHand = true; }, true);
       window.addEventListener('scroll', () => { if (this.route) scrolls[this.route] = window.scrollY; }, { passive: true });
+      window.addEventListener('beforeunload', e => {
+        if (this.unsaved) { e.preventDefault(); e.returnValue = ''; }
+      });
       window.addEventListener('hashchange', () => this.arrive());
       window.addEventListener('online', () => { this.offline = false; this.again(); }); window.addEventListener('offline', () => { this.offline = true; });
       if (this.token) await this.enter();
@@ -220,7 +223,7 @@ function admin() {
       try { const me = await this.api('GET', '/me'); this.me = me; this.loadViews(); await this.arrive(); if (this.tab !== 'home') this.count(); }
       catch (e) { this.error = e.message; }
     },
-    leave() { sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
+    leave() { this.unsaved = ''; sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
     async logout() { try { await this.api('POST', '/logout', {}); } catch (e) { /* the sign-in had ended */ } sessionStorage.removeItem('hms_admin'); window.location.replace('/admin/'); },
     can(areas) { return !!this.me && (!areas || areas.split(' ').some(a => this.me.can[a])); },
     menu() { return MENU.map(g => [g[0], g[1].filter(s => this.can(s[4])), g[2]]).filter(g => g[1].length); },
@@ -273,6 +276,14 @@ function admin() {
       const first = MENU.flatMap(g => g[1]).find(s => this.can(s[4]));
       if (!SCREENS[tab] || !this.can(SCREENS[tab][4])) { tab = first[0]; q = ''; }
       const route = '#/' + tab + (q ? '?' + q : ''), params = Object.fromEntries(new URLSearchParams(q || '')), here = tab + '|' + (params.rec ? 'one' : '') + (['review', 'photos', 'quality'].includes(tab) ? params.view || '' : ''), same = this.here === here, hand = this.byHand || quiet, stay = this.stay;
+      if (this.unsaved && route !== this.route) {
+        if (this.busy || this.dialog || this.proof || !window.confirm('Discard your unsaved ' + this.unsaved + '?')) {
+          history.replaceState(null, '', this.route);
+          this.byHand = this.stay = false;
+          return;
+        }
+        this.unsaved = '';
+      }
       this.byHand = this.stay = false; this.back = hand ? 0 : scrolls[route] || 0; clearTimeout(this.typing);
       if (params.page) params.page = Number(params.page);
       this.here = here;
@@ -491,11 +502,25 @@ function followUps() { return { ...feed(p => '/list/' + (p.done ? 'tasks_closed'
   async flip(t) { if (await this.act('/tasks', { action: t.closed ? 'reopen' : 'close', id: t.id, hotel: t.hotel }, t.closed ? 'Open again' : 'Done')) { this.reload(); this.count(); } } }; }
 
 // ---- money ----
-function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?' + query({ kind: p.kind || 'open', q: p.q, page: p.page, months: 1 })), set_: null, refer: null, tried: null,
-  start() { this.prices(); this.$watch('route', () => this.prices()); },
+function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?' + query({ kind: p.kind || 'open', q: p.q, page: p.page, months: 1 })), set_: null, refer: null, tried: null, priceError: '', revision: 0,
+  start() { this.prices(); this.$watch('route', () => {
+    this.revision++; this.set_ = this.tried = this.refer = null; this.prices();
+  }); },
   async prices() {
     if (this.p.kind !== 'prices' || this.set_) return;
-    try { const p = await this.api('GET', '/billing/settings'); this.set_ = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, after: p.extra_after, extra: p.extra_room_kobo / 100, yearFree: p.year_months ? 12 - p.year_months : 0, first: p.founding_hotels, firstDays: p.founding_days, left: p.founding_hotels ? p.founding_left : null, highest: p.count_highest, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at, run: p.last_run }; if (this.can('all')) this.refer = (await this.api('GET', '/directory')).days; } catch (e) { this.toast(e.message, true); }
+    const revision = ++this.revision;
+    this.priceError = '';
+    try { const p = await this.api('GET', '/billing/settings');
+      if (revision !== this.revision) return;
+      this.set_ = { price: p.price_per_room_kobo / 100, minimum: p.minimum_kobo / 100, after: p.extra_after, extra: p.extra_room_kobo / 100, yearFree: p.year_months ? 12 - p.year_months : 0, first: p.founding_hotels, firstDays: p.founding_days, left: p.founding_hotels ? p.founding_left : null, highest: p.count_highest, trial: p.trial_days, grace: p.grace_days, updated: p.updated_at, run: p.last_run }; if (this.can('all')) {
+        const info = await this.api('GET', '/directory');
+        if (revision === this.revision) this.refer = info.days;
+      }
+    } catch (e) {
+      if (revision !== this.revision) return;
+      if (this.set_) this.toast(e.message, true);
+      else this.priceError = e.message || 'Prices could not be loaded.';
+    }
   },
   body() {
     const s = this.set_, free = Number(s.yearFree);
@@ -503,12 +528,25 @@ function money() { return { ...feed(p => p.kind === 'prices' ? null : '/ledger?'
       founding_hotels: Number(s.first), founding_days: Number(s.firstDays), count_highest: !!s.highest, trial_days: Number(s.trial), grace_days: Number(s.grace) };
   },
   // The owner's plan of December 2026: a starting point, saved only on Save.
-  suggest() { this.tried = null; Object.assign(this.set_, { price: 1500, minimum: 7500, after: 50, extra: 1000, yearFree: 2, first: 100, firstDays: 365, left: null, highest: true, trial: 30, grace: 3 }); },
-  async tryPrices() { this.busy = true; try { this.tried = await this.api('POST', '/billing/preview', this.body()); } catch (e) { this.toast(e.message, true); } this.busy = false; },
+  editedPrice() { this.unsaved = 'prices'; this.tried = null; },
+  suggest() { this.editedPrice(); Object.assign(this.set_, { price: 1500, minimum: 7500, after: 50, extra: 1000, yearFree: 2, first: 100, firstDays: 365, left: null, highest: true, trial: 30, grace: 3 }); },
+  async tryPrices(form) {
+    if (this.busy || !form.reportValidity()) return;
+    const body = this.body(), revision = this.revision;
+    this.tried = null; this.busy = true;
+    try {
+      const result = await this.api('POST', '/billing/preview', body);
+      if (revision === this.revision && this.set_ && JSON.stringify(body) === JSON.stringify(this.body())) this.tried = result;
+    } catch (e) { this.toast(e.message, true); }
+    finally { this.busy = false; }
+  },
   ranWords(r) { return 'Bills last checked ' + fmtTime(r.at) + ': ' + plural(r.hotels, 'hotel') + ' in ' + (r.took_ms / 1000).toFixed(1) + ' seconds, ' + plural(r.bills, 'new bill') + ', ' + plural(r.messages, 'reminder') + ' sent' + (r.unsent ? ', ' + r.unsent + ' to try again' : '') + (r.errors ? ', ' + plural(r.errors, 'problem') : '') + '.'; },
   async savePrices() {
+    if (this.busy) return;
+    const body = this.body();
     if (!await this.ask('Change the prices?', 'Each hotel pays the new price from its next bill. Bills already sent keep their amount.', 'Change')) return;
-    if (await this.act('/billing/settings', this.body(), 'Prices saved')) { this.set_ = this.tried = null; this.prices(); }
+    if (!this.set_ || JSON.stringify(body) !== JSON.stringify(this.body())) return;
+    if (await this.act('/billing/settings', body, 'Prices saved')) { this.unsaved = ''; this.set_ = this.tried = null; this.prices(); }
   } }; }
 
 function featured() { return { ...feed(p => '/list/feature?' + query({ q: p.q, page: p.page })), ...hotelPick(), o: null, from: '', until: '',
@@ -529,8 +567,13 @@ function integrations() { return { ...feed(() => '/delivery'), PROVIDERS, use: n
   keepsPass() { const d = this.d, e = this.edit; return !!(d.email_custom && e.host === d.host && (e.user || '').toLowerCase() === (d.user || '').toLowerCase()); },
   fromWarning() { const w = this.wayOf(), e = this.edit, at = v => (v || '').split('@')[1] || ''; if (w.from === 'domain' && e.from && (e.user || '').includes('@') && at(e.from).toLowerCase() !== at(e.user).toLowerCase()) return 'The From address must be on ' + at(e.user) + ', or the email can’t be signed.'; return ''; },
   async dns_() { this.busy = true; try { this.dns = await this.api('GET', '/delivery/dns'); } catch (e) { this.toast(e.message, true); } finally { this.busy = false; } },
-  shut() { this.edit = null; backTo(this.opener); },
-  async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; if (body.channel === 'email' && this.wayOf().from === 'user') body = { ...body, from: body.user }; const r = await this.act('/delivery', body, done); if (r) { this.d = r; this.edit = null; this.dns = null; } },
+  shut(saved = false) {
+    if (!saved && (this.busy || (this.unsaved && !window.confirm('Discard your unsaved integration settings?')))) return;
+    this.unsaved = '';
+    if (this.edit) { this.edit.password = ''; this.edit.key = ''; }
+    this.edit = null; backTo(this.opener);
+  },
+  async put(body, done) { if (!await this.ask('Change this for every hotel?', 'It is used for all hotels at once.', 'Change')) return; if (body.channel === 'email' && this.wayOf().from === 'user') body = { ...body, from: body.user }; const r = await this.act('/delivery', body, done); if (r) { this.d = r; if (this.edit) this.shut(true); this.dns = null; } },
   async send(ch) {
     const to = this.test[ch] || '', where = ch === 'telegram' ? 'Telegram chat ' + this.d.chat : ch === 'email' ? this.me.email : to;
     if (!await this.ask('Send one real test message?', 'To ' + where + (ch === 'sms' || ch === 'whatsapp' ? '. You pay for it like any other message.' : '.'), 'Send')) return;
