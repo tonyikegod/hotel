@@ -86,9 +86,17 @@ function powerPage() {
       if (this.has('power.view')) this.farList('incidents', '/power/incidents', v => { this.pastInc = v; }, 10);
       if (!this.rooms.length) this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
     },
-    loadPowerAll() {
+    pwTab: 'rooms', pwPage: '',
+    async loadPowerAll() {
+      if (!this.pwPage) {
+        try {
+          const r = await fetch('power.html' + new URL(document.querySelector('script[src*="app.js"]').src).search); if (!r.ok) throw r;
+          this.pwPage = await r.text();
+        } catch { this.toast('Room power could not open. Check the connection to the hotel server, then try again.', true); return; }
+      }
       return this.has('power.view') ? Promise.all([this.loadPower(), this.loadIncidents(), this.loadSchedules()]) : this.loadIncidents();
     },
+    deviceError(d) { return /cannot reach|refused|timeout|no route/i.test(d.last_error) ? 'It does not answer. Check that it has power and is on the hotel Wi-Fi.' : d.last_error; },
     openIncidents() { return this.pinc.filter(i => !i.resolved_at); },
     incidentText(i) {
       const where = i.room_number ? 'Room ' + i.room_number : i.device_name;

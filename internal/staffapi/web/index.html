@@ -542,12 +542,12 @@
             <button type="button" class="btn" @click="hkAssign()" :disabled="busy || !hkPicked().length || hkPicked().length > 500" x-text="(hk.to==='0' ? 'Take back ' : 'Assign ') + hkPicked().length + (hkPicked().length===1 ? ' room' : ' rooms')"></button>
           </div>
           <p class="muted small" x-show="hk.rooms.length && !hkRoomRows().length">No matching rooms.</p>
-          <div class="tablewrap" x-show="!hkAssignError"><table>
+          <div class="tablewrap" x-show="!hkAssignError"><table x-cards>
             <tr><th></th><th>Room</th><th>Now</th><th>Guest</th><th>Given to</th><th>Job</th></tr>
             <template x-for="r in paged('hkrooms', hkRoomRows())" :key="r.id"><tr>
-              <td><input type="checkbox" :disabled="busy || !!hkAssignBlock(r)" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
-              <td><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
-              <td><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span><div class="muted small" x-show="hkAssignBlock(r)" x-text="hkAssignBlock(r)"></div></td>
+              <td class="tick"><input type="checkbox" :disabled="busy || !!hkAssignBlock(r)" x-model="hk.sel[r.id]" :aria-label="'Room ' + r.number"></td>
+              <td class="title"><strong x-text="r.number"></strong> <span class="muted small" x-text="r.type_name"></span></td>
+              <td class="sum"><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span><div class="muted small" x-show="hkAssignBlock(r)" x-text="hkAssignBlock(r)"></div></td>
               <td class="small" x-text="r.current ? r.current.guest + (r.state==='due_out' ? ' (leaving)' : '') : (r.arrival ? 'Arriving: ' + r.arrival.guest : '')"></td>
               <td class="small" x-text="hkTask(r.id) ? (hkTask(r.id).staff_name || 'Nobody yet') : ''"></td>
               <td><span class="chip" x-show="hkTask(r.id)" :class="hkTask(r.id) && hkTask(r.id).status" x-text="hkTask(r.id) ? hkWord(hkTask(r.id).status) : ''"></span></td>
@@ -560,7 +560,7 @@
           <h2>Rooms to inspect and progress</h2>
           <p class="muted" x-show="!hk.tasks.length">No rooms given out for this day yet.</p>
           <p class="muted" x-show="hk.tasks.length && !hkTaskRows().length">No tasks match these filters.</p>
-          <table x-show="hkTaskRows().length">
+          <table x-cards x-show="hkTaskRows().length">
             <tr><th>Room</th><th>Housekeeper</th><th>Job</th><th>Supplies used</th><th>Note</th><th></th></tr>
             <template x-for="t in paged('hktasks', hkTaskRows())" :key="t.id"><tr>
               <td><strong x-text="t.room_number"></strong> <span class="muted small" x-text="hkGuest(t)"></span></td>
@@ -1361,21 +1361,21 @@
 
       <div class="card tablewrap noprint" x-show="!shiftView && shiftList.length">
         <h2 x-text="has('shift.all') ? 'All shifts' : 'Your shifts'"></h2>
-        <table><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Cash</th><th></th></tr>
+        <table x-cards><tr><th>Who</th><th>Opened</th><th>Closed</th><th class="right">Cash should be</th><th class="right">Cash</th><th></th></tr>
           <template x-for="s in paged('shiftlist', shiftList)" :key="s.id"><tr class="click" @click="viewShift(s.id)">
             <td x-text="s.staff_name"></td><td class="small" x-text="fmtTime(s.opened_at)"></td>
             <td class="small" x-text="s.open ? 'still open' : fmtTime(s.closed_at)"></td>
             <td class="right mono" x-text="naira(s.expected_cash_kobo)"></td>
-            <td class="right"><span class="chip" :class="s.cash_difference_kobo < 0 ? 'warn' : ''" x-text="s.open ? 'open' : diffWords(s.cash_difference_kobo)"></span></td>
+            <td class="right sum"><span class="chip" :class="s.cash_difference_kobo < 0 ? 'warn' : ''" x-text="s.open ? 'open' : diffWords(s.cash_difference_kobo)"></span></td>
             <td class="right"><button class="btn sm ghost" x-show="s.open && has('shift.all') && s.staff_id !== me.id" @click.stop="viewShift(s.id).then(() => { shift = shiftView; shiftView = null })">Close for them</button></td></tr></template>
         </table><div class="pager" x-pager="far.shiftlist || ['shiftlist', shiftList]"></div>
       </div>
       <div class="card tablewrap noprint" x-show="!shiftView && outList.length">
         <h2>Taken with no shift open</h2>
         <p class="muted small">This money is in nobody's handover, so nobody has counted it.</p>
-        <table><tr><th>Who</th><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
-          <template x-for="(p, i) in paged('outside', outList)" :key="i"><tr><td x-text="p.staff"></td><td class="small" x-text="fmtTime(p.at)"></td><td x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref"></td><td x-text="methodName(p.method)"></td>
-            <td class="right mono" x-text="(p.kind === 'refund' ? '−' : '') + naira(p.amount_kobo)"></td></tr></template>
+        <table x-cards><tr><th>Who</th><th>Time</th><th>Where</th><th>Method</th><th class="right">Amount</th></tr>
+          <template x-for="(p, i) in paged('outside', outList)" :key="i"><tr><td x-text="p.staff"></td><td class="small" x-text="fmtTime(p.at)"></td><td class="title" x-text="(p.where === 'bar' ? 'Bar ' : 'Bill ') + p.ref"></td><td x-text="methodName(p.method)"></td>
+            <td class="right mono sum" x-text="(p.kind === 'refund' ? '−' : '') + naira(p.amount_kobo)"></td></tr></template>
         </table><div class="pager" x-pager="far.outside || ['outside', outList]"></div>
       </div>
     </div>
@@ -1428,14 +1428,16 @@
       <form class="card" @submit.prevent="addExpense()">
         <h2>Record money spent</h2>
         <div class="form">
-          <label>Date <input type="date" x-date x-model="ex.date" :max="today" required></label>
-          <label>Category <input x-model="ex.category" list="ex-cats" required placeholder="Diesel, Salaries, Repairs…"></label>
           <label>Amount (₦) <input x-model="ex.amount" inputmode="decimal" required></label>
-          <label>Paid with <select x-model="ex.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <label>Category <input x-model="ex.category" list="ex-cats" required placeholder="Diesel, Salaries, Repairs…"></label>
           <label class="wide">What for <input x-model="ex.description" placeholder="e.g. 200 litres for the generator"></label>
+          <label>Paid with <select x-model="ex.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+        </div>
+        <details class="more"><summary x-text="'Date (' + (ex.date === today ? 'today' : fmtDate(ex.date)) + '), who paid, receipt number'"></summary><div class="form">
+          <label>Date <input type="date" x-date x-model="ex.date" :max="today" required></label>
           <label>Paid by <input x-model="ex.paid_by" placeholder="Person or purse, e.g. petty cash"></label>
           <label>Receipt number <input x-model="ex.receipt_ref"></label>
-        </div>
+        </div></details>
         <datalist id="ex-cats"><template x-for="c in exCats" :key="c"><option :value="c"></option></template></datalist>
         <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Record expense</button></div>
       </form>
@@ -1443,17 +1445,17 @@
       <template x-if="!has('expense.view_all')"><div class="card tablewrap">
         <h2>What you recorded today and yesterday</h2>
         <p class="muted" x-show="!exList.length">Nothing yet.</p>
-        <table x-show="exList.length">
+        <table x-cards x-show="exList.length">
           <tr><th>Date</th><th>Category</th><th>What for</th><th class="right">Amount</th></tr>
           <template x-for="e in paged('expenses1', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
-            <td x-text="fmtDate(e.date)"></td><td x-text="e.category"></td><td x-text="e.description + (e.voided ? ' (voided)' : '')"></td>
-            <td class="right mono" x-text="naira(e.amount_kobo)"></td></tr></template>
+            <td style="white-space:nowrap" x-text="fmtDate(e.date)"></td><td class="title" x-text="e.category"></td><td x-text="e.description + (e.voided ? ' (voided)' : '')"></td>
+            <td class="right mono sum" x-text="naira(e.amount_kobo)"></td></tr></template>
         </table><div class="pager" x-pager="far.expenses || ['expenses1', exList]"></div>
         <p class="muted small">To correct a mistake, ask an admin to void it.</p>
       </div></template>
 
       <template x-if="has('expense.view_all')"><div>
-        <div class="row" style="margin:8px 0">
+        <div class="row" style="margin:8px 0 14px;align-items:flex-end">
           <label>Month <input type="month" x-model="exMonth" @change="loadExpenses()" :max="today.slice(0,7)"></label>
           <button class="btn sm ghost" @click="downloadExpenses()">Download CSV</button>
           <a class="btn sm ghost" href="#/reports" @click="rtab='profit'">See profit</a>
@@ -1465,16 +1467,16 @@
         </div></template>
         <div class="card tablewrap">
           <p class="muted" x-show="!exList.length">No expenses recorded for this month.</p>
-          <table x-show="exList.length">
+          <table x-cards x-show="exList.length">
             <tr><th>Date</th><th>Category</th><th>What for</th><th>Paid</th><th>Receipt</th><th>Recorded by</th><th class="right">Amount</th><th></th></tr>
             <template x-for="e in paged('expenses2', exList)" :key="e.id"><tr :class="e.voided && 'muted'">
-              <td x-text="fmtDate(e.date)"></td>
-              <td x-text="e.category"></td>
+              <td style="white-space:nowrap" x-text="fmtDate(e.date)"></td>
+              <td class="title" x-text="e.category"></td>
               <td x-text="e.description + (e.voided ? ' · voided: ' + e.void_reason : '')"></td>
               <td x-text="method(e.method) + (e.paid_by ? ', ' + e.paid_by : '')"></td>
               <td class="small" x-text="e.receipt_ref"></td>
               <td class="small" x-text="e.staff_name"></td>
-              <td class="right mono" :style="e.voided && 'text-decoration:line-through'" x-text="naira(e.amount_kobo)"></td>
+              <td class="right mono sum" :style="e.voided && 'text-decoration:line-through'" x-text="naira(e.amount_kobo)"></td>
               <td><button class="btn sm ghost" x-show="!e.voided" @click="exVoid = { id: e.id, what: e.category + ' ' + naira(e.amount_kobo), reason: '' }">Void</button></td>
             </tr></template>
           </table><div class="pager" x-pager="far.expenses || ['expenses2', exList]"></div>
@@ -1502,15 +1504,8 @@
         <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">From <input type="date" x-date x-model="rp.from" @change="loadReport()"></label>
         <label class="row" style="flex-direction:row;align-items:center;gap:6px" x-show="rp.custom">To <input type="date" x-date x-model="rp.to" :min="rp.from" @change="loadReport()"></label>
       </div>
-      <div class="row" style="margin:12px 0 16px;flex-wrap:wrap">
-        <button class="btn sm" :class="rtab!=='rooms' && 'ghost'" @click="showReport('rooms')">Rooms</button>
-        <button class="btn sm" :class="rtab!=='money' && 'ghost'" @click="showReport('money')">Money received</button>
-        <button class="btn sm" :class="rtab!=='sales' && 'ghost'" @click="showReport('sales')">Bar &amp; restaurant</button>
-        <button class="btn sm" :class="rtab!=='tax' && 'ghost'" @click="showReport('tax')">Tax</button>
-        <button class="btn sm" :class="rtab!=='stock' && 'ghost'" @click="showReport('stock')">Stock value</button>
-        <button class="btn sm" :class="rtab!=='sources' && 'ghost'" @click="showReport('sources')">Booking sources</button>
-        <button class="btn sm" :class="rtab!=='profit' && 'ghost'" @click="showReport('profit')">Profit</button>
-      </div>
+      <label class="pick"><span class="sr">Report</span><select @change="showReport($event.target.value)"><template x-for="t in REPORTS" :key="t[0]"><option :value="t[0]" x-text="t[1]" :selected="rtab===t[0]"></option></template></select></label>
+      <div class="picks"><template x-for="t in REPORTS" :key="t[0]"><button class="btn sm" :class="rtab!==t[0] && 'ghost'" :aria-pressed="rtab===t[0]" @click="showReport(t[0])" x-text="t[1]"></button></template></div>
 
       <div :class="{ stale: rdata[rtab] && rdata[rtab]._key !== rkey() }">
       <template x-if="rtab==='profit' && rdata.profit"><div>
@@ -1964,8 +1959,8 @@
         <h2>Automatic close</h2>
         <template x-if="has('settings.manage')"><form class="row" @submit.prevent="saveDayClose()">
           <label class="row" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" x-model="dcSet.auto" style="width:auto"> Close each day automatically at</label>
-          <input type="time" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
-          <label class="row" style="flex-direction:row;align-items:center;gap:8px;flex-basis:100%"><input type="checkbox" x-model="dcSet.no_show_unpaid" style="width:auto" :disabled="!dcSet.auto">
+          <input type="time" aria-label="Time to close" x-model="dcSet.time" min="00:00" max="11:59" style="width:auto" :disabled="!dcSet.auto">
+          <label class="check" style="flex-basis:100%"><input type="checkbox" x-model="dcSet.no_show_unpaid" style="width:auto" :disabled="!dcSet.auto">
             Mark guests who didn't arrive and paid nothing as no-shows, so their rooms are free again</label>
           <button class="btn sm" :disabled="busy">Save</button>
         </form></template>
@@ -1994,7 +1989,7 @@
       </div>
       <div class="card tablewrap">
         <p class="muted" x-show="!invoices.length">No invoices for these dates.</p>
-        <table x-show="invoices.length">
+        <table x-cards x-show="invoices.length">
           <tr><th>Number</th><th>Made</th><th>Guest / bill to</th><th>Booking</th><th class="right">Total</th><th>Status</th><th></th></tr>
           <template x-for="i in paged('invoices', invoices)" :key="i.number"><tr :class="i.status==='void' && 'void'">
             <td class="mono" x-text="i.number"></td><td x-text="fmtTime(i.created_at)"></td>
@@ -2047,13 +2042,13 @@
       </div>
       <div class="card tablewrap">
         <p class="empty" x-show="!registerList.length">No guests were checked in on these dates.</p>
-        <table x-show="registerList.length">
+        <table x-cards x-show="registerList.length">
           <tr><th>#</th><th>Arrived</th><th>Room</th><th>Guest</th><th>Nationality</th><th>ID</th><th>Home address</th><th>From → to</th><th>Purpose</th><th>Vehicle</th><th>Guests</th></tr>
           <template x-for="(e, i) in paged('register', registerList)" :key="e.ref"><tr class="click" @click="go('booking', e.ref)">
-            <td class="muted" x-text="(printingList ? 0 : (pageNo('register', registerList.length) - 1) * pageSize()) + i + 1"></td>
+            <td class="muted off" x-text="(printingList ? 0 : (pageNo('register', registerList.length) - 1) * pageSize()) + i + 1"></td>
             <td x-text="e.checked_in_at ? fmtTime(e.checked_in_at) : fmtDate(e.check_in)"></td>
             <td x-text="e.room_number"></td>
-            <td><span x-text="e.guest_name"></span> <span class="chip warn" x-show="regMissing(e).length" :title="'Missing: ' + regMissing(e).join(', ')"><i x-icon="alert"></i>Details missing</span>
+            <td class="title"><span x-text="e.guest_name"></span> <span class="chip warn" x-show="regMissing(e).length" :title="'Missing: ' + regMissing(e).join(', ')"><i x-icon="alert"></i>Details missing</span>
               <div class="muted small" x-text="e.phone"></div></td>
             <td x-text="e.nationality || '—'"></td>
             <td><span x-text="e.id_type ? idTypeName(e.id_type) : '—'"></span><div class="small mono" x-text="e.id_number"></div></td>
@@ -2074,53 +2069,12 @@
     <template x-if="view==='setup'">
     <div>
       <h1>Setup</h1>
-      <template x-if="status.power_control && has('power.manage')">
-        <details class="card">
-          <summary>Get keys from Tuya cloud</summary>
-          <p>Optional setup on this hotel PC. Use your linked Tuya IoT project. The PC saves the login locally and contacts Tuya only when you request an import.</p>
-          <form autocomplete="off" @submit.prevent="importProject($event.target)">
-            <label>Project region<select name="region" required>
-              <option value="">Select region</option>
-              <option value="eu">Central Europe</option><option value="eu-w">Western Europe</option>
-              <option value="us">Western America</option><option value="us-e">Eastern America</option>
-              <option value="in">India</option><option value="cn">China</option><option value="sg">Singapore</option>
-            </select></label>
-            <label>Access ID<input name="access_id" autocomplete="off" type="password" required></label>
-            <label>Access secret<input name="secret" type="password" autocomplete="new-password" required></label>
-            <button class="btn" :disabled="busy">Save and import devices</button>
-          </form>
-          <p class="small">Check the room, IP, protocol and switch in Power before enabling automatic switching. Removing the login keeps the device keys on this PC.</p>
-          <div class="row">
-            <button class="btn sm ghost" @click="importProject()" :disabled="busy">Use saved login</button>
-            <button class="btn sm ghost" @click="forgetProject()" :disabled="busy">Delete saved login</button>
-          </div>
-        </details>
-      </template>
-      <div class="card" x-show="has('data.export')"><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
-      <div class="row" style="margin:12px 0 16px">
-        <button class="btn sm" :class="tab!=='types' && 'ghost'" @click="tab='types'">Room types</button>
-        <button class="btn sm" :class="tab!=='rooms' && 'ghost'" @click="tab='rooms'">Rooms</button>
-        <button class="btn sm" :class="tab!=='rates' && 'ghost'" @click="tab='rates'">Seasons &amp; taxes</button>
-        <button class="btn sm" :class="tab!=='menu' && 'ghost'" @click="tab='menu'">Bar &amp; restaurant menu</button>
-        <button class="btn sm" :class="tab!=='staff' && 'ghost'" @click="tab='staff'">Staff</button>
-        <button class="btn sm" :class="tab!=='roles' && 'ghost'" @click="tab='roles'; loadRoles()" x-show="has('staff.manage')">Roles &amp; permissions</button>
-        <button class="btn sm" :class="tab!=='profile' && 'ghost'" @click="tab='profile'; loadProfile()">Hotel profile</button>
-        <button class="btn sm" :class="tab!=='settings' && 'ghost'" @click="tab='settings'">Online booking</button>
-        <button class="btn sm" :class="tab!=='checkin' && 'ghost'" @click="tab='checkin'">Check-in &amp; out</button>
-        <button class="btn sm" :class="tab!=='invoices' && 'ghost'" @click="tab='invoices'">Invoices &amp; receipts</button>
-        <button class="btn sm" :class="tab!=='backup' && 'ghost'" @click="tab='backup'; loadBackup()" x-show="bk.available">Backups</button>
-      </div>
+      <label class="pick"><span class="sr">Part of setup</span><select @change="openSetup($event.target.value)"><template x-for="t in setupTabs()" :key="t[0]"><option :value="t[0]" x-text="t[1]" :selected="tab===t[0]"></option></template></select></label>
+      <div class="picks"><template x-for="t in setupTabs()" :key="t[0]"><button class="btn sm" :class="tab!==t[0] && 'ghost'" :aria-pressed="tab===t[0]" @click="openSetup(t[0])" x-text="t[1]"></button></template></div>
 
       <div x-show="tab==='types'">
-        <div class="card tablewrap">
-          <table><tr><th>Type</th><th>Sleeps</th><th>Online</th><th class="right">Rate / night</th><th class="right">Fri &amp; Sat</th></tr>
-            <template x-for="t in paged('types', types)" :key="t.id"><tr class="click" @click="editType(t)">
-              <td><span x-text="t.name"></span><div class="muted small" x-text="[roomDetails(t), t.description].filter(Boolean).join(' · ')"></div></td>
-              <td x-text="t.capacity"></td><td x-text="t.sell_online ? 'Yes' : 'No'"></td><td class="right mono" x-text="naira(t.rate_kobo)"></td>
-              <td class="right mono" x-text="t.weekend_rate_kobo ? naira(t.weekend_rate_kobo) : 'same'"></td></tr></template>
-          </table><div class="pager" x-pager="['types', types]"></div>
-        </div>
-        <form class="card" @submit.prevent="saveType()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='types' && !rt.id && types.length" @click="adding='types'; toForm('types')"><i x-icon="plus"></i>Add a room type</button>
+        <form id="f-types" class="card" x-show="adding==='types' || rt.id || !types.length" @submit.prevent="saveType()">
           <h2 x-text="rt.id ? 'Edit ' + rt.name : 'Add room type'"></h2>
           <div class="form">
             <label>Name <input x-model="rt.name" required placeholder="Standard, Deluxe…"></label>
@@ -2137,41 +2091,42 @@
             </fieldset>
             <p class="muted small whole">Guests see the bed, what is in the room and this text on your booking page, with the room's photos.</p>
             <label class="check"><input type="checkbox" x-model="rt.sell_online"> Sell online</label>
-            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="rt.id" @click="loadSetup()">New</button></div>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="types.length" @click="adding=''; rt.id && loadSetup()">Cancel</button></div>
           </div>
         </form>
+        <div class="card tablewrap">
+          <table x-cards><tr><th>Type</th><th>Sleeps</th><th>Online</th><th class="right">Rate / night</th><th class="right">Fri &amp; Sat</th></tr>
+            <template x-for="t in paged('types', types)" :key="t.id"><tr class="click" @click="editType(t)">
+              <td><span x-text="t.name"></span><div class="muted small" x-text="[roomDetails(t), t.description].filter(Boolean).join(' · ')"></div></td>
+              <td x-text="t.capacity"></td><td x-text="t.sell_online ? 'Yes' : 'No'"></td><td class="right mono sum" x-text="naira(t.rate_kobo)"></td>
+              <td class="right mono" x-text="t.weekend_rate_kobo ? naira(t.weekend_rate_kobo) : 'same'"></td></tr></template>
+          </table><div class="pager" x-pager="['types', types]"></div>
+        </div>
       </div>
 
       <div x-show="tab==='rooms'">
-        <div class="card tablewrap">
-          <table><tr><th>Room</th><th>Type</th><th>Status</th><th>In use</th></tr>
-            <template x-for="r in paged('setuprooms', rooms)" :key="r.id"><tr class="click" @click="editRoom(r)">
-              <td x-text="r.number"></td><td x-text="r.type_name"></td><td><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span></td><td x-text="r.active ? 'Yes' : 'No'"></td></tr></template>
-          </table><div class="pager" x-pager="['setuprooms', rooms]"></div>
-        </div>
-        <form class="card" @submit.prevent="saveRoom()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='rooms' && !rm.id && rooms.length" @click="adding='rooms'; toForm('rooms')"><i x-icon="plus"></i>Add a room</button>
+        <form id="f-rooms" class="card" x-show="adding==='rooms' || rm.id || !rooms.length" @submit.prevent="saveRoom()">
           <h2 x-text="rm.id ? 'Edit room ' + rm.number : 'Add room'"></h2>
           <p class="muted" x-show="!types.length">Add a room type first.</p>
           <div class="form">
             <label>Room number <input x-model="rm.number" required></label>
             <label>Type <select x-model="rm.room_type_id" required><template x-for="t in types" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select></label>
             <label class="check"><input type="checkbox" x-model="rm.active"> In use</label>
-            <div class="row"><button class="btn" :disabled="busy || !types.length">Save</button><button type="button" class="btn ghost" x-show="rm.id" @click="loadSetup()">New</button></div>
+            <div class="row"><button class="btn" :disabled="busy || !types.length">Save</button><button type="button" class="btn ghost" x-show="rooms.length" @click="adding=''; rm.id && loadSetup()">Cancel</button></div>
           </div>
         </form>
+        <div class="card tablewrap">
+          <table x-cards><tr><th>Room</th><th>Type</th><th>Status</th><th>In use</th></tr>
+            <template x-for="r in paged('setuprooms', rooms)" :key="r.id"><tr class="click" @click="editRoom(r)">
+              <td x-text="r.number"></td><td x-text="r.type_name"></td><td class="sum"><span class="chip" :class="r.hk_status" x-text="hkRoom(r.hk_status)"></span></td><td x-text="r.active ? '' : 'No'"></td></tr></template>
+          </table><div class="pager" x-pager="['setuprooms', rooms]"></div>
+        </div>
       </div>
 
       <div x-show="tab==='rates'">
-        <div class="card tablewrap">
-          <h2>Seasons</h2>
-          <p class="muted small">Change prices for holidays, events or quiet months. A season for one room type beats a season for all types.</p>
-          <table x-show="seasons.length"><tr><th>Season</th><th>Nights</th><th>Room type</th><th class="right">Price</th></tr>
-            <template x-for="x in paged('seasons', seasons)" :key="x.id"><tr class="click" @click="editSeason(x)" :class="!x.active && 'void'">
-              <td x-text="x.name"></td><td x-text="fmtDate(x.start_date) + ' – ' + fmtDate(x.end_date)"></td><td x-text="typeName(x.room_type_id)"></td>
-              <td class="right mono" x-text="x.rate_kobo ? naira(x.rate_kobo) + ' fixed' : (x.adjust_pct > 0 ? '+' : '') + x.adjust_pct + '%'"></td></tr></template>
-          </table><div class="pager" x-pager="['seasons', seasons]"></div>
-        </div>
-        <form class="card" @submit.prevent="saveSeason()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='season' && !se.id && seasons.length" @click="adding='season'; toForm('season')"><i x-icon="plus"></i>Add a season</button>
+        <form id="f-season" class="card" x-show="adding==='season' || se.id || !seasons.length" @submit.prevent="saveSeason()">
           <h2 x-text="se.id ? 'Edit ' + se.name : 'Add season'"></h2>
           <div class="form">
             <label>Name <input x-model="se.name" required placeholder="Christmas, Easter, Detty December…"></label>
@@ -2182,21 +2137,20 @@
             <label>Change (%) <input type="number" x-model="se.adjust_pct" placeholder="20 = 20% more"></label>
             <label>…or fixed price (₦) <input x-model="se.rate" inputmode="decimal" placeholder="Leave empty to use %"></label>
             <label class="check"><input type="checkbox" x-model="se.active"> Active</label>
-            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="se.id" @click="loadSetup()">New</button></div>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="seasons.length" @click="adding=''; se.id && loadSetup()">Cancel</button></div>
           </div>
         </form>
         <div class="card tablewrap">
-          <h2>Taxes &amp; charges on bills</h2>
-          <table x-show="taxes.length"><tr><th>Name</th><th>Rate</th><th>Charged on</th><th>For stays from</th></tr>
-            <template x-for="x in paged('taxes', taxes)" :key="x.id"><tr class="click" @click="editTax(x)" :class="(!x.active || (x.effective_to && x.effective_to <= today)) && 'void'">
-              <td x-text="x.name"></td><td x-text="(x.rate_bp/100) + '%'"></td>
-              <td x-text="x.applies_to==='all' ? 'Room + extras' + (x.in_bar_prices ? ' (already in bar prices)' : '') : 'Room only'"></td>
-              <td x-text="fmtDate(x.effective_from) + (x.effective_to ? ' until ' + fmtDate(x.effective_to) : '')"></td></tr></template>
-          </table><div class="pager" x-pager="['taxes', taxes]"></div>
-          <p class="muted small">A tax applies to stays that check in on or after its start date. Adding, changing or stopping a tax never changes the bill of a guest who has already arrived: if someone has checked in on a day the change would cover, today included, it starts tomorrow, and a tax in use gets a new version so those guests keep the old one.</p>
-          <p class="muted small" x-show="!taxes.length">No taxes yet. Bills and online prices show the room price only.</p>
+          <h2>Seasons</h2>
+          <p class="muted small">Change prices for holidays, events or quiet months. A season for one room type beats a season for all types.</p>
+          <table x-cards x-show="seasons.length"><tr><th>Season</th><th>Nights</th><th>Room type</th><th class="right">Price</th></tr>
+            <template x-for="x in paged('seasons', seasons)" :key="x.id"><tr class="click" @click="editSeason(x)" :class="!x.active && 'void'">
+              <td x-text="x.name"></td><td x-text="fmtDate(x.start_date) + ' – ' + fmtDate(x.end_date)"></td><td x-text="typeName(x.room_type_id)"></td>
+              <td class="right mono" x-text="x.rate_kobo ? naira(x.rate_kobo) + ' fixed' : (x.adjust_pct > 0 ? '+' : '') + x.adjust_pct + '%'"></td></tr></template>
+          </table><div class="pager" x-pager="['seasons', seasons]"></div>
         </div>
-        <form class="card" @submit.prevent="saveTax()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='tax' && !tx.id && taxes.length" @click="adding='tax'; toForm('tax')"><i x-icon="plus"></i>Add a tax or charge</button>
+        <form id="f-tax" class="card" x-show="adding==='tax' || tx.id || !taxes.length" @submit.prevent="saveTax()">
           <h2 x-text="tx.id ? 'Edit ' + tx.name : 'Add tax or charge'"></h2>
           <div class="form">
             <label>Name <input x-model="tx.name" required placeholder="VAT, Service charge, Consumption tax"></label>
@@ -2206,9 +2160,20 @@
             <p class="muted small" x-show="tx.applies_to==='all' && tx.in_bar_prices">Bar and restaurant items charged to a room won't have this tax added again. The tax report shows how much of it is inside bar and restaurant sales.</p>
             <label>For stays checking in from <input type="date" x-date x-model="tx.effective_from"></label>
             <label class="check"><input type="checkbox" x-model="tx.active"> In force</label>
-            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="tx.id" @click="loadSetup()">New</button></div>
+            <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="taxes.length" @click="adding=''; tx.id && loadSetup()">Cancel</button></div>
           </div>
         </form>
+        <div class="card tablewrap">
+          <h2>Taxes &amp; charges on bills</h2>
+          <table x-cards x-show="taxes.length"><tr><th>Name</th><th>Rate</th><th>Charged on</th><th>For stays from</th></tr>
+            <template x-for="x in paged('taxes', taxes)" :key="x.id"><tr class="click" @click="editTax(x)" :class="(!x.active || (x.effective_to && x.effective_to <= today)) && 'void'">
+              <td x-text="x.name"></td><td x-text="(x.rate_bp/100) + '%'"></td>
+              <td x-text="x.applies_to==='all' ? 'Room + extras' + (x.in_bar_prices ? ' (already in bar prices)' : '') : 'Room only'"></td>
+              <td x-text="fmtDate(x.effective_from) + (x.effective_to ? ' until ' + fmtDate(x.effective_to) : '')"></td></tr></template>
+          </table><div class="pager" x-pager="['taxes', taxes]"></div>
+          <p class="muted small">A tax applies to stays that check in on or after its start date. Adding, changing or stopping a tax never changes the bill of a guest who has already arrived: if someone has checked in on a day the change would cover, today included, it starts tomorrow, and a tax in use gets a new version so those guests keep the old one.</p>
+          <p class="muted small" x-show="!taxes.length">No taxes yet. Bills and online prices show the room price only.</p>
+        </div>
       </div>
 
       <div x-show="tab==='menu'">
@@ -2225,15 +2190,8 @@
           </details>
           <div class="row"><template x-for="o in outlets" :key="o.id"><button type="button" class="btn sm ghost" @click="ol={...o}" x-text="o.name + (o.active ? '' : ' (closed)')"></button></template></div>
         </form>
-        <div class="card tablewrap">
-          <table><tr><th>Item</th><th>Outlet</th><th>Category</th><th>Kitchen</th><th>Uses stock</th><th class="right">Price</th></tr>
-            <template x-for="m in paged('setupmenu', allMenu)" :key="m.id"><tr class="click" @click="editMenu(m)" :class="!m.active && 'void'">
-              <td x-text="m.name"></td><td x-text="outletName(m.outlet_id)"></td><td x-text="m.category"></td>
-              <td x-text="m.kitchen ? 'Yes' : ''"></td><td class="small" x-text="m.stock_item_id ? qty(m.stock_qty) + ' × ' + stockName(m.stock_item_id) : ''"></td>
-              <td class="right mono" x-text="naira(m.price_kobo)"></td></tr></template>
-          </table><div class="pager" x-pager="['setupmenu', allMenu]"></div>
-        </div>
-        <form class="card" @submit.prevent="saveMenu()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='menu' && !om.id && allMenu.length" @click="adding='menu'; toForm('menu')"><i x-icon="plus"></i>Add a menu item</button>
+        <form id="f-menu" class="card" x-show="adding==='menu' || om.id || !allMenu.length" @submit.prevent="saveMenu()">
           <h2 x-text="om.id ? 'Edit ' + om.name : 'Add menu item'"></h2>
           <p class="muted" x-show="!outlets.length">Add an outlet first.</p>
           <div class="form">
@@ -2256,14 +2214,22 @@
             <label class="check"><input type="checkbox" x-model="om.kitchen"> Kitchen prepares it</label>
             <label class="check" x-show="om.stock_item_id"><input type="checkbox" x-model="om.shop"> Shop or minibar item: sold straight from stock</label>
             <label class="check"><input type="checkbox" x-model="om.active"> On sale</label>
-            <div class="row"><button class="btn" :disabled="busy || !outlets.length">Save</button><button type="button" class="btn ghost" x-show="om.id" @click="loadSetup()">New</button></div>
+            <div class="row"><button class="btn" :disabled="busy || !outlets.length">Save</button><button type="button" class="btn ghost" x-show="allMenu.length" @click="adding=''; om.id && loadSetup()">Cancel</button></div>
           </div>
         </form>
+        <div class="card tablewrap">
+          <table x-cards><tr><th>Item</th><th>Outlet</th><th>Category</th><th>Kitchen</th><th>Uses stock</th><th class="right">Price</th></tr>
+            <template x-for="m in paged('setupmenu', allMenu)" :key="m.id"><tr class="click" @click="editMenu(m)" :class="!m.active && 'void'">
+              <td x-text="m.name"></td><td x-text="outletName(m.outlet_id)"></td><td x-text="m.category"></td>
+              <td x-text="m.kitchen ? 'Yes' : ''"></td><td class="small" x-text="m.stock_item_id ? qty(m.stock_qty) + ' × ' + stockName(m.stock_item_id) : ''"></td>
+              <td class="right mono sum" x-text="naira(m.price_kobo)"></td></tr></template>
+          </table><div class="pager" x-pager="['setupmenu', allMenu]"></div>
+        </div>
 
         <div class="card" x-show="cg && outlets.length">
           <h2>Menu categories</h2>
           <p class="muted small">The tabs on the bar and restaurant screen, in this order. Renaming one renames it on its items.</p>
-          <div class="tablewrap"><table x-show="pxCats.length"><tr><th>Outlet</th><th>Category</th><th class="right">Order</th><th></th></tr>
+          <div class="tablewrap"><table x-cards x-show="pxCats.length"><tr><th>Outlet</th><th>Category</th><th class="right">Order</th><th></th></tr>
             <template x-for="c in pxCats" :key="c.id"><tr :class="!c.active && 'void'">
               <td x-text="outletName(c.outlet_id)"></td><td x-text="c.name"></td><td class="right" x-text="c.sort"></td>
               <td class="right"><button type="button" class="btn sm ghost" @click="cg={...c}">Change</button></td></tr></template>
@@ -2279,7 +2245,7 @@
         <div class="card" x-show="tb && outlets.length">
           <h2>Tables</h2>
           <p class="muted small">With tables, the bar and restaurant screen shows a table map: free, or how long a table's bill has been open.</p>
-          <div class="tablewrap"><table x-show="pxTables.length"><tr><th>Outlet</th><th>Table</th><th class="right">Seats</th><th></th></tr>
+          <div class="tablewrap"><table x-cards x-show="pxTables.length"><tr><th>Outlet</th><th>Table</th><th class="right">Seats</th><th></th></tr>
             <template x-for="t in paged('setuptables', pxTables)" :key="t.id"><tr :class="!t.active && 'void'">
               <td x-text="outletName(t.outlet_id)"></td><td x-text="t.name"></td><td class="right" x-text="t.seats"></td>
               <td class="right"><button type="button" class="btn sm ghost" @click="tb={...t}">Change</button></td></tr></template>
@@ -2301,24 +2267,25 @@
       </div>
 
       <div x-show="tab==='staff'">
-        <div class="card tablewrap">
-          <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Can log in</th><th></th></tr>
-            <template x-for="s in paged('staff', staff)" :key="s.id"><tr class="click" @click="editStaff(s)">
-              <td x-text="s.username"></td><td x-text="s.full_name"></td><td><span x-text="s.role_name || s.role"></span> <span class="chip" x-show="(s.added||[]).length || (s.removed||[]).length">own permissions</span></td><td x-text="s.active ? 'Yes' : 'No'"></td>
-              <td><span class="chip warn" x-show="s.locked_until" x-text="'locked until ' + lockedTime(s)"></span>
-                <span class="chip" x-show="s.active && s.must_change_password">must choose a new password</span></td></tr></template>
-          </table><div class="pager" x-pager="['staff', staff]"></div>
-        </div>
-        <form class="card" @submit.prevent="addStaff()">
+        <button class="btn" style="margin-bottom:16px" x-show="adding!=='staff' && staff.length" @click="adding='staff'; toForm('staff')"><i x-icon="plus"></i>Add a person</button>
+        <form id="f-staff" class="card" x-show="adding==='staff' || !staff.length" @submit.prevent="addStaff()">
           <h2>Add staff</h2>
           <div class="form">
             <label>Username <input x-model="sf.username" required></label>
             <label>Full name <input x-model="sf.full_name"></label>
             <label>Role <select x-model="sf.role"><template x-for="r in roleList" :key="r.code"><option :value="r.code" x-text="r.name" :selected="r.code===sf.role"></option></template></select></label>
             <label>Password <input type="password" x-model="sf.password" minlength="8" required></label>
-            <button class="btn" :disabled="busy">Add</button>
+            <div class="row"><button class="btn" :disabled="busy">Add</button><button type="button" class="btn ghost" x-show="staff.length" @click="adding=''">Cancel</button></div>
           </div>
         </form>
+        <div class="card tablewrap">
+          <table x-cards><tr><th>Username</th><th>Name</th><th>Role</th><th>Can log in</th><th></th></tr>
+            <template x-for="s in paged('staff', staff)" :key="s.id"><tr class="click" @click="editStaff(s)">
+              <td x-text="s.username"></td><td x-text="s.full_name"></td><td><span x-text="s.role_name || s.role"></span> <span class="chip" x-show="(s.added||[]).length || (s.removed||[]).length">own permissions</span></td><td x-text="s.active ? 'Yes' : 'No'"></td>
+              <td><span class="chip warn" x-show="s.locked_until" x-text="'locked until ' + lockedTime(s)"></span>
+                <span class="chip" x-show="s.active && s.must_change_password">must choose a new password</span></td></tr></template>
+          </table><div class="pager" x-pager="['staff', staff]"></div>
+        </div>
         <template x-if="editing">
         <div class="overlay" @click.self="editing=null"><div class="drawer">
           <div class="spread"><h1 x-text="editing.username"></h1><button class="btn ghost sm" @click="editing=null">Close</button></div>
@@ -2361,7 +2328,7 @@
         <div class="card tablewrap">
           <h2>Roles</h2>
           <p class="muted small">A role is a set of things staff can do. The built-in roles start with what they could always do; change them, or make your own role based on one. Admins can always do everything.</p>
-          <table><tr><th>Role</th><th>Based on</th><th class="right">Permissions</th><th class="right">Staff</th><th></th></tr>
+          <table x-cards><tr><th>Role</th><th>Based on</th><th class="right">Permissions</th><th class="right">Staff</th><th></th></tr>
             <template x-for="r in paged('roles', roleList)" :key="r.id"><tr class="click" @click="editRole(r)">
               <td><strong x-text="r.name"></strong> <span class="chip" x-show="!r.builtin">your own</span>
                 <span class="chip" x-show="r.builtin && (r.added.length || r.removed.length)">changed</span></td>
@@ -2491,6 +2458,7 @@
         </div>
       </div>
 
+      <div class="card" x-show="tab==='backup' && has('data.export')"><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
       <div x-show="tab==='backup' && bk.available" class="card">
         <h2>Backups</h2>
         <p>This computer copies the hotel's data every night<span x-show="bk.status.dir"> into <span class="mono" x-text="bk.status.dir"></span></span>. The last 7 nights and one copy a week for 4 more weeks are kept.</p>
@@ -2537,7 +2505,7 @@
 
         <div class="card order-panel">
           <template x-if="!order"><div>
-            <div class="row" style="margin-bottom:12px" role="tablist">
+            <div class="row" style="margin-bottom:12px" role="group" aria-label="Orders">
               <button class="btn sm" x-show="tables.length" :class="posTab!=='tables' && 'ghost'" @click="pickPosTab('tables')">Tables</button>
               <button class="btn sm" :class="posTab!=='orders' && 'ghost'" @click="pickPosTab('orders')" x-text="'Open orders (' + activeOrders().length + ')'"></button>
               <button class="btn sm" :class="posTab!=='held' && 'ghost'" @click="pickPosTab('held')" x-text="'Held (' + heldOrders().length + ')'"></button>
@@ -2711,10 +2679,22 @@
     <!-- ---------- STOCK ---------- -->
     <template x-if="view==='stock'">
     <div>
-      <template x-if="depart && has('stock.request')"><div>
-        <h1>Departments</h1>
+      <div class="spread"><h1 x-text="has('stock.manage') ? 'Stock' : 'Ask the store'"></h1><button class="btn sm" x-show="has('stock.manage') && stTab==='items' && stock.length && !siOn" @click="addStockItem()"><i x-icon="plus"></i>Add an item</button></div>
+      <div class="seg wide" role="group" aria-label="Stock" x-show="has('stock.manage') && depart"><button :aria-pressed="stTab==='items'" @click="stTab='items'">Items</button><button :aria-pressed="stTab==='move'" @click="stTab='move'">Move stock</button><button :aria-pressed="stTab==='deps'" @click="stTab='deps'">Departments</button></div>
+      <template x-if="depart?.Balances"><div x-show="stTab==='items' ? stAsked().length : stTab==='deps'">
+        <section class="card"><h2 x-text="stTab==='items' ? 'Waiting for you' : 'Requests'"></h2>
+            <p class="muted" x-show="!depart.Requests.length">No department has asked for anything yet.</p>
+            <template x-for="r in stTab==='items' ? stAsked() : paged('requests', depart.Requests, 10)" :key="r.ID"><div class="line">
+              <div><strong x-text="(depart.Departments.find(d=>d.id===r.Department)?.name||'')+': '+qty(r.Qty)+' × '+stockName(r.Item)"></strong>
+              <small x-text="'Asked by '+r.By+'. '+requestState(r)"></small></div><div class="row">
+              <button class="btn sm" x-show="r.Status==='requested'" @click="depSave('approve',r.ID)" :disabled="busy">Approve</button>
+              <button class="btn sm" x-show="r.Status==='approved'" @click="depSave('dispatch',r.ID)" :disabled="busy">Issue stock</button>
+              <button class="btn sm ghost" x-show="['requested','approved'].includes(r.Status)" @click="depSave('cancel',r.ID)" :disabled="busy">Cancel</button></div>
+            </div></template><div class="pager" x-show="stTab==='deps'" x-pager="far.requests || ['requests', depart.Requests, 10]"></div>
+        </section></div></template>
+      <template x-if="depart && has('stock.request')"><div x-show="stTab==='move' || !has('stock.manage')">
         <form class="card form" @submit.prevent="depSave(depKind)">
-          <label>Action<select x-model="depKind">
+          <label>What to do<select x-model="depKind">
             <option value="request">Request from main store</option>
             <template x-for="k in (has('stock.manage')?['transfer','count','waste']:[])"><option :value="k" x-text="label(k)"></option></template>
           </select></label>
@@ -2723,58 +2703,48 @@
           <label x-show="['request','transfer'].includes(depKind)">To<select x-model.number="depTo"><template x-for="d in (depart.Departments||[]).filter(d=>depKind!=='request'||d.id!==1)"><option :value="d.id" x-text="d.name"></option></template></select></label>
           <label>Quantity<input type="number" step="0.001" min="0" required x-model="depQty"></label>
           <label x-show="depKind!=='request'">Note<input x-model="depNote" :required="depKind==='waste'"></label>
-          <button class="btn" :disabled="busy || !depItem" x-text="depKind==='request'?'Send request':'Save movement'"></button>
+          <button class="btn" :disabled="busy || !depItem" x-text="depKind==='request'?'Send request':'Save'"></button>
         </form>
-        <template x-if="depart.Balances"><div>
-          <div class="alert info" x-show="depLoose().length"><i x-icon="alert"></i><span x-text="depLoose().map(o => o.name).join(' and ') + (depLoose().length > 1 ? ' take what they sell' : ' takes what it sells') + ' from the main store, although departments hold stock of their own. If that is not right, choose the department under “Departments and outlets” below.'"></span></div>
-          <details class="card" open><summary>Stock requests</summary>
-            <p class="muted" x-show="!depart.Requests.length">No requests yet</p>
-            <template x-for="r in paged('requests', depart.Requests, 10)" :key="r.ID"><div class="row">
-              <strong x-text="(depart.Departments.find(d=>d.id===r.Department)?.name||'')+' · '+r.Qty+' × '+stockName(r.Item)"></strong>
-              <span x-text="'Asked by '+r.By+' · '+requestState(r)"></span>
-              <button class="btn sm" x-show="r.Status==='requested'" @click="depSave('approve',r.ID)" :disabled="busy">Approve</button>
-              <button class="btn sm" x-show="r.Status==='approved'" @click="depSave('dispatch',r.ID)" :disabled="busy">Issue stock</button>
-              <button class="btn sm ghost" x-show="['requested','approved'].includes(r.Status)" @click="depSave('cancel',r.ID)" :disabled="busy">Cancel</button>
-            </div></template><div class="pager" x-pager="far.requests || ['requests', depart.Requests, 10]"></div>
-          </details>
-          <details class="card"><summary>Balances and use</summary>
+      </div></template>
+      <template x-if="depart?.Balances"><div x-show="stTab==='deps'">
+          <div class="alert info" x-show="depLoose().length"><i x-icon="alert"></i><span x-text="depLoose().map(o => o.name).join(' and ') + (depLoose().length > 1 ? ' take what they sell' : ' takes what it sells') + ' from the main store, although departments hold stock of their own. If that is not right, choose its department under “Departments”.'"></span></div>
+          <details class="card" open><summary>What each department has and used</summary>
             <div class="row"><label>Used from<input type="date" x-date x-model="depStart"></label><label>Through<input type="date" x-date x-model="depEnd"></label><button class="btn" @click="departmentData()">Refresh</button></div>
-            <template x-for="d in depart.Departments" :key="d.id"><div class="tablewrap"><h3 x-text="d.name"></h3>
+            <template x-for="d in depart.Departments" :key="d.id"><div><h3 x-text="d.name"></h3>
               <table><tr><th>Item</th><th>Now</th><th>Used</th></tr>
               <template x-for="s in paged('dep' + d.id, stock)"><tr><td x-text="s.name+' · '+s.unit"></td><td x-text="qty(depart.Balances[d.id][s.id]||0)"></td><td x-text="qty(depart.Used[d.id][s.id]||0)"></td></tr></template>
               </table><div class="pager" x-pager="['dep' + d.id, stock]"></div></div></template>
           </details>
-          <details class="card"><summary>Departments and outlets</summary>
-            <div class="row"><input placeholder="Department name" x-model="depName"><button class="btn" @click="depSave('create')" :disabled="busy">Add department</button></div>
+          <details class="card"><summary>Where each bar and restaurant takes its stock from</summary>
+            <div class="row"><input placeholder="Department name" aria-label="Department name" x-model="depName"><button class="btn" @click="depSave('create')" :disabled="busy">Add department</button></div>
             <template x-for="o in outlets.filter(()=>has('menu.manage'))"><label><span x-text="o.name+' takes stock from'"></span>
               <select x-model="depart.Outlets[o.id]" @change="depSave('assign',0,o.id,$event.target.value)"><template x-for="d in depart.Departments"><option :value="d.id" x-text="d.name"></option></template></select></label></template>
           </details>
-        </div></template>
       </div></template>
-      <div x-show="has('stock.manage')">
-      <div class="spread"><h1>Stock</h1><span class="chip cancelled" x-show="lowCount()" x-text="lowCount() + ' running low'"></span></div>
-      <div class="card tablewrap">
-        <p class="muted" x-show="!stock.length">No stock items yet. Add drinks, ingredients and supplies below.</p>
-        <table x-show="stock.length"><tr><th>Item</th><th class="right">On hand</th><th class="right">Reorder at</th><th class="right">Unit cost</th><th></th></tr>
-          <template x-for="it in paged('stock', stock)" :key="it.id"><tr class="click" @click="openItem(it)" :class="!it.active && 'void'">
-            <td x-text="it.name"></td>
-            <td class="right mono" :style="it.on_hand < 0 ? 'color:var(--bad)' : ''" x-text="qty(it.on_hand) + ' ' + it.unit"></td>
-            <td class="right mono" x-text="qty(it.reorder_level)"></td>
-            <td class="right mono" x-text="it.cost_kobo ? naira(it.cost_kobo) : ''"></td>
-            <td><span class="chip cancelled" x-show="it.low">Low</span></td></tr></template>
-        </table><div class="pager" x-pager="['stock', stock]"></div>
-      </div>
-      <form class="card" @submit.prevent="saveStockItem()">
+      <div x-show="has('stock.manage') && stTab==='items'">
+      <form class="card" x-show="siOn || !stock.length" @submit.prevent="saveStockItem()">
         <h2 x-text="si.id ? 'Edit ' + si.name : 'Add stock item'"></h2>
         <div class="form">
-          <label>Category <input x-model="si.category" placeholder="Food, drinks, linen"></label><label>Name <input x-model="si.name" required placeholder="Star lager, Rice (50kg)…"></label>
+          <label>Name <input id="si-name" x-model="si.name" required placeholder="Star lager, Rice (50kg)…"></label><label>Category <input x-model="si.category" placeholder="Food, drinks, linen"></label>
           <label>Unit <input x-model="si.unit" placeholder="bottle, kg, pcs"></label>
-          <label>Reorder when at or below <input x-model="si.reorder_level" inputmode="decimal"></label>
-          <label>Unit cost (₦) <input x-model="si.cost" inputmode="decimal"></label>
+          <label>Tell me when only this many are left <input x-model="si.reorder_level" inputmode="decimal"></label>
+          <label>Cost of one (₦) <input x-model="si.cost" inputmode="decimal"></label>
           <label class="check"><input type="checkbox" x-model="si.active"> In use</label>
-          <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="si.id" @click="loadStock()">New</button></div>
+          <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" x-show="stock.length" @click="siOn=false">Cancel</button></div>
         </div>
       </form>
+      <p class="alert" x-show="lowCount() && !stLow"><span x-text="lowCount() === 1 ? '1 item is running low.' : lowCount() + ' items are running low.'"></span> <button class="btn sm ghost" @click="stLow=true">Show</button></p>
+      <div class="row" style="margin-bottom:12px" x-show="stock.length > 6 || stLow"><input type="search" x-model="stFind" @input="pageReset('stock')" placeholder="Find an item" aria-label="Find an item" style="flex:1;max-width:360px"><button class="btn sm ghost" x-show="stLow" @click="stLow=false">Show all items</button></div>
+      <div class="card tablewrap" x-show="stock.length">
+        <table x-cards><tr><th>Item</th><th class="right">In the store</th><th class="right">Warn at</th><th class="right">Cost of one</th><th></th></tr>
+          <template x-for="it in paged('stock', stockRows())" :key="it.id"><tr class="click" @click="openItem(it)" :class="!it.active && 'void'">
+            <td><span x-text="it.name"></span> <span class="chip cancelled" x-show="it.low">Low</span><div class="muted small" x-text="it.category"></div></td>
+            <td class="right mono sum" :style="it.on_hand < 0 ? 'color:var(--bad)' : ''" x-text="qty(it.on_hand) + ' ' + it.unit"></td>
+            <td class="right mono" x-text="it.reorder_level ? qty(it.reorder_level) : ''"></td>
+            <td class="right mono" x-text="it.cost_kobo ? naira(it.cost_kobo) : ''"></td>
+            <td class="go"><span aria-hidden="true"><i x-icon="chev"></i></span></td></tr></template>
+        </table><p class="muted" x-show="!stockRows().length">Nothing matches.</p><div class="pager" x-pager="['stock', stockRows()]"></div>
+      </div>
 
       <template x-if="item">
       <div class="overlay" @click.self="item=null"><div class="drawer">
@@ -2786,8 +2756,7 @@
             <button type="button" class="btn sm" :class="mv.kind!=='issue' && 'ghost'" @click="mv.kind='issue'">Use up</button>
             <button type="button" class="btn sm" :class="mv.kind!=='count' && 'ghost'" @click="mv.kind='count'">Count</button>
           </div>
-          <label x-text="mv.kind==='count' ? 'Counted in main store' : 'Quantity'"></label>
-          <input x-model="mv.qty" inputmode="decimal" required>
+          <label><span x-text="mv.kind==='count' ? 'Counted in the main store' : 'How many'"></span> <input x-model="mv.qty" inputmode="decimal" required></label>
           <label>Note <input x-model="mv.note" :required="mv.kind==='issue'" :placeholder="mv.kind==='issue' ? 'Reason for use (use Transfer to move stock)' : mv.kind==='receive' ? 'Supplier / invoice' : 'Night count, monthly count…'"></label>
           <button class="btn" :disabled="busy">Save</button>
           <button type="button" class="btn ghost sm" @click="editStockItem(item)">Edit item details</button>
@@ -2804,153 +2773,8 @@
     </div>
     </template>
 
-    <!-- ---------- POWER ---------- -->
-    <template x-if="view==='power'">
-    <div>
-      <div class="spread"><h1>Room power</h1><button class="btn sm" x-show="has('power.manage')" @click="newDevice()">+ Add device</button></div>
-      <div class="card" x-show="has('power.manage')">
-        <div class="spread"><h2>Nearby devices</h2>
-          <button class="btn ghost sm" @click="scanPower()" :disabled="busy">Scan network</button>
-        </div>
-        <p class="muted small">Shows new devices heard on the hotel network in the last five minutes. Check the suggested room before saving.</p>
-        <p x-show="discovered && !discovered.length">No new devices heard. Check Wi-Fi and try again in a minute.</p>
-        <template x-for="d in discovered || []" :key="d.device_id">
-          <div class="spread">
-            <div style="overflow-wrap:anywhere"><strong x-text="d.name || d.device_id"></strong>
-              <p class="small" x-text="d.ip + ' · Tuya ' + d.version"></p></div>
-            <button class="btn sm" x-show="['3.3','3.4','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to room</button>
-            <span class="small muted" x-show="!['3.3','3.4','3.5'].includes(d.version)">Discovery only</span>
-          </div>
-        </template>
-      </div>
-    <template x-if="has('power.manage')"><section class="card">
-      <h2>Room electricity</h2>
-      <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
-      <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-date x-model="energyDay"></label>
-        <button class="btn sm" :disabled="busy">Show usage</button></form>
-      <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
-      <template x-for="e in paged('energy', energyRows || [])" :key="e.room"><div class="subcard">
-        <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
-        <span class="small muted" x-text="energyReading(e)"></span>
-      </div></template><div class="pager" x-pager="['energy', energyRows || []]"></div>
-    </section></template>
-      <p class="muted">Breakers switch on when a guest checks in and off shortly after check-out. Devices are controlled over the hotel network, so this works with no internet.</p>
-      <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
-        <h2>Needs attention</h2>
-        <template x-for="i in openIncidents()" :key="i.id"><div style="padding:8px 0;border-bottom:1px solid var(--line)">
-          <div class="spread"><strong x-text="incidentText(i)"></strong><span class="muted small" x-text="'since ' + fmtTime(i.opened_at)"></span></div>
-          <div class="muted small" x-text="i.details"></div>
-          <form class="row" style="margin-top:6px" x-show="has('power.switch')" @submit.prevent="resolveIncident(i)">
-            <input x-model="incNote[i.id]" placeholder="What happened? (optional)" style="flex:1;min-width:140px" maxlength="300">
-            <button class="btn sm" :disabled="busy">Resolve</button>
-          </form>
-        </div></template>
-        <p class="muted small">Power on in an empty room resolves itself when the power goes off or a guest checks in. A device that answers again resolves itself too.</p>
-      </div>
-      <div class="card">
-        <h2>Power for cleaning</h2>
-        <p class="muted small">Switches an empty room's power on for 30 minutes, then off again by itself. Switching it on any other way while the room is empty is reported to the owner.</p>
-        <form class="row" @submit.prevent="startCleaning()">
-          <select x-model="cleanRoom" required style="flex:1;min-width:140px"><option value="">Choose a room</option>
-            <template x-for="r in emptyRooms()" :key="r.id"><option :value="r.id" x-text="'Room ' + r.number"></option></template></select>
-          <button class="btn" :disabled="busy || !cleanRoom">Power on for cleaning</button>
-        </form>
-        <template x-for="a in pclean" :key="a.id"><p class="small" x-text="'Room ' + a.room_number + ': on for cleaning until ' + fmtTime(a.ends_at) + ' (' + a.started_by + ')'"></p></template>
-      </div>
-      <div class="card tablewrap" x-show="has('power.view')">
-        <p class="muted" x-show="!devices.length">No devices yet. An admin can add them, or import the devices.json file from the tinytuya wizard.</p>
-        <div class="row" x-show="selectedIDs().length" style="margin-bottom:8px">
-          <span class="small" x-text="selectedIDs().length + ' selected'"></span>
-          <button class="btn sm ok" @click="bulkSwitch(true)" :disabled="busy">Switch selected on</button>
-          <button class="btn sm ghost" @click="bulkSwitch(false)" :disabled="busy">Switch selected off</button>
-        </div>
-        <table x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
-          <template x-for="d in paged('devices', devices)" :key="d.id"><tr>
-            <td><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
-            <td><a href="#" x-show="has('power.manage')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!has('power.manage')" x-text="d.name"></span>
-              <div class="muted small" x-text="kindName(d.kind) + ' · ' + d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
-              <div class="small" style="color:var(--bad)" x-show="d.last_error" x-text="d.last_error"></div></td>
-            <td x-text="d.room_number || '—'"></td>
-            <td><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="{on:'On',off:'Off'}[d.state] || 'Not known'"></span>
-              <span class="chip cancelled" x-show="d.health==='unreachable'">not answering</span></td>
-            <td class="small" x-text="d.last_seen ? fmtTime(d.last_seen) : 'never'"></td>
-            <td class="right"><div class="row" style="justify-content:flex-end">
-              <button class="btn sm ok" @click="switchDevice(d, true)" :disabled="busy">On</button>
-              <button class="btn sm ghost" @click="switchDevice(d, false)" :disabled="busy">Off</button>
-              <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
-          </tr></template>
-        </table><div class="pager" x-pager="['devices', devices]"></div>
-      </div>
-      <div class="card" x-show="deviceRooms().length && has('power.view')">
-        <h2>Room all-off</h2>
-        <p class="muted small">Switches off every device in the room, automatic or not.</p>
-        <div class="row"><template x-for="r in deviceRooms()" :key="r.id">
-          <button class="btn sm ghost" @click="roomAllOff(r)" :disabled="busy" x-text="'Room ' + r.number + ': all off'"></button></template></div>
-      </div>
-      <div class="card tablewrap" x-show="has('power.view')">
-        <h2>Schedules</h2>
-        <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 6:00 pm to 6:00 am. Each switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
-        <p class="muted small" x-show="!psched.length">No schedules yet.</p>
-        <table x-show="psched.length"><tr><th>Device</th><th>On</th><th>Off</th><th></th></tr>
-          <template x-for="s in paged('psched', psched)" :key="s.id"><tr :class="!s.enabled && 'muted'">
-            <td x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></td>
-            <td x-text="fmtTime(s.on_at)"></td><td x-text="fmtTime(s.off_at)"></td>
-            <td class="right"><div class="row" style="justify-content:flex-end" x-show="has('power.manage')">
-              <button class="btn sm ghost" @click="toggleSchedule(s)" x-text="s.enabled ? 'Pause' : 'Resume'"></button>
-              <button class="btn sm ghost" @click="removeSchedule(s)">Remove</button></div></td></tr></template>
-        </table><div class="pager" x-pager="['psched', psched]"></div>
-        <form class="row" x-show="has('power.manage')" style="margin-top:8px" @submit.prevent="addSchedule()">
-          <select x-model="pnew.device_id" required style="flex:1;min-width:140px"><option value="">Choose a device</option>
-            <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template></select>
-          <label class="small">On <input type="time" x-model="pnew.on_at" required></label>
-          <label class="small">Off <input type="time" x-model="pnew.off_at" required></label>
-          <button class="btn sm" :disabled="busy">Add schedule</button>
-        </form>
-      </div>
-      <div class="card" x-show="pset && has('power.manage')">
-        <h2>What switches off at check-out</h2>
-        <p class="muted small">Automatic devices of these types go off shortly after a guest checks out. Types left unticked stay on (a fridge socket, say), and are not reported when on in an empty room.</p>
-        <template x-if="pset"><form @submit.prevent="savePowerSettings()">
-          <div class="row"><template x-for="k in pset.kinds" :key="k">
-            <label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" x-model="pset.off[k]" style="width:auto"> <span x-text="kindName(k)"></span></label></template></div>
-          <button class="btn sm" :disabled="busy" style="margin-top:8px">Save</button>
-        </form></template>
-      </div>
-      <div class="card tablewrap" x-show="pastInc.length && has('power.view')">
-        <h2>Past incidents</h2>
-        <table><tr><th>What</th><th>From</th><th>Resolved</th><th>How</th></tr>
-          <template x-for="i in paged('incidents', pastInc, 10)" :key="i.id"><tr>
-            <td x-text="incidentText(i)"></td><td class="small" x-text="fmtTime(i.opened_at)"></td>
-            <td class="small" x-text="fmtTime(i.resolved_at)"></td>
-            <td class="small" x-text="i.resolved_by + (i.note ? ': ' + i.note : '')"></td></tr></template>
-        </table><div class="pager" x-pager="far.incidents || ['incidents', pastInc, 10]"></div>
-      </div>
-      <div class="card" x-show="has('power.manage')">
-        <h2>Import from tinytuya</h2>
-        <p class="muted small">Run <code>python -m tinytuya wizard</code> once on any computer, then choose the devices.json it creates. Devices whose name contains a room number (e.g. "Room 101 breaker") are linked to that room.</p>
-        <input type="file" accept=".json,application/json" @change="importDevices($event)">
-      </div>
-      <template x-if="pd">
-      <div class="overlay" @click.self="pd=null"><div class="drawer">
-        <div class="spread"><h1 x-text="pd.id ? pd.name : 'Add device'"></h1><button class="btn ghost sm" @click="pd=null">Close</button></div>
-        <form @submit.prevent="saveDevice()" style="display:flex;flex-direction:column;gap:12px">
-          <label>Name <input x-model="pd.name" required placeholder="Room 101 breaker"></label>
-          <label>Room <select x-model="pd.room_id"><option value="">No room</option>
-            <template x-for="r in rooms" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name"></option></template></select></label>
-          <label>Device ID <input x-model="pd.device_id" required></label>
-          <label>Local key <input type="password" x-model="pd.local_key" :required="!pd.id" :placeholder="pd.id ? 'Leave empty to keep' : '16 characters'"></label>
-          <label>IP address <input x-model="pd.ip" placeholder="192.168.1.50"></label>
-          <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.4">3.4</option><option value="3.3">3.3</option></select></label>
-          <label>Switch data point <input x-model="pd.switch_dp"></label>
-          <label>Type <select x-model="pd.kind"><option value="">Guess from the name</option><option value="ac">AC</option><option value="lights">Lights</option><option value="socket">Socket</option><option value="other">Other</option></select></label>
-          <label class="check"><input type="checkbox" x-model="pd.auto"> On at check-in, off at check-out</label>
-          <p class="muted small">Give the device a fixed IP in the router, so it can always be found.</p>
-          <button class="btn" :disabled="busy">Save</button>
-        </form>
-      </div></div>
-      </template>
-    </div>
-    </template>
+    <!-- ---------- POWER ---------- (its page is power.html, fetched when it is first opened) -->
+    <template x-if="view==='power' && pwPage"><div x-html="pwPage"></div></template>
 
     <!-- ---------- AUDIT ---------- -->
     <template x-if="view==='audit'">
