@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"math"
 	"strconv"
 	"strings"
 )
@@ -31,8 +30,21 @@ type Card struct {
 	Lng     float64  `json:"lng,omitempty"`
 	Km      float64  `json:"km,omitempty"`
 	Roughly bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
+	Why     []Reason `json:"why,omitempty"`     // why it answers a search
 	key     string
 	thin    int
+}
+
+// WhyLine is the reasons a guest sees on a result. The town and state asked
+// for are left out: the address above it says them.
+func (c Card) WhyLine() string {
+	var say []string
+	for _, r := range c.Why {
+		if r.Code != WhyTown && r.Code != WhyState {
+			say = append(say, r.Say)
+		}
+	}
+	return strings.Join(say, " · ")
 }
 
 // Where is the address as people write it, without saying the town twice.
@@ -81,7 +93,9 @@ func (g *Store) Twins(ctx context.Context, c Card) bool {
 	return n > 0
 }
 
-const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,pin_precision`
+// A position whose address changed since is shown as roughly there: nobody
+// has checked it for the address on the page.
+const cardCols = `id,name,city,state,address,phone,cover,lat_e6,lng_e6,name_key,room_names,thin,facilities,CASE WHEN pin_stale THEN 'street' ELSE pin_precision END`
 
 func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var c Card
@@ -89,16 +103,27 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var bits int
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
-	c.Name = guestName(c.Name)
-	c.Has, c.Roughly = facilityNames(bits), exact == "street"
-	if lat.Valid && lng.Valid {
-		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
+	c.Name, c.Address = guestName(c.Name), unbroken(c.Address)
+	c.Has = facilityNames(bits)
+	if lat.Valid && lng.Valid { // exact only when a person said it is the building
+		c.Lat, c.Lng, c.Roughly = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6, exact != "building"
 	}
 	if c.Photo != "" {
 		c.Photo = "/directory/photo/" + c.Photo + "-400.jpg"
 	}
 	c.URL = "/directory/hotel/" + strconv.FormatInt(c.ID, 10) + "/" + strings.ReplaceAll(c.key, " ", "-")
 	return c, err
+}
+
+// unbroken shows an address without the marks a wrong conversion left in some
+// sources: "Â 230 Azikiwe Road". The record itself is not changed.
+var broken = strings.NewReplacer("Â\u00a0", " ", "Â ", " ", "â€™", "’", "â€“", "–", "\u00a0", " ")
+
+func unbroken(s string) string {
+	if !strings.ContainsAny(s, "Ââ\u00a0") {
+		return s
+	}
+	return strings.Join(strings.Fields(broken.Replace(s)), " ")
 }
 
 func mark(c Card) string {
@@ -340,68 +365,6 @@ func (g *Store) PhotoShown(ctx context.Context, sha string) bool {
 	var n int
 	g.DB.QueryRowContext(ctx, `SELECT 1 FROM images i JOIN hotels h ON h.id=i.hotel_id WHERE i.sha256=? AND i.status='approved' AND h.lifecycle='published' LIMIT 1`, sha).Scan(&n)
 	return n == 1
-}
-
-// Pin is a hotel on the map, or a group of them when N is more than 1.
-type Pin struct {
-	N       int     `json:"n"`
-	Lat     float64 `json:"lat"`
-	Lng     float64 `json:"lng"`
-	ID      int64   `json:"id,omitempty"`
-	Name    string  `json:"name,omitempty"`
-	Address string  `json:"address,omitempty"`
-	Phone   string  `json:"phone,omitempty"`
-	URL     string  `json:"url,omitempty"`
-}
-
-// Pins is what a map view shows: at most about 200 marks whatever the zoom.
-func (g *Store) Pins(ctx context.Context, west, south, east, north float64, zoom int) ([]Pin, error) {
-	if !(west < east && south < north) || zoom < 1 || zoom > 20 {
-		return nil, problem("that isn't a map view")
-	}
-	cell := int64(45e6 / math.Pow(2, float64(zoom))) // about a thumb's width on screen
-	if zoom >= 16 {
-		cell = 1
-	}
-	if wide := int64(math.Max(east-west, north-south) * 1e6 / 14); cell > 1 && cell < wide {
-		cell = wide
-	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT count(*),avg(lat_e6),avg(lng_e6),min(id) FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?
-		GROUP BY lat_e6/?,lng_e6/? ORDER BY 1 DESC LIMIT 250`, int64(south*1e6), int64(north*1e6), int64(west*1e6), int64(east*1e6), cell, cell)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Pin{}
-	for rows.Next() {
-		var p Pin
-		if err := rows.Scan(&p.N, &p.Lat, &p.Lng, &p.ID); err != nil {
-			return nil, err
-		}
-		p.Lat, p.Lng = math.Round(p.Lat)/1e6, math.Round(p.Lng)/1e6
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
-	stmt, err := g.DB.PrepareContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE id=?`)
-	if err != nil {
-		return nil, err
-	}
-	defer stmt.Close()
-	for i := range out {
-		if out[i].N > 1 {
-			out[i].ID = 0
-			continue
-		}
-		c, err := scanCard(stmt.QueryRowContext(ctx, out[i].ID))
-		if err != nil {
-			return nil, err
-		}
-		out[i].Name, out[i].Address, out[i].Phone, out[i].URL = c.Name, c.Address, c.Phone, c.URL
-	}
-	return out, nil
 }
 
 // Best is a few hotels we can show well, with a photo or rooms, for the home

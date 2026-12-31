@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"sort"
@@ -49,7 +50,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 			s.log.Error("guide on the home page", "err", err)
 		}
 		d["Claims"] = claimsOn() && canClaim(facts)
-		if top := tiles(popular(facts, 24), 4); len(top) == 4 {
+		if top := destinations(facts, 4); len(top) == 4 {
 			d["Tiles"] = top
 		}
 		d["GuideList"] = s.guide.Best(ctx)
@@ -58,8 +59,10 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		}
 		return
 	}
-	// Prices, "open now" and "verified" are only known for hotels that joined.
-	if asked.Get("min") != "" || asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("free") != "" || asked.Get("cancel") != "" || asked.Get("pay") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
+	// "Open now" and "verified" are only known for hotels that joined. So are
+	// prices, but hotels here can be called and asked: the page says so.
+	d["NoPrices"] = asked.Get("min") != "" || asked.Get("max") != ""
+	if asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("open") != "" || asked.Get("free") != "" || asked.Get("cancel") != "" || asked.Get("pay") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
 		return
 	}
 	if q.Has("lat") && q.Get("centre") == "" && q.Get("q") == "" && q.Get("state") == "" && q.Get("city") == "" {
@@ -110,8 +113,12 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	if len(v) > 0 {
 		more += "?" + v.Encode()
 	}
+	if asked.Get("lat") == "" {
+		s.nearSpot(ctx, d, q.Get("q"), f, &p)
+	}
+	s.findMap(ctx, d, f, p)
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
-	if p.Total > 0 && !p.Close {
+	if p.Total > 0 && !p.Close && d["SpotNear"] == nil { // some of them are shown above
 		d["GuideCount"] = hotelsN(p.Total)
 	}
 	if d["Meant"] == nil && d["Total"] == 0 || p.Meant != "" { // the hotels that take bookings may have been found by another spelling
@@ -119,6 +126,72 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	}
 	d["Close"] = p.Close
 	s.sayPlan(d, r.URL.Path, asked, p)
+}
+
+// nearSpot puts the hotels closest to a landmark somebody named first, with
+// how far each is. Only positions a person checked are measured (T224).
+func (s *Server) nearSpot(ctx context.Context, d map[string]any, typed string, f guide.Find, p *guide.Listing) {
+	at, ok := s.guide.SpotAsked(ctx, clip(typed, 100), p.Plan)
+	if !ok {
+		return
+	}
+	f.Has |= p.Plan.Has
+	list, n, err := s.guide.NearSpot(ctx, at, f, pageHotels)
+	if err != nil {
+		s.log.Error("guide near a landmark", "err", err)
+		return
+	}
+	d["Spot"] = at
+	if n == 0 {
+		return
+	}
+	d["SpotNear"], d["SpotCount"] = list, hotelsN(n)
+	if p.Close { // only some of the words: the measured ones are the answer
+		p.Hotels, p.Total, p.Close = nil, 0, false
+		return
+	}
+	shown := map[int64]bool{}
+	for _, c := range list {
+		shown[c.ID] = true
+	}
+	rest := []guide.Card{}
+	for _, c := range p.Hotels {
+		if !shown[c.ID] {
+			rest = append(rest, c)
+		}
+	}
+	p.Hotels = rest
+}
+
+// findMap offers the directory's map on the search page when a place was asked
+// for, or nothing at all. The map shows every hotel there, and says so when
+// the list is shorter.
+func (s *Server) findMap(ctx context.Context, d map[string]any, f guide.Find, p guide.Listing) {
+	state, town := f.State, f.City
+	if state == "" {
+		state, town = p.Plan.State, p.Plan.Town
+	}
+	if d["Total"] != 0 || p.Total == 0 || len(p.Choices) > 0 || state == "" && f.Q != "" {
+		return // hotels that take bookings have a map of their own
+	}
+	if state == "" {
+		d["CenterLat"], d["CenterLng"], d["MapZoom"] = nil, nil, 6
+	}
+	for _, c := range cities {
+		if c.State == state && (d["CenterLat"] == nil || c.City == town) {
+			d["CenterLat"], d["CenterLng"] = c.Lat, c.Lng
+		}
+	}
+	if town != "" {
+		x, _ := s.locateMap()
+		if lat, lng, ok := s.guide.TownSpot(ctx, x, state, town); ok {
+			d["CenterLat"], d["CenterLng"], d["MapZoom"] = lat, lng, 13
+		}
+	}
+	if at, ok := d["Spot"].(guide.Known); ok {
+		d["CenterLat"], d["CenterLng"], d["MapZoom"] = at.Lat, at.Lng, 13
+	}
+	d["GMap"], d["MapState"], d["MapAll"] = true, state, len(p.Plan.Words) > 0 || f.Has|p.Plan.Has != 0
 }
 
 func anyPhone(list []guide.Card) bool {
@@ -138,6 +211,24 @@ func canClaim(facts map[string]guide.Facts) bool {
 		}
 	}
 	return false
+}
+
+// destinations are the places on the home page. Lagos and Abuja come first,
+// as whole places: most people look for them, and as their hotels are spread
+// over many areas neither would ever show by the size of one town (T224).
+func destinations(facts map[string]guide.Facts, n int) []town {
+	var out, rest []town
+	for _, st := range []string{"Lagos", "FCT"} {
+		if f := facts[st]; f.N >= guide.TownPage && landmarkOf(st) != nil {
+			out = append(out, town{map[string]string{"Lagos": "Lagos", "FCT": "Abuja"}[st], st, "/directory/" + url.PathEscape(st), f.N})
+		}
+	}
+	for _, t := range popular(facts, 24) {
+		if len(out) == 0 || t.State != out[0].State && t.State != out[len(out)-1].State {
+			rest = append(rest, t)
+		}
+	}
+	return append(out, tiles(rest, n-len(out))...)
 }
 
 // popular is the towns with the most hotels, at most two from a state, so the

@@ -75,6 +75,21 @@ def main():
             ask("eko hotel kano"); check("not there: said so", "Nothing for “eko” in Kano State" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
             ask("hotels near me"); check("near me points at the button", "tap “Use my location”" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
             ask("zzqqxx"); check("nothing: the old advice", "Check the spelling" in pg.inner_text("#results"))
+            # a whole sentence (T210)
+            ask("abeg hotel wey get pool for enugu this weekend for 2 under 30k"); u = pg.url
+            check("a sentence fills in the form", all(k in u for k in ("max=29999", "adults=2", "check_in=", "check_out=")) and pg.input_value("#f input[name=check_in]") != "", u)
+            check("no price known: said so, hotels still shown", "We don’t know these hotels’ prices" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg)); check("each says why", "Said to have a swimming pool" in pg.locator(".why").first.inner_text(), pg.locator(".why").count()); shot("sentence-1280")
+            pg.locator(".ons a", has_text="Up to").click(); pg.wait_for_load_state(); check("a part can be taken off again, the rest stays", "max=" not in pg.url and "adults=2" in pg.url, pg.url)
+            pg.go_back(); check("Back brings it back", "max=29999" in pg.url and pg.input_value("input[name=max]") == "29999", pg.url)
+            ask("hotels in aba for 3 nights"); check("no day said: none made up", "check_in=20" not in pg.url and "You said 3 nights" in pg.inner_text("#results"), pg.url)
+            check("the words typed stay in the box", pg.input_value("#f input[name=q]") == "hotels in aba for 3 nights", pg.input_value("#f input[name=q]"))
+            ask("idah lagos"); check("a town in the wrong state is put right", "Which one?" in pg.inner_text("#results") or "is in" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
+            ask("bendel state hotels"); check("an old state", "now two states" in pg.inner_text("#results")); ask("hotels in aba with spa"); check("nobody recorded a spa", "don’t say whether they have a spa" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg))
+            ask("ikeja"); check("no rating or price filter while no hotel has one", pg.locator("[name=rating]").count() == 0 and pg.locator("[name=max]").count() == 0)
+            # T224: a map of the place, plain words, something to do next
+            ask("hotels in enugu"); pg.click("#g-map"); pg.wait_for_selector(".g-maps .leaflet-marker-icon"); check("a map of the place", pg.inner_text("#g-map") == "Hide map"); shot("map-1280")
+            check("plain words", "Directory listing" not in pg.inner_text("#results") and "Call to book" in pg.inner_text("#results"))
+            ask("dannic hotels enugu"); pg.click(".guide .g-card h2 a"); pg.wait_for_load_state(); check("a hotel says how to book it", "Call to ask for a room" in pg.inner_text("aside[aria-label='Contact this hotel']")); pg.errors.clear()
             # suggestions, by keyboard
             pg.goto(base + "/"); pg.locator("input[name=q]").first.click(); pg.keyboard.type("eko h", delay=40); pg.wait_for_selector(".sug a")
             pg.keyboard.press("ArrowDown"); check("suggestions by keyboard", pg.locator(".sug [aria-selected=true]").inner_text().startswith("Eko Hotel")); shot("suggest-1280")
@@ -84,15 +99,24 @@ def main():
             # widths, and without scripts
             for w in (320, 360, 390, 412, 768, 1280, 1920):
                 x = page(w)
-                for n, u in (("place", "/find?q=hotels+with+pool+in+enugu"), ("shared", "/find?q=royal+hotel"), ("clash", "/find?q=hotels+in+aba&state=Kano"), ("long", "/find?q=ikeja"), ("dir", "/directory?q=royal+hotel")):
+                for n, u in (("place", "/find?q=hotels+with+pool+in+enugu"), ("shared", "/find?q=royal+hotel"), ("clash", "/find?q=hotels+in+aba&state=Kano"), ("long", "/find?q=ikeja"), ("dir", "/directory?q=royal+hotel"), ("sentence", "/find?q=hotels+with+pool+in+enugu+this+weekend+for+2+under+30k"), ("odd", "/find?q=hotels+in+aba+with+spa+for+3+nights+under+20")):
                     x.goto(base + u); over = x.evaluate("document.documentElement.scrollWidth-innerWidth")
                     small = x.evaluate("[...document.querySelectorAll('.which a,.none .btn')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<43).length")
                     if over > 0 or small: check(f"{n} at {w}px", False, (over, small))
                     if w == 390: shot(f"{n}-390", x)
                 x.context.close()
+            axe = os.getenv("HMS_AXE") # the WCAG 2.2 A and AA rules a program can check, and text twice the size
+            for u in ("/find?q=hotels+with+pool+in+enugu+this+weekend+for+2+under+30k", "/find?q=hotels+in+aba+with+spa+for+3+nights+under+20", "/find?q=royal+hotel"):
+                for w in (390, 1280) if axe else ():
+                    x = page(w); x.goto(base + u); x.evaluate(open(axe).read())
+                    v = x.evaluate("axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}).then(r=>r.violations.map(v=>v.id+': '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(', ')))")
+                    check(f"access rules, {u[8:30]} at {w}", not v, v); x.context.close()
+                x = page(320); x.goto(base + u); x.add_style_tag(content="html{font-size:200%!important}body,p,a,b,span,label,input,button,h2,h3,li{font-size:max(1em,28px)!important;line-height:1.3!important}")
+                over = x.evaluate("document.documentElement.scrollWidth-innerWidth"); check(f"text twice the size at 320, {u[8:30]}", over <= 0, over); x.context.close()
             check("no sideways scroll, no small buttons, 320 to 1920 px", not any("px" in v for v in bad))
             x = page(390); x.goto(base + "/find?q=hotels+in+aba"); top = x.locator(".guide .g-card").first.bounding_box()["y"]
             check("a phone shows the first hotel without scrolling", top < 560, top); check("dates are one tap away", not x.locator("#f input[name=check_in]").is_visible())
+            check("and well above the middle (T224)", top < 420, top); check("buttons and quick filters share one row", x.locator(".tools .stay-filters button").count() == 5)
             x.locator(".sbar-more").click(); check("and open", x.locator("#f input[name=check_in]").is_visible() and x.locator(".sbar-more").get_attribute("aria-expanded") == "true"); x.context.close()
             x = page(390, js=False); x.goto(base + "/find?q=hotels+in+aba"); check("all fields without JavaScript", x.locator("#f input[name=check_in]").is_visible())
             x = page(390, js=False); x.goto(base + "/find?q=royal+hotel"); check("without JavaScript", x.locator(".which a").count() == 3 and len(names(x)) == 3, names(x))

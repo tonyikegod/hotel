@@ -18,7 +18,7 @@ positions should read it rather than work positions out again.
 |---|---|---|---|
 | `verified_building` | a person approved the position at the building, that one approval still matches the stored position, and the hotel has a street address | exact (6 decimals) | yes |
 | `verified_street` | approved as the hotel's street, not its building | approximate only (3 decimals, about 100 m), for grouping and "about N km" | no: "call the hotel for directions" |
-| `needs_audit` | a position is stored, but its approval doesn't back it up (older pins, two approvals, no address) | none | no |
+| `needs_audit` | a position is stored, but its approval doesn't back it up (older pins, two approvals, no address, or the address changed since it was approved) | none | no |
 | `pending` | proposals wait for a person | none | no |
 | `no_address` | no street address, so nothing can be approved yet | none | no |
 | `unlocated` | nothing | none | no |
@@ -33,7 +33,14 @@ positions should read it rather than work positions out again.
   A cache keyed on it can't keep a revoked or moved pin.
   `TestLocationRecordContract` checks a revoke, an archive, each grade, and
   that nothing private is given.
-- **Size limit.** At most 500 hotels per call.
+- **Size limit.** At most 500 hotels per call. A call reads only the hotels
+  asked for (it read the whole directory before): 0.7 ms for one hotel and
+  41 ms for 500, in a directory of 100,000 (p95, test driver).
+- **For search (Agent 3).** Show a distance or directions only when `exact` is
+  true. With `verified_street` say "about", and never open a map at the point.
+  With any other grade there is no position: list the hotel under its town.
+  `second_check` may be shown to staff, never to guests as a promise. Keep a
+  copy only under its `revision`.
 - **Versions.** A change that removes a field or changes what one means gets
   `ContractVersion` 2. Adding fields doesn't.
 - **What it never holds.** No reviewer names, notes, phone numbers, link
@@ -48,6 +55,22 @@ exact. Choose one of these:
 - **(b) Hide them.** Their directions buttons and exact distances go away
   until each is checked. This is safer; it is a one-line change in
   `public.go`, and nothing is deleted.
+
+### A position is checked for an address
+
+When the street or state of a record changes after its position was approved,
+or a person moves the record to another town, `hotels.pin_stale` is set
+(migration 0018). From then on:
+
+- the contract says `needs_audit` and gives no position;
+- the public page says "about" and gives no directions;
+- the hotel is in **Map audit, Look again**;
+- approving the same position again, with a reason, clears it, and the second
+  check starts afresh.
+
+Writing the same address another way (commas, full stops, spaces) changes
+nothing. Neither does correcting how a town's name is spelled on all records.
+Records changed before this update are not marked: nobody kept what they said.
 
 ## 2. What "99%" means, and how it is measured
 
@@ -68,6 +91,9 @@ exact. Choose one of these:
   disagreement between reviewers, and a pin that wasn't reviewed all count
   as **not right**. The same figure leaving those out is shown beside it,
   never instead of it (`AuditPrecision`).
+- **The audit is run in the console** (section 2b). The command below still
+  draws and adds up spreadsheet files, for a trial or for people without an
+  account, but only the console's audit can say that 99% holds.
 - **Holdout, not tuning.** The 200-hotel pilot (`pilot-sample`) is for
   finding and fixing mistakes. The certification audit is a fresh holdout:
   ```bash
@@ -95,7 +121,8 @@ migration `0016_second_check.sql`).
 
 - **Who sees which pin.** A reviewer sees one exact pin at a time: never one
   they approved, never one they already checked. The approver's name is not
-  shown, because the checker judges the spot, not the person.
+  shown, nor how they knew: that would steer the second person. Only whoever
+  settles a dispute sees what was said.
 - **Order.** Hotels a guest reported as "the address or map is wrong" come
   first (from the existing guest reports), then disputed pins waiting for a
   third person, then the oldest.
@@ -104,8 +131,8 @@ migration `0016_second_check.sql`).
 - **What "Not right" does.** It never moves or hides the pin. A third person
   settles it, by agreeing or by correcting the pin through the usual review.
 - **Old screens.** A check is refused if the pin changed since the screen was
-  opened. A moved or re-approved pin is a new pin, and its checks start
-  again.
+  opened. Only checks made since the last approval count. (Until 31 December
+  2026 a pin approved again kept its old checks.)
 - **What the contract says.** It gives every building pin a `second_check`
   of `one_person`, `agreed` or `disputed`. The desk shows how many exact pins
   still rest on one person's word.
@@ -115,6 +142,45 @@ migration `0016_second_check.sql`).
 - **Not an audit.** The second check is part of the daily work. The 99%
   audit (section 2) is separate: a sample drawn by seed, judged against the
   ground.
+
+## 2b. The audit in the console
+
+Console → Hotel checker → **Map audit** (`internal/guide/mapaudit.go`,
+migration `0018_map_audit.sql`). The database, not good intentions, keeps
+these rules:
+
+| Risk | What stops it |
+|---|---|
+| Drawing until a good sample comes up | The server picks the seed. The whole sample is written down at once and can't be changed or deleted. One that is given up stays in the list with the reason, and no claim can be made until another is finished |
+| Changing the plan afterwards | How many, why, and how the people were chosen are written before the draw |
+| Judging your own work | Nobody is given a position they approved, sent or checked before, and an answer from them is refused |
+| Following the first person | The one who looks isn't told who placed it, from what source, or whether anyone looked before. Two look; a third looks when they differ, and isn't told so |
+| Stopping while it looks good | How it goes isn't shown to anyone until it is finished |
+| Forgiving what is unclear | "Can't tell", three different answers, and positions nobody looked at all count as not right |
+| Dropping a pin that was moved meanwhile | It is judged where it was on the day of the draw |
+| "Right" without proof | An answer names what it rests on (a visit, a call, a photo of the gate, the hotel's own page) and what was seen. Found more than 75 m away is not "right" |
+| Quoting an old result | The claim ends after six months, when more than 5 in 100 exact positions are new since the draw, when the rules change, or when a later audit doesn't show it |
+
+- **Who.** Anyone who may check hotels can look. Only a super administrator
+  draws, finishes or gives up; finishing asks for the password again.
+- **How many.** 299 allow none wrong, 473 one, 628 two, 773 three.
+- **It needs three people** who placed none of the positions: with two, those
+  they differ on stay open and count as not right.
+- **The file** of a finished audit has every position and answer, with people
+  as "Person 1, 2, 3", so someone else can add it up again.
+- **What it can't know:** whether the people are real, honest and
+  independent. The person who finishes it writes that down under their name.
+- **By state** is shown, but one state has too few positions for a claim of
+  its own. Town and country, and how much address there is, can be worked out
+  from the file.
+
+**Look again** lists checked positions with something against them: a changed
+address, two hotels within 15 m, a place that doesn't fit the state, a second
+person who disagrees, or a guest's report. It changes nothing.
+
+**All hotels as a file** (also `hms locate list -out hotels.csv`) gives
+every record its grade, and for a checked position its source, run, map and
+date. No phones, no names of people, and no position nobody checked.
 
 ## 3. Sources and what their licences ask
 
@@ -142,7 +208,7 @@ migration `0016_second_check.sql`).
 
 | Guard | Where | Test |
 |---|---|---|
-| NaN, zero, swapped latitude and longitude, outside Nigeria, a town centre, far from the state | `CheckPin` | `TestHotelSendsItsPlace`, `TestPlaceLinkOnceUnderRacesAndSaysHow` |
+| NaN, zero, swapped latitude and longitude, outside Nigeria, a town centre, far from the state, in a big town of another state | `CheckPin` | `TestHotelSendsItsPlace`, `TestPlaceLinkOnceUnderRacesAndSaysHow` |
 | Abuja vs Suleja, the same street elsewhere, a landmark hotel, the same name in another state, missing state | `Locate` | `TestLocatePilotMistakes`, `TestLocateMoreAddressCases` |
 | A candidate never overwrites an approved pin; an old screen can't decide | `DecidePins`, `versionSQL` | `TestAPlacedHotelIsOnlyChangedOnPurpose`, `TestADecisionOnAnOldScreenIsRefused`, `TestOneApprovalForAHotel` |
 | One reviewer per hotel on the Pin desk | `pin_desk` | `TestPinDesk` |
@@ -150,6 +216,9 @@ migration `0016_second_check.sql`).
 | Every public hotel counted once | `outcomesSQL` | `TestEveryHotelHasOneOutcome`, `TestWaitingCountsHotelsOnce` |
 | Exact distance only for building pins | `nearby.go` | `TestStreetOnlyPositionIsNotAPlaceToGoTo`, `TestNearWithoutPositions` |
 | Map screens fast at 20,000 hotels | | `TestMapConsoleSpeed` (p95 under 125 ms with the test driver) |
+
+| A position is only for the address it was checked for | trigger `hotels_pin_stale` | `TestACheckedPositionIsForItsAddress` |
+| The audit's rules | `mapaudit.go`, triggers of 0018 | `TestAuditDraw`, `TestAuditLooksAreIndependent`, `TestAuditIsSettledAndCounted`, `TestTheClaimHoldsOnlyWhileItIsTrue`, `TestAuditByManyAtOnce`, `TestMapAuditInTheConsole` |
 
 ## 5. Not yet proven
 

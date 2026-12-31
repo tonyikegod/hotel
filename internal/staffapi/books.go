@@ -117,7 +117,7 @@ var accountTypes = map[string]string{hotel.AccMoney: "Cash and bank", hotel.AccA
 	hotel.AccOtherIncome: "Other income", hotel.AccOtherExpense: "Other cost"}
 
 var entryKinds = map[string]string{"stay": "Guest bill", "payment": "Payment", "refund": "Refund", "sale": "Bar and restaurant",
-	"expense": "Expense", "shift": "Cash shift", "journal": "Journal", "held": "Held back"}
+	"expense": "Expense", "company": "Company account", "supplier": "Supplier account", "shift": "Cash shift", "journal": "Journal", "held": "Held back"}
 
 func (a *API) booksExports(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.AccountingExports(r.Context())

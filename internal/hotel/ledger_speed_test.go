@@ -115,6 +115,7 @@ func TestLedgerSpeed(t *testing.T) {
 	measure("closing screen, 35 months closed", 3, func() error { _, err := h.Closing(ctx); return err })
 	measure("this month's statements, others closed", 9, stmt("2026-12-01", "2027-01-01"))
 	measure("last month's statements", 9, stmt("2026-11-01", "2026-12-01"))
+	measure("profit by department, this month", 9, func() error { _, err := h.ProfitByCentre(ctx, "2026-12-01", "2027-01-01"); return err })
 	measure("a year's statements", 5, stmt("2025-01-01", "2026-01-01"))
 	measure("cash page, this month", 9, page("cash"))
 	measure("posting a journal", 50, func() error {
@@ -124,4 +125,91 @@ func TestLedgerSpeed(t *testing.T) {
 		}
 		return err
 	})
+}
+
+// TestStockSpeed times the value of the store after 100,000 movements and
+// after 1,000,000, and the ageing report over 100,000 bills:
+//
+//	HMS_LEDGER_SPEED=1 go test -run TestStockSpeed -v -timeout 30m ./internal/hotel
+func TestStockSpeed(t *testing.T) {
+	if os.Getenv("HMS_LEDGER_SPEED") == "" {
+		t.Skip("set HMS_LEDGER_SPEED=1 to measure")
+	}
+	ctx := context.Background()
+	h, c, _ := stockHotel(t)
+	const items = 200
+	var lines []StockOpeningLine
+	for i := range items {
+		it, err := h.SaveStockItem(ctx, StockItem{Name: fmt.Sprint("Item ", i), Unit: "kg", Category: "Beer", Active: true})
+		must(t, err)
+		_, err = h.MoveStock(ctx, it.ID, "receive", 1000, "", owner)
+		must(t, err)
+		lines = append(lines, StockOpeningLine{Item: it.ID, Units: 1_000_000, Kobo: 700_000_01})
+	}
+	sign(t, h, lines...)
+	depot := party(t, h, Party{Kind: "supplier", Name: "Depot"})
+	measure := func(name string, times int, f func() error) {
+		var took []float64
+		for range times {
+			a := time.Now()
+			must(t, f())
+			took = append(took, float64(time.Since(a).Microseconds())/1000)
+		}
+		sort.Float64s(took)
+		at := func(p int) float64 { return took[(len(took)*p+99)/100-1] }
+		t.Logf("%-46s p50 %7.1f ms, p95 %7.1f ms, p99 %7.1f ms", name, at(50), at(95), at(99))
+	}
+	n, day := 0, c.t
+	grow := func(to int) {
+		must(t, h.write(ctx, func(tx *sql.Tx) error {
+			for ; n < to; n++ {
+				at := ts(day.Add(time.Duration(n) * 75 * time.Second))
+				item, units, kind := 1+n%items, -500, "sale"
+				if (n/items)%5 == 4 {
+					units, kind = 2000, "receive"
+				}
+				r, err := tx.Exec(`INSERT INTO stock_journal (department_id, item_id, units, kind, note, ref, staff_name, created_at) VALUES (1, ?, ?, ?, '', ?, '', ?)`, item, units, kind, fmt.Sprint("ORD-", n), at)
+				if err != nil {
+					return err
+				}
+				if kind == "receive" {
+					id, _ := r.LastInsertId()
+					if _, err := tx.Exec(`INSERT INTO stock_costs (journal_id, kobo, source, created_at, updated_at) VALUES (?, ?, 'typed', ?, ?)`, id, 140_000+n%977, at, at); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}))
+		c.t = day.Add(time.Duration(n) * 75 * time.Second)
+		h.db.Exec("ANALYZE")
+	}
+	for _, size := range []int{100_000, 1_000_000} {
+		grow(size)
+		from := h.Today()[:7] + "-01"
+		if size > 100_000 && time.Duration(size)*75*time.Second > MaxReportDays*24*time.Hour {
+			from = addDays(h.Today(), -30)
+		}
+		v := value(t, h, from, addDays(h.Today(), 1))
+		if v.Moves == 0 {
+			t.Fatalf("%+v", v)
+		}
+		measure(fmt.Sprintf("a month's stock value, %d movements since a count", v.Moves), 30, func() error {
+			_, err := h.StockValued(ctx, from, addDays(h.Today(), 1))
+			return err
+		})
+	}
+	must(t, h.write(ctx, func(tx *sql.Tx) error {
+		for i := range 100_000 {
+			date := addDays("2026-12-01", i%300)
+			if _, err := tx.Exec(`INSERT INTO party_docs (party_id, number, kind, date, due_date, kobo, account, status, created_at, updated_at) VALUES (?, ?, 'bill', ?, ?, 100, 'exp:diesel', 'approved', ?, ?)`,
+				depot.ID, fmt.Sprint("X", i), date, date, date, date); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	h.db.Exec("ANALYZE")
+	measure("what is owed and how late, 100000 bills", 50, func() error { _, err := h.PartyAges(ctx, "supplier", h.Today()); return err })
+	measure("goods without a bill", 50, func() error { _, err := h.Unbilled(ctx, h.Today()); return err })
 }

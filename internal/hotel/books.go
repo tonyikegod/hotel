@@ -10,6 +10,7 @@ package hotel
 //   - money received from and refunded to guests;
 //   - bar and restaurant orders, with the tax inside their prices;
 //   - expenses, by category;
+//   - what companies and suppliers owe and are paid (parties.go);
 //   - cash over or short when a cashier's shift is closed.
 //
 // "Guest accounts" is what guests owe less what they paid ahead. Over a whole
@@ -74,7 +75,7 @@ type JournalLine struct {
 type JournalEntry struct {
 	No    string        `json:"no"` // 261203-0007: the day, and its place in it
 	Date  string        `json:"date"`
-	Kind  string        `json:"kind"` // stay | payment | refund | sale | expense | shift | journal | held
+	Kind  string        `json:"kind"` // stay | payment | refund | sale | expense | company | supplier | shift | journal | held
 	Ref   string        `json:"ref"`
 	Memo  string        `json:"memo"`
 	Lines []JournalLine `json:"lines"`
@@ -82,7 +83,7 @@ type JournalEntry struct {
 	id int64
 }
 
-var entryRank = map[string]int{"stay": 1, "sale": 2, "payment": 3, "refund": 4, "expense": 5, "shift": 6, "journal": 7, "held": 8}
+var entryRank = map[string]int{"stay": 1, "sale": 2, "payment": 3, "refund": 4, "expense": 5, "company": 5, "supplier": 5, "shift": 6, "journal": 7, "held": 8}
 
 func (e *JournalEntry) add(key string, kobo int64, memo string) {
 	if kobo != 0 {
@@ -462,13 +463,13 @@ func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
 
 // worked is the journal as the records stand now, whatever was closed.
 func (h *Hotel) worked(q queryer, from, to string) ([]JournalEntry, error) {
-	return h.workedWith(q, from, to, h.saleEntries)
+	return h.workedWith(q, from, to, h.saleEntries, h.partyEntries)
 }
 
 // entriesOf finds one kind of entry in a period.
 type entriesOf func(q queryer, rules []taxRule, from, to, fromUTC, toUTC string) ([]JournalEntry, error)
 
-func (h *Hotel) workedWith(q queryer, from, to string, sales entriesOf) ([]JournalEntry, error) {
+func (h *Hotel) workedWith(q queryer, from, to string, sales, parties entriesOf) ([]JournalEntry, error) {
 	if _, _, err := h.period(from, to); err != nil {
 		return nil, err
 	}
@@ -486,7 +487,7 @@ func (h *Hotel) workedWith(q queryer, from, to string, sales entriesOf) ([]Journ
 		return nil, err
 	}
 	for _, f := range []entriesOf{
-		h.stayEntries, h.guestMoney, sales, h.expenseEntries, h.shiftEntries, h.postedEntries,
+		h.stayEntries, h.guestMoney, sales, h.expenseEntries, parties, h.shiftEntries, h.postedEntries,
 	} {
 		list, err := f(q, rules, from, to, fromUTC, toUTC)
 		if err != nil {
@@ -844,7 +845,11 @@ func (h *Hotel) expenseEntries(q queryer, _ []taxRule, from, to, _, _ string) ([
 		}
 		e := JournalEntry{Date: x.Date, Kind: "expense", Ref: "EXP-" + strconv.FormatInt(x.ID, 10), Memo: memo, id: x.ID}
 		e.add(expenseKey(x.Category), x.AmountKobo, memo)
-		e.add(moneyKey(x.Method), -x.AmountKobo, memo)
+		from := moneyKey(x.Method)
+		if x.Method == paidLater { // a supplier's bill (parties.go)
+			from = keySuppliers
+		}
+		e.add(from, -x.AmountKobo, memo)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -1101,7 +1106,9 @@ func (h *Hotel) Books(ctx context.Context, from, to string) (Books, error) {
 				other -= l.Kobo
 			case strings.HasPrefix(l.Key, "exp:"):
 				spent += l.Kobo
-			case moneyKey(l.Key) == l.Key && e.Kind != "expense" && e.Kind != "shift":
+			case e.Kind == "company" && (types[l.Key] == AccMoney || clearing[l.Key]):
+				money += l.Kobo
+			case moneyKey(l.Key) == l.Key && e.Kind != "expense" && e.Kind != "shift" && e.Kind != "supplier":
 				money += l.Kobo
 			}
 		}

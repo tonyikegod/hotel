@@ -66,6 +66,10 @@ func (h *Hub) Online(tenantID int64) bool {
 
 const notTold = math.MaxInt64
 
+// mostWaiting is how many questions one hotel PC may have open. A PC that
+// stopped answering must not pile up work on the VPS (T221).
+const mostWaiting = 64
+
 // Told keeps what a poll says about the hotel's records. "" is a PC from
 // before T187, which can't say.
 func (h *Hub) Told(tenantID int64, seq string) {
@@ -136,6 +140,9 @@ func (h *Hub) Touch(tenantID int64) {
 
 // Poll waits up to wait for work for this hotel.
 func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []link.Request {
+	if ctx.Err() != nil {
+		return nil
+	}
 	h.mu.Lock()
 	l := h.get(tenantID)
 	l.polling++
@@ -152,6 +159,10 @@ func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []li
 	defer timer.Stop()
 	for {
 		h.mu.Lock()
+		if ctx.Err() != nil {
+			h.mu.Unlock()
+			return nil
+		}
 		if len(l.queue) > 0 {
 			reqs := l.queue
 			l.queue = nil
@@ -172,6 +183,9 @@ func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []li
 // Call sends a request to the hotel server and waits for the answer.
 // Business errors from the hotel come back as *hotel.Error.
 func (h *Hub) Call(ctx context.Context, tenantID int64, method string, params, result any, timeout time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !h.Online(tenantID) {
 		return ErrOffline
 	}
@@ -184,6 +198,14 @@ func (h *Hub) Call(ctx context.Context, tenantID int64, method string, params, r
 
 	h.mu.Lock()
 	l := h.get(tenantID)
+	if err := ctx.Err(); err != nil {
+		h.mu.Unlock()
+		return err
+	}
+	if l.polling == 0 && h.now().Sub(l.lastSeen) >= h.lease || len(l.waiting) >= mostWaiting {
+		h.mu.Unlock()
+		return ErrOffline // never sent, so nothing can have happened there
+	}
 	l.waiting[req.ID] = ch
 	l.queue = append(l.queue, req)
 	h.mu.Unlock()

@@ -60,7 +60,13 @@ func (g *Store) Edit(ctx context.Context, who string, id int64, e Edit) error {
 			return err
 		}
 		if !ok { // without a street address a pin can't be trusted
-			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='' WHERE id=?`, id); err != nil {
+			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='',pin_stale=0 WHERE id=?`, id); err != nil {
+				return err
+			}
+		} else if Key(e.City) != Key(was.City) {
+			// Another town for this one hotel. (Writing a town's name the same way
+			// on every record is RenameTown, and says nothing about a position.)
+			if _, err := tx.Exec(`UPDATE hotels SET pin_stale=1 WHERE id=? AND lat_e6 IS NOT NULL`, id); err != nil {
 				return err
 			}
 		}
@@ -225,7 +231,7 @@ type PinChoice struct {
 
 // versionSQL is everything a reviewer judges a position by. If any of it is
 // different when the decision arrives, they looked at something else.
-const versionSQL = `(p.status||'|'||p.lat_e6||'|'||p.lng_e6||'|'||p.precision||'|'||p.source||'|'||p.evidence||'|'||h.name||'|'||h.address||'|'||h.city||'|'||h.state||'|'||h.lifecycle||'|'||coalesce(h.lat_e6,'')||'|'||coalesce(h.lng_e6,'')||'|'||h.pin_precision) version`
+const versionSQL = `(p.status||'|'||p.lat_e6||'|'||p.lng_e6||'|'||p.precision||'|'||p.source||'|'||p.evidence||'|'||h.name||'|'||h.address||'|'||h.city||'|'||h.state||'|'||h.lifecycle||'|'||coalesce(h.lat_e6,'')||'|'||coalesce(h.lng_e6,'')||'|'||h.pin_precision||'|'||h.pin_stale) version`
 
 func pinVersion(s string) string {
 	sum := sha256.Sum256([]byte(s))
@@ -295,6 +301,8 @@ func (g *Store) decidePin(tx *sql.Tx, who string, c PinChoice, approve bool, not
 			return problem("this position can't be used: %s", warning)
 		case c.Exact != "street" && c.Exact != "building":
 			return problem("only a position exact to the street or the building can be shown")
+		case c.Exact == "building" && notBuilding(tx, hotel, lat, lng) != "":
+			return problem("%s. Approve it as the street, or find the gate itself", notBuilding(tx, hotel, lat, lng))
 		case placed && !correct:
 			return problem("this hotel already has an approved position. Open its record to correct it")
 		case len(note) < 10:
@@ -303,7 +311,7 @@ func (g *Store) decidePin(tx *sql.Tx, who string, c PinChoice, approve bool, not
 		if _, err := tx.Exec(`UPDATE pins SET status='candidate' WHERE hotel_id=? AND status='approved'`, hotel); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,updated_at=? WHERE id=?`, lat, lng, c.Exact, g.ts(), hotel); err != nil {
+		if _, err := tx.Exec(`UPDATE hotels SET lat_e6=?,lng_e6=?,pin_precision=?,pin_stale=0,updated_at=? WHERE id=?`, lat, lng, c.Exact, g.ts(), hotel); err != nil {
 			return err
 		}
 		if placed {
@@ -316,7 +324,7 @@ func (g *Store) decidePin(tx *sql.Tx, who string, c PinChoice, approve bool, not
 				return problem("this position is already approved. Open the hotel's record to take it off the map")
 			}
 			action = "pin_revoked"
-			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='',updated_at=? WHERE id=?`, g.ts(), hotel); err != nil {
+			if _, err := tx.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision='',pin_stale=0,updated_at=? WHERE id=?`, g.ts(), hotel); err != nil {
 				return err
 			}
 		}

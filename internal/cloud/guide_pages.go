@@ -94,6 +94,46 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		}
 		return s.guide.Pins(r.Context(), v[0], v[1], v[2], v[3], z)
 	})))
+	// Pins and areas of a view in one answer, so a phone waits once (T232).
+	m.HandleFunc("GET /api/directory/view", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
+		v, z, err := view(r)
+		if err != nil {
+			return nil, err
+		}
+		x, _ := s.locateMap()
+		a, err := s.guide.Areas(r.Context(), x, guide.State(r.URL.Query().Get("state")), v[0], v[1], v[2], v[3], z)
+		if err != nil {
+			return nil, err
+		}
+		out := struct {
+			guide.AreaView
+			Pins []guide.Pin `json:"pins"`
+		}{a, []guide.Pin{}}
+		if z > guide.StatesTo { // further out every hotel is in its state's number
+			out.Pins, err = s.guide.Pins(r.Context(), v[0], v[1], v[2], v[3], z)
+		}
+		return out, err
+	})))
+	// A landmark or part of town by its name, and the hotels closest to one.
+	// Only places of our map have a number here: a guest's own position is
+	// never asked for in an address.
+	m.HandleFunc("GET /api/directory/places", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
+		return s.guide.FindPlace(r.Context(), clip(r.URL.Query().Get("q"), 60), r.URL.Query().Get("state"))
+	})))
+	m.HandleFunc("GET /api/directory/places/{id}", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
+		name, lat, lng, err := s.guide.PlaceAt(r.Context(), pathID(r))
+		if err != nil {
+			return nil, err
+		}
+		out := nearReply{Hotels: []nearHotel{}, Page: 1}
+		if err := s.hotelsNear(r.Context(), lat, lng, &out); err != nil {
+			return nil, err
+		}
+		if out.Within > nearMost { // the closest is hours away: that is no hotel near it
+			out.Hotels, out.Total, out.Within = out.Hotels[:0], 0, nearMost
+		}
+		return map[string]any{"name": name, "lat": lat, "lng": lng, "hotels": out.Hotels, "within": out.Within, "total": out.Total}, nil
+	})))
 	m.HandleFunc("GET /api/directory/areas", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
 		v, z, err := view(r)
 		if err != nil {
@@ -197,8 +237,9 @@ func (s *Server) guidePage(w http.ResponseWriter, r *http.Request, status int, t
 		d["Private"] = true
 	}
 	s.dress(w, r, d)
-	var page bytes.Buffer
-	if err := platformPages.ExecuteTemplate(&page, "guide.html", d); err != nil {
+	page := pageBuffers.Get().(*bytes.Buffer)
+	defer releasePage(page)
+	if err := platformPages.ExecuteTemplate(page, "guide.html", d); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -279,6 +320,11 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 	bits, keys := guide.Wanted(q["has"])
 	f.Has = bits
 	asked := url.Values{"q": {f.Q}, "has": {keys}}
+	if f.Q != "" && s.readTrip(f.Q).Changed { // dates, people or a price: the search page has those fields
+		find := url.Values{"q": {f.Q}, "has": {keys}, "state": {f.State}, "city": {f.City}}
+		http.Redirect(w, r, pageURL("/find", find, 1), http.StatusFound)
+		return nil, false
+	}
 	n := 1
 	if q.Get("page") != "" {
 		n, _ = strconv.Atoi(q.Get("page"))

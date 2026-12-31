@@ -55,6 +55,8 @@ type Config struct {
 
 	// Paystack enables "pay now" for hotels that have a subaccount.
 	Paystack *Paystack
+	// AllowMerchantStaging is for controlled tests; it never enables checkout routing.
+	AllowMerchantStaging bool
 
 	Lease      time.Duration // default link.Lease
 	PollWait   time.Duration // default link.PollWait
@@ -128,7 +130,8 @@ type Server struct {
 	releaseSlots chan struct{}          // limits simultaneous release downloads
 	metrics      activity
 	directory    catalogue
-	freeRooms    freeRooms // T162
+	joined       atomic.Pointer[joinedFacts] // T210
+	freeRooms    freeRooms                   // T162
 	cfg          Config
 	control      *Control
 	hub          *Hub
@@ -282,7 +285,7 @@ func New(cfg Config) (*Server, error) {
 	if err := s.loadSite(context.Background()); err != nil {
 		s.log.Error("site settings", "err", err) // our own words are used, and no trackers
 	}
-	s.alerts = newAlerter(s.bot, s.log.Warn)
+	s.alerts = newAlerter(control.db, s.bot, s.log)
 	if e := s.loadDelivery(); e != nil {
 		control.close()
 		guideStore.Close()
@@ -303,7 +306,7 @@ func (s *Server) Close() {
 	if counting != nil {
 		<-counting
 	}
-	s.alerts.stop()
+	s.alerts.close()
 	s.guests.stop()
 	<-s.guests.done
 	s.hotels.close()
@@ -427,6 +430,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
+	m.HandleFunc("GET /owner/api/merchant-candidate", s.ownerAuth(s.ownerMerchantCandidate))
+	m.HandleFunc("POST /owner/api/merchant-candidate", s.ownerAuth(s.ownerMerchantCandidate))
 	m.HandleFunc("POST /owner/api/password", s.ownerAuth(s.ownerChangePassword)) // T130
 	m.HandleFunc("GET /owner/api/staff", s.ownerAuth(s.ownerStaffList))
 	m.HandleFunc("POST /owner/api/staff/{id}/password", s.ownerAuth(s.ownerStaffPassword))

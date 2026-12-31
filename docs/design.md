@@ -800,3 +800,9 @@ Bar, kitchen and store keep the tiles.
   the decisions on Close the day.
 - Phones show the numbers two by two, list rows as cards, and three places
   plus More at the bottom.
+
+## The platform console (T230)
+
+The console has the staff app's night-blue menu and the same light and dark
+colours, in its own `internal/cloud/admin_web/console.css`. Parts, checks and
+every screen: [console-pinnacle-evidence.md](console-pinnacle-evidence.md).

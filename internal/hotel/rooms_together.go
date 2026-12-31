@@ -452,7 +452,7 @@ func (h *Hotel) stayFolio(ctx context.Context, ref string, lines bool) (Folio, e
 		return Folio{}, err
 	}
 	out := Folio{RoomKobo: g.RoomKobo, ChargesKobo: g.ChargesKobo, DiscountsKobo: g.DiscountsKobo, PaymentsKobo: g.PaymentsKobo,
-		RefundsKobo: g.RefundsKobo, TaxKobo: g.TaxKobo, BalanceKobo: g.BalanceKobo, Lines: []FolioLine{}}
+		RefundsKobo: g.RefundsKobo, CompanyKobo: g.CompanyKobo, TaxKobo: g.TaxKobo, BalanceKobo: g.BalanceKobo, Lines: []FolioLine{}}
 	out.Booking = addUp(g)
 	if !lines {
 		return out, nil
@@ -463,6 +463,7 @@ func (h *Hotel) stayFolio(ctx context.Context, ref string, lines bool) (Folio, e
 		if err != nil {
 			return out, err
 		}
+		out.Companies = append(out.Companies, f.Companies...)
 		for _, l := range f.Lines {
 			key := l.Kind + "|" + l.Method + "|" + l.Reference + "|" + l.CreatedAt
 			if i, ok := at[key]; ok && (l.Kind == "payment" || l.Kind == "refund") && !l.Voided && !out.Lines[i].Voided {

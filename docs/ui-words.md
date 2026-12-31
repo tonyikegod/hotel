@@ -20,6 +20,10 @@ pick the one a guest or a cleaner would use, then add it to this list.
 | Leaving today | due out, departure | |
 | Arriving today | arrival, due in | |
 | Past check-out time | overstay | |
+| Charge to a company | city ledger, transfer to AR | On the bill; the company pays later |
+| Companies, Who is late | accounts receivable, ageing | |
+| Suppliers, What is due | accounts payable | |
+| Put against a bill | allocate, apply | |
 | Cash shift | session, till | "Open a cash shift", "Close your cash shift" |
 | Cash in the drawer | float, expected cash | "Float" only inside the shift form, explained there |
 | Take payment | post payment | |

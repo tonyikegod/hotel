@@ -22,7 +22,7 @@
 </div></template></div></template>
 
 <!-- ==== hotel checker ==== -->
-<template x-if="tab==='checker'"><div class="tabs"><template x-for="t in [['','Web check'],['positions','Map positions']]" :key="t[0]"><a :href="to('checker',{view:t[0]})" :aria-current="(p.view||'')===t[0]?'page':null" x-text="t[1]"></a></template></div></template>
+<template x-if="tab==='checker'"><div class="tabs"><template x-for="t in [['','Web check'],['positions','Map positions'],['audit','Map audit']]" :key="t[0]"><a :href="to('checker',{view:t[0]})" :aria-current="(p.view||'')===t[0]?'page':null" x-text="t[1]"></a></template></div></template>
 
 <!-- ==== hotel checker: positions from our own map (T111) ==== -->
 <template x-if="tab==='checker'&&p.view==='positions'"><div x-data="locator()">
@@ -70,7 +70,7 @@
 <section class="card"><h2>Runs</h2><template x-for="r in d.runs" :key="r.id"><div class="line"><span><b x-text="'Run '+r.id+': '+r.label"></b><small x-text="RUN[r.status]+' · '+number(r.done)+' of '+number(r.total)+' · by '+r.asked_by+', '+fmtTime(r.created_at)+(r.applied_at?' · applied '+fmtTime(r.applied_at):'')+(r.undone_at?' · taken back '+fmtTime(r.undone_at):'')"></small></span><b class="num" x-text="number(r.high)+' high'"></b></div></template><p x-show="!d.runs.length">No run yet.</p><small>Map data © OpenStreetMap contributors, ODbL. Places: Overture Maps Foundation, overturemaps.org.</small></section>
 </div></template></div></template>
 
-<template x-if="tab==='checker'&&p.view!=='positions'"><div x-data="checker()">
+<template x-if="tab==='checker'&&!p.view"><div x-data="checker()">
 <template x-if="c"><div><div class="note bad" x-show="c.settings.problem" role="alert"><span x-text="c.settings.problem"></span></div><div class="note warn" x-show="!c.settings.has_key"><span>The web check is off: it needs a key from the AI service. Landmarks and positions from our own map work without it.</span></div>
 <div class="kpis"><template x-for="k in [['To look at',c.new,'new','Answers nobody has dealt with'],['In line',c.waiting,'waiting',c.settings.running?number(c.today)+' of '+number(c.settings.daily)+' looked up today':'The checker is off'],['Something differs',c.differs,'differs',number(c.closed)+' may have closed'],['Others agree',c.agrees,'agrees',number(c.never)+' never checked']]" :key="k[0]"><a class="kpi" :href="to('checker',{is:k[2]})"><span x-text="k[0]"></span><strong x-text="number(k[1])"></strong><small x-text="k[3]"></small></a></template></div>
 <div class="two even"><section class="card"><h2>Look hotels up on the web</h2><p>The AI service searches for each hotel and reports its address, phones, emails, website and position, each with the page it is from. It only proposes: a person approves every fact.</p><div class="row"><input type="number" min="1" max="500" aria-label="How many hotels" x-model="n" style="max-width:110px"><button class="btn" :disabled="busy||!c.settings.has_key" @click="next()">Look up the next ones</button><button class="btn ghost" x-show="c.waiting" :disabled="busy" @click="drop()">Empty the line</button></div><small x-text="'Spent so far: about '+dollars(c.cost_micro)+', worked out from the public prices.'"></small></section>
@@ -130,6 +130,80 @@
 <section class="card deskmap" x-show="m"><div x-ref="cmap" role="application" aria-label="Map: the approved pin"></div></section></div></template>
 </div></template>
 </div></template>
+
+<!-- ==== hotel checker: the audit of exact positions (T220) ==== -->
+<template x-if="tab==='checker'&&p.view==='audit'"><div>
+<div class="tabs" role="group" aria-label="What to do"><template x-for="t in [['','Results'],['look','Look at positions'],['again','Look again']]" :key="t[0]"><button type="button" :aria-pressed="(p.do||'')===t[0]" @click="set({do:t[0],dpage:''})" x-text="t[1]"></button></template></div>
+<template x-if="!p.do"><div x-data="mapAudits()"><p class="err" role="alert" x-show="err" x-text="err"></p>
+<!-- waiting -->
+<template x-if="d&&d.claim"><div>
+<section class="card"><h2 x-text="d.claim.holds?'99% may be said':'99% may not be said'"></h2>
+<p x-show="d.claim.holds" x-text="'At least '+low(d.claim.lower)+' of the exact positions are on the right building, with 95% confidence. From the audit of '+day(d.claim.date)+'. It holds until '+day(d.claim.until)+' at most.'"></p>
+<template x-for="x in d.claim.reasons" :key="x"><div class="note warn"><span x-text="x+'.'"></span></div></template>
+<div class="kpis"><div class="kpi"><span>Exact positions right</span><strong x-text="d.claim.audit?'at least '+low(d.claim.lower):'Not known'"></strong><small x-text="d.claim.audit?'Last audit, '+day(d.claim.date):'Nobody has audited them yet'"></small></div>
+<div class="kpi"><span>Hotels with an exact position</span><strong x-text="outOf(d.claim.exact,d.claim.public)"></strong><small x-text="number(d.claim.exact)+' of '+number(d.claim.public)+' public hotels'"></small></div>
+<div class="kpi"><span>New since the last audit</span><strong x-text="number(d.claim.new)"></strong><small>The claim ends when more than 5 in 100 are new</small></div></div>
+<p><small>These are different things: how many positions are right, and how many hotels have one at all. Neither is ever used for the other.</small></p></section>
+
+<template x-if="now()"><section class="card"><div class="spread"><h2 x-text="'Audit '+now().id+' is open'"></h2><span class="chip blue" x-text="number(now().decided)+' of '+number(now().size)+' decided'"></span></div>
+<p x-text="now().purpose"></p><p><small x-text="'Drawn '+day(now().created_at)+' from '+plural(now().population,'exact position')+'. You looked at '+number(now().mine)+'. How it goes is shown when it is finished, so nobody can stop it early because it looks good.'"></small></p>
+<div class="row"><button class="btn" @click="set({do:'look'})">Look at positions</button></div>
+<details x-show="can('all')"><summary>Finish it, or give it up</summary><label>Who looked, and why can they be trusted? Or why is it given up?<textarea x-model="end" rows="3" maxlength="500" placeholder="Two teachers in each state. None of them placed a position."></textarea></label>
+<div class="row"><button class="btn" :disabled="busy||end.trim().length<20" @click="finish(now())">Finish</button><button class="btn ghost" :disabled="busy||end.trim().length<20" @click="drop(now())">Give up</button></div></details></section></template>
+
+<template x-if="!now()&&can('all')"><section class="card"><h2>Draw an audit</h2><p>The server picks exact positions by chance. Two people then look at each one without seeing the other’s answer, and a third when they differ.</p>
+<form @submit.prevent="draw()"><label>How many<select x-model="f.size"><template x-for="x in d.sizes" :key="x.size"><option :value="x.size" x-text="number(x.size)+' positions: 99% is shown with '+(x.wrong?'at most '+x.wrong:'none')+' not right'"></option></template></select></label>
+<p class="note warn" x-show="d.claim.exact<Number(f.size)"><span x-text="'There are only '+plural(d.claim.exact,'exact position')+' so far. Check more hotels first.'"></span></p>
+<label>Why now, and how were the people chosen?<textarea x-model="f.purpose" required minlength="20" maxlength="500" rows="2"></textarea></label>
+<label>Hotels of the pilot, to leave out<textarea x-model="f.left_out" rows="2" placeholder="Paste the hotel_id column of the pilot’s file"></textarea></label>
+<label class="tick"><input type="checkbox" x-model="f.again"><span>Hotels of earlier audits may be drawn again</span></label>
+<button class="btn" :disabled="busy||d.claim.exact<Number(f.size)">Draw</button></form></section></template>
+
+<section class="card"><h2>Audits</h2><div class="empty" x-show="!d.rows.length"><b>None yet.</b><p>Until one is finished, nobody knows how many positions are right.</p></div>
+<template x-for="x in d.rows" :key="x.id"><article><div class="spread"><b x-text="'Audit '+x.id+', '+day(x.created_at)"></b><span class="chip" :class="AUDITS[x.status][1]" x-text="AUDITS[x.status][0]"></span></div><p x-text="x.purpose"></p>
+<template x-if="x.result"><div><p><b x-text="number(x.result.right)+' of '+number(x.result.size)+' shown to be right. '+(x.result.shows_99?'This shows 99%.':'This does not show 99%.')"></b> <span x-text="x.result.why?x.result.why+'.':''"></span></p>
+<dl class="factline"><div><dt>At least right, with 95% confidence</dt><dd x-text="low(x.result.lower)"></dd></div><div><dt>Not right</dt><dd x-text="number(x.result.wrong)"></dd></div><div><dt>Can’t be told</dt><dd x-text="number(x.result.unclear)"></dd></div><div><dt>Not looked at</dt><dd x-text="number(x.result.unlooked)"></dd></div><div><dt>First two people agreed</dt><dd x-text="number(x.result.agreed)+' of '+number(x.result.two)"></dd></div><div><dt>People who looked</dt><dd x-text="number(x.result.reviewers)"></dd></div></dl>
+<template x-for="(n,k) in x.result.kinds" :key="k"><p x-text="WRONGS[k]+': '+n"></p></template>
+<details><summary>By state</summary><p>Too few in each state to say 99% for one state.</p><template x-for="s in x.result.states" :key="s.state"><div class="line"><span x-text="s.state"></span><b x-text="number(s.right)+' of '+number(s.size)"></b></div></template></details></div></template>
+<p x-show="x.statement"><small x-text="x.statement"></small></p><p><small x-text="'Seed '+x.seed+', from '+plural(x.population,'exact position')+(x.left_out?', '+number(x.left_out)+' left out':'')+', list '+x.cohort"></small></p>
+<div class="row" x-show="x.status!=='open'"><button class="btn ghost" x-show="x.result&&x.result.size>x.result.right" @click="wrong(x)" :aria-expanded="!!faults[x.id]">Positions to put right</button><button class="btn ghost" @click="save('/guide/map-audits/'+x.id+'/file','map-audit-'+x.id+'.csv')">Download</button></div>
+<template x-for="h in faults[x.id]||[]" :key="h.hotel_id"><div class="line"><span><b x-text="h.name"></b><small x-text="[h.address,h.city,h.state].filter(Boolean).join(', ')"></small><small x-text="h.why"></small><small x-show="!h.still">The position changed since.</small></span><span class="row"><a class="btn ghost" x-show="h.lat_e6" target="_blank" rel="noopener noreferrer" :href="spot(h)">Where it was found</a><a class="btn ghost" :href="to('directory',{rec:h.hotel_id})">Open the record</a></span></div></template></article></template></section>
+<section class="card" x-show="can('all')"><h2>All hotels as a file</h2><p>Every record with its grade, and for a checked position where it came from and when. No phones and no names of people. Positions nobody checked are not in it.</p><button class="btn ghost" @click="save('/guide/positions-file','hotel-positions.csv')">Download</button></section>
+</div></template></div></template>
+
+<template x-if="p.do==='look'"><div x-data="auditDesk()"><p class="err" role="alert" x-show="err" x-text="err"></p>
+<div class="empty" x-show="ready&&!c&&!err"><b>Nothing for you to look at.</b><p>No audit is open, or what is left needs someone who had nothing to do with those positions.</p></div>
+<template x-if="c"><div class="pindesk"><section class="card"><h2 x-text="c.name"></h2><p x-text="[c.address,c.city,c.state].filter(Boolean).join(', ')"></p><p><small x-text="'The pin: '+spot()"></small></p>
+<div class="row"><a class="btn ghost" x-show="c.phone" :href="'tel:'+c.phone" x-text="'Call '+c.phone"></a><a class="btn ghost" target="_blank" rel="noopener noreferrer" :href="web()">Search the web</a></div>
+<form @submit.prevent="save()"><h3>Is this hotel at the pin?</h3><fieldset class="verdicts"><legend class="sr">Your answer</legend><template x-for="k in ORDER.filter(k=>V[k])" :key="k"><label class="tick"><input type="radio" name="verdict" :value="k" x-model="f.verdict"><span x-text="V[k]"></span></label></template></fieldset>
+<label x-show="f.verdict&&!unclear()">What does it rest on?<select x-model="f.proof" :required="!!f.verdict&&!unclear()"><option value="">Choose</option><template x-for="k in PROOFS.filter(k=>P[k])" :key="k"><option :value="k" x-text="P[k]"></option></template></select></label>
+<label x-show="f.verdict">What did you see or hear?<textarea x-model="f.note" rows="3" maxlength="400" :required="!!f.verdict&&!unclear()" minlength="10" placeholder="The manager said the gate faces the filling station"></textarea></label>
+<label x-show="f.verdict">Where is it, if you found it?<input x-model="f.found" placeholder="6.4598, 7.5380"></label>
+<button class="btn" :disabled="busy||!f.verdict">Save and next</button><p><small>Answer only what you know yourself. “I can’t tell” is a good answer. It can’t be changed afterwards. Only call a hotel if you were asked to.</small></p></form>
+<div class="row"><button type="button" class="btn ghost" :disabled="busy" @click="pass('know')">I’m too close to this hotel</button><button type="button" class="btn ghost" :disabled="busy" @click="pass('reach')">I can’t check this one</button></div></section>
+<section class="card deskmap" x-show="m"><div x-ref="amap" role="application" aria-label="Map: the pin"></div></section></div></template></div></template>
+
+<template x-if="p.do==='again'"><div x-data="doubts()"><p class="err" role="alert" x-show="err" x-text="err"></p><section class="card"><h2 x-text="'Checked positions to look at again'+(d?' ('+number(d.total)+')':'')"></h2><p>Something speaks against each of these. Nothing changes until a person decides in the record.</p>
+<!-- waiting -->
+<template x-for="x in d?d.rows:[]" :key="x.hotel_id+x.why"><a class="line" :href="to('directory',{rec:x.hotel_id})"><span><b x-text="x.name"></b><small x-text="x.where"></small><small x-text="x.why"></small></span><span class="chip warn" x-text="DOUBT[x.kind]"></span></a></template>
+<div class="empty" x-show="d&&!d.total"><b>Nothing speaks against a checked position.</b></div><div class="pager" x-pager="steps()"></div></section></div></template>
+</div></template>
+
+<!-- ==== what we know (T233) ==== -->
+<template x-if="tab==='truth'"><div x-data="truth()">
+<div class="filters"><select aria-label="State" @change="set({state:$event.target.value,by:'',kind:'',town:'',wpage:''})"><option value="">All Nigeria</option><template x-for="x in STATES" :key="x"><option :value="x" :selected="p.state===x" x-text="place(x)"></option></template></select>
+<div class="tabs" role="group" aria-label="Count by" x-show="p.state"><button type="button" :aria-pressed="p.by!=='lga'" @click="set({by:''})">By town</button><button type="button" :aria-pressed="p.by==='lga'" @click="set({by:'lga'})">By LGA</button></div></div>
+<p class="err" role="alert" x-show="err" x-text="err"></p>
+<!-- waiting -->
+<template x-if="d"><div>
+<div class="kpis"><template x-for="k in [['Public records',number(d.all.hotels),d.all.least<d.all.hotels?'At least '+number(d.all.least)+' hotels, if every possible double is one':'No possible doubles waiting'],['Building checked',number(d.all.building),of(d.all.building,d.all.hotels)+' public records'],['Street checked, not the building',number(d.all.street),of(d.all.street,d.all.hotels)+' public records'],['Not on the map yet',number(d.all.review+d.all.address+d.all.none),of(d.all.review+d.all.address+d.all.none,d.all.hotels)+' public records'],['Seen by a second person',number(d.all.two),of(d.all.two,d.all.building)+' checked buildings'],['Can be phoned',number(d.all.phone),of(d.all.phone,d.all.hotels)+' public records'],['With a photo',number(d.all.photo),of(d.all.photo,d.all.hotels)+' public records'],['Take bookings here',number(booked()),'Registered hotels, not among the public records']]" :key="k[0]"><div class="kpi"><span x-text="k[0]"></span><strong x-text="k[1]"></strong><small x-text="k[2]"></small></div></template></div>
+<div class="note"><span>These numbers say how much we have checked. They don’t say how often a check is right: only a finished <a :href="to('checker',{view:'audit'})">map audit</a> does. We don’t know prices or free rooms of hotels that aren’t registered<span x-show="d.all.rate" x-text="'. '+number(d.all.rate)+' had a price on another site, which guests are never shown'"></span>.</span></div>
+<section class="card"><h2>What to put right next</h2><p>The most harmful to a guest comes first. A hotel can be in several lists, so they don’t add up.</p><template x-for="k in d.kinds.filter(k=>d.all.work[k.key])" :key="k.key"><button type="button" class="line" @click="open(k.key)" :aria-pressed="p.kind===k.key"><span><b x-text="k.name"></b><small x-text="k.why"></small></span><b x-text="number(d.all.work[k.key])"></b></button></template><div class="empty" x-show="!Object.keys(d.all.work).length"><b>Nothing to put right here.</b></div></section>
+<section class="card" id="work" x-show="p.kind" x-data="work()"><div class="spread"><h2 x-text="title()+(p.town?', '+p.town:p.state?', '+p.state:'')+(d?' ('+number(d.total)+')':'')"></h2><div class="row"><button class="btn ghost" x-show="d&&d.total" @click="file()">Download</button><button class="btn ghost" @click="set({kind:'',town:'',wpage:''})">Close</button></div></div><p class="err" x-show="err" x-text="err"></p>
+<template x-for="x in d?d.rows:[]" :key="x.id"><a class="line" :href="to('directory',{rec:x.id})"><span><b x-text="x.name"></b><small x-text="x.where"></small><small x-show="x.why" x-text="x.why"></small></span></a></template>
+<div class="empty" x-show="d&&!d.total"><b>No hotel here.</b></div><div class="pager" x-pager="steps()"></div></section>
+<section class="card"><h2 x-text="p.state?place(p.state)+(p.by==='lga'?' by LGA':' by town'):'By state'"></h2><p>From “Building checked” to “Nothing proposed” each record is counted once, so they add up to its records.</p><div class="tablewrap" tabindex="0" role="region" aria-label="What we know, place by place"><table><thead><tr><th x-text="p.state?(p.by==='lga'?'LGA':'Town'):'State'"></th><th class="right">Records</th><th class="right">Building checked</th><th class="right">Street checked</th><th class="right">Needs an audit</th><th class="right">Waiting</th><th class="right">No address</th><th class="right">Nothing proposed</th><th class="right">Phone</th><th class="right">Photo</th><th class="right">Against it</th></tr></thead><tbody><template x-for="x in paged('truth',d.rows,40)" :key="x.name"><tr><td><a x-show="!p.state&&x.hotels" :href="to('truth',{state:x.name})" x-text="place(x.name)"></a><span x-show="p.state||!x.hotels" x-text="place(x.name)"></span></td><td class="right" x-text="number(x.hotels)"></td><td class="right" x-text="number(x.building)+' · '+part(x.building,x.hotels)"></td><td class="right" x-text="number(x.street)"></td><td class="right" x-text="number(x.audit)"></td><td class="right" x-text="number(x.review)"></td><td class="right" x-text="number(x.address)"></td><td class="right" x-text="number(x.none)"></td><td class="right" x-text="part(x.phone,x.hotels)"></td><td class="right" x-text="part(x.photo,x.hotels)"></td><td class="right" x-text="number(x.work.wrong||0)"></td></tr></template></tbody></table></div><div class="pager" x-pager="['truth',d.rows,40]"></div>
+<p><small x-text="'Not counted here: '+number(d.waiting)+' records that aren’t public yet, '+number(d.put_away)+' put away and '+number(d.registered)+' of registered hotels, for all Nigeria.'"></small></p></section></div></template></div></template>
 
 <!-- ==== hotel positions ==== -->
 <template x-if="tab==='positions'"><div x-data="positions()">

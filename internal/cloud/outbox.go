@@ -131,14 +131,17 @@ func (g *guestSender) run(ctx context.Context) {
 }
 
 // sendDue sends what is due, a few at a time, and says how many it tried.
+// Hotels take turns, so one with hundreds waiting can't hold up another's
+// confirmation, and invitations to review go after everything else (T221).
 func (g *guestSender) sendDue(ctx context.Context) (int, error) {
 	type row struct {
 		id       int64
 		attempts int
 		job      guestJob
 	}
-	rows, err := g.server.control.db.QueryContext(ctx, `SELECT id,tenant_id,purpose,booking_ref,payload,attempts FROM guest_outbox
-		WHERE status='waiting' AND next_at<=? ORDER BY next_at,id LIMIT 20`, stamp(time.Now()))
+	rows, err := g.server.control.db.QueryContext(ctx, `SELECT id,tenant_id,purpose,booking_ref,payload,attempts FROM (
+		SELECT *, row_number() OVER (PARTITION BY tenant_id ORDER BY purpose='review',next_at,id) AS turn
+		FROM guest_outbox WHERE status='waiting' AND next_at<=?) ORDER BY turn,next_at,id LIMIT 20`, stamp(time.Now()))
 	if err != nil {
 		return 0, err
 	}

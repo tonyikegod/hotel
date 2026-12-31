@@ -69,7 +69,10 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 		for _, row := range v.Rows {
 			lines += len(pdfdoc.Wrap(row.Label, width-2*margin, size, false)) + 1
 		}
-		height = min(pdfdoc.A4H, max(390, 365+float64(lines+len(pdfdoc.Wrap(settings.Header+"\n"+settings.Footer, width-2*margin, size, false)))*size*1.65))
+		headerFooter := settings.Header + "\n" + settings.Footer
+		lines += len(pdfdoc.Wrap(headerFooter, width-2*margin, size, false))
+		rollHeight := 365 + float64(lines)*size*1.65
+		height = min(pdfdoc.A4H, max(390, rollHeight))
 	}
 	doc := pdfdoc.New(width, height)
 	doc.Title = "Hotel receipt " + v.Ref

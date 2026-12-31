@@ -62,6 +62,10 @@ type Store struct {
 	finding atomic.Bool
 	knownMu sync.Mutex // one search makes it, the others wait
 
+	watch  watcher // kept.go
+	keptMu sync.Mutex
+	kept   map[string]*keptAnswer
+
 	areaMu  sync.Mutex // where towns are on the map (areas.go)
 	areaAt  map[string]areaSpot
 	areaMap string
@@ -106,7 +110,10 @@ func Open(dir string) (*Store, error) {
 	return &Store{DB: db, Dir: dir, Now: time.Now}, nil
 }
 
-func (g *Store) Close() error { return g.DB.Close() }
+func (g *Store) Close() error {
+	g.watch.close()
+	return g.DB.Close()
+}
 
 func (g *Store) ts() string { return g.Now().UTC().Format(time.RFC3339) }
 
@@ -283,6 +290,12 @@ func CheckPin(state string, lat, lng float64) string {
 	}
 	if !math.IsInf(d, 1) && d > 300 {
 		return "far from " + state
+	}
+	// In a big town of another state, and nowhere near one of its own.
+	for _, p := range Places {
+		if p.State != state && state != "" && d > 40 && !math.IsInf(d, 1) && Km(lat, lng, p.Lat, p.Lng) < 12 {
+			return "this is in " + p.City + ", " + p.State + ", not in " + state
+		}
 	}
 	return ""
 }

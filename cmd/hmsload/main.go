@@ -74,6 +74,10 @@ var (
 
 func main() {
 	flag.Parse()
+	if err := validateLoad(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	if *dataDir == "" {
 		fmt.Fprintln(os.Stderr, "hmsload: -data is required")
 		os.Exit(2)
@@ -127,6 +131,7 @@ func main() {
 		os.Exit(1)
 	}
 
+	fmt.Printf("Ready pages: %d real edge, %d stand-ins, %d registration only.\n", len(real), len(hs)-len(real), *idleOnly)
 	st := newStats()
 	var proc *sampler
 	if *pid > 0 {
@@ -149,6 +154,10 @@ func main() {
 	wg.Wait()
 	time.Sleep(10 * time.Second) // let the last pushes land
 	report(st, proc, len(hs))
+	if st.failed() {
+		fmt.Fprintln(os.Stderr, "measurement contains errors; inspect the table")
+		os.Exit(1)
+	}
 }
 
 // ---- the hotels ----
@@ -219,7 +228,7 @@ func startHotel(ctx context.Context, i int) (*simHotel, error) {
 	// limits pairing attempts per address).
 	ip := fmt.Sprintf("10.200.%d.%d", i/250, i%250+1)
 	cfg := edge.Config{DataDir: dir, AdminPassword: "load-test-password", PowerSweepEvery: time.Hour, CloseEvery: time.Hour,
-		Client: &http.Client{Timeout: 60 * time.Second, Transport: fromAddress{ip, http.DefaultTransport}}}
+		Client: &http.Client{Timeout: 60 * time.Second, CheckRedirect: sameOrigin, Transport: fromAddress{ip, client.Transport}}}
 	fresh := false
 	if _, err := os.Stat(filepath.Join(dir, "hotel.db")); errors.Is(err, os.ErrNotExist) {
 		code, err := signUp(ctx, slug, i)
@@ -264,6 +273,9 @@ type fromAddress struct {
 }
 
 func (f fromAddress) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !allowed(r) {
+		return nil, errors.New("load edge origin refused")
+	}
 	r = r.Clone(r.Context())
 	r.Header.Set("X-Forwarded-For", f.ip)
 	return f.base.RoundTrip(r)
@@ -309,7 +321,7 @@ func signUp(ctx context.Context, slug string, i int) (string, error) {
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}
-		res, e := http.DefaultClient.Do(req)
+		res, e := client.Do(req)
 		if e != nil {
 			return "", e
 		}
@@ -340,8 +352,8 @@ func waitOnline(ctx context.Context, hs []*simHotel) error {
 	for {
 		offline := 0
 		for _, h := range hs {
-			body, _, err := get(ctx, "/h/"+h.slug+"/", "10.1.0.1")
-			if err != nil || strings.Contains(body, "system is offline") {
+			body, status, err := get(ctx, "/h/"+h.slug+"/", "10.1.0.1")
+			if err != nil || !readyPage(status, body) {
 				offline++
 			}
 		}
@@ -372,12 +384,21 @@ func (h *simHotel) frontDesk(ctx context.Context, st *stats) {
 			Guest:    hotel.Guest{Name: "Desk Guest", Phone: "+2348022222222"}, By: hotel.Actor{Name: "load test"}})
 		switch {
 		case err == nil:
-			h.srv.Hotel.AddFolioLine(ctx, b.Ref, hotel.FolioLine{Kind: "payment", Method: "cash", AmountKobo: 10_000_00}, hotel.Actor{Name: "load test"})
+			_, payErr := h.srv.Hotel.AddFolioLine(ctx, b.Ref, hotel.FolioLine{Kind: "payment", Method: "cash", AmountKobo: 10_000_00}, hotel.Actor{Name: "load test"})
 			st.count("desk booking")
+			if payErr != nil {
+				st.count("desk payment: error")
+			} else {
+				st.count("desk payment")
+			}
 		case hotel.CodeOf(err) == "conflict":
 			st.count("desk booking: room taken")
 		default:
-			st.count("desk booking: error")
+			if ctx.Err() != nil {
+				st.count("desk outcome unknown at cutoff")
+			} else {
+				st.count("desk booking: error")
+			}
 		}
 		sleepCtx(ctx, *activity/2+time.Duration(h.rng.Int64N(int64(*activity))))
 	}
@@ -390,18 +411,28 @@ var visitor atomic.Int64
 // guests calls fn about rate times a second, each time for a random hotel
 // and from a new address.
 func guests(ctx context.Context, hs []*simHotel, rate float64, st *stats, fn func(context.Context, *simHotel, string, *stats)) {
-	if rate <= 0 {
+	if rate <= 0 || len(hs) == 0 {
 		return
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	slots := make(chan struct{}, 128)
 	rng := rand.New(rand.NewPCG(uint64(rate*1000), 7))
 	for ctx.Err() == nil {
 		n := visitor.Add(1)
 		ip := fmt.Sprintf("10.%d.%d.%d", 10+n/62500%200, n/250%250, n%250+1)
 		h := hs[rng.IntN(len(hs))]
-		wg.Add(1)
-		go func() { defer wg.Done(); fn(ctx, h, ip, st) }()
+		select {
+		case slots <- struct{}{}:
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer func() { <-slots }()
+				fn(ctx, h, ip, st)
+			}()
+		default:
+			st.count("load generator saturated")
+		}
 		sleepCtx(ctx, time.Duration(rng.ExpFloat64()/rate*float64(time.Second))) // Poisson arrivals
 	}
 }
@@ -415,8 +446,12 @@ func pageView(ctx context.Context, h *simHotel, ip string, st *stats) {
 	}
 	t0 := time.Now()
 	body, status, err := get(ctx, path, ip)
+	if ctx.Err() != nil && err != nil {
+		st.count("page interrupted at cutoff")
+		return
+	}
 	st.record(kind, time.Since(t0), status, err)
-	if strings.Contains(body, "system is offline") {
+	if strings.Contains(body, "system is offline") || strings.Contains(body, "Booking is paused") {
 		st.count("page showed the hotel offline")
 	}
 }
@@ -427,11 +462,15 @@ func search(ctx context.Context, _ *simHotel, ip string, st *stats) {
 	// T162 are read under load too, some for a party in two rooms.
 	in := time.Now().AddDate(0, 0, 1+rand.IntN(60))
 	dates := "check_in=" + in.Format("2006-01-02") + "&check_out=" + in.AddDate(0, 0, 1+rand.IntN(3)).Format("2006-01-02")
-	p := [][2]string{{"/", "home page"}, {"/hotels/lagos", "a state's hotels"}, {"/api/suggest?q=ik", "search suggestions"},
+	p := [][2]string{{"/", "home page"}, {"/hotels/Lagos", "a state's hotels"}, {"/api/suggest?q=ik", "search suggestions"},
 		{"/find?" + dates + "&adults=2", "search by dates"}, {"/find?" + dates + "&adults=2", "search by dates"},
 		{"/find?" + dates + "&adults=4&rooms=2", "search by dates, two rooms"}}[rand.IntN(6)]
 	t0 := time.Now()
 	_, status, err := get(ctx, p[0], ip)
+	if ctx.Err() != nil && err != nil {
+		st.count("search interrupted at cutoff")
+		return
+	}
 	st.record(p[1], time.Since(t0), status, err)
 }
 
@@ -448,7 +487,7 @@ func book(ctx context.Context, h *simHotel, ip string, st *stats) {
 	var body []byte
 	status := 0
 	if err == nil {
-		body, _ = io.ReadAll(res.Body)
+		body, err = io.ReadAll(res.Body)
 		res.Body.Close()
 		status = res.StatusCode
 	}
@@ -459,12 +498,13 @@ func book(ctx context.Context, h *simHotel, ip string, st *stats) {
 	case err == nil && status == http.StatusConflict:
 		st.record("booking: no room free", d, status, nil)
 	case ctx.Err() != nil:
+		st.count("booking: outcome unknown at cutoff")
 	default:
 		st.record("booking: failed", d, status, err)
 	}
 }
 
-var client = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 200}}
+var client = &http.Client{CheckRedirect: sameOrigin, Timeout: 60 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 200}}
 
 func get(ctx context.Context, path, ip string) (string, int, error) {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, *cloudURL+path, nil)
@@ -491,23 +531,26 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 
 type stats struct {
 	mu     sync.Mutex
-	times  map[string][]time.Duration
+	times  map[string]*series
 	counts map[string]int
 	errs   map[string]int
 }
 
 func newStats() *stats {
-	return &stats{times: map[string][]time.Duration{}, counts: map[string]int{}, errs: map[string]int{}}
+	return &stats{times: map[string]*series{}, counts: map[string]int{}, errs: map[string]int{}}
 }
 
 func (s *stats) record(kind string, d time.Duration, status int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err != nil || status >= 500 {
-		s.errs[fmt.Sprintf("%s: %d %v", kind, status, err)]++
+	if err != nil || kind == "booking: failed" || status != 200 && !(kind == "booking: no room free" && status == 409) {
+		s.errs[s.errorKey(kind, status, err)]++
 		return
 	}
-	s.times[kind] = append(s.times[kind], d)
+	if s.times[kind] == nil {
+		s.times[kind] = &series{}
+	}
+	s.times[kind].add(d)
 }
 
 func (s *stats) count(what string) {
@@ -587,11 +630,12 @@ func report(st *stats, p *sampler, n int) {
 	}
 	sort.Strings(kinds)
 	for _, k := range kinds {
-		ds := st.times[k]
+		ds := st.times[k].samples
 		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
 		q := func(f float64) string { return ms(ds[min(len(ds)-1, int(f*float64(len(ds))))]) }
-		fmt.Printf("| %s | %d | %s | %s | %s | %s |\n", k, len(ds), q(0.5), q(0.95), q(0.99), ms(ds[len(ds)-1]))
+		fmt.Printf("| %s | %d | %s | %s | %s | %s |\n", k, st.times[k].n, q(0.5), q(0.95), q(0.99), ms(st.times[k].slowest))
 	}
+	fmt.Printf("\nPercentiles use at most %d random samples per kind. Counts and maxima are exact.\n", sampleLimit)
 	if len(st.counts) > 0 {
 		fmt.Println()
 		for _, k := range sortedKeys(st.counts) {

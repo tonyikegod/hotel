@@ -67,6 +67,13 @@ func TestHotelPagesAndTheMainPage(t *testing.T) {
 		home := getPage(t, ts.URL+"/")
 		return strings.Contains(home, "Hotel alpha") && strings.Contains(home, "Hotel beta") && strings.Contains(home, "Rooms to book")
 	})
+	// Alternating responses must never reuse content from another query.
+	for _, slug := range []string{"alpha", "beta", "alpha"} {
+		result := getPage(t, ts.URL+"/find?q="+slug)
+		if !strings.Contains(result, "/h/"+slug+"/?from=directory") {
+			t.Fatalf("missing hotel link for %s", slug)
+		}
+	}
 	home := getPage(t, ts.URL+"/")
 	if !strings.Contains(home, "<strong>Garden room alpha</strong>") || strings.Contains(home, "Garden room beta") {
 		t.Fatal("Rooms to book should show alpha's room (it has a photo) and not beta's")

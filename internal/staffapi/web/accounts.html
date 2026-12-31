@@ -1,7 +1,7 @@
 <div>
   <div class="ac-head">
     <h1>Accounts</h1>
-    <div class="ac-when" x-show="['overview','statements','accounts','journal'].includes(actab)">
+    <div class="ac-when" x-show="['overview','statements','accounts','journal','departments'].includes(actab) || (actab==='stock' && svView==='value')">
       <template x-if="!rp.custom"><div class="ac-when">
         <button class="mstep" aria-label="Month before" @click="acStep(-1)"><i x-icon="back"></i></button>
         <b x-text="periodText()" aria-live="polite"></b>
@@ -427,6 +427,388 @@
       <template x-for="e in bk.entries.filter(e => !e.early && e.date < bk.to).slice(0, 100)" :key="e.source"><div class="ac-check">
         <span class="nm"><b x-text="e.memo"></b><small x-text="fmtDate(e.date)"></small></span><span class="mono" x-text="signed(e.left_kobo)"></span></div></template>
     </section>
+  </div></template>
+
+  <!-- ==== Companies and suppliers ==== -->
+  <template x-if="actab==='companies' || actab==='suppliers'"><div>
+    <template x-if="ptEditOn"><form class="ac-sheet" @submit.prevent="ptSave()">
+      <header><div><h2 x-text="ptEdit.id ? 'Change ' + pt.name : ptEdit.kind === 'company' ? 'Add a company' : 'Add a supplier'"></h2>
+        <p x-text="ptEdit.kind === 'company' ? 'Guests’ bills can be charged to it, up to its limit.' : 'Their bills count when they come and are paid later.'"></p></div></header>
+      <div class="ac-pad">
+        <div class="form">
+          <label>Name <input x-model="ptEdit.name" maxlength="100" required x-init="$el.focus()"></label>
+          <label x-show="ptEdit.kind === 'company'">What it is <select x-model="ptEdit.control"><template x-for="(label, k) in ptControls" :key="k"><option :value="k" x-text="label" :selected="k === ptEdit.control"></option></template></select></label>
+          <label>Days to pay <input type="number" min="0" max="365" inputmode="numeric" x-model="ptEdit.terms_days" required></label>
+          <label x-show="ptEdit.kind === 'company'">The most they may owe (₦) <input inputmode="decimal" x-model="ptEdit.limit" :disabled="!has('ledger.post')" placeholder="0.00"></label>
+          <label>Phone <input type="tel" x-model="ptEdit.phone" maxlength="40"></label>
+          <label>Email <input type="email" x-model="ptEdit.email" maxlength="120"></label>
+          <label>Tax number <input x-model="ptEdit.tax_no" maxlength="40"></label>
+          <label class="wide">Address <input x-model="ptEdit.address" maxlength="300"></label>
+          <label class="wide">Note <input x-model="ptEdit.note" maxlength="500"></label>
+        </div>
+        <p class="ac-note" x-show="ptEdit.kind === 'company' && !has('ledger.post')">Someone who approves journals decides how much a company may owe. Until then nothing can be charged to it.</p>
+        <template x-if="ptEdit.id"><label class="tick"><input type="checkbox" x-model="ptEdit.active"> In use</label></template>
+        <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" @click="ptEditOn = false">Cancel</button></div>
+      </div>
+    </form></template>
+
+    <template x-if="!ptOn && !ptEditOn"><div>
+      <div class="ac-tools">
+        <div class="ac-seg" role="group" aria-label="Show"><button :aria-pressed="ptView==='list'" @click="ptShow('list')">Accounts</button><button x-show="ptKind()==='supplier'" :aria-pressed="ptView==='orders'" @click="ptShow('orders')">Orders</button><button :aria-pressed="ptView==='ages'" @click="ptShow('ages')" x-text="ptKind()==='company' ? 'Who is late' : 'What is due'"></button><button x-show="ptKind()==='supplier'" :aria-pressed="ptView==='unbilled'" @click="ptShow('unbilled')">No bill yet</button></div>
+        <label class="find" x-show="ptView==='list'">Find <input type="search" x-model="ptFind" @input.debounce.400ms="loadParties()" placeholder="Name"></label>
+        <span class="ac-act"><button class="btn sm" x-show="ptView==='orders' && !poOn && !poSeen" @click="poStart()">Write an order</button><button class="btn sm" x-show="ptView!=='orders'" @click="ptAdd()" x-text="ptKind()==='company' ? 'Add a company' : 'Add a supplier'"></button></span>
+      </div>
+      <section class="ac-sheet ac-fix" x-show="ptWait.length && ptView==='list'">
+        <header><div><h2>Waiting for approval</h2><p>None of these count yet.</p></div></header>
+        <template x-for="d in ptWait" :key="d.id"><button class="ac-row" @click="ptOpen(d.party_id)">
+          <span class="nm"><span x-text="d.party"></span><small x-text="ptNames[d.kind] + ', ' + fmtDate(d.date) + ', by ' + d.created_name"></small></span><span class="mono" x-text="exact(d.kobo)"></span></button></template>
+      </section>
+      <template x-if="ptView==='list'"><div>
+        <section class="ac-sheet">
+          <template x-for="p in ptList" :key="p.id"><button class="ac-row" :class="!p.active && 'off'" @click="ptOpen(p.id)">
+            <span class="nm"><span x-text="p.name"></span><small x-text="(!p.active ? 'Not in use. ' : '') + ptOwes(p) + (p.waiting ? '. ' + p.waiting + ' to approve' : '')"></small></span>
+            <span class="chip dirty" x-show="p.overdue_kobo > 0" x-text="exact(p.overdue_kobo) + ' late'"></span>
+            <span class="mono" x-text="exact(Math.abs(p.balance_kobo))"></span></button></template>
+          <p class="ac-nil" x-show="!ptList.length" x-text="ptFind ? 'No name matches.' : ptKind()==='company' ? 'No company has an account yet. Add one, then charge a guest’s bill to it from the booking.' : 'No supplier has an account yet. Add one to buy now and pay later.'"></p>
+        </section>
+        <div class="pager" x-pager="far.parties || ['parties', ptList]"></div>
+      </div></template>
+      <template x-if="ptView==='orders'"><div>
+        <template x-if="poOn"><form class="ac-sheet" @submit.prevent="poSend()">
+          <header><div><h2>Write an order</h2><p>An order isn’t a cost. Their bill is, when it comes.</p></div></header>
+          <div class="ac-pad">
+            <div class="form">
+              <label>Supplier <select x-model="po.party" required><option value="">Choose</option><template x-for="p in poWho" :key="p.id"><option :value="String(p.id)" x-text="p.name"></option></template></select></label>
+              <label>What it is for <select x-model="po.account" required><option value="">Choose</option><template x-for="g in ptAccounts('bill')" :key="g.type"><optgroup :label="acTypes[g.type]"><template x-for="a in g.list" :key="a.key"><option :value="a.key" x-text="a.name"></option></template></optgroup></template></select></label>
+              <label>Wanted on (optional) <input type="date" x-model="po.wanted" :min="today"></label>
+              <label class="wide">Note (optional) <input x-model="po.memo" maxlength="200"></label>
+            </div>
+            <template x-for="(l, i) in po.lines" :key="l.id"><fieldset class="po-line"><legend x-text="'Line ' + (i + 1)"></legend>
+              <label x-show="poStock.length">From the store’s list <select x-model="l.item" @change="poPick(l)"><option value="">Not in the store</option><template x-for="s in poStock" :key="s.id"><option :value="String(s.id)" x-text="s.name"></option></template></select></label>
+              <label x-show="!l.item">What <input x-model="l.name" maxlength="120"></label>
+              <label>How many <input inputmode="decimal" x-model="l.qty" :placeholder="l.unit || ''"></label>
+              <label>Price for one (₦) <input inputmode="decimal" x-model="l.price"></label>
+              <button type="button" class="btn sm quiet" x-show="po.lines.length > 1" :aria-label="'Remove line ' + (i + 1)" @click="po.lines.splice(i, 1)">Remove</button></fieldset></template>
+            <div class="row"><button type="button" class="btn sm ghost" @click="poLine()">Add a line</button><b class="mono" x-text="'Together ' + exact(poSum())"></b></div>
+            <div class="row" style="margin-top:18px"><button class="btn" :disabled="busy || !poReady()" x-text="ptMayPost() ? 'Approve the order' : 'Send for approval'"></button><button type="button" class="btn quiet" @click="poOn = false">Cancel</button></div>
+          </div></form></template>
+        <template x-if="poSeen && !poOn"><div>
+          <button class="btn sm quiet ac-back" @click="poSeen = false"><i x-icon="back"></i>All orders</button>
+          <section class="ac-sheet">
+            <header><div><h2 x-text="poOne.number + ', ' + poOne.party"></h2><p x-text="'By ' + poOne.created_name + (poOne.approved_name ? ', approved by ' + poOne.approved_name : '') + (poOne.wanted_on ? ', wanted on ' + fmtDate(poOne.wanted_on) : '') + (poOne.memo ? '. ' + poOne.memo : '') + (poOne.end_reason ? '. ' + poStates[poOne.status] + ' by ' + poOne.end_name + ': ' + poOne.end_reason : '')"></p></div>
+              <span class="chip" :class="{ waiting: 'hold', approved: 'clean' }[poOne.status] || ''" x-text="poStates[poOne.status]"></span></header>
+            <dl class="ac-four"><div><dt>Ordered</dt><dd class="mono" x-text="exact(poOne.ordered_kobo)"></dd></div><div><dt>Came</dt><dd class="mono" x-text="exact(poOne.got_kobo)"></dd></div>
+              <div><dt>Billed</dt><dd class="mono" x-text="exact(poOne.billed_kobo)"></dd></div><div><dt x-text="poOne.billed_kobo > poOne.got_kobo ? 'Billed, not received' : 'Received, not billed'"></dt><dd class="mono" x-text="exact(Math.abs(poOne.got_kobo - poOne.billed_kobo))"></dd></div></dl>
+            <template x-for="l in poOne.lines" :key="l.id"><div class="ac-row"><span class="nm"><span x-text="l.name"></span><small x-text="poQty(l.got) + ' of ' + poQty(l.qty) + ' ' + l.unit + ' came, ' + exact(l.price_kobo) + ' each' + (l.stock_item_id ? '. Goes into the store' : '')"></small></span>
+              <label class="po-came" x-show="poOne.status === 'approved'"><span class="sr" x-text="'How much of ' + l.name + ' came now'"></span><input inputmode="decimal" x-model="poCame[l.id]" placeholder="Came now"></label></div></template>
+            <div class="ac-pad">
+              <template x-if="poOne.status === 'approved'"><form @submit.prevent="poDo('receive', { came: poCameList(), note: poNote }, 'Delivery saved')">
+                <label>Note <input x-model="poNote" maxlength="200" placeholder="Delivery note number, or why something is sent back"></label>
+                <p class="ac-note">Something sent back is a minus, such as −2.</p>
+                <div class="row"><button class="btn" :disabled="busy || !poCameList().length">Save the delivery</button><button type="button" class="btn ghost" @click="poAll()">Everything came</button><button type="button" class="btn ghost" x-show="poOne.got_kobo > 0" @click="poBill()">Enter their bill</button></div></form></template>
+              <div class="row" style="margin-top:14px" x-show="!poEndOn"><button class="btn" x-show="poOne.status === 'waiting' && ptMayApprove(poOne)" :disabled="busy" @click="poDo('approve', {}, 'Approved')">Approve</button>
+                <button class="btn quiet" x-show="['waiting','approved'].includes(poOne.status) && has('ledger.post')" @click="poEndOn = true" x-text="poOne.status === 'waiting' ? 'Refuse' : 'Nothing more is coming'"></button></div>
+              <template x-if="poEndOn"><form @submit.prevent="poDo('end', { reason: poWhy }, 'Saved')"><label>Why? <input x-model="poWhy" required maxlength="200" x-init="$el.focus()"></label><div class="row" style="margin-top:12px"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn ghost" @click="poEndOn = false">Cancel</button></div></form></template>
+            </div>
+          </section></div></template>
+        <template x-if="!poOn && !poSeen"><div><section class="ac-sheet">
+          <template x-for="o in poList" :key="o.id"><button class="ac-row" @click="poOpen(o.id)"><span class="nm"><span x-text="o.party"></span><small x-text="o.number + ', ' + fmtDate(o.created_at) + ', ' + (o.got_kobo ? exact(o.got_kobo) + ' came' : 'nothing came yet')"></small></span>
+            <span class="chip" :class="{ waiting: 'hold', approved: 'clean' }[o.status] || ''" x-text="poStates[o.status]"></span><span class="mono" x-text="exact(o.ordered_kobo)"></span></button></template>
+          <p class="ac-nil" x-show="!poList.length">Nothing has been ordered yet. Add the supplier first, then write an order.</p>
+        </section><div class="pager" x-pager="far.purchases || ['purchases', poList]"></div></div></template>
+      </div></template>
+      <template x-if="ptView==='unbilled'"><div>
+        <div class="ac-tools"><label>At the end of <input type="date" x-model="ubDay" :max="today" @change="ubLoad()"></label>
+          <button class="btn sm ghost" x-show="ub && ub.rows.length" @click="acFile('/accounts/unbilled?format=csv&as_of=' + ubDay, 'Came without a bill.csv')"><i x-icon="download"></i>CSV</button></div>
+        <template x-if="ub"><section class="ac-sheet">
+          <header><div><h2>Goods that came without a bill</h2><p>The books count a purchase when its bill is approved. These orders are where the two differ.</p></div></header>
+          <dl class="ac-four"><div><dt>Came, no bill yet</dt><dd class="mono" x-text="exact(ub.not_billed_kobo)"></dd></div><div><dt>Billed, didn’t come</dt><dd class="mono" x-text="exact(ub.not_come_kobo)"></dd></div><div><dt>Still to come, today</dt><dd class="mono" x-text="exact(ub.ordered_kobo)"></dd></div></dl>
+          <template x-for="o in ub.rows" :key="o.id"><button class="ac-row" @click="ptShow('orders').then(() => poOpen(o.id))"><span class="nm"><span x-text="o.party"></span><small x-text="o.number + (o.since ? ', first came ' + fmtDate(o.since) : '') + ', came ' + exact(o.got_kobo) + ', billed ' + exact(o.billed_kobo)"></small></span>
+            <span class="mono" x-text="exact(Math.abs(o.diff_kobo)) + (o.diff_kobo > 0 ? ' to be billed' : ' too much')"></span></button></template>
+          <p class="ac-nil" x-show="!ub.rows.length">Every delivery had its bill on that day.</p></section></template>
+      </div></template>
+      <template x-if="ptView==='ages'"><div>
+        <div class="ac-tools"><label>At the end of <input type="date" x-model="ptDay" :max="today" @change="ptLoadAges()"></label>
+          <button class="btn sm ghost" x-show="ptAges && ptAges.rows.length" @click="ptAgesCSV()"><i x-icon="download"></i>CSV</button></div>
+        <template x-if="ptAges"><section class="ac-sheet">
+          <header><div><h2 x-text="ptKind()==='company' ? 'Who owes, and how late' : 'What the hotel owes, and how late'"></h2><p>Counted from the day each bill had to be paid.</p></div></header>
+          <p class="ac-nil" x-show="!ptAges.rows.length">Nothing was open on that day.</p>
+          <div class="ac-pad tablewrap" x-show="ptAges.rows.length" tabindex="0" role="region" aria-label="How late each account is"><table>
+            <thead><tr><th>Name</th><th class="right">Not due yet</th><th class="right">1–30 days</th><th class="right">31–60</th><th class="right">61–90</th><th class="right">Over 90</th><th class="right">Disputed</th><th class="right">Not put against a bill</th><th class="right">Total</th></tr></thead>
+            <tbody><template x-for="r in ptAges.rows" :key="r.id"><tr><td><button class="lnk" @click="ptOpen(r.id)" x-text="r.name"></button></td>
+              <template x-for="k in ['not_due','days_30','days_60','days_90','older','disputed']" :key="k"><td class="right mono" x-text="r[k] ? exact(r[k]) : ''"></td></template>
+              <td class="right mono" x-text="r.unused ? '−' + exact(r.unused) : ''"></td><td class="right mono" x-text="signed(r.total)"></td></tr></template></tbody>
+            <tfoot><tr><td>Total</td><template x-for="k in ['not_due','days_30','days_60','days_90','older','disputed']" :key="k"><td class="right mono" x-text="exact(ptAges.total[k])"></td></template>
+              <td class="right mono" x-text="ptAges.total.unused ? '−' + exact(ptAges.total.unused) : '₦0.00'"></td><td class="right mono" x-text="signed(ptAges.total.total)"></td></tr></tfoot>
+          </table></div>
+          <template x-for="c in ptAges.checks" :key="c.key"><div class="ac-check" :class="c.ok ? 'ok' : 'look'"><i x-icon="check" x-show="c.ok"></i><i x-icon="alert" x-show="!c.ok"></i>
+            <span class="nm"><b x-text="c.ok ? c.name + ': agrees with the books' : c.name + ': the books say ' + signed(c.books_kobo) + ', these accounts ' + signed(c.party_kobo)"></b>
+              <small x-show="!c.ok" x-text="signed(c.books_kobo - c.party_kobo) + ' in that account isn’t on anyone’s page: a journal or the opening balances put it there. Write it down on the right page as owed from before.'"></small></span>
+            <button class="btn sm ghost" x-show="!c.ok" @click="openLedger(c.key)">Open the account</button></div></template>
+        </section></template>
+      </div></template>
+    </div></template>
+
+    <template x-if="ptOn && !ptEditOn"><div>
+      <button class="btn sm quiet ac-back" @click="ptBack()"><i x-icon="back"></i><span x-text="pt.kind==='company' ? 'All companies' : 'All suppliers'"></span></button>
+      <section class="ac-sheet">
+        <header><div><h2 x-text="pt.name"></h2><p x-text="[pt.phone, pt.email, (pt.kind==='company' ? 'pays' : 'to be paid') + (pt.terms_days ? ' within ' + pt.terms_days + ' days' : ' the same day')].filter(Boolean).join(', ')"></p></div>
+          <button class="btn sm ghost" @click="ptChange()">Change</button></header>
+        <dl class="ac-four">
+          <div><dt x-text="ptOwes(pt)"></dt><dd class="mono" x-text="exact(Math.abs(pt.balance_kobo))"></dd></div>
+          <div><dt>Late</dt><dd class="mono" x-text="exact(pt.overdue_kobo)"></dd></div>
+          <div x-show="pt.kind==='company'"><dt>May owe</dt><dd class="mono" x-text="exact(pt.limit_kobo)"></dd></div>
+          <div x-show="pt.kind==='company'"><dt>Left to charge</dt><dd class="mono" x-text="exact(Math.max(0, pt.limit_kobo - pt.balance_kobo))"></dd></div></dl>
+        <div class="ac-pad" x-show="!ptFormOn && pt.active"><div class="row"><template x-for="k in ptDoes()" :key="k[0]"><button class="btn sm ghost" @click="ptStart(k[0])" x-text="k[1]"></button></template></div>
+          <p class="ac-note" x-show="pt.kind==='company'">To charge a guest’s bill, open the booking and choose Charge to a company.</p></div>
+      </section>
+
+      <template x-if="ptFormOn"><form class="ac-sheet ac-write" @submit.prevent="ptSend()">
+        <header><div><h2 x-text="ptForm.from ? 'Put ' + ptForm.from.number + ' against bills' : (ptDoes().find(k => k[0] === ptForm.kind) || ['', ''])[1]"></h2><p x-text="ptForm.from ? exact(ptForm.from.kobo - ptForm.from.settled_kobo) + ' is not put against a bill yet.' : ptHint()"></p></div></header>
+        <div class="ac-pad">
+          <div class="form" x-show="!ptForm.from">
+            <label>Date <input type="date" x-model="ptForm.date" :max="today" :required="!ptForm.from"></label>
+            <label><span x-text="ptForm.kind==='receipt' ? 'What they paid off (₦)' : 'Amount (₦)'"></span> <input inputmode="decimal" x-model="ptForm.amount" :readonly="ptForm.kind==='writeoff'" placeholder="0.00"></label>
+            <label x-show="['receipt','payment'].includes(ptForm.kind)">Withholding tax in it (₦) <input inputmode="decimal" x-model="ptForm.held" placeholder="0.00"></label>
+            <label x-show="['receipt','payment','bill'].includes(ptForm.kind) || (ptForm.kind==='credit' && pt.kind==='supplier')"><span x-text="ptForm.kind==='receipt' ? 'Into' : ptForm.kind==='payment' ? 'Paid from' : 'What it was for'"></span>
+              <select x-model="ptForm.account"><option value="">Choose</option><template x-for="g in ptAccounts(ptForm.kind)" :key="g.type"><optgroup :label="acTypes[g.type]"><template x-for="a in g.list" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === ptForm.account"></option></template></optgroup></template></select></label>
+            <label x-show="['bill','opening'].includes(ptForm.kind)">Pay by <input type="date" x-model="ptForm.due" :min="ptForm.date"></label>
+            <label><span x-text="ptForm.kind==='bill' ? 'Their bill number' : 'Reference'"></span> <input x-model="ptForm.ref" maxlength="80"></label>
+            <label x-show="ptForm.order">For order <input :value="poOne.number" readonly></label>
+            <label class="wide"><span x-text="['receipt','payment','bill'].includes(ptForm.kind) ? 'Details (optional)' : 'What it is for'"></span> <input x-model="ptForm.memo" maxlength="200"></label>
+          </div>
+          <p class="ac-note" x-show="toKobo(ptForm.held) > 0" x-text="exact(toKobo(ptForm.amount) - toKobo(ptForm.held)) + (ptForm.kind==='receipt' ? ' reaches the bank. The tax is kept as a credit for the hotel.' : ' leaves the bank. The tax is owed to the tax office.')"></p>
+          <template x-if="ptSettles() && pt.open.length"><fieldset class="pt-open"><legend>Bills it settles</legend>
+            <template x-for="d in pt.open" :key="d.id"><div class="pt-bill"><label class="tick"><input type="checkbox" :checked="d.id in ptForm.settle" @change="ptTick(d, $event.target.checked)">
+                <span><span x-text="d.number + (d.booking_ref ? ', ' + d.booking_ref : '') + (d.their_ref ? ', ' + d.their_ref : '')"></span><small x-text="exact(d.kobo - d.settled_kobo) + ' open, pay by ' + fmtDate(d.due_date)"></small></span></label>
+              <input inputmode="decimal" x-show="d.id in ptForm.settle" :readonly="ptForm.kind==='writeoff'" :aria-label="'How much of ' + d.number" :value="ptForm.settle[d.id] || ''" @input="ptForm.settle[d.id] = $event.target.value"></div></template>
+            <p class="ac-diff" :class="ptLeft() < 0 ? 'off' : 'on'" aria-live="polite" x-text="ptLeft() < 0 ? 'That is ' + exact(-ptLeft()) + ' more than the money.' : ptLeft() ? exact(ptLeft()) + ' stays on the account, for later bills.' : 'All of it is put against bills.'"></p>
+          </fieldset></template>
+          <div class="row"><button class="btn" :disabled="busy || !ptReady()" x-text="ptForm.from ? 'Put against the bills' : ptMayPost() ? 'Put it in the books' : 'Send for approval'"></button>
+            <button type="button" class="btn quiet" @click="ptFormOn = false">Cancel</button></div>
+        </div>
+      </form></template>
+
+      <template x-if="ptAskOn"><form class="ac-sheet ac-pad" @submit.prevent="ptDo()">
+        <h2 x-text="ptAsk.name"></h2><label><span x-text="ptAsk.ask"></span> <input x-model="ptAsk.reason" required maxlength="200" x-init="$el.focus()"></label>
+        <div class="row" style="margin-top:12px"><button class="btn" :disabled="busy" x-text="ptAsk.name"></button><button type="button" class="btn ghost" @click="ptAskOn = false">Cancel</button></div></form></template>
+
+      <section class="ac-sheet" x-show="pt.unused.length">
+        <header><div><h2>Not put against a bill yet</h2></div></header>
+        <template x-for="d in pt.unused" :key="d.id"><div class="ac-row"><span class="nm"><span x-text="ptNames[d.kind] + ' ' + d.number"></span><small x-text="fmtDate(d.date)"></small></span>
+          <span class="mono" x-text="exact(d.kobo - d.settled_kobo)"></span><button class="btn sm ghost" x-show="pt.open.length" @click="ptUse(d)">Put against bills</button></div></template>
+      </section>
+
+      <section class="ac-sheet">
+        <header><div><h2>Everything on this account</h2></div></header>
+        <p class="ac-nil" x-show="!ptDocs.length">Nothing yet.</p>
+        <template x-for="d in ptDocs" :key="d.id"><div class="pt-doc" :class="['undone','refused'].includes(d.status) && 'off'">
+          <div class="ac-row"><span class="nm"><span x-text="ptNames[d.kind] + ' ' + d.number"></span>
+              <small x-text="[fmtDate(d.date), d.booking_ref, d.their_ref, d.memo, d.held_kobo ? exact(d.held_kobo) + ' tax kept back' : '', d.due_date && d.status === 'approved' && d.settled_kobo < d.kobo ? 'pay by ' + fmtDate(d.due_date) : ''].filter(Boolean).join(', ')"></small>
+              <small x-text="'By ' + d.created_name + (d.approved_name && d.approved_name !== d.created_name ? ', approved by ' + d.approved_name : '') + (d.end_reason ? '. ' + ptStates[d.status] + ' by ' + d.end_name + ': ' + d.end_reason : '')"></small>
+              <small class="neg" x-show="d.disputed" x-text="'Disputed: ' + d.disputed"></small><small x-show="d.match_note" x-text="d.match_note"></small></span>
+            <span class="chip" :class="d.status === 'waiting' ? 'hold' : ''" x-show="ptStates[d.status]" x-text="ptStates[d.status]"></span>
+            <span class="chip clean" x-show="d.status === 'approved' && ['charge','bill','opening'].includes(d.kind) && d.settled_kobo === d.kobo">Settled</span>
+            <span class="mono" x-text="(['charge','bill','opening'].includes(d.kind) ? '' : '−') + exact(d.kobo)"></span></div>
+          <div class="pt-acts" x-show="['waiting','approved'].includes(d.status)">
+            <template x-for="s in ptUsed(d.id)" :key="s.id"><span class="small">Settled by <b x-text="ptDocName(s.from)"></b>: <span x-text="exact(s.kobo)"></span> <button class="btn sm quiet" @click="ptUnsettle(s)" :aria-label="'Take back ' + exact(s.kobo) + ' from ' + d.number">Take back</button></span></template>
+            <button class="btn sm" x-show="d.status === 'waiting' && ptMayApprove(d)" :disabled="busy" @click="ptApprove(d)">Approve</button>
+            <button class="btn sm quiet" x-show="d.status === 'approved' && ['charge','bill','opening'].includes(d.kind) && d.settled_kobo < d.kobo" @click="ptDispute(d)" x-text="d.disputed ? 'No longer disputed' : pt.kind==='company' ? 'They dispute it' : 'We dispute it'"></button>
+            <button class="btn sm quiet" x-show="has('ledger.post')" @click="ptEnd(d)" x-text="d.status === 'waiting' ? 'Refuse' : 'Undo'"></button></div></div></template>
+      </section>
+      <div class="pager" x-pager="far.ptdocs || ['ptdocs', ptDocs]"></div>
+
+      <form class="ac-sheet ac-pad" @submit.prevent="ptStatement()"><h2>Statement of this account</h2>
+        <div class="form"><label>From <input type="date" x-model="ptFrom" required></label><label>To <input type="date" x-model="ptTo" :min="ptFrom" required></label>
+          <div class="row"><button class="btn"><i x-icon="download"></i>Download PDF</button><button type="button" class="btn ghost" :disabled="!ptFrom || !ptTo || ptTo < ptFrom" @click="ptStatement('csv')">CSV</button></div></div></form>
+    </div></template>
+  </div></template>
+
+  <!-- ==== Equipment ==== -->
+  <template x-if="actab==='equipment' && eqL"><div>
+    <template x-if="eqOn"><form class="ac-sheet" @submit.prevent="eqSave()">
+      <header><div><h2 x-text="eq.id ? 'Change ' + eq.name : 'Add equipment'"></h2><p>This is only the list. What it cost must be in the books already, as a journal or a supplier’s bill.</p></div></header>
+      <div class="ac-pad"><div class="form">
+        <label>Name <input x-model="eq.name" maxlength="120" required x-init="$el.focus()" placeholder="60 kVA generator"></label>
+        <label>Kind <select x-model="eq.account" required @change="eqFollow()"><option value="">Choose</option><template x-for="a in eqKinds(false)" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === eq.account"></option></template></select></label>
+        <label>Depreciation goes to <select x-model="eq.dep_account" required><option value="">Choose</option><template x-for="a in eqKinds(true)" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === eq.dep_account"></option></template></select></label>
+        <label>Bought on <input type="date" x-model="eq.bought_on" :max="today" required></label>
+        <label>Cost (₦) <input inputmode="decimal" x-model="eq.cost" required></label>
+        <label>Worth at the end (₦) <input inputmode="decimal" x-model="eq.end" placeholder="0.00"></label>
+        <label>Used up before these books (₦) <input inputmode="decimal" x-model="eq.before" placeholder="0.00"></label>
+        <label>First month taken off <input type="month" x-model="eq.first_month" required></label>
+        <label>Used up over how many months <input type="number" min="1" max="1200" inputmode="numeric" x-model="eq.months" required></label>
+        <label>Where it is <input x-model="eq.place" maxlength="120"></label>
+        <label>Serial number <input x-model="eq.serial" maxlength="80"></label>
+        <label class="wide">Note <input x-model="eq.note" maxlength="300"></label></div>
+        <p class="ac-note" x-text="eqEach() ? 'That is ' + exact(eqEach()) + ' a month. Ask your accountant how long each kind lasts.' : 'Ask your accountant how long each kind lasts, and what it is worth at the end.'"></p>
+        <div class="row"><button class="btn" :disabled="busy">Save</button><button type="button" class="btn quiet" x-show="eq.id && !eq.last_month" @click="eqSave(true)">Entered by mistake: take it off</button><button type="button" class="btn ghost" @click="eqOn = false">Cancel</button></div></div>
+    </form></template>
+    <template x-if="eqGoneOn"><form class="ac-sheet" @submit.prevent="eqGone()">
+      <header><div><h2 x-text="eqG.name + ' is gone'"></h2><p x-text="'It is worth ' + exact(eqG.worth) + ' in the books. The difference from what was paid is a gain or a loss.'"></p></div></header>
+      <div class="ac-pad"><div class="form"><label>On <input type="date" x-model="eqG.date" :max="today" required></label><label>What was paid for it (₦) <input inputmode="decimal" x-model="eqG.amount" placeholder="0.00 if nothing"></label>
+        <label x-show="toKobo(eqG.amount) > 0">Into <select x-model="eqG.into"><template x-for="a in ptAccounts('receipt')[0].list" :key="a.key"><option :value="a.key" x-text="a.name" :selected="a.key === eqG.into"></option></template></select></label>
+        <label class="wide">What became of it <input x-model="eqG.why" maxlength="120" required placeholder="Sold to…, or scrapped"></label></div>
+        <div class="row"><button class="btn" :disabled="busy" x-text="ptMayPost() ? 'Put it in the books' : 'Send for approval'"></button><button type="button" class="btn ghost" @click="eqGoneOn = false">Cancel</button></div></div></form></template>
+    <section class="ac-sheet" x-show="!eqOn && !eqGoneOn && eqL.items.length">
+      <header><div><h2>Depreciation for a month</h2><p>The part of its value each thing lost. A month that was left out is caught up.</p></div><label><span class="sr">Month</span><input type="month" x-model="eqMonth" :max="today.slice(0, 7)" @change="eqLook()"></label></header>
+      <div class="ac-pad"><p x-show="eqDueWhy" x-text="eqDueWhy + '.'"></p>
+        <template x-if="eqDue"><div><p x-show="!eqDue.items.length">Nothing on the list loses value in that month.</p>
+          <template x-if="eqDue.items.length"><div><table><template x-for="e in eqDue.items" :key="e.id"><tr><td x-text="e.name"></td><td class="right mono" x-text="exact(e.month_kobo)"></td></tr></template><tr class="total"><td>Together</td><td class="right mono" x-text="exact(eqDue.total_kobo)"></td></tr></table>
+            <button class="btn" style="margin-top:14px" x-show="has('ledger.write')" :disabled="busy" @click="eqWrite()" x-text="ptMayPost() ? 'Put it in the books' : 'Send for approval'"></button></div></template></div></template></div>
+    </section>
+    <section class="ac-sheet" x-show="!eqOn && !eqGoneOn">
+      <header><div><h2>Equipment</h2></div><div class="row"><button class="btn sm ghost" x-show="eqL.items.length" @click="eqCSV()"><i x-icon="download"></i>CSV</button><button class="btn sm" x-show="has('ledger.write')" @click="eqStart()">Add equipment</button></div></header>
+      <template x-for="e in paged('equipment', eqL.items)" :key="e.id"><div class="ac-row" :class="e.gone_on && 'off'"><span class="nm"><span x-text="e.name"></span>
+        <small x-text="[e.gone_on ? 'Gone on ' + fmtDate(e.gone_on) + ', ' + e.gone_number : 'Cost ' + exact(e.cost_kobo) + ', ' + exact(e.month_kobo) + ' a month', e.last_month ? 'taken off up to ' + monthLabel(e.last_month) : '', e.place, e.serial].filter(Boolean).join(', ')"></small></span>
+        <span class="mono" x-text="exact(e.worth_kobo)"></span><span class="row" x-show="has('ledger.write') && !e.gone_on"><button class="btn sm quiet" @click="eqStart(e)" :aria-label="'Change ' + e.name">Change</button><button class="btn sm quiet" @click="eqLeave(e)" :aria-label="'Sold or scrapped: ' + e.name">Sold or scrapped</button></span></div></template>
+      <div class="pager" x-pager="['equipment', eqL.items]"></div>
+      <p class="ac-nil" x-show="!eqL.items.length">Nothing is on the list yet. Add generators, air conditioners, furniture and vehicles, and each month’s depreciation is worked out for you.</p>
+      <template x-for="c in eqL.checks.filter(c => !c.ok)" :key="c.key"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="c.name + ': the books say ' + signed(c.books_kobo) + ', this list ' + signed(c.party_kobo)"></b><small>Something was bought and isn’t on the list, or is on the list and isn’t in the books.</small></span><button class="btn sm ghost" @click="openLedger(c.key)">Open the account</button></div></template>
+    </section>
+  </div></template>
+
+  <!-- ==== Profit by department ==== -->
+  <template x-if="actab==='departments' && dp"><div>
+    <template x-if="dpOn"><form class="ac-sheet" @submit.prevent="dpSave()">
+      <header><div><h2>How costs are shared</h2><p>Only this page uses it. The books stay as they are, and closed months keep the rules they had.</p></div></header>
+      <div class="ac-pad"><div class="form"><label>From the start of <input type="month" x-model="dpR.month" required></label>
+          <label>Shared costs <select x-model="dpR.spread"><option value="income">Spread by what each department earns</option><option value="none">Keep apart, on their own line</option></select></label></div>
+        <template x-for="(r, n) in dpR.rows" :key="r.key"><fieldset class="po-line dp-line"><legend x-text="r.name"></legend>
+          <template x-for="c in dpRules.centres" :key="c.key"><label><span x-text="c.name"></span> <span class="dp-pct"><input inputmode="decimal" x-model="r.pct[c.key]" placeholder="0" :aria-label="r.name + ', part of ' + c.name + ' in percent'"><i>%</i></span></label></template>
+          <p class="ac-diff" :class="dpSum(r) === 10000 ? 'on' : 'off'" aria-live="polite" x-text="dpSum(r) === 10000 ? 'All of it is given.' : bpText(dpSum(r)) + ' of 100% is given.'"></p>
+          <button type="button" class="btn sm quiet" @click="dpR.rows.splice(n, 1)" :aria-label="'Remove ' + r.name">Remove</button></fieldset></template>
+        <div class="form" style="margin-top:16px"><label>Add an account <select x-model="dpAdd" @change="dpPut()"><option value="">Choose</option><template x-for="a in dpChoices()" :key="a.key"><option :value="a.key" x-text="a.name"></option></template></select></label>
+          <label class="wide">Why this way? <input x-model="dpR.note" maxlength="300" required placeholder="Meter readings in November"></label></div>
+        <p class="ac-note">An account that isn’t here stays under “Not given to a department”.</p>
+        <div class="row"><button class="btn" :disabled="busy || !dpReady()" x-text="ptMayPost() ? 'Share costs this way' : 'Send for approval'"></button><button type="button" class="btn ghost" @click="dpOn = false">Cancel</button></div></div></form></template>
+    <template x-if="!dpOn"><div>
+      <template x-if="dpWaiting()"><section class="ac-sheet ac-fix"><header><div><h2>New sharing rules wait for approval</h2><p x-text="'From ' + fmtDate(dpWaiting().from_date) + ', by ' + dpWaiting().created_name + ': ' + dpWaiting().note"></p></div></header>
+        <template x-for="s in dpShares(dpWaiting())" :key="s.key"><div class="ac-row"><span class="nm"><span x-text="s.name"></span><small x-text="s.text"></small></span></div></template>
+        <div class="ac-pad row"><button class="btn" x-show="ptMayApprove(dpWaiting())" :disabled="busy" @click="dpEnd(dpWaiting(), false)">Approve</button><button class="btn quiet" x-show="has('ledger.post')" :disabled="busy" @click="dpEnd(dpWaiting(), true)">Refuse</button></div></section></template>
+      <section class="ac-sheet">
+        <header><div><h2>Profit by department</h2><p>The same profit as in the books, shared among the departments that earn it.</p></div><div class="row"><button class="btn sm ghost" x-show="dp.centres.length" @click="dpCSV()"><i x-icon="download"></i>CSV</button><button class="btn sm" x-show="has('ledger.write') && dpRules" @click="dpStart()">Share the costs</button></div></header>
+        <dl class="ac-four"><div><dt>Profit, whole hotel</dt><dd class="mono" x-text="signed(dp.total.profit_kobo)"></dd></div><div><dt>Room nights sold</dt><dd class="mono" x-text="dp.rooms_sold + ' of ' + dp.rooms_available"></dd></div>
+          <div><dt>Room income, each room a night</dt><dd class="mono" x-text="exact(dp.revpar_kobo)"></dd></div><div><dt>Profit, each room a night</dt><dd class="mono" x-text="signed(dp.profit_par_kobo)"></dd></div></dl>
+        <p class="ac-nil" x-show="!dp.centres.length">Nothing was earned or spent on these days.</p>
+        <template x-if="dp.centres.length"><div class="ac-pad tablewrap" tabindex="0" role="region" aria-label="Profit by department"><table class="dp-table">
+          <thead><tr><th>Department</th><th class="right">Income</th><th class="right">Its own costs</th><th class="right">Left</th><th class="right">Of income</th><th class="right">Shared costs</th><th class="right">Profit</th><th class="right" x-show="dp.has_budget">Left, as planned</th></tr></thead>
+          <tbody><template x-for="c in dp.centres" :key="c.key"><tr><td><button class="lnk" :aria-expanded="dpAt === 'x' + c.key" @click="dpAt = dpAt === 'x' + c.key ? '' : 'x' + c.key" x-text="c.name"></button></td>
+            <td class="right mono" x-text="signed(c.income_kobo)"></td><td class="right mono" x-text="signed(c.cost_kobo)"></td><td class="right mono" x-text="signed(c.own_kobo)"></td><td class="right mono" x-text="c.income_kobo > 0 ? bpText(c.margin_bp) : ''"></td>
+            <td class="right mono" x-text="signed(c.shared_kobo)"></td><td class="right mono" x-text="signed(c.profit_kobo)"></td><td class="right mono" x-show="dp.has_budget" x-text="signed(c.budget_kobo)"></td></tr></template></tbody>
+          <tfoot><tr><td x-text="dp.total.name"></td><td class="right mono" x-text="signed(dp.total.income_kobo)"></td><td class="right mono" x-text="signed(dp.total.cost_kobo)"></td><td class="right mono" x-text="signed(dp.total.own_kobo)"></td><td class="right mono" x-text="dp.total.income_kobo > 0 ? bpText(dp.total.margin_bp) : ''"></td>
+            <td class="right mono" x-text="signed(dp.total.shared_kobo)"></td><td class="right mono" x-text="signed(dp.total.profit_kobo)"></td><td class="right mono" x-show="dp.has_budget" x-text="signed(dp.total.budget_kobo)"></td></tr></tfoot></table></div></template>
+        <template x-if="dpNone().cost_kobo || dpNone().income_kobo"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="exact(Math.abs(dpNone().cost_kobo - dpNone().income_kobo)) + ' isn’t given to a department'"></b><small>No approved rule says where it belongs, so it stands on its own line. The profit of the others is higher than it really is.</small></span></div></template>
+      </section>
+      <template x-for="c in dp.centres.filter(c => dpAt === 'x' + c.key)" :key="c.key"><section class="ac-sheet"><header><div><h2 x-text="c.name"></h2></div></header>
+        <template x-for="l in c.lines" :key="l.key"><button class="ac-row" @click="openLedger(l.key)"><span class="nm"><span x-text="l.name"></span><small x-text="(l.income ? 'Income' : 'Cost') + (dp.has_budget ? ', planned ' + exact(l.budget_kobo) : '')"></small></span><span class="mono" x-text="signed(l.kobo)"></span></button></template>
+        <template x-if="c.shared_kobo"><div class="ac-row"><span class="nm"><span x-text="c.key === 'shared' ? 'Spread over the departments' : 'Its part of the shared costs'"></span></span><span class="mono" x-text="signed(c.shared_kobo)"></span></div></template></section></template>
+      <template x-if="dp.rules.length && dpRules"><details class="ac-sheet ac-agree"><summary>How the costs are shared</summary>
+        <template x-for="r in dp.rules" :key="r.id"><div><p class="ac-pad ac-note" x-text="'From ' + fmtDate(r.from_date) + ', by ' + r.created_name + ', approved by ' + r.approved_name + ': ' + r.note + (r.spread === 'income' ? '. Shared costs follow income.' : '. Shared costs are kept apart.')"></p>
+          <template x-for="s in dpShares(r)" :key="s.key"><div class="ac-row"><span class="nm"><span x-text="s.name"></span><small x-text="s.text"></small></span></div></template></div></template></details></template>
+    </div></template>
+  </div></template>
+
+  <!-- ==== Stock in money ==== -->
+  <template x-if="actab==='stock'"><div>
+    <div class="ac-tools"><div class="ac-seg" role="group" aria-label="Show"><button :aria-pressed="svView==='value'" @click="svShow('value')">Value</button><button x-show="has('ledger.write')" :aria-pressed="svView==='deliveries'" @click="svShow('deliveries')">What deliveries cost</button><button x-show="has('ledger.write')" :aria-pressed="svView==='counts'" @click="svShow('counts')">Signed counts</button><button :aria-pressed="svView==='sorting'" @click="svShow('sorting')">Sorting</button></div></div>
+    <template x-if="svView==='value' && sv"><div>
+      <p class="ac-note sv-only"><b>For comparison only.</b> The books still count goods as a cost on the day they are bought. Nothing here changes them. That is for your accountant to decide, after a full count.</p>
+      <template x-if="!sv.starts"><section class="ac-sheet ac-pad"><h2>Start with a count</h2><p>Count everything in the store, then write down what those goods cost, from the suppliers’ bills. From then on each delivery comes in at its own cost, and what is sold or used leaves at the average.</p>
+        <button class="btn" x-show="has('ledger.write')" @click="svShow('counts').then(() => svStart())">Sign a count</button></section></template>
+      <template x-if="sv.starts"><div>
+        <p class="alert" x-show="sv.from > period().from" x-text="'The first count was signed on ' + fmtDate(sv.starts) + ', so these figures start on ' + fmtDate(sv.from) + '.'"></p>
+        <section class="ac-sheet" x-show="sv.unvalued.length"><header><div><h2 x-text="sv.unvalued.length + (sv.unvalued.length === 1 ? ' item can’t be valued' : ' items can’t be valued')"></h2><p>They are left out of every figure below, never guessed.</p></div></header>
+          <template x-for="u in sv.unvalued" :key="u.id"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="u.name"></b><small x-text="svWhy[u.why] + ', since ' + fmtDate(u.since) + (u.why === 'no_cost' ? '.' : '. Count the store and sign a new count.')"></small></span>
+            <button class="btn sm ghost" x-show="has('ledger.write')" @click="svShow(u.why === 'no_cost' ? 'deliveries' : 'counts')" x-text="u.why === 'no_cost' ? 'Type its cost' : 'Signed counts'"></button></div></template></section>
+        <section class="ac-sheet"><header><div><h2>What the store holds</h2></div><button class="btn sm ghost" @click="svCSV()"><i x-icon="download"></i>CSV</button></header>
+          <dl class="ac-four"><div><dt>At the start</dt><dd class="mono" x-text="exact(sv.total.opening.kobo)"></dd></div><div><dt>Received, less sent back</dt><dd class="mono" x-text="signed(sv.total.received.kobo - sv.total.sent_back.kobo)"></dd></div><div><dt>Used and lost</dt><dd class="mono" x-text="signed(sv.total.cost_kobo)"></dd></div><div><dt>At the end</dt><dd class="mono" x-text="exact(sv.total.closing.kobo)"></dd></div></dl>
+          <div class="ac-pad tablewrap" x-show="sv.items.length" tabindex="0" role="region" aria-label="What the store holds, by part"><table class="dp-table"><thead><tr><th x-text="svItems ? 'Item' : 'Part'"></th><th class="right">At the start</th><th class="right">Received</th><th class="right">Sent back</th><th class="right">Used</th><th class="right">Lost</th><th class="right">New count</th><th class="right">At the end</th></tr></thead>
+            <tbody><template x-for="r in (svItems ? paged('svitems', sv.items) : sv.parts)" :key="(r.id || '') + (r.key || '')"><tr><td><span x-text="r.name"></span><small x-show="svItems" x-text="r.id ? svQty(r.closing, r.unit) + ' left' : ''"></small></td><td class="right mono" x-text="exact(r.opening.kobo)"></td><td class="right mono" x-text="exact(r.received.kobo)"></td><td class="right mono" x-text="exact(r.sent_back.kobo)"></td><td class="right mono" x-text="signed(r.used.kobo)"></td><td class="right mono" x-text="signed(svLost(r))"></td><td class="right mono" x-text="signed(r.restated_kobo)"></td><td class="right mono" x-text="exact(r.closing.kobo)"></td></tr></template></tbody></table></div>
+          <div class="pager" x-show="svItems" x-pager="['svitems', sv.items]"></div>
+          <div class="ac-pad" x-show="sv.items.length"><button class="btn sm ghost" @click="svItems = !svItems" x-text="svItems ? 'Show the parts' : 'Show every item'"></button></div>
+          <template x-if="sv.unsorted"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="sv.unsorted + (sv.unsorted === 1 ? ' item isn’t sorted yet' : ' items aren’t sorted yet')"></b><small>Say which part of the store its category belongs to.</small></span><button class="btn sm ghost" @click="svShow('sorting')">Sort them</button></div></template></section>
+        <section class="ac-sheet" x-show="sv.outlets.length"><header><div><h2>What the drinks and food cost</h2><p>Only what is on the store’s list. A dish without its ingredients costs nothing here.</p></div></header>
+          <template x-for="o in sv.outlets" :key="o.name"><div class="ac-row"><span class="nm"><span x-text="o.name"></span><small x-text="'Sold ' + exact(o.sales_kobo) + ', goods in it ' + signed(o.cost_kobo)"></small></span><span class="mono" x-text="o.cost_bp < 0 ? '' : bpText(o.cost_bp)"></span></div></template></section>
+        <section class="ac-sheet"><header><div><h2>Beside the books</h2><p>What the profit of these days would be if goods counted only when they are used.</p></div></header>
+          <template x-if="!sv.policy"><p class="ac-nil">Say first which costs in the books are goods for the store, under Sorting.</p></template>
+          <template x-if="sv.policy"><div>
+            <div class="ac-row"><span class="nm"><span>Goods for the store, as the books count them now</span></span><span class="mono" x-text="signed(sv.books_kobo)"></span></div>
+            <div class="ac-row"><span class="nm"><span>The same, if only what was used counted</span></span><span class="mono" x-text="signed(sv.valued_kobo)"></span></div>
+            <div class="ac-row sum"><span class="nm"><span x-text="sv.change_kobo < 0 ? 'Profit would be lower by' : 'Profit would be higher by'"></span></span><span class="mono" x-text="exact(Math.abs(sv.change_kobo))"></span></div>
+            <template x-if="sv.outside_store"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="sv.outside_store > 0 ? exact(sv.outside_store) + ' was bought but never came into the store’s list' : exact(-sv.outside_store) + ' came into the store but isn’t in the books'"></b>
+              <small x-text="'Look for goods used at once, a delivery nobody entered, or a bill that hasn’t come. Goods that never went through the store stay a cost.' + (sv.not_billed ? ' ' + exact(sv.not_billed) + ' came on orders without a bill.' : '')"></small></span></div></template>
+            <p class="ac-pad ac-note" x-show="!sv.complete">Some items aren’t valued or sorted, so this comparison isn’t complete yet.</p>
+            <details class="ac-agree" x-show="sv.would_be.length"><summary>The entry it would take, for your accountant</summary><div class="tablewrap" tabindex="0" role="region" aria-label="The entry it would take"><table><thead><tr><th>Account</th><th class="right">Debit</th><th class="right">Credit</th></tr></thead><tbody><template x-for="(l, i) in sv.would_be" :key="i"><tr><td x-text="l.account"></td><td class="right mono" x-text="l.kobo > 0 ? exact(l.kobo) : ''"></td><td class="right mono" x-text="l.kobo < 0 ? exact(-l.kobo) : ''"></td></tr></template></tbody></table></div><p class="ac-pad ac-note">It is not written in the books.</p></details></div></template></section>
+      </div></template></div></template>
+
+    <template x-if="svView==='deliveries'"><section class="ac-sheet"><header><div><h2>What deliveries cost</h2><p>Goods on an order take the order’s price. Type the cost of the others from the bill, for the whole delivery.</p></div><label class="tick"><input type="checkbox" x-model="svAll" @change="svDeliveries()"> Show those with a cost too</label></header>
+      <template x-for="d in svDel" :key="d.move"><div><div class="ac-row"><span class="nm"><span x-text="d.item + ', ' + poQty(d.units) + ' ' + d.unit"></span><small x-text="[fmtDate(d.date), d.note, 'by ' + d.staff_name, d.cost_note].filter(Boolean).join(', ')"></small></span><span class="mono" x-text="d.known ? exact(d.kobo) : 'No cost yet'"></span>
+          <button class="btn sm ghost" x-show="svCostOn !== d.move" @click="svType(d)" x-text="d.known ? 'Take back' : 'Type its cost'" :aria-label="(d.known ? 'Take back the cost of ' : 'Type the cost of ') + d.item"></button></div>
+        <template x-if="svCostOn === d.move"><form class="ac-pad" @submit.prevent="svSave(d)"><div class="form"><label x-show="!svCost.undo">What all of it cost (₦) <input inputmode="decimal" x-model="svCost.amount" :required="!svCost.undo" x-init="$el.focus()"></label><label><span x-text="svCost.undo ? 'Why?' : 'Where it comes from'"></span> <input x-model="svCost.note" required maxlength="200" :placeholder="svCost.undo ? 'Wrong bill' : 'Bill number, or why it was free'"></label></div>
+          <div class="row"><button class="btn" :disabled="busy" x-text="svCost.undo ? 'Take it back' : 'Save the cost'"></button><button type="button" class="btn ghost" @click="svCostOn = 0">Cancel</button></div></form></template></div></template>
+      <p class="ac-nil" x-show="!svDel.length" x-text="svAll ? 'Nothing has come in since the last signed count.' : 'Every delivery since the last signed count has a cost.'"></p>
+      <div class="pager" x-pager="far.stockcosts || ['stockcosts', svDel]"></div></section></template>
+
+    <template x-if="svView==='counts' && svCount"><div>
+      <template x-if="svOn"><form class="ac-sheet" @submit.prevent="svSign()"><header><div><h2>Sign what the store holds now</h2><p>The quantities are what the system counts now. If one is wrong, count it in the store first. No cost is filled in for you: today’s price may not be what you paid.</p></div></header>
+        <div class="ac-pad"><template x-for="l in svLines" :key="l.item"><label class="sv-line"><span class="nm"><b x-text="l.name"></b><small x-text="poQty(l.units) + ' ' + l.unit" :class="l.units < 0 && 'neg'"></small></span><span class="sv-amt">₦ <input inputmode="decimal" x-model="l.amount" :aria-label="'What ' + poQty(l.units) + ' ' + l.unit + ' of ' + l.name + ' cost altogether'" placeholder="What all of it cost"></span></label></template>
+          <p class="ac-nil" x-show="!svLines.length">The store holds nothing yet. Receive or count goods first.</p>
+          <p class="ac-diff on" x-show="svLines.length" aria-live="polite" x-text="'Together ' + exact(svSum())"></p>
+          <label>Where the costs come from <input x-model="svNote" maxlength="300" required placeholder="Suppliers’ bills, October and November"></label>
+          <div class="row"><button class="btn" :disabled="busy || !svReady()" x-text="ptMayPost() ? 'Sign and start from it' : 'Send for approval'"></button><button type="button" class="btn ghost" @click="svOn = false">Cancel</button></div></div></form></template>
+      <template x-if="!svOn"><section class="ac-sheet"><header><div><h2>Signed counts</h2><p>The value is worked out from the last approved one.</p></div><button class="btn sm" x-show="has('ledger.write')" @click="svStart()">Sign a count</button></header>
+        <template x-for="o in svCount.openings" :key="o.id"><div class="ac-row" :class="o.status === 'refused' && 'off'"><span class="nm"><span x-text="fmtDate(o.date)"></span><small x-text="'By ' + o.created_name + (o.approved_name ? ', approved by ' + o.approved_name : '') + ': ' + o.note + (o.end_reason ? '. ' + o.end_reason : '')"></small></span><span class="chip" :class="{ waiting: 'hold', approved: 'clean' }[o.status] || ''" x-text="{ waiting: 'Waits for approval', approved: 'Approved', refused: 'Not used' }[o.status]"></span><span class="mono" x-text="exact(o.total_kobo)"></span>
+          <button class="btn sm" x-show="o.status === 'waiting' && ptMayApprove(o)" :disabled="busy" @click="svEnd(o, '')">Approve</button><button class="btn sm quiet" x-show="o.status === 'waiting' && has('ledger.post')" :disabled="busy" @click="svEnd(o, 'Refused')">Refuse</button></div></template>
+        <p class="ac-nil" x-show="!svCount.openings.length">Nobody has signed a count yet.</p></section></template></div></template>
+
+    <template x-if="svView==='sorting' && svSort"><form class="ac-sheet" @submit.prevent="svSortSave()"><header><div><h2>Sorting</h2><p x-text="svSort.now ? 'Approved by ' + svSort.now.approved_name + ' on ' + fmtDate(svSort.now.created_at) + '.' : 'Nothing is approved yet.'"></p></div></header>
+      <template x-if="svSort.waiting"><div class="ac-check look"><i x-icon="alert"></i><span class="nm"><b x-text="'A change by ' + svSort.waiting.created_name + ' waits for approval'"></b><small x-text="Object.entries(svSort.waiting.parts).map(([k, v]) => (k || 'no category') + ': ' + svSort.parts.find(p => p.key === v).name).join(', ')"></small></span><button type="button" class="btn sm" x-show="ptMayApprove(svSort.waiting)" :disabled="busy" @click="svSortApprove()">Approve</button></div></template>
+      <div class="ac-pad"><h3>Where each category belongs</h3><div class="form"><template x-for="c in svSort.categories" :key="c"><label><span x-text="c || 'No category'"></span> <select x-model="svParts[c]"><option value="">Not sorted</option><template x-for="p in svSort.parts" :key="p.key"><option :value="p.key" x-text="p.name" :selected="p.key === svParts[c]"></option></template></select></label></template></div>
+        <p class="ac-nil" x-show="!svSort.categories.length">The store has no items yet.</p>
+        <h3>Which costs in the books are goods for the store</h3><div class="sv-ticks"><template x-for="a in svSort.accounts.filter(a => a.active || svBought.includes(a.key))" :key="a.key"><label class="tick"><input type="checkbox" :value="a.key" x-model="svBought"> <span x-text="a.name"></span></label></template></div>
+        <div class="row" x-show="has('ledger.write')"><button class="btn" :disabled="busy" x-text="ptMayPost() ? 'Save' : 'Send for approval'"></button></div></div></form></template>
+  </div></template>
+
+  <!-- ==== Salaries ==== -->
+  <template x-if="actab==='salaries' && pay"><div>
+    <div class="ac-tools"><label>Month <input type="month" x-model="payMonth" :max="today.slice(0, 7)" @change="payMonth && loadSalaries()"></label></div>
+    <template x-if="pay.journal"><section class="ac-sheet"><header><div><h2 x-text="'Salaries, ' + monthLabel(pay.month)"></h2><p x-text="pay.journal.number + (pay.journal.status === 'posted' ? ' is in the books.' : ' waits for approval.')"></p></div><button class="btn sm ghost" @click="showAccounts('journals')">Open journals</button></header>
+      <div class="ac-pad tablewrap" tabindex="0" role="region" aria-label="Salaries by department"><table class="dp-table"><thead><tr><th>Department</th><th class="right">People</th><template x-for="c in payCols" :key="c[0]"><th class="right" x-text="c[1]"></th></template><th class="right">To pay out</th></tr></thead>
+        <tbody><template x-for="l in pay.lines" :key="l.centre"><tr><td x-text="l.name"></td><td class="right mono" x-text="l.people || ''"></td><template x-for="c in payCols" :key="c[0]"><td class="right mono" x-text="exact(l[c[0]])"></td></template><td class="right mono" x-text="exact(l.net_kobo)"></td></tr></template></tbody>
+        <tfoot><tr><td>Together</td><td class="right mono" x-text="pay.total.people || ''"></td><template x-for="c in payCols" :key="c[0]"><td class="right mono" x-text="exact(pay.total[c[0]])"></td></template><td class="right mono" x-text="exact(pay.total.net_kobo)"></td></tr></tfoot></table></div>
+      <p class="ac-pad ac-note">When you pay staff, write it as a journal that takes it from Salaries Owed, not as an expense, or it counts twice. To correct the month, reverse the journal and write it again.</p></section></template>
+    <template x-if="!pay.journal"><form class="ac-sheet" @submit.prevent="paySave()"><header><div><h2 x-text="'Salaries, ' + monthLabel(payMonth)"></h2><p>Totals for each department, never one person’s pay. The system doesn’t work out tax, pension or housing fund: type what your accountant worked out.</p></div>
+        <label class="btn sm ghost">Read a CSV file<input type="file" class="sr" accept=".csv,text/csv" @change="payFile($event)"></label></header>
+      <div class="ac-pad"><div class="tablewrap" tabindex="0" role="region" aria-label="Salaries by department"><table class="bg-grid"><thead><tr><th>Department</th><th class="right">People</th><template x-for="c in payCols" :key="c[0]"><th class="right" x-text="c[1]"></th></template><th class="right">To pay out</th></tr></thead>
+          <tbody><template x-for="r in payRows" :key="r.centre"><tr><td x-text="r.name"></td><td><input inputmode="numeric" x-model="r.people" :aria-label="r.name + ', people'"></td><template x-for="c in payCols" :key="c[0]"><td><input inputmode="decimal" x-model="r[c[0]]" :aria-label="r.name + ', ' + c[1]"></td></template><td class="right mono" :class="payNet(r) < 0 && 'neg'" x-text="signed(payNet(r))"></td></tr></template></tbody>
+          <tfoot><tr><td>Together</td><td></td><template x-for="c in payCols" :key="c[0]"><td class="right mono" x-text="exact(payTotal(c[0]))"></td></template><td class="right mono" x-text="signed(payTotal('net'))"></td></tr></tfoot></table></div>
+        <p class="alert" role="alert" x-show="paySure" x-text="paySure + '. Take those out first, or save anyway if they are something else.'"></p>
+        <div class="row" style="margin-top:16px"><button class="btn" :disabled="busy || !payReady()" x-text="paySure ? 'Save anyway' : ptMayPost() ? 'Put it in the books' : 'Send for approval'"></button></div>
+        <p class="ac-note">A file may only have these columns: department, people, gross, paye, pension, housing fund, advances, employer pension.</p></div></form></template>
+  </div></template>
+
+  <!-- ==== Budget ==== -->
+  <template x-if="actab==='budget' && bg"><div>
+    <div class="ac-tools"><div class="ac-when"><button class="mstep" aria-label="Year before" :disabled="bgOn" @click="bgStep(-1)"><i x-icon="back"></i></button><b aria-live="polite" x-text="monthLabel(bg.months[0]) + ' – ' + monthLabel(bg.months[11])"></b><button class="mstep fwd" aria-label="Year after" :disabled="bgOn" @click="bgStep(1)"><i x-icon="back"></i></button></div>
+      <label x-show="!bgOn">Up to <select x-model.number="bgMonth"><template x-for="(m, i) in bg.months" :key="m"><option :value="i" x-text="monthLabel(m)" :selected="i === bgMonth"></option></template></select></label>
+      <span class="ac-act" x-show="!bgOn"><button class="btn sm ghost" x-show="bg.rows.length" @click="bgCSV()"><i x-icon="download"></i>CSV</button><button class="btn sm" x-show="has('ledger.write')" @click="bgWrite()" x-text="bg.id ? 'Change the budget' : 'Write a budget'"></button></span></div>
+    <template x-if="bgOn"><form class="ac-sheet" @submit.prevent="bgSave()">
+      <header><div><h2 x-text="'Budget ' + bgYear"></h2><p>What you plan to earn and spend each month, before tax. It never touches the books.</p></div><button type="button" class="btn sm ghost" @click="bgWrite('last')">Start from last year’s figures</button></header>
+      <div class="ac-pad"><div class="tablewrap" tabindex="0" role="region" aria-label="Planned amounts"><table class="bg-grid"><thead><tr><th>Account</th><template x-for="m in bg.months" :key="m"><th class="right" x-text="monthLabel(m)"></th></template><th></th></tr></thead>
+        <tbody><template x-for="(r, n) in bgRows" :key="r.key"><tr><td><span x-text="r.name"></span><button type="button" class="btn sm quiet" @click="bgFill(r)" :aria-label="'Same every month for ' + r.name">Same every month</button></td><template x-for="(m, i) in bg.months" :key="m"><td><input inputmode="decimal" x-model="r.plan[i]" :aria-label="r.name + ', ' + monthLabel(m)"></td></template>
+          <td><button type="button" class="btn sm quiet" @click="bgRows.splice(n, 1)" :aria-label="'Remove ' + r.name">Remove</button></td></tr></template></tbody></table></div>
+        <div class="form" style="margin-top:16px"><label>Add an account <select x-model="bgAdd" @change="bgPut()"><option value="">Choose</option><template x-for="a in bgChoices()" :key="a.key"><option :value="a.key" x-text="a.name"></option></template></select></label><label class="wide">Note (optional) <input x-model="bgNote" maxlength="200"></label></div>
+        <div class="row"><button class="btn" :disabled="busy || !bgRows.length" x-text="ptMayPost() ? 'Make it the budget' : 'Send for approval'"></button><button type="button" class="btn ghost" @click="bgOn = false">Cancel</button></div></div></form></template>
+    <template x-if="!bgOn"><div>
+      <section class="ac-sheet ac-fix" x-show="bg.waiting"><header><div><h2 x-text="'Version ' + bg.waiting + ' waits for approval'"></h2><p x-text="bg.status === 'approved' ? 'The approved one is shown below until then.' : 'It is shown below.'"></p></div><button class="btn" x-show="ptMayApprove(bg.status === 'waiting' ? bg : { created_by: 0 })" :disabled="busy" @click="bgApprove()">Approve</button></header></section>
+      <section class="ac-sheet"><header><div><h2>Planned and actual</h2><p x-text="bg.id ? 'Version ' + bg.version + ', by ' + bg.created_name + (bg.approved_name ? ', approved by ' + bg.approved_name : '') + (bg.note ? '. ' + bg.note : '') : 'No budget for this year yet. The actual figures are here already.'"></p></div></header>
+        <p class="ac-nil" x-show="!bg.rows.length">Nothing was planned, and nothing happened.</p>
+        <div class="ac-pad tablewrap" x-show="bg.rows.length" tabindex="0" role="region" aria-label="Planned and actual"><table><thead><tr><th>Account</th><th class="right" x-text="monthLabel(bg.months[bgMonth]) + ', planned'"></th><th class="right">Actual</th><th class="right">Year so far, planned</th><th class="right">Actual</th><th class="right">Difference</th></tr></thead>
+          <template x-for="side in [true, false]" :key="side"><tbody><tr class="bg-head"><th colspan="6" x-text="side ? 'Income' : 'Costs'"></th></tr>
+            <template x-for="l in bgLines().filter(l => l.income === side)" :key="l.key"><tr><td><button class="lnk" @click="openLedger(l.key)" x-text="l.name"></button></td><td class="right mono" x-text="exact(l.plan)"></td><td class="right mono" x-text="signed(l.actual)"></td><td class="right mono" x-text="exact(l.planYear)"></td><td class="right mono" x-text="signed(l.actualYear)"></td><td class="right mono" :class="bgDiff(l) < 0 && 'neg'" x-text="bgWords(bgDiff(l))"></td></tr></template>
+            <tr class="total"><td x-text="side ? 'All income' : 'All costs'"></td><td class="right mono" x-text="exact(bgTotal(side, 'plan'))"></td><td class="right mono" x-text="signed(bgTotal(side, 'actual'))"></td><td class="right mono" x-text="exact(bgTotal(side, 'planYear'))"></td><td class="right mono" x-text="signed(bgTotal(side, 'actualYear'))"></td><td></td></tr></tbody></template>
+          <tfoot><tr><td>Left over</td><template x-for="f in ['plan','actual','planYear','actualYear']" :key="f"><td class="right mono" x-text="signed(bgTotal(true, f) - bgTotal(false, f))"></td></template><td></td></tr></tfoot></table></div></section></div></template>
   </div></template>
 
   <!-- ==== Closing ==== -->

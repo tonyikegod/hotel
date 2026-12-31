@@ -23,11 +23,12 @@ const (
 )
 
 type entry struct {
-	id    int64
-	key   string // the name, as Key writes it
-	core  string // without "hotel", "suites" and its own town or state
-	state int16
-	has   uint16
+	singular string // normalized hotel type, shared across all name comparisons
+	id       int64
+	key      string // the name, as Key writes it
+	core     string // without "hotel", "suites" and its own town or state
+	state    int16
+	has      uint16
 	// its town is called like its state: "Kano, Kano"
 	capital bool
 }
@@ -78,7 +79,7 @@ func words2(s string) map[string]bool {
 // place belong here, never places that are merely close to each other.
 var samePlace = map[string]string{
 	"portharcourt": "port harcourt", "ph": "port harcourt", "phc": "port harcourt", "p h": "port harcourt", "v i": "victoria island", "vi": "victoria island",
-	"abj": "abuja", "fct": "abuja", "f c t": "abuja", "calaba": "calabar", "yenegoa": "yenagoa", "abakiliki": "abakaliki",
+	"cross river": "cross river", "crossriver": "cross river", "akwaibom": "akwa ibom", "a ibom": "akwa ibom", "aibom": "akwa ibom", "river state": "rivers state", "short let": "shortlet", "short lets": "shortlets", "abj": "abuja", "fct": "abuja", "f c t": "abuja", "federal capital territory": "abuja", "calaba": "calabar", "yenegoa": "yenagoa", "abakiliki": "abakaliki",
 	"oshogbo": "osogbo", "ogbomoso": "ogbomosho", "shagamu": "sagamu", "otta": "ota", "ilesha": "ilesa", "ife": "ile ife", "ile ife": "ile ife", "ileife": "ile ife", "nassarawa": "nasarawa",
 	"ikotekpene": "ikot ekpene", "ijebuode": "ijebu ode", "adoekiti": "ado ekiti", "birninkebbi": "birnin kebbi", "g r a": "gra",
 	"lekki phase one": "lekki phase 1", "wuse ii": "wuse 2", "garki ii": "garki 2",
@@ -97,7 +98,7 @@ var placeStarts = func() map[string]bool {
 }()
 
 // townAlso are short names of towns, used only where a place is meant.
-var townAlso = map[string]string{"benin": "benin city", "ado": "ado ekiti", "kebbi": "birnin kebbi"}
+var townAlso = map[string]string{"benin": "benin city", "bini": "benin city", "ado": "ado ekiti", "kebbi": "birnin kebbi"}
 
 // plain writes words one way: small letters, "Mama's" as one word, and each
 // place by one spelling.
@@ -168,6 +169,7 @@ func newFinder(ctx context.Context, g *Store, rev int64) (*finder, error) {
 		}
 		x := rest{plain(name), plain(city), plain(lga), plain(address)}
 		e.state, e.has, e.key = f.stateNo(state), uint16(has), strings.Join(x.name, " ")
+		e.singular = sameKind(e.key)
 		k := strings.Join(x.city, " ")
 		e.capital = e.state > 0 && f.states[k] == e.state
 		if at := e.state; at > 0 && k != "" && !e.capital {

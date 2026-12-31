@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"sync"
 )
 
 // Smaller map squares (T76). The map file holds shops, landmarks and names in
@@ -67,6 +68,8 @@ func appendField(out []byte, num uint64, body []byte) []byte {
 	return append(out, body...)
 }
 
+var squeezers = sync.Pool{New: func() any { w, _ := gzip.NewWriterLevel(io.Discard, 7); return w }}
+
 // slimTile takes and gives a gzipped square.
 func slimTile(z int, packed []byte) ([]byte, error) {
 	r, err := gzip.NewReader(bytes.NewReader(packed))
@@ -99,9 +102,11 @@ func slimTile(z int, packed []byte) ([]byte, error) {
 		return nil, nil
 	}
 	var small bytes.Buffer
-	w, _ := gzip.NewWriterLevel(&small, 7)
+	w := squeezers.Get().(*gzip.Writer) // each has most of a megabyte: not a new one for every square
+	w.Reset(&small)
 	w.Write(out)
 	w.Close()
+	squeezers.Put(w)
 	return small.Bytes(), nil
 }
 

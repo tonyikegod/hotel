@@ -11,7 +11,8 @@ import (
 // counted apart.
 
 // Outcomes, the first that fits.
-//   - audit: the stored position and the approval or address don't agree
+//   - audit: the stored position and the approval or address don't agree, or
+//     the address changed since the position was approved
 //   - building, street: approved by a person, and how exact
 //   - address: no street address, so no position can be approved
 //   - review: a proposed position waits for a person
@@ -33,15 +34,19 @@ var coverScopes = map[string]string{
 }
 
 // outcomesSQL gives each hotel its outcome. It goes through the positions
-// once and joins them (T146).
-func outcomesSQL(scope string) string {
-	return `WITH scope AS (SELECT id,name,address,city,CASE state WHEN '' THEN '` + NoState + `' ELSE state END state,address_ok,lat_e6,lng_e6,pin_precision FROM hotels WHERE ` + coverScopes[scope] + `),
+// once and joins them (T146), and reads only what the index hotels_map holds
+// (T232): names and addresses are for the few that are shown.
+func outcomesSQL(scope string) string { return outcomesFor(coverScopes[scope]) }
+
+// outcomesFor is outcomesSQL for the hotels a condition names.
+func outcomesFor(where string) string {
+	return `WITH scope AS (SELECT id,CASE state WHEN '' THEN '` + NoState + `' ELSE state END state,address_ok,lat_e6,lng_e6,pin_precision,pin_stale FROM hotels WHERE ` + where + `),
 	 seen AS (SELECT p.hotel_id,sum(p.status='candidate') proposals,sum(p.status='approved') approvals,
 	  max(p.status='approved' AND p.lat_e6=s.lat_e6 AND p.lng_e6=s.lng_e6 AND p.precision=s.pin_precision) agrees
 	  FROM pins p JOIN scope s ON s.id=p.hotel_id WHERE p.status IN ('candidate','approved') GROUP BY p.hotel_id),
-	 result AS (SELECT s.id,s.name,s.address,s.city,s.state,coalesce(e.proposals,0) proposals,CASE
+	 result AS (SELECT s.id,s.state,coalesce(e.proposals,0) proposals,CASE
 	  WHEN s.lat_e6 IS NOT NULL OR s.lng_e6 IS NOT NULL OR coalesce(e.approvals,0)>0 THEN
-	   CASE WHEN e.approvals=1 AND e.agrees=1 AND s.address_ok=1 AND s.pin_precision IN ('building','street') THEN s.pin_precision ELSE 'audit' END
+	   CASE WHEN e.approvals=1 AND e.agrees=1 AND s.pin_stale=0 AND s.address_ok=1 AND s.pin_precision IN ('building','street') THEN s.pin_precision ELSE 'audit' END
 	  WHEN s.address_ok!=1 THEN 'address'
 	  WHEN coalesce(e.proposals,0)>0 THEN 'review'
 	  ELSE 'none' END outcome
@@ -73,6 +78,10 @@ func (g *Store) Coverage(ctx context.Context, scope string) (Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	return keep(ctx, g, "coverage|"+scope, func(ctx context.Context) (Row, error) { return g.coverage(ctx, scope) })
+}
+
+func (g *Store) coverage(ctx context.Context, scope string) (Row, error) {
 	states, err := g.rows(ctx, coverageSQL(scope))
 	if err != nil {
 		return nil, err
@@ -109,15 +118,36 @@ func (g *Store) CoverageHotels(ctx context.Context, scope, outcome, state string
 		return nil, problem("choose one of the lists")
 	}
 	page, size = max(page, 1), min(max(size, 1), 50)
-	const where = ` FROM result WHERE outcome=?1 AND (?2='' OR state=?2)`
-	var total int64
-	if err := g.DB.QueryRowContext(ctx, outcomesSQL(scope)+`SELECT count(*)`+where, outcome, state).Scan(&total); err != nil {
-		return nil, err
-	}
-	page = min(page, lastPage(total, size))
-	rows, err := g.rows(ctx, outcomesSQL(scope)+`SELECT id,name,address,city,state,proposals`+where+` ORDER BY state,city,name,id LIMIT ?3 OFFSET ?4`, outcome, state, size, (page-1)*size)
+	// The whole list, in order, once: then every page of it is a few hotels.
+	type line struct{ id, proposals int64 }
+	list, err := keep(ctx, g, "coverage list|"+scope+"|"+outcome+"|"+state, func(ctx context.Context) ([]line, error) {
+		rows, err := g.DB.QueryContext(ctx, outcomesSQL(scope)+`SELECT r.id,r.proposals FROM result r JOIN hotels h ON h.id=r.id WHERE r.outcome=?1 AND (?2='' OR r.state=?2) ORDER BY r.state,h.city,h.name,r.id`, outcome, state)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []line
+		for rows.Next() {
+			var x line
+			if err := rows.Scan(&x.id, &x.proposals); err != nil {
+				return nil, err
+			}
+			out = append(out, x)
+		}
+		return out, rows.Err()
+	})
 	if err != nil {
 		return nil, err
+	}
+	total := int64(len(list))
+	page = min(page, lastPage(total, size))
+	rows := []Row{}
+	for _, x := range list[min((page-1)*size, len(list)):min(page*size, len(list))] {
+		h, err := g.rows(ctx, `SELECT id,name,address,city,CASE state WHEN '' THEN '`+NoState+`' ELSE state END state,? proposals FROM hotels WHERE id=?`, x.proposals, x.id)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, h...)
 	}
 	return Row{"rows": rows, "total": total, "page": page, "size": size}, nil
 }

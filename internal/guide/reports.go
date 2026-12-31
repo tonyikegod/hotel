@@ -3,10 +3,11 @@ package guide
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 // Reasons a guest can give, in the order the page lists them.
-var Reasons = []struct{ Key, Text string }{{"closed", "It has closed down"}, {"contact", "The phone number is wrong"}, {"place", "The address or map is wrong"}, {"photo", "A photo is not of this hotel"}, {"fake", "It is not a real hotel"}, {"mine", "I work here and want it corrected or removed"}, {"other", "Something else"}}
+var Reasons = []struct{ Key, Text string }{{"closed", "It has closed down"}, {"contact", "The phone number is wrong"}, {"number", "I know its phone number"}, {"place", "The address or map is wrong"}, {"photo", "A photo is not of this hotel"}, {"fake", "It is not a real hotel"}, {"mine", "I work here and want it corrected or removed"}, {"other", "Something else"}}
 
 // ReportHotel keeps what a guest says is wrong with a public listing. Nothing
 // changes until a person has looked, so nobody can take a rival off the site.
@@ -20,6 +21,11 @@ func (g *Store) ReportHotel(ctx context.Context, hotel int64, why, note string) 
 	}
 	if note = clean(note, 500); why == "other" && note == "" {
 		return problem("write a few words about what is wrong")
+	}
+	if why == "number" && !strings.ContainsAny(note, "0123456789") {
+		return problem("write the hotel’s phone number")
+	} else if why == "number" { // kept with the other reports about its phone
+		why, note = "contact", "We have none. A guest says: "+note
 	}
 	return g.tx(ctx, false, func(tx *sql.Tx) error {
 		var n, open int

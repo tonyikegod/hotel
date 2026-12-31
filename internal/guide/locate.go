@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -782,9 +783,14 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 // LocateProgress is where the finder stands: every hotel, the open or last
 // run, its speed and when it should finish.
 func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
+	p, err := keep(ctx, g, "locate progress", g.locateProgress)
+	return maps.Clone(p), err // the console adds to it
+}
+
+func (g *Store) locateProgress(ctx context.Context) (Row, error) {
 	all, err := g.rows(ctx, `SELECT count(*) hotels,
 	 coalesce(sum(lat_e6 IS NOT NULL),0) verified,
-	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building'),0) verified_exact,
+	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building' AND pin_stale=0),0) verified_exact,
 	 coalesce(sum(lat_e6 IS NULL AND address_ok=1),0) addressed_without
 	 FROM hotels WHERE lifecycle!='archived' AND tenant_id IS NULL`)
 	if err != nil {
@@ -846,7 +852,7 @@ const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='
 	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
 	 SELECT CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END state, count(*) hotels,
 	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
-	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
+	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building' AND h.pin_stale=0),0) verified_exact,
 	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,coalesce(sum(w.weak),0) weak,
 	 count(u.hotel_id) unmatched
 	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id AND h.lat_e6 IS NULL LEFT JOIN u ON u.hotel_id=h.id
@@ -855,7 +861,7 @@ const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='
 // LocateStates is how much of each state has a position: approved, waiting
 // for a person by class, and not found by the last run.
 func (g *Store) LocateStates(ctx context.Context) ([]Row, error) {
-	return g.rows(ctx, statesSQL)
+	return keep(ctx, g, "locate states", func(ctx context.Context) ([]Row, error) { return g.rows(ctx, statesSQL) })
 }
 
 // toCheck is a proposed position a person may still decide. The + keeps SQLite
@@ -868,6 +874,12 @@ const toCheck = `p.status='candidate' AND p.class!='' AND h.lifecycle!='archived
 func (g *Store) LocateCandidates(ctx context.Context, class, state string, page, size int) (Row, error) {
 	size = min(max(size, 1), 50)
 	page = max(page, 1)
+	return keep(ctx, g, fmt.Sprintf("candidates|%q|%q|%d|%d", class, state, page, size), func(ctx context.Context) (Row, error) {
+		return g.locateCandidates(ctx, class, state, page, size)
+	})
+}
+
+func (g *Store) locateCandidates(ctx context.Context, class, state string, page, size int) (Row, error) {
 	where, args := toCheck, []any{}
 	if class != "" {
 		where, args = where+` AND p.class=?`, append(args, class)

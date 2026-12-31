@@ -68,6 +68,9 @@ At least 299 questions, all right, are needed before anyone may say "99%".
 200 are not enough. 1,000 are better, spread over states, small towns,
 misspellings and shared names.
 
+For places, facilities and questions that should be asked back, use
+`hms search people` instead: [search-people.md](search-people.md).
+
 ## The frozen start
 
 Main at `d5e559c`, made-up directories, cgo test driver.
@@ -87,3 +90,28 @@ Question files: dev `sha256 f7aa819e…a3de8f`, holdout `sha256 b9d0d4bb…2617c
 The test prints the full sum, so a changed question shows.
 
 Speed is in `docs/agentC-discovery-completion.md`.
+
+## Written questions (T210)
+
+`internal/guide/made/questions.txt` has 390 questions as people type them, for
+every state and Abuja: towns, parts of towns, "Aba Road" traps, slips, Pidgin,
+facilities, money, dates, people, "near me", two places at once, hotels whose
+names contain such words, and questions with nothing to find. Each says what
+must happen. Written and committed **before** search was changed
+(`sha256 48535fac…73e853`).
+
+They are asked of the real results page: the address is opened, a redirect is
+followed, and what the page shows is judged against the records. One question
+counts as right only if everything asked of it is.
+
+- Half (218, by a hash of the question) is for finding faults. The other half
+  (172) is only counted; its misses are never printed.
+- `made/fresh.txt` is a second set of 60, written after the changes and scored
+  once before anything in it was put right.
+- **They are not independent people.** The same program wrote the questions and
+  the search. They show what search can read, not how often real guests will be
+  satisfied. The 300 questions by people are still needed.
+
+```bash
+HMS_QUESTIONS=20000 go test -tags devsqlite -run 'TestQuestions$' -v ./internal/cloud
+```

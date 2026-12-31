@@ -45,3 +45,45 @@ function coverage() { return { ...feed(p => '/guide/coverage?' + query({ scope: 
 
 function coverageHotels() { return { ...feed(p => p.outcome ? '/guide/coverage/hotels?' + query({ scope: p.scope, outcome: p.outcome, state: p.in, page: p.cpage }) : null, { main: false }), OUTCOME,
   steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ cpage: n }) }; } }; }
+
+// The audit of exact positions (T220). An open audit shows how much is
+// done, never how it goes. "99%" is written only when the server says so.
+const WRONGS = { near: 'Close by, not at the pin', street: 'Only the right street', place: 'Another part of town, town or state', other: 'Another hotel or branch', gone: 'Closed, moved or renamed' };
+const AUDITS = { open: ['Open', 'blue'], finished: ['Finished', 'good'], given_up: ['Given up', 'warn'] };
+const outOf = (n, all) => all ? (Math.floor(n * 10000 / all) / 100) + '%' : '0%'; // rounded down: 98.996% is not 99%
+
+function mapAudits() { return { ...feed(() => '/guide/map-audits', { rows: false }), WRONGS, AUDITS, outOf, f: { size: 299, purpose: '', left_out: '', again: false }, end: '', faults: {},
+  now() { return this.d && this.d.rows.find(x => x.status === 'open'); },
+  day(t) { return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; },
+  low(x) { return (Math.floor(x * 10000) / 100).toFixed(2) + '%'; },
+  async draw() {
+    if (!await this.ask('Draw ' + plural(Number(this.f.size), 'position') + '?', 'The server picks them by chance and writes the list down. It can’t be changed or drawn again quietly: one that is given up stays here with the reason.', 'Draw')) return;
+    if (await this.act('/guide/map-audits', { ...this.f, size: Number(this.f.size) }, 'Drawn. People can start to look')) { this.f.purpose = ''; this.reload(); }
+  },
+  async finish(x) {
+    const left = x.size - x.decided;
+    if (!await this.ask('Finish this audit?', left ? plural(left, 'position') + ' not decided yet will count as not right.' : 'The result is worked out and kept as it is.', 'Finish', left > 0)) return;
+    if (await this.act('/guide/map-audits/' + x.id + '/finish', { statement: this.end, early: left > 0 }, 'Finished')) { this.end = ''; this.reload(); }
+  },
+  async drop(x) { if (await this.ask('Give this audit up?', 'It has no result, stays in the list with your reason, and no claim can be made until another one is finished.', 'Give up', true) && await this.act('/guide/map-audits/' + x.id + '/give-up', { why: this.end }, 'Given up')) { this.end = ''; this.reload(); } },
+  async wrong(x) { if (this.faults[x.id]) { delete this.faults[x.id]; return; } try { this.faults[x.id] = (await this.api('GET', '/guide/map-audits/' + x.id + '/faults')).rows; } catch (e) { this.toast(e.message, true); } },
+  spot(x) { return 'https://www.openstreetmap.org/?mlat=' + x.lat_e6 / 1e6 + '&mlon=' + x.lng_e6 / 1e6 + '#map=18/' + x.lat_e6 / 1e6 + '/' + x.lng_e6 / 1e6; } }; }
+
+const DOUBT = { place: 'Place', rough: 'Not exact', disputed: 'Disputed', reported: 'Guest', address: 'Address', spot: 'Same spot' };
+function doubts() { return { ...feed(p => '/guide/doubts?' + query({ page: p.dpage }), { main: false }), DOUBT,
+  steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ dpage: n }) }; } }; }
+
+// What the directory really knows, and the lists of work behind it (T233).
+// A share is rounded down and always beside what it is a part of.
+function truth() { return { ...feed(p => '/guide/truth?' + query({ state: p.state, by: p.by }), { main: true, rows: false }),
+  got(d) { d.kinds.forEach(k => { WORK[k.key] = k.name; }); },
+  part(n, all) { return all ? Math.floor(n * 100 / all) + '%' : '–'; },
+  of(n, all) { return number(n) + ' of ' + number(all) + ' (' + this.part(n, all) + ')'; },
+  place(n) { return n === 'FCT' ? 'Abuja (FCT)' : n; },
+  booked() { const b = this.d ? this.d.book : {}; return this.p.state ? b[this.p.state] || 0 : Object.values(b).reduce((a, n) => a + n, 0); },
+  open(k, town) { this.set({ kind: k, town: town || '', wpage: '' }); this.$nextTick(() => { const el = document.getElementById('work'); if (el) el.scrollIntoView({ block: 'start' }); }); } }; }
+const WORK = {};
+function work() { return { ...feed(p => p.kind ? '/guide/truth/work?' + query({ kind: p.kind, state: p.state, town: p.town, page: p.wpage }) : null, { main: false }),
+  title() { return WORK[this.p.kind] || ''; },
+  file() { this.save('/guide/truth/file?' + query({ kind: this.p.kind, state: this.p.state, town: this.p.town }), 'hotels-to-check.csv'); },
+  steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ wpage: n }) }; } }; }

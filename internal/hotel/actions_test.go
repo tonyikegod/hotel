@@ -19,7 +19,9 @@ var dynamicActions = map[string][]string{
 	`"folio_" + l.Kind`:                    {"folio_charge", "folio_payment", "folio_discount", "folio_refund"},
 	`"guest_help_" + in.Do`:                {"guest_help_wrote", "guest_help_looking", "guest_help_resolved", "guest_help_note", "guest_help_took", "guest_help_gave_back", "guest_help_urgent", "guest_help_not_urgent"}, // T190; the VPS refuses anything else
 	`"invoice_" + req.Status`:              {"invoice_paid", "invoice_unpaid", "invoice_void"},
+	`p.Kind + "_account"`:                  {"company_account", "supplier_account"},
 	`"power_" + state`:                     {"power_on", "power_off"},
+	`"stock_count_" + v.Status`:            {"stock_count_approved", "stock_count_refused"},
 	`"stock_" + req.Kind`:                  {"stock_receive", "stock_issue", "stock_count"},
 	`strings.ReplaceAll(action, "-", "_")`: {"check_in", "check_out", "cancel", "no_show"},
 	`"department_" + action.Kind`: {"department_request", "department_approve", "department_cancel",

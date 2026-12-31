@@ -162,3 +162,60 @@ func TestMaintenanceRequests(t *testing.T) {
 		t.Fatalf("VPS copy differs:\n%+v\n%+v", a, b)
 	}
 }
+
+func TestHousekeepingPreservesMaintenanceHold(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{t: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}
+	h := newTestHotel(t, c)
+	seed(t, h, "101", "102")
+	rooms, err := h.ListRooms(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roomID := rooms[0].ID
+	staffID, err := h.CreateStaffNamed(ctx, "bisi", "bisi", "password-bisi", "housekeeping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := Actor{ID: staffID, Name: "bisi"}
+	first, err := h.ReportFault(ctx, FaultReport{RoomID: roomID, Title: "Pipe leak", OutOfOrder: true}, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := h.ReportFault(ctx, FaultReport{RoomID: roomID, Title: "Broken lock", OutOfOrder: true}, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertHeld := func() {
+		t.Helper()
+		for _, status := range []string{"dirty", "cleaning", "clean", "inspected"} {
+			if _, err := h.SetHousekeeping(ctx, roomID, status, ""); err == nil {
+				t.Fatalf("housekeeping bypassed active maintenance hold with %s", status)
+			}
+			if got := roomHK(t, h, roomID); got != "out_of_order" {
+				t.Fatalf("room state after rejected %s: %s", status, got)
+			}
+		}
+		av, err := h.Availability(ctx, "2026-12-12", "2026-12-13", false)
+		if err != nil || len(av) != 1 || av[0].Free != 1 {
+			t.Fatalf("held room must not be sold: %+v, %v", av, err)
+		}
+	}
+	assertHeld()
+	if _, err := h.SetHousekeeping(ctx, rooms[1].ID, "dirty", ""); err != nil {
+		t.Fatalf("unrelated room: %v", err)
+	}
+	if _, err := h.SetFaultOutOfOrder(ctx, first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	assertHeld()
+	if _, err := h.SetFaultOutOfOrder(ctx, second.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := roomHK(t, h, roomID); got != "dirty" {
+		t.Fatalf("released room must need cleaning: %s", got)
+	}
+	if _, err := h.SetHousekeeping(ctx, roomID, "clean", ""); err != nil {
+		t.Fatalf("cleaning after release: %v", err)
+	}
+}

@@ -90,8 +90,8 @@ func (h *Hotel) figures(ctx context.Context, from, to string) (PeriodFigures, ma
 	f.EarnedKobo, f.RoomsKobo, f.BarKobo, f.ReceivedKobo = rev.TotalKobo, rev.RoomsKobo, rev.BarRestaurantKobo, received
 	f.OccupancyPct, f.ADRKobo, f.RevPARKobo, f.SoldNights = s.OccupancyPct, s.ADRKobo, s.RevPARKobo, s.SoldRoomNights
 	f.Arrivals, f.Online = s.Arrivals, s.OnlineArrivals
-	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_kobo), 0), COUNT(*) FROM expenses
-		WHERE voided = 0 AND date >= ? AND date < ?`, from, to).Scan(&f.ExpensesKobo, &f.ExpenseCount); err != nil {
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_kobo), 0), COUNT(*) FROM `+spentRows+`
+		WHERE date >= ? AND date < ?`, from, to).Scan(&f.ExpensesKobo, &f.ExpenseCount); err != nil {
 		return f, nil, err
 	}
 	if f.ExpenseCount > 0 {

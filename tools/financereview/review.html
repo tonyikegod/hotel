@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Finance review · {{.Window.Property}}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#162f36;background:#f3f6f5;font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main,header div{max-width:68rem;margin:auto;padding:1.4rem}header{color:white;background:#103a3a;border-bottom:4px solid #61d5ae}header div{padding-block:1.8rem}header p{color:#dcf1e7}small{font-size:.85rem;letter-spacing:.04em;font-weight:700}h1{font-size:clamp(1.75rem,5vw,2.6rem);line-height:1.2;margin:.5rem 0;letter-spacing:-.035em}
+p,h2,dl{margin:0}h2{font-size:1.15rem}p{color:#425b63}section{padding:1.15rem;background:white;border:1px solid #cddedb;border-radius:14px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;margin-block:1rem}
+dl>div,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;column-gap:.8rem;border-bottom:1px solid #e0ebe9;padding:.65rem 0}dd{margin:0 0 0 auto;font-weight:650}dt{color:#374f56}
+strong{display:block;color:#105b50;font-size:clamp(1.45rem,4vw,2.05rem);margin:.25rem 0 .6rem;letter-spacing:-.025em}
+summary{cursor:pointer;color:#005a50;font-weight:700;padding:.8rem 0;min-height:48px}summary:focus-visible{outline:3px solid #96500a;outline-offset:3px}summary:hover{text-decoration:underline}
+.warn{background:#fff5da;border-color:#e4c680;color:#683c10}.warn p,.warn b{color:inherit}.warn div:last-child{border:0}.warn .row{border-color:#e4c680}
+aside{padding:1rem;border-left:4px solid #187367;background:#e4f1ed}footer{padding:1rem 0;color:#445962;font-size:.9rem}
+@media(max-width:31rem){main,header div{padding:1rem}section{padding:.9rem}}
+@media print{section{break-inside:avoid}body{background:white}header,header p{color:#103a3a}details>*{display:block}}
+</style>
+</head>
+<body>
+<header><div><small>GHMS &nbsp; / &nbsp; OFFLINE REVIEW</small>
+<h1>Finance review</h1><p>{{.Window.Property}} · As of {{.Window.AsOf}} · NGN</p></div></header>
+<main>
+<aside><b>Practice data only.</b> Nothing here changes your books or pays a supplier. Compare each amount with the original records.</aside>
+<div class="grid">
+<section><h2>Supplier bills still open</h2><strong>{{money .AP.Outstanding}}</strong>
+<dl><div><dt>Current</dt><dd>{{money (index .AP.Aging 0)}}</dd></div>
+<div><dt>1–30 days late</dt><dd>{{money (index .AP.Aging 1)}}</dd></div>
+<div><dt>31–60 days late</dt><dd>{{money (index .AP.Aging 2)}}</dd></div>
+<div><dt>61–90 days late</dt><dd>{{money (index .AP.Aging 3)}}</dd></div>
+<div><dt>Over 90 days late</dt><dd>{{money (index .AP.Aging 4)}}</dd></div>
+<div><dt>Disputed, included above</dt><dd>{{money .AP.Disputed}}</dd></div>
+<div><dt>Deposits held separately</dt><dd>{{money .AP.Deposits}}</dd></div></dl>
+<details><summary>Check bills and tax</summary>
+{{range .AP.Bills}}<div class="row"><b>{{.Supplier}} · {{.ID}}</b> {{if .Accepted}}{{if .Disputed}}Disputed{{else}}Reviewed{{end}}{{else}}Pending{{end}}</div>
+<p>Receipt {{.Receipt}} · Due {{.Due}}<br>Total {{money .Total}} · Tax {{money .Tax}}{{if .Accepted}}<br>Open {{money .Open}}{{end}}</p>{{else}}No matched bills.{{end}}
+<p>Tax on accepted invoices totals {{money .AP.Tax}}. This excludes adjustments and does not establish recoverable VAT.</p></details></section>
+<section><h2>Stock value · {{.Item}}</h2><strong>{{money .Inventory.Closing.Kobo}}</strong>
+<dl><div><dt>Opening stock</dt><dd>{{money .Inventory.Opening.Kobo}}</dd></div><div><dt>Received</dt><dd>{{money .Inventory.Received.Kobo}}</dd></div>
+<div><dt>Used after returns</dt><dd>{{money .Inventory.Consumed.Kobo}}</dd></div><div><dt>Waste</dt><dd>{{money .Inventory.Waste.Kobo}}</dd></div>
+<div><dt>Count gains</dt><dd>{{money .Inventory.CountGain.Kobo}}</dd></div>
+<div><dt>Count losses</dt><dd>{{money .Inventory.CountLoss.Kobo}}</dd></div>
+<div><dt>Cost less purchases expensed</dt><dd>{{optional .Inventory.ExpenseDifference}}</dd></div></dl>
+<details><summary>See cost by store</summary>{{range $name,$v:=.Inventory.Stores}}<div class="row">{{$name}}<b>{{money $v.Kobo}}</b></div>{{end}}<p>Transfers move cost between stores. The cost comparison includes waste and count losses.</p></details></section>
+</div>
+<section class="warn"><h2>What needs checking</h2>
+{{range .AP.Issues}}<div class="row"><b>{{.Source}}</b>{{.Reason}}</div>{{end}}
+<details open><summary>Differences from supplied balances</summary><p>Review amount less the supplied control. Check every non-zero difference. Unavailable means the comparison is missing.</p>
+<dl><div><dt>Suppliers</dt><dd>{{optional .AP.Difference}}</dd></div><div><dt>Stock</dt><dd>{{optional .Inventory.Difference}}</dd></div><div><dt>Asset</dt><dd>{{optional .Asset.Difference}}</dd></div></dl></details></section>
+<div class="grid">
+<section><h2>Asset · {{.AssetID}}</h2><strong>{{money .Asset.Closing}}</strong><p>Carrying value · {{.Asset.Location}}</p>
+<dl><div><dt>Opening</dt><dd>{{money .Asset.Opening}}</dd></div><div><dt>Acquisitions</dt><dd>{{money .Asset.Acquisitions}}</dd></div>
+<div><dt>Draft depreciation</dt><dd>{{money .Asset.Depreciation}}</dd></div><div><dt>Impairment</dt><dd>{{money .Asset.Impairment}}</dd></div><div><dt>Disposed value</dt><dd>{{money .Asset.Disposed}}</dd></div></dl></section>
+<section><h2>Budget · {{.Budget.Approved.Department}}</h2><strong>{{money .Budget.Delta}}</strong>
+<p>Actual less approved budget · {{.Budget.Approved.Account}}</p>
+<dl><div><dt>Approved v{{.Budget.Approved.Version}}</dt><dd>{{money .Budget.Approved.Kobo}}</dd></div>
+<div><dt>Actual</dt><dd>{{money .Budget.Actual}}</dd></div></dl>
+<p>{{.Budget.Approved.Note}}</p>{{if .Budget.Pending}}<p>A later draft is excluded.</p>{{end}}</section></div>
+<footer>Evidence {{.Revision}} · Recorded {{.ObservedAt}} · Policy {{.Window.Policy}}<br>These figures cover the supplied records only. Operating profit measures operating activity. Accounting net profit also includes other income, costs and tax recorded in the books.</footer>
+</main></body></html>

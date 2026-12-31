@@ -164,7 +164,7 @@ function app() {
     rs: null, reg: null, regView: null, regReq: [], rg: { from: '', to: '', night: '' }, registerList: [], printing: null,
 
     ...groupsPage(), // groups.js: group and multi-room bookings
-    ...expensesPage(), // expenses.js: expenses and the profit view
+    ...expensesPage(), ...companyDesk(), // expenses.js: expenses and the profit view
     // Accounts (T133) brings its own script and styles the first time it is
     // opened, so staff who never see it don't download them. They carry the
     // same fingerprint as app.js, so the offline copy has them too.
@@ -541,10 +541,10 @@ function app() {
       const ok = await this.run(() => this.api('POST', `/rooms/${this.tile.id}/housekeeping`, { status, note: this.hkNote }), 'Room ' + this.tile.number + ' is ' + label(status));
       if (ok) { this.tile = null; this.load(); }
     },
-    roomShow: '', homeTimer: null, paidNow: null,
+    roomShow: '', roomQuery: '', homeTimer: null, paidNow: null,
     roomFilters() {
       const b = this.board, n = k => b.filter(r => this.roomIs(r, k)).length;
-      return [['', 'All', b.length], ['ready', 'Ready', n('ready')], ['in', 'Guest in', n('in')], ...(n('owe') ? [['owe', 'Owes money', n('owe')]] : []), ['clean', 'To clean', n('clean')], ['ooo', 'Out of order', n('ooo')]];
+      return [['', 'All', b.length], ['ready', 'Ready', n('ready')], ['in', 'Guest in', n('in')], ...(n('owe') ? [['owe', 'Owes money', n('owe')]] : []), ['clean', 'To clean', n('clean')], ['ooo', 'Out of order', n('ooo')], ...(n('dnd') ? [['dnd', 'Do not disturb', n('dnd')]] : [])];
     },
     roomIs(r, k) {
       if (k === 'ready') return ['vacant', 'arriving'].includes(r.state) && ['clean', 'inspected'].includes(r.hk_status);
@@ -552,9 +552,13 @@ function app() {
       if (k === 'owe') return !!(r.current && this.owes[r.current.ref] > 0);
       if (k === 'clean') return ['dirty', 'cleaning'].includes(r.hk_status);
       if (k === 'ooo') return r.state === 'out_of_order';
+      if (k === 'dnd') return !!r.dnd;
       return true;
     },
-    roomsShown() { return this.roomShow ? this.board.filter(r => this.roomIs(r, this.roomShow)) : this.board; },
+    roomsShown() {
+      const q = this.roomQuery.trim().toLowerCase();
+      return this.board.filter(r => this.roomIs(r, this.roomShow) && (!q || [r.number, r.type_name].some(v => String(v || '').toLowerCase().includes(q))));
+    },
     // Two separate facts about a room: who is in it, and whether it is clean.
     roomState(r) { return { vacant: 'Empty', occupied: 'Guest in', due_out: 'Leaving today', arriving: 'Arriving today', out_of_order: 'Out of order', blocked: 'Blocked' }[r.state] || label(r.state); },
     hkRoom(s) { return { clean: 'Clean', dirty: 'To clean', cleaning: 'Cleaning', inspected: 'Inspected', out_of_order: 'Out of order' }[s] || label(s); },
@@ -602,7 +606,7 @@ function app() {
       this.bkFar = { page: pg.page, total: pg.total, size: pg.size, go: p => { this.bkPage = p; this.loadBookings(); } };
     },
     async loadFolio() {
-      this.regView = null;
+      this.regView = null; this.coOn = false;
       this.folio = await this.run(() => this.api('GET', '/bookings/' + this.param));
       if (this.folio) { this.loadRegSetup(); this.regView = await this.api('GET', `/bookings/${this.param}/registration`).catch(() => null); }
       if (!this.cor) this.loadCheckoutRules();

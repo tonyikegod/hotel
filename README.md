@@ -804,17 +804,24 @@ SMS text avoids "₦" and long dates so each message fits in a single
 ## Housekeeping: rooms to clean, inspection and supplies
 
 Each day a supervisor (front desk or admin) gives rooms out to housekeepers
-on the **Housekeeping** page. "Tick rooms to clean" ticks every dirty room
-nobody has yet; choose a housekeeper and press **Give ticked rooms**. Rooms
+on the **Housekeeping** page. Find rooms by number or type, then choose
+**Select matching unassigned dirty rooms**, or tick individual rooms. The
+selection count includes all pages; choose a housekeeper and press
+**Assign rooms**. Changing the day clears the selection, and rooms with
+started tasks or do-not-disturb are not selectable. Rooms out of order
+cannot be assigned for cleaning today. Rooms
 can be given out for today and up to 7 days ahead. A room not started yet
 can be moved to someone else (or taken back); a room already being cleaned
 can't.
 
 Housekeepers log in on a phone and land on **My rooms**: only their own
-rooms, each showing whether a guest is staying or leaving today.
+rooms, each showing whether a guest is staying or leaving today. Tap the
+status counters to filter the queue, search by room or housekeeper and
+use **View on hold** to see rooms which are out of order or do not disturb.
+A failed refresh shows a retry message instead of an empty task list.
 
-- **Start cleaning**, then **Done** (or straight to Done).
-- Done opens the room type's **standard supplies** (for example 2 soaps
+- **Start cleaning**, then **Finish cleaning** (or straight to Finish cleaning).
+- Finish cleaning opens the room type's **standard supplies** (for example 2 soaps
   and 1 toilet roll), already filled in. The housekeeper changes the numbers
   to what they really used, adds anything else, and can leave a note
   ("towel torn").
@@ -854,15 +861,19 @@ housekeeper can be given it under Setup → Roles & permissions.
 
 ## Maintenance requests
 
-Anyone on the staff can report a fault on the **Maintenance** page: in a room
+Anyone on the staff can report a fault on the **Repairs** page: in a room
 or somewhere else (the kitchen, the generator...), with how urgent it is
-(low, normal, high: today, urgent: now).
+(low, normal, high: today, urgent: now). The repair queue opens first and
+can be filtered by room across all pages; **Report a fault** opens the form.
+The Rooms board can search by room number or type, filter do-not-disturb
+rooms, and open a repair form with the selected room already filled in.
 
 - **Out of order.** Staff who look after rooms (housekeeping, front desk,
-  admin) can tick "take the room out of order" when reporting, or later on
-  the request. The room is then not sold. When the last request keeping it
-  out is fixed or cancelled, the room comes back as **dirty**, to be cleaned
-  after the work. A room that someone put back in use by hand is left alone.
+  admin) can place a maintenance hold when reporting, or later on the
+  request. The room is then not sold. Releasing a hold requires confirmation
+  and does not promise room readiness: other repair holds may remain. When
+  the last request keeping it out is fixed or cancelled, the room comes
+  back as **dirty** if it was still out of order, to be cleaned after the work.
 - **Giving the job out.** The front desk or admin gives it to a member of
   staff or to someone from outside ("Emeka (electrician)").
 - **Doing the job.** The person given the job presses **Start** and then
@@ -877,6 +888,10 @@ or somewhere else (the kitchen, the generator...), with how urgent it is
 - **Activity log.** Reports, giving jobs out, fixes (with cost),
   cancellations and out-of-order changes are recorded.
 - **VPS copy.** Requests are copied to the VPS like everything else.
+
+The task filters, assignment safeguards and repair hold confirmation have a
+small dependency-free JavaScript regression suite: run
+`node --test tools/test_staff_room_ops_ux.js` from the repository root.
 
 A repair cost is a note on the request. It is **not** added to Expenses
 automatically; record the payment there as usual.
@@ -1141,12 +1156,20 @@ everything else. The VPS sends the alert.
   hotel PC and are sent when it reconnects, marked "Delayed: this happened at
   14:05 while the hotel was offline". Events more than **6 hours** old by then
   are not sent at all, so an owner is not flooded after a long outage.
-- **Never twice.** The VPS remembers the last event it sent for each hotel, so
-  repeated uploads, a VPS restart or a hotel PC reconnecting never send an
-  alert again. (If the VPS crashes at the exact moment of sending, that one
-  alert can be lost instead.)
-- **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
-- **Delivery isolation.** Four bounded Telegram workers share 500 queue slots (125 per worker). Messages for the same chat retain arrival order; a slow delivery no longer blocks every other hotel. A busy worker can still delay chats assigned to that worker. Queue overflow and exhausted retries are logged, not guaranteed to be delivered, and queued messages are not durable across a VPS restart.
+- **When the queue is full.** Up to 300 messages can wait per chat.
+  The event reader advances only after enabled alerts are queued. It
+  retries failed pages every 30 seconds while running. A restart keeps
+  the saved position and queued messages. A hotel event still waiting
+  to enter the queue may need a new push or write to wake the reader.
+- **Delivery.** Up to eight chats can send at once, one message per chat.
+  A claim lasts 45 seconds. If Telegram accepts a message and its reply
+  is lost, a retry can deliver twice. Server acceptance does not prove
+  anyone read it. Waiting alerts normally expire after 12 hours. The
+  queue clears message text on completion or expiry and keeps the result
+  for seven days before periodic cleanup.
+- **Where to look.** Owners see waiting and missed counts in Alerts.
+  System health warns about full chats, failed sends and overdue replies.
+  Check the bot and the connection before resending.
 
 ## Daily email report and weekly digest
 
@@ -2074,6 +2097,12 @@ Once daily during synchronisation the hotel PC removes superseded change records
 
 ## Next
 
+Use [the stability evidence and rollback steps](docs/stability-final-proof.md)
+for the isolated capacity and physical recovery gates. The meter simulator
+is test-only. A lost network connection cannot establish loss of mains.
+The load generator requires numeric loopback and refuses off-origin
+redirects. No new service or environment setting is required.
+
 Review [the T159 audit and test plan](docs/ghms-engineering-2026-12-27.md).
 Pilot the PC update, changed quotes, interrupted payments and recovery with
 test credentials first. Verify a real settlement only during an approved pilot.
@@ -2178,11 +2207,21 @@ Use /signup. Only final confirmation registers a hotel. Register the Termii send
 
 **Accounts and QuickBooks (T133).** Accounts (staff app, for people who may see reports) is a double-entry journal worked out from what the hotel already records: each guest's bill day by day, payments and refunds, bar orders with the tax inside their prices, expenses, and cash over or short at the end of a shift. Nothing is typed twice and past months are there too. It opens with the profit and a bar for each day, then the trial balance as a T-account, debits facing credits, checked against the reports, the journal by account, CSV downloads, and account names that can be matched to the hotel's own QuickBooks. QuickBooks → Export makes a zip for QuickBooks Online (chart of accounts and journal entries as CSV, cut into files of under 1,000 rows) or QuickBooks Desktop (one IIF file). A calendar shows which days were sent. An exported day can't be exported twice; if a bill or an expense on it changes later, the page shows what changed and exports a correction. An export that was never imported can be undone. Guests' names are never in the files. Written journals are in the files; opening balances and stock on hand are not (stock is a cost when it is recorded as an expense). Tested against the formats Intuit documents, not yet in a real QuickBooks company. Code: `internal/hotel/books.go`, `quickbooks.go`.
 
-**The full ledger (T164).** Accounts is now a complete set of books for what the system covers. *Overview* sets what the hotel has against what it owes and the owner's money. *Statements* has profit and loss (beside the period before), balance sheet, cash flow, owner's money and the full trial balance, on screen, as CSV and as one PDF made offline, with a front page, notes and a place to sign (its fonts, Source Sans 3 and Outfit, are inside the program: `tools/pdffonts.py`). *Accounts* lists over 125 ready-made accounts and the hotel's own; each opens on its page with a running balance, and each line leads to the bill, shift or journal behind it. *Journals* records what daily work can't show (cash banked, a Paystack payout and its charges, equipment, loans, owner's money) in plain words; the debits and credits are worked out. A journal is written, approved and then never changed, only reversed; a hotel can insist on a second person. *Opening balances* are typed or read from a trial balance saved as CSV. *Closing* checks a month and keeps its figures as they were; the desk goes on working, and later changes to a closed month are brought into an open one by one journal. New permissions: write journals, approve and reverse, change accounts, close months (Admin by default). What the figures leave out is always listed: stock isn't valued yet, bank statements aren't matched yet, and there are no supplier bills or VAT to claim back. No accountant has reviewed it yet. Plan and measurements: [docs/accounting-engine-roadmap.md](docs/accounting-engine-roadmap.md). Code: `internal/hotel/journals.go`, `periods.go`, `statements.go`, `opening.go`, `ledger_chart.go`, `internal/staffapi/ledger.go`, `web/accounts.*`.
+**The full ledger (T164).** Accounts is now a complete set of books for what the system covers. *Overview* sets what the hotel has against what it owes and the owner's money. *Statements* has profit and loss (beside the period before), balance sheet, cash flow, owner's money and the full trial balance, on screen, as CSV and as one PDF made offline, with a front page, notes and a place to sign (its fonts, Source Sans 3 and Outfit, are inside the program: `tools/pdffonts.py`). *Accounts* lists over 125 ready-made accounts and the hotel's own; each opens on its page with a running balance, and each line leads to the bill, shift or journal behind it. *Journals* records what daily work can't show (cash banked, a Paystack payout and its charges, equipment, loans, owner's money) in plain words; the debits and credits are worked out. A journal is written, approved and then never changed, only reversed; a hotel can insist on a second person. *Opening balances* are typed or read from a trial balance saved as CSV. *Closing* checks a month and keeps its figures as they were; the desk goes on working, and later changes to a closed month are brought into an open one by one journal. New permissions: write journals, approve and reverse, change accounts, close months (Admin by default). What the figures leave out is always listed: stock isn't valued yet, and no VAT is claimed back by itself. No accountant has reviewed it yet. Plan and measurements: [docs/accounting-engine-roadmap.md](docs/accounting-engine-roadmap.md). Code: `internal/hotel/journals.go`, `periods.go`, `statements.go`, `opening.go`, `ledger_chart.go`, `internal/staffapi/ledger.go`, `web/accounts.*`.
 
 **Shorter web addresses (T119).** At sign-up, under the web address box, a hotel can tap one of up to six free addresses made from its name. For "Danny White Hotel": dannywhitehotel, danwhite, danny-white, dwhotel, dannyw, or with the town. Only free, allowed addresses are shown, and the owner can still type their own.
 
 **How email is sent (T118).** Integrations → Email (SMTP) → Change asks how the platform sends: a Gmail account, Google Workspace, Microsoft 365, Zoho, a sending service (Brevo, SendGrid, Mailgun, Postmark) or another mail server (custom SMTP, such as your web host's). Each way checks what it needs before saving. A Gmail account always sends from its own address, because Gmail blocks mail it sends from any other address (550 5.7.30, DKIM). Workspace and the others send from their own domain, and a custom server must be on the public internet. The password can be left empty when only the From address or port changes. "Check what Gmail checks" looks up the From domain's SPF, DKIM and DMARC records.
+
+**Is the map right? (T220)** Hotel checker → **Map audit** answers it with
+people, not with a guess. The server draws exact positions by chance, two
+people look at each without seeing the other's answer, and "99%" is said only
+when the numbers carry it (299 looked at and none wrong, 473 with one wrong).
+The claim ends by itself after six months or when many positions are new. How
+many hotels *have* an exact position is shown beside it as a different number.
+**Look again** lists checked positions with something against them, such as an
+address that changed since: those stop being exact until a person looks. How it
+works: `docs/geospatial-trust-architecture.md`, section 2b.
 
 **Placing hotels by hand (T143–T145).** Hotel checker → Map positions has "Needs a closer look" for thin matches; a directory record can make a link the hotel opens at its gate; the Pin desk gives staff one unplaced hotel after the other beside our own map. See [docs/locate.md](docs/locate.md).
 
@@ -2240,15 +2279,23 @@ kinds of work that each start a "work I want" post.
 
 **How a search is read (T187).** `internal/guide/plan.go` finds the place, what the hotel must have ("with a pool") and the words left; `ranking.go` puts the exact name first. A name or town in several states is asked about, not guessed. To see why a hotel comes where it does: `hms search why -data /var/lib/hms -q "hotels in Aba"`. To measure search on the directory (reads only): `hms search check -data /var/lib/hms -part holdout`. See [the standard](docs/discovery-quality-standard.md).
 
+**A whole sentence in the search box (T210).** "Hotel in Uyo for 2 this weekend under 30k" fills in the form: `internal/guide/trip.go` reads dates, people, rooms and money, and never makes up a date. Each result says why it is there (`reasons.go`). `hms search coverage -data /var/lib/hms` counts what the directory has and lacks by state (`-towns` by town), and `hms search doubts` lists public hotels whose address names another state, for a person to check. All only read. Evidence and what is left: [docs/agent3-discovery-completion.md](docs/agent3-discovery-completion.md).
+
 **Search, reports and health (T84).** The search box offers places and hotels while typing (`/api/suggest`, 300 requests a minute for each address) and forgives spelling (`internal/guide/search.go`); the page says when it shows something other than what was typed. Guests can report a listing, and ask to cancel from their receipt: the hotel is told and decides, nothing is cancelled by itself. Admin has System health (backups, disk, messages, payments, errors, features) and answers for reports and messages. Owners of a paid plan hear a month before their free time ends. What was checked for safety, and what wasn't: `docs/security.md`.
 
 **Collected hotels (T85).** `hms-hotels` on the VPS backs up, tests on a private copy, asks, and puts them on the site; `hms-hotels undo` goes back. See `docs/hotel-guide.md`.
+
+**The console (T230).** Press Ctrl K, or /, to go to any screen, hotel or payment. The menu has nine areas; Overview starts with what needs a person. Its look, checks and every screen: [docs/console-pinnacle-evidence.md](docs/console-pinnacle-evidence.md).
 
 **Hotel guide (T77).** Hotels that haven't signed up, by state, name, map and distance, with no booking. Off until `HMS_DIRECTORY=1`. The admin console counts visitors to the public pages, what they do and the most wanted hotels, as daily totals that don't say who anyone is. Imports, checking, ownership claims, invitations, going back and what isn't done: [docs/hotel-guide.md](docs/hotel-guide.md).
 
 **Our own map (T75).** The VPS holds one file with the whole map of Nigeria, `/var/lib/hms/map/nigeria.pmtiles` (about 1.3 GB), and serves small squares of it at `/map/<version>/<z>/<x>/<y>`. Browsers keep each square, so nothing is fetched twice, there is no map fee or API key, and visitors' map views no longer go to an outside map service. `hms-update` sets it up (a good file in `/root/map/nigeria.pmtiles` is moved into place, otherwise it is downloaded in the background) and the `hms-map` timer fetches a fresh one every month; a damaged or wrong download is refused and the old map stays. Refresh by hand with `sudo systemctl start hms-map` and see `journalctl -u hms-map -n 20`. Allow 5 GB of free disk. `HMS_MAP_FILE` gives another path, and `HMS_MAP_FILE=off` turns our map off. The map isn't in the nightly backups because it can be downloaded again.
 
 **Kept fast (T76).** Squares are sent without what the pages never draw (shops, landmarks, names in other languages, and buildings except close up), and the busiest are kept ready in memory (24 MB at most). The map's scripts come as one file, `map-own.js` (or `map-outside.js` without our map), joined when the server starts. The home page carries its stylesheet inside it, shows the nearest hotel before it fetches the map, and asks for the map's squares while the map's script is still on its way. A cookie named `near` (1, never a place) says this browser lets us see its location, so the page leaves room for the nearest hotel. Timings and how they were taken: `docs/speed-t76.md`.
+
+**The hotel map answers at once (T232).** Checked positions and the console's totals are kept in memory until the directory's file changes, whoever changed it (`internal/guide/kept.go`, `spots.go`). The page asks `/api/directory/view` once for a view a little bigger than the screen. Above the map, guests can find the hotels closest to an airport, a market or an area (`findplace.go`, our own map file). Before and after: [docs/map-speed-t232.md](docs/map-speed-t232.md).
+
+**What we really know (T233).** Console → Map → *Numbers and lists of work* counts what is checked and what isn't, by state, town and LGA, each number with what it is a part of, and lists what to put right next (`internal/guide/truth.go`; `hms search truth`, `hms search work`). A rounded point, the middle of an area or a point several hotels share is never approved as a building. `hms search people` lets people who don't work on search judge it ([how](docs/search-people.md)). Evidence: [docs/discovery-map-final-evidence.md](docs/discovery-map-final-evidence.md).
 
 The outside picture map below takes over by itself when there is no good file, when the squares or the drawing library don't load, and for places outside Nigeria.
 
@@ -2269,6 +2316,7 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
   - *Hotels nobody has placed on the map* are listed by the neighbourhood or town in their address, with no distance and a note that says why. A town's centre is never used as a hotel's place.
 - **Hotels near you in the big picture (T112).** Once a visitor's position is known (after a tap or from a recent result in this tab), the home page's big picture becomes a slider of up to 8 hotels near them: photo, name, distance, area and a few facilities or the price. Only hotels within 50 km with an approved position carry a distance; hotels of their area found by address follow with none. Before that, or with nothing near, it stays the drawing: never a hotel from another state. A hotel without a photo of its own shows the drawing, never another hotel's photo.
 - **The home page on a phone (T113).** The heading, then search with labelled location and search buttons on small phones, then the hotels near the visitor (or the drawing), then a small *Browse by state*. *Send my location on WhatsApp* is beside the hotels found. After the first quick position the phone's satellites are asked up to three more times, until the position is right to about 20 m; each better one quietly updates the list and the distances. The nearby and enhanced search styles are in `near.css`, which `near.js` loads, so the home page stays under 50 KB.
+- **Easier for a first-time guest (T224).** A town spelt like a much bigger one is answered *and* offered ("Did you mean Ikeja, Lagos?"), never swapped by itself. "Near" a landmark on our own map (an airport, a mall, a university) lists the hotels within 10 km first, with the distance, but only those whose position a person has checked; until there are any, the page says so. Search results for a place have the directory's map. Lagos and Abuja lead the home page's destinations. On a phone the first result starts about 360 px down instead of 520. "Directory listing" is now "Call to book" or "No online booking yet", and a hotel without a checked number offers a look on Google Maps, other hotels in the town, and a way for guests to send the number to the review list.
 - **A tidier home page (T115).** One spacing scale (56 px between sections on a computer, 40 on a phone), four popular destinations a row from 600 px wide, hotel features kept to one line (a feature that doesn't fit is left out, never cut), a quieter *Directory listing* label and three footer columns on a tablet.
 - **Share on WhatsApp (T110).** Every hotel near me, directory page, card and booking page opens WhatsApp with the hotel's name, address, map link and page ready to send; without an approved position the map link is left out. *Send my location on WhatsApp* on the home page finds the phone and opens WhatsApp with a map link to it. The visitor picks who gets it and presses send; the position doesn't pass through our server.
 - **Hotel positions (T109).** Console → *Hotel positions* counts, in all and by state, the hotels with an approved position, with only a proposed one, with a street address alone, and those a visitor can find by distance. *Look for more on our map* proposes a position where our own map has a hotel of that name in that state; where the map also has the road in its address within 300 m, it goes on a list where a person can open each, tick the right ones and approve up to 50 together. Nothing is approved by itself. After this update the server reads the map once more by itself, for roads and neighbourhoods: some minutes, in the background.
@@ -2309,7 +2357,38 @@ Messages to guests wait in `control.db` until sent, so a restart or an SMS outag
 
 In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@ghms.ng mailbox alias for Paystack when the owner has no email.
 
+### Directory response checks
+
+The guest server reads public cards in batches of up to 100 IDs. It checks
+publication status on each read and checks both coordinates for nearby
+results. Search scratch space and small render buffers can be reused.
+No changes to booking, prices, ranking weights or availability checks.
+
+Run `go test -run '^$' -bench '^BenchmarkGuestResponse$' -benchmem -benchtime=120x -count=3 -cpu=2 ./internal/cloud`.
+For the comparison copy guest_response_test.go to the same package on
+73fe327. Deterministic 8,000 hotels (SQL sequence 1..8000), warm in-process
+HTTP, Go 1.24.6 linux/amd64, modernc SQLite v1.38.2, AMD EPYC 9V74,
+about 9.7 GiB visible, virtual 20 GiB volume. No network or live guests.
+Median of three per-run p50 / p95 / p99 (microseconds) / bytes allocated per request.
+
+| Request | Before | After |
+|---|---|---|
+| Home | 1681 / 5101 / 9557 / 292440 | 1693 / 6688 / 14141 / 190029 |
+| Browse | 3716 / 8326 / 13241 / 748734 | 2666 / 7064 / 10126 / 344446 |
+| Town | 4475 / 10283 / 22489 / 615736 | 2744 / 7584 / 11888 / 402956 |
+| Hotel | 1790 / 6325 / 8356 / 417870 | 1434 / 4363 / 7087 / 212414 |
+| Suggest | 2990 / 5944 / 13071 / 710436 | 1219 / 1764 / 4886 / 93430 |
+
+Home showed worse tail times despite fewer allocated bytes. Recheck under
+controlled mixed load before drawing conclusions. These short runs on a
+shared host cannot establish a production latency or capacity guarantee.
+
 ### Directory operations
+
+During a room update the hotel stays listed but dated search and comparison
+withhold availability until a fresh read completes. A second change during
+that read requires another refresh. Guests can retry after the next directory
+pass. Booking still checks with the authoritative hotel.
 
 Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Listing and reviews tab shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
 
@@ -2377,6 +2456,20 @@ Run the normal `hms edge` service after pairing. Once a night, at a time of its 
 Run `hms doctor -data DIR` on the hotel PC or `hms doctor -vps` on the VPS with the service environment. These list configuration status without printing credentials. Add `-check` explicitly for harmless calls. Only the VPS checks messaging and payment accounts. The PC reads device status and checks local printers and its VPS. SMTP checks connectivity only. Next, complete the [pilot checklist](docs/pilot-checklist.md) on real equipment and accounts, recording costs and outcomes before ticking T09.
 
 The combined export includes outlets, menu recipes, departments, requests, the stock journal and daily room energy. Journal units are thousandths of a stock unit. Divide by 1,000 for the original quantity.
+
+**Companies that pay later (T222).** Accounts, **Companies**: add the company, how many days it has to pay, and the most it may owe (only someone who approves journals sets that; until then nothing can be charged). On a guest's bill, **Charge to a company** moves what the guest owes, or part of it, to the company; the guest can check out, and the money isn't counted as received. When the company pays, enter it with any withholding tax it kept back and tick the bills it settles. Credit notes, disputes and debts that will never be paid are written on the same page. **Who is late** shows each company by how late it is on any day, and compares the total with the books. Statements download as CSV. The permission **Charge a guest's bill to a company** is the admin's until you give it to the front desk. Code: `internal/hotel/parties.go`, `internal/staffapi/parties.go`, `web/company.js`.
+
+**Suppliers, orders and deliveries (T222, T223).** Accounts, **Suppliers**: a supplier's bill is a cost on its date and is paid later; it is in Expenses and Profit too. **Orders** are written, approved and received line by line; what the store holds goes into its count. A bill for more than what came needs a reason, and whoever approves it sees the difference. The same invoice number can't be entered twice. The program never pays anyone. Code: `internal/hotel/purchases.go`.
+
+**Equipment and budget (T223).** **Equipment** lists what the hotel owns, and each month's depreciation is worked out from what you typed: cost, worth at the end, how many months. Ask your accountant for those. **Budget** keeps a plan for each month of the financial year beside the actual figures; changing it makes a new version. In **Cash shifts**, a manager notes whether a cash difference is accepted or to be paid back. When "a second person must approve every journal" is on, it covers all of these. Questions for the accountant: [docs/finance-pinnacle-decisions.md](docs/finance-pinnacle-decisions.md); what was tested: [docs/finance-pinnacle-evidence.md](docs/finance-pinnacle-evidence.md).
+
+**Stock value (T225).** *Accounts, Stock value* shows what the store holds in money, for comparison only: the books still count goods as a cost when they are bought. Count the store, sign the count with what those goods cost, and sort your categories. A delivery on an order takes the order's price; type the cost of any other under *What deliveries cost*. An item that can't be valued is named with the reason and left out, never guessed. *Suppliers, No bill yet* lists goods that came and weren't billed on any day.
+
+**Departments (T226).** Profit for rooms, each bar and restaurant, and services. *Share the costs* says which part of diesel, salaries or cleaning belongs where, from a month on; closed months keep the rules they had. What no rule covers stands on its own line, so the total is always the profit in the books.
+
+**Salaries (T227).** Type a month's totals for each department, or read them from a CSV file with only these columns: department, people, gross, paye, pension, housing fund, advances, employer pension. The system doesn't work out tax or pension. One journal is written; reverse it to correct the month. When staff are paid, write a journal that takes the money from Salaries Owed, not an expense. Seeing this needs its own permission, "See and write a month's salaries by department".
+
+**Statements of account.** Open a company or a supplier, choose the dates and download a PDF with the hotel's logo, or a CSV file.
 
 ### Check a bank statement in Accounts
 

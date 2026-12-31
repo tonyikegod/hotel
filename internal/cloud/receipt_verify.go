@@ -24,10 +24,10 @@ func receiptVerificationCode(secret string, tenant int64, ref, token string) str
 func receiptFingerprint(secret string, rc receipt) string {
 	logo := sha256.Sum256(rc.Logo)
 	data, _ := json.Marshal(struct {
-		Tenant                                        int64
+		Tenant                                         int64
 		Ref, Hotel, Guest, Status, In, Out, Room, Logo string
-		Total, Tax, Paid, Refunded, Balance           int64
-		Lines                                         []receiptLine
+		Total, Tax, Paid, Refunded, Balance            int64
+		Lines                                          []receiptLine
 	}{
 		rc.Tenant.ID, rc.Booking.Ref, rc.Tenant.Name, rc.Booking.Guest.Name,
 		rc.Booking.Status, rc.Booking.CheckIn, rc.Booking.CheckOut, rc.Booking.RoomType,

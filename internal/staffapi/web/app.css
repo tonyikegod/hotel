@@ -738,6 +738,35 @@ input,select,textarea{border-radius:12px}
 .login .forgot{margin-top:14px}.login .forgot summary{color:var(--link);font-size:var(--t-small);cursor:pointer}.login .forgot p{margin:8px 0 0}
 .dailyreg{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;border-left:4px solid var(--brass)}.dailyreg h2{margin:0 0 4px}.dailyreg p{margin:0;max-width:62ch}.dailyreg form{align-items:flex-end;gap:10px}.dailyreg label{margin:0}
 
+/* Room operations: compact, keyboard-accessible task filters and action queues. */
+.ops-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:16px}
+.ops-tools>label{flex:1 1 180px;max-width:340px;min-width:0}
+.ops-tools>label input,.ops-tools>label select{width:100%}
+.ops-tools>.small{align-self:center}
+.ops-stat{color:var(--text);font:inherit;text-align:left;cursor:pointer;width:100%;min-width:0}
+.ops-stat .v,.ops-stat .l{display:block}
+.ops-stat:hover{border-color:var(--accent)}
+.ops-stat[aria-pressed="true"],.ops-tools .btn[aria-pressed="true"],.note .btn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--acc-bg)}
+.ops-stat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ops-selection{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;background:var(--surface-2)}
+.ops-selection>.small{margin-left:auto}
+.ops-hold{color:var(--bad);background:var(--bad-bg);font-size:var(--t-small);font-weight:600;border-radius:var(--r-sm);padding:8px 10px;margin:8px 0;overflow-wrap:anywhere}
+.ops-repair{border-inline-start:4px solid var(--line-2);overflow-wrap:anywhere}
+.ops-repair.ops-urgent,.ops-repair.ops-repair-hold{border-inline-start-color:var(--bad)}
+.ops-location{margin:0 0 4px;font-weight:600}
+.ops-repair>.spread{align-items:flex-start;margin-bottom:8px}
+.ops-fault-form textarea{resize:vertical;min-height:76px}
+@media(max-width:600px){
+  .ops-tools>label{flex-basis:100%;max-width:none}
+  .ops-stats{gap:8px}
+  .ops-stat{padding:12px}
+  .ops-selection{align-items:stretch}
+  .ops-selection>.row,.ops-selection>.btn{width:100%}
+  .ops-selection>.row>.btn{flex:1 1 120px}
+  .ops-selection>.small{margin-left:0;width:100%}
+  .ops-repair>.row>.btn{flex:1 1 120px}
+}
+
 /* One receipt template for preview and print; no external assets. */
 .receipt-preview{display:block;position:fixed;inset:0;z-index:5000;overflow:auto;background:var(--bg,#e8edf1);padding:16px;color:var(--text,#17232c)}
 .receipt-toolbar{max-width:640px;margin:0 auto 20px;padding:16px;border-radius:12px;background:var(--panel,#fff);border:1px solid var(--line,#ccd5db);display:grid;gap:10px}

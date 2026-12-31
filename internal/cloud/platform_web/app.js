@@ -71,19 +71,24 @@ function loadMap(){
   document.head.append(css,s);
  });
 }
-// Ask for the map's squares before its code is here: the same zoom and centre
-// that Leaflet will choose in drawNear, so each is then ready in the browser.
-function squaresAhead(box,a,b){
- const {own,bounds,zoom}=box.dataset;if(!own)return;
- const [w,s,e,n]=bounds.split(',').map(Number);
- if([a,b].some(p=>p[0]<s||p[0]>n||p[1]<w||p[1]>e))return;
- const at=([lat,lng])=>[(lng+180)/360,.5-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI/2],p=at(a),q=at(b);
- const W=box.clientWidth,H=box.clientHeight,[px,py]=tripPad;
- const z=Math.min(tripZoom,Math.floor(Math.log2(Math.min((W-2*px)/256/Math.abs(p[0]-q[0]),(H-2*py)/256/Math.abs(p[1]-q[1])))));
- if(!(z>=5))return;
- const d=Math.min(z-1,+zoom),size=256*2**z/2**d,span=(i,len)=>{const c=(p[i]+q[i])/2*256*2**z;return [Math.floor((c-len/2)/size),Math.floor((c+len/2)/size)]};
- const [x0,x1]=span(0,W),[y0,y1]=span(1,H);
+// A place on the flat map of the world, from 0 to 1 each way.
+const flat=(lat,lng)=>[(lng+180)/360,.5-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI/2];
+// Ask for the map's squares before its code is here: with the zoom and centre
+// that Leaflet will use, each is then ready in the browser.
+function squaresAt(box,z,c){
+ const {own,zoom}=box.dataset,d=Math.min(z-1,+zoom),size=256*2**z/2**d,span=(i,len)=>[-1,1].map(k=>Math.floor((c[i]*256*2**z+k*len/2)/size));
+ if(!own||d<0)return;
+ const [x0,x1]=span(0,box.clientWidth),[y0,y1]=span(1,box.clientHeight);
  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)fetch(own+d+'/'+x+'/'+y).catch(()=>{});
+}
+// The view that drawNear will choose for two places.
+function squaresAhead(box,a,b){
+ if(!box.dataset.own)return;
+ const [w,s,e,n]=box.dataset.bounds.split(',').map(Number);
+ if([a,b].some(p=>p[0]<s||p[0]>n||p[1]<w||p[1]>e))return;
+ const p=flat(...a),q=flat(...b),[px,py]=tripPad;
+ const z=Math.min(tripZoom,Math.floor(Math.log2(Math.min((box.clientWidth-2*px)/256/Math.abs(p[0]-q[0]),(box.clientHeight-2*py)/256/Math.abs(p[1]-q[1])))));
+ if(z>=5)squaresAt(box,z,[(p[0]+q[0])/2,(p[1]+q[1])/2]);
 }
 const tripPad=[64,52],tripZoom=15;
 const whenIdle=f=>{const go=()=>(window.requestIdleCallback||setTimeout)(f);document.readyState==='complete'?go():addEventListener('load',go)};

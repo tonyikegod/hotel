@@ -174,7 +174,14 @@ func (s *Server) pollLoop(ctx context.Context) {
 		for _, req := range pr.Requests {
 			resps = append(resps, s.handle(ctx, req))
 		}
-		if err := s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil); err != nil {
+		// The work is done here, so a lost answer is worth a second try: the
+		// guest is waiting for it. The VPS ignores one it already has.
+		err = s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil)
+		if err != nil && !errors.Is(err, errUnauthorized) {
+			sleep(ctx, 500*time.Millisecond)
+			err = s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil)
+		}
+		if err != nil {
 			// The VPS caller will time out; any hold we made expires by itself.
 			s.log.Warn("could not send replies", "err", err)
 		}
@@ -325,8 +332,8 @@ func (s *Server) pushLoop(ctx context.Context) {
 			if err := s.do(ctx, http.MethodPost, link.PathChanges, link.ChangeBatch{Changes: batch}, &st); err != nil {
 				break // offline: try again on the next tick
 			}
-			if st.LastSeq <= after {
-				break // VPS did not move forward; avoid a tight loop
+			if st.LastSeq <= after || st.LastSeq > batch[len(batch)-1].Seq {
+				break // Never compact data beyond the batch just sent.
 			}
 			s.mu.Lock()
 			s.pushedSeq = st.LastSeq

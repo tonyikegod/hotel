@@ -114,8 +114,8 @@ func (h *Hotel) VoidExpense(ctx context.Context, id int64, reason string) (Expen
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var voided bool
-		var date string
-		err := tx.QueryRow(`SELECT voided, date FROM expenses WHERE id = ?`, id).Scan(&voided, &date)
+		var date, method string
+		err := tx.QueryRow(`SELECT voided, date, method FROM expenses WHERE id = ?`, id).Scan(&voided, &date, &method)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -124,6 +124,9 @@ func (h *Hotel) VoidExpense(ctx context.Context, id int64, reason string) (Expen
 		}
 		if voided {
 			return &Error{"bad_state", "that expense is already voided"}
+		}
+		if method == paidLater {
+			return &Error{"bad_state", "this is a supplier's bill: undo it on the supplier's account"}
 		}
 		if err := monthOpen(tx, date); err != nil {
 			return err
@@ -242,8 +245,8 @@ func (h *Hotel) Expenses(ctx context.Context, from, to string) (ExpenseReport, e
 	if _, err := h.stay(from, to, false); err != nil {
 		return r, err
 	}
-	rows, err := h.db.QueryContext(ctx, `SELECT MIN(category), method, SUM(amount_kobo), COUNT(*) FROM expenses
-		WHERE voided = 0 AND date >= ? AND date < ? GROUP BY lower(category), method`, from, to)
+	rows, err := h.db.QueryContext(ctx, `SELECT MIN(category), method, SUM(amount_kobo), COUNT(*) FROM `+spentRows+`
+		WHERE date >= ? AND date < ? GROUP BY lower(category), method`, from, to)
 	if err != nil {
 		return r, err
 	}
@@ -340,6 +343,13 @@ func (h *Hotel) revenue(ctx context.Context, from, to string) (Revenue, int64, e
 	if err != nil {
 		return r, 0, err
 	}
+	// Credit notes to companies take away from income like a discount (T222).
+	var credited int64
+	if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(kobo), 0) FROM party_docs WHERE status = 'approved' AND kind = 'credit' AND account = 'discounts'
+		AND date >= ? AND date < ?`, from, to).Scan(&credited); err != nil {
+		return r, 0, err
+	}
+	r.DiscountsKobo += credited
 	if _, r.BarTaxKobo, err = h.barTaxes(ctx, fromUTC, toUTC); err != nil {
 		return r, 0, err
 	}
@@ -376,8 +386,8 @@ func (h *Hotel) Profit(ctx context.Context, from, to string) (ProfitReport, erro
 			return p, err
 		}
 		var spent int64
-		if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_kobo), 0) FROM expenses
-			WHERE voided = 0 AND date >= ? AND date < ?`, mFrom, mTo).Scan(&spent); err != nil {
+		if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_kobo), 0) FROM `+spentRows+`
+			WHERE date >= ? AND date < ?`, mFrom, mTo).Scan(&spent); err != nil {
 			return p, err
 		}
 		p.Months = append(p.Months, MonthProfit{Month: m.Format("2006-01"), RevenueKobo: rev.TotalKobo,

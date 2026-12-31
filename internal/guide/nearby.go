@@ -23,55 +23,9 @@ type Measured struct {
 	Km float64
 }
 
-// Spots is every public hotel within km of a point, closest first. It reads
-// only the index on positions, so a busy city costs little.
-func (g *Store) Spots(ctx context.Context, lat, lng, km float64) ([]Measured, error) {
-	up := km / 111.2
-	side := up / math.Max(.2, math.Cos(lat*math.Pi/180))
-	rows, err := g.DB.QueryContext(ctx, `SELECT id,lat_e6,lng_e6 FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?`,
-		int64((lat-up)*1e6), int64((lat+up)*1e6), int64((lng-side)*1e6), int64((lng+side)*1e6))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Measured{}
-	for rows.Next() {
-		var s Measured
-		var a, b int64
-		if err := rows.Scan(&s.ID, &a, &b); err != nil {
-			return nil, err
-		}
-		if s.Km = Km(lat, lng, float64(a)/1e6, float64(b)/1e6); s.Km <= km {
-			out = append(out, s)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Km < out[j].Km || out[i].Km == out[j].Km && out[i].ID < out[j].ID })
-	return out, rows.Err()
-}
-
 // CardsAt is the card of each spot, in the same order, with its exact distance.
 func (g *Store) CardsAt(ctx context.Context, spots []Measured) ([]Card, error) {
-	out := make([]Card, 0, len(spots))
-	if len(spots) == 0 {
-		return out, nil
-	}
-	stmt, err := g.DB.PrepareContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND `+live)
-	if err != nil {
-		return nil, err
-	}
-	defer stmt.Close()
-	for _, s := range spots {
-		c, err := scanCard(stmt.QueryRowContext(ctx, s.ID))
-		if err == sql.ErrNoRows { // taken off the list a moment ago
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		c.Km = s.Km
-		out = append(out, c)
-	}
-	return out, nil
+	return g.guestCards(ctx, spots, true)
 }
 
 // Near is the published hotels closest to a point, in a straight line.
@@ -98,7 +52,7 @@ func (g *Store) Near(ctx context.Context, lat, lng float64, limit int) ([]Card, 
 // else may be routed to: a street's middle is not the hotel's gate.
 func (g *Store) At(ctx context.Context, id int64) (lat, lng float64, err error) {
 	var a, b int64
-	err = g.DB.QueryRowContext(ctx, `SELECT lat_e6,lng_e6 FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL AND pin_precision='building' AND `+live, id).Scan(&a, &b)
+	err = g.DB.QueryRowContext(ctx, `SELECT lat_e6,lng_e6 FROM hotels WHERE id=? AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL AND pin_precision='building' AND pin_stale=0 AND `+live, id).Scan(&a, &b)
 	if err == sql.ErrNoRows {
 		err = ErrNotFound
 	}
@@ -132,28 +86,20 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 		km        float64
 	}
 	var list []area
-	up := 25 / 111.2
-	side := up / math.Max(.2, math.Cos(lat*math.Pi/180))
-	rows, err := g.DB.QueryContext(ctx, `SELECT name,name_key,kind,lat_e6,lng_e6 FROM map_places WHERE hotel=2 AND lat_e6 BETWEEN ? AND ? AND lng_e6 BETWEEN ? AND ?`,
-		int64((lat-up)*1e6), int64((lat+up)*1e6), int64((lng-side)*1e6), int64((lng+side)*1e6))
+	named, err := g.namedAreas(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var x area
-		var kind string
-		var a, b int64
-		if err := rows.Scan(&x.name, &x.key, &kind, &a, &b); err != nil {
-			return nil, err
+	up := 25 / 111.2
+	side := up / math.Max(.2, math.Cos(lat*math.Pi/180))
+	for i := sort.Search(len(named), func(i int) bool { return named[i].lat >= lat-up }); i < len(named) && named[i].lat <= lat+up; i++ {
+		p := named[i]
+		if math.Abs(p.lng-lng) > side {
+			continue
 		}
-		if x.km = Km(lat, lng, float64(a)/1e6, float64(b)/1e6); x.km <= areaKinds[kind] {
-			x.small = kind == "neighbourhood"
-			list = append(list, x)
+		if km := Km(lat, lng, p.lat, p.lng); km <= areaKinds[p.kind] {
+			list = append(list, area{p.name, p.key, p.kind == "neighbourhood", km})
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	for _, p := range Places {
 		if km := Km(lat, lng, p.Lat, p.Lng); km <= 25 && p.State == state {
@@ -193,30 +139,71 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 			if len(tries) > 0 && words != x.key {
 				match += ` AND "` + town + `"`
 			}
-			const where = ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?)`
-			out := Around{Name: x.name, State: state, Words: words}
-			if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+where, state, match).Scan(&out.Total); err != nil {
+			out, err := g.addressed(ctx, state, match, clampLimit(limit))
+			if err != nil {
 				return nil, err
 			}
 			if out.Total == 0 || out.Total < 3 && (x.small || i+1 < len(tries)) { // too few to help: look wider
 				continue
 			}
-			rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+where+` ORDER BY thin,name_key,id LIMIT ?`, state, match, clampLimit(limit))
-			if err != nil {
-				return nil, err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				c, err := scanCard(rows)
-				if err != nil {
-					return nil, err
-				}
-				out.Hotels = append(out.Hotels, c)
-			}
-			return &out, rows.Err()
+			out.Name, out.State, out.Words = x.name, state, words
+			return &out, nil
 		}
 	}
 	return nil, nil
+}
+
+// namedArea is a town or neighbourhood of our map.
+type namedArea struct {
+	name, key, kind string
+	lat, lng        float64
+}
+
+// namedAreas are all of them, from south to north.
+func (g *Store) namedAreas(ctx context.Context) ([]namedArea, error) {
+	return keep(ctx, g, "named areas", func(ctx context.Context) ([]namedArea, error) {
+		rows, err := g.DB.QueryContext(ctx, `SELECT name,name_key,kind,lat_e6,lng_e6 FROM map_places WHERE hotel=2 ORDER BY lat_e6,lng_e6,name_key`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []namedArea
+		for rows.Next() {
+			var x namedArea
+			var a, b int64
+			if err := rows.Scan(&x.name, &x.key, &x.kind, &a, &b); err != nil {
+				return nil, err
+			}
+			x.lat, x.lng = float64(a)/1e6, float64(b)/1e6
+			out = append(out, x)
+		}
+		return out, rows.Err()
+	})
+}
+
+// addressed is the public hotels without a position whose record has some
+// words. What is kept is named by the words, never by where anybody is.
+func (g *Store) addressed(ctx context.Context, state, match string, limit int) (Around, error) {
+	return keep(ctx, g, fmt.Sprintf("addressed|%s|%s|%d", state, match, limit), func(ctx context.Context) (Around, error) {
+		var out Around
+		const where = ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?)`
+		if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+where, state, match).Scan(&out.Total); err != nil || out.Total == 0 {
+			return out, err
+		}
+		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+where+` ORDER BY thin,name_key,id LIMIT ?`, state, match, limit)
+		if err != nil {
+			return out, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			c, err := scanCard(rows)
+			if err != nil {
+				return out, err
+			}
+			out.Hotels = append(out.Hotels, c)
+		}
+		return out, rows.Err()
+	})
 }
 
 // ---- what we know of positions, for the console ----
@@ -234,15 +221,26 @@ func (g *Store) Positions(ctx context.Context) (map[string]any, error) {
 	  id IN (SELECT hotel_id FROM pins WHERE status='candidate') cand,
 	  id IN (SELECT hotel_id FROM pins WHERE status='candidate' AND street_ok=1 AND warning='') strong
 	  FROM hotels WHERE lifecycle!='archived')`
-	all, err := g.rows(ctx, `SELECT `+sums)
-	if err != nil {
-		return nil, err
+	return keep(ctx, g, "positions", func(ctx context.Context) (map[string]any, error) {
+		states, err := g.rows(ctx, `SELECT CASE state WHEN '' THEN 'Not known' ELSE state END state,`+sums+` GROUP BY 1 ORDER BY 1`)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"all": sumRows(states, "records", "verified", "candidate", "strong", "address", "neither", "eligible", "public"), "states": states}, nil
+	})
+}
+
+// sumRows adds up some columns of a list of states.
+func sumRows(list []Row, columns ...string) Row {
+	all := Row{}
+	for _, k := range columns {
+		var n int64
+		for _, r := range list {
+			n += r[k].(int64)
+		}
+		all[k] = n
 	}
-	states, err := g.rows(ctx, `SELECT CASE state WHEN '' THEN 'Not known' ELSE state END state,`+sums+` GROUP BY 1 ORDER BY 1`)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"all": all[0], "states": states}, nil
+	return all
 }
 
 const ready = ` FROM pins p JOIN hotels h ON h.id=p.hotel_id WHERE p.status='candidate' AND p.street_ok=1 AND p.warning='' AND h.lat_e6 IS NULL AND h.address_ok=1 AND h.lifecycle!='archived'`
@@ -253,6 +251,13 @@ func (g *Store) PinsReady(ctx context.Context, state string, page, size int) (ma
 	if size < 1 || size > 50 {
 		size = 20
 	}
+	page = max(page, 1)
+	return keep(ctx, g, fmt.Sprintf("ready|%q|%d|%d", state, page, size), func(ctx context.Context) (map[string]any, error) {
+		return g.pinsReady(ctx, state, page, size)
+	})
+}
+
+func (g *Store) pinsReady(ctx context.Context, state string, page, size int) (map[string]any, error) {
 	var total int
 	if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+ready+` AND (?1='' OR h.state=?1)`, state).Scan(&total); err != nil {
 		return nil, err

@@ -140,24 +140,28 @@ func (c *Control) SetAlertPrefs(ctx context.Context, tenantID int64, p AlertPref
 
 // alertKind sends an owner alert of one kind, if the owner has it switched
 // on; during quiet hours, alerts that are not urgent arrive silently.
-func (s *Server) alertKind(t Tenant, kind, text string) {
+func (s *Server) alertKind(t Tenant, kind, text string) { s.alertOnce(t, kind, "", text) }
+
+// alertOnce is alertKind for something with a name: it is queued once,
+// however many times it is asked for.
+func (s *Server) alertOnce(t Tenant, kind, name, text string) error {
 	ctx := context.Background()
 	if cur, err := s.control.TenantByID(ctx, t.ID); err == nil {
 		t = cur // the latest Telegram chat
 	}
 	if billingSuspended(t) {
-		return // alerts stop while the subscription is unpaid (owner's decision, T04)
+		return nil // alerts stop while the subscription is unpaid (owner's decision, T04)
 	}
 	if t.TelegramChatID == "" || !s.bot().enabled() {
-		return
+		return nil
 	}
 	prefs, err := s.control.AlertPrefs(ctx, t.ID)
 	if err != nil {
 		s.log.Error("alert preferences", "hotel", t.Slug, "err", err)
 	}
 	if !prefs.on(kind) {
-		return
+		return nil
 	}
 	k, _ := findKind(kind)
-	s.alerts.sendOpt(t.TelegramChatID, t.Name+"\n"+text, !k.Urgent && prefs.quiet(time.Now()))
+	return s.alerts.put(ownerNote{tenant: t.ID, chat: t.TelegramChatID, dedupe: name, text: t.Name + "\n" + text, silent: !k.Urgent && prefs.quiet(time.Now())})
 }

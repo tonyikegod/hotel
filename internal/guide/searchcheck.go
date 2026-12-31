@@ -380,7 +380,10 @@ func (g *Store) ScoreSearch(ctx context.Context, qs []SearchQuestion, ask Asker)
 
 // AtLeast is the exact (Clopper–Pearson) one-sided 95% lower bound for a
 // share: with 299 right of 299, at least 99% are.
-func AtLeast(right, n int) float64 {
+func AtLeast(right, n int) float64 { return bound(right, n, .05) }
+
+// bound is the exact lower bound that is wrong with chance miss.
+func bound(right, n int, miss float64) float64 {
 	if n == 0 || right == 0 {
 		return 0
 	}
@@ -393,7 +396,7 @@ func AtLeast(right, n int) float64 {
 	}
 	low, high := 0.0, 1.0
 	for range 60 {
-		if mid := (low + high) / 2; tail(mid) < .05 {
+		if mid := (low + high) / 2; tail(mid) < miss {
 			low = mid
 		} else {
 			high = mid
@@ -464,6 +467,9 @@ func ReadPeopleQuestions(r io.Reader) ([]SearchQuestion, error) {
 // AskAsPage asks as the /find page does.
 func (g *Store) AskAsPage() Asker {
 	return func(ctx context.Context, q string, size int) (Listing, error) {
+		if t, err := g.Trip(ctx, q, g.Now(), nil); err == nil && t.Changed { // dates, people and money are read first
+			q = t.Left()
+		}
 		f := Find{Q: q}
 		if len(q) > 100 {
 			f.Q = strings.ToValidUTF8(q[:100], "")
@@ -499,4 +505,13 @@ func (g *Store) Why(ctx context.Context, w io.Writer, q string) error {
 		}
 	}
 	return nil
+}
+
+// Between is the two-sided 95% interval (Clopper-Pearson) for a share seen as
+// right of n.
+func Between(right, n int) (low, high float64) {
+	if n <= 0 {
+		return 0, 1
+	}
+	return bound(right, n, .025), 1 - bound(n-right, n, .025)
 }

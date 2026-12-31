@@ -331,7 +331,7 @@ function top(h){
  q('.n-name').textContent=h.name;q('.n-place').textContent=h.where;
  q('.n-far').textContent=farOf(h).replace(/^a/,'A')+' away in a straight line';q('.n-road').textContent='';
  if(h.book)q('.n-price').replaceChildren('From ',make('strong',naira(h.from_price_kobo)),' a night');
- else q('.n-price').textContent='Directory only: online booking not available.';
+ else q('.n-price').textContent='You can’t book this one online yet.';
  q('.n-tag').hidden=!h.featured;q('.n-paused').hidden=!h.book||!!h.open;
  const go=q('.n-rooms');go.href=h.url;go.textContent=!h.book?'See details':h.open?'Check availability':'View rooms';go.classList.toggle('light',!h.book&&!!h.phone);
  q('.n-call').hidden=h.book||!h.phone;q('.n-call').href='tel:'+h.phone;
@@ -345,7 +345,7 @@ function row(h,i){
  head.append(link(h.name,h.url));
  if(h.photo){const m=make('img');m.src=h.photo;m.width=400;m.height=300;m.alt='';m.loading='lazy';pic.append(m)}
  if(h.m)tags.append(make('span',farOf(h),'chip blue'));
- tags.append(make('span',!h.book?'Directory listing':h.open?'✓ Takes bookings':'Online booking is paused','chip'+(h.book?h.open?' ok':' paused':'')));
+ tags.append(make('span',!h.book?h.phone?'Call to book':'No online booking yet':h.open?'✓ Takes bookings':'Online booking is paused','chip'+(h.book?h.open?' ok':' paused':'')));
  if(h.featured)tags.append(make('span','Featured','chip'));
  body.append(tags,head,make('p',h.where,'at'));
  const has=h.book?['From '+naira(h.from_price_kobo)+' a night']:h.has?h.has.slice(0,3):h.rooms?[h.rooms]:[];

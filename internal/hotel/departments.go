@@ -18,24 +18,31 @@ func departmentLeft(tx *sql.Tx, d, i int64) (float64, error) {
 ELSE COALESCE((SELECT SUM(units) FROM stock_journal WHERE item_id=s.id AND department_id=?),0) END FROM stock_items s WHERE id=?`, d, d, i).Scan(&n)
 	return float64(n) / 1000, err
 }
-func postUnits(tx *sql.Tx, now time.Time, d, i, n int64, k, note string, by Actor) error {
-	r, e := tx.Exec(`INSERT INTO stock_journal(department_id,item_id,units,kind,note,staff_name,created_at) VALUES(?,?,?,?,?,?,?)`, d, i, n, k, note, by.Name, ts(now))
+func postUnits(tx *sql.Tx, now time.Time, d, i, n int64, k, note, ref string, by Actor) (int64, error) {
+	r, e := tx.Exec(`INSERT INTO stock_journal(department_id,item_id,units,kind,note,ref,staff_name,created_at) VALUES(?,?,?,?,?,?,?,?)`, d, i, n, k, note, ref, by.Name, ts(now))
 	if e != nil {
-		return e
+		return 0, e
 	}
 	id, _ := r.LastInsertId()
-	return logChange(tx, now, "stock_journal", id)
+	return id, logChange(tx, now, "stock_journal", id)
 }
 func (h *Hotel) departmentMove(tx *sql.Tx, now time.Time, d, i int64, q float64, k, note, ref string, by Actor) error {
+	_, err := h.departmentMoved(tx, now, d, i, q, k, note, ref, by)
+	return err
+}
+
+// departmentMoved is departmentMove, and which movement it wrote.
+func (h *Hotel) departmentMoved(tx *sql.Tx, now time.Time, d, i int64, q float64, k, note, ref string, by Actor) (int64, error) {
 	n := units(q)
-	if err := postUnits(tx, now, d, i, n, k, note, by); err != nil {
-		return err
+	id, err := postUnits(tx, now, d, i, n, k, note, ref, by)
+	if err != nil {
+		return 0, err
 	}
 	if k == "waste" {
 		k = "issue"
 		note = "Waste: " + note
 	}
-	return h.moveStock(tx, now, i, float64(n)/1000, k, note, ref, by)
+	return id, h.moveStock(tx, now, i, float64(n)/1000, k, note, ref, by)
 }
 
 type Ingredient struct {
@@ -174,10 +181,11 @@ func (h *Hotel) StockAction(ctx context.Context, a StockAction, by Actor) error 
 		if (a.Kind != "transfer" && a.Kind != "dispatch") || a.From == a.To || !valid(a.To) {
 			return invalid("choose a different destination")
 		}
-		if e := postUnits(tx, now, a.From, a.Item, -n, a.Kind, a.Note, by); e != nil {
+		if _, e := postUnits(tx, now, a.From, a.Item, -n, a.Kind, a.Note, "", by); e != nil {
 			return e
 		}
-		return postUnits(tx, now, a.To, a.Item, n, a.Kind, a.Note, by)
+		_, e = postUnits(tx, now, a.To, a.Item, n, a.Kind, a.Note, "", by)
+		return e
 	})
 }
 
