@@ -202,6 +202,7 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
     {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
     <a class="btn" href="{{.Share}}" rel="noopener">Share on WhatsApp</a>
     <a class="btn" href="{{.Base}}d">Find my booking</a>
+    {{with .Page.Social}}<h3 class="hp-follow" id="follow">Follow us</h3><ul class="hp-social" aria-labelledby="follow">{{range .}}<li><a href="{{.URL}}" rel="noopener">{{.Name}}</a></li>{{end}}</ul>{{end}}
   </div>
   {{if .Open}}<div class="hp-card">
     <h3>Book directly with the hotel</h3>

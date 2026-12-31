@@ -52,6 +52,8 @@ type PublicPage struct {
 	MapURL    string            `json:"map_url"`
 	WhatsApp  string            `json:"whatsapp"`
 	UpdatedAt string            `json:"updated_at"`
+	// Social: the hotel's own pages (T239), set by themselves in social.go.
+	Social map[string]string `json:"-"`
 }
 
 // Photo is one uploaded photo.
@@ -134,14 +136,17 @@ func (p Photo) Size(box int) [2]int {
 
 func (c *Control) PublicPage(ctx context.Context, tenantID int64) (PublicPage, error) {
 	p := PublicPage{Rules: map[string]string{}}
-	var rules string
-	err := c.db.QueryRowContext(ctx, `SELECT description, amenities, policies, rules, map_url, whatsapp, updated_at
-		FROM public_pages WHERE tenant_id = ?`, tenantID).Scan(&p.Description, &p.Amenities, &p.Policies, &rules, &p.MapURL, &p.WhatsApp, &p.UpdatedAt)
+	var rules, social string
+	err := c.db.QueryRowContext(ctx, `SELECT description, amenities, policies, rules, map_url, whatsapp, updated_at, social
+		FROM public_pages WHERE tenant_id = ?`, tenantID).Scan(&p.Description, &p.Amenities, &p.Policies, &rules, &p.MapURL, &p.WhatsApp, &p.UpdatedAt, &social)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
 	if err == nil && rules != "" {
 		err = json.Unmarshal([]byte(rules), &p.Rules)
+	}
+	if err == nil && social != "" {
+		err = json.Unmarshal([]byte(social), &p.Social)
 	}
 	return p, err
 }

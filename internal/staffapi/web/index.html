@@ -159,15 +159,20 @@
             </button>
             <div class="bellpanel" x-show="bell.open" :style="bellStyle()" @click.outside="bell.open=false" role="dialog" aria-label="Notifications">
               <div class="spread"><strong>Notifications</strong>
-                <button class="btn sm ghost" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="busy">Mark all as read</button></div>
-              <p class="muted small" x-show="!bell.items.length">Nothing new.</p>
+                <button type="button" class="btn sm ghost" @click="loadBell()" :disabled="bellLoading || bellMutating">Refresh</button></div>
+              <div class="spread">
+                <span class="muted small" role="status" x-text="bell.unread + (bell.unread===1 ? ' unread notification' : ' unread notifications')" x-show="bellChecked"></span>
+                <button type="button" class="btn sm quiet" x-show="bell.unread > 0" @click="bellReadAll()" :disabled="bellMutating">Mark all as read</button></div>
+              <p class="muted small" role="status" x-show="bellLoading && !bellChecked">Loading notifications…</p>
+              <p class="note small" role="status" x-show="bellError" x-text="bellError"></p>
+              <p class="muted small" x-show="bellChecked && !bellLoading && !bellError && !bell.items.length">Nothing new.</p>
               <template x-for="n in paged('bell', bell.items, 10)" :key="n.id"><div class="note-item" :class="!n.read && 'unread'">
                 <button class="note-open" @click="bellGo(n)">
                   <span class="t" x-text="n.title"></span>
                   <span class="small" x-show="n.body" x-text="n.body"></span>
                   <span class="muted small" x-text="bellAgo(n.created_at)"></span>
                 </button>
-                <button class="btn sm ghost" @click="bellRemove(n)" :aria-label="'Remove: ' + n.title" title="Remove">×</button>
+                <button class="btn sm ghost" @click="bellRemove(n)" :disabled="bellMutating" :aria-label="'Remove: ' + n.title" title="Remove">×</button>
               </div></template><div class="pager" x-pager="['bell', bell.items, 10]"></div>
             </div>
           </div>
@@ -644,7 +649,9 @@
     <template x-if="view==='content' && ctReady"><div x-html="ctPage"></div></template>
 
     <!-- ---------- GUEST HELP (T190, guesthelp.js) ---------- -->
-    <template x-if="view==='guesthelp' && !ghReady"><div aria-busy="true"><h1>Guest help</h1><span class="skel tall"></span></div></template>
+    <template x-if="view==='guesthelp' && !ghReady"><div :aria-busy="ghAssetLoading"><h1>Guest help</h1>
+      <div class="card" role="alert" x-show="ghAssetError"><p x-text="ghAssetError"></p><button type="button" class="btn" @click="loadGuestHelp()" :disabled="ghAssetLoading">Try again</button></div>
+      <div x-show="!ghAssetError"><span class="sr">Opening Guest help</span><span class="skel tall"></span></div></div></template>
     <template x-if="view==='guesthelp' && ghReady"><div x-html="ghPage"></div></template>
 
     <!-- ---------- MAINTENANCE (T19, maintenance.js) ---------- -->
@@ -866,7 +873,7 @@
               <label x-show="line.kind==='payment'">Slip or transfer number (optional) <input x-model="line.reference"></label>
             </div>
             <div class="seg" role="group" aria-label="How" style="margin-top:12px" x-show="line.kind==='payment'||line.kind==='refund'">
-              <template x-for="m in [['cash','Cash'],['pos','Card (POS)'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+              <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
                 <button type="button" :aria-pressed="line.method===m[0]" @click="line.method=m[0]" x-text="m[1]"></button></template>
             </div>
             <div class="actionbar">
@@ -915,26 +922,26 @@
       <div class="card tablewrap">
         <h2>Bill</h2>
         <p class="printonly" x-show="stayRooms().length > 1" x-text="stayRoomsText()"></p>
-        <table>
+        <table x-cards>
           <tr><th>Date</th><th>Item</th><th class="hide-sm">By</th><th class="right">Amount</th><th class="noprint"></th></tr>
-          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td x-text="roomNames(stayRooms(), folio.booking) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
-            <td class="right mono" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
+          <tr><td x-text="fmtDate(folio.booking.check_in)"></td><td class="title" x-text="roomNames(stayRooms(), folio.booking) + ', ' + nightsText(folio.booking)"></td><td class="hide-sm"></td>
+            <td class="right mono sum" x-text="naira(folio.room_kobo)"></td><td class="noprint"></td></tr>
           <template x-for="l in folio.lines" :key="l.id"><tr :class="l.voided && 'void'">
             <td x-text="fmtDate(l.created_at) + ', ' + fmtClock(l.created_at)"></td>
-            <td><span x-text="l.description"></span> <span class="muted small" x-show="l.reference && l.reference!=='late-checkout'" x-text="'· Ref ' + l.reference"></span>
+            <td class="title"><span x-text="l.description"></span> <span class="muted small" x-show="l.reference && l.reference!=='late-checkout'" x-text="'· Ref ' + l.reference"></span>
               <div class="muted small" x-show="l.voided" x-text="'Removed: ' + l.void_reason"></div></td>
             <td class="muted small hide-sm" x-text="l.staff_name"></td>
-            <td class="right mono" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
+            <td class="right mono sum" x-text="(l.kind==='payment'||l.kind==='discount' ? '−' : '') + naira(l.amount_kobo)"></td>
             <td class="right noprint"><button class="btn sm ghost" x-show="has('folio.void') && !l.voided && !l.locked" @click="voidLine(l)" :aria-label="'Remove ' + l.description + ' from the bill'">Remove</button>
               <span class="muted small" x-show="has('folio.void') && !l.voided && l.locked" title="This day has been closed. Correct it with a discount or refund today.">Day closed</span></td>
           </tr></template>
-          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td class="hide-sm"></td>
-            <td class="right mono" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
-          <tr><th colspan="2">Total charges</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></th><th class="noprint"></th></tr>
-          <tr><th colspan="2">Paid</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></th><th class="noprint"></th></tr>
-          <template x-for="c in folio.companies || []" :key="c.id"><tr><td x-text="fmtDate(c.date)"></td><td><span x-text="'Charged to ' + c.company"></span> <span class="muted small" x-text="c.number + (c.their_ref ? ', their order ' + c.their_ref : '')"></span></td>
-            <td class="muted small hide-sm" x-text="c.by"></td><td class="right mono" x-text="'−' + naira(c.kobo)"></td><td class="noprint"></td></tr></template>
-          <tr><th colspan="2">Balance</th><th class="hide-sm"></th><th class="right mono" x-text="naira(folio.balance_kobo)"></th><th class="noprint"></th></tr>
+          <template x-for="t in folio.taxes" :key="t.name"><tr><td></td><td class="title" x-text="t.name + ' ' + (t.rate_bp/100) + '%' + (t.bar_included ? ' (not on bar items)' : '')"></td><td class="hide-sm"></td>
+            <td class="right mono sum" x-text="naira(t.amount_kobo)"></td><td class="noprint"></td></tr></template>
+          <tr class="total"><td class="title" colspan="2">Total charges</td><td class="hide-sm"></td><td class="right mono sum" x-text="naira(folio.room_kobo + folio.charges_kobo - folio.discounts_kobo + folio.tax_kobo)"></td><td class="noprint"></td></tr>
+          <tr class="total"><td class="title" colspan="2">Paid</td><td class="hide-sm"></td><td class="right mono sum" x-text="naira(folio.payments_kobo - folio.refunds_kobo)"></td><td class="noprint"></td></tr>
+          <template x-for="c in folio.companies || []" :key="c.id"><tr><td x-text="fmtDate(c.date)"></td><td class="title"><span x-text="'Charged to ' + c.company"></span> <span class="muted small" x-text="c.number + (c.their_ref ? ', their order ' + c.their_ref : '')"></span></td>
+            <td class="muted small hide-sm" x-text="c.by"></td><td class="right mono sum" x-text="'−' + naira(c.kobo)"></td><td class="noprint"></td></tr></template>
+          <tr class="total"><td class="title" colspan="2" x-text="folio.balance_kobo < 0 ? 'To give back to the guest' : folio.balance_kobo ? 'Still to pay' : 'Paid in full'"></td><td class="hide-sm"></td><td class="right mono sum" x-text="naira(Math.abs(folio.balance_kobo))"></td><td class="noprint"></td></tr>
         </table>
         <div x-show="folio.changes && folio.changes.length" style="margin-top:14px">
           <h3>Changes to the stay</h3>
@@ -1106,7 +1113,7 @@
           <label>Amount (₦) <input x-model="nb.deposit" inputmode="decimal"></label>
         </div>
         <div class="seg" role="group" aria-label="How" style="margin-top:10px">
-          <template x-for="m in [['cash','Cash'],['pos','Card (POS)'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
             <button type="button" :aria-pressed="nb.deposit_method===m[0]" @click="nb.deposit_method=m[0]" x-text="m[1]"></button></template>
         </div>
         <label class="check" x-show="nb.check_in===today"><input type="checkbox" x-model="nb.check_in_now"> Check the guest in now</label>
@@ -1178,7 +1185,7 @@
         <div class="step"><i>4</i><h2>Payment now <span class="muted small">(optional)</span></h2></div>
         <div class="form"><label>Amount (₦) <input x-model="gn.deposit" inputmode="decimal"></label></div>
         <div class="seg" role="group" aria-label="How" style="margin-top:10px">
-          <template x-for="m in [['cash','Cash'],['pos','Card (POS)'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
             <button type="button" :aria-pressed="gn.deposit_method===m[0]" @click="gn.deposit_method=m[0]" x-text="m[1]"></button></template>
         </div>
         <div class="actionbar sticky">
@@ -1275,7 +1282,7 @@
           <label>Slip or transfer number (optional) <input x-model="gpay.reference"></label>
         </div>
         <div class="seg" role="group" aria-label="How" style="margin-top:10px">
-          <template x-for="m in [['cash','Cash'],['pos','Card (POS)'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
+          <template x-for="m in [['cash','Cash'],['pos','POS / card'],['transfer','Transfer'],['other','Other']]" :key="m[0]">
             <button type="button" :aria-pressed="gpay.method===m[0]" @click="gpay.method=m[0]" x-text="m[1]"></button></template>
         </div>
         <div class="actionbar"><span class="muted small">The payment is shared over the rooms that owe, in room order. To pay for one room only, open that room's bill.</span>
@@ -1303,7 +1310,7 @@
             <tr><td>Cash taken</td><td class="right mono" x-text="naira(shift?.cash_in_kobo)"></td></tr>
             <tr x-show="shift?.cash_out_kobo"><td>Cash paid back (refunds)</td><td class="right mono" x-text="'−' + naira(shift?.cash_out_kobo)"></td></tr>
             <tr class="total"><td>Cash that should be in the drawer</td><td class="right mono" x-text="naira(shift?.expected_cash_kobo)"></td></tr>
-            <tr><td>Card (POS)</td><td class="right mono" x-text="naira(shift?.pos_kobo)"></td></tr>
+            <tr><td>POS / card</td><td class="right mono" x-text="naira(shift?.pos_kobo)"></td></tr>
             <tr><td>Transfer</td><td class="right mono" x-text="naira(shift?.transfer_kobo)"></td></tr>
             <tr x-show="shift?.other_kobo"><td>Other</td><td class="right mono" x-text="naira(shift?.other_kobo)"></td></tr>
           </table>
@@ -1331,7 +1338,7 @@
           <tr><td>Cash (float <span x-text="naira(shiftView.float_kobo)"></span>)</td><td class="right mono" x-text="naira(shiftView.expected_cash_kobo)"></td>
             <td class="right mono" x-text="shiftView.open ? '' : naira(shiftView.counted_cash_kobo)"></td>
             <td class="right" :class="shiftView.cash_difference_kobo < 0 && 'err'" x-text="shiftView.open ? '' : diffWords(shiftView.cash_difference_kobo)"></td></tr>
-          <tr><td>Card (POS)</td><td class="right mono" x-text="naira(shiftView.pos_kobo)"></td>
+          <tr><td>POS / card</td><td class="right mono" x-text="naira(shiftView.pos_kobo)"></td>
             <td class="right mono" x-text="shiftView.counted_pos_kobo == null ? '' : naira(shiftView.counted_pos_kobo)"></td>
             <td class="right" x-text="shiftView.open ? '' : diffWords(shiftView.pos_difference_kobo)"></td></tr>
           <tr><td>Transfer</td><td class="right mono" x-text="naira(shiftView.transfer_kobo)"></td>
@@ -1431,7 +1438,7 @@
           <label>Amount (₦) <input x-model="ex.amount" inputmode="decimal" required></label>
           <label>Category <input x-model="ex.category" list="ex-cats" required placeholder="Diesel, Salaries, Repairs…"></label>
           <label class="wide">What for <input x-model="ex.description" placeholder="e.g. 200 litres for the generator"></label>
-          <label>Paid with <select x-model="ex.method"><option value="cash">Cash</option><option value="pos">Card (POS)</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <label>Paid with <select x-model="ex.method"><option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
         </div>
         <details class="more"><summary x-text="'Date (' + (ex.date === today ? 'today' : fmtDate(ex.date)) + '), who paid, receipt number'"></summary><div class="form">
           <label>Date <input type="date" x-date x-model="ex.date" :max="today" required></label>
@@ -1537,7 +1544,7 @@
         </div>
         <div class="card tablewrap">
           <h2>Month by month</h2>
-          <table class="nowrap">
+          <table class="nowrap" x-cards>
             <tr><th>Month</th><th class="right">Earned</th><th class="right">Expenses</th><th class="right">Profit</th><th style="width:30%"></th></tr>
             <template x-for="m in paged('rmonths', rdata.profit.months)" :key="m.month"><tr>
               <td x-text="monthLabel(m.month)"></td>
@@ -1592,7 +1599,7 @@
           <div class="spread"><h2>Night by night</h2><button class="btn sm ghost" @click="download('rooms')">Download for Excel</button></div>
           <p class="muted small">Room revenue is the room charge, spread evenly over each stay's nights. The first average counts only rooms that were sold (hotels call it ADR); the second counts every room, sold or empty (RevPAR).</p>
           <details><summary>Show the table</summary>
-          <table class="nowrap">
+          <table class="nowrap" x-cards>
             <tr><th>Night</th><th class="right">Rooms sold</th><th class="right">Rooms filled</th><th class="right">Room revenue</th></tr>
             <template x-for="d in paged('rdaily', rdata.rooms.daily)" :key="d.date"><tr><td x-text="fmtDate(d.date)"></td><td class="right" x-text="d.sold"></td>
               <td class="right" x-text="d.occupancy_pct + '%'"></td><td class="right mono" x-text="naira(d.revenue_kobo)"></td></tr></template>
@@ -1604,16 +1611,16 @@
       <template x-if="rtab==='money' && rdata.money"><div>
         <div class="card tablewrap">
           <div class="spread"><h2>Money received</h2><button class="btn sm ghost" @click="download('payments')">Download for Excel</button></div>
-          <p class="muted small">Payments on guests' bills, less refunds, plus bar and restaurant sales paid on the spot. Days with nothing are left out here and kept in the CSV.</p>
+          <p class="muted small">Payments on guests' bills, less refunds, plus bar and restaurant sales paid on the spot. Days with nothing are left out here and kept in the Excel file.</p>
           <p class="muted" x-show="!rdata.money.methods.length">No money received in this period.</p>
-          <table class="nowrap" x-show="rdata.money.methods.length">
+          <table class="nowrap" x-cards x-show="rdata.money.methods.length">
             <tr><th>Day</th><template x-for="m in rdata.money.methods" :key="m"><th class="right" x-text="method(m)"></th></template><th class="right">Total</th></tr>
             <template x-for="d in paged('rmoney', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length))" :key="d.date"><tr>
               <td x-text="fmtDate(d.date)"></td>
               <template x-for="m in rdata.money.methods" :key="m"><td class="right mono" x-text="d.by_method[m] ? naira(d.by_method[m]) : '—'"></td></template>
-              <td class="right mono" x-text="naira(d.total_kobo)"></td></tr></template>
+              <td class="right mono sum" x-text="naira(d.total_kobo)"></td></tr></template>
             <tr class="total"><td>Total</td><template x-for="m in rdata.money.methods" :key="m"><td class="right mono" x-text="naira(rdata.money.by_method[m])"></td></template>
-              <td class="right mono" x-text="naira(rdata.money.total_kobo)"></td></tr>
+              <td class="right mono sum" x-text="naira(rdata.money.total_kobo)"></td></tr>
           </table><div class="pager" x-pager="['rmoney', rdata.money.days.filter(d => d.total_kobo || Object.keys(d.by_method).length)]"></div>
         </div>
       </div></template>
@@ -1629,21 +1636,21 @@
           <div class="card tablewrap">
             <div class="spread"><h2 x-text="sec[0]"></h2><button class="btn sm ghost" @click="download(sec[2])">Download for Excel</button></div>
             <p class="muted" x-show="!rdata.sales[sec[1]].length">No sales in this period.</p>
-            <table x-show="rdata.sales[sec[1]].length">
+            <table x-cards x-show="rdata.sales[sec[1]].length">
               <tr><th x-text="sec[3]"></th><th class="right">Orders</th><th class="right">Sales</th></tr>
               <template x-for="l in paged('sales' + sec[1], rdata.sales[sec[1]])" :key="l.name"><tr><td x-text="sec[1] === 'by_method' ? method(l.name) : l.name"></td>
-                <td class="right" x-text="l.orders"></td><td class="right mono" x-text="naira(l.kobo)"></td></tr></template>
+                <td class="right" x-text="l.orders"></td><td class="right mono sum" x-text="naira(l.kobo)"></td></tr></template>
             </table><div class="pager" x-pager="['sales' + sec[1], rdata.sales[sec[1]]]"></div>
           </div>
         </template>
         <div class="card tablewrap">
           <div class="spread"><h2>By item</h2><button class="btn sm ghost" @click="download('sales-items')">Download for Excel</button></div>
           <p class="muted" x-show="!rdata.sales.by_item.length">No sales in this period.</p>
-          <table x-show="rdata.sales.by_item.length">
+          <table x-cards x-show="rdata.sales.by_item.length">
             <tr><th>Item</th><th>Sold at</th><th class="right">Quantity</th><th class="right">Sales</th></tr>
             <template x-for="l in paged('ritems', rdata.sales.by_item)" :key="l.outlet + l.name + l.category"><tr>
               <td><span x-text="l.name"></span><div class="muted small" x-text="l.category"></div></td><td x-text="l.outlet"></td>
-              <td class="right" x-text="l.qty"></td><td class="right mono" x-text="naira(l.kobo)"></td></tr></template>
+              <td class="right" x-text="l.qty"></td><td class="right mono sum" x-text="naira(l.kobo)"></td></tr></template>
           </table><div class="pager" x-pager="['ritems', rdata.sales.by_item]"></div>
         </div>
       </div></template>
@@ -1674,14 +1681,14 @@
         </div>
         <div class="card tablewrap" x-show="rdata.tax.bill_count">
           <div class="spread"><h2>Bills</h2><button class="btn sm ghost" @click="download('tax-bills')">Download for Excel</button></div>
-          <table class="nowrap">
+          <table class="nowrap" x-cards>
             <tr><th>Closed</th><th>Booking</th><th>Guest</th><th>Room</th><th class="right">Room charge</th><th class="right">Other charges</th><th class="right">Discounts</th><th class="right">Tax</th><th class="right">Bill total</th></tr>
             <template x-for="b in rdata.tax.bills" :key="b.ref"><tr>
               <td x-text="fmtDate(b.closed)"></td><td><a class="mono" :href="'#/booking/' + b.ref" x-text="b.ref"></a> <span class="chip" :class="b.status" x-show="b.status !== 'checked_out'" x-text="cap(label(b.status))"></span></td>
-              <td x-text="b.guest"></td><td x-text="b.room"></td><td class="right mono" x-text="naira(b.room_kobo)"></td><td class="right mono" x-text="naira(b.charges_kobo)"></td>
-              <td class="right mono" x-text="b.discounts_kobo ? '−' + naira(b.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(b.tax_kobo)"></td><td class="right mono" x-text="naira(b.total_kobo)"></td></tr></template>
-            <tr class="total"><td colspan="4">Total</td><td class="right mono" x-text="naira(rdata.tax.room_kobo)"></td><td class="right mono" x-text="naira(rdata.tax.charges_kobo)"></td>
-              <td class="right mono" x-text="rdata.tax.discounts_kobo ? '−' + naira(rdata.tax.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo)"></td><td class="right mono" x-text="naira(rdata.tax.total_kobo)"></td></tr>
+              <td class="title" x-text="b.guest"></td><td x-text="b.room"></td><td class="right mono" x-text="naira(b.room_kobo)"></td><td class="right mono" x-text="naira(b.charges_kobo)"></td>
+              <td class="right mono" x-text="b.discounts_kobo ? '−' + naira(b.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(b.tax_kobo)"></td><td class="right mono sum" x-text="naira(b.total_kobo)"></td></tr></template>
+            <tr class="total"><td class="title" colspan="4">Total</td><td class="right mono" x-text="naira(rdata.tax.room_kobo)"></td><td class="right mono" x-text="naira(rdata.tax.charges_kobo)"></td>
+              <td class="right mono" x-text="rdata.tax.discounts_kobo ? '−' + naira(rdata.tax.discounts_kobo) : '—'"></td><td class="right mono" x-text="naira(rdata.tax.tax_kobo)"></td><td class="right mono sum" x-text="naira(rdata.tax.total_kobo)"></td></tr>
           </table><div class="pager" x-pager="far.rtax || ['rtax', rdata.tax.bills]"></div>
         </div>
       </div></template>
@@ -1717,7 +1724,7 @@
             <span class="mono right" x-text="l.bookings"></span>
           </div></template>
         </div></template>
-          <div class="tablewrap"><table>
+          <div class="tablewrap"><table x-cards>
             <tr><th>Source</th><th class="right">Bookings</th><th class="right">Nights</th><th class="right">Room revenue</th><th class="right">Cancelled or no-show</th></tr>
             <template x-for="l in rdata.sources.lines" :key="l.source"><tr><td x-text="SOURCES[l.source]"></td><td class="right" x-text="l.bookings"></td>
               <td class="right" x-text="l.nights"></td><td class="right mono" x-text="naira(l.room_kobo)"></td><td class="right" x-text="l.cancelled"></td></tr></template>
@@ -2569,7 +2576,7 @@
             <div class="spread" style="margin:14px 0"><strong>Total</strong><strong class="mono" style="font-size:1.3rem" x-text="naira(order?.total_kobo)"></strong></div>
             <div class="row" x-show="order?.total_kobo>0 && !inHouse.length && !posAct.kind">
               <button class="btn ok" @click="payOrder('cash')" :disabled="busy">Cash</button>
-              <button class="btn ok" @click="payOrder('pos')" :disabled="busy">Card (POS)</button>
+              <button class="btn ok" @click="payOrder('pos')" :disabled="busy">POS / card</button>
               <button class="btn ok" @click="payOrder('transfer')" :disabled="busy">Transfer</button>
               <button class="btn ghost" @click="startCharge()" :disabled="busy">Charge to room</button>
             </div>
@@ -2618,7 +2625,7 @@
               <template x-for="(p, i) in posAct.parts" :key="i"><div class="row">
                 <input x-model="p.amount" inputmode="decimal" :aria-label="'Part ' + (i + 1) + ' amount'" style="width:110px">
                 <select x-model="p.how" :aria-label="'Part ' + (i + 1) + ' paid by'">
-                  <option value="cash">Cash</option><option value="pos">Card (POS)</option><option value="transfer">Transfer</option><option value="room" :disabled="!inHouse.length">Room</option></select>
+                  <option value="cash">Cash</option><option value="pos">POS / card</option><option value="transfer">Transfer</option><option value="room" :disabled="!inHouse.length">Room</option></select>
                 <select x-show="p.how==='room'" x-model="p.booking_ref" :aria-label="'Part ' + (i + 1) + ' room'"><option value="">Choose room…</option>
                   <template x-for="b in inHouse" :key="b.ref"><option :value="b.ref" x-text="'Room ' + b.room_number + ' · ' + b.guest.name"></option></template></select>
               </div></template>

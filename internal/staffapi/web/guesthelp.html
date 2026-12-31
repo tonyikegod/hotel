@@ -1,54 +1,100 @@
 <!-- Guests who ask for help (T190): loaded with guesthelp.js when first opened. -->
 <style>
-.gh{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start;margin-top:14px}.gh-list{display:grid;gap:8px}
-.gh-item{display:grid;gap:3px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-height:0;width:100%;white-space:normal;justify-content:stretch}.gh-item.on,.gh-item:hover{border-color:var(--accent)}
-.gh-top{display:flex;justify-content:space-between;gap:8px;align-items:center}.gh-top b{min-width:0;overflow:hidden;text-overflow:ellipsis}.gh-top .chip{white-space:nowrap}
-.gh-talk{list-style:none;padding:0;margin:14px 0;display:grid;gap:8px;max-height:60vh;overflow:auto}.gh-talk li{background:var(--surface-2);border-radius:12px;padding:10px 14px;margin-right:10%}.gh-talk li.hotel{background:var(--accent-soft);margin:0 0 0 10%}.gh-talk li.private{background:none;border:1px dashed var(--line);margin:0}
-.gh-talk p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}.gh-facts{background:var(--surface-2);border-radius:12px;padding:12px 14px}.gh-facts p{margin:0 0 6px}.gh-one{margin:0}.gh-one h2{margin:0}
-@media(max-width:900px){.gh{grid-template-columns:minmax(0,1fr)}.gh:has(.gh-one) .gh-list{display:none}}
-.gh-talk li.mark{background:none;margin:0;padding:0 14px;color:var(--muted);font-size:.9rem}.gh-talk li.mark p{display:inline;margin:0 0 0 4px}
-.gh-one .bad-text,.gh-item .bad-text{color:var(--bad)}
+.gh{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:16px;align-items:start}
+.gh-list{display:grid;gap:8px;min-width:0}
+.gh-item{display:grid;gap:6px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;width:100%;min-width:0;white-space:normal;justify-content:stretch;cursor:pointer}
+.gh-item.on{border-color:var(--accent);background:var(--acc-bg);box-shadow:inset 3px 0 0 var(--accent)}
+.gh-item:hover:not(:disabled){border-color:var(--accent)}.gh-item:disabled{cursor:not-allowed;opacity:.65}
+.gh-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.gh-top b{min-width:0;overflow-wrap:anywhere}.gh-top .chip{white-space:normal;text-align:center;flex-shrink:0;max-width:52%}
+.gh-item.urgent{border-inline-start:3px solid var(--bad)}.gh-item .bad-text,.gh-one .bad-text{color:var(--bad)}
+.gh-talk{list-style:none;padding:0 4px;margin:14px 0;display:grid;gap:10px;max-height:min(55vh,520px);overflow:auto;overscroll-behavior:contain}
+.gh-talk li{background:var(--surface-2);border-radius:12px;padding:12px 14px;margin-right:8%;min-width:0}
+.gh-talk li.hotel{background:var(--acc-bg);margin:0 0 0 8%}.gh-talk li.private{background:var(--warn-bg);border:1px dashed var(--warn);margin:0}
+.gh-talk p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}.gh-talk li.mark{background:none;margin:0;padding:4px 12px;color:var(--text2);font-size:var(--t-small)}.gh-talk li.mark p{display:inline;margin:0 0 0 4px}
+.gh-facts{background:var(--surface-2);border-radius:var(--r);padding:12px 14px;margin:12px 0}.gh-facts p{margin:0 0 6px;overflow-wrap:anywhere}
+.gh-one{margin:0;min-width:0}.gh-one h2{margin:0;overflow-wrap:anywhere}
+.gh-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.gh-compose{border-top:1px solid var(--line);padding-top:14px}.gh-compose .seg{margin-bottom:12px}
+.gh-compose textarea{width:100%;resize:vertical;min-height:100px}.gh-compose.note-mode textarea{border-color:var(--warn)}
+.gh-compose .gh-audience{margin:8px 0 14px;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);font-size:var(--t-small)}.gh-compose.note-mode .gh-audience{background:var(--warn-bg);color:var(--warn)}
+.gh-notice{margin:12px 0;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);overflow-wrap:anywhere}
+.gh-notice.uncertain{background:var(--warn-bg);color:var(--warn)}
+.gh-empty{padding:24px 16px;text-align:center}
+@media(max-width:900px){.gh{grid-template-columns:minmax(0,1fr)}.gh:has(.gh-one) .gh-list{display:none}.gh-tools>.seg{width:100%}.gh-talk{max-height:49vh}}
+@media(max-width:600px){.gh-compose>.row>.btn{flex:1 1 145px}.gh-tools .seg button{flex:1}.gh-one .spread{align-items:flex-start}.gh-top .chip{font-size:11px}}
 </style>
 <div>
-  <h1>Guest help</h1>
-  <p class="muted">Guests who asked for help from their booking page. Your answer shows there, and they get a message.</p>
-  <div x-show="ghState==='loading'" aria-busy="true"><span class="sr">Opening the requests</span><span class="skel tall"></span></div>
-  <div class="card" x-show="ghState==='offline'||ghState==='error'" role="alert"><h2 x-text="ghState==='offline'?'Can\'t reach ghms.ng right now':'The requests could not open'"></h2><p x-text="ghError"></p><button class="btn sm" @click="loadGuestHelp()">Try again</button></div>
-  <template x-if="ghState==='ready' && gh"><div>
-    <div class="row" role="group" aria-label="Which requests"><button class="btn sm" :class="ghShow!=='open' && 'ghost'" :aria-pressed="ghShow==='open'" @click="ghPick('open')">To answer</button><button class="btn sm" :class="ghShow!=='free' && 'ghost'" :aria-pressed="ghShow==='free'" @click="ghPick('free')">Nobody has it</button><button class="btn sm" :class="ghShow!=='done' && 'ghost'" :aria-pressed="ghShow==='done'" @click="ghPick('done')">Sorted out</button></div>
-    <div class="card" x-show="!gh.items.length" style="margin-top:14px"><p x-text="ghShow!=='done'?'No guest is waiting for an answer.':'Nothing here yet.'"></p></div>
-    <div class="gh">
-      <div class="gh-list">
-        <template x-for="x in gh.items" :key="x.request.id"><button type="button" class="gh-item" :class="ghOne && ghOne.request.id===x.request.id && 'on'" @click="ghOpen(x.request.id)">
-          <span class="gh-top"><b x-text="x.guest || x.request.ref"></b><span class="chip" :class="x.request.late ? 'bad' : x.request.status==='waiting_hotel' && 'warn'" x-text="ghWord(x.request)"></span></span>
-          <span><b class="bad-text" x-show="x.request.urgent">Urgent · </b><span x-text="x.about"></span></span><span class="muted small" x-show="x.request.taken_by" x-text="'With ' + x.request.taken_by"></span><span class="muted small" x-text="x.request.ref + (x.check_in ? ' · ' + fmtDate(x.check_in) + ' to ' + fmtDate(x.check_out) : '')"></span></button></template>
-        <div class="row" x-show="gh.total > gh.size"><button class="btn sm ghost" :disabled="gh.page < 2" @click="ghGo(gh.page - 1)">Newer</button><span class="muted small" x-text="'Page ' + gh.page + ' of ' + Math.ceil(gh.total / gh.size)"></span><button class="btn sm ghost" :disabled="gh.page * gh.size >= gh.total" @click="ghGo(gh.page + 1)">Older</button></div>
-      </div>
-      <template x-if="ghOne"><section class="card gh-one" id="gh-one" tabindex="-1">
-        <div class="spread"><h2 x-text="ghOne.about"></h2><button type="button" class="btn sm ghost" @click="ghOne=null">Close</button></div>
-        <p class="muted" x-text="'Request ' + ghOne.request.code + ' · ' + ghWord(ghOne.request)"></p>
-        <p class="muted" x-show="ghOne.request.platform">The guest asked ghms.ng to look too, because there was no answer in time.</p>
-        <template x-if="ghOne.booking"><div class="gh-facts"><p><b x-text="ghOne.booking.guest"></b> · <span x-text="ghOne.booking.room + ', ' + fmtDate(ghOne.booking.check_in) + ' to ' + fmtDate(ghOne.booking.check_out)"></span></p>
-          <p class="muted" x-text="'Paid ' + naira(ghOne.booking.paid_kobo) + (ghOne.booking.balance_kobo > 0 ? ' · owes ' + naira(ghOne.booking.balance_kobo) : ghOne.booking.balance_kobo < 0 ? ' · we owe the guest ' + naira(-ghOne.booking.balance_kobo) : '')"></p>
-          <div class="row"><a class="btn sm ghost" x-show="ghOne.booking.phone" :href="'tel:' + ghOne.booking.phone">Call the guest</a><a class="btn sm ghost" x-show="has('booking.view')" :href="'#/booking/' + ghOne.request.ref">Open the booking</a></div></div></template>
-        <p :class="ghOne.message==='failed'?'bad-text':'muted'" x-show="ghOne.message" x-text="{waiting:'Message to the guest: on its way.',sent:'Message to the guest: passed to the SMS or email company.',failed:'The message to the guest could not be sent. Please call them.'}[ghOne.message]||''"></p>
-        <div class="row" x-show="ghOne.request.status!=='closed'"><span class="muted" x-text="ghOne.request.taken_by?'With '+ghOne.request.taken_by:'Nobody has taken this yet'"></span>
-          <button type="button" class="btn sm ghost" x-show="ghOne.request.taken_by!==ghMe()" :disabled="busy" @click="ghSend('took')" x-text="ghOne.request.taken_by?'Take over':'I’ll take it'"></button>
-          <button type="button" class="btn sm ghost" x-show="ghOne.request.taken_by===ghMe()" :disabled="busy" @click="ghSend('gave_back')">Give it back</button>
-          <button type="button" class="btn sm ghost" :disabled="busy" :aria-pressed="ghOne.request.urgent" @click="ghSend(ghOne.request.urgent?'not_urgent':'urgent')" x-text="ghOne.request.urgent?'Not urgent any more':'Mark urgent'"></button></div>
-        <button type="button" class="btn sm ghost" x-show="ghOne.earlier" :disabled="busy" @click="ghEarlier()">Show earlier messages</button>
-        <ol class="gh-talk" tabindex="0" aria-label="What was said"><template x-for="(l, i) in ghOne.log" :key="l.id||i"><li :class="GH_MARKS[l.did] ? 'mark' : l.private ? 'private' : l.who"><b x-text="ghWho(l)"></b> <small class="muted" x-text="fmtTime(l.at)"></small><p x-text="ghSaid(l)"></p></li></template></ol>
-        <form @submit.prevent="ghSend('wrote')"><label>Your answer (the guest sees it)<textarea x-model="ghText" rows="3" maxlength="1000"></textarea></label>
-          <div class="row" style="margin-top:10px">
-            <button class="btn" x-show="ghOne.request.status!=='closed'" :disabled="busy || !ghText.trim()">Send answer</button>
-            <button type="button" class="btn ghost" x-show="!['closed','resolved'].includes(ghOne.request.status)" :disabled="busy || !ghText.trim()" @click="ghSend('resolved')">Send and mark sorted out</button>
-            <button type="button" class="btn ghost" x-show="ghOne.request.status==='waiting_hotel'" :disabled="busy" @click="ghSend('looking')">We are looking into it</button>
-            <button type="button" class="btn ghost" :disabled="busy || !ghText.trim()" @click="ghSend('note')">Save as private note</button></div>
-          <p class="muted small">The guest never sees private notes; ghms.ng support can, if the guest asks them to look. Answering changes nothing on the booking or the bill.</p></form>
-      </section></template>
+  <div class="spread"><div><h1>Guest help</h1><p class="muted small">Manage requests and replies from guests' booking pages.</p></div>
+    <button type="button" class="btn ghost sm" :disabled="ghState==='loading' || ghSending" @click="loadGuestHelp()">Refresh inbox</button></div>
+  <div class="gh-tools">
+    <div class="seg" role="group" aria-label="Which requests">
+      <button type="button" :aria-pressed="ghShow==='open'" :disabled="ghLocked()" @click="ghPick('open')">To answer</button>
+      <button type="button" :aria-pressed="ghShow==='free'" :disabled="ghLocked()" @click="ghPick('free')">Unassigned</button>
+      <button type="button" :aria-pressed="ghShow==='done'" :disabled="ghLocked()" @click="ghPick('done')">Resolved</button>
     </div>
-    <details class="card" style="margin-top:16px"><summary>A guest's link went to the wrong person?</summary>
-      <form class="row" style="align-items:flex-end;margin-top:10px" @submit.prevent="ghNewLink()"><label style="flex:1 1 200px">Booking code<input x-model="ghRef" maxlength="20" placeholder="BK-" autocapitalize="characters" autocomplete="off" required></label><button class="btn" :disabled="busy">Replace the link</button></form>
-      <p class="muted small">The old link stops working at once. The new one goes only to the phone and email on the booking, so correct those first if they are wrong.</p></details>
-  </div></template>
+    <template x-if="ghState==='ready' && gh"><span class="muted small" role="status" x-text="gh.total + (gh.total===1 ? ' request' : ' requests')"></span></template>
+  </div>
+  <div class="gh">
+    <section class="gh-list" aria-label="Guest requests">
+      <div class="card" x-show="ghState==='loading'" role="status" aria-busy="true"><span class="sr">Loading the current inbox</span><span class="skel tall"></span></div>
+      <div class="card" x-show="ghState==='offline'||ghState==='error'" role="alert"><h2 x-text="ghState==='offline'?'Guest help is offline':'The inbox could not open'"></h2><p x-text="ghError"></p><p class="muted small" x-show="ghState==='offline'">The rest of the hotel's local work can continue.</p><button type="button" class="btn sm" @click="loadGuestHelp()">Try again</button></div>
+      <template x-if="ghState==='ready' && gh"><div class="gh-list">
+        <div class="card gh-empty" x-show="!gh.items.length"><p x-text="ghShow==='open'?'No guest requests to answer.':ghShow==='free'?'No unassigned requests.':'No resolved requests on this page.'"></p></div>
+        <template x-for="x in gh.items" :key="x.request.id"><button type="button" class="gh-item" :id="'gh-item-' + x.request.id" :class="{on:ghSelected===x.request.id,urgent:x.request.urgent||x.request.late}" :aria-current="ghSelected===x.request.id ? 'true' : null" :disabled="ghLocked()" @click="ghOpen(x.request.id)">
+          <span class="gh-top"><b x-text="x.guest || x.request.ref"></b><span class="chip" :class="x.request.late ? 'bad' : x.request.status==='waiting_hotel' ? 'warn' : ''" x-text="ghWord(x.request)"></span></span>
+          <span><b class="bad-text" x-show="x.request.urgent">Urgent · </b><span x-text="x.about"></span></span>
+          <span class="muted small" x-text="x.request.taken_by ? 'With ' + x.request.taken_by : 'Unassigned'"></span>
+          <span class="muted small" x-text="x.request.ref + (x.check_in ? ' · ' + fmtDate(x.check_in) + ' to ' + fmtDate(x.check_out) : '')"></span>
+        </button></template>
+        <div class="row" x-show="gh.total > gh.size"><button type="button" class="btn sm ghost" :disabled="gh.page < 2 || ghLocked()" @click="ghGo(gh.page - 1)">Previous</button><span class="muted small" x-text="'Page ' + gh.page + ' of ' + Math.ceil(gh.total / gh.size)"></span><button type="button" class="btn sm ghost" :disabled="gh.page * gh.size >= gh.total || ghLocked()" @click="ghGo(gh.page + 1)">Next</button></div>
+      </div></template>
+    </section>
+    <div class="card gh-empty" x-show="!ghSelected"><h2>Open a guest request</h2><p class="muted">Select a request to see the conversation, booking details and actions.</p></div>
+    <template x-if="ghSelected"><section class="card gh-one" id="gh-one" tabindex="-1" :aria-busy="ghDetailLoading || ghSending">
+      <div class="spread"><h2 x-text="ghOne ? ghOne.about : 'Guest conversation'"></h2><div class="row">
+        <button type="button" class="btn sm ghost" :disabled="ghLocked() || ghDetailLoading" @click="ghFetchDetail(ghSelected)">Refresh conversation</button>
+        <button type="button" class="btn sm ghost" :disabled="ghLocked()" @click="ghClose()">Close</button></div></div>
+      <p class="muted small" role="status" x-show="ghDetailLoading">Loading the conversation…</p>
+      <div class="note" role="alert" x-show="ghDetailError"><p x-text="ghDetailError"></p><button type="button" class="btn sm ghost" :disabled="ghLocked()" @click="ghFetchDetail(ghSelected)">Try again</button></div>
+      <template x-if="ghOne"><div>
+        <div class="row"><span class="chip" :class="ghOne.request.late ? 'bad' : ''" x-text="ghWord(ghOne.request)"></span><span class="chip bad" x-show="ghOne.request.urgent">Urgent</span><span class="muted small" x-text="'Request ' + ghOne.request.code"></span></div>
+        <p class="muted small" x-show="ghOne.request.platform">The guest asked ghms.ng to look too, because there was no answer in time.</p>
+        <template x-if="ghOne.booking"><div class="gh-facts"><p><b x-text="ghOne.booking.guest"></b> · <span x-text="ghOne.booking.room + ', ' + fmtDate(ghOne.booking.check_in) + ' to ' + fmtDate(ghOne.booking.check_out)"></span></p>
+          <p class="muted small" x-text="'Paid ' + naira(ghOne.booking.paid_kobo) + (ghOne.booking.balance_kobo > 0 ? ' · owes ' + naira(ghOne.booking.balance_kobo) : ghOne.booking.balance_kobo < 0 ? ' · we owe the guest ' + naira(-ghOne.booking.balance_kobo) : '')"></p>
+          <div class="row"><a class="btn sm ghost" x-show="ghOne.booking.phone" :href="'tel:' + ghOne.booking.phone">Call guest</a><a class="btn sm ghost" x-show="has('booking.view')" :href="'#/booking/' + ghOne.request.ref">Open booking</a></div></div></template>
+        <p :class="ghOne.message==='failed'?'bad-text':'muted'" x-show="ghOne.message" x-text="{waiting:'Guest notification: queued.',sent:'Guest notification: passed to SMS or email provider.',failed:'Guest notification failed. Please call the guest.'}[ghOne.message]||''"></p>
+        <div class="row" x-show="ghOne.request.status!=='closed'"><span class="muted small" x-text="ghOne.request.taken_by?'With '+ghOne.request.taken_by:'Unassigned'"></span>
+          <button type="button" class="btn sm ghost" x-show="ghOne.request.taken_by!==ghMe()" :disabled="!ghCanWrite()" @click="ghSend('took')" x-text="ghOne.request.taken_by?'Take over':'I’ll take it'"></button>
+          <button type="button" class="btn sm ghost" x-show="ghOne.request.taken_by===ghMe()" :disabled="!ghCanWrite()" @click="ghSend('gave_back')">Give it back</button>
+          <button type="button" class="btn sm ghost" :disabled="!ghCanWrite()" :aria-pressed="ghOne.request.urgent" @click="ghSend(ghOne.request.urgent?'not_urgent':'urgent')" x-text="ghOne.request.urgent?'Remove urgent mark':'Mark urgent'"></button></div>
+        <button type="button" class="btn sm ghost" x-show="ghOne.earlier" :disabled="!ghCanWrite()" @click="ghEarlier()" x-text="ghEarlierLoading ? 'Loading earlier messages…' : 'Show earlier messages'"></button>
+        <ol class="gh-talk" id="gh-talk" tabindex="0" aria-label="Conversation history"><template x-for="(l, i) in ghOne.log" :key="l.id||i"><li :class="GH_MARKS[l.did] ? 'mark' : l.private ? 'private' : l.who"><b x-text="ghWho(l)"></b> <small class="muted" x-text="fmtTime(l.at)"></small><p x-text="ghSaid(l)"></p></li></template></ol>
+        <div role="status" class="gh-notice" :class="{uncertain:ghPending && ghPending.uncertain}" x-show="ghNotice" x-text="ghNotice"></div>
+        <div class="note" x-show="ghPending && ghPending.uncertain">
+          <strong>Unconfirmed action</strong><p class="small">Retry confirms the same action without sending a duplicate. Keep this tab open until confirmed; if you sign out, read the conversation before trying again.</p>
+          <button type="button" class="btn" :disabled="ghSending" @click="ghSubmitPending()" x-text="ghSending ? 'Confirming…' : 'Retry same action'"></button>
+        </div>
+        <p class="muted small" role="status" x-show="ghSending && !(ghPending && ghPending.uncertain)">Saving the action…</p>
+        <form class="gh-compose" :class="{'note-mode':ghMode==='note'}" @submit.prevent="ghSend(ghMode==='note' ? 'note' : 'wrote')">
+          <div class="seg" role="group" aria-label="Message audience">
+            <button type="button" :aria-pressed="ghMode==='reply'" :disabled="!ghCanWrite() || ghOne.request.status==='closed'" @click="ghChangeMode('reply')">Reply to guest</button>
+            <button type="button" :aria-pressed="ghMode==='note'" :disabled="!ghCanWrite()" @click="ghChangeMode('note')">Private note</button>
+          </div>
+          <p class="gh-audience" x-text="ghMode==='note' ? 'Private: hotel staff can read this. ghms.ng support can read it if the guest asks them to look. The guest cannot see it.' : 'Public: the guest sees this on their booking page. Do not include private staff notes.'"></p>
+          <label><span x-text="ghMode==='note' ? 'Internal note' : 'Your reply'"></span><textarea x-model="ghText" rows="3" maxlength="1000" :disabled="!ghCanWrite() || (ghMode==='reply' && ghOne.request.status==='closed')" :placeholder="ghMode==='note' ? 'Record what staff need to know' : 'Write a helpful response to the guest'"></textarea></label>
+          <div class="spread"><span class="muted small" x-text="ghText.length + ' / 1000'"></span><span class="muted small" x-show="ghText.trim()">Unsent draft</span></div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" x-show="ghMode==='note' || ghOne.request.status!=='closed'" :disabled="!ghCanWrite() || !ghText.trim()" x-text="ghMode==='note' ? 'Save private note' : 'Send reply to guest'"></button>
+            <button type="button" class="btn ghost" x-show="ghMode==='reply' && !['closed','resolved'].includes(ghOne.request.status)" :disabled="!ghCanWrite() || !ghText.trim()" @click="ghSend('resolved')">Send and resolve</button>
+            <button type="button" class="btn ghost" x-show="ghMode==='reply' && ghOne.request.status==='waiting_hotel'" :disabled="!ghCanWrite()" @click="ghSend('looking')">Tell guest we are looking</button>
+          </div>
+          <p class="muted small">These actions do not change the booking or bill.</p>
+        </form>
+      </div></template>
+    </section></template>
+  </div>
+  <details class="card" style="margin-top:16px"><summary>A guest's link went to the wrong person?</summary>
+    <form class="row" style="align-items:flex-end;margin-top:10px" @submit.prevent="ghNewLink()"><label style="flex:1 1 200px">Booking code<input x-model="ghRef" maxlength="20" placeholder="BK-" autocapitalize="characters" autocomplete="off" required></label><button class="btn" :disabled="busy || ghLocked()">Replace the link</button></form>
+    <p class="muted small">The old link stops working at once. The new one goes only to the phone and email on the booking, so correct those first if they are wrong.</p>
+  </details>
 </div>
