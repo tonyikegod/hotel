@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"hms/internal/hotel"
@@ -59,112 +58,28 @@ func (t *Telegram) call(ctx context.Context, method string, payload any) (string
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", errors.New("Telegram connection failed")
+		return "", &telegramError{code: 0, why: "Telegram connection failed"} // never the address: it holds the token
 	}
 	defer resp.Body.Close()
 	var out struct {
-		OK     bool `json:"ok"`
+		OK         bool `json:"ok"`
+		Code       int  `json:"error_code"`
+		Parameters struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
 		Result struct {
 			Username string `json:"username"`
 		} `json:"result"`
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
 	if resp.StatusCode != 200 || !out.OK {
-		return "", errors.New("Telegram rejected the request")
+		code := out.Code
+		if code == 0 && resp.StatusCode != 200 {
+			code = resp.StatusCode
+		}
+		return "", &telegramError{code: code, why: "Telegram rejected the request", wait: time.Duration(min(max(out.Parameters.RetryAfter, 0), 3600)) * time.Second}
 	}
 	return out.Result.Username, nil
-}
-
-// A small fixed number of independent workers prevents one stalled owner
-// chat from delaying every hotel. Hash by chat to preserve the order of
-// incident and recovery notices for the same recipient.
-const (
-	alertWorkers   = 4
-	alertQueueSize = 500
-)
-
-// alerter queues messages so a slow Telegram never slows a booking down.
-type alerter struct {
-	bot  func() botSettings
-	once sync.Once
-	ctx  context.Context
-	stop context.CancelFunc
-	q    [alertWorkers]chan alertMsg
-	log  func(msg string, args ...any)
-}
-
-type alertMsg struct {
-	tg         *Telegram
-	chat, text string
-	silent     bool
-}
-
-func newAlerter(bot func() botSettings, log func(string, ...any)) *alerter {
-	ctx, stop := context.WithCancel(context.Background())
-	a := &alerter{bot: bot, ctx: ctx, stop: stop, log: log}
-	for i := range a.q {
-		a.q[i] = make(chan alertMsg, alertQueueSize/alertWorkers)
-	}
-	return a
-}
-
-func (a *alerter) send(chatID, text string) { a.sendOpt(chatID, text, false) }
-
-func (a *alerter) sendOpt(chatID, text string, silent bool) {
-	a.enqueue(a.bot().Telegram, chatID, text, silent)
-}
-func (a *alerter) enqueue(tg *Telegram, chatID, text string, silent bool) {
-	if !tg.enabled() || chatID == "" || a.ctx.Err() != nil {
-		return
-	}
-	a.once.Do(func() {
-		for _, q := range a.q {
-			go a.run(q)
-		}
-	})
-	select {
-	case <-a.ctx.Done():
-	case a.q[alertShard(chatID)] <- alertMsg{tg, chatID, text, silent}:
-	default:
-		a.log("alert queue full; dropping message")
-	}
-}
-
-func alertShard(chatID string) int {
-	// FNV-1a over the complete ID (negative group IDs are valid too).
-	var hash uint32 = 2166136261
-	for i := range len(chatID) {
-		hash ^= uint32(chatID[i])
-		hash *= 16777619
-	}
-	return int(hash % alertWorkers)
-}
-
-func (a *alerter) run(q <-chan alertMsg) {
-	for a.ctx.Err() == nil {
-		var m alertMsg
-		select {
-		case <-a.ctx.Done():
-			return
-		case m = <-q:
-		}
-		for attempt := 0; attempt < 3; attempt++ {
-			ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
-			err := m.tg.send(ctx, m.chat, m.text, m.silent)
-			cancel()
-			if err == nil {
-				break
-			}
-			a.log("telegram send failed", "err", err, "attempt", attempt+1)
-			if attempt < 2 {
-				select {
-				case <-a.ctx.Done():
-					return
-				case <-time.After(time.Duration(attempt+1) * 3 * time.Second):
-				}
-			}
-		}
-	}
 }
 
 // alert sends a message to a hotel's owner, if they turned alerts on.
@@ -175,7 +90,7 @@ func (s *Server) alert(t Tenant, text string) {
 	if billingSuspended(t) {
 		return // alerts stop while the subscription is unpaid (owner's decision, T04)
 	}
-	s.alerts.send(t.TelegramChatID, t.Name+"\n"+text)
+	s.alerts.put(ownerNote{tenant: t.ID, chat: t.TelegramChatID, text: t.Name + "\n" + text})
 }
 
 func bookingAlert(b hotel.Booking, paid bool) string {
@@ -194,8 +109,6 @@ func bookingAlert(b hotel.Booking, paid bool) string {
 // watchAlerts tells owners when their hotel's system has been offline for a
 // while and when it comes back, and sends the morning summary.
 func (s *Server) watchAlerts(ctx context.Context) {
-	var mu sync.Mutex
-	offline := map[int64]bool{}
 	tick := time.NewTicker(s.cfg.AlertEvery)
 	defer tick.Stop()
 	for {
@@ -211,25 +124,81 @@ func (s *Server) watchAlerts(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		told, err := s.outagesTold(ctx)
+		if err != nil {
+			continue
+		}
 		for _, t := range tenants {
 			if t.Mode == "edge" {
-				seen := s.hub.LastSeen(t.ID)
-				down := !seen.IsZero() && !s.hub.Online(t.ID) && time.Since(seen) > s.cfg.OfflineAlertAfter
-				mu.Lock()
-				switch {
-				case down && !offline[t.ID]:
-					offline[t.ID] = true
-					s.alertKind(t, "offline", fmt.Sprintf("Hotel system OFFLINE since %s (Lagos time). Online booking is paused. "+
-						"Check the hotel computer, its power and the internet.", seen.In(lagos()).Format("15:04")))
-				case !down && offline[t.ID] && s.hub.Online(t.ID):
-					delete(offline, t.ID)
-					s.alertKind(t, "offline", "Hotel system is back ONLINE. Online booking has resumed.")
+				if err := s.watchOutage(ctx, t, told); err != nil && ctx.Err() == nil {
+					s.log.Error("offline alert", "hotel", t.Slug, "err", err)
 				}
-				mu.Unlock()
 			}
 			s.maybeSummary(ctx, t)
 		}
 	}
+}
+
+// outagesTold is when each hotel whose owner knows of an outage was last seen.
+func (s *Server) outagesTold(ctx context.Context) (map[int64]string, error) {
+	rows, err := s.control.db.QueryContext(ctx, `SELECT tenant_id, since FROM hotel_outages`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var since string
+		if err := rows.Scan(&id, &since); err != nil {
+			return nil, err
+		}
+		out[id] = since
+	}
+	return out, rows.Err()
+}
+
+// watchOutage tells an owner once that the hotel is offline and once that it
+// is back. The message is queued before the outage is written down, under a
+// name of its own, so stopping between the two repeats nothing (T221).
+func (s *Server) watchOutage(ctx context.Context, t Tenant, told map[int64]string) error {
+	since, known := told[t.ID]
+	name := fmt.Sprintf("|%d|%s", t.ID, since)
+	if s.hub.Online(t.ID) {
+		if !known {
+			return nil
+		}
+		if err := s.alertOnce(t, "offline", "online"+name, "Hotel system is back ONLINE. Online booking has resumed."); err != nil {
+			return err
+		}
+		_, err := s.control.db.ExecContext(ctx, `DELETE FROM hotel_outages WHERE tenant_id = ?`, t.ID)
+		return err
+	}
+	if known {
+		return nil
+	}
+	seen := s.hub.LastSeen(t.ID)
+	if seen.IsZero() {
+		// Not heard from since this program started. It was there shortly
+		// before, so it went away while the VPS was restarting; give it the
+		// usual time to come back first.
+		at, err := time.Parse(time.RFC3339, t.LastSeenAt)
+		if err != nil || s.startedAt.Sub(at) > 24*time.Hour || time.Since(s.startedAt) <= s.cfg.OfflineAlertAfter {
+			return nil
+		}
+		seen = at
+	}
+	if time.Since(seen) <= s.cfg.OfflineAlertAfter {
+		return nil
+	}
+	since = stamp(seen)
+	if err := s.alertOnce(t, "offline", fmt.Sprintf("offline|%d|%s", t.ID, since), fmt.Sprintf("Hotel system OFFLINE since %s (Lagos time). Online booking is paused. "+
+		"Check the hotel computer, its power and the internet.", seen.In(lagos()).Format("15:04"))); err != nil {
+		return err
+	}
+	_, err := s.control.db.ExecContext(ctx, `INSERT INTO hotel_outages (tenant_id, since, told_at) VALUES (?, ?, ?) ON CONFLICT (tenant_id) DO NOTHING`,
+		t.ID, since, stamp(time.Now()))
+	return err
 }
 
 func lagos() *time.Location {
@@ -262,7 +231,7 @@ func (s *Server) maybeSummary(ctx context.Context, t Tenant) {
 		return
 	}
 	if ok, _ := s.control.ClaimSummary(ctx, t.ID, today); ok {
-		s.alertKind(t, "summary", text)
+		s.alertOnce(t, "summary", fmt.Sprintf("summary|%d|%s", t.ID, today), text)
 	}
 }
 

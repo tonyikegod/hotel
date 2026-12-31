@@ -132,8 +132,7 @@ func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in
 	}
 	data["Title"] = t.Name
 	data["Path"] = "/signup"
-	bot := s.bot()
-	s.alerts.enqueue(bot.Telegram, bot.chat, Brand()+" · New hotel registered: "+t.Slug, false)
+	s.alerts.put(ownerNote{chat: s.bot().chat, dedupe: "signup|" + t.Slug, text: Brand() + " · New hotel registered: " + t.Slug})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
 	if e := platformPages.ExecuteTemplate(w, "complete.html", data); e != nil {
