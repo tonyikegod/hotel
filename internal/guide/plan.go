@@ -32,6 +32,7 @@ type Plan struct {
 	Said   string   // the place, as typed
 	Meant  string   // the place's right spelling, when it was put right
 	lead   string   // all of it, when the place came first and could be part of a name
+	itself bool     // the town a state is called after, not the state
 	towns  []int32
 	state  int16
 	either []string // the place's words, in case they are part of a name
@@ -400,16 +401,6 @@ func (f *finder) takePlace(p *Plan, all []string, whole, asked bool) []string {
 	at := len(w) - n
 	state, towns := f.placeOf(w[at:])
 	said := w[at:]
-	itself := func() (in []int32) { // "Oyo town" is the town, "Oyo" the whole state
-		if end < len(all) && (all[end] == "town" || all[end] == "city") {
-			for _, x := range towns {
-				if f.towns[x].state == state {
-					in = append(in, x)
-				}
-			}
-		}
-		return in
-	}
 	if state > 0 && at > 0 { // "Ikeja Lagos", "Oyo Oyo": the town of that state
 		before := w[:at]
 		if x := before[len(before)-1]; len(before) > 1 && (x == "in" || x == "or" || x == "and" || x == "to") || x == "in" {
@@ -441,16 +432,18 @@ func (f *finder) takePlace(p *Plan, all []string, whole, asked bool) []string {
 				towns = nil
 			}
 		} else {
-			towns = itself()
+			towns = nil
 		}
 	} else if state > 0 {
-		towns = itself()
+		towns = nil // "Kano" alone is the whole state
 	} else if at > 1 && (w[at-1] == "or" || w[at-1] == "and") { // "Lekki or Yaba"
 		if m := f.isPlace(w[:at-1]); m > 0 && idle(w[:at-1-m]) {
 			p.Clash = strings.Join(w[at-1-m:at-1], " ")
 			towns, at = nil, at-1-m
 		}
 	}
+	// "Oyo town" is the town, "Oyo" the whole state. Abuja and Lagos are both.
+	p.itself = state > 0 && len(towns) == 0 && end < len(all) && all[end] == "town" && States[state-1] != "FCT" && States[state-1] != "Lagos"
 	left := w[:at]
 	sure := len(left) > 0 && into[left[len(left)-1]]
 	if sure {
