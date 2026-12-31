@@ -31,8 +31,24 @@ type Card struct {
 	Lng     float64  `json:"lng,omitempty"`
 	Km      float64  `json:"km,omitempty"`
 	Roughly bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
+	Why     []Reason `json:"why,omitempty"`     // why it answers a search
 	key     string
 	thin    int
+}
+
+// WhyLine is the reasons on a result, or nothing when they only repeat the
+// place every hotel on the page was asked to be in.
+func (c Card) WhyLine() string {
+	var say []string
+	more := false
+	for _, r := range c.Why {
+		say = append(say, r.Say)
+		more = more || r.Code != WhyTown && r.Code != WhyState
+	}
+	if !more {
+		return ""
+	}
+	return strings.Join(say, " · ")
 }
 
 // Where is the address as people write it, without saying the town twice.

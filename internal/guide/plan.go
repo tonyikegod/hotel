@@ -2,6 +2,9 @@ package guide
 
 import (
 	"context"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -20,9 +23,14 @@ type Plan struct {
 	Sure   bool // "in Aba": the place itself, not a hotel's name
 	Near   bool // "near me"
 	Clash  string
-	Typed  string // all of it but the place, as Key writes it
-	Said   string // the place, as typed
-	Meant  string // the place's right spelling, when it was put right
+	Lack   []string // asked for, but not something we keep a record of: "spa"
+	Not    []string // "without a bar": nobody told us who has none
+	Chat   []string // ordinary words with nothing to look for: "prices", "dey"
+	Wrong  string   // the state typed beside a town that is in another one
+	Old    string   // a state that is now several
+	Typed  string   // all of it but the place, as Key writes it
+	Said   string   // the place, as typed
+	Meant  string   // the place's right spelling, when it was put right
 	towns  []int32
 	state  int16
 	either []string // the place's words, in case they are part of a name
@@ -52,7 +60,7 @@ var needWords = []struct{ clear, with string }{
 	{"", "bar,lounge"},
 	{"", "gym,fitness"},
 	{"air conditioning,air conditioner,air condition", "ac,a c"},
-	{"24 hours light,24 hour light,24hrs light,constant light,24 hours electricity,constant electricity,steady light,24 hours power,power backup,backup power", "generator,light,electricity,power,inverter"},
+	{"24 hours light,24 hour light,24hrs light,constant light,24 hours electricity,constant electricity,steady light,24 hours power,power backup,backup power", "generator,gen,light,electricity,power,inverter,solar,solar power,24 7 light,nepa"},
 	{"conference hall,event hall,meeting room", "conference,event space,event centre,event center,hall"},
 }
 
@@ -71,7 +79,41 @@ var needs, needsWith = func() (a, b map[string]int) {
 	return a, b
 }()
 
-var into = words2("in at around within near")
+var into = words2("in at around within near for inside on along off")
+
+// withWords come before something the hotel must have.
+var withWords = words2("with has have having get gets offer offers")
+
+// chat are words people write to a person. Beside a place or something the
+// hotel must have they say nothing more; alone they may be a name.
+var chat = words2(`make see dey wey abeg which what where who can please pls kindly could you we me us looking look search give get sleep somewhere list names name number numbers phone contact contacts address price prices cost rate rates cheapest
+ their there very really that this it be or and but also so do does open now safe clean neat decent quiet popular nearest closest top rated hour hours hrs 24 7 online reservation reservations booked spend night nights going travelling visiting around between from people family
+ one all more other best standard currently available vacancy vacancies`)
+
+// lacks are things people ask for that no hotel's record says anything about.
+// The first are clear by themselves, the others only after "with".
+var lacksClear, lacksWith = func() (a, b map[string]string) {
+	a, b = map[string]string{}, map[string]string{}
+	for say, x := range map[string][2]string{
+		"breakfast": {"free breakfast,bed and breakfast", "breakfast"}, "room for pets": {"pet friendly,pets allowed", "pets,pet"}, "a spa": {"", "spa,massage,sauna"}, "a jacuzzi": {"", "jacuzzi,bathtub,bath tub"},
+		"a lift": {"", "lift,elevator"}, "a tennis court": {"tennis court", ""}, "a nightclub": {"", "nightclub,night club,club"}, "a casino": {"", "casino"}, "laundry": {"", "laundry"}, "a kitchen": {"", "kitchen,kitchenette"},
+		"a balcony": {"", "balcony"}, "television": {"", "tv,dstv,television,netflix"}, "airport pickup": {"airport pickup,airport shuttle", "shuttle,pickup"}, "step-free access": {"wheelchair access,wheelchair friendly", "wheelchair"},
+		"hot water": {"", "hot water,water heater"}, "a star rating": {"1 star,2 star,3 star,4 star,5 star,one star,two star,three star,four star,five star,3 stars,4 stars,5 stars", ""},
+		"security": {"", "security,cctv"}, "a sea view": {"sea view,ocean view", ""}, "room service": {"", "room service"}, "a playground": {"", "playground"},
+	} {
+		for i, m := range []map[string]string{a, b} {
+			for _, w := range strings.Split(x[i], ",") {
+				if w != "" {
+					m[w], b[w] = say, say
+				}
+			}
+		}
+	}
+	return a, b
+}()
+
+// oldStates are states that were divided.
+var oldStates = map[string][2]string{"bendel": {"edo", "delta"}, "gongola": {"adamawa", "taraba"}}
 
 // plan reads a question. whole is for a search; while someone still types, a
 // place alone is left as words.
@@ -83,17 +125,17 @@ func (f *finder) plan(q string, whole bool) Plan {
 		return p
 	}
 	// a hotel's whole name is that, whatever words are in it
-	if whole && len(f.named(strings.Join(w, " "))) == 0 {
+	asked := whole && len(f.named(strings.Join(w, " "))) == 0
+	var after []string // what came after "with" and isn't a facility
+	if asked {
+		w, after = p.takeLacks(w)
 		w = p.takeNeeds(w)
 	}
-	for i := 0; i+1 < len(w); i++ {
-		if w[i+1] == "me" && (w[i] == "near" || w[i] == "around" || w[i] == "to") {
-			p.Near = true
-			w = append(append([]string{}, w[:i]...), w[i+2:]...)
-			break
-		}
+	w, p.Near = takeNear(w)
+	if asked { // "Garki, AC, parking"
+		w = f.takeTail(&p, w)
 	}
-	w = f.takePlace(&p, w, whole)
+	w = f.takePlace(&p, w, whole, asked)
 	p.Typed = strings.Join(w, " ")
 	for _, x := range w {
 		switch {
@@ -103,10 +145,134 @@ func (f *finder) plan(q string, whole bool) Plan {
 			p.Words = append(p.Words, x)
 		}
 	}
+	if asked {
+		f.talk(&p, after)
+	}
 	if len(p.Words) == 0 {
 		p.Words, p.Kinds = p.Kinds, nil
+		for i, x := range p.Words { // few hotels call themselves one; many are
+			if strings.HasPrefix(x, "shortlet") {
+				p.Words, p.Kinds = []string{"apartments"}, append(p.Words[:i:i], p.Words[i+1:]...)
+				break
+			}
+		}
+	}
+	if len(p.Words) == 0 && p.Said == "" && len(p.Lack)+len(p.Not) == 0 && p.Has == 0 && !p.Near && len(p.Chat) > 0 {
+		p.Words, p.Chat = p.Chat, nil
+	}
+	if len(p.Words) == 1 && p.Said == "" {
+		if now, ok := oldStates[p.Words[0]]; ok {
+			p.Old, p.Clash, p.Said, p.either, p.Words = strings.ToUpper(p.Words[0][:1])+p.Words[0][1:], now[0], now[1], []string{now[1]}, nil
+		}
 	}
 	return p
+}
+
+// takeLacks takes out what no record can answer. What follows "with" and
+// isn't known at all is given back too, in case it is one more such thing.
+func (p *Plan) takeLacks(w []string) (out, after []string) {
+	with := false
+next:
+	for i := 0; i < len(w); {
+		no := 0
+		if w[i] == "without" || w[i] == "no" {
+			no = 1
+			if i+1 < len(w) && (w[i+1] == "a" || w[i+1] == "any") {
+				no = 2
+			}
+		}
+		for n := min(3, len(w)-i-no); n > 0; n-- {
+			k := strings.Join(w[i+no:i+no+n], " ")
+			say := lacksClear[k]
+			if say == "" && (with || no > 0) {
+				say = lacksWith[k]
+			}
+			if no > 0 && needsWith[k] != 0 {
+				say = k
+			}
+			if say == "" {
+				continue
+			}
+			if no > 0 {
+				p.Not = append(p.Not, say)
+			} else {
+				p.Lack = append(p.Lack, say)
+			}
+			for len(out) > 0 && (withWords[out[len(out)-1]] || out[len(out)-1] == "a" || out[len(out)-1] == "and") {
+				out = out[:len(out)-1]
+			}
+			i += no + n
+			continue next
+		}
+		switch {
+		case withWords[w[i]]:
+			with = true
+		case into[w[i]]:
+			with = false
+		case with:
+			after = append(after, w[i])
+		}
+		out = append(out, w[i])
+		i++
+	}
+	return out, after
+}
+
+// takeNear takes out "near me" and its like.
+func takeNear(w []string) ([]string, bool) {
+	k := " " + strings.Join(w, " ") + " "
+	near := false
+	for _, x := range []string{" close to me ", " closest to me ", " nearest to me ", " near to me ", " near me ", " around me ", " to me ", " near us ", " around us ", " around here ", " near here ", " close by ", " within my area ", " in my area ", " around my area ", " my area ", " my location ", " where i am ", " my current location "} {
+		if strings.Contains(k, x) {
+			k, near = strings.Replace(k, x, " ", 1), true
+		}
+	}
+	if !near { // "nearest hotel", "hotels nearby", with nothing else said
+		var rest []string
+		for _, x := range w {
+			if x == "nearest" || x == "closest" || x == "nearby" {
+				near = true
+			} else if !quiet[x] && !withWords[x] {
+				rest = append(rest, x)
+			}
+		}
+		if near = near && len(rest) == 0; !near {
+			return w, false
+		}
+		k = strings.NewReplacer(" nearest ", " ", " closest ", " ", " nearby ", " ").Replace(k)
+	}
+	return strings.Fields(k), true
+}
+
+// talk drops ordinary words, but only when everything that is left is one:
+// "hotel prices in Lokoja" asks for Lokoja, "Good Price Hotel" for a hotel.
+func (f *finder) talk(p *Plan, after []string) {
+	if p.Said == "" && p.Has == 0 && !p.Near && len(p.Lack)+len(p.Not) == 0 || len(p.Words) == 0 {
+		return
+	}
+	var said, lack []string
+	has := 0
+	for _, x := range p.Words {
+		n, err := strconv.Atoi(x)
+		switch {
+		case chat[x] || err == nil && n < 100:
+			said = append(said, x)
+		case needsWith[x] != 0 && p.Said != "": // "Garki, ac, parking"
+			has |= needsWith[x]
+			said = append(said, x) // or a hotel called "Pool" in that place
+		case slices.Contains(after, x):
+			lack = append(lack, x)
+		default:
+			return
+		}
+	}
+	if has != 0 && f.inNames(append(append([]string{}, p.Words...), p.Kinds...), p.state) { // "Light House Calabar"
+		return
+	}
+	if p.Has |= has; len(lack) > 0 {
+		p.Lack = append(p.Lack, strings.Join(lack, " "))
+	}
+	p.Words, p.Chat = nil, said
 }
 
 func (p *Plan) takeNeeds(w []string) []string {
@@ -127,10 +293,10 @@ next:
 			}
 		}
 		switch w[i] {
-		case "with", "has", "have", "having":
-			with = true
-		case "in", "at", "near", "around":
+		case "in", "at", "near", "around", "for":
 			with = false
+		default:
+			with = with || withWords[w[i]]
 		}
 		out = append(out, w[i])
 		i++
@@ -139,7 +305,7 @@ next:
 		kept := out[:0]
 		for i, x := range out {
 			last := i == len(out)-1
-			if (x == "with" || x == "has" || x == "have" || x == "having" || x == "and" || x == "a") && (last || into[out[i+1]] || out[i+1] == "and" || x != "and") {
+			if (withWords[x] || x == "and" || x == "a") && (last || into[out[i+1]] || out[i+1] == "and" || x != "and") {
 				continue
 			}
 			kept = append(kept, x)
@@ -159,12 +325,52 @@ func (f *finder) placeOf(w []string) (int16, []int32) {
 	return f.states[k], towns
 }
 
+// placeEnds may follow a place without changing it: "Aba town", "Bonny Island".
+var placeEnds = words2("city town island metropolis capital lga axis area centre center")
+
+// takeTail takes facilities written after a place and nothing else.
+func (f *finder) takeTail(p *Plan, w []string) []string {
+	bits, end := 0, len(w)
+	for end > 0 {
+		x := w[end-1]
+		if end > 1 && needsWith[w[end-2]+" "+x] != 0 {
+			bits |= needsWith[w[end-2]+" "+x]
+			end -= 2
+		} else if needsWith[x] != 0 {
+			bits |= needsWith[x]
+			end--
+		} else if x == "and" && end < len(w) {
+			end--
+		} else {
+			break
+		}
+	}
+	for end > 0 && quiet[w[end-1]] && !into[w[end-1]] {
+		end--
+	}
+	n := f.isPlace(w[:end])
+	if bits == 0 || n == 0 || !idle(w[:end-n]) && !(f.isPlace(w[:end-n]) > 0) {
+		return w
+	}
+	p.Has |= bits
+	return w[:end]
+}
+
 // takePlace finds the place a question ends with, and gives the words before
 // it. "Royal Hotel Aba", "hotels in Aba, Abia", "Aba hotels".
-func (f *finder) takePlace(p *Plan, all []string, whole bool) []string {
+func (f *finder) takePlace(p *Plan, all []string, whole, asked bool) []string {
 	end := len(all)
-	for end > 0 && quiet[all[end-1]] && !into[all[end-1]] || end > 1 && (all[end-1] == "city" || all[end-1] == "town") && f.isPlace(all[:end]) == 0 {
+	for end > 0 && quiet[all[end-1]] && !into[all[end-1]] || end > 1 && placeEnds[all[end-1]] && f.isPlace(all[:end]) == 0 {
 		end--
+	}
+	if asked { // "Aba with phone numbers", "Yola and their prices"
+		e := end
+		for e > 0 && f.isPlace(all[:e]) == 0 && (chat[all[e-1]] || quiet[all[e-1]] || withWords[all[e-1]] || placeEnds[all[e-1]]) {
+			e--
+		}
+		if e > 0 && f.isPlace(all[:e]) > 0 {
+			end = e
+		}
 	}
 	w := all[:end]
 	n := f.isPlace(w)
@@ -182,7 +388,7 @@ func (f *finder) takePlace(p *Plan, all []string, whole bool) []string {
 	said := w[at:]
 	if state > 0 && at > 0 { // "Ikeja Lagos", "Oyo Oyo": the town of that state
 		before := w[:at]
-		if before[len(before)-1] == "in" {
+		if x := before[len(before)-1]; len(before) > 1 && (x == "in" || x == "or" || x == "and" || x == "to") || x == "in" {
 			before = before[:len(before)-1]
 		}
 		if m := f.isPlace(before); m > 0 {
@@ -200,7 +406,11 @@ func (f *finder) takePlace(p *Plan, all []string, whole bool) []string {
 			case s == state:
 				towns, at = nil, len(before)-m
 				said = w[at:]
-			case onlyQuiet(before[:len(before)-m]): // "Lagos Kano": two different places and nothing else
+			case s == 0 && f.countOf(t) > f.inState(before[len(before)-m:], state): // "Suleja Abuja": it is in Niger
+				p.Wrong = States[state-1]
+				state, towns, at = 0, t, len(before)-m
+				said = w[at : at+m]
+			case idle(before[:len(before)-m]): // "Lagos Kano": two different places and nothing else
 				p.Clash = strings.Join(before[len(before)-m:], " ")
 				towns, at = nil, len(before)-m
 			default:
@@ -211,13 +421,23 @@ func (f *finder) takePlace(p *Plan, all []string, whole bool) []string {
 		}
 	} else if state > 0 {
 		towns = nil // "Kano" alone is the whole state
+	} else if at > 1 && (w[at-1] == "or" || w[at-1] == "and") { // "Lekki or Yaba"
+		if m := f.isPlace(w[:at-1]); m > 0 && idle(w[:at-1-m]) {
+			p.Clash = strings.Join(w[at-1-m:at-1], " ")
+			towns, at = nil, at-1-m
+		}
 	}
 	left := w[:at]
 	sure := len(left) > 0 && into[left[len(left)-1]]
 	if sure {
 		left = left[:len(left)-1]
 	}
-	left = append(append([]string{}, left...), all[end:]...)
+	left = append([]string{}, left...)
+	for _, x := range all[end:] {
+		if !placeEnds[x] {
+			left = append(left, x)
+		}
+	}
 	bare := onlyQuiet(left)
 	if bare && !whole {
 		p.Meant = ""
@@ -237,6 +457,70 @@ func (f *finder) takePlace(p *Plan, all []string, whole bool) []string {
 		p.State = States[state-1]
 	}
 	return left
+}
+
+// idle is words that say nothing about which hotel is meant.
+func idle(w []string) bool {
+	for _, x := range w {
+		if !quiet[x] && !chat[x] && !into[x] {
+			return false
+		}
+	}
+	return true
+}
+
+// countOf is how many hotels say they are in one of the towns.
+func (f *finder) countOf(towns []int32) (n int) {
+	for _, t := range towns {
+		n += f.towns[t].n
+	}
+	return n
+}
+
+// inState is how many hotels of a state have all the words in their address
+// or town: a part of Lagos may be called like a town of another state.
+func (f *finder) inState(w []string, state int16) (n int) {
+	no, ok := f.words[w[0]]
+	if !ok {
+		return 0
+	}
+next:
+	for _, x := range f.seen[no] {
+		i := x >> fieldBits
+		if f.list[i].state != state || x&(inTown|inAddress) == 0 {
+			continue
+		}
+		for _, other := range w[1:] {
+			if no, ok := f.words[other]; !ok || f.whereIs(i, no)&(inTown|inAddress) == 0 {
+				continue next
+			}
+		}
+		n++
+	}
+	return n
+}
+
+// inNames says whether a hotel there has all the words in its name.
+func (f *finder) inNames(w []string, state int16) bool {
+	no, ok := f.words[w[0]]
+	if !ok {
+		return false
+	}
+	for _, x := range f.seen[no] {
+		if i := x >> fieldBits; x&inName != 0 && (state == 0 || f.list[i].state == state) && f.saysIt(i, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// whereIs is the fields of hotel i that have word no.
+func (f *finder) whereIs(i uint32, no int32) uint32 {
+	l := f.seen[no]
+	if at := sort.Search(len(l), func(j int) bool { return l[j]>>fieldBits >= i }); at < len(l) && l[at]>>fieldBits == i {
+		return l[at] & (1<<fieldBits - 1)
+	}
+	return 0
 }
 
 func onlyQuiet(w []string) bool {

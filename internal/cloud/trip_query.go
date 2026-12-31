@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -10,16 +11,14 @@ import (
 	"hms/internal/guide"
 )
 
-// Only complete phrases following a destination become filters. For shorthand
-// without "hotels in", require a known place to avoid splitting hotel names.
+// A question in words becomes the search form's own fields (T118, T210): the
+// dates, people and money in it are read by the directory (guide/trip.go),
+// and what follows "with" becomes ticked facilities. The visitor sees and can
+// change each of them, and a shared link shows the same dates to everybody.
 var (
-	tripStart  = regexp.MustCompile(`(?i)^hotels? (?:in|at|around) (.+)$`)
-	tripWhen   = regexp.MustCompile(`(?i) (tonight|tomorrow|this weekend)$`)
-	tripPrice  = regexp.MustCompile(`(?i) (under|below|up to|max) (?:₦|ngn|n)? *([1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}|[1-9][0-9]{0,8})(k)?(?: per night| a night)?$`)
-	tripPeople = regexp.MustCompile(`(?i) for ([1-9]|1[0-9]|20) adults?(?: and ([1-9]|1[0-9]|20) (?:child|children|kids?))?$`)
-	tripLength = regexp.MustCompile(`(?i) for ([1-9][0-9]{0,2}) nights?$`)
-	tripWith   = regexp.MustCompile(`(?i) with (.+)$`)
-	tripJoin   = regexp.MustCompile(`(?i) *, *| and | & `)
+	tripStart = regexp.MustCompile(`(?i)^hotels? (?:in|at|around|for) (.+)$`)
+	tripWith  = regexp.MustCompile(`(?i) with (.+)$`)
+	tripJoin  = regexp.MustCompile(`(?i) *, *| and | & `)
 )
 
 var tripFeatures = map[string]string{
@@ -29,31 +28,28 @@ var tripFeatures = map[string]string{
 	"event space": "events",
 }
 
-func knownTripPlace(name string) bool {
-	if guide.State(name) != "" && !strings.ContainsAny(name, "0123456789") {
-		return true
+// readTrip reads the stay in a question. The names of the hotels that take
+// bookings and of those in the directory are never taken apart.
+func (s *Server) readTrip(q string) guide.Trip {
+	now := s.now().In(lagos())
+	names := map[string]bool{}
+	for _, h := range s.current() {
+		names[strings.TrimSpace(guide.ExpandPlaces(h.Name))] = true
 	}
-	for _, city := range cities {
-		if strings.EqualFold(name, city.City) {
-			return true
+	ours := func(key string) bool { return names[key] }
+	if guideOn() && s.guide != nil {
+		if t, err := s.guide.Trip(context.Background(), clip(q, 240), now, ours); err == nil {
+			return t
 		}
 	}
-	return false
+	return guide.ReadTrip(clip(q, 240), now, ours)
 }
 
-// tripLink returns a shareable search using the existing form fields.
-// Relative dates become absolute in Nigeria before bookmarks or pagination.
-// Conflicts and incomplete phrases stay untouched for ordinary search.
-func tripLink(q url.Values, now time.Time) string {
+// tripLink returns a shareable search using the existing form fields, or ""
+// when there is nothing to fill in. A field that already says something else
+// is never changed: the ordinary search then answers.
+func tripLink(q url.Values, t guide.Trip) string {
 	if len(q["q"]) != 1 || len(q.Get("q")) > 240 || q.Has("lat") || q.Has("lng") {
-		return ""
-	}
-	words := strings.Join(strings.Fields(q.Get("q")), " ")
-	m := tripStart.FindStringSubmatch(words)
-	place := words
-	if m != nil {
-		place = m[1]
-	} else if !strings.Contains(words, " ") {
 		return ""
 	}
 	v := url.Values{}
@@ -63,98 +59,84 @@ func tripLink(q url.Values, now time.Time) string {
 		}
 		v.Set(key, q.Get(key))
 	}
-	has := append([]string(nil), q["has"]...)
-	changed, people := false, false
-	var nights int
-	var when string
-	for {
-		switch {
-		case tripWhen.MatchString(place):
-			if when != "" || v.Get("check_in") != "" || v.Get("check_out") != "" {
-				return ""
-			}
-			x := tripWhen.FindStringSubmatch(place)
-			when = strings.ToLower(x[1])
-			place = strings.TrimSuffix(place, x[0])
-		case tripLength.MatchString(place):
-			if nights != 0 {
-				return ""
-			}
-			x := tripLength.FindStringSubmatch(place)
-			nights, _ = strconv.Atoi(x[1])
-			if nights > 365 {
-				return ""
-			}
-			place = strings.TrimSuffix(place, x[0])
-		case tripPrice.MatchString(place):
-			if v.Get("max") != "" {
-				return ""
-			}
-			x := tripPrice.FindStringSubmatch(place)
-			price, _ := strconv.ParseInt(strings.ReplaceAll(x[2], ",", ""), 10, 64)
-			if x[3] != "" {
-				price *= 1000
-			}
-			if strings.EqualFold(x[1], "under") || strings.EqualFold(x[1], "below") {
-				price--
-			}
-			min, err := priceBound(v.Get("min"))
-			if price < 1 || err != nil || price*100 < min {
-				return ""
-			}
-			v.Set("max", strconv.FormatInt(price, 10))
-			place = strings.TrimSuffix(place, x[0])
-		case tripPeople.MatchString(place):
-			if people || (v.Get("adults") != "" && v.Get("adults") != "1") {
-				return ""
-			}
-			x := tripPeople.FindStringSubmatch(place)
-			if x[2] != "" {
-				if children := v.Get("children"); children != "" && children != "0" && children != x[2] {
-					return ""
-				}
-				v.Set("children", x[2])
-			}
-			people = true
-			v.Set("adults", x[1])
-			place = strings.TrimSuffix(place, x[0])
-		case tripWith.MatchString(place):
-			x := tripWith.FindStringSubmatch(place)
-			for _, feature := range tripJoin.Split(strings.ToLower(x[1]), -1) {
-				key, ok := tripFeatures[strings.TrimPrefix(feature, "a ")]
-				if !ok {
-					return ""
-				}
-				has = append(has, key)
-			}
-			place = strings.TrimSuffix(place, x[0])
-		default:
-			if !changed || place == "" || len(place) > 100 || (m == nil && !knownTripPlace(place)) {
-				return ""
-			}
-			// A duration alone does not tell us when the guest will arrive.
-			if nights > 0 && (when == "" || when == "this weekend") {
-				return ""
-			}
-			if when != "" {
-				start := now.In(lagos())
-				switch when {
-				case "tomorrow":
-					start = start.AddDate(0, 0, 1)
-				case "this weekend":
-					if start.Weekday() != time.Saturday {
-						start = start.AddDate(0, 0, (5-int(start.Weekday())+7)%7)
-						nights = 2
-					}
-				}
-				v.Set("check_in", lagosDate(start))
-				v.Set("check_out", lagosDate(start.AddDate(0, 0, max(nights, 1))))
-			}
-			_, keys := guide.Wanted(has)
-			v.Set("has", keys)
-			v.Set("q", place)
-			return pageURL("/find", v, 1)
+	filled := false
+	set := func(key, value, normal string) bool { // normal is what the form sends by itself
+		if value == "" || value == "0" {
+			return true
 		}
-		changed = true
+		if old := v.Get(key); old != "" && old != normal && old != value {
+			return false
+		}
+		v.Set(key, value)
+		filled = true
+		return true
 	}
+	if !set("check_in", t.In, "") || !set("check_out", t.Out, "") || !set("adults", strconv.Itoa(t.Adults), "1") || !set("children", strconv.Itoa(t.Children), "0") ||
+		!set("rooms", strconv.Itoa(t.Rooms), "1") || !set("min", strconv.FormatInt(t.Min, 10), "") || !set("max", strconv.FormatInt(t.Max, 10), "") {
+		return ""
+	}
+	if in, err := time.Parse("2006-01-02", v.Get("check_in")); err == nil && t.Nights > 0 && v.Get("check_out") == "" { // the day came from the form
+		v.Set("check_out", in.AddDate(0, 0, t.Nights).Format("2006-01-02"))
+		filled = true
+	}
+	if low, err := priceBound(v.Get("min")); err != nil || v.Get("max") != "" && low > atoi64(v.Get("max"))*100 {
+		return ""
+	}
+	words := t.Left()
+	has := append([]string(nil), q["has"]...)
+	if x := tripWith.FindStringSubmatch(words); x != nil {
+		known := true
+		var keys []string
+		for _, feature := range tripJoin.Split(strings.ToLower(x[1]), -1) {
+			key, ok := tripFeatures[strings.TrimPrefix(feature, "a ")]
+			known = known && ok
+			keys = append(keys, key)
+		}
+		if known {
+			has, filled = append(has, keys...), true
+			words = strings.TrimSuffix(words, x[0])
+		}
+	}
+	if !filled {
+		return ""
+	}
+	if m := tripStart.FindStringSubmatch(words); m != nil && !strings.HasPrefix(strings.ToLower(m[1])+" ", "me ") {
+		words = m[1]
+	}
+	_, keys := guide.Wanted(has)
+	v.Set("has", keys)
+	v.Set("q", words)
+	return pageURL("/find", v, 1)
+}
+
+func atoi64(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+
+// sayTrip puts on the page what was said about the stay and couldn't be used.
+func sayTrip(d map[string]any, asked url.Values, t guide.Trip) {
+	var notes []string
+	switch {
+	case t.OddDate != "":
+		notes = append(notes, "We didn’t understand the dates in “"+t.OddDate+"”. Choose your check-in and check-out days above.")
+	case t.Nights > 0 && asked.Get("check_in") == "":
+		notes = append(notes, "You said "+nightsN(t.Nights)+". Choose your check-in day to see which rooms are free.")
+	case t.In != "" && asked.Get("check_in") != "" && t.In != asked.Get("check_in"):
+		notes = append(notes, "Your words and the dates above don’t agree. We used the dates above.")
+	}
+	if t.OddPrice != "" {
+		notes = append(notes, "We didn’t understand the price “"+t.OddPrice+"”. Write it in full, such as 20,000.")
+	}
+	if t.OddParty != "" {
+		notes = append(notes, "We didn’t understand how many people are coming. Choose it above.")
+	}
+	if t.Group > 0 {
+		notes = append(notes, "For a big group, call the hotel: one search here is for up to 20 adults and 5 rooms.")
+	}
+	d["Notes"] = notes
+}
+
+func nightsN(n int) string {
+	if n == 1 {
+		return "1 night"
+	}
+	return strconv.Itoa(n) + " nights"
 }

@@ -654,15 +654,21 @@ func coarse(v string) (string, bool) {
 }
 
 func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[string]any) bool {
-	if r.URL.Path == "/find" {
-		if dest := tripLink(r.URL.Query(), s.now()); dest != "" {
+	var trip guide.Trip
+	if words := r.URL.Query().Get("q"); r.URL.Path == "/find" && words != "" {
+		trip = s.readTrip(words)
+		if dest := tripLink(r.URL.Query(), trip); dest != "" && dest != r.URL.RequestURI() {
 			http.Redirect(w, r, dest, http.StatusFound)
 			return false
 		}
+		sayTrip(d, r.URL.Query(), trip)
 	}
 	asked := r.URL.Query()
 	q := r.URL.Query()
-	q.Del("centre") // ours alone
+	q.Del("centre")   // ours alone
+	if trip.Changed { // "3 nights" isn't part of a hotel's name
+		q.Set("q", trip.Rest)
+	}
 	path := r.URL.Path
 	d["Origin"] = s.cfg.PublicURL
 	// A shared link never says exactly where someone is, whoever made it.
@@ -837,7 +843,10 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	if d["CenterLat"] != nil {
 		d["CityCenter"] = true
 	}
-	d["Find"] = find
+	d["Find"], d["Typed"] = find, asked.Get("q")
+	for _, h := range s.current() { // a filter nobody can meet is no help
+		d["HasPrices"], d["HasRatings"] = d["HasPrices"] == true || h.Price > 0, d["HasRatings"] == true || h.Rating > 0
+	}
 	if find && e == nil && len(every) == 0 {
 		s.noBookingsHere(d, path, asked)
 	}

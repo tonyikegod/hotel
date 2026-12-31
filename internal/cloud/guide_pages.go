@@ -279,6 +279,11 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 	bits, keys := guide.Wanted(q["has"])
 	f.Has = bits
 	asked := url.Values{"q": {f.Q}, "has": {keys}}
+	if f.Q != "" && s.readTrip(f.Q).Changed { // dates, people or a price: the search page has those fields
+		find := url.Values{"q": {f.Q}, "has": {keys}, "state": {f.State}, "city": {f.City}}
+		http.Redirect(w, r, pageURL("/find", find, 1), http.StatusFound)
+		return nil, false
+	}
 	n := 1
 	if q.Get("page") != "" {
 		n, _ = strconv.Atoi(q.Get("page"))

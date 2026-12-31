@@ -29,8 +29,8 @@ type frozenQ struct {
 	holdout   bool
 }
 
-func frozenQuestions(t testing.TB) (out []frozenQ) {
-	for _, line := range strings.Split(made.Questions, "\n") {
+func parseQuestions(t testing.TB, text string) (out []frozenQ) {
+	for _, line := range strings.Split(text, "\n") {
 		if line == "" || line[0] == '#' {
 			continue
 		}
@@ -77,7 +77,7 @@ func questionServer(t testing.TB, n int) *Server {
 var (
 	cardAt  = regexp.MustCompile(`<li class="g-card[^>]*data-path="/directory/hotel/(\d+)/`)
 	pageTag = regexp.MustCompile(`<[^>]+>`)
-	telling = regexp.MustCompile(`Nothing for|No hotel|No hotels match|don’t know|didn’t understand|No directory matches|We don’t have`)
+	telling = regexp.MustCompile(`Nothing for|No hotel|No hotels match|don’t know|didn’t understand|don’t say whether|No directory matches|We don’t have`)
 )
 
 // judge opens the page for a question and says what is wrong with it.
@@ -178,6 +178,19 @@ func judge(s *Server, q frozenQ) (wrong []string, took time.Duration, at string)
 	return wrong, took, at
 }
 
+// TestProbe asks what is in HMS_PROBE, one line each in the set's own form.
+func TestProbe(t *testing.T) {
+	raw, err := os.ReadFile(os.Getenv("HMS_PROBE"))
+	if err != nil {
+		t.Skip("set HMS_PROBE to a file")
+	}
+	s := questionServer(t, 8000)
+	for _, q := range parseQuestions(t, string(raw)) {
+		wrong, _, at := judge(s, q)
+		t.Logf("%-5v %-50q %s [%s]", len(wrong) == 0, q.ask, strings.Join(wrong, "; "), at)
+	}
+}
+
 // TestQuestions counts the whole set. HMS_QUESTIONS=1 prints the score, and
 // what is wrong with the half that is for finding faults.
 func TestQuestions(t *testing.T) {
@@ -187,7 +200,7 @@ func TestQuestions(t *testing.T) {
 	kinds, all := map[string]*score{}, score{}
 	var took []time.Duration
 	get(s, "/find?q=warm+up")
-	for _, q := range frozenQuestions(t) {
+	for _, q := range parseQuestions(t, made.Questions) {
 		wrong, d, at := judge(s, q)
 		took = append(took, d)
 		k := kinds[q.kind]
