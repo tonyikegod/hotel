@@ -232,8 +232,8 @@ function shellPage() {
       if (this.has('rooms.view') && !(this.homeData.board || []).length && !(this.board || []).length)
         this.homeData.board = await this.api('GET', '/board').catch(() => []);
       const [bookings, guests] = await Promise.all([
-        this.has('booking.view') ? this.api('GET', '/bookings/search?q=' + encodeURIComponent(q)).catch(() => []) : [],
-        this.has('guest.manage') ? this.api('GET', '/guests?q=' + encodeURIComponent(q)).catch(() => []) : [],
+        this.has('booking.view') ? this.api('GET', '/bookings/search?limit=6&q=' + encodeURIComponent(q)).catch(() => []) : [],
+        this.has('guest.manage') ? this.api('GET', '/guests?limit=5&q=' + encodeURIComponent(q)).catch(() => []) : [],
       ]);
       if (this.find.q.trim() !== q) return; // the person typed on
       this.find.bookings = (bookings || []).slice(0, 6);
@@ -311,6 +311,24 @@ document.addEventListener('alpine:init', () => {
     hint.className = 'datehint'; hint.id = 'dh' + Math.random().toString(36).slice(2, 8);
     el.setAttribute('aria-describedby', hint.id); el.after(hint);
     effect(() => get(v => { hint.textContent = v ? fmtDate(v) : ''; }));
+  });
+  // <table x-cards>: on a phone each row is a card, so nothing is pushed
+  // sideways (T236). Every cell gets its column's name, and empty ones a mark.
+  Alpine.directive('cards', (el, {}, { cleanup }) => {
+    let due = 0;
+    const mark = () => {
+      due = 0;
+      const heads = [...el.querySelectorAll('th')].map(h => h.textContent.trim());
+      for (const tr of el.rows) if (!tr.querySelector('th')) [...tr.cells].forEach((td, i) => {
+        if (heads[i] && (i || tr.querySelector('.title'))) td.dataset.label = heads[i];
+        td.classList.toggle('none', i > 0 && !td.querySelector('button,input,svg') && ['', '—'].includes(td.textContent.trim()));
+        if (tr.classList.contains('click') && !i) tr.tabIndex = 0;
+      });
+    };
+    const look = new MutationObserver(() => { due ||= requestAnimationFrame(mark); });
+    el.classList.add('cards'); look.observe(el, { childList: true, subtree: true, characterData: true }); mark();
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
+    cleanup(() => look.disconnect());
   });
   Alpine.directive('scrollfade', el => {
     const mark = () => {

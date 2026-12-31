@@ -291,7 +291,7 @@ func (h *Hotel) AddFolioLine(ctx context.Context, ref string, l FolioLine, by Ac
 func (h *Hotel) VoidFolioLine(ctx context.Context, ref string, lineID int64, reason string, by Actor) (Folio, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
-		return Folio{}, invalid("a reason is required to void a line")
+		return Folio{}, invalid("say why it is being removed")
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		// A closed day's figures are final (the owner's decision,

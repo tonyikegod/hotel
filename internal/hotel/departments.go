@@ -213,7 +213,7 @@ func (h *Hotel) Departments(ctx context.Context, from, to string) (DepartmentVie
 	if e != nil || err != nil || end.Before(start) || daysBetween(from, to) > 366 {
 		return v, invalid("choose up to one year")
 	}
-	tx, e := h.db.BeginTx(ctx, nil)
+	tx, e := h.reading(ctx)
 	if e != nil {
 		return v, e
 	}

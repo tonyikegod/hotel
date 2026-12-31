@@ -41,6 +41,7 @@ const method = m => METHODS[m] || label(m);
 // internal/hotel/roomdetails.go (a Go test keeps them the same).
 const ROOM_FEATURES = [['ac', 'Air conditioning'], ['wifi', 'Wi-Fi'], ['tv', 'TV'], ['fridge', 'Fridge'],
   ['bathroom', 'Own bathroom'], ['hot_water', 'Hot water'], ['desk', 'Work desk'], ['balcony', 'Balcony']];
+const REPORTS = [['rooms', 'Rooms'], ['money', 'Money received'], ['sales', 'Bar & restaurant'], ['tax', 'Tax'], ['stock', 'Stock value'], ['sources', 'Booking sources'], ['profit', 'Profit']];
 const BED_TYPES = [['single', 'Single bed'], ['double', 'Double bed'], ['queen', 'Queen bed'], ['king', 'King bed'], ['twin', 'Two single beds']];
 const SOURCES = { online: 'Booked online', walk_in: 'Walk-in', reservation: 'Reserved at the desk', desk: 'Booked at the desk' };
 
@@ -220,7 +221,7 @@ function app() {
     ...deskPage(), // desk.js: one box for everything, rooms that act, what is next (T186)
     ...shellPage(), // shell.js: menu, home tiles, search, dialogs, paging (T53)
     trimQty,
-    naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES,
+    naira, fmtDate, fmtTime, fmtClock, label, nights, method, addDaysJS: addDays, ROOM_FEATURES, BED_TYPES, REPORTS,
     columnChart, lineChart, chartIndex, tipX, SOURCES,
 
     // Telegram opens the same authenticated app. Only known destinations
@@ -236,7 +237,9 @@ function app() {
       document.documentElement.dataset.theme = this.theme;
       // T65: the sign-in screen shows whose hotel this is
       fetch(BASE + '/welcome').then(r => r.json()).then(w => { this.welcome = w; if (w.hotel && !this.me) document.title = w.hotel + ' · Staff'; }).catch(() => {});
-      window.addEventListener('hashchange', () => this.route());
+      // Signing in opens the screen itself, and the new address asks for it
+      // again a moment later: once is enough.
+      window.addEventListener('hashchange', () => { if (location.hash !== this.opened) this.route(); this.opened = null; });
       window.addEventListener('afterprint', () => {
         document.body.classList.remove('printing-doc');
         const st = document.getElementById('page-size');
@@ -334,6 +337,7 @@ function app() {
         await this.loadMe();
         location.hash = this.deskTarget || '#/' + this.home();
         if (!this.me?.must_change_password) this.deskTarget = '';
+        this.opened = location.hash;
         this.route();
       } catch (e) { this.error = e.message; }
     },
@@ -860,8 +864,8 @@ function app() {
     },
     async invoiceStatus(inv, status) {
       let reason = '';
-      if (status === 'void') { reason = await this.confirmAsk('Void invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Void the invoice', danger: true }); if (!reason) return; }
-      const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + status);
+      if (status === 'void') { reason = await this.confirmAsk('Cancel invoice ' + inv.number + ' (' + naira(inv.total_kobo) + ')?', { input: 'Why?', required: true, yes: 'Cancel the invoice', no: 'Keep it', danger: true }); if (!reason) return; }
+      const r = await this.run(() => this.api('POST', `/invoices/${inv.number}/status`, { status, reason }), 'Invoice ' + inv.number + ' is ' + ({ paid: 'paid', unpaid: 'not paid', void: 'cancelled' })[status]);
       if (r) this.load();
     },
     async loadInvoices() {
@@ -885,7 +889,7 @@ function app() {
       const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
       this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
     },
-    receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
+    receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Cancelled' : 'Receipt'; },
 
     // ---- close the day ----
     async loadDayClose() {
@@ -1197,7 +1201,10 @@ function app() {
       const { from, to } = this.period();
       const path = { rooms: '/reports/summary', money: '/reports/payments', sales: '/reports/sales',
         tax: '/reports/taxes', stock: '/reports/stock', sources: '/reports/sources', profit: '/reports/profit' }[t];
-      const d = await this.run(() => this.api('GET', path + (t === 'stock' ? '' : `?from=${from}&to=${to}`)));
+      const q = t === 'stock' ? '' : `?from=${from}&to=${to}`;
+      const d = t === 'tax' // its bills come a page at a time; the totals are for the whole period
+        ? await this.farList('rtax', path + q, rows => { if (this.rdata.tax) this.rdata.tax.bills = rows; }, 0, r => ({ items: r.bills, page: r.page, size: r.size, total: r.bill_count }))
+        : await this.run(() => this.api('GET', path + q));
       if (d && key === this.rkey()) { d._key = key; this.rdata = { ...this.rdata, [t]: d }; }
     },
     // CSV files come from the server (UTF-8 with BOM, for Excel). The token
@@ -1239,7 +1246,16 @@ function app() {
     share(n, total) { return total ? Math.round(100 * n / total) : 0; },
 
     // ---- setup ----
+    adding: '', // the form that is open to add something
+    setupTabs() {
+      return [['types', 'Room types'], ['rooms', 'Rooms'], ['rates', 'Seasons & taxes'], ['menu', 'Bar & restaurant menu'], ['staff', 'Staff'], this.has('staff.manage') && ['roles', 'Roles & permissions'], ['profile', 'Hotel profile'],
+        ['settings', 'Online booking'], ['checkin', 'Check-in & out'], ['invoices', 'Invoices & receipts'], (this.bk.available || this.has('data.export')) && ['backup', 'Backups & data']].filter(Boolean);
+    },
+    // The form that just opened is brought to the person, ready to type in.
+    toForm(id) { this.$nextTick(() => { const f = document.getElementById('f-' + id); if (!f) return; f.scrollIntoView({ block: 'center' }); const i = f.querySelector('input:not([type=checkbox]),select'); if (i) i.focus({ preventScroll: true }); }); },
+    openSetup(t) { this.tab = t; this.adding = ''; if (t === 'roles') this.loadRoles(); if (t === 'profile') this.loadProfile(); if (t === 'backup' && this.has('backup.manage')) this.loadBackup(); },
     async loadSetup() {
+      this.adding = '';
       if (['staff', 'roles', 'rooms'].includes(this.param)) this.tab = this.param; // #/setup/staff
       this.types = (await this.run(() => this.api('GET', '/room-types'))) || [];
       this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
@@ -1263,10 +1279,10 @@ function app() {
       this.loadPosSetup();
     },
     async saveOutlet() {
-      const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Outlet saved');
+      const ok = await this.run(() => this.api('POST', '/outlets', this.ol), 'Saved');
       if (ok) this.loadSetup();
     },
-    editMenu(m) { this.om = { ...m,recipe:(m.recipe||[]).map(p=>({...p})), price: String(m.price_kobo / 100), stock_item_id: m.stock_item_id || '' }; },
+    editMenu(m) { this.toForm('menu'); this.om = { ...m,recipe:(m.recipe||[]).map(p=>({...p})), price: String(m.price_kobo / 100), stock_item_id: m.stock_item_id || '' }; },
     async saveMenu() {
       const m = this.om;
       const body = { id: m.id, outlet_id: Number(m.outlet_id), name: m.name, category: m.category, price_kobo: toKobo(m.price),
@@ -1331,7 +1347,7 @@ function app() {
     },
     async voidOrder() {
       if (!await this.confirmAsk('Cancel the whole order' + (this.order.label ? ' for ' + this.order.label : '') + '?', { body: 'Every item comes off and stock is put back.', yes: 'Cancel the order', no: 'Keep it', danger: true })) return;
-      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order voided');
+      const o = await this.run(() => this.api('POST', `/orders/${this.order.ref}/void`, {}), 'Order cancelled');
       if (o) { this.order = null; this.loadPos(); }
     },
 
@@ -1415,6 +1431,13 @@ function app() {
     },
 
     // ---- stock ----
+    stTab: 'items', stFind: '', stLow: false, siOn: false,
+    stockRows() {
+      const q = this.stFind.trim().toLowerCase();
+      return this.stock.filter(s => (!this.stLow || s.low) && (!q || (s.name + ' ' + (s.category || '')).toLowerCase().includes(q)));
+    },
+    stAsked() { return this.depart.Requests.filter(r => ['requested', 'approved'].includes(r.Status)); },
+    addStockItem() { this.si = { id: 0, name: '', unit: 'pcs', reorder_level: 0, cost: '', active: true }; this.siOn = true; this.$nextTick(() => document.getElementById('si-name').focus()); },
     depart:null, depName:'', depItem:0, depFrom:1, depTo:2, depQty:'', depNote:'', depKind:'request', depStart:'', depEnd:'',
     async departmentData(){
       this.depStart ||= this.today; this.depEnd ||= this.today;
@@ -1441,7 +1464,7 @@ function app() {
       if(!this.has('stock.manage')) return;
       this.outlets=(await this.run(()=>this.api('GET','/outlets')))||[];
       this.stock = (await this.run(() => this.api('GET', '/stock'))) || [];
-      this.si = { id: 0, name: '', unit: 'pcs', reorder_level: 0, cost: '', active: true };
+      this.si = { id: 0, name: '', unit: 'pcs', reorder_level: 0, cost: '', active: true }; this.siOn = false;
     },
     async openItem(it) {
       this.item = it; this.mv = { kind: 'receive', qty: '', note: '' };
@@ -1458,10 +1481,10 @@ function app() {
         cost_kobo: toKobo(s.cost), active: s.active }), 'Item saved');
       if (ok) this.loadStock();
     },
-    editStockItem(it) { this.item = null; this.si = { ...it, cost: String(it.cost_kobo / 100) }; },
+    editStockItem(it) { this.item = null; this.stTab = 'items'; this.siOn = true; window.scrollTo(0, 0); this.si = { ...it, cost: String(it.cost_kobo / 100) }; },
     lowCount() { return this.stock.filter(s => s.low).length; },
     qty(n) { n = Number(n) || 0; return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''); },
-    editType(t) { this.rt = { ...t, features: [...(t.features || [])], bed: t.bed || '', rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
+    editType(t) { this.toForm('types'); this.rt = { ...t, features: [...(t.features || [])], bed: t.bed || '', rate: String(t.rate_kobo / 100), weekend: t.weekend_rate_kobo ? String(t.weekend_rate_kobo / 100) : '' }; },
     // "Queen bed · Air conditioning · Wi-Fi" for a room type's list row
     roomDetails(t) {
       const bed = (BED_TYPES.find(b => b[0] === t.bed) || [])[1];
@@ -1474,14 +1497,14 @@ function app() {
         bed: r.bed || '', features: r.features || [] }), 'Room type saved');
       if (ok) this.loadSetup();
     },
-    editSeason(x) { this.se = { ...x, room_type_id: x.room_type_id || '', rate: x.rate_kobo ? String(x.rate_kobo / 100) : '' }; },
+    editSeason(x) { this.toForm('season'); this.se = { ...x, room_type_id: x.room_type_id || '', rate: x.rate_kobo ? String(x.rate_kobo / 100) : '' }; },
     async saveSeason() {
       const x = this.se;
       const ok = await this.run(() => this.api('POST', '/seasons', { id: x.id, name: x.name, start_date: x.start_date, end_date: x.end_date,
         room_type_id: x.room_type_id ? Number(x.room_type_id) : null, rate_kobo: toKobo(x.rate), adjust_pct: Number(x.adjust_pct) || 0, active: x.active }), 'Season saved');
       if (ok) this.loadSetup();
     },
-    editTax(x) { this.tx = { ...x, pct: String(x.rate_bp / 100) }; },
+    editTax(x) { this.toForm('tax'); this.tx = { ...x, pct: String(x.rate_bp / 100) }; },
     async saveTax() {
       const x = this.tx;
       const r = await this.run(() => this.api('POST', '/taxes', { id: x.id, name: x.name, rate_bp: Math.round(parseFloat(x.pct) * 100) || 0,
@@ -1494,7 +1517,7 @@ function app() {
       this.loadSetup();
     },
     typeName(id) { return (this.types.find(t => t.id == id) || {}).name || 'All room types'; },
-    editRoom(r) { this.rm = { id: r.id, number: r.number, room_type_id: r.room_type_id, active: r.active }; },
+    editRoom(r) { this.toForm('rooms'); this.rm = { id: r.id, number: r.number, room_type_id: r.room_type_id, active: r.active }; },
     async saveRoom() {
       const r = this.rm;
       const ok = await this.run(() => this.api('POST', '/rooms', { id: r.id, number: r.number, room_type_id: Number(r.room_type_id), active: r.active }), 'Room saved');

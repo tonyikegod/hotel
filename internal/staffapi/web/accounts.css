@@ -330,7 +330,7 @@ button.ac-row{cursor:pointer}button.ac-row:hover{background:var(--surface-2)}
 .sv-ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:4px 16px;margin-bottom:18px}
 @media(max-width:480px){.ac-pad>.sv-line{flex-wrap:wrap;gap:4px 14px}.sv-line .nm,.sv-amt{flex:1 0 100%}}
 /* Finding the way (T235): six groups, the pages of one under them */
-.ac-tabs{margin-bottom:14px}
+.ac-tabs{margin-bottom:14px}.ac-tabs button{min-width:48px}
 .ac-tabs em,.ac-sub em{display:inline-block;min-width:20px;margin-left:7px;padding:0 6px;border-radius:10px;background:var(--brass);color:#0c1a36;font-size:12px;line-height:20px;font-style:normal;font-weight:700;text-align:center}
 .ac-sub{display:flex;gap:4px;margin:0 0 22px;overflow-x:auto;scrollbar-width:none}.ac-sub::-webkit-scrollbar{display:none}
 .ac-sub button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:none;color:var(--text-2);font:inherit;font-weight:500;cursor:pointer}
