@@ -4,7 +4,7 @@ ghms.ng, *.ghms.ng {
 	tls {
 		dns cloudflare {env.CF_API_TOKEN}
 	}
-	encode gzip
+	encode zstd gzip
 	reverse_proxy 127.0.0.1:8080
 }
 

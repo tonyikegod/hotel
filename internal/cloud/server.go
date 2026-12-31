@@ -508,8 +508,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, pattern := s.mux.Handler(r); pattern == "" && pageAddress(r) {
 		// A mistyped or old address on the platform got Go's plain-text
 		// "404 page not found", with no way back (T166).
-		s.guidePage(w, r, http.StatusNotFound, "Page not found", map[string]any{"View": "message", "NoIndex": true,
-			"Text": "This page doesn’t exist, or it has moved. Search for a hotel, or see every state."})
+		s.noPage(w, r)
 		return
 	}
 	s.mux.ServeHTTP(w, r)

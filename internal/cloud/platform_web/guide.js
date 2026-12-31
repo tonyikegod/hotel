@@ -111,7 +111,15 @@ if(toggle)toggle.onclick=()=>{
  toggle.textContent=open?'Hide map':'Show map';toggle.setAttribute('aria-expanded',open);
  if(open&&!maps.dataset.done){maps.dataset.done=1;guideMap().catch(()=>{maps.hidden=true;delete maps.dataset.done;hint.textContent='The map couldn’t load. Please try again.';toggle.textContent='Show map'})}
 };
-if(el('g-one'))new IntersectionObserver((x,o)=>{if(x.some(i=>i.isIntersecting)){o.disconnect();guideMap().catch(()=>el('g-one').hidden=true)}},{rootMargin:'200px'}).observe(el('g-one'));
+// "Map" in the bar at the foot of a phone leads here with the map open (T238).
+const tab=el('map-tab');
+const openMap=()=>{if(!toggle||location.hash!=='#hotel-map')return;if(el('g-maps').hidden)toggle.click();
+ document.querySelectorAll('.tabs [aria-current]').forEach(a=>a.removeAttribute('aria-current'));tab?.setAttribute('aria-current','page');
+ el('g-maps').scrollIntoView({block:'start'})};
+addEventListener('hashchange',openMap);openMap();
+tab?.addEventListener('click',e=>{if(toggle&&location.pathname==='/directory'&&location.hash==='#hotel-map'){e.preventDefault();openMap()}});
+const one=()=>{if(!askMap(el('g-one'),one))new IntersectionObserver((x,o)=>{if(x.some(i=>i.isIntersecting)){o.disconnect();guideMap().catch(()=>el('g-one').hidden=true)}},{rootMargin:'200px'}).observe(el('g-one'))};
+if(el('g-one'))one();
 
 // Photos over the whole screen. The page works without this (each photo has an
 // address); here they become one row to swipe, with the browser's own scrolling

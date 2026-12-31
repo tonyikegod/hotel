@@ -365,6 +365,17 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 
 func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	state := guide.State(r.PathValue("state"))
+	if state == "" && r.PathValue("town") == "" { // /directory/port-harcourt (T238)
+		if st, name, many := s.townNamed(r, "", r.PathValue("state")); many {
+			http.Redirect(w, r, "/find?"+url.Values{"q": {name}}.Encode(), http.StatusFound)
+			return
+		} else if st != "" {
+			if twin := s.guideTwin(r.Context(), st, name); twin != "" {
+				http.Redirect(w, r, twin, http.StatusMovedPermanently)
+				return
+			}
+		}
+	}
 	if state == "" {
 		s.guidePage(w, r, http.StatusNotFound, "State not found", map[string]any{"View": "message", "Text": "There is no state with that name.", "NoIndex": true})
 		return
