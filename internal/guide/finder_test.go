@@ -325,3 +325,39 @@ func FuzzSearch(f *testing.F) {
 		}
 	})
 }
+
+func TestCardBatchAcrossPages(t *testing.T) {
+	g := realSearch(t)
+	if _, err := g.DB.Exec("UPDATE hotels SET lifecycle='archived' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	spots := make([]Measured, 205)
+	for i := range spots {
+		spots[i] = Measured{ID: int64(3 - i%3), Km: float64(i)}
+	}
+	got, err := g.guestCards(ctx, spots, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := 0
+	for _, s := range spots {
+		if s.ID == 1 {
+			continue
+		}
+		if j >= len(got) || got[j].ID != s.ID || got[j].Km != s.Km {
+			t.Fatalf("lost order or distance at %d", j)
+		}
+		j++
+	}
+	if len(got) != j {
+		t.Fatal("leaked archived card")
+	}
+	if cards, err := g.CardsAt(ctx, spots); err != nil || len(cards) != 0 {
+		t.Fatal("missing pins", err, len(cards))
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if cards, err := g.guestCards(canceled, spots, false); err == nil || len(cards) != 0 {
+		t.Fatal("ignored cancellation")
+	}
+}
