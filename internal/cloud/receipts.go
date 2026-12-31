@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"hms/internal/hotel"
+	"hms/internal/qr"
 )
 
 // Receipts for guests (T73): a private page per booking, linked from the SMS
@@ -39,20 +41,24 @@ type receiptLine struct {
 }
 
 type receipt struct {
-	Tenant  Tenant
-	Contact hotelContact
-	Booking hotel.Booking
-	Lines   []receiptLine
-	Total   int64 // the whole bill, taxes included
-	Tax     int64
-	Paid    int64
-	Balance int64
-	Link    string
-	Token   string
-	Printed string
-	Account *transferAccount // where to pay what is left, if the hotel takes transfers
-	Proof   string           // WhatsApp to the hotel, once they have
-	Cancel  cancelAsk
+	Tenant      Tenant
+	Contact     hotelContact
+	Booking     hotel.Booking
+	Lines       []receiptLine
+	Total       int64 // the whole bill, taxes included
+	Tax         int64
+	Paid        int64
+	Balance     int64
+	Link        string
+	Token       string
+	Printed     string
+	VerifyURL   string
+	Fingerprint string
+	Logo        []byte
+	LogoURL     string
+	Account     *transferAccount // where to pay what is left, if the hotel takes transfers
+	Proof       string           // WhatsApp to the hotel, once they have
+	Cancel      cancelAsk
 
 	Refunded     int64 // what the hotel has recorded as given back
 	HelpAnswered bool  // T188: an answer the guest hasn't opened
@@ -95,6 +101,12 @@ func (rc receipt) Owed() int64 { return max(-rc.Balance, 0) }
 // The guest chooses the recipient in WhatsApp; GHMS sends nothing automatically.
 func (rc receipt) ShareURL() string {
 	return "https://wa.me/?" + url.Values{"text": {"My hotel receipt: " + rc.Link}}.Encode()
+}
+
+// VerifyQR renders a separate verification capability, never the private token.
+func (rc receipt) VerifyQR() template.HTML {
+	svg, _ := qr.SVG(rc.VerifyURL)
+	return template.HTML(svg)
 }
 
 var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transfer": "Bank transfer", "paystack": "Online (Paystack)", "other": "Other"}
@@ -142,6 +154,11 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	}
 	rc.Tax, rc.Paid, rc.Balance = f.TaxKobo, f.PaymentsKobo-f.RefundsKobo, f.BalanceKobo
 	rc.Total, rc.Refunded = rc.Balance+rc.Paid, f.RefundsKobo
+	if rc.Contact.HasLogo {
+		_, rc.Logo, _ = h.LogoImage(ctx)
+	}
+	rc.VerifyURL = strings.TrimRight(s.cfg.PublicURL, "/") + "/v/" + receiptVerificationCode(s.cfg.Secret, tenant, ref, token)
+	rc.Fingerprint = receiptFingerprint(s.cfg.Secret, rc)
 	return rc, nil
 }
 
@@ -165,6 +182,12 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 		return
 	}
 	if !asPDF {
+		if len(rc.Logo) > 0 {
+			rc.LogoURL = "/h/" + rc.Tenant.Slug + "/logo"
+			if t, ok := s.hostTenant(r); ok && t.ID == rc.Tenant.ID {
+				rc.LogoURL = "/logo"
+			}
+		}
 		rc.Account = s.balanceAccount(r, rc)
 		if rc.Account != nil {
 			rc.Proof = s.whatsappLink(r.Context(), rc.Tenant, fmt.Sprintf("Hello %s, I have paid %s by bank transfer for booking %s (%s). Here is my proof of payment.",
