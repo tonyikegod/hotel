@@ -19,6 +19,15 @@ import (
 
 var errUnauthorized = errors.New("the VPS rejected this hotel server's token (was another machine paired?)")
 
+// cloudError is the platform's refusal.
+type cloudError struct {
+	msg    string
+	status int
+	code   string
+}
+
+func (e *cloudError) Error() string { return e.msg }
+
 func (s *Server) linkConfig(ctx context.Context) (string, string) {
 	url, _ := s.Hotel.Meta(ctx, "cloud_url")
 	token, _ := s.Hotel.Meta(ctx, "edge_token")
@@ -58,9 +67,10 @@ func (s *Server) do(ctx context.Context, method, path string, body, out any) err
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&e)
-		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, e.Error)
+		return &cloudError{fmt.Sprintf("%s %s: %d %s", method, path, resp.StatusCode, e.Error), resp.StatusCode, e.Code}
 	}
 	if path != link.PathPair {
 		s.setLink(true, nil) // any answer from the VPS means we are reachable
@@ -73,10 +83,20 @@ func (s *Server) do(ctx context.Context, method, path string, body, out any) err
 }
 
 func (s *Server) pair(ctx context.Context) error {
-	var pr link.PairResponse
-	err := s.do(ctx, http.MethodPost, link.PathPair, link.PairRequest{Code: s.cfg.PairCode, Label: s.cfg.Label}, &pr)
-	if err != nil {
+	if err := s.reach(ctx); err != nil {
 		return err
+	}
+	var pr link.PairResponse
+	err := s.do(ctx, http.MethodPost, link.PathPair, link.PairRequest{Code: NormalCode(s.cfg.PairCode), Label: s.cfg.Label}, &pr)
+	if err != nil {
+		return pairFailed(ctx, s.cfg.CloudURL, err)
+	}
+	if s.cfg.Restore {
+		// Until the records are here, this computer must not start as the
+		// hotel's: it would be an empty one.
+		if err := s.Hotel.SetMeta(ctx, hotel.MetaRestoring, "1"); err != nil {
+			return err
+		}
 	}
 	for k, v := range map[string]string{
 		"cloud_url":   strings.TrimRight(s.cfg.CloudURL, "/"),

@@ -41,6 +41,8 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "setup":
+		err = runSetup(os.Args[2:])
 	case "doctor":
 		err = runDoctor(os.Args[2:])
 	case "cloud":
@@ -65,7 +67,7 @@ func main() {
 	}
 	if err != nil {
 		slog.Error("stopped", "err", err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }
 
@@ -81,6 +83,8 @@ func usage() {
              HMS_TERMII_KEY/_SENDER/_CHANNEL/_URL and HMS_SMTP_HOST/_PORT/_USER/_PASS/_FROM for guest messages;
              HMS_BACKUP_S3_ENDPOINT/_REGION/_BUCKET/_PREFIX/_ACCESS_KEY/_SECRET_KEY to copy backups off the VPS)
   hms edge  [-data DIR] [-listen ADDR] [-cloud https://ghms.ng -pair CODE [-restore]] [-admin-password PW] [-backup-dir DIR|off]
+            (-pair - reads the code, and then the first admin password, from standard input, where no other
+             program can see them; with -setup-only the exit code says what went wrong: see README)
   hms import -dump old_hotel.sql [-data DIR] [-dry-run]
             (bring a hotel over from the old MySQL system; stop the hotel server first)
   hms directory [-data DIR] [-work | -inspect FILE [-table T] | -import hotels|contacts|images -file NAME [-table T] [-dry-run]]
@@ -170,12 +174,15 @@ func runEdge(args []string) error {
 	data := fs.String("data", env("HMS_DATA", "./data-hotel"), "data directory")
 	listen := fs.String("listen", env("HMS_LISTEN", ":8080"), "listen address on the hotel network")
 	cloudURL := fs.String("cloud", env("HMS_CLOUD_URL", ""), "platform URL (needed only when pairing)")
-	pair := fs.String("pair", "", "one-time pairing code from signup or the owner dashboard")
+	pair := fs.String("pair", "", `one-time pairing code from signup or the owner dashboard; "-" reads it, and the admin password on the next line, from standard input`)
 	adminPW := fs.String("admin-password", "", "password for the first admin account (default: random)")
 	restore := fs.Bool("restore", false, "fill this new, empty machine from the cloud copy (replacing a dead hotel PC)")
 	setupOnly := fs.Bool("setup-only", false, "pair (and restore) then exit, without serving; used by installers")
 	backupDir := fs.String("backup-dir", env("HMS_BACKUP_DIR", ""), `nightly backups (default <data>/backups; "off" to disable)`)
 	fs.Parse(args)
+	if err := secretInput(os.Stdin, *setupOnly, pair, adminPW); err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -201,6 +208,9 @@ func runEdge(args []string) error {
 		fmt.Printf("\n  First login:  username admin   password %s\n  Write this down and change it.\n\n", s.GeneratedPassword)
 	}
 	if *setupOnly {
+		if s.AdminName != "" && s.AdminName != "admin" {
+			fmt.Printf("  Sign in with username %s and the password chosen now.\n", s.AdminName)
+		}
 		fmt.Println("  Setup complete. Start the HMS service (or run without -setup-only).")
 		return nil
 	}

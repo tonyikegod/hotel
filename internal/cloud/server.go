@@ -626,7 +626,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error 
 // statusFor maps business errors to HTTP status codes.
 func statusFor(err error) int {
 	switch hotel.CodeOf(err) {
-	case "invalid":
+	case "invalid", link.PairWrong, link.PairUsed, link.PairExpired:
 		return http.StatusBadRequest
 	case "not_found":
 		return http.StatusNotFound

@@ -9,6 +9,7 @@ package link
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"hms/internal/hotel"
@@ -84,6 +85,29 @@ type State struct {
 type Snapshot struct {
 	LastSeq int64          `json:"last_seq"`
 	Rows    []hotel.Change `json:"rows"`
+}
+
+// What the platform says about a connection code it refuses.
+const (
+	PairWrong   = "pair_wrong"
+	PairUsed    = "pair_used"
+	PairExpired = "pair_expired"
+)
+
+// NormalCode is a connection code as it was written, however it was typed:
+// small letters, spaces, and with or without the hyphen.
+func NormalCode(typed string) string {
+	var b strings.Builder
+	for _, c := range strings.ToUpper(typed) {
+		if c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			b.WriteRune(c)
+		}
+	}
+	code := b.String()
+	if len(code) == 8 {
+		return code[:4] + "-" + code[4:]
+	}
+	return code
 }
 
 type PairRequest struct {
