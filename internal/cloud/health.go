@@ -123,6 +123,8 @@ func (s *Server) health(ctx context.Context) (list []check) {
 	}
 	add("Messages to guests", state, text+" Each is tried 9 times over about 10 hours.")
 
+	list = append(list, s.alerts.check(ctx, now))
+
 	var stuck, refunds int
 	count(s.control.db, &stuck, `SELECT count(*) FROM payments WHERE status='paid' AND updated_at<?`, stamp(now.Add(-time.Hour)))
 	count(s.control.db, &refunds, `SELECT count(*) FROM payments WHERE status='refund_needed' AND refunded_kobo<amount_kobo`)

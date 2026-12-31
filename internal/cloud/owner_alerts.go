@@ -33,7 +33,9 @@ func (s *Server) ownerAlerts(w http.ResponseWriter, r *http.Request, t Tenant) {
 		kinds[i] = kindView{k, prefs.on(k.Key)}
 	}
 	email, _ := s.control.OwnerEmail(r.Context(), t.ID)
+	missed, waiting := s.alerts.missed(r.Context(), t)
 	writeJSON(w, http.StatusOK, map[string]any{
+		"missed": missed, "waiting": waiting,
 		"kinds": kinds, "quiet_from": prefs.QuietFrom, "quiet_to": prefs.QuietTo,
 		"telegram": s.bot().enabled(), "telegram_chat": t.TelegramChatID != "",
 		"email": s.emailProvider().enabled(), "owner_email": email,

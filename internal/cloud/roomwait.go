@@ -152,7 +152,7 @@ func (s *Server) botInbox(ctx context.Context) {
 				continue
 			}
 			if reply := s.botReply(ctx, chat, strings.TrimSpace(u.Message.Text)); reply != "" {
-				s.alerts.enqueue(bot.Telegram, chat, reply, false)
+				s.alerts.put(ownerNote{chat: chat, text: reply, useful: 15 * time.Minute})
 			}
 		}
 	}
@@ -319,10 +319,13 @@ func (s *Server) checkWaits(ctx context.Context) error {
 		link := fmt.Sprintf("%s?check_in=%s&check_out=%s#room-%d", s.HotelURL(t.Slug), w.in, w.out, firstID)
 		msg := fmt.Sprintf("Good news: a room is free at %s from %s to %s.\n\n%s\n\nBook here before someone else does:\n%s",
 			t.Name, shortDay(w.in), shortDay(w.out), strings.Join(free, "\n"), link)
+		// Queued first, under its own name, so stopping here can't lose it.
+		if err := s.alerts.put(ownerNote{tenant: t.ID, chat: w.chat, dedupe: fmt.Sprintf("room_wait|%d", w.id), text: msg, useful: 6 * time.Hour}); err != nil {
+			return err
+		}
 		if _, err := s.control.db.ExecContext(ctx, `UPDATE room_waits SET told_at = ? WHERE id = ? AND told_at = ''`, stamp(s.now()), w.id); err != nil {
 			return err
 		}
-		s.alerts.enqueue(bot.Telegram, w.chat, msg, false)
 	}
 	return nil
 }

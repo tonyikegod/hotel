@@ -174,7 +174,14 @@ func (s *Server) pollLoop(ctx context.Context) {
 		for _, req := range pr.Requests {
 			resps = append(resps, s.handle(ctx, req))
 		}
-		if err := s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil); err != nil {
+		// The work is done here, so a lost answer is worth a second try: the
+		// guest is waiting for it. The VPS ignores one it already has.
+		err = s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil)
+		if err != nil && !errors.Is(err, errUnauthorized) {
+			sleep(ctx, 500*time.Millisecond)
+			err = s.do(ctx, http.MethodPost, link.PathReply, link.ReplyBatch{Responses: resps}, nil)
+		}
+		if err != nil {
 			// The VPS caller will time out; any hold we made expires by itself.
 			s.log.Warn("could not send replies", "err", err)
 		}
