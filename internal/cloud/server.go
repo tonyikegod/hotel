@@ -55,6 +55,8 @@ type Config struct {
 
 	// Paystack enables "pay now" for hotels that have a subaccount.
 	Paystack *Paystack
+	// AllowMerchantStaging is for controlled tests; it never enables checkout routing.
+	AllowMerchantStaging bool
 
 	Lease      time.Duration // default link.Lease
 	PollWait   time.Duration // default link.PollWait
@@ -427,6 +429,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /owner/api/payments", s.ownerAuth(s.ownerPayments))
 	m.HandleFunc("POST /owner/api/pairing-code", s.ownerAuth(s.ownerPairingCode))
 	m.HandleFunc("POST /owner/api/settings", s.ownerAuth(s.ownerSettings))
+	m.HandleFunc("GET /owner/api/merchant-candidate", s.ownerAuth(s.ownerMerchantCandidate))
+	m.HandleFunc("POST /owner/api/merchant-candidate", s.ownerAuth(s.ownerMerchantCandidate))
 	m.HandleFunc("POST /owner/api/password", s.ownerAuth(s.ownerChangePassword)) // T130
 	m.HandleFunc("GET /owner/api/staff", s.ownerAuth(s.ownerStaffList))
 	m.HandleFunc("POST /owner/api/staff/{id}/password", s.ownerAuth(s.ownerStaffPassword))
