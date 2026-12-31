@@ -91,6 +91,7 @@ func runSetup(args []string) error {
 	to := fs.String("to", "", "backup: the file to write")
 	port := fs.Int("port", 8080, "port: the one wanted; wait: the one to ask")
 	limit := fs.Duration("for", 90*time.Second, "wait: how long")
+	old := fs.Bool("old", false, "wait: a version from before it could say who it is will do")
 	fs.Parse(args[1:])
 	ctx := context.Background()
 	switch args[0] {
@@ -104,7 +105,7 @@ func runSetup(args []string) error {
 		fmt.Printf("port=%d\nbusy=%s\n", free, by)
 		return nil
 	case "wait":
-		build, err := waitFor(ctx, *port, *limit)
+		build, err := waitFor(ctx, *port, *limit, *old)
 		if err != nil {
 			return err
 		}
@@ -182,17 +183,21 @@ func freePort(want int) (int, string) {
 }
 
 // waitFor asks our own program on this computer until it answers. Another
-// program on the same port doesn't count.
-func waitFor(ctx context.Context, port int, limit time.Duration) (uint64, error) {
+// program on the same port doesn't count. With old, a version that has no
+// /healthz yet is known by its staff app.
+func waitFor(ctx context.Context, port int, limit time.Duration, old bool) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	c := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil}}
-	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/healthz", port), nil)
+	get := func(path string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		if res, err := c.Do(req); err == nil {
+		return c.Do(req)
+	}
+	for {
+		if res, err := get("/healthz"); err == nil {
 			var said struct {
 				App   string `json:"app"`
 				Build uint64 `json:"build"`
@@ -201,6 +206,15 @@ func waitFor(ctx context.Context, port int, limit time.Duration) (uint64, error)
 			res.Body.Close()
 			if err == nil && res.StatusCode == http.StatusOK && said.App == "ghms" {
 				return said.Build, nil
+			}
+		}
+		if old {
+			if res, err := get("/"); err == nil {
+				page, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
+				res.Body.Close()
+				if res.StatusCode == http.StatusOK && strings.Contains(string(page), "Hotel staff") {
+					return 0, nil
+				}
 			}
 		}
 		select {
