@@ -26,13 +26,38 @@
 .rcpt-page .receipt-sheet .muted {color:#4e606b}
 @media(max-width:360px){.rcpt-page .rcpt-booking{grid-template-columns:1fr}.rcpt-page .rcpt-options{grid-template-columns:1fr}}
 @media print{@page{size:A4 portrait;margin:12mm}.rcpt-page .receipt-sheet{box-shadow:none;border:0;padding:0;border-radius:0}.rcpt-page .rcpt-summary{background:#fff;border:1px solid #777}.rcpt-page .rcpt-row,.rcpt-page .rcpt-booking{break-inside:avoid}.rcpt-page .noprint{display:none!important}}
+/* Formal document styling: rich on screen, legible in monochrome print. */
+.rcpt-page .receipt-sheet{border:1px solid #b8c7bb;border-top:7px solid #244d40;border-radius:3px;padding:clamp(15px,4vw,34px);box-shadow:0 12px 34px #11261d16}
+.rcpt-page .issuer-head{text-align:center;padding:6px 0 18px;border-bottom:3px double #9b8859}
+.rcpt-page .issuer-logo{display:block;max-width:min(200px,90%);max-height:86px;object-fit:contain;margin:0 auto 10px}
+.rcpt-page .receipt-hotel{font-family:Georgia,serif;font-weight:700;letter-spacing:.02em;font-size:clamp(1.5rem,4vw,2rem);color:#163b30}
+.rcpt-page .issuer-head .rcpt-meta{margin:4px 0}
+.rcpt-page .doc-title{font-size:.85rem;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:#29473b;margin:16px 0 5px}
+.rcpt-page .security-strip{border-block:1px solid #8b805e;margin:8px 0;padding:4px 0;text-align:center;font:600 7px/1.45 monospace;letter-spacing:.06em;overflow-wrap:anywhere;color:#514d3d}
+.rcpt-page .rcpt-summary{border:double 3px #9b8859;background:#faf8f1;border-radius:2px;text-align:center;margin:18px 0;padding:18px}
+.rcpt-page .rcpt-amount{font-family:Georgia,serif;font-weight:700;color:#173e31}
+.rcpt-page .rcpt-section{border-top:0;margin-top:20px;padding-top:0}
+.rcpt-page .rcpt-section h2{font-size:.8rem;letter-spacing:.09em;text-transform:uppercase;background:#e9eee7;border-block:1px solid #c1cfc1;padding:9px 10px;color:#233e31}
+.rcpt-page .rcpt-booking .qr{max-width:none}.rcpt-page .rcpt-booking .qr svg{width:82px;height:82px}
+.rcpt-page .verification-seal{border:1px solid #a7956c;border-top:3px double #8b805e;margin:24px 0 0;padding:15px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+.rcpt-page .verification-seal .qr{border:0;margin:0;padding:0}.rcpt-page .verification-seal .qr svg{width:120px;height:120px}
+.rcpt-page .verification-seal .fp{font:700 .9rem/1.3 monospace;letter-spacing:.04em;overflow-wrap:anywhere;color:#224737}
+.rcpt-page .verification-seal a{font-size:.85rem;overflow-wrap:anywhere}
+.rcpt-page .verification-seal p{margin:4px 0}
+@media(max-width:370px){.rcpt-page .verification-seal{grid-template-columns:1fr;text-align:center}.rcpt-page .verification-seal .qr{margin:auto}}
+@media print{.rcpt-page .receipt-sheet{border:0;border-top:3px solid #222;box-shadow:none}.rcpt-page .issuer-head,.rcpt-page .security-strip,.rcpt-page .verification-seal{border-color:#333;color:#111}.rcpt-page .receipt-hotel,.rcpt-page .rcpt-amount,.rcpt-page .verification-seal .fp{color:#111}.rcpt-page .rcpt-section h2{color:#000;border-color:#888;background:#fff}.rcpt-page .verification-seal{break-inside:avoid}.rcpt-page .issuer-logo{max-height:22mm}.rcpt-page .verification-seal .qr svg{width:33mm;height:33mm}}
 </style>
 <div class="rcpt-page">
 <article class="receipt-sheet" aria-label="{{if .Lines}}Payment receipt{{else}}Booking summary{{end}}">
-  <p class="rcpt-kicker">{{if .Lines}}Payment receipt{{else}}Booking summary{{end}}</p>
-  <h1 class="receipt-hotel">{{.Tenant.Name}}</h1>
-  {{with .Contact.Address}}<p class="rcpt-meta">{{.}}</p>{{end}}
-  {{with .Contact.Phone}}<p class="rcpt-meta">{{.}}</p>{{end}}
+  <header class="issuer-head">
+    {{with .LogoURL}}<img class="issuer-logo" src="{{.}}" alt="{{$.Tenant.Name}} logo">{{end}}
+    <h1 class="receipt-hotel">{{.Tenant.Name}}</h1>
+    {{with .Contact.Address}}<p class="rcpt-meta">{{.}}</p>{{end}}
+    {{with .Contact.Phone}}<p class="rcpt-meta">{{.}}</p>{{end}}
+    <p class="doc-title">{{if .Lines}}Official payment receipt{{else}}Booking summary{{end}}</p>
+    <p class="rcpt-meta">Reference <strong>{{.Booking.Ref}}</strong> · NGN</p>
+  </header>
+  {{if .Fingerprint}}<div class="security-strip" aria-label="Security fingerprint">{{.Tenant.Name}} · {{.Fingerprint}} · {{.Tenant.Name}} · {{.Fingerprint}}</div>{{end}}
   <div class="rcpt-summary">
     <span class="rcpt-meta">Net amount received</span>
     <strong class="rcpt-amount">{{naira .Paid}}</strong>
@@ -45,7 +70,7 @@
       <p class="ref">{{.Booking.Ref}}</p>
       <p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p>
       {{if not .Ended}}<p class="rcpt-meta">Show this at the front desk.</p>{{end}}
-    </div><div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div></div>
+    </div><div class="noprint"><div class="qr" role="img" aria-label="Booking code for the front desk">{{bookingQR .Booking.Ref}}</div><p class="rcpt-meta">Front desk code</p></div></div>
   </section>
   <section class="rcpt-section">
     <h2>Payment history</h2>
@@ -60,6 +85,13 @@
     {{if .Owed}}<p class="muted small">{{.Tenant.Name}} gives this back, not {{brand}}. It shows above once they record it.</p>{{else if and .Ended .Paid}}<p class="muted small">The hotel kept {{naira .Paid}} by its cancellation rule.</p>{{end}}
     <p class="rcpt-meta">Updated {{.Printed}} · West Africa Time</p>
   </section>
+  {{if .VerifyURL}}<section class="verification-seal" aria-label="Receipt verification">
+    {{with .VerifyQR}}<div class="qr" role="img" aria-label="Scan to verify receipt against hotel records">{{.}}</div>{{end}}
+    <div><strong>Verify this receipt</strong><p class="rcpt-meta">Scan to compare the hotel’s current payment record.</p>
+    <p class="rcpt-meta">Security fingerprint</p><p class="fp">{{.Fingerprint}}</p>
+    <a href="{{.VerifyURL}}" rel="noreferrer">Open verification page</a></div>
+  </section>
+  <div class="security-strip">{{.Tenant.Slug}} · {{.Fingerprint}} · {{.Tenant.Slug}} · {{.Fingerprint}}</div>{{end}}
 </article>
 {{if .Lines}}<section class="rcpt-actions noprint" aria-label="Download and share receipt">
   <h2>Keep your receipt</h2>
