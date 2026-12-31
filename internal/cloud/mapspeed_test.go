@@ -66,7 +66,7 @@ func mapDirectory(t testing.TB, s *Server, n int) {
 			do(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,precision,source,status,street_ok,class,created_at) VALUES(?,?,?,'building','t','candidate',?,'A','x')`, i, a, b, i%8 == 0)
 		}
 	}
-	for i := range 20000 { // the map's own places
+	for i := range min(20000, 2*n) { // the map's own places
 		c := cities[r.Intn(len(cities))]
 		a, b := at(c)
 		name := names[r.Intn(16)] + " " + []string{"Market", "Hospital", "Estate", "Bank", "Junction"}[r.Intn(5)]

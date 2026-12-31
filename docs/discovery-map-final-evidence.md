@@ -72,8 +72,23 @@ Test driver, two processors, made-up hotels, milliseconds on the server.
 The targets (search 150 ms, map 200 ms at p95) are met on this machine. The
 first answer after any change to the directory is the slow one. "What we know"
 is a page for staff, and with 100,000 hotels its first answer takes two
-seconds. The production driver is slower. It is
-measured on GitHub, run [52955735038](https://github.com/tonyikegod/hotel/actions/runs/52955735038), and the figures are in the pull request.
+seconds. 
+
+With the production driver on GitHub's machine, two processors
+([run 52955735038](https://github.com/tonyikegod/hotel/actions/runs/52955735038)):
+
+| | 20,000: first | p50 | p95 | p99 | 100,000: first | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|
+| Near me, busy city | 43 | 0.3 | 0.5 | 3.2 | 166 | 0.3 | 0.9 | 1.5 |
+| Pins, a city | 0.6 | 0.4 | 0.8 | 1.0 | 0.8 | 0.5 | 1.0 | 1.1 |
+| Numbers of the country | 29 | 0.1 | 0.1 | 0.2 | 212 | 0.1 | 0.1 | 0.2 |
+| Hotels close to a place | 8 | 0.2 | 0.3 | 0.3 | 42 | 0.3 | 0.3 | 0.4 |
+| Console: what we know | 419 | 0.1 | 0.1 | 0.4 | 2,371 | 0.1 | 0.1 | 0.3 |
+| Console: audits | 140 | 0.1 | 0.2 | 0.4 | 303 | 0.1 | 0.1 | 0.4 |
+| Console: pin desk, next | 44 | 43 | 44 | 47 | 217 | 214 | 215 | 216 |
+
+A results page for a written question: p50 1.8, p95 3.8, p99 6.2 ms with 20,000
+hotels.
 
 What is kept is bounded: 200 answers of the directory, 500 of the map, and
 about 24 bytes a placed hotel. None is named by a guest's position.
@@ -93,7 +108,7 @@ about 24 bytes a placed hotel. None is named by a guest's position.
 ## 6. Tests
 
 `TestWhatWeKnow`, `TestAPointThatIsNoBuilding`, `TestPeopleJudgeSearch`,
-`TestThirdQuestions`, `TestOneStreetManySpellings`, `TestLocateClasses`,
+`TestLaterQuestions`, `TestOneStreetManySpellings`, `TestLocateClasses`,
 `TestMapWhileTheDirectoryChanges` (race checker), `TestMapViewsThatMakeNoSense`.
 Browser: `tools/uicheck/console.py`, `tools/uicheck/map_view.py`.
 
