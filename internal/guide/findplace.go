@@ -71,11 +71,9 @@ func (g *Store) FindPlace(ctx context.Context, q, state string) ([]FoundPlace, e
 			switch {
 			case key == typed:
 			case strings.HasPrefix(key, typed+" "):
-				p.rank += 10
-			case strings.HasPrefix(key, typed):
-				p.rank += 20
+				p.rank++
 			default:
-				p.rank += 30
+				p.rank += 2
 			}
 			best := 80.0 // km
 			for _, c := range Places {

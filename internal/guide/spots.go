@@ -142,14 +142,16 @@ type Pin struct {
 	Roughly bool    `json:"roughly,omitempty"` // the position is right to the street, not the building
 }
 
-const mostPins = 250
+const mostPins = 300
 
-// Pins is what a map view shows: at most about 200 marks whatever the zoom.
+// Pins is what a map view shows: at most 300 marks whatever the zoom.
 func (g *Store) Pins(ctx context.Context, west, south, east, north float64, zoom int) ([]Pin, error) {
 	if !(west < east && south < north) || zoom < 1 || zoom > 20 {
 		return nil, problem("that isn't a map view")
 	}
-	cell := int64(45e6 / math.Pow(2, float64(zoom))) // about a thumb's width on screen
+	// About a thumb's width on screen, and the same squares for every view of
+	// one zoom, so that groups stay as they are while the map is moved.
+	cell := int64(90e6 / math.Pow(2, float64(zoom)))
 	if zoom >= 16 {
 		cell = 1
 	}

@@ -3,9 +3,11 @@ package cloud
 import (
 	"fmt"
 	"math/rand"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,6 +91,11 @@ func TestMapSpeed(t *testing.T) {
 	}
 	t.Cleanup(s.Close)
 	mapDirectory(t, s, n)
+	if at := os.Getenv("HMS_MAPSERVE"); at != "" { // for tools/uicheck/map_view.py: the same hotels in a real browser
+		s.cfg.PublicURL = "http://" + at
+		writeMap(t, filepath.Join(s.cfg.DataDir, "map", "nigeria.pmtiles"))
+		t.Fatal(http.ListenAndServe(at, s))
+	}
 	boss := admin(t, s, "boss@x.example", "super")
 	r := rand.New(rand.NewSource(9))
 	view := func(c cityPoint, z int) string {

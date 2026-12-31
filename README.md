@@ -2264,6 +2264,8 @@ kinds of work that each start a "work I want" post.
 
 **Kept fast (T76).** Squares are sent without what the pages never draw (shops, landmarks, names in other languages, and buildings except close up), and the busiest are kept ready in memory (24 MB at most). The map's scripts come as one file, `map-own.js` (or `map-outside.js` without our map), joined when the server starts. The home page carries its stylesheet inside it, shows the nearest hotel before it fetches the map, and asks for the map's squares while the map's script is still on its way. A cookie named `near` (1, never a place) says this browser lets us see its location, so the page leaves room for the nearest hotel. Timings and how they were taken: `docs/speed-t76.md`.
 
+**The hotel map answers at once (T232).** Checked positions and the console's totals are kept in memory until the directory's file changes, whoever changed it (`internal/guide/kept.go`, `spots.go`). The page asks `/api/directory/view` once for a view a little bigger than the screen. Above the map, guests can find the hotels closest to an airport, a market or an area (`findplace.go`, our own map file). Before and after: [docs/map-speed-t232.md](docs/map-speed-t232.md).
+
 The outside picture map below takes over by itself when there is no good file, when the squares or the drawing library don't load, and for places outside Nigeria.
 
 Our map is cut from the free [Protomaps](https://protomaps.com) build of OpenStreetMap (ODbL; keep the credit on the map) and drawn by protomaps-leaflet 5.1.0, served locally with its BSD licence.
