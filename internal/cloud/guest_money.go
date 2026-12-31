@@ -66,11 +66,15 @@ func (s *Server) askAboutCheckout(ctx context.Context, p Payment) {
 	now := s.now()
 	var no *paystackSaidNo
 	unknownThere := errors.As(err, &no) && (no.Code == http.StatusNotFound || no.Code == http.StatusBadRequest || no.Code == http.StatusOK)
+	at, _ := time.Parse(time.RFC3339, p.CreatedAt)
+	clearNegative := (c.Status == "abandoned" || c.Status == "failed") && c.Reference == p.Reference
+	waiting := err == nil && c.Status != "success" && !clearNegative
 	switch {
-	case err != nil && !unknownThere:
+	case err != nil && !unknownThere, waiting && now.Sub(at) >= askAtMost:
 		// No answer says nothing about the money: never "not paid".
-		s.log.Error("paystack verify", "payment_id", p.ID, "err", err)
-		at, _ := time.Parse(time.RFC3339, p.CreatedAt)
+		if err != nil {
+			s.log.Error("paystack verify", "payment_id", p.ID, "err", err)
+		}
 		if now.Sub(at) > askAtMost {
 			s.paymentProblem(ctx, p, "no_answer", 0)
 			return
@@ -98,15 +102,12 @@ func (s *Server) askAboutCheckout(ctx context.Context, p Payment) {
 				s.deliver(ctx, p)
 			}
 		}
-	default: // a clear "not paid" (or not known there): ask again later, a few times
+	default: // Pending and unfamiliar states never prove nonpayment.
 		next, status := "", "abandoned"
-		at, _ := time.Parse(time.RFC3339, p.CreatedAt)
-		onItsWay := err == nil && (c.Status == "pending" || c.Status == "processing" || c.Status == "ongoing" || c.Status == "queued")
-		switch {
-		case p.Asked+1 < len(askAfter):
+		if p.Asked+1 < len(askAfter) {
 			next, status = stamp(now.Add(askAfter[p.Asked+1])), p.Status
-		case onItsWay && now.Sub(at) < askAtMost:
-			next, status = stamp(now.Add(askAfter[len(askAfter)-1])), p.Status
+		} else if waiting {
+			next, status = stamp(now.Add(askAfter[len(askAfter)-1])), "pending"
 		}
 		// The page the guest came back to asks too; only a due question counts.
 		s.control.db.ExecContext(ctx, `UPDATE payments SET status=?,ask_at=?,asked=asked+1,updated_at=CASE WHEN status!=? THEN ? ELSE updated_at END
@@ -127,7 +128,7 @@ func (s *Server) paymentProblem(ctx context.Context, p Payment, problem string, 
 		return // said already
 	}
 	why := map[string]string{"amount": "Paystack shows " + Naira(got) + ", not the " + Naira(p.AmountKobo) + " asked for (or not in naira)",
-		"account": "the money went to another hotel's Paystack account", "no_answer": "Paystack couldn't be asked for three days"}[problem]
+		"account": "the money went to another hotel's Paystack account", "no_answer": "Paystack gave no final answer within three days"}[problem]
 	s.log.Warn("guest payment needs a person", "payment_id", p.ID, "problem", problem)
 	s.tellPlatform("Check a guest payment: " + why + " (ref " + p.Reference + ").")
 	if t, err := s.control.TenantByID(ctx, p.TenantID); err == nil {
@@ -226,6 +227,13 @@ func (s *Server) refundNotice(ctx context.Context, event string, body []byte) er
 	at := -1
 	for i, x := range all {
 		if ref != "" && x.ref == ref {
+			if x.amount != amount {
+				// Do not advance a different amount under the original identity.
+				tx.Rollback()
+				s.log.Warn("refund reference changed amount", "payment_id", p.ID)
+				s.tellPlatform("Check conflicting refund amounts at Paystack for payment " + p.Reference + ".")
+				return nil
+			}
 			at = i
 		}
 	}
