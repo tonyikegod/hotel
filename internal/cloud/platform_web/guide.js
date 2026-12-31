@@ -83,7 +83,15 @@ if(seek){
   got.hotels.splice(5);
   const u=make('ol');
   for(const h of got.hotels){const l=make('li'),a=link(h.name,h.url);l.append(a,make('span',(h.roughly?'about ':'')+far(h.m)));u.append(l)}
-  out.replaceChildren(make('h3',got.hotels.length?'Closest to '+p.name:'No hotel we have placed is within 50 km of '+p.name),...got.hotels.length?[u,make('p','In a straight line. The road is longer. Only hotels whose place we have checked are here.','muted small')]:[]);
+  const say=[],near=got.around;
+  if(got.hotels.length)say.push(make('h3','Closest to '+p.name),u,make('p','In a straight line. The road is longer. Only hotels whose place we have checked are here.','muted small'));
+  else say.push(make('h3',near?'Hotels in '+near.name:'We don’t know a hotel close to '+p.name));
+  if(near){ // by their address: nobody has checked where they are, so no distance
+   if(got.hotels.length)say.push(make('h3','More in '+near.name));
+   const w=make('ol');for(const h of near.hotels.slice(0,5)){const l=make('li'),d=make('div');d.append(link(h.name,h.url),make('small',h.where));l.append(d);w.append(l)}
+   say.push(make('p',(near.total===1?'This hotel gives':'These '+hotels(near.total)+' give')+' an address there. We haven’t checked the exact place'+(near.total===1?'':'s')+' yet, so we can’t say how far from '+p.name+'.','muted small'),w,link('See every hotel in '+near.name,near.url,'btn light'));
+  }
+  out.replaceChildren(...say);
   const spots=got.hotels.filter(h=>h.lat);
   if(goTo&&spots.length)map.fitBounds([[p.lat,p.lng],...spots.map(h=>[h.lat,h.lng])],{padding:[48,48],maxZoom:16});
  };

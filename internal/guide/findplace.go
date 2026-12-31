@@ -41,93 +41,180 @@ func (g *Store) FindPlace(ctx context.Context, q, state string) ([]FoundPlace, e
 		return []FoundPlace{}, nil
 	}
 	return keep(ctx, g, "place|"+strings.Join(words, " ")+"|"+State(state), func(ctx context.Context) ([]FoundPlace, error) {
-		where, args := "", []any{}
-		for _, w := range words {
-			where, args = where+` AND instr(' '||name_key,' '||?)>0`, append(args, w)
+		plain := make([][]string, len(words))
+		for i, w := range words {
+			plain[i] = []string{w}
 		}
-		rows, err := g.DB.QueryContext(ctx, `SELECT rowid,name_key,kind,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,2)`+where+` LIMIT 2000`, args...)
+		out, err := g.placesWith(ctx, plain, state)
+		if err != nil || len(out) > 0 {
+			return out, err
+		}
+		near, err := g.placeWords(ctx, words) // "Muhammed", and the map writes "Mohammed"
+		if err != nil || near == nil {
+			return out, err
+		}
+		return g.placesWith(ctx, near, state)
+	})
+}
+
+// placeWords is, for each word typed, itself and the words of the map one or
+// two slips away, the most used first. Nothing when there are no others.
+func (g *Store) placeWords(ctx context.Context, words []string) ([][]string, error) {
+	known, err := keep(ctx, g, "place words", func(ctx context.Context) (map[string]int, error) {
+		rows, err := g.DB.QueryContext(ctx, `SELECT name_key FROM map_places WHERE hotel IN (0,2)`)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var list []FoundPlace
-		typed := strings.Join(words, " ")
+		m := map[string]int{}
 		for rows.Next() {
-			var p FoundPlace
-			var key, kind string
-			var a, b int64
-			if err := rows.Scan(&p.ID, &key, &kind, &a, &b); err != nil {
+			var k string
+			if err := rows.Scan(&k); err != nil {
 				return nil, err
 			}
-			p.Lat, p.Lng, p.Name = float64(a)/1e6, float64(b)/1e6, key
-			if p.Kind = Landmarks[kind]; p.Kind == "" {
-				p.Kind = areaSaid[kind]
+			for _, w := range strings.Fields(k) {
+				m[w]++
 			}
-			if r, ok := placeRank[kind]; ok {
-				p.rank = r
-			} else {
-				p.rank = 5
-			}
-			switch {
-			case key == typed:
-			case strings.HasPrefix(key, typed+" "):
-				p.rank++
-			default:
-				p.rank += 2
-			}
-			best := 80.0 // km
-			for _, c := range Places {
-				if km := Km(p.Lat, p.Lng, c.Lat, c.Lng); km < best {
-					best, p.state = km, c.State
-					in := c.State
-					if in == "FCT" {
-						in = "Abuja"
-					}
-					p.Where = "near " + c.City
-					if c.City != in {
-						p.Where += ", " + in
-					}
-				}
-			}
-			if s := State(state); s != "" && p.state != s {
-				p.rank += 100
-			}
-			list = append(list, p)
 		}
-		if err := rows.Err(); err != nil {
+		return m, rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, more := make([][]string, len(words)), false
+	for i, w := range words {
+		out[i] = []string{w}
+		if len(w) < 5 {
+			continue
+		}
+		slips := 1
+		if len(w) > 7 {
+			slips = 2
+		}
+		found := map[string]int{}
+		for k, n := range known {
+			if i == len(words)-1 && len(k) > len(w)+slips {
+				k = k[:len(w)] // still being typed: the beginning of a longer word
+			}
+			if k != w && k[0] == w[0] && len(k) <= len(w)+slips && len(k)+slips >= len(w) && slip(w, k, slips) <= slips {
+				found[k] += n
+			}
+		}
+		var like []string
+		for k := range found {
+			like = append(like, k)
+		}
+		sort.Slice(like, func(a, b int) bool {
+			return found[like[a]] > found[like[b]] || found[like[a]] == found[like[b]] && like[a] < like[b]
+		})
+		like = like[:min(len(like), 8)]
+		out[i], more = append(out[i], like...), more || len(like) > 0
+	}
+	if !more {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// placesWith is the places whose name has, for each word, one of its spellings.
+func (g *Store) placesWith(ctx context.Context, words [][]string, state string) ([]FoundPlace, error) {
+	where, args := "", []any{}
+	typed := ""
+	for _, ways := range words {
+		one := make([]string, len(ways))
+		for i, w := range ways {
+			one[i], args = `instr(' '||name_key,' '||?)>0`, append(args, w)
+		}
+		where += ` AND (` + strings.Join(one, ` OR `) + `)`
+		typed = strings.TrimSpace(typed + " " + ways[0])
+	}
+	rows, err := g.DB.QueryContext(ctx, `SELECT rowid,name_key,kind,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,2)`+where+` LIMIT 2000`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []FoundPlace
+	for rows.Next() {
+		var p FoundPlace
+		var key, kind string
+		var a, b int64
+		if err := rows.Scan(&p.ID, &key, &kind, &a, &b); err != nil {
 			return nil, err
 		}
-		sort.Slice(list, func(i, j int) bool {
-			a, b := list[i], list[j]
-			if a.rank != b.rank {
-				return a.rank < b.rank
-			}
-			if len(a.Name) != len(b.Name) {
-				return len(a.Name) < len(b.Name)
-			}
-			return a.Name < b.Name || a.Name == b.Name && a.ID < b.ID
-		})
-		out := []FoundPlace{}
-	next:
-		for _, p := range list {
-			if len(out) == mostPlaces {
-				break
-			}
-			for _, o := range out { // one place drawn as several shapes
-				if o.Name == p.Name && Km(o.Lat, o.Lng, p.Lat, p.Lng) < 1.5 {
-					continue next
+		if plainKinds[key] { // the map has hundreds called just "Market"
+			continue
+		}
+		p.Lat, p.Lng, p.Name = float64(a)/1e6, float64(b)/1e6, key
+		if p.Kind = Landmarks[kind]; p.Kind == "" {
+			p.Kind = areaSaid[kind]
+		}
+		if r, ok := placeRank[kind]; ok {
+			p.rank = r
+		} else {
+			p.rank = 5
+		}
+		switch {
+		case key == typed:
+		case strings.HasPrefix(key, typed+" "):
+			p.rank++
+		default:
+			p.rank += 2
+		}
+		best := 80.0 // km
+		for _, c := range Places {
+			if km := Km(p.Lat, p.Lng, c.Lat, c.Lng); km < best {
+				best, p.state = km, c.State
+				in := c.State
+				if in == "FCT" {
+					in = "Abuja"
+				}
+				p.Where = "near " + c.City
+				if c.City != in {
+					p.Where += ", " + in
 				}
 			}
-			out = append(out, p)
 		}
-		rows.Close()
-		for i := range out {
-			if err := g.DB.QueryRowContext(ctx, `SELECT name FROM map_places WHERE rowid=?`, out[i].ID).Scan(&out[i].Name); err != nil {
-				return nil, fmt.Errorf("a place's name: %w", err)
+		if p.state == "" { // far from every town we know, or over the border
+			p.rank += 50
+		}
+		if s := State(state); s != "" && p.state != s {
+			p.rank += 100
+		}
+		list = append(list, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if a.rank != b.rank {
+			return a.rank < b.rank
+		}
+		if len(a.Name) != len(b.Name) {
+			return len(a.Name) < len(b.Name)
+		}
+		return a.Name < b.Name || a.Name == b.Name && a.ID < b.ID
+	})
+	out := []FoundPlace{}
+next:
+	for _, p := range list {
+		if len(out) == mostPlaces {
+			break
+		}
+		for _, o := range out { // one place drawn as several shapes
+			if o.Name == p.Name && Km(o.Lat, o.Lng, p.Lat, p.Lng) < 1.5 {
+				continue next
 			}
 		}
-		return out, nil
-	})
+		out = append(out, p)
+	}
+	rows.Close()
+	for i := range out {
+		if err := g.DB.QueryRowContext(ctx, `SELECT name FROM map_places WHERE rowid=?`, out[i].ID).Scan(&out[i].Name); err != nil {
+			return nil, fmt.Errorf("a place's name: %w", err)
+		}
+	}
+	return out, nil
 }
 
 // PlaceAt is where one of them is.

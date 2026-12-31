@@ -102,14 +102,7 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 	}
 	if guideOn() && page == 1 {
 		out.Area = s.areaOf(r.Context(), lat, lng)
-		if x, e := s.guide.Around(r.Context(), lat, lng, s.stateAt(lat, lng), 6); e != nil {
-			s.log.Error("hotels around", "err", e)
-		} else if x != nil {
-			out.Around = &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
-			for _, c := range x.Hotels {
-				out.Around.Hotels = append(out.Around.Hotels, listedNear(c))
-			}
-		}
+		out.Around = s.hotelsAround(r.Context(), lat, lng)
 	}
 	for _, h := range out.Hotels {
 		if h.Book {
@@ -117,6 +110,23 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// hotelsAround is the hotels whose address names the place around a point,
+// or nil. Nobody has checked where they are, so they have no distance.
+func (s *Server) hotelsAround(ctx context.Context, lat, lng float64) *nearAround {
+	x, err := s.guide.Around(ctx, lat, lng, s.stateAt(lat, lng), 6)
+	if err != nil {
+		s.log.Error("hotels around", "err", err) // never the position
+	}
+	if err != nil || x == nil {
+		return nil
+	}
+	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+	for _, c := range x.Hotels {
+		out.Hotels = append(out.Hotels, listedNear(c))
+	}
+	return out
 }
 
 // hotelsNear fills one page with the closest hotels of both kinds, in order.

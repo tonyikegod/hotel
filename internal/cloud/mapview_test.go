@@ -83,6 +83,26 @@ func TestMapViewIsOneAnswer(t *testing.T) {
 	if w := get(s, "/api/directory/places/99"); w.Code != 404 {
 		t.Error(w.Code)
 	}
+	// With no checked place at all, those that say they are there, and no
+	// distance is made up (T234).
+	if _, err := s.guide.DB.Exec(`INSERT INTO map_places(name,name_key,kind,hotel,lat_e6,lng_e6) VALUES('Ikeja','ikeja','town',2,6601000,3351000)`); err != nil {
+		t.Fatal(err)
+	}
+	s.guide.DB.Exec(`UPDATE hotels SET lat_e6=NULL,lng_e6=NULL,pin_precision=''`)
+	s.guide.DB.Exec(`UPDATE meta SET v=v+1 WHERE k='rev'`)
+	var by struct {
+		Hotels []nearHotel
+		Around *nearAround
+	}
+	json1("/api/directory/places/1", &by)
+	if len(by.Hotels) != 0 || by.Around == nil || by.Around.Name != "Ikeja" || by.Around.Total != 2 || by.Around.Hotels[0].Metres != 0 || by.Around.Hotels[0].Lat != 0 {
+		t.Errorf("%+v %+v", by.Hotels, by.Around)
+	}
+	by.Around = nil
+	if json1("/api/directory/places/2", &by); by.Around != nil {
+		t.Errorf("a stadium in Kano: %+v", by.Around)
+	}
+	s.guide.DB.Exec(`UPDATE hotels SET lat_e6=6601200,lng_e6=3351200,pin_precision='building' WHERE id=1`)
 	// Taken off the map, it is gone at once.
 	if _, err := s.guide.DB.Exec(`UPDATE hotels SET lifecycle='archived' WHERE id=1`); err != nil {
 		t.Fatal(err)
