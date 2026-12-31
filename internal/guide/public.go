@@ -105,7 +105,7 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var bits int
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
-	c.Name = guestName(c.Name)
+	c.Name, c.Address = guestName(c.Name), unbroken(c.Address)
 	c.Has, c.Roughly = facilityNames(bits), exact == "street"
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
@@ -115,6 +115,17 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	}
 	c.URL = "/directory/hotel/" + strconv.FormatInt(c.ID, 10) + "/" + strings.ReplaceAll(c.key, " ", "-")
 	return c, err
+}
+
+// unbroken shows an address without the marks a wrong conversion left in some
+// sources: "Â 230 Azikiwe Road". The record itself is not changed.
+var broken = strings.NewReplacer("Â\u00a0", " ", "Â ", " ", "â€™", "’", "â€“", "–", "\u00a0", " ")
+
+func unbroken(s string) string {
+	if !strings.ContainsAny(s, "Ââ\u00a0") {
+		return s
+	}
+	return strings.Join(strings.Fields(broken.Replace(s)), " ")
 }
 
 func mark(c Card) string {
