@@ -253,3 +253,11 @@ func TestStatementsAcrossThirtyFiveCloses(t *testing.T) {
 		t.Fatal("closing changed the financial results")
 	}
 }
+
+func TestBankFileFatalErrorDiscardsPrefix(t *testing.T) {
+	text := "Date,Amount,Details\n01/12/2026,100,rent\n02/12/2026,300,\"unfinished"
+	f, err := ReadBankFile(text)
+	if err == nil || len(f.Lines) != 0 || f.InKobo != 0 || f.From != "" {
+		t.Fatal("malformed file returned a partial statement")
+	}
+}

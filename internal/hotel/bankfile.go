@@ -186,10 +186,10 @@ func ReadBankFile(text string) (BankFile, error) {
 			break
 		}
 		if err != nil {
-			return out, invalid("check the quotation marks on statement row %d", head+2+i)
+			return BankFile{}, invalid("check the quotation marks on statement row %d", head+2+i)
 		}
 		if i >= maxBankRows {
-			return out, invalid("that file has more than %d rows. Ask the bank for a shorter period", maxBankRows)
+			return BankFile{}, invalid("that file has more than %d rows. Ask the bank for a shorter period", maxBankRows)
 		}
 		cell := func(c int) string {
 			if c < 0 || c >= len(row) {
