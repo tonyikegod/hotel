@@ -380,6 +380,11 @@ func TestConsolePage(t *testing.T) {
 			t.Errorf("the menu has %q, but there is no such screen", m[1])
 		}
 	}
+	// A list inside a screen must not call the screen's own "got" or "start":
+	// it once emptied the form of an open record (T230).
+	if !strings.Contains(script, "got: null, start: null,") {
+		t.Error("a list without its own got and start would use the ones of the screen around it")
+	}
 	// Every list the console can ask for exists on the server.
 	for _, name := range []string{"admin.js", "guide.js"} {
 		b := string(must(adminWeb.ReadFile("admin_web/" + name)))

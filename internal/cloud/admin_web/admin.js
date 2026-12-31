@@ -1,4 +1,14 @@
-// The platform console (T88). One page that asks the server for one thing at a
+// Light or dark: the device's own choice until the person makes one. Set
+// before the page is drawn.
+const dark = window.matchMedia('(prefers-color-scheme: dark)');
+const themeKept = () => { try { return localStorage.getItem('hms_admin_theme') || ''; } catch (e) { return ''; } };
+const paint = t => {
+  const on = (t || (dark.matches ? 'dark' : 'light')) === 'dark'; document.documentElement.dataset.theme = on ? 'dark' : 'light';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = on ? '#0b1220' : '#0c1a36';
+};
+paint(themeKept()); dark.addEventListener('change', () => paint(themeKept()));
+
+// The platform console (T88, T230). One page that asks the server for one thing at a
 // time: numbers already counted, and lists a page at a time. Where you are
 // (screen, filters, page) is in the address, so back, forward and a copied
 // link all work. The server decides who may do what; the menu only follows it.
@@ -16,52 +26,57 @@ const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !==
 const toKobo = n => Math.round(Number(n || 0) * 100);
 const STATES = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
 
-// Every screen: address, name, what it is for, picture, and the area of the
-// account that may open it ("" is anyone).
+// The menu: areas of work, each with its screens. An area is its name, its
+// picture and its screens. A screen is its address, name, what it is for,
+// picture, and the area of the account that may open it ("" is anyone).
 const MENU = [
-  ['Workspace', [
-    ['home', 'Platform overview', 'Directory readiness, registered hotels and what needs a person', 'home', 'hotels guide', 'Overview'],
-    ['directory', 'Hotel directory', 'Search and check the hotel records we imported', 'list', 'guide'],
-    ['imports', 'Import centre', 'Start, watch and check imports', 'down', 'guide'],
-    ['review', 'Review queue', 'Check who hotels are, where they are and what we may show', 'check', 'guide'],
-    ['search', 'Search everything', 'Hotels, records, phones, payments, notes and more', 'search', ''],
-    ['notes', 'Notes and labels', 'What we know and want to remember', 'task', ''],
-    ['health', 'System health', 'The server, its jobs and its backups', 'pulse', 'health']]],
-  ['Registered hotels', [
-    ['hotels', 'Registered hotels', 'Hotels that signed up to run on ghms.ng', 'hotel', 'hotels'],
+  ['Overview', [
+    ['home', 'Platform overview', 'What needs a person today, and how the platform is doing', 'home', 'hotels guide', 'Overview']], 'home'],
+  ['Hotels', [
+    ['hotels', 'Registered hotels', 'Hotels that signed up to run on ghms.ng', 'hotel', 'hotels', 'All hotels'],
     ['signups', 'Registrations', 'Sign-ups that were started and not finished', 'user', 'support'],
     ['setup', 'Setup progress', 'What each registered hotel still needs before guests can book', 'check', 'hotels'],
-    ['notices', 'Notices to owners', 'News on the owners’ dashboard', 'mail', 'hotels'],
-    ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'pin', 'hotels guide'],
     ['tasks', 'Follow-ups', 'What we promised to do for a registered hotel', 'task', 'support'],
+    ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels'],
+    ['notices', 'Notices to owners', 'News on the owners’ dashboard', 'mail', 'hotels']], 'hotel'],
+  ['Directory', [
+    ['directory', 'Hotel directory', 'Search and check the hotel records we imported', 'list', 'guide', 'All records'],
+    ['review', 'Review queue', 'Check who hotels are, where they are and what we may show', 'check', 'guide'],
+    ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
+    ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
+    ['photos', 'Photo centre', 'Publish the hotels’ photos, mend them, and take them back', 'photo', 'guide'],
+    ['imports', 'Import centre', 'Start, watch and check imports', 'down', 'guide'],
+    ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'flag', 'hotels guide']], 'list'],
+  ['Map', [
+    ['pindesk', 'Pin desk', 'Put hotels on the map, one after the other', 'pin', 'guide'],
+    ['positions', 'Hotel positions', 'Which hotels can be found by distance, and proposals to check', 'map', 'guide'],
+    ['checker', 'Hotel checker', 'Compare records with the web and our own map, and audit the map', 'search', 'guide', 'Checker and audit']], 'map'],
+  ['Guests', [
     ['guesthelp', 'Guest help', 'Guests who asked ghms.ng to look because their hotel had not answered', 'help', 'support'],
     ['enquiries', 'Enquiries', 'Messages, demo requests and reports from the site', 'mail', 'support'],
-    ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support'],
-    ['jobs', 'Hotel jobs', 'Job adverts and people looking for work: take down what breaks the rules', 'users', 'support'],
-    ['messages', 'Messages sent', 'SMS, email and WhatsApp sent for hotels', 'chat', 'hotels']]],
+    ['reviews', 'Guest reviews', 'Reviews guests left after a stay', 'star', 'support']], 'help'],
   ['Money', [
     ['money', 'Subscriptions', 'What hotels owe and pay ghms.ng', 'bill', 'money'],
     ['income', 'Income ahead', 'What subscriptions should bring in, and trials that end soon', 'chart', 'money'],
     ['payments', 'Guest payments', 'What guests paid hotels online. This money belongs to the hotels', 'card', 'money'],
-    ['featured', 'Featured hotels', 'Hotels shown first in their state', 'up', 'marketing']]],
-  ['Directory and growth', [
-    ['photos', 'Photo centre', 'Publish the hotels’ photos, mend them, and take them back', 'photo', 'guide'],
-    ['publish', 'Publishing', 'Which records may be public, and why others may not', 'eye', 'guide'],
-    ['quality', 'Data quality', 'How complete the records are, and tools to mend many at once', 'chart', 'guide'],
-    ['checker', 'Hotel checker', 'Compare records with the web and our own map', 'search', 'guide'],
-    ['positions', 'Hotel positions', 'Which hotels can be found by distance, and proposals to check', 'pin', 'guide'],
-    ['pindesk', 'Pin desk', 'Put hotels on the map, one after the other', 'pin', 'guide'],
+    ['featured', 'Featured hotels', 'Hotels shown first in their state', 'up', 'marketing']], 'card'],
+  ['Growth', [
     ['leads', 'Hotel follow-up', 'Listed hotels on their way to registering', 'phone', 'guide'],
     ['visits', 'Visitors', 'Who visits ghms.ng and what they look for', 'chart', 'guide'],
-    ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'search', 'marketing']]],
+    ['site', 'Google and adverts', 'Search engines, shared links and tracking', 'globe', 'marketing'],
+    ['jobs', 'Hotel jobs', 'Job adverts and people looking for work: take down what breaks the rules', 'users', 'support']], 'chart'],
   ['System', [
+    ['health', 'System health', 'The server, its jobs and its backups', 'pulse', 'health'],
     ['delivery', 'Integrations', 'SMS, email, WhatsApp, Telegram and Paystack', 'plug', 'all'],
     ['admins', 'Admin accounts', 'Who may sign in here, and what they may do', 'users', 'all'],
     ['audit', 'Admin activity', 'Everything admins changed', 'clock', 'all'],
-    ['team', 'Team', 'Who did what', 'users', 'all'],
+    ['team', 'Team', 'Who did what', 'user', 'all'],
     ['month', 'Month report', 'One month beside the one before it', 'chart', 'all'],
-    ['held', 'What we hold', 'Every table and the space it uses', 'list', 'all'],
-    ['account', 'My sign-in', 'Your authenticator app and where you are signed in', 'lock', '']]],
+    ['held', 'What we hold', 'Every table and the space it uses', 'list', 'all']], 'pulse'],
+  ['My desk', [
+    ['search', 'Search everything', 'Hotels, records, phones, payments, notes and more', 'search', ''],
+    ['notes', 'Notes and labels', 'What we know and want to remember', 'task', ''],
+    ['account', 'My sign-in', 'Your authenticator app and where you are signed in', 'lock', '']], 'me'],
 ];
 const SCREENS = Object.fromEntries(MENU.flatMap(g => g[1]).map(s => [s[0], s]));
 const ROLES = { super: 'Super administrator', reviewer: 'Reviewer', support: 'Support', finance: 'Finance', marketing: 'Marketing' };
@@ -91,6 +106,9 @@ function feed(path, opt = {}) {
   const ask_ = (s, n) => { const a = at(s, n); if (!a || !s.perPage || !inPages(s)) return a; const [to, q] = a.split('?'), v = new URLSearchParams(q || ''); v.set('size', s.perPage); return to + '?' + v; };
   return {
     d: null, err: '', loading: false, at: '',
+    // A screen's own, or none: without these a list inside a screen would call
+    // the screen's, and an open record's form was emptied by it (T230).
+    got: null, start: null,
     init() {
       const tab = this.tab;
       this.load();
@@ -138,9 +156,9 @@ function admin() {
     ...pagerPage(),
     // The token lives in sessionStorage: it is gone when the tab closes.
     token: sessionStorage.getItem('hms_admin') || '', me: null, checking: true, email: '', password: '', code: '', needCode: false, error: '', loading: false,
-    route: '', tab: '', p: {}, open: false, slim: false, hunt: '', term: '', typing: null, fresh: '', offline: !navigator.onLine,
+    route: '', tab: '', p: {}, open: false, slim: false, grp: '', cmd: false, theme: themeKept(), typing: null, fresh: '', offline: !navigator.onLine,
     toasts: [], dialog: null, proof: null, badges: {}, busy: false, byHand: false, askedFrom: null,
-    MENU, FILTERS, STATES, ROLES, ROLE_TEXT,
+    MENU, SCREENS, FILTERS, STATES, ROLES, ROLE_TEXT,
     naira, fmtTime, fmtHour, dayLabel, label, number, part, bytes, plural,
 
     async init() {
@@ -204,7 +222,24 @@ function admin() {
     leave() { sessionStorage.removeItem('hms_admin'); kept.clear(); this.token = ''; this.me = null; },
     async logout() { try { await this.api('POST', '/logout', {}); } catch (e) { /* the sign-in had ended */ } sessionStorage.removeItem('hms_admin'); window.location.replace('/admin/'); },
     can(areas) { return !!this.me && (!areas || areas.split(' ').some(a => this.me.can[a])); },
-    menu() { const q = this.hunt.trim().toLowerCase(); return MENU.map(g => [g[0], g[1].filter(s => this.can(s[4]) && (!q || (s[1] + ' ' + s[2] + ' ' + (s[5] || '')).toLowerCase().includes(q)))]).filter(g => g[1].length); },
+    menu() { return MENU.map(g => [g[0], g[1].filter(s => this.can(s[4])), g[2]]).filter(g => g[1].length); },
+    // One area is open at a time, so the whole menu fits a laptop without
+    // scrolling. An account with few screens sees them all.
+    few() { return this.menu().reduce((n, g) => n + g[1].length, 0) < 13; },
+    isOpen(g) { return this.grp === g[0] || this.few() && !this.slim; },
+    flip(g) { if (this.slim) return this.go(g[1][0][0]); this.grp = this.grp === g[0] ? '' : g[0]; },
+    waiting(g) { return g[1].reduce((n, s) => n + (s[0] === 'imports' ? 0 : this.badges[s[0]] || 0), 0); },
+    area() { const g = MENU.find(x => x[1].some(s => s[0] === this.tab)); return g && g[1].length > 1 ? g[0] : ''; },
+    // light, dark, or as the device is
+    recolour() { this.theme = this.theme === '' ? 'light' : this.theme === 'light' ? 'dark' : ''; try { if (this.theme) localStorage.setItem('hms_admin_theme', this.theme); else localStorage.removeItem('hms_admin_theme'); } catch (e) { /* private window */ } paint(this.theme); this.toast('Colours: ' + this.themeName().toLowerCase()); },
+    themeName() { return { '': 'As this device', light: 'Light', dark: 'Dark' }[this.theme]; },
+    // ---- go to anything ----
+    launch() { if (this.cmd || !this.me || document.querySelector('dialog[open]')) return; this.askedFrom = document.activeElement; this.open = false; this.cmd = true; },
+    launched() { this.cmd = false; backTo(this.askedFrom); },
+    hotkey(e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); this.launch(); return; }
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); this.launch(); }
+    },
     tabs() { return [['home', 'Home'], ['directory', 'Hotels'], ['hotels', 'Hotels'], ['imports', 'Imports'], ['review', 'Review'], ['health', 'Health'], ['money', 'Money'], ['tasks', 'Follow-ups']].filter(t => this.can(SCREENS[t[0]][4])).filter((t, i, l) => l.findIndex(x => x[1] === t[1]) === i).slice(0, 5); },
     screen() { return SCREENS[this.tab] || SCREENS.home; },
     // The few numbers in the menu, asked for once and after changes.
@@ -243,7 +278,7 @@ function admin() {
       // Another screen: take the old one down first, so nothing of it is worked out with the new filters.
       if (!same) { this.tab = ''; this.fresh = ''; await this.$nextTick(); if (this.here !== here) return; }
       this.p = params;
-      this.tab = tab; this.route = route; this.open = false; this.hunt = '';
+      this.tab = tab; this.route = route; this.open = false; if (!same) { this.grp = (MENU.find(g => g[1].some(s => s[0] === tab)) || [''])[0]; visited(tab); }
       document.title = this.screen()[1] + ' · ghms.ng console';
       if (!quiet && !stay) this.$nextTick(() => { window.scrollTo(0, this.back); if (hand && !same) { const m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); } const on = document.querySelector('aside nav [aria-current]'); if (on) on.scrollIntoView({ block: 'nearest' }); });
     },
@@ -257,7 +292,6 @@ function admin() {
     landed() { if (this.back) { window.scrollTo(0, this.back); this.back = 0; } }, // the list has arrived: go to where it was
     again() { kept.clear(); window.dispatchEvent(new CustomEvent('look')); if (this.me && this.tab !== 'home') this.count(); },
     squeeze() { this.slim = !this.slim; try { localStorage.setItem('hms_admin_slim', this.slim ? '1' : '0'); } catch (e) { /* private window */ } },
-    seek() { const q = this.term.trim(); if (!q) return; this.term = ''; this.go('search', { q }); },
     // ---- saved lists ----
     views: [], naming: null,
     async loadViews() { try { this.views = await this.api('GET', '/views'); } catch (e) { /* only shortcuts */ } },
@@ -278,6 +312,51 @@ function admin() {
     bill: s => BILL[s] || [label(s), ''], paystack: s => PAYSTACK[s] || s,
     life(h) { return h.lifecycle === 'archived' ? ['Archived', ''] : h.lifecycle === 'published' ? ['Public', 'good'] : h.doubt ? ['Possible double', 'warn'] : !h.address_ok ? ['Needs address', 'warn'] : h.lifecycle === 'reviewed' ? ['Checked', 'blue'] : ['Not checked', '']; },
     async copy(text) { try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch (e) { this.toast('Select the text and copy it', true); } },
+  };
+}
+
+// The screens this browser opened last, for the launcher.
+const lately = () => { try { return JSON.parse(localStorage.getItem('hms_admin_last') || '[]').filter(t => SCREENS[t]); } catch (e) { return []; } };
+const visited = tab => { try { localStorage.setItem('hms_admin_last', JSON.stringify([tab, ...lately().filter(t => t !== tab)].slice(0, 6))); } catch (e) { /* private window */ } };
+
+// launcher finds a screen as one types, then hotels, records, phones and
+// payments with the same search as "Search everything". An older question is
+// dropped, so its answer can't replace a newer one.
+function launcher() {
+  let wait = null, ctl = null;
+  return {
+    q: '', at: 0, groups: [], busy_: false, err: '', asked: '',
+    destroy() { clearTimeout(wait); if (ctl) ctl.abort(); },
+    screens() {
+      const q = this.q.trim().toLowerCase(), all = this.menu().flatMap(g => g[1].map(s => ({ s, g: g[0] })));
+      const row = x => ({ key: 's' + x.s[0], icon: x.s[3], title: x.s[1], small: x.g === x.s[1] ? x.s[2] : x.g, to: this.to(x.s[0]) });
+      if (!q) return lately().filter(t => t !== this.tab && this.can(SCREENS[t][4])).slice(0, 5).map(t => row(all.find(x => x.s[0] === t)));
+      const worth = x => { const n = x.s[1].toLowerCase(); return n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : n.includes(q) ? 2 : (x.g + ' ' + x.s[2]).toLowerCase().includes(q) ? 3 : 9; };
+      return all.filter(x => worth(x) < 9).sort((a, b) => worth(a) - worth(b)).slice(0, 6).map(row);
+    },
+    lists() {
+      const q = this.q.trim(), out = [], s = this.screens();
+      if (s.length) out.push([q ? 'Screens' : 'Opened last', s]);
+      if (q.length > 1) {
+        for (const g of this.groups) out.push([g.name, g.rows.slice(0, 5).map(r => ({ key: g.name + r.id, icon: g.name === 'Registered hotels' ? 'hotel' : 'list', title: r.title, small: r.small, to: r.to }))]);
+        out.push(['Everything', [{ key: 'all', icon: 'search', title: 'Search everything for “' + q + '”', small: 'Phones, payments, notes and more', to: this.to('search', { q }) }]]);
+      }
+      return out;
+    },
+    flat() { return this.lists().flatMap(g => g[1]); },
+    typed() {
+      this.at = 0; this.err = ''; clearTimeout(wait); if (ctl) ctl.abort();
+      const q = this.q.trim(); if (q.length < 2) { this.groups = []; this.busy_ = false; return; }
+      this.busy_ = true;
+      wait = setTimeout(async () => {
+        const my = ctl = new AbortController();
+        try { const d = await this.api('GET', '/search?' + query({ q }), undefined, { signal: my.signal }); if (ctl === my) { this.groups = d.groups; this.busy_ = false; } }
+        catch (e) { if (e.name !== 'AbortError' && ctl === my) { this.groups = []; this.busy_ = false; this.err = e.message; } }
+      }, 220);
+    },
+    move(n) { const l = this.flat().length; if (!l) return; this.at = (this.at + n + l) % l; this.$nextTick(() => { const el = document.getElementById('go-' + this.at); if (el) el.scrollIntoView({ block: 'nearest' }); }); },
+    pick(x) { x = x || this.flat()[this.at]; if (!x) return; this.cmd = false; this.byHand = true; window.location.hash = x.to; },
+    index(x) { return this.flat().findIndex(y => y.key === x.key); },
   };
 }
 
@@ -311,7 +390,7 @@ function overview() {
     // Public, waiting and archived records, as parts of one bar.
     parts() {
       const g = this.g, other = Math.max(0, g.imported - g.published - g.no_address - g.in_doubt - g.archived);
-      return [['Public', g.published, '#1d4ed8', 'published'], ['No street address', g.no_address, '#e0a33a', 'no_address'], ['Possible double', g.in_doubt, '#9b6bd3', 'doubles'], ['Other, not public', other, '#7b8ca3', ''], ['Archived', g.archived, '#c5d1e0', 'archived']].filter(x => x[1]);
+      return [['Public', g.published, 'var(--blue)', 'published'], ['No street address', g.no_address, 'var(--p2)', 'no_address'], ['Possible double', g.in_doubt, 'var(--p3)', 'doubles'], ['Other, not public', other, 'var(--p4)', ''], ['Archived', g.archived, 'var(--p5)', 'archived']].filter(x => x[1]);
     },
     top() { return [...this.g.states].sort((a, b) => b.published - a.published).slice(0, 6); },
     work() {
@@ -323,6 +402,19 @@ function overview() {
       if (s && s.money && s.money.refunds_needed + s.money.subscription_refunds) out.push(['bill', 'Refunds to look at', 'Guest payments and subscriptions', s.money.refunds_needed + s.money.subscription_refunds, this.to('payments', { status: 'refund_needed' })]);
       return out;
     },
+    // What needs a person, the worst first: a server fault, money, people who
+    // wait, then records. What is empty is only named.
+    needs() {
+      const s = this.s, w = this.work(), out = [];
+      for (const c of this.h ? this.h.checks : []) if (c.state === 'bad' || c.state === 'warn') out.push({ icon: 'pulse', title: c.name, small: c.text, n: null, to: this.to('health'), how: c.state });
+      if (s && this.can('support') && s.guest_help) out.push({ icon: 'help', title: 'Guests waiting for ghms.ng', small: 'Their hotel had not answered', n: s.guest_help, to: this.to('guesthelp'), how: 'bad' });
+      for (const x of w) if (x[3]) out.push({ icon: x[0], title: x[1], small: x[2], n: x[3], to: x[4], how: x[1].startsWith('Refunds') || x[1] === 'Follow-ups' && s.tasks_late ? 'bad' : x[1] === 'Ownership claims' || x[1] === 'Reports from guests' || x[1] === 'Follow-ups' ? 'warn' : '' });
+      if (s && this.can('support') && s.enquiries) out.push({ icon: 'mail', title: 'Enquiries', small: 'From the site, not answered', n: s.enquiries, to: this.to('enquiries'), how: 'warn' });
+      if (s && this.can('support') && s.reviews_reported) out.push({ icon: 'star', title: 'Reviews reported', small: 'Decide whether they stay', n: s.reviews_reported, to: this.to('reviews', { rep: 1 }), how: 'warn' });
+      const rank = { bad: 0, warn: 1, '': 2 };
+      return out.map((x, i) => [x, i]).sort((a, b) => rank[a[0].how] - rank[b[0].how] || a[1] - b[1]).map(x => x[0]);
+    },
+    clear() { return this.work().filter(x => !x[3]).map(x => x[1].toLowerCase()); },
     all() {
       const g = this.g, s = this.s, c = s && s.counts, out = [], d = q => this.to('directory', { queue: q }), h = f => this.to('hotels', { filter: f });
       if (g) out.push(['Directory records', [['Imported', g.imported, this.to('directory')], ['Public', g.published, d('published')], ['Shown to Google', g.searchable, d('published')], ['New, not checked', g.drafts, d('draft')], ['With a street address', g.with_address, d('addressed')], ['With an approved phone', g.verified_contacts, d('phoned')], ['With an approved map pin', g.verified_pins, d('pinned')], ['With an approved photo', g.licensed_photos, d('pictured')], ['Approved photos', g.images_approved, this.to('photos', { status: 'approved' })], ['With an approved owner', g.approved_claims, d('claimed')]]]);
@@ -340,7 +432,8 @@ function overview() {
     },
     values() { return this.s.daily.map(d => d[this.channel]); },
     tall() { return Math.max(1, ...this.values()); },
-    worst() { const l = this.h ? this.h.checks : []; return [...l].sort((a, b) => ['bad', 'warn', 'ok', 'off'].indexOf(a.state) - ['bad', 'warn', 'ok', 'off'].indexOf(b.state)).slice(0, 5); },
+    fine() { const l = this.h ? this.h.checks : []; return number(l.filter(c => c.state === 'ok').length) + ' of ' + number(l.length) + ' checks are fine'; },
+    worst() { const l = this.h ? this.h.checks : []; return [...l].sort((a, b) => ['bad', 'warn', 'ok', 'off'].indexOf(a.state) - ['bad', 'warn', 'ok', 'off'].indexOf(b.state)); },
   };
 }
 
