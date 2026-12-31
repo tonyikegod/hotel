@@ -279,6 +279,12 @@
       addEventListener('pageshow',sync);
       shelf.append(button);
     }
-    if (shelf.childElementCount) form.nextElementSibling?.after(shelf);
+    if (shelf.childElementCount) {
+      // On a phone the buttons and quick filters share one row to swipe (T224).
+      const tools = form.nextElementSibling, phone = matchMedia('(max-width:860px)');
+      const put = () => { if (phone.matches) tools?.append(shelf); else tools?.after(shelf); };
+      put();
+      phone.addEventListener('change',put);
+    }
   }
 })();

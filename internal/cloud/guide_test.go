@@ -112,7 +112,7 @@ func TestDirectoryPages(t *testing.T) {
 		t.Error("each state has one address")
 	}
 	list := get(s, "/directory/Lagos").Body.String()
-	for _, want := range []string{"Palm Court Hotel", "Hill View Inn", "Directory listing", `href="tel:&#43;2348031110001"`, `rel="canonical" href="https://ghms.ng/directory/Lagos"`} {
+	for _, want := range []string{"Palm Court Hotel", "Hill View Inn", "Call to book", "No online booking yet", `href="tel:&#43;2348031110001"`, `rel="canonical" href="https://ghms.ng/directory/Lagos"`} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %s", want)
 		}
@@ -122,7 +122,7 @@ func TestDirectoryPages(t *testing.T) {
 	}
 	h := get(s, "/directory/hotel/1/palm-court-hotel")
 	b := h.Body.String()
-	if h.Code != 200 || !strings.Contains(b, "online booking is not available") || !strings.Contains(b, "12 Example Close") || !strings.Contains(b, "/claim/1") {
+	if h.Code != 200 || !strings.Contains(b, "You can’t book this hotel online yet") || !strings.Contains(b, "12 Example Close") || !strings.Contains(b, "/claim/1") {
 		t.Error("the hotel page lacks its notice, address or claim link")
 	}
 	// No made-up booking, prices or rooms, to people or to search engines.
@@ -168,7 +168,7 @@ func TestHomeLeadsWithTheGuide(t *testing.T) {
 	}
 	for _, q := range []string{"/find?q=palm", "/find?q=lagos", "/hotels/Lagos/Ikeja", "/find?lat=6.60&lng=3.35"} {
 		p := get(s, q).Body.String()
-		if !strings.Contains(p, "Palm Court Hotel") || !strings.Contains(p, "can’t be booked online here. Call them directly.") || strings.Contains(p, "No hotels match yet") {
+		if !strings.Contains(p, "Palm Court Hotel") || !strings.Contains(p, "You can’t book these online yet. Call those with a phone button.") || strings.Contains(p, "No hotels match yet") {
 			t.Errorf("%s doesn't show the listed hotel", q)
 		}
 	}
@@ -710,7 +710,7 @@ func TestApprovedHotelsShowAtOnce(t *testing.T) {
 		}
 	}
 	h := get(s, "/directory/hotel/4/sapphire-gate-hotel").Body.String()
-	if !strings.Contains(h, "online booking is not available") {
+	if !strings.Contains(h, "You can’t book this hotel online yet") {
 		t.Error("an unclaimed hotel is directory only")
 	}
 	for _, no := range []string{"08031110020", "8031110020", "tel:", "6.4402", "41,000", "Book now", "View rooms", "Verified"} {

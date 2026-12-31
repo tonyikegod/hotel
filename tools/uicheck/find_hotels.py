@@ -86,6 +86,10 @@ def main():
             ask("idah lagos"); check("a town in the wrong state is put right", "Which one?" in pg.inner_text("#results") or "is in" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
             ask("bendel state hotels"); check("an old state", "now two states" in pg.inner_text("#results")); ask("hotels in aba with spa"); check("nobody recorded a spa", "don’t say whether they have a spa" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg))
             ask("ikeja"); check("no rating or price filter while no hotel has one", pg.locator("[name=rating]").count() == 0 and pg.locator("[name=max]").count() == 0)
+            # T224: a map of the place, plain words, something to do next
+            ask("hotels in enugu"); pg.click("#g-map"); pg.wait_for_selector(".g-maps .leaflet-marker-icon"); check("a map of the place", pg.inner_text("#g-map") == "Hide map"); shot("map-1280")
+            check("plain words", "Directory listing" not in pg.inner_text("#results") and "Call to book" in pg.inner_text("#results"))
+            ask("dannic hotels enugu"); pg.click(".guide .g-card h2 a"); pg.wait_for_load_state(); check("a hotel says how to book it", "Call to ask for a room" in pg.inner_text("aside[aria-label='Contact this hotel']")); pg.errors.clear()
             # suggestions, by keyboard
             pg.goto(base + "/"); pg.locator("input[name=q]").first.click(); pg.keyboard.type("eko h", delay=40); pg.wait_for_selector(".sug a")
             pg.keyboard.press("ArrowDown"); check("suggestions by keyboard", pg.locator(".sug [aria-selected=true]").inner_text().startswith("Eko Hotel")); shot("suggest-1280")
@@ -112,6 +116,7 @@ def main():
             check("no sideways scroll, no small buttons, 320 to 1920 px", not any("px" in v for v in bad))
             x = page(390); x.goto(base + "/find?q=hotels+in+aba"); top = x.locator(".guide .g-card").first.bounding_box()["y"]
             check("a phone shows the first hotel without scrolling", top < 560, top); check("dates are one tap away", not x.locator("#f input[name=check_in]").is_visible())
+            check("and well above the middle (T224)", top < 420, top); check("buttons and quick filters share one row", x.locator(".tools .stay-filters button").count() == 5)
             x.locator(".sbar-more").click(); check("and open", x.locator("#f input[name=check_in]").is_visible() and x.locator(".sbar-more").get_attribute("aria-expanded") == "true"); x.context.close()
             x = page(390, js=False); x.goto(base + "/find?q=hotels+in+aba"); check("all fields without JavaScript", x.locator("#f input[name=check_in]").is_visible())
             x = page(390, js=False); x.goto(base + "/find?q=royal+hotel"); check("without JavaScript", x.locator(".which a").count() == 3 and len(names(x)) == 3, names(x))

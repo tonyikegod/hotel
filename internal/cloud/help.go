@@ -56,7 +56,7 @@ func helpGuides(b BillingSettings) []HelpGuide {
 				{"Pick your dates and a room", "Choose when you arrive and leave, then tap **Check availability**. The price for your whole stay shows under each room. Tap **Book this room**.", "book-room", "A room with its price and the Book this room button ringed", ""},
 				{"Give your name and phone", "Check your dates, guest count, taxes, total and cancellation terms. Enter your name and phone. Choose an offered payment method. If a payment is still being checked, keep its reference and contact the hotel before paying again.", "book-form", "The booking form with the Confirm booking button ringed", "Paying by transfer? If your bank shows a different account name from the one on the page, stop and call the hotel."},
 				{"Keep your booking code", "Take a screenshot of this page. Show the code at reception, with your ID.", "book-done", "A confirmed booking with its code and QR picture", ""},
-				{"Can't book online? Call", "A **Directory listing** can't be booked on " + Brand() + ". Where we have a checked number, tap **Call** to ask for the price and a room.", "book-call", "A directory hotel's page with the Call button ringed", ""},
+				{"Can't book online? Call", "A hotel marked **Call to book** or **No online booking yet** can't be booked on " + Brand() + ". Where we have a checked number, tap **Call** to ask for the price and a room.", "book-call", "A directory hotel's page with the Call button ringed", ""},
 			},
 			Ask: []Question{
 				{Q: "How do I change or cancel?", A: "Call the hotel. Its number is on your booking page. If you were sent a receipt link, you can also ask to cancel from there."},
