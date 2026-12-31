@@ -88,6 +88,12 @@ func (h *Hotel) booksStart(q queryer) (start string, hasOpening bool, err error)
 // (and perhaps some before it); before the day detail, a day's sales come as
 // one entry (totals), which is all that adding up needs.
 func (h *Hotel) positions(q queryer, marks []string, since, detail string, each func(JournalEntry)) (positions, error) {
+	return h.positionsWith(q, marks, since, detail, h.books, each)
+}
+
+type positionReader func(queryer, string, string) ([]JournalEntry, error)
+
+func (h *Hotel) positionsWith(q queryer, marks []string, since, detail string, full positionReader, each func(JournalEntry)) (positions, error) {
 	p := positions{at: map[string]position{}}
 	var err error
 	if p.start, p.hasOpening, err = h.booksStart(q); err != nil {
@@ -157,7 +163,7 @@ func (h *Hotel) positions(q queryer, marks []string, since, detail string, each 
 	for _, m := range marks {
 		for day < m {
 			next := min(addDays(day, 92), m) // a quarter at a time keeps memory small
-			read := h.books
+			read := full
 			if day < detail {
 				read, next = h.totals, min(next, detail)
 			}
@@ -327,7 +333,7 @@ func (h *Hotel) Statements(ctx context.Context, from, to string) (Statements, er
 	earned, earnedBefore := map[string]int64{}, map[string]int64{}
 	flow := newCashFlow(types)
 	held := false
-	p, err := h.positions(tx, marks, s.BeforeFrom, from, func(e JournalEntry) {
+	p, err := h.positionsWith(tx, marks, s.BeforeFrom, from, h.statementEntries, func(e JournalEntry) {
 		switch {
 		case e.Date >= from:
 			held = held || e.Kind == "held"
