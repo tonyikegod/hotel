@@ -306,16 +306,17 @@ func TestOldAlertsExpire(t *testing.T) {
 // though the VPS restarted during the outage, or was down when it began.
 func TestOutageToldAcrossARestart(t *testing.T) {
 	b, dir := newAlertBot(t), t.TempDir()
-	start := func() *Server {
-		s, err := New(Config{DataDir: dir, PublicURL: "http://x.example", Secret: strings.Repeat("s", 40), Lease: 30 * time.Millisecond,
-			OfflineAlertAfter: 60 * time.Millisecond, Telegram: &Telegram{Token: "test", BaseURL: b.URL, Client: b.Client()}})
+	// a slow machine must not make "just seen" look like "gone"
+	start := func(lease, after time.Duration) *Server {
+		s, err := New(Config{DataDir: dir, PublicURL: "http://x.example", Secret: strings.Repeat("s", 40), Lease: lease,
+			OfflineAlertAfter: after, Telegram: &Telegram{Token: "test", BaseURL: b.URL, Client: b.Client()}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
 	ctx := context.Background()
-	s := start()
+	s := start(30*time.Millisecond, 700*time.Millisecond)
 	if _, err := s.control.db.Exec(`INSERT INTO tenants(id,slug,name,mode,created_at,telegram_chat_id) VALUES(7,'inn','Inn','edge',?1,'1'),(8,'old','Old','edge',?1,'2')`, stamp(time.Now())); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestOutageToldAcrossARestart(t *testing.T) {
 	s.control.db.Exec(`UPDATE tenants SET last_seen_at = ? WHERE id = 7`, stamp(time.Now()))
 	s.control.db.Exec(`UPDATE tenants SET last_seen_at = ? WHERE id = 8`, stamp(time.Now().AddDate(0, 0, -7)))
 	s.Close()
-	s = start()
+	s = start(30*time.Millisecond, 700*time.Millisecond)
 	look() // too soon after starting to say anything
 	if l := b.list(); len(l) != 0 {
 		t.Fatalf("told before the hotel had time to come back: %v", l)
@@ -351,8 +352,11 @@ func TestOutageToldAcrossARestart(t *testing.T) {
 	if l := b.wait(t, "offline", 1); len(l) != 1 || !strings.Contains(l[0], "OFFLINE") {
 		t.Fatalf("%v", l)
 	}
+	// Telegram having it isn't the same as our knowing that. Stopped in
+	// between, the message is rightly sent again.
+	eventuallyTrue(t, "noted as sent", func() bool { return alertsIn(t, s.control.db, "sent") == 1 })
 	s.Close()
-	s = start()
+	s = start(time.Minute, 60*time.Millisecond)
 	defer s.Close()
 	time.Sleep(100 * time.Millisecond)
 	look()
