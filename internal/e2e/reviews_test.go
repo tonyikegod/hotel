@@ -23,6 +23,7 @@ func TestReviewAfterCheckout(t *testing.T) {
 		// Every event counts as old, as after a day without internet: alerts
 		// are dropped, the invitation to review isn't (T189).
 		c.EventMaxAge = time.Nanosecond
+		c.ReviewAppeals = true
 		c.Mail = &cloud.Mailer{Host: host, Port: port, User: "u", Pass: "p", From: "hotel@example.org"}
 	})
 	signup(t, ts.URL, "reviewinn", "cloud")
@@ -118,5 +119,48 @@ func TestReviewAfterCheckout(t *testing.T) {
 	}
 	if l := boss.must("GET", "/admin/api/list/reviews_reported", nil); l["total"] != float64(0) {
 		t.Fatal(l)
+	}
+
+	// The guest asks for a second look, from their own booking page only and
+	// once; a person puts it back, with a reason on record (T195).
+	res, e = noFollow.PostForm(ts.URL+"/h/reviewinn/d", url.Values{"code": {booking["ref"].(string)}, "phone": {"08031234567"}})
+	if e != nil || res.StatusCode != 303 {
+		t.Fatal("the guest's page", e)
+	}
+	mine := "/r/" + res.Header.Get("Location")[strings.LastIndex(res.Header.Get("Location"), "/")+1:]
+	if !strings.Contains(getPage(t, ts.URL+mine), "Ask for a second look") {
+		t.Fatal("the guest isn't told it was removed")
+	}
+	again := func(page, words string) int {
+		res, e := noFollow.PostForm(ts.URL+page+"/review", url.Values{"words": {words}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if decide(map[string]any{"id": 1, "removed": "stays_off", "reason": "x"}) != 400 {
+		t.Error("deciding on what nobody asked")
+	}
+	if again("/r/madeup", "x") != 404 || again(mine, " ") != 400 || again(mine, "I named nobody <b>") != 303 || again(mine, "A second try") != 303 {
+		t.Error("asking")
+	}
+	if p := getPage(t, ts.URL+mine); !strings.Contains(p, "You asked for a second look") || shown() {
+		t.Error("it stays off until somebody decides")
+	}
+	if l := boss.must("GET", "/admin/api/list/reviews_removed", nil); l["total"] != float64(1) || l["rows"].([]any)[0].(map[string]any)["words"] != "I named nobody <b>" {
+		t.Fatal(l)
+	}
+	if c, _ := o.call("POST", "/admin/api/reviews", map[string]any{"id": 1, "removed": "back", "reason": "x"}); c == 200 {
+		t.Error("a hotel decided")
+	}
+	if decide(map[string]any{"id": 1, "removed": "back"}) != 400 || decide(map[string]any{"id": 1, "removed": "back", "reason": "No private details in it"}) != 200 || !shown() {
+		t.Error("putting it back")
+	}
+	if !strings.Contains(jsonText(boss.must("GET", "/admin/api/list/audit", nil)), "restore_review") {
+		t.Error("the decision isn't on record")
+	}
+	if decide(map[string]any{"id": 1, "reason": "Still private"}) != 200 || again(mine, "Once more") != 303 || !strings.Contains(getPage(t, ts.URL+mine), "it stays removed") {
+		t.Error("one second look for each review")
 	}
 }

@@ -147,16 +147,19 @@ func mentions(comment, topic, word string) bool {
 
 // countTopics is how many reviews mention each topic, those with none left out.
 func countTopics(list []stayReview) []topicCount {
-	var out []topicCount
-	for _, x := range reviewTopics {
-		n := 0
-		for _, v := range list {
-			if mentions(v.Comment, x.Key, "") {
-				n++
+	many := make([]int, len(reviewTopics))
+	for _, v := range list {
+		words := reviewWords(v.Comment) // once for all the topics
+		for i, x := range reviewTopics {
+			if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(x.Words, w) }) {
+				many[i]++
 			}
 		}
-		if n > 0 {
-			out = append(out, topicCount{x.Key, x.Name, n})
+	}
+	var out []topicCount
+	for i, x := range reviewTopics {
+		if many[i] > 0 {
+			out = append(out, topicCount{x.Key, x.Name, many[i]})
 		}
 	}
 	return out
@@ -230,6 +233,10 @@ func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		}
 		return prefix + "/reviews?" + v.Encode()
 	}
+	var say []topicSay
+	if page == 1 && stars == 0 && about == "" && word == "" {
+		say = whatGuestsSay(recent, s.now())
+	}
 	type pick struct {
 		Name, URL string
 		Many      int
@@ -248,7 +255,7 @@ func (s *Server) allReviews(w http.ResponseWriter, r *http.Request, t Tenant, pr
 	meta := pageMeta{Title: "Guest reviews of " + t.Name, Description: fmt.Sprintf("%d reviews from guests who stayed at %s.", spread.Many, t.Name), Canonical: s.HotelURL(t.Slug) + "reviews",
 		NoIndex: stars > 0 || page > 1 || about != "" || word != "" || spread.Many < enoughReviews}
 	s.page(w, http.StatusOK, "reviews", map[string]any{"Meta": meta, "Tenant": t, "Base": prefix + "/", "Spread": spread, "Reviews": list, "Stars": stars, "About": about, "Word": word,
-		"ByStars": byStars, "ByTopic": byTopic, "AnyStars": link("stars", ""), "AnyTopic": link("about", ""), "Found": found, "Newest": topicReviews, "Old": spread.Many > topicReviews,
+		"Say": say, "Months": sayMonths, "ByStars": byStars, "ByTopic": byTopic, "AnyStars": link("stars", ""), "AnyTopic": link("about", ""), "Found": found, "Newest": topicReviews, "Old": spread.Many > topicReviews,
 		"Page": page, "Prev": link("page", strconv.Itoa(page-1)), "Next": link("page", strconv.Itoa(page+1)), "More": more, "Brand": Brand()})
 }
 

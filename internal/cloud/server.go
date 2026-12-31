@@ -66,6 +66,9 @@ type Config struct {
 	// HelpKeepDays is how many days the words of a closed request for help
 	// are kept; 0 is for good (T193).
 	HelpKeepDays int
+	// ReviewAppeals lets a guest ask once for a second look at their review
+	// after ghms.ng removed it (T195).
+	ReviewAppeals bool
 	// DeliveryEvery is how often paid bookings are retried for offline hotels.
 	DeliveryEvery time.Duration // default 10 seconds
 	// WaitEvery is how often guests waiting for a room are checked (T126),

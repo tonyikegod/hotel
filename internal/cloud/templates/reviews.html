@@ -3,6 +3,9 @@
 <p class="links"><a href="{{.Base}}">← {{.Tenant.Name}}</a></p>
 <h1>Guest reviews</h1>
 {{template "spread" .}}
+{{with .Say}}<section class="card"><h2>What guests mention most</h2><p class="muted small">From the last {{$.Months}} months, in the guests’ own words. The stars are for the whole stay.</p>
+{{range .}}<h3><a href="{{$.Base}}reviews?about={{.Key}}">{{.Name}}</a></h3><p class="muted">{{.Many}} reviews mention it. {{.High}} of those guests gave 4 or 5 stars, {{.Low}} gave 1 or 2.</p>
+{{with .Good}}<p>“{{.}}” <small class="muted">from a review with 4 or 5 stars</small></p>{{end}}{{with .Bad}}<p>“{{.}}” <small class="muted">from a review with 1 or 2 stars</small></p>{{end}}{{end}}</section>{{end}}
 {{if .Spread.Many}}<form class="rv-find" action="{{.Base}}reviews" role="search">{{with .Stars}}<input type="hidden" name="stars" value="{{.}}">{{end}}{{with .About}}<input type="hidden" name="about" value="{{.}}">{{end}}<label>Search the reviews <input type="search" name="q" maxlength="40" value="{{.Word}}" placeholder="Try hot water or parking"></label><button>Search</button></form>{{end}}
 {{if .ByStars}}<nav class="links rv-pick" aria-label="By rating"><a href="{{.AnyStars}}"{{if not .Stars}} aria-current="true"{{end}}>Any rating</a>{{range .ByStars}}<a href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Name}} ({{.Many}})</a>{{end}}</nav>{{end}}
 {{if .ByTopic}}<nav class="links rv-pick" aria-label="Reviews that mention"><a href="{{.AnyTopic}}"{{if not .About}} aria-current="true"{{end}}>Any topic</a>{{range .ByTopic}}<a href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Name}} ({{.Many}})</a>{{end}}</nav>

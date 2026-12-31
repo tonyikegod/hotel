@@ -504,6 +504,7 @@ type helpThread struct {
 func (s *Server) helpRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /r/{token}/help", s.guestHelp)
 	m.HandleFunc("POST /r/{token}/help", s.guestHelp)
+	m.HandleFunc("POST /r/{token}/review", s.askAgain) // T195
 	m.HandleFunc("GET /owner/api/help", s.ownerAuth(s.ownerHelpList))
 	m.HandleFunc("GET /owner/api/help/{id}", s.ownerAuth(s.ownerHelp))
 	m.HandleFunc("POST /owner/api/help/{id}", s.ownerAuth(s.ownerHelp))
