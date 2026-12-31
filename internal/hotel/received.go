@@ -34,7 +34,7 @@ func (h *Hotel) Unbilled(ctx context.Context, asOf string) (Unbilled, error) {
 	if _, err := time.Parse(dateLayout, asOf); err != nil || asOf > h.Today() {
 		return Unbilled{}, invalid("choose a day up to today")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return Unbilled{}, err
 	}

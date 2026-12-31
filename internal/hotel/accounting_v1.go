@@ -57,7 +57,7 @@ func (h *Hotel) ProjectAccountingV1(ctx context.Context, property string, e Acco
 		}
 		j.Lines = append(j.Lines, JournalLine{Key: l.Key, Kobo: l.Kobo})
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return Journal{}, err
 	}

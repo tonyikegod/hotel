@@ -238,7 +238,7 @@ func (h *Hotel) SetInvoiceStatus(ctx context.Context, number, status, reason str
 	case "paid", "unpaid":
 	case "void":
 		if reason == "" {
-			return Invoice{}, invalid("say why the invoice is being voided")
+			return Invoice{}, invalid("say why the invoice is being cancelled")
 		}
 	default:
 		return Invoice{}, invalid("status must be paid, unpaid or void")

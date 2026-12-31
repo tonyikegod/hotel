@@ -121,7 +121,7 @@ type SharingRules struct {
 // ShareRules lists the versions of the sharing rules.
 func (h *Hotel) ShareRules(ctx context.Context) (SharingRules, error) {
 	var out SharingRules
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -378,7 +378,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 	if _, _, err := h.period(from, to); err != nil {
 		return out, err
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}

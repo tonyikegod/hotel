@@ -56,7 +56,7 @@ func (h *Hotel) yearDays(q queryer, year int) (from, to string, err error) {
 // is approved.
 func (h *Hotel) Budget(ctx context.Context, year, version int) (Budget, error) {
 	b := Budget{Year: year, Rows: []BudgetRow{}, Months: []string{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return b, err
 	}

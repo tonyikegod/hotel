@@ -112,6 +112,9 @@ func TestSaleTotalsMatchEveryOrder(t *testing.T) {
 			for range 15 {
 				from := start.AddDate(0, 0, rng.IntN(100)).Format(dateLayout)
 				to := addDays(from, 1+rng.IntN(60))
+				if want, got := barTaxOrderByOrder(t, h, from, to), barTaxQuick(t, h, from, to); !maps.Equal(want, got) {
+					t.Fatalf("%s to %s: tax in bar prices is %v, order by order %v", from, to, got, want)
+				}
 				every, err := h.books(h.db, from, to)
 				if err != nil {
 					t.Fatal(err)
@@ -133,4 +136,65 @@ func TestSaleTotalsMatchEveryOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+type barLine struct{ sales, tax int64 }
+
+func barTaxQuick(t *testing.T, h *Hotel, from, to string) map[string]barLine {
+	t.Helper()
+	fromUTC, _ := h.dayBoundsUTC(from)
+	toUTC, _ := h.dayBoundsUTC(to)
+	list, _, err := h.barTaxes(context.Background(), fromUTC, toUTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]barLine{}
+	for _, x := range list {
+		out[x.Name] = barLine{x.SalesKobo, x.AmountKobo}
+	}
+	return out
+}
+
+// barTaxOrderByOrder is the same answer the long way: VAT is always there,
+// the levy only between its two dates.
+func barTaxOrderByOrder(t *testing.T, h *Hotel, from, to string) map[string]barLine {
+	t.Helper()
+	fromUTC, _ := h.dayBoundsUTC(from)
+	toUTC, _ := h.dayBoundsUTC(to)
+	rows, err := h.db.Query(`SELECT o.closed_at, o.total_kobo, o.charged_kobo, COALESCE(b.check_in, '') FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id
+		WHERE o.status IN ('paid', 'charged') AND o.closed_at >= ? AND o.closed_at < ?`, fromUTC, toUTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plain, both int64
+	for rows.Next() {
+		var at, checkIn string
+		var total, charged int64
+		if err := rows.Scan(&at, &total, &charged, &checkIn); err != nil {
+			t.Fatal(err)
+		}
+		add := func(day string, kobo int64) {
+			if day >= "2026-03-20" && day < "2026-05-02" {
+				both += kobo
+			} else {
+				plain += kobo
+			}
+		}
+		day := h.localDate(at)
+		add(day, total-charged)
+		if checkIn != "" {
+			day = checkIn
+		}
+		add(day, charged)
+	}
+	half := func(a, b int64) int64 { return (2*a + b) / (2 * b) }
+	out := map[string]barLine{}
+	if plain+both > 0 {
+		out["VAT"] = barLine{plain + both, half(plain*750, 10750) + half(both*750, 11083)}
+	}
+	if both > 0 {
+		out["Levy"] = barLine{both, half(both*333, 11083)}
+	}
+	return out
 }

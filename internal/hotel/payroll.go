@@ -88,7 +88,7 @@ func (h *Hotel) Payroll(ctx context.Context, month string) (Payroll, error) {
 	if err != nil {
 		return p, invalid("choose a month")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return p, err
 	}

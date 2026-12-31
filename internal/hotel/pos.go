@@ -92,7 +92,7 @@ type OrderLine struct {
 func (h *Hotel) SaveOutlet(ctx context.Context, o Outlet) (Outlet, error) {
 	o.Name = strings.TrimSpace(o.Name)
 	if o.Name == "" {
-		return o, invalid("outlet name is required")
+		return o, invalid("give the bar or restaurant a name")
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
@@ -154,7 +154,7 @@ func (h *Hotel) SaveMenuItem(ctx context.Context, m MenuItem) (MenuItem, error) 
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var one int
 		if err := tx.QueryRow(`SELECT 1 FROM outlets WHERE id = ?`, m.OutletID).Scan(&one); err != nil {
-			return invalid("unknown outlet")
+			return invalid("that bar or restaurant was not found")
 		}
 		now := h.now()
 		if err := h.menuCategoryFor(tx, now, &m); err != nil {
@@ -249,7 +249,7 @@ func (h *Hotel) OpenTableOrder(ctx context.Context, outletID, tableID int64, lab
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		var active bool
 		if err := tx.QueryRow(`SELECT active FROM outlets WHERE id = ?`, outletID).Scan(&active); err != nil || !active {
-			return invalid("unknown or closed outlet")
+			return invalid("that bar or restaurant is closed or was removed")
 		}
 		var table any
 		if tableID != 0 {
@@ -336,7 +336,7 @@ func (h *Hotel) AddToOrder(ctx context.Context, ref string, menuItemID int64, qt
 		err = tx.QueryRow(`SELECT outlet_id, name, price_kobo, kitchen, stock_item_id, stock_qty, shop, active,recipe,(SELECT department_id FROM outlets WHERE id=menu_items.outlet_id) FROM menu_items WHERE id = ?`,
 			menuItemID).Scan(&m.OutletID, &m.Name, &m.PriceKobo, &m.Kitchen, &stock, &m.StockQty, &m.Shop, &m.Active, &data, &dept)
 		if err != nil || !m.Active || m.OutletID != outletID {
-			return invalid("that item is not on this outlet's menu")
+			return invalid("that item is not on this menu")
 		}
 		if e := json.Unmarshal([]byte(data), &m.Recipe); e != nil {
 			return e

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strings"
 	"time"
 
 	_ "hms/internal/sqlitedriver"
@@ -58,6 +59,12 @@ func Count(ctx context.Context, db *sql.DB) error {
 	}
 	_, err = c.ExecContext(ctx, `ANALYZE`)
 	return err
+}
+
+// Busy says whether err means someone else was writing for longer than
+// busy_timeout: nothing was changed, and trying again is safe.
+func Busy(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "database is locked") || strings.Contains(err.Error(), "SQLITE_BUSY"))
 }
 
 func open(dsn, path string) (*sql.DB, error) {

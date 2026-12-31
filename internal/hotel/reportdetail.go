@@ -391,6 +391,20 @@ type TaxReport struct {
 	// period, for taxes marked as included in those prices.
 	Bar        []BarTax `json:"bar"`
 	BarTaxKobo int64    `json:"bar_tax_kobo"`
+	// The bills shown, when only one page of them was asked for (T237). Every
+	// total above is still for the whole period.
+	Page      int `json:"page"`
+	Size      int `json:"size"`
+	BillCount int `json:"bill_count"`
+}
+
+// OnePage keeps one page of the bills. A year's bills are over a megabyte,
+// and a phone shows twenty at a time.
+func (r *TaxReport) OnePage(page, size int) {
+	var from int
+	r.BillCount = len(r.Bills)
+	r.Page, r.Size, from = pageBounds(page, size, r.BillCount)
+	r.Bills = r.Bills[min(from, r.BillCount):min(from+r.Size, r.BillCount)]
 }
 
 // BarTax is the amount of one tax inside bar and restaurant prices.
@@ -444,27 +458,31 @@ func (h *Hotel) barTaxes(ctx context.Context, fromUTC, toUTC string) ([]BarTax, 
 	var order []key
 	// What was paid on the spot follows the tax in force that day; what went
 	// on a room bill follows the guest's stay. A split bill can have both.
-	rows, err = h.db.QueryContext(ctx, `SELECT 'paid', substr(closed_at, 1, 16), '', SUM(total_kobo - charged_kobo)
-		FROM orders WHERE status IN ('paid','charged') AND total_kobo > charged_kobo AND closed_at >= ? AND closed_at < ?
-		GROUP BY 1, 2, 3
-		UNION ALL
-		SELECT 'charged', substr(o.closed_at, 1, 16), COALESCE(b.check_in, ''), SUM(o.charged_kobo)
-		FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id
-		WHERE o.status IN ('paid','charged') AND o.charged_kobo > 0 AND o.closed_at >= ? AND o.closed_at < ?
-		GROUP BY 1, 2, 3`, fromUTC, toUTC, fromUTC, toUTC)
+	// Orders are by far the most rows a hotel has: read each once, a day at a
+	// time. Where the clocks change inside the period it goes by the minute,
+	// and localDate says which day that was.
+	fromDay, toDay := h.localDate(fromUTC), h.localDate(toUTC)
+	group, args := `substr(o.closed_at, 1, 16) || ':00Z'`, []any{fromUTC, toUTC}
+	var shift string
+	var steady bool
+	if fromDay != "" && toDay != "" {
+		shift, steady = h.clockShift(fromDay, toDay)
+	}
+	if steady {
+		group, args = `date(o.closed_at, ?)`, []any{shift, fromUTC, toUTC}
+	}
+	rows, err = h.db.QueryContext(ctx, `SELECT `+group+`, CASE WHEN o.charged_kobo > 0 THEN COALESCE(b.check_in, '') ELSE '' END,
+			SUM(MAX(o.total_kobo - o.charged_kobo, 0)), SUM(MAX(o.charged_kobo, 0))
+		FROM orders o LEFT JOIN bookings b ON b.id = o.booking_id AND o.charged_kobo > 0
+		WHERE o.status IN ('paid','charged') AND o.closed_at >= ? AND o.closed_at < ?
+		GROUP BY 1, 2`, args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
-	for rows.Next() {
-		var status, minute, checkIn string
-		var sales int64
-		if err := rows.Scan(&status, &minute, &checkIn, &sales); err != nil {
-			return nil, 0, err
-		}
-		day := checkIn
-		if status != "charged" || day == "" {
-			day = h.localDate(minute + ":00Z")
+	add := func(day string, sales int64) {
+		if sales == 0 {
+			return
 		}
 		var in []version
 		den := int64(10000)
@@ -485,6 +503,21 @@ func (h *Hotel) barTaxes(ctx context.Context, fromUTC, toUTC string) ([]BarTax, 
 			a.sales += sales
 			a.byDen[den] += sales
 		}
+	}
+	for rows.Next() {
+		var day, checkIn string
+		var paid, charged int64
+		if err := rows.Scan(&day, &checkIn, &paid, &charged); err != nil {
+			return nil, 0, err
+		}
+		if !steady {
+			day = h.localDate(day)
+		}
+		if checkIn == "" {
+			checkIn = day
+		}
+		add(day, paid)
+		add(checkIn, charged)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err

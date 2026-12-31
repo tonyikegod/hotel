@@ -22,6 +22,7 @@ import (
 
 	"hms/internal/auth"
 	"hms/internal/hotel"
+	"hms/internal/store"
 	"hms/internal/tuya"
 )
 
@@ -96,7 +97,29 @@ type PowerControl interface {
 type API struct {
 	o    Options
 	mux  *http.ServeMux
-	seen onceList // changes already made, by the number the app gave them (once.go)
+	seen onceList      // changes already made, by the number the app gave them (once.go)
+	big  chan struct{} // room for the reports being worked out now (atOnce)
+}
+
+// atOnce is how many reports one hotel works out at the same time (T237). A
+// person who sees nothing yet presses again, and each press is another year
+// of sales to add up: enough of them would use every connection to the
+// hotel's records and leave none for a check-in. The rest wait their turn,
+// and one whose screen has gone is dropped before it starts.
+const atOnce = 3
+
+// turn waits for room for one more report, or says the asker has gone.
+func (a *API) turn(ctx context.Context) bool {
+	select {
+	case a.big <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func isReport(r *http.Request) bool {
+	return r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/v1/reports/") || strings.HasPrefix(r.URL.Path, "/api/v1/accounts/"))
 }
 
 type handler func(http.ResponseWriter, *http.Request, hotel.Staff)
@@ -117,7 +140,7 @@ func New(o Options) *API {
 			return r.RemoteAddr
 		}
 	}
-	a := &API{o: o}
+	a := &API{o: o, big: make(chan struct{}, atOnce)}
 	m := &routeMux{ServeMux: http.NewServeMux()}
 
 	files := Assets()
@@ -377,7 +400,10 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 	msg := err.Error()
 	if status == http.StatusInternalServerError {
 		a.o.Log.Error("staff api", "err", err)
-		msg = "something went wrong"
+		msg = "That did not work. Please try again. If it keeps happening, tell the person who looks after the hotel's computer."
+		if store.Busy(err) {
+			status, msg = http.StatusServiceUnavailable, "The hotel's computer is busy. Please press the button again."
+		}
 	}
 	writeJSON(w, status, map[string]string{"code": hotel.CodeOf(err), "error": msg})
 }
@@ -425,6 +451,12 @@ func (a *API) guard(p hotel.Perm, next handler, allowPending bool) http.HandlerF
 		if !st.Can(p) {
 			a.noPermission(w, p)
 			return
+		}
+		if isReport(r) {
+			if !a.turn(r.Context()) {
+				return
+			}
+			defer func() { <-a.big }()
 		}
 		if allowPending { // a new password answers with a new token: never kept
 			next(w, r, st)
@@ -675,6 +707,10 @@ func (a *API) listBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff
 
 func (a *API) searchBookings(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.SearchBookings(r.Context(), r.URL.Query().Get("q"))
+	// The search at the top of every screen shows six as the person types.
+	if n := atoi(r.URL.Query().Get("limit")); n > 0 && n < len(list) {
+		list = list[:n]
+	}
 	a.ok(w, list, err)
 }
 

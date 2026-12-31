@@ -49,7 +49,7 @@ type reader interface {
 // Room revenue is spread evenly over each booking's nights.
 func (h *Hotel) Report(ctx context.Context, from, to string) (Summary, error) {
 	// Keep rooms, stays and receipts on one snapshot even during checkout.
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return Summary{From: from, To: to}, err
 	}
