@@ -2935,7 +2935,8 @@
   <template x-if="printing?.preview"><div class="receipt-toolbar noprint">
     <div><strong>Receipt preview</strong><div class="muted small">Choose paper, then print or save as PDF in your print dialog.</div></div>
     <label>Paper size <select id="receipt-paper" x-model="printing.w"><option value="58">58 mm thermal</option><option value="80">80 mm thermal</option><option value="A4">A4</option></select></label>
-    <div class="row"><button type="button" class="btn" @click="printReceiptPreview()">Print / save PDF</button><button type="button" class="btn ghost" @click="closeReceiptPreview()">Close</button></div>
+    <div class="row"><button type="button" class="btn" @click="printReceiptPreview()">Print preview</button><button type="button" class="btn" :disabled="busy" @click="downloadReceiptPDF()"><span x-text="printing.kind==='receipt' && printing.o.status==='open' ? 'Download bill PDF' : 'Download receipt PDF'"></span></button><button type="button" class="btn ghost" @click="closeReceiptPreview()">Close</button></div>
+    <template x-if="printing.verifyURL"><a class="btn ghost" :href="'https://wa.me/?text=' + encodeURIComponent('Verify hotel receipt: ' + printing.verifyURL)" target="_blank" rel="noopener noreferrer">Share verification on WhatsApp</a></template>
     <p class="muted small" x-show="printing.w!=='A4'">Select the matching printer roll size and 100% scale in your printer settings. Turn off browser headers and footers.</p>
   </div></template>
   <template x-if="printing && printing.kind==='close'">
