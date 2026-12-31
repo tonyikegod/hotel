@@ -270,7 +270,7 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 		t.Fatal("verification QR or link missing")
 	}
 	verified, check := send(t, "GET", match[1], "", "", "", nil)
-	if verified.StatusCode != http.StatusOK || !strings.Contains(check, "LIVE RECEIPT VERIFICATION") ||
+	if verified.StatusCode != http.StatusOK || !strings.Contains(check, "GHMS · RECEIPT VERIFICATION") ||
 		!strings.Contains(check, "₦90,000") || strings.Contains(check, "Tolu Bakare") ||
 		strings.Contains(check, receipt) || verified.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("verification missing or exposed guest details", verified.StatusCode)
