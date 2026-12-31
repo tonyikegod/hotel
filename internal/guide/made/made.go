@@ -23,6 +23,12 @@ var Questions string
 //go:embed fresh.txt
 var Fresh string
 
+// Third is a set of harder ones, written and saved before search was touched
+// again (T233).
+//
+//go:embed third.txt
+var Third string
+
 // towns are real towns with real parts of town, so made-up hotels have
 // the traps real addresses have: "Aba Road" in Port Harcourt, "Abuja" in an
 // address in Suleja, towns called like their state, one name in two states.
