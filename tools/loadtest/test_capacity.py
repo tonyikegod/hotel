@@ -55,6 +55,7 @@ class CapacitySafety(unittest.TestCase):
 
     def test_existing_listener_refused(self):
         with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", 8090))
             sock.listen()
             run = self.run_capacity()

@@ -42,10 +42,10 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      - name: go test
-        # Go stops a package after 10 minutes unless told otherwise. With the
-        # race checker the end-to-end tests take about that long here.
-        run: go test -count=1 -race -timeout 30m ./...
+      # The four slowest packages have machines of their own (below). All
+      # the others are tested here, new ones included.
+      - name: go test, all but the slowest
+        run: go test -count=1 -race -timeout 30m $(go list ./... | grep -vxE 'hms/internal/(hotel|cloud|e2e|guide)')
 
       # Release builds use no cgo (rule 12); make sure all three still build.
       - name: Cross-build without cgo
@@ -55,3 +55,21 @@ jobs:
           GOOS=linux   GOARCH=amd64 go build -o /dev/null ./cmd/hms
           GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/hms
           GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/hms
+
+  # Together on one machine these ran into the 30 minute limit whenever GitHub
+  # gave us a slow one, and nothing could be merged or sent to the server.
+  slowest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [hotel, cloud, e2e, guide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: go test
+        run: go test -count=1 -race -timeout 30m ./internal/${{ matrix.package }}
