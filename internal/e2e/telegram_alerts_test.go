@@ -142,6 +142,14 @@ func TestEveryHotelAlert(t *testing.T) {
 		t.Fatal("an alert outside quiet hours was silent")
 	}
 
+	eventually(t, "owner sees a drained alert queue", func() bool {
+		state := owner.must("GET", "/owner/api/alerts", nil)
+		return state["waiting"] == float64(0) && state["missed"] == float64(0)
+	})
+	if tg.count("New booking at the desk ("+ref+")") != 1 {
+		t.Fatal("original booking alert repeated")
+	}
+
 	// Bad settings are refused.
 	for _, bad := range []map[string]any{{"switches": map[string]bool{"nonsense": true}}, {"quiet_from": "22:00"}, {"quiet_from": "25:00", "quiet_to": "07:00"}} {
 		if status, _ := owner.call("POST", "/owner/api/alerts", bad); status != http.StatusBadRequest {

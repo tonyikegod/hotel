@@ -140,6 +140,9 @@ func (h *Hub) Touch(tenantID int64) {
 
 // Poll waits up to wait for work for this hotel.
 func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []link.Request {
+	if ctx.Err() != nil {
+		return nil
+	}
 	h.mu.Lock()
 	l := h.get(tenantID)
 	l.polling++
@@ -156,6 +159,10 @@ func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []li
 	defer timer.Stop()
 	for {
 		h.mu.Lock()
+		if ctx.Err() != nil {
+			h.mu.Unlock()
+			return nil
+		}
 		if len(l.queue) > 0 {
 			reqs := l.queue
 			l.queue = nil
@@ -176,6 +183,9 @@ func (h *Hub) Poll(ctx context.Context, tenantID int64, wait time.Duration) []li
 // Call sends a request to the hotel server and waits for the answer.
 // Business errors from the hotel come back as *hotel.Error.
 func (h *Hub) Call(ctx context.Context, tenantID int64, method string, params, result any, timeout time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !h.Online(tenantID) {
 		return ErrOffline
 	}
@@ -188,7 +198,11 @@ func (h *Hub) Call(ctx context.Context, tenantID int64, method string, params, r
 
 	h.mu.Lock()
 	l := h.get(tenantID)
-	if len(l.waiting) >= mostWaiting {
+	if err := ctx.Err(); err != nil {
+		h.mu.Unlock()
+		return err
+	}
+	if l.polling == 0 && h.now().Sub(l.lastSeen) >= h.lease || len(l.waiting) >= mostWaiting {
 		h.mu.Unlock()
 		return ErrOffline // never sent, so nothing can have happened there
 	}

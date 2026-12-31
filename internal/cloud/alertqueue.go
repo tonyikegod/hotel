@@ -35,6 +35,8 @@ const (
 	alertRest    = 30 * time.Second // the pause when Telegram can't be reached
 )
 
+var errAlertFull = errors.New("owner alert queue at capacity")
+
 var alertRetry = []time.Duration{5 * time.Second, 15 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
 
 // telegramError is a refusal, without the address, which holds the token.
@@ -99,8 +101,12 @@ func (a *alerter) put(n ownerNote) error {
 	}
 	if c, _ := res.RowsAffected(); c == 0 {
 		var have int
-		if a.db.QueryRow(`SELECT count(*) FROM alert_outbox WHERE dedupe = ?`, n.dedupe).Scan(&have); have == 0 {
+		if err := a.db.QueryRow(`SELECT count(*) FROM alert_outbox WHERE dedupe = ? AND tenant_id=?`, n.dedupe, n.tenant).Scan(&have); err != nil {
+			return err
+		}
+		if have == 0 {
 			a.log.Error("too many alerts wait for one chat; this one was not queued", "hotel", n.tenant)
+			return errAlertFull
 		}
 		return nil
 	}
@@ -131,9 +137,14 @@ func (a *alerter) run(ctx context.Context) {
 	defer close(a.done)
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	sent := make(chan alertResult)
+	sent := make(chan alertResult, alertSenders)
 	busy := map[string]bool{} // chats being written to now
-	var rest, cleaned time.Time
+	var rest, cleaned, swept time.Time
+	// Keep a provider pause across a worker restart, including new chats.
+	var resume string
+	if err := a.db.QueryRowContext(ctx, `SELECT coalesce(max(next_at),'') FROM alert_outbox WHERE status='waiting' AND last_error='asked to wait'`).Scan(&resume); err == nil {
+		rest, _ = time.Parse(time.RFC3339, resume)
+	}
 	silences := 0 // messages in a row without any answer from Telegram
 	defer func() {
 		for range busy { // each send ends with ctx
@@ -148,7 +159,16 @@ func (a *alerter) run(ctx context.Context) {
 			cleaned = now
 			a.db.ExecContext(ctx, `DELETE FROM alert_outbox WHERE status != 'waiting' AND updated_at < ?`, stamp(now.AddDate(0, 0, -alertsKept)))
 		}
-		if bot := a.bot(); bot.enabled() && len(busy) < alertSenders && time.Now().After(rest) {
+		bot := a.bot()
+		ready := bot.enabled() && len(busy) < alertSenders && time.Now().After(rest)
+		// Erase expired content even during pauses or slow requests.
+		if !ready && time.Since(swept) >= 5*time.Second {
+			if err := a.expire(ctx, stamp(time.Now())); err != nil && ctx.Err() == nil {
+				a.log.Error("could not expire owner alerts")
+			}
+			swept = time.Now()
+		}
+		if ready {
 			list, err := a.due(ctx, busy)
 			if err != nil && ctx.Err() == nil {
 				a.log.Error("owner alerts", "err", err)
@@ -168,40 +188,57 @@ func (a *alerter) run(ctx context.Context) {
 		case <-a.wake:
 		case <-tick.C:
 		case r := <-sent:
-			delete(busy, r.chat)
-			if ctx.Err() != nil && r.err != nil {
-				return // stopping: tried again after the restart
-			}
-			var te *telegramError
-			switch {
-			case r.err == nil:
-				silences = 0
-			case errors.As(r.err, &te) && te.code == 429:
-				rest = time.Now().Add(max(te.wait, time.Second))
-			case errors.As(r.err, &te) && (te.code == 0 || te.code == 401 || te.code == 404 || te.code >= 500):
-				if silences++; silences >= 5 {
-					rest = time.Now().Add(alertRest)
+			// Drain completed sends before looking up more heads.
+			for {
+				delete(busy, r.chat)
+				if ctx.Err() != nil && r.err != nil {
+					return // stopping: tried again after the restart
 				}
+				var te *telegramError
+				switch {
+				case r.err == nil:
+					silences = 0
+				case errors.As(r.err, &te) && te.code == 429:
+					if until := time.Now().Add(max(te.wait, time.Second)); until.After(rest) {
+						rest = until
+					}
+				case errors.As(r.err, &te) && (te.code == 0 || te.code == 401 || te.code == 404 || te.code >= 500):
+					if silences++; silences >= 5 {
+						if until := time.Now().Add(alertRest); until.After(rest) {
+							rest = until
+						}
+					}
+				}
+				a.finish(r)
+				if len(sent) == 0 {
+					break
+				}
+				r = <-sent
 			}
-			a.finish(r)
 		}
 	}
 }
 
-// due is the first waiting message of each chat that is free, oldest first.
+func (a *alerter) expire(ctx context.Context, now string) error {
+	var old bool
+	if err := a.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM alert_outbox WHERE status='waiting' AND expires_at<=?)`, now).Scan(&old); err != nil || !old {
+		return err
+	}
+	_, err := a.db.ExecContext(ctx, `UPDATE alert_outbox SET status='expired',text='',updated_at=?1 WHERE id IN
+ (SELECT id FROM alert_outbox WHERE status='waiting' AND expires_at<=?1 LIMIT 512)`, now)
+	return err
+}
+
+// Claim one head per chat with a lease longer than the request timeout.
+// A later attempt fences stale replies. Never hold a lock across HTTP.
 func (a *alerter) due(ctx context.Context, busy map[string]bool) ([]dueAlert, error) {
 	now := stamp(time.Now())
-	var old bool // looked for first: an update takes the write lock even when it changes nothing
-	if err := a.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM alert_outbox WHERE status = 'waiting' AND expires_at <= ?)`, now).Scan(&old); err != nil {
-		return nil, err
-	}
-	if !old {
-	} else if _, err := a.db.ExecContext(ctx, `UPDATE alert_outbox SET status = 'expired', text = '', updated_at = ?1 WHERE status = 'waiting' AND expires_at <= ?1`, now); err != nil {
+	if err := a.expire(ctx, now); err != nil {
 		return nil, err
 	}
 	rows, err := a.db.QueryContext(ctx, `SELECT o.id, o.tenant_id, o.chat, o.text, o.silent, o.attempts, o.expires_at FROM alert_outbox o
 		JOIN (SELECT min(id) AS id FROM alert_outbox WHERE status = 'waiting' GROUP BY chat) f ON f.id = o.id
-		WHERE o.next_at <= ? ORDER BY o.next_at, o.id LIMIT ?`, now, alertSenders+len(busy))
+		WHERE o.next_at <= ?1 AND o.expires_at > ?1 ORDER BY o.next_at, o.id LIMIT ?2`, now, alertSenders+len(busy))
 	if err != nil {
 		return nil, err
 	}
@@ -216,14 +253,40 @@ func (a *alerter) due(ctx context.Context, busy map[string]bool) ([]dueAlert, er
 			out = append(out, d)
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil || len(out) == 0 {
+		return nil, err
+	}
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	claimed := out[:0]
+	for _, d := range out {
+		t := time.Now()
+		res, err := tx.ExecContext(ctx, `UPDATE alert_outbox SET attempts=attempts+1,next_at=?1,last_error='awaiting reply',updated_at=?2
+ WHERE id=?3 AND status='waiting' AND attempts=?4 AND next_at<=?2 AND expires_at>?2`,
+			stamp(t.Add(45*time.Second)), stamp(t), d.id, d.attempts)
+		if err != nil {
+			return nil, err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return nil, err
+		} else if n == 1 {
+			claimed = append(claimed, d)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return claimed, nil
 }
 
 func (a *alerter) finish(r alertResult) {
 	now := time.Now()
 	set := func(status, why string) {
-		if _, err := a.db.Exec(`UPDATE alert_outbox SET status = ?, text = '', attempts = ?, last_error = ?, updated_at = ? WHERE id = ?`,
-			status, r.attempts+1, why, stamp(now), r.id); err != nil {
+		if _, err := a.db.Exec(`UPDATE alert_outbox SET status = ?, text = '', last_error = ?, updated_at = ? WHERE id = ? AND status='waiting' AND attempts=? AND last_error='awaiting reply'`,
+			status, why, stamp(now), r.id, r.attempts+1); err != nil {
 			a.log.Error("owner alert not noted", "hotel", r.tenant, "err", err)
 		}
 	}
@@ -256,18 +319,23 @@ func (a *alerter) finish(r alertResult) {
 	if r.attempts == 0 || r.attempts == 5 {
 		a.log.Warn("owner alert waits", "hotel", r.tenant, "why", why, "attempt", r.attempts+1)
 	}
-	a.db.Exec(`UPDATE alert_outbox SET attempts = ?, last_error = ?, next_at = ?, updated_at = ? WHERE id = ?`,
-		r.attempts+1, why, stamp(now.Add(wait)), stamp(now), r.id)
+	if _, err := a.db.Exec(`UPDATE alert_outbox SET last_error=?, next_at=?, updated_at=? WHERE id=? AND status='waiting' AND attempts=? AND last_error='awaiting reply'`,
+		why, stamp(now.Add(wait)), stamp(now), r.id, r.attempts+1); err != nil {
+		a.log.Error("owner alert retry not recorded", "hotel", r.tenant)
+	}
 }
 
 // check is the line about owner alerts in System health.
 func (a *alerter) check(ctx context.Context, now time.Time) check {
-	var waiting, failed int
+	var waiting, failed, unknown, full int
 	var oldest string
 	if err := a.db.QueryRowContext(ctx, `SELECT count(CASE WHEN status = 'waiting' THEN 1 END),
 		coalesce(min(CASE WHEN status = 'waiting' THEN created_at END), ''),
-		count(CASE WHEN status IN ('failed','expired') AND updated_at >= ? THEN 1 END) FROM alert_outbox`, stamp(now.Add(-24*time.Hour))).
-		Scan(&waiting, &oldest, &failed); err != nil {
+		count(CASE WHEN status IN ('failed','expired') AND updated_at >= ? THEN 1 END),
+ count(CASE WHEN status='waiting' AND last_error IN ('no answer','awaiting reply') AND next_at<=? THEN 1 END),
+ (SELECT count(*) FROM (SELECT 1 FROM alert_outbox WHERE status='waiting' GROUP BY chat HAVING count(*)>=?))
+ FROM alert_outbox`, stamp(now.Add(-24*time.Hour)), stamp(now), alertsWait).
+		Scan(&waiting, &oldest, &failed, &unknown, &full); err != nil {
 		return check{"Alerts to owners", "warn", "Could not be checked."}
 	}
 	c := check{"Alerts to owners", "ok", fmt.Sprintf("%d waiting, %d not delivered in the last 24 hours.", waiting, failed)}
@@ -275,6 +343,10 @@ func (a *alerter) check(ctx context.Context, now time.Time) check {
 		c.State, c.Text = "warn", c.Text+fmt.Sprintf(" The oldest has waited %d minutes.", int(now.Sub(t).Minutes()))
 	} else if failed > 0 {
 		c.State = "warn"
+	}
+	if full > 0 || unknown > 0 {
+		c.State = "warn"
+		c.Text += fmt.Sprintf(" %d full chats, %d overdue without a confirmed reply. Check the bot and connection before retrying.", full, unknown)
 	}
 	return c
 }
