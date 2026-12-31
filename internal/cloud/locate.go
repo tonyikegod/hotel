@@ -151,6 +151,31 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		page, _ := strconv.Atoi(q.Get("page"))
 		return s.guide.CoverageHotels(r.Context(), q.Get("scope"), q.Get("outcome"), q.Get("state"), page, 20)
 	})
+	// What the directory really knows, place by place, and the lists of work
+	// behind the numbers (T233).
+	on("guide", "GET /admin/api/guide/truth", func(r *http.Request, a Admin) (any, error) {
+		t, err := s.guide.TruthOf(r.Context(), r.URL.Query().Get("state"), r.URL.Query().Get("by"))
+		if err != nil {
+			return nil, err
+		}
+		book := map[string]int{} // only the platform's own records know who takes bookings
+		for _, h := range s.current() {
+			if h.Open {
+				book[h.State]++
+			}
+		}
+		return struct {
+			guide.Truth
+			Book  map[string]int `json:"book"`
+			Kinds any            `json:"kinds"`
+		}{t, book, guide.WorkKinds}, nil
+	})
+	on("guide", "GET /admin/api/guide/truth/work", func(r *http.Request, a Admin) (any, error) {
+		q := r.URL.Query()
+		page, _ := strconv.Atoi(q.Get("page"))
+		size, _ := strconv.Atoi(q.Get("size"))
+		return s.guide.Work(r.Context(), q.Get("kind"), q.Get("state"), q.Get("town"), page, size)
+	})
 	on("guide", "POST /admin/api/guide/locate/decide", func(r *http.Request, a Admin) (any, error) {
 		in, err := body(r)
 		if err != nil {
@@ -255,6 +280,10 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		}))
 	}
 	file("guide", "GET /admin/api/guide/map-audits/{id}/file", "map-audit.csv", func(r *http.Request, w io.Writer) error { return s.guide.WriteAudit(r.Context(), w, run(r)) })
+	file("guide", "GET /admin/api/guide/truth/file", "hotels-to-check.csv", func(r *http.Request, w io.Writer) error {
+		q := r.URL.Query()
+		return s.guide.WriteWork(r.Context(), w, q.Get("kind"), q.Get("state"), q.Get("town"))
+	})
 	file("all", "GET /admin/api/guide/positions-file", "hotel-positions.csv", func(r *http.Request, w io.Writer) error {
 		_, err := s.guide.WritePositions(r.Context(), w)
 		return err

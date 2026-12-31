@@ -72,3 +72,18 @@ function mapAudits() { return { ...feed(() => '/guide/map-audits', { rows: false
 const DOUBT = { place: 'Place', rough: 'Not exact', disputed: 'Disputed', reported: 'Guest', address: 'Address', spot: 'Same spot' };
 function doubts() { return { ...feed(p => '/guide/doubts?' + query({ page: p.dpage }), { main: false }), DOUBT,
   steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ dpage: n }) }; } }; }
+
+// What the directory really knows, and the lists of work behind it (T233).
+// A share is rounded down and always beside what it is a part of.
+function truth() { return { ...feed(p => '/guide/truth?' + query({ state: p.state, by: p.by }), { main: true, rows: false }),
+  got(d) { d.kinds.forEach(k => { WORK[k.key] = k.name; }); },
+  part(n, all) { return all ? Math.floor(n * 100 / all) + '%' : '–'; },
+  of(n, all) { return number(n) + ' of ' + number(all) + ' (' + this.part(n, all) + ')'; },
+  place(n) { return n === 'FCT' ? 'Abuja (FCT)' : n; },
+  booked() { const b = this.d ? this.d.book : {}; return this.p.state ? b[this.p.state] || 0 : Object.values(b).reduce((a, n) => a + n, 0); },
+  open(k, town) { this.set({ kind: k, town: town || '', wpage: '' }); this.$nextTick(() => { const el = document.getElementById('work'); if (el) el.scrollIntoView({ block: 'start' }); }); } }; }
+const WORK = {};
+function work() { return { ...feed(p => p.kind ? '/guide/truth/work?' + query({ kind: p.kind, state: p.state, town: p.town, page: p.wpage }) : null, { main: false }),
+  title() { return WORK[this.p.kind] || ''; },
+  file() { this.save('/guide/truth/file?' + query({ kind: this.p.kind, state: this.p.state, town: this.p.town }), 'hotels-to-check.csv'); },
+  steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ wpage: n }) }; } }; }
