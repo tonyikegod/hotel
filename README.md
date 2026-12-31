@@ -1148,6 +1148,7 @@ everything else. The VPS sends the alert.
   alert again. (If the VPS crashes at the exact moment of sending, that one
   alert can be lost instead.)
 - **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
+- **Delivery isolation.** Four bounded Telegram workers share 500 queue slots (125 per worker). Messages for the same chat retain arrival order; a slow delivery no longer blocks every other hotel. A busy worker can still delay chats assigned to that worker. Queue overflow and exhausted retries are logged, not guaranteed to be delivered, and queued messages are not durable across a VPS restart.
 
 ## Daily email report and weekly digest
 

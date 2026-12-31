@@ -75,13 +75,21 @@ func (t *Telegram) call(ctx context.Context, method string, payload any) (string
 	return out.Result.Username, nil
 }
 
+// A small fixed number of independent workers prevents one stalled owner
+// chat from delaying every hotel. Hash by chat to preserve the order of
+// incident and recovery notices for the same recipient.
+const (
+	alertWorkers   = 4
+	alertQueueSize = 500
+)
+
 // alerter queues messages so a slow Telegram never slows a booking down.
 type alerter struct {
 	bot  func() botSettings
 	once sync.Once
 	ctx  context.Context
 	stop context.CancelFunc
-	q    chan alertMsg
+	q    [alertWorkers]chan alertMsg
 	log  func(msg string, args ...any)
 }
 
@@ -93,7 +101,10 @@ type alertMsg struct {
 
 func newAlerter(bot func() botSettings, log func(string, ...any)) *alerter {
 	ctx, stop := context.WithCancel(context.Background())
-	a := &alerter{bot: bot, ctx: ctx, stop: stop, q: make(chan alertMsg, 500), log: log}
+	a := &alerter{bot: bot, ctx: ctx, stop: stop, log: log}
+	for i := range a.q {
+		a.q[i] = make(chan alertMsg, alertQueueSize/alertWorkers)
+	}
 	return a
 }
 
@@ -103,24 +114,39 @@ func (a *alerter) sendOpt(chatID, text string, silent bool) {
 	a.enqueue(a.bot().Telegram, chatID, text, silent)
 }
 func (a *alerter) enqueue(tg *Telegram, chatID, text string, silent bool) {
-	if !tg.enabled() || chatID == "" {
+	if !tg.enabled() || chatID == "" || a.ctx.Err() != nil {
 		return
 	}
-	a.once.Do(func() { go a.run() })
+	a.once.Do(func() {
+		for _, q := range a.q {
+			go a.run(q)
+		}
+	})
 	select {
-	case a.q <- alertMsg{tg, chatID, text, silent}:
+	case <-a.ctx.Done():
+	case a.q[alertShard(chatID)] <- alertMsg{tg, chatID, text, silent}:
 	default:
 		a.log("alert queue full; dropping message")
 	}
 }
 
-func (a *alerter) run() {
-	for {
+func alertShard(chatID string) int {
+	// FNV-1a over the complete ID (negative group IDs are valid too).
+	var hash uint32 = 2166136261
+	for i := range len(chatID) {
+		hash ^= uint32(chatID[i])
+		hash *= 16777619
+	}
+	return int(hash % alertWorkers)
+}
+
+func (a *alerter) run(q <-chan alertMsg) {
+	for a.ctx.Err() == nil {
 		var m alertMsg
 		select {
 		case <-a.ctx.Done():
 			return
-		case m = <-a.q:
+		case m = <-q:
 		}
 		for attempt := 0; attempt < 3; attempt++ {
 			ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
