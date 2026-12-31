@@ -96,7 +96,7 @@ func TestAuditDraw(t *testing.T) {
 	_, err = g.StartAudit(ctx, "owner", NewAudit{Size: 3, Purpose: why})
 	no(t, err, "an audit is open")
 	for _, q := range []string{`UPDATE map_audits SET seed=1`, `UPDATE map_audits SET size=5`, `UPDATE map_audits SET purpose='better'`, `DELETE FROM map_audits`, `UPDATE map_audit_items SET lat_e6=1`,
-		`UPDATE map_audit_items SET hotel_id=40 WHERE n=1`, `DELETE FROM map_audit_items WHERE n=1`,
+		`UPDATE map_audit_items SET hotel_id=hotel_id+1 WHERE n=1`, `DELETE FROM map_audit_items WHERE n=1`,
 		`INSERT INTO map_audit_items SELECT NULL,audit_id,31,40,40,1,1,'','','','','','','' FROM map_audit_items WHERE n=1`} {
 		if _, err := g.DB.Exec(q); err == nil {
 			t.Error("the database allowed", q)

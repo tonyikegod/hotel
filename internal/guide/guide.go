@@ -62,6 +62,10 @@ type Store struct {
 	finding atomic.Bool
 	knownMu sync.Mutex // one search makes it, the others wait
 
+	watch  watcher // kept.go
+	keptMu sync.Mutex
+	kept   map[string]*keptAnswer
+
 	areaMu  sync.Mutex // where towns are on the map (areas.go)
 	areaAt  map[string]areaSpot
 	areaMap string
@@ -106,7 +110,10 @@ func Open(dir string) (*Store, error) {
 	return &Store{DB: db, Dir: dir, Now: time.Now}, nil
 }
 
-func (g *Store) Close() error { return g.DB.Close() }
+func (g *Store) Close() error {
+	g.watch.close()
+	return g.DB.Close()
+}
 
 func (g *Store) ts() string { return g.Now().UTC().Format(time.RFC3339) }
 
