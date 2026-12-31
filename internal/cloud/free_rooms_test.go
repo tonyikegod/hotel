@@ -76,7 +76,25 @@ func TestSearchByDates(t *testing.T) {
 		return b
 	}
 	held := book("one")
-	s.refreshFreeRooms(ctx)
+	// Production allows only 200ms per pass. Under race instrumentation
+	// more than one pass can be needed even for four hotels.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		s.refreshFreeRooms(ctx)
+		ready := true
+		for _, h := range list {
+			if _, ok := s.openNights(h.ID); !ok {
+				ready = false
+				break
+			}
+		}
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("availability did not warm up")
+		}
+	}
 	opened := s.hotels.opened.Load()
 
 	got, found := search("adults=2")
@@ -261,5 +279,48 @@ func TestDatedResultsAreSmall(t *testing.T) {
 	// One form reports a problem with any hotel on the page.
 	if w := post(s, "/report", url.Values{"problem": {"Closed"}}); w.Code != 404 {
 		t.Error("a report about no hotel:", w.Code)
+	}
+}
+
+// Pause the availability reader after it starts a refresh and before it
+// reaches SQLite. A guest must see unknown for the entire refresh.
+func TestChangedAvailabilityStaysHiddenDuringRefresh(t *testing.T) {
+	s := landingServer(t, 1)
+	const id = 1
+	ctx := t.Context()
+	s.refreshFreeRooms(ctx)
+	if _, ok := s.openNights(id); !ok {
+		t.Fatal("missing initial snapshot")
+	}
+	s.freeRooms.mark(id)
+	s.hotels.mu.Lock()
+	entry := s.hotels.all[id]
+	s.hotels.mu.Unlock()
+	entry.mu.Lock()
+	entry.used.Store(0)
+	done := make(chan struct{})
+	go func() { defer close(done); s.refreshFreeRooms(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for entry.used.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	started := entry.used.Load() != 0
+	_, visible := s.openNights(id)
+	// A second change arriving during the read must survive publication.
+	s.freeRooms.mark(id)
+	entry.mu.Unlock()
+	<-done
+	if !started {
+		t.Fatal("reader did not reach hotel")
+	}
+	if visible {
+		t.Error("old room snapshot visible during refresh")
+	}
+	if _, ok := s.openNights(id); ok {
+		t.Error("second invalidation lost")
+	}
+	s.refreshFreeRooms(ctx)
+	if _, ok := s.openNights(id); !ok {
+		t.Error("fresh snapshot not published")
 	}
 }

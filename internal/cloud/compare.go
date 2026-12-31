@@ -96,7 +96,7 @@ func (s *Server) comparePage(w http.ResponseWriter, r *http.Request) {
 			if t, ok := s.freeUntil(h.ID, stay.CheckIn); ok && h.Fit.State == hotel.StayFree {
 				h.Until = t.In(lagos()).Format("Mon 2 Jan, 3:04pm")
 			}
-			if o, ok := s.freeRooms.get(h.ID); ok && h.Fit.State == hotel.StayFull {
+			if o, ok := s.openNights(h.ID); ok && h.Fit.State == hotel.StayFull {
 				h.Fit.Next, h.Fit.NextOut = o.Next(stay)
 			}
 		}

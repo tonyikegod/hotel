@@ -25,7 +25,7 @@ type freeRooms struct {
 	mu    sync.RWMutex
 	all   map[int64]hotel.OpenNights
 	upTo  map[int64]int64 // the change each was read at, for a hotel with its own PC
-	stale map[int64]bool
+	stale map[int64]bool  // present blocks reads. true means a change still needs reading
 }
 
 // mark is called after every change in a hotel's database, by the one making
@@ -36,30 +36,28 @@ func (f *freeRooms) mark(id int64) {
 	f.mu.Unlock()
 }
 
-// get is what is known of a hotel's rooms. A hotel that changed since it
+// snapshot is what is known of a hotel's rooms. A hotel that changed since it
 // was last read, or whose last read failed, is not known: until it is read
 // again a room it has just sold could still look free (T166).
-func (f *freeRooms) get(id int64) (hotel.OpenNights, bool) {
+func (f *freeRooms) snapshot(id int64) (hotel.OpenNights, int64, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	if f.stale[id] {
-		return hotel.OpenNights{}, false
+	if _, pending := f.stale[id]; pending {
+		return hotel.OpenNights{}, 0, false
 	}
 	o, ok := f.all[id]
-	return o, ok
+	return o, f.upTo[id], ok
 }
 
 // openNights is what may be said of a hotel's rooms now. A hotel whose own PC
 // has changes we haven't got yet is not known: the last room may just have been
 // sold at the desk (T187).
 func (s *Server) openNights(id int64) (hotel.OpenNights, bool) {
-	o, ok := s.freeRooms.get(id)
+	o, seq, ok := s.freeRooms.snapshot(id)
 	if !ok {
 		return o, false
 	}
-	s.freeRooms.mu.RLock()
-	seq := s.freeRooms.upTo[id]
-	s.freeRooms.mu.RUnlock()
+
 	if s.hub != nil && s.hub.Behind(id, seq) {
 		return hotel.OpenNights{}, false
 	}
@@ -113,7 +111,9 @@ func (s *Server) refreshFreeRooms(ctx context.Context) {
 			return
 		}
 		f.mu.Lock()
-		delete(f.stale, id) // before reading: a change meanwhile marks it again
+		// Keep the old snapshot hidden until the whole replacement is ready.
+		// A change during I/O sets this back to true and survives publication.
+		f.stale[id] = false
 		f.mu.Unlock()
 		h, err := s.hotels.get(id)
 		var o hotel.OpenNights
@@ -133,6 +133,9 @@ func (s *Server) refreshFreeRooms(ctx context.Context) {
 		}
 		f.mu.Lock()
 		f.all[id], f.upTo[id] = o, seq
+		if !f.stale[id] {
+			delete(f.stale, id)
+		}
 		f.mu.Unlock()
 	}
 }
