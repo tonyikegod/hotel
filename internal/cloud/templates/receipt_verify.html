@@ -1,0 +1,17 @@
+{{template "pagehead" (private .Hotel)}}
+<style>.verify-doc{max-width:540px;margin:0 auto;color:#183434}.verify-seal{border:2px solid #315b4c;border-radius:4px;padding:22px;background:#fff}.verify-seal h1{font-size:1.65rem;margin:0 0 8px}.verify-seal .check{font:700 .82rem/1.4 sans-serif;letter-spacing:.08em;color:#315b4c}.verify-seal .fp{font:700 1rem/1.5 monospace;overflow-wrap:anywhere;border:1px solid #84948a;padding:12px;text-align:center}.verify-seal .row{gap:12px}.verify-seal .row>*{min-width:0;overflow-wrap:anywhere}</style>
+<div class="verify-doc"><section class="verify-seal">
+<p class="check">GHMS · LIVE RECEIPT VERIFICATION</p>
+<h1>{{.Hotel}}</h1>
+<p><strong>Booking reference:</strong> {{.Ref}}</p>
+<p>Receipt record found. Compare these current hotel records with the printed receipt.</p>
+<div class="row"><span>Total bill</span><strong>{{naira .Total}}</strong></div>
+<div class="row"><span>Net paid</span><strong>{{naira .Paid}}</strong></div>
+<div class="row"><span>Refunds recorded</span><strong>{{naira .Refunded}}</strong></div>
+<div class="row"><span>Balance (negative means owed to guest)</span><strong>{{naira .Balance}}</strong></div>
+{{if not .HasPayments}}<p>No payment is recorded yet.</p>{{end}}
+<p>Current security fingerprint</p><p class="fp">{{.Fingerprint}}</p>
+<p class="muted small">Compare the fingerprint and amounts on your receipt. A changed amount, refund, void, hotel branding or key rotation can change the fingerprint; request an updated receipt from the hotel if it differs. This page does not certify that a bank settled funds.</p>
+<p class="muted small">Checked {{.Printed}} WAT. Personal guest details are not shown.</p>
+</section></div>
+{{template "foot"}}
