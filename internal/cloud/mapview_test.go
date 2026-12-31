@@ -155,6 +155,7 @@ func TestMapWhileTheDirectoryChanges(t *testing.T) {
 			}
 		}()
 	}
+	defer func() { stop.Store(true); wait.Wait() }()
 	for i, id := range ids {
 		tx, err := s.guide.DB.Begin()
 		if err != nil {
@@ -167,11 +168,16 @@ func TestMapWhileTheDirectoryChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		hidden.Store(id, true)
-		time.Sleep(3 * time.Millisecond)
+		// Not a pause of some milliseconds: a slow machine would ask nothing in it.
+		for want, end := asked.Load()+3, time.Now().Add(time.Minute); asked.Load() < want && !t.Failed(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("no answers for a minute")
+			}
+		}
 	}
 	stop.Store(true)
 	wait.Wait()
-	if asked.Load() < 50 {
+	if asked.Load() < 3*int64(len(ids)) {
 		t.Error("only", asked.Load(), "questions were asked meanwhile")
 	}
 	s.guideKept.Lock()
