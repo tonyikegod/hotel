@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 600a30ee832fc08d319db1a81b591e05a898a925
+          ref: fc8429a926880b751df31d960fab866b2e44d2e0
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
@@ -20,7 +20,7 @@ jobs:
       - name: Targeted checks
         run: |
           gofmt -l .
-          go test -count=1 -run 'Test(FrozenMerchant|PaymentProviderBoundary|NoticeSignatureWindow|ConflictingRefund|UnresolvedGuestPayment)' ./internal/cloud ./internal/e2e
+          go test -count=1 -run 'Test(BillingManyHotels|CheckoutDestination|GuestReturnPrivacy|FrozenMerchant|PaymentProviderBoundary|NoticeSignatureWindow|ConflictingRefund|UnresolvedGuestPayment)' ./internal/cloud ./internal/e2e
       - name: Synthetic browser only
         if: always()
         run: |
