@@ -155,6 +155,11 @@ def state():
     return m.group(1) if m else "NONE"
 
 
+def awake():
+    """Seconds until sleep while plugged in, as Windows writes it."""
+    return re.findall(r": (0x[0-9a-f]{8})", run("powercfg", "/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE")[1])[-2]
+
+
 def reg(name):
     code, out = run("reg", "query", KEY, "/v", name, "/reg:64")
     return out.split()[-1] if code == 0 else None
@@ -302,9 +307,14 @@ def t4(f, cloud):
         need("-listen :8081" in (APP / "hms-service.xml").read_text(), "the service has the new number")
     finally:
         other.kill()
+    run("powershell", "-NoProfile", "-Command", "Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public")
     good(f.new, cloud)
     Desk(8081)
     need(True, "a repair later keeps 8081")
+    kind = lambda: run("powershell", "-NoProfile", "-Command", "(Get-NetConnectionProfile).NetworkCategory")[1]
+    need("Public" in kind(), "a public network is left alone without a yes")
+    good(f.new, cloud, "", "/PRIVATE=1")
+    need("Private" in kind() and "Public" not in kind(), "with a yes it becomes the hotel's own, on a repair too")
 
 
 def t5(f, cloud):
@@ -404,14 +414,20 @@ def t8(f, cloud):
 
 def t9(f, cloud):
     "Removing keeps the records"
+    run("powercfg", "/change", "standby-timeout-ac", "30")
+    before_sleep = awake()
+    good(f.new, cloud, cloud.code(cloud.hotel("refuse")), "/SLEEP=0")
+    need(awake() == before_sleep, "sleep is left alone when the owner says no")
+    wipe()
     good(f.new, cloud, cloud.code(cloud.hotel("remove")), "/SLEEP=1")
+    need(awake() == "0x00000000", f"it stays awake while plugged in (it was {before_sleep})")
     before = Desk().fill()
     need(reg("DataDir") is not None, "it remembers where the records are")
     uninstall()
     need((HOME / "data" / "hotel.db").exists(), "the records are still here")
     need("No rules match" in run("netsh", "advfirewall", "firewall", "show", "rule", "name=GHMS hotel system")[1], "the firewall rules are gone")
     need(not list(pathlib.Path(r"C:\Users\Public\Desktop").glob("Open hotel*")), "the shortcut is gone")
-    need(reg("SleepAC") is None, "the sleep setting was put back")
+    need(awake() == before_sleep and reg("SleepAC") is None, "the sleep setting was put back")
     text, _ = good(f.new, cloud)
     need("connect=" not in text, "installing again needed no code")
     Desk().same_as(before)

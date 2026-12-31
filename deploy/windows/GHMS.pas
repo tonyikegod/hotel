@@ -23,7 +23,7 @@ var
 
   { what setup did }
   Connected, Stopped, Finished, RolledBack: Boolean;
-  Port: Integer;
+  Port, WifiAt: Integer;
   Busy, Address, AdminName, SafeCopy, Trouble, WifiNames: String;
 
   Kind, Pc: TInputOptionWizardPage;
@@ -322,6 +322,12 @@ begin
   Say('public networks: ' + Result);
 end;
 
+{ OpenWifi: the owner said that the public network is the hotel's own. }
+function OpenWifi: Boolean;
+begin
+  Result := (WifiNames <> '') and Pc.Values[WifiAt];
+end;
+
 procedure InitializeWizard;
 var
   What: String;
@@ -342,14 +348,21 @@ begin
   Kind.SelectedValueIndex := 0;
   if Restoring or (Param('RESTORE', '0') = '1') then Kind.SelectedValueIndex := 1;
 
-  Pc := CreateInputOptionPage(Kind.ID, 'Keep the hotel system reachable', 'You can change both later in Windows.', '', False, False);
-  Pc.Add('Don''t let this computer sleep while it is plugged in. Guests can book online only while it is awake.');
-  Pc.Values[0] := Param('SLEEP', '1') = '1';
-  if (OldDir = '') or (Param('PRIVATE', '') <> '') then WifiNames := PublicWifi;
+  Pc := CreateInputOptionPage(Kind.ID, 'Keep the hotel system reachable', 'You can change this later in Windows.', '', False, False);
+  WifiAt := -1;
+  if OldDir = '' then begin
+    WifiAt := WifiAt + 1;
+    Pc.Add('Don''t let this computer sleep while it is plugged in. Guests can book online only while it is awake.');
+    Pc.Values[0] := Param('SLEEP', '1') = '1';
+  end;
+  { Asked again on every update until it is yes: this is what the last page
+    promises to someone whose staff phones can't connect. }
+  WifiNames := PublicWifi;
   if WifiNames <> '' then begin
+    WifiAt := WifiAt + 1;
     Pc.Add('"' + WifiNames + '" is the hotel''s own network: let staff phones on it open the staff app. ' +
       'Windows treats it as a public one now, and blocks them. Don''t tick this for a network you share with strangers.');
-    Pc.Values[1] := Param('PRIVATE', '0') = '1';
+    Pc.Values[WifiAt] := Param('PRIVATE', '0') = '1';
   end;
 
   Code := CreateInputQueryPage(Pc.ID, 'Connect this computer to your hotel',
@@ -375,7 +388,7 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
   if PageID = Kind.ID then Result := not NeedConnect or Restoring or Found
-  else if PageID = Pc.ID then Result := OldDir <> ''
+  else if PageID = Pc.ID then Result := (OldDir <> '') and (WifiNames = '')
   else if PageID = Code.ID then Result := not NeedConnect;
 end;
 
@@ -764,10 +777,10 @@ begin
     RegWriteStringValue(HKLM, Key, 'DataDir', DataDir);
     RegWriteDWordValue(HKLM, Key, 'Port', Port);
     RegWriteDWordValue(HKLM, Key, 'Build', {#Build});
+    if OpenWifi then
+      Tool('WindowsPowerShell\v1.0\powershell.exe', '-NoProfile -NonInteractive -Command "Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq ''Public'' } | Set-NetConnectionProfile -NetworkCategory Private"');
     if OldDir = '' then begin
       if Pc.Values[0] then StayAwake;
-      if (WifiNames <> '') and Pc.Values[1] then
-        Tool('WindowsPowerShell\v1.0\powershell.exe', '-NoProfile -NonInteractive -Command "Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq ''Public'' } | Set-NetConnectionProfile -NetworkCategory Private"');
     end else if CompareText(OldDir, App) <> 0 then begin
       { The program has moved. The records stay where they were. }
       DeleteFile(OldDir + '\hms.exe');
@@ -823,7 +836,7 @@ begin
     S := S + 'First login: ' + AdminName + ', with the password you chose.' + #13#10#13#10;
   if Busy <> '' then
     S := S + 'Another program (' + Busy + ') uses the usual number 8080, so this hotel uses ' + IntToStr(Port) + '.' + #13#10#13#10;
-  if (WifiNames <> '') and not Pc.Values[1] then
+  if (WifiNames <> '') and not OpenWifi then
     S := S + 'Staff phones can''t connect yet: Windows treats "' + WifiNames + '" as a public network. Open this file again to change that.' + #13#10#13#10;
   if OldDir = '' then S := S + 'Next: add your rooms in the staff app, under Setup.';
   WizardForm.FinishedLabel.Caption := Trim(S);

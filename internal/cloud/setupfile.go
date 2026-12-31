@@ -189,7 +189,7 @@ func (s *Server) setupTurn(ctx context.Context, place string) (done func(), ok b
 func (s *Server) downloadSetup(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.setupReady()
 	if !ok {
-		s.page(w, http.StatusServiceUnavailable, "message", map[string]any{"Title": "Not ready yet", "Text": setupNotReady})
+		s.page(w, http.StatusServiceUnavailable, "message", map[string]any{"Title": "Not ready yet", "Text": setupNotReady, "Link": strings.TrimRight(s.cfg.PublicURL, "/") + "/contact", "LinkText": "Contact us"})
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"ghms-setup-%d"`, f.Version))
