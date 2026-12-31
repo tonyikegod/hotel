@@ -9,6 +9,7 @@ import (
 	"encoding/csv"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -60,11 +61,13 @@ type bankColumns struct{ date, ref, details, debit, credit, amount, balance, cur
 // headings finds the columns of a row of headings, or false.
 func headings(row []string) (c bankColumns, ok bool) {
 	c = bankColumns{-1, -1, -1, -1, -1, -1, -1, -1}
+	ambiguous := false
 	valued := -1 // the day interest counts from: only when there is no other date
 	set := func(at *int, i int) {
-		if *at < 0 {
-			*at = i
+		if *at >= 0 {
+			ambiguous = true
 		}
+		*at = i
 	}
 	for i, cell := range row {
 		k := strings.ToLower(strings.Join(strings.FieldsFunc(cell, func(r rune) bool {
@@ -102,7 +105,9 @@ func headings(row []string) (c bankColumns, ok bool) {
 	if c.date < 0 {
 		c.date = valued
 	}
-	return c, c.date >= 0 && (c.debit >= 0 && c.credit >= 0 || c.amount >= 0)
+	signed := c.amount >= 0 && c.debit < 0 && c.credit < 0
+	split := c.debit >= 0 && c.credit >= 0 && c.amount < 0
+	return c, !ambiguous && c.date >= 0 && (signed || split)
 }
 
 // bankDates are the ways a date may be written: the day before the month,
@@ -134,40 +139,58 @@ func ReadBankFile(text string) (BankFile, error) {
 	sum := sha256.Sum256([]byte(text))
 	out.digest = hex.EncodeToString(sum[:])
 	text = strings.TrimPrefix(text, "\uFEFF")
-	var rows [][]string
-	var col bankColumns
-	head := -1
-	for _, sep := range []rune{',', ';', '\t'} { // the one that makes a row of headings
-		r := csv.NewReader(strings.NewReader(text))
-		r.Comma, r.FieldsPerRecord, r.LazyQuotes, r.TrimLeadingSpace = sep, -1, true, true
-		var err error
-		if rows, err = r.ReadAll(); err != nil {
-			continue
+	// Limit the number of fields before encoding/csv allocates its record
+	// index. A 2 MB line consisting of separators otherwise expands greatly.
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.Count(line, ",")+strings.Count(line, ";")+strings.Count(line, "\t") > 1024 {
+			return out, invalid("too many columns on one statement line")
 		}
-		for i, row := range rows[:min(len(rows), 40)] { // banks put the customer's name and address first
+	}
+	var reader *csv.Reader
+	var col bankColumns
+	var width, head int
+	for _, sep := range []rune{',', ';', '\t'} {
+		r := csv.NewReader(strings.NewReader(text))
+		r.Comma, r.FieldsPerRecord, r.TrimLeadingSpace = sep, -1, true
+		for i := 0; i < 40; i++ {
+			row, err := r.Read()
+			if err != nil {
+				break
+			}
 			if c, ok := headings(row); ok {
-				col, head = c, i
+				if reader != nil {
+					return out, invalid("more than one statement format fits the file")
+				}
+				reader, col, width, head = r, c, len(row), i
 				break
 			}
 		}
-		if head >= 0 {
-			break
-		}
 	}
-	if head < 0 {
-		return out, invalid("the file needs a row of headings with Date, and Debit and Credit or Amount")
-	}
-	if len(rows)-head-1 > maxBankRows {
-		return out, invalid("that file has more than %d rows. Ask the bank for a shorter period", maxBankRows)
+	if reader == nil {
+		return out, invalid("check the headings: use Date and either Debit and Credit or one Amount column")
 	}
 	balances := []int64{}
-	seen := map[string]bool{}
+	type identity struct {
+		date, ref, details string
+		kobo               int64
+	}
+	seen := map[identity]bool{}
 	bad := func(n int, format string, args ...any) {
 		if out.Bad++; len(out.Errors) < 50 {
 			out.Errors = append(out.Errors, BankRowError{n, fmt.Sprintf(format, args...)})
 		}
 	}
-	for i, row := range rows[head+1:] {
+	for i := 0; ; i++ {
+		row, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return out, invalid("check the quotation marks on statement row %d", head+2+i)
+		}
+		if i >= maxBankRows {
+			return out, invalid("that file has more than %d rows. Ask the bank for a shorter period", maxBankRows)
+		}
 		cell := func(c int) string {
 			if c < 0 || c >= len(row) {
 				return ""
@@ -191,10 +214,16 @@ func ReadBankFile(text string) (BankFile, error) {
 		if !dated {
 			// Totals, page numbers and the opening balance carry no date.
 			if in != 0 || away != 0 || !ok1 || !ok2 {
-				if t := strings.ToLower(strings.Join(row, " ")); !strings.Contains(t, "total") && !strings.Contains(t, "balance") {
-					bad(l.N, "the date %q can't be read: write the day first, as in 31/12/2026", letterLimit(cell(col.date), 30))
+				switch strings.ToLower(cell(col.date)) {
+				case "total", "totals", "opening balance", "closing balance":
+				default:
+					bad(l.N, "the date can't be read: write the day first, as in 31/12/2026")
 				}
 			}
+			continue
+		}
+		if len(row) != width {
+			bad(l.N, "the column count differs from the headings. Quote amounts containing commas")
 			continue
 		}
 		if cur := strings.ToUpper(cell(col.currency)); cur != "" && cur != "NGN" && cur != "NAIRA" && cur != "₦" {
@@ -224,11 +253,15 @@ func ReadBankFile(text string) (BankFile, error) {
 			continue
 		}
 		if col.balance >= 0 {
-			if b, ok := bankKobo(cell(col.balance)); ok && cell(col.balance) != "" {
-				balances = append(balances, b)
+			value := cell(col.balance)
+			b, ok := bankKobo(value)
+			if !ok || value == "" || value == "-" {
+				bad(l.N, "the balance is missing or cannot be read")
+				continue
 			}
+			balances = append(balances, b)
 		}
-		key := fmt.Sprint(l.Date, l.Kobo, strings.ToLower(l.Reference), strings.ToLower(l.Details))
+		key := identity{l.Date, strings.ToLower(l.Reference), strings.ToLower(l.Details), l.Kobo}
 		if seen[key] {
 			out.Repeats++
 		}
