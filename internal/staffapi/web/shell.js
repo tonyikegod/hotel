@@ -319,11 +319,12 @@ document.addEventListener('alpine:init', () => {
     const mark = () => {
       due = 0;
       const heads = [...el.querySelectorAll('th')].map(h => h.textContent.trim());
-      for (const tr of el.rows) if (!tr.querySelector('th')) [...tr.cells].forEach((td, i) => {
+      for (const tr of el.rows) if (!tr.querySelector('th')) { let at = 0; [...tr.cells].forEach((td, n) => {
+        const i = at; at += td.colSpan; // a total can stand under several headings
         if (heads[i] && (i || tr.querySelector('.title'))) td.dataset.label = heads[i];
-        td.classList.toggle('none', i > 0 && !td.querySelector('button,input,svg') && ['', '—'].includes(td.textContent.trim()));
-        if (tr.classList.contains('click') && !i) tr.tabIndex = 0;
-      });
+        td.classList.toggle('none', (i > 0 || !!tr.querySelector('.title')) && !td.matches('.title') && !td.querySelector('button,input,svg') && ['', '—'].includes(td.textContent.trim()));
+        if (tr.classList.contains('click') && !n) tr.tabIndex = 0;
+      }); }
     };
     const look = new MutationObserver(() => { due ||= requestAnimationFrame(mark); });
     el.classList.add('cards'); look.observe(el, { childList: true, subtree: true, characterData: true }); mark();

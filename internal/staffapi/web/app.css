@@ -789,5 +789,7 @@ form[id^=f-]{scroll-margin:90px}
  .cards td.title::before,.cards td.sum::before{display:none}
  .cards td.sum{position:absolute;top:12px;right:0;width:auto;font-weight:600}.cards tr:has(.go) td.sum{right:26px}
  .cards td.tick{position:absolute;top:8px;left:0;width:auto;z-index:1}.cards td.tick:first-child{padding-right:0}.cards tr:has(.tick) td.title{padding-left:36px}
+ .cards td.title{min-height:30px}.cards tr.total td{border:0}
  .cards td.none,.cards td.off{display:none}.cards td.go{position:absolute;top:12px;right:0;width:auto}
 }
+@media(max-width:360px){.stat{padding:12px}.stat .v{font-size:18px;letter-spacing:-.03em}} /* ₦21,588,000 fits half a small phone */
