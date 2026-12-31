@@ -37,7 +37,8 @@ type pageContent struct {
 	WhatsApp    string // wa.me link with a ready-made first message
 	Cover       *Photo
 	RoomPhotos  map[int64][]Photo
-	HotelPhotos []Photo // of the hotel itself (T121)
+	HotelPhotos []Photo      // of the hotel itself (T121)
+	Social      []socialLink // its pages on Facebook and the rest (T239)
 }
 
 // houseRule is one line of the booking page's house rules (T63).
@@ -96,6 +97,7 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 	if p.WhatsApp != "" {
 		pc.WhatsApp = "https://wa.me/" + p.WhatsApp + "?text=" + url.QueryEscape("Hello, I'd like to ask about a room at "+t.Name+".")
 	}
+	pc.Social = socialLinks(p.Social)
 	var images []string
 	for _, ph := range photos {
 		if ph.Kind == "cover" {
@@ -175,6 +177,13 @@ func (s *Server) publicContent(ctx context.Context, t Tenant, c hotelContact) (p
 	}
 	if strings.HasPrefix(p.MapURL, "https://") {
 		ld["hasMap"] = p.MapURL
+	}
+	var pages []string
+	for _, l := range pc.Social {
+		pages = append(pages, l.URL)
+	}
+	if len(pages) > 0 {
+		ld["sameAs"] = pages
 	}
 	meta.LD = ld
 	return pc, meta

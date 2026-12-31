@@ -476,6 +476,12 @@ because the page and its photos are kept on the VPS.
   rules (this was "Policies").
 - **Map link:** a `https://` link, for example from Google Maps' Share
   button. Without one, **View on map** searches Google Maps for the address.
+- **Social links (T239):** under **Settings → Your web address and social
+  links**: Facebook, Instagram, X, TikTok, YouTube, LinkedIn, Threads, Snapchat,
+  Pinterest and Telegram. The owner types the page's name or pastes its link;
+  only that network's own address is accepted, and tracking is cut off. Each
+  shows under **Follow us** on the hotel's page and goes to search engines as
+  `sameAs`. API: `GET` and `POST /owner/api/social`.
 - **WhatsApp number:** written the usual way (0803 123 4567). It adds a
   **Chat on WhatsApp** button with a ready-made first message. While online
   booking is paused, the notice offers it too.

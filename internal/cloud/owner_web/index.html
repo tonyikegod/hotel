@@ -553,7 +553,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <label>Map link <input x-model="pgForm.map_url" inputmode="url" placeholder="https://maps.app.goo.gl/…">
           <span class="muted small">In Google Maps, find your hotel, press Share and copy the link. Left empty, the page searches the map for your address.</span></label>
         <label>WhatsApp number <input x-model="pgForm.whatsapp" inputmode="tel" placeholder="0803 123 4567">
-          <span class="muted small">Adds a "Chat on WhatsApp" button.</span></label>
+          <span class="muted small">Adds a "Chat on WhatsApp" button. Facebook, Instagram and the rest are under Settings.</span></label>
         <div class="full"><button class="btn" :disabled="busy">Save</button></div>
       </form>
     </div>
@@ -765,6 +765,22 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 
   <template x-if="tab==='settings'"><div>
+  <!-- T239: the hotel's address and its social pages -->
+  <div class="card" x-data="{so:null, f:{}, err:'', take(r){ this.so = r; this.f = Object.fromEntries(r.networks.map(n => [n.key, n.link])); }}" x-init="api('GET','/social').then(r => take(r)).catch(e => err = e.message)">
+    <h2>Your web address and social links</h2>
+    <template x-if="so"><div>
+      <p>Your page: <a :href="so.url" target="_blank" rel="noopener" x-text="so.url.replace(/^https?:\/\//,'').replace(/\/$/,'')"></a></p>
+      <p class="muted small">Guests see a “Follow us” button on that page for each one you fill in. Type your page's name, or paste its link. Leave the others empty.</p>
+      <form class="page-form" @submit.prevent="busy = true; err = ''; api('POST','/social',{links:f}).then(r => { take(r); toast('Saved. Guests see it now.'); }).catch(e => err = e.message).finally(() => busy = false)">
+        <template x-for="n in so.networks" :key="n.key"><div>
+          <label><span x-text="n.name"></span><input x-model="f[n.key]" :placeholder="n.hint" maxlength="300" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <a class="small" x-show="n.link" :href="n.link" target="_blank" rel="noopener" x-text="'Check it: open ' + n.name" style="display:inline-flex;align-items:center;min-height:44px"></a>
+        </div></template>
+        <div class="full"><p class="err" role="status" x-show="err" x-text="err"></p><button class="btn" :disabled="busy">Save links</button></div>
+      </form>
+    </div></template>
+    <p class="err" role="status" x-show="!so && err" x-text="err"></p>
+  </div>
   <!-- T130: passwords -->
   <div class="card" x-data="{cur:'', nw:'', again:'', err:''}">
     <h2>Your password</h2>
