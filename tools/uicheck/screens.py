@@ -71,8 +71,11 @@ try:
 
         go("expenses"); field("Amount").fill("12000"); field("Category").fill("Diesel"); field("What for").fill("20 litres"); press("Record expense"); check("recorded with four fields, dated today", seen("₦12,000") and seen("20 litres")); shot("13-expenses")
         go("shifts"); field("Float in the drawer").fill("5000"); press("Open shift"); check("the shift is open", seen("Cash that should be in the drawer")); shot("14-shift")
-        go("reports"); part("Money received"); check("the report changes", seen("Money received")); shot("15-reports"); go("close"); shot("16-close"); go("register"); shot("17-register"); go("hk"); shot("18-cleaning")
-        errs = [e for e in errs if "409" not in e]; check("no script errors", not errs, errs[:5])  # 409: the breaker that isn't there; check("nothing to push sideways", not wide, wide); check("no access faults", not axe, axe[:8])
+        go("reports"); part("Money received"); check("the report changes", seen("Money received")); shot("15-reports")
+        for t in ("Profit", "Rooms", "Bar & restaurant", "Tax", "Stock value", "Booking sources"): part(t); shot("15-" + t.split()[0])
+        go("close"); shot("16-close"); go("register"); shot("17-register"); go("hk"); shot("18-cleaning")
+        errs = [e for e in errs if "409" not in e]; check("no script errors", not errs, errs[:5])  # 409: the breaker that isn't there
+        check("nothing to push sideways", not wide, wide); check("no access faults", not axe, axe[:8])
 finally:
     srv.terminate()
 print("\n%d wrong" % len(bad)); sys.exit(bool(bad))
