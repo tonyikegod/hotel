@@ -44,7 +44,7 @@ How: every checked position is kept in memory by squares of about 2 km (`interna
 
 - **Street or building.** A position that is right only to the street has a paler pin, and says "The pin shows its street, not the exact building".
 - **A scale in metres** on the map.
-- **Hotels close to a place.** Type an airport, a university, a market or an area above the map: the five closest hotels with a checked position, with the straight-line distance, "about" where only the street is known. It uses our own map file, no outside service. A place with no hotel within 50 km says so.
+- **Hotels close to a place.** Type an airport, a university, a market or an area above the map: the five closest hotels with a checked position, with the straight-line distance, "about" where only the street is known. It uses our own map file, no outside service. Other spellings are understood ("Murtala Muhammed"). Where no hotel has a checked position yet, which was all of Nigeria on 31 December 2026, it lists hotels whose address names that area, and says it can't give a distance (T234).
 - **Groups stay the same while the map moves**: they no longer depend on the edges of the screen.
 - The address of a map question says less about where a guest looks than before: whole steps, the same for everyone.
 

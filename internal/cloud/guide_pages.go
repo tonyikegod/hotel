@@ -132,7 +132,8 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		if out.Within > nearMost { // the closest is hours away: that is no hotel near it
 			out.Hotels, out.Total, out.Within = out.Hotels[:0], 0, nearMost
 		}
-		return map[string]any{"name": name, "lat": lat, "lng": lng, "hotels": out.Hotels, "within": out.Within, "total": out.Total}, nil
+		// Few hotels have a checked place yet: those that say they are there too.
+		return map[string]any{"name": name, "lat": lat, "lng": lng, "hotels": out.Hotels, "within": out.Within, "total": out.Total, "around": s.hotelsAround(r.Context(), lat, lng)}, nil
 	})))
 	m.HandleFunc("GET /api/directory/areas", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
 		v, z, err := view(r)

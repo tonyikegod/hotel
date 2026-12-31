@@ -45,7 +45,7 @@ func runSearch(args []string) error {
 	misses := fs.Bool("misses", false, "people: say what went wrong; the file can then no longer judge search")
 	state := fs.String("state", "", "truth, work: one state")
 	lga := fs.Bool("lga", false, "truth: count one state by LGA, not by town")
-	kind := fs.String("kind", "wrong", "work: which list (wrong, audit, town, doubles, proof, waiting, upgrade, second, old, phone, address, none, photo)")
+	kind := fs.String("kind", "wrong", "work: which list (wrong, audit, town, shared, doubles, proof, waiting, upgrade, second, old, phone, address, none, photo)")
 	towns := fs.Bool("towns", false, "count by town, not by state")
 	fs.Parse(args[1:])
 	dir := filepath.Join(*data, "guide")
