@@ -18,9 +18,8 @@ import (
 //   push brings new changes, or when a cloud-only hotel records an event;
 //   an idle hotel costs nothing and its database is not opened.
 // - Each hotel's copy remembers the last event sent (meta events_sent_id).
-//   The position is saved before the messages go out, so a repeated push,
-//   a second kick or a VPS restart never sends a message twice (rule 9).
-//   The price is that a crash at exactly that moment can lose an alert.
+//   Save progress only after the named alerts reach the durable queue.
+//   A retry may repeat the enqueue, never the underlying hotel event.
 // - Events older than EventDelayedAfter are marked as delayed (the hotel was
 //   offline); events older than EventMaxAge are dropped, so a hotel that
 //   reconnects after a long outage does not flood its owner.
@@ -61,11 +60,20 @@ func (s *Server) eventsWake() chan struct{} {
 
 func (s *Server) eventLoop(ctx context.Context) {
 	wake := s.eventsWake()
+	// One shared timer for quiet hotels with an unsuccessful enqueue.
+	retry := map[int64]bool{}
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-wake:
+		case <-tick.C:
+			for id := range retry {
+				s.kickEvents(id)
+			}
+			continue
 		}
 		q := &s.events
 		q.mu.Lock()
@@ -76,7 +84,12 @@ func (s *Server) eventLoop(ctx context.Context) {
 		q.pending = map[int64]bool{}
 		q.mu.Unlock()
 		for _, id := range ids {
-			if err := s.sendEvents(ctx, id); err != nil && ctx.Err() == nil {
+			if ctx.Err() != nil {
+				return
+			}
+			delete(retry, id)
+			if err := s.readEvents(ctx, id, true); err != nil && ctx.Err() == nil {
+				retry[id] = true
 				s.log.Error("hotel events", "tenant", id, "err", err)
 			}
 		}
@@ -89,6 +102,10 @@ func (s *Server) SendEvents(ctx context.Context, tenantID int64) error {
 }
 
 func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
+	return s.readEvents(ctx, tenantID, false)
+}
+
+func (s *Server) readEvents(ctx context.Context, tenantID int64, onePage bool) error {
 	s.eventsMu.Lock() // one sender at a time, so a position is never read twice
 	defer s.eventsMu.Unlock()
 	t, err := s.control.TenantByID(ctx, tenantID)
@@ -155,6 +172,12 @@ func (s *Server) sendEvents(ctx context.Context, tenantID int64) error {
 		}
 		if dropped > 0 {
 			s.log.Info("dropped old hotel events", "hotel", t.Slug, "count", dropped)
+		}
+		if onePage {
+			if len(list) == 100 {
+				s.kickEvents(tenantID)
+			}
+			return nil
 		}
 	}
 }
