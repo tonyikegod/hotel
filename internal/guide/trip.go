@@ -55,7 +55,7 @@ var (
 
 	grownUps = regexp.MustCompile(`(?i)\b(?:for +)?(?:and +)?(` + number + `) +(?:adults?|people|persons?|guests?|pax)\b`)
 	kids     = regexp.MustCompile(`(?i)\b(?:and +|with +|for +)?(` + number + `|a) +(?:child(?:ren)?|kids?|bab(?:y|ies)|toddlers?)\b`)
-	pair     = regexp.MustCompile(`(?i)\b(?:for +)?(?:a +|1 +|one +)?couples?\b`)
+	pair     = regexp.MustCompile(`(?i)\b(?:for +)?(?:a +|1 +|one +)?couples?\b|\b(?:for +)?(?:me|myself) +(?:and|with) +my +(?:wife|husband|spouse|partner|girlfriend|boyfriend|fianc[eé]e?)\b|\b(?:for +)?my +(?:wife|husband|partner) +and +(?:i|me)\b`)
 	manyRoom = regexp.MustCompile(`(?i)\b(?:for +|need +)?(` + number + `) +rooms?\b( +(?:apartments?|flats?|suites?|bungalow|duplex))?`)
 	justFor  = regexp.MustCompile(`(?i)\bfor +(` + number + `) *($|[,.;]|in\b|at\b|with\b|under\b|below\b|and\b|tonight\b|on\b|from\b|\x02)`)
 
@@ -354,7 +354,7 @@ func (t *Trip) party(text *string, cut func(int, int), odd func(*string, string)
 		t.Adults = howMany(x[1])
 	} else if x := take(pair); x != nil {
 		t.Adults = 2
-	} else if m := justFor.FindStringSubmatchIndex(*text); m != nil {
+	} else if m := justFor.FindStringSubmatchIndex(*text); m != nil && !(m[4] >= 0 && (*text)[m[4]:m[5]] == "," && m[5] < len(*text) && (*text)[m[5]] >= '0' && (*text)[m[5]] <= '9') { // "for 10,000" is money
 		t.Adults = howMany((*text)[m[2]:m[3]])
 		cut(m[0], m[3])
 	}

@@ -104,9 +104,9 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
 	c.Name, c.Address = guestName(c.Name), unbroken(c.Address)
-	c.Has, c.Roughly = facilityNames(bits), exact == "street"
-	if lat.Valid && lng.Valid {
-		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
+	c.Has = facilityNames(bits)
+	if lat.Valid && lng.Valid { // exact only when a person said it is the building
+		c.Lat, c.Lng, c.Roughly = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6, exact != "building"
 	}
 	if c.Photo != "" {
 		c.Photo = "/directory/photo/" + c.Photo + "-400.jpg"

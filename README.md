@@ -2268,6 +2268,8 @@ kinds of work that each start a "work I want" post.
 
 **The hotel map answers at once (T232).** Checked positions and the console's totals are kept in memory until the directory's file changes, whoever changed it (`internal/guide/kept.go`, `spots.go`). The page asks `/api/directory/view` once for a view a little bigger than the screen. Above the map, guests can find the hotels closest to an airport, a market or an area (`findplace.go`, our own map file). Before and after: [docs/map-speed-t232.md](docs/map-speed-t232.md).
 
+**What we really know (T233).** Console → Map → *Numbers and lists of work* counts what is checked and what isn't, by state, town and LGA, each number with what it is a part of, and lists what to put right next (`internal/guide/truth.go`; `hms search truth`, `hms search work`). A rounded point, the middle of an area or a point several hotels share is never approved as a building. `hms search people` lets people who don't work on search judge it ([how](docs/search-people.md)). Evidence: [docs/discovery-map-final-evidence.md](docs/discovery-map-final-evidence.md).
+
 The outside picture map below takes over by itself when there is no good file, when the squares or the drawing library don't load, and for places outside Nigeria.
 
 Our map is cut from the free [Protomaps](https://protomaps.com) build of OpenStreetMap (ODbL; keep the credit on the map) and drawn by protomaps-leaflet 5.1.0, served locally with its BSD licence.

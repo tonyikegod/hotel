@@ -257,19 +257,26 @@ func TestQuestions(t *testing.T) {
 	}
 }
 
-// TestFreshQuestions keeps the second set right. Its first score, before
-// anything in it was put right, was 53 of 60.
-func TestFreshQuestions(t *testing.T) {
-	s, right, n := questionServer(t, 8000), 0, 0
-	for _, q := range parseQuestions(t, made.Fresh) {
-		wrong, _, at := judge(s, q)
-		if n++; len(wrong) == 0 {
-			right++
-		} else {
-			t.Logf("%q %s [%s]", q.ask, strings.Join(wrong, "; "), at)
+// TestLaterQuestions keeps the second and the third set right. Their first
+// scores, before anything in them was put right, were 53 of 60 (T210) and 115
+// of 124 (T233).
+func TestLaterQuestions(t *testing.T) {
+	s := questionServer(t, 8000)
+	for _, set := range []struct {
+		name, text string
+		n, least   int
+	}{{"second", made.Fresh, 60, 59}, {"third", made.Third, 124, 123}} {
+		right, n := 0, 0
+		for _, q := range parseQuestions(t, set.text) {
+			wrong, _, at := judge(s, q)
+			if n++; len(wrong) == 0 {
+				right++
+			} else {
+				t.Logf("%q %s [%s]", q.ask, strings.Join(wrong, "; "), at)
+			}
 		}
-	}
-	if n != 60 || right < 59 {
-		t.Errorf("%d of %d right", right, n)
+		if n != set.n || right < set.least {
+			t.Errorf("the %s set: %d of %d right", set.name, right, n)
+		}
 	}
 }

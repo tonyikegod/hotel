@@ -49,6 +49,7 @@ const MENU = [
     ['places', 'Places', 'States, towns and LGAs: what we list and who has joined', 'flag', 'hotels guide']], 'list'],
   ['Map', [
     ['pindesk', 'Pin desk', 'Put hotels on the map, one after the other', 'pin', 'guide'],
+    ['truth', 'What we know', 'Every state in numbers, and what to put right next', 'chart', 'guide', 'Numbers and lists of work'],
     ['positions', 'Hotel positions', 'Which hotels can be found by distance, and proposals to check', 'map', 'guide'],
     ['checker', 'Hotel checker', 'Compare records with the web and our own map, and audit the map', 'search', 'guide', 'Checker and audit']], 'map'],
   ['Guests', [

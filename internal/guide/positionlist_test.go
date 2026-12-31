@@ -28,10 +28,10 @@ func TestPositionListAndDoubts(t *testing.T) {
 		}
 	}
 	g.DB.Exec(`INSERT INTO locate_runs(id,label,map,status,asked_by,created_at) VALUES(1,'all','nigeria 2026-12-20','applied','x','x')`)
-	add(1, "published", "Lagos", "=Palm Court", "building", 6600000, 3350000, "approved")
-	add(2, "published", "Lagos", "Sea View", "building", 6600050, 3350050, "approved") // 8 m from hotel 1
-	add(3, "published", "Lagos", "Moved Hotel", "building", 6610000, 3360000, "approved")
-	add(4, "published", "Lagos", "In Abuja", "building", 9060000, 7490000, "approved") // Lagos, pinned in Abuja
+	add(1, "published", "Lagos", "=Palm Court", "building", 6600010, 3350020, "approved")
+	add(2, "published", "Lagos", "Sea View", "building", 6600060, 3350070, "approved") // 8 m from hotel 1
+	add(3, "published", "Lagos", "Moved Hotel", "building", 6610040, 3360040, "approved")
+	add(4, "published", "Lagos", "In Abuja", "building", 9060040, 7490040, "approved") // Lagos, pinned in Abuja
 	add(5, "published", "FCT", "Waiting", "", nil, nil, "candidate")
 	add(6, "draft", "FCT", "Draft", "", nil, nil, "")
 	add(7, "archived", "FCT", "Put away", "", nil, nil, "")
@@ -52,7 +52,7 @@ func TestPositionListAndDoubts(t *testing.T) {
 	}
 	// A bad import puts many hotels on one point: each is named once.
 	for i := 100; i < 400; i++ {
-		add(i, "published", "Lagos", "Clump", "building", 6700000, 3400000, "approved")
+		add(i, "published", "Lagos", "Clump", "building", 6700010, 3400010, "approved")
 	}
 	if d, err := g.PinDoubts(ctx); err != nil || len(d) != 306 || !strings.Contains(d[305].Why, "and 298 more") {
 		t.Fatal(len(d), err)
@@ -74,7 +74,7 @@ func TestPositionListAndDoubts(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := func(i int) string { return strings.Join(rows[i][6:18], "|") }
-	if rows[1][1] != "'=Palm Court" || line(1) != "yes|verified_building|6.600000|3.350000|OpenStreetMap|1|nigeria 2026-12-20|2026-12-01|disputed|disputed|0|" {
+	if rows[1][1] != "'=Palm Court" || line(1) != "yes|verified_building|6.600010|3.350020|OpenStreetMap|1|nigeria 2026-12-20|2026-12-01|disputed|disputed|0|" {
 		t.Error(rows[1][1], line(1))
 	}
 	if line(3) != "yes|needs_audit|||OpenStreetMap|1|nigeria 2026-12-20|||address|0|" {
