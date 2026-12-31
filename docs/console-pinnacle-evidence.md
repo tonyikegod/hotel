@@ -36,8 +36,8 @@ end.
 
 Opening a directory record showed its name, address, town and LGA boxes
 **empty**. A smaller list inside the page ran the record's own code with the
-wrong answer. Someone who filled in only the name and pressed Save could have
-wiped the rest. It is on ghms.ng until this is live. Guarded by
+wrong answer. Someone who typed only the name and state and pressed Save would have
+wiped the address, town and map position. It is in main until this is merged. Guarded by
 `TestConsolePage` and by the browser check.
 
 ## Colours, sizes and parts
