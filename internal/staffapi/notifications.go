@@ -18,17 +18,43 @@ func (a *API) notificationRoutes(m *routeMux) {
 	m.HandleFunc("DELETE /api/v1/notifications/{id}", a.with(hotel.PermAny, a.removeNotification))
 }
 
-// overdueChecked throttles the look for guests overdue at check-out to once
-// a minute per hotel, however many staff have the app open.
-var overdueChecked sync.Map // *hotel.Hotel -> time.Time
+// overdueThrottle admits only one check per hotel per minute even when
+// several staff poll together. Expire old hotel references on demand so
+// evicted hotel instances do not accumulate for the lifetime of the VPS.
+type overdueThrottle struct {
+	mu    sync.Mutex
+	last  map[*hotel.Hotel]time.Time
+	swept time.Time
+}
+
+var overdueChecked overdueThrottle
+
+func (t *overdueThrottle) allow(h *hotel.Hotel, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.last == nil {
+		t.last = make(map[*hotel.Hotel]time.Time)
+	}
+	if now.Sub(t.swept) >= time.Minute {
+		for hotel, last := range t.last {
+			if now.Sub(last) >= time.Minute {
+				delete(t.last, hotel)
+			}
+		}
+		t.swept = now
+	}
+	if last, ok := t.last[h]; ok && now.Sub(last) < time.Minute {
+		return false
+	}
+	t.last[h] = now
+	return true
+}
 
 func (a *API) checkOverdue(r *http.Request) {
 	h := a.o.Hotel
-	now := time.Now()
-	if last, ok := overdueChecked.Load(h); ok && now.Sub(last.(time.Time)) < time.Minute {
+	if !overdueChecked.allow(h, time.Now()) {
 		return
 	}
-	overdueChecked.Store(h, now)
 	if err := h.CheckOverdueCheckouts(r.Context()); err != nil {
 		a.o.Log.Error("overdue check-outs", "err", err)
 	}

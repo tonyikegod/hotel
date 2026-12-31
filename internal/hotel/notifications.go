@@ -238,23 +238,38 @@ const forStaffSQL = `(n.staff_id = ? OR (n.staff_id = 0 AND instr(n.roles, ',' |
 func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int) (Notifications, error) {
 	out := Notifications{Items: []Notification{}}
 	since := ts(h.now().AddDate(0, 0, -noteShowDays))
-	rows, err := h.db.QueryContext(ctx, `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at IS NOT NULL
-		FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.staff_id = ?
-		WHERE `+forStaffSQL+` AND n.created_at >= ? AND COALESCE(r.deleted, 0) = 0
-		ORDER BY n.id DESC`, st.ID, st.ID, st.BaseRole(), since)
+	// Count all eligible unread notifications, but transfer only the requested
+	// message bodies. A single statement gives both results one read snapshot.
+	// A non-positive limit used to return only the badge count; SQLite's
+	// negative LIMIT means unlimited, so make that case explicit.
+	if limit < 0 {
+		limit = 0
+	}
+	const visible = ` FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.staff_id = ?
+		WHERE ` + forStaffSQL + ` AND n.created_at >= ? AND COALESCE(r.deleted, 0) = 0`
+	rows, err := h.db.QueryContext(ctx, `WITH unread AS (
+		SELECT COUNT(*) AS total`+visible+` AND r.read_at IS NULL
+	), recent AS (
+		SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at IS NOT NULL AS is_read`+visible+`
+		ORDER BY n.id DESC LIMIT ?
+	)
+	SELECT unread.total, recent.id, COALESCE(recent.kind, ''), COALESCE(recent.title, ''),
+		COALESCE(recent.body, ''), COALESCE(recent.link, ''), COALESCE(recent.created_at, ''), COALESCE(recent.is_read, 0)
+	FROM unread LEFT JOIN recent ON 1=1 ORDER BY recent.id DESC`,
+		st.ID, st.ID, st.BaseRole(), since, st.ID, st.ID, st.BaseRole(), since, limit)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var n Notification
-		if err := rows.Scan(&n.ID, &n.Kind, &n.Title, &n.Body, &n.Link, &n.CreatedAt, &n.Read); err != nil {
+		var id sql.NullInt64
+		if err := rows.Scan(&out.Unread, &id, &n.Kind, &n.Title, &n.Body, &n.Link, &n.CreatedAt, &n.Read); err != nil {
 			return out, err
 		}
-		if !n.Read {
-			out.Unread++
-		}
-		if len(out.Items) < limit {
+		// The LEFT JOIN still returns the badge count for an empty page.
+		if id.Valid {
+			n.ID = id.Int64
 			out.Items = append(out.Items, n)
 		}
 	}
