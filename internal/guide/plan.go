@@ -32,6 +32,7 @@ type Plan struct {
 	Said   string   // the place, as typed
 	Meant  string   // the place's right spelling, when it was put right
 	lead   string   // all of it, when the place came first and could be part of a name
+	itself bool     // the town a state is called after, not the state
 	towns  []int32
 	state  int16
 	either []string // the place's words, in case they are part of a name
@@ -60,7 +61,7 @@ var needWords = []struct{ clear, with string }{
 	{"", "restaurant,food"},
 	{"", "bar,lounge"},
 	{"", "gym,fitness"},
-	{"air conditioning,air conditioner,air condition", "ac,a c"},
+	{"air conditioning,air conditioner,air condition,air conditioned", "ac,a c"},
 	{"24 hours light,24 hour light,24hrs light,constant light,24 hours electricity,constant electricity,steady light,24 hours power,power backup,backup power", "generator,gen,light,electricity,power,inverter,solar,solar power,24 7 light,nepa"},
 	{"conference hall,event hall,meeting room", "conference,event space,event centre,event center,hall"},
 }
@@ -133,6 +134,11 @@ func (f *finder) plan(q string, whole bool) Plan {
 		w = p.takeNeeds(w)
 	}
 	w, p.Near = takeNear(w)
+	if asked { // "hotels in Onitsha not Asaba": the second only says which isn't meant
+		if i := slices.Index(w, "not"); i > 0 && i+1 < len(w) && f.isPlace(w[:i]) > 0 && f.isPlace(w[i+1:]) == len(w)-i-1 {
+			w = w[:i]
+		}
+	}
 	if asked { // "Garki, AC, parking"
 		w = f.takeTail(&p, w)
 	}
@@ -219,6 +225,9 @@ next:
 	return out, after
 }
 
+// whereWords ask for nothing by themselves: "where is the nearest hotel".
+var whereWords = words2("where is are what which find show")
+
 // takeNear takes out "near me" and its like.
 func takeNear(w []string) ([]string, bool) {
 	k := " " + strings.Join(w, " ") + " "
@@ -233,7 +242,7 @@ func takeNear(w []string) ([]string, bool) {
 		for _, x := range w {
 			if x == "nearest" || x == "closest" || x == "nearby" {
 				near = true
-			} else if !quiet[x] && !withWords[x] {
+			} else if !quiet[x] && !withWords[x] && !whereWords[x] {
 				rest = append(rest, x)
 			}
 		}
@@ -433,6 +442,8 @@ func (f *finder) takePlace(p *Plan, all []string, whole, asked bool) []string {
 			towns, at = nil, at-1-m
 		}
 	}
+	// "Oyo town" is the town, "Oyo" the whole state. Abuja and Lagos are both.
+	p.itself = state > 0 && len(towns) == 0 && end < len(all) && all[end] == "town" && States[state-1] != "FCT" && States[state-1] != "Lagos"
 	left := w[:at]
 	sure := len(left) > 0 && into[left[len(left)-1]]
 	if sure {

@@ -6,9 +6,11 @@ package guide
 
 import (
 	"context"
+	"database/sql"
 	"encoding/csv"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,14 +22,48 @@ type PinDoubt struct {
 	Name  string `json:"name"`
 	Where string `json:"where"`
 	Why   string `json:"why"`
-	Kind  string `json:"kind"` // address, spot, place, disputed, reported
+	Kind  string `json:"kind"` // address, spot, place, disputed, reported, rough
+}
+
+const (
+	middleSpot = 12.0 // metres from the point our map gives an area: that is no hotel's gate
+	sharedSpot = 3    // so many records at one very same point: a source's idea of a town
+)
+
+// tooRound is a position given to three decimals or fewer, about 100 metres.
+func tooRound(lat, lng int64) bool { return lat%1000 == 0 && lng%1000 == 0 }
+
+// metres to a point in ten-thousandths of a degree.
+func metres(lat, lng int64, k [2]int64) float64 {
+	return Km(float64(lat)/1e6, float64(lng)/1e6, float64(k[0])/1e4, float64(k[1])/1e4) * 1000
+}
+
+// notBuilding says why a position can't be a building, or "": it is rounded,
+// it is the point our map gives a town or part of one, or a source gave the
+// very same point to several hotels.
+func notBuilding(tx *sql.Tx, hotel, lat, lng int64) string {
+	if tooRound(lat, lng) {
+		return "this position is rounded to about 100 metres, so it can't be the building"
+	}
+	var name string
+	tx.QueryRow(`SELECT name FROM map_places WHERE hotel=2 AND lat_e6 BETWEEN ?1-100 AND ?1+100 AND lng_e6 BETWEEN ?2-100 AND ?2+100 LIMIT 1`, lat, lng).Scan(&name)
+	if name != "" {
+		return "this is the middle of " + name + " on our map, not a building"
+	}
+	var others int
+	tx.QueryRow(`SELECT count(DISTINCT hotel_id) FROM pins WHERE lat_e6=? AND lng_e6=? AND hotel_id!=? AND status!='rejected'`, lat, lng, hotel).Scan(&others)
+	if others >= sharedSpot-1 {
+		return fmt.Sprintf("%d other hotels were given the very same position, so it can't be this one's building", others)
+	}
+	return ""
 }
 
 const sameSpot = 15.0 // metres: two hotels closer than this share a building or a mistake
 
 // PinDoubts finds what speaks against checked positions: the address changed
 // since, two hotels at one spot, a place that doesn't fit the state, a second
-// person who disagrees, or a guest who says it is wrong. It changes nothing.
+// person who disagrees, a guest who says it is wrong, or "the building" at a
+// rounded point or the middle of an area. It changes nothing.
 func (g *Store) PinDoubts(ctx context.Context) ([]PinDoubt, error) {
 	return keep(ctx, g, "doubts", g.pinDoubts)
 }
@@ -49,7 +85,15 @@ func (g *Store) pinDoubts(ctx context.Context) ([]PinDoubt, error) {
 			isReported[r["id"].(int64)] = true
 		}
 	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT id,name,address,city,state,lat_e6,lng_e6,pin_stale FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL ORDER BY lat_e6,lng_e6,id`)
+	areas, err := g.namedAreas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	middle := map[[2]int64]string{} // by squares of about 11 m
+	for _, a := range areas {
+		middle[[2]int64{int64(math.Round(a.lat * 1e4)), int64(math.Round(a.lng * 1e4))}] = a.name
+	}
+	rows, err := g.DB.QueryContext(ctx, `SELECT id,name,address,city,state,lat_e6,lng_e6,pin_stale,pin_precision='building' FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL ORDER BY lat_e6,lng_e6,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +112,8 @@ func (g *Store) pinDoubts(ctx context.Context) ([]PinDoubt, error) {
 		s := &spot{}
 		var address, city, state string
 		var lat, lng int64
-		var stale bool
-		if err := rows.Scan(&s.id, &s.name, &address, &city, &state, &lat, &lng, &stale); err != nil {
+		var stale, building bool
+		if err := rows.Scan(&s.id, &s.name, &address, &city, &state, &lat, &lng, &stale, &building); err != nil {
 			return nil, err
 		}
 		s.lat, s.lng = float64(lat)/1e6, float64(lng)/1e6
@@ -80,6 +124,17 @@ func (g *Store) pinDoubts(ctx context.Context) ([]PinDoubt, error) {
 		}
 		if w := CheckPin(state, s.lat, s.lng); w != "" {
 			say("place", "The position looks wrong: "+w)
+		}
+		if building && tooRound(lat, lng) {
+			say("rough", "Called the building, but the position is rounded to about 100 metres")
+		} else if building {
+			a, b := lat/100, lng/100
+			for _, k := range [][2]int64{{a, b}, {a + 1, b}, {a, b + 1}, {a + 1, b + 1}} {
+				if name := middle[k]; name != "" && metres(lat, lng, k) <= middleSpot {
+					say("rough", "Called the building, but it is the middle of "+name+" on our map")
+					break
+				}
+			}
 		}
 		if isDisputed[s.id] {
 			say("disputed", "A second person says it is not right")
@@ -113,7 +168,7 @@ func (g *Store) pinDoubts(ctx context.Context) ([]PinDoubt, error) {
 		}
 		out = append(out, PinDoubt{s.id, s.name, s.where, why, "spot"})
 	}
-	order := map[string]int{"place": 0, "disputed": 1, "reported": 2, "address": 3, "spot": 4}
+	order := map[string]int{"place": 0, "disputed": 1, "reported": 2, "rough": 3, "address": 4, "spot": 5}
 	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Kind] < order[out[j].Kind] })
 	for i := range out {
 		at := strings.Split(out[i].Where, "\x00")

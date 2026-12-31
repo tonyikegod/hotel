@@ -1,0 +1,146 @@
+# A third set, written on 31 December 2026 (T233) before search was touched
+# again, and scored once before anything was put right: that score is in
+# docs/discovery-map-final-evidence.md. Same form as questions.txt. Written by
+# the program that works on search, not by independent people.
+
+# --- no-match, and places outside the country
+none|hotels in Accra Ghana|tell
+none|hotels in london|tell
+none|hotel in Lome Togo|tell
+none|Eko Atlantic Ritz Carlton|tell
+none|Marriott hotel Kano|at=Kano;tell
+none|hotels in Wakanda|tell
+none|zxqvw|tell
+none|hotels in Cameroon|tell
+none|hotels in Johannesburg|tell
+
+# --- local names and short forms of places
+short|hotels in PHC|at=Rivers/Port Harcourt
+short|port-harcourt hotels|at=Rivers/Port Harcourt
+short|hotels in portharcourt|at=Rivers/Port Harcourt
+short|VI hotels|at=Lagos/Victoria Island
+short|hotels in V.I. Lagos|at=Lagos/Victoria Island
+short|benin hotels|at=Edo/Benin City
+short|hotels in Ife|at=Osun/Ile-Ife
+short|ile ife hotel|at=Osun/Ile-Ife
+short|hotels in Ado-Ekiti|at=Ekiti/Ado Ekiti
+short|hotels in b/kebbi|at=Kebbi/Birnin Kebbi
+short|hotels in ikot-ekpene|at=Akwa Ibom/Ikot Ekpene
+short|hotels in Oshogbo|at=Osun/Osogbo
+short|Shagamu hotel|at=Ogun/Sagamu
+short|hotels in ijebu-ode|at=Ogun/Ijebu Ode
+short|hotels in Ogbomoso|at=Oyo/Ogbomosho
+short|hotels in Lekki Phase One|at=Lagos/Lekki
+short|hotels in Abuja FCT|at=FCT
+short|hotels in the federal capital territory|at=FCT
+short|A'Ibom hotels|at=Akwa Ibom
+short|hotels in Calabar CRS|at=Cross River/Calabar
+short|hotels in Bini|at=Edo/Benin City
+short|hotels in Gwagwa lada|at=FCT/Gwagwalada
+short|hotels in Festac Town|at=Lagos/Festac
+short|hotel in gwarimpa|at=FCT/Gwarinpa
+
+# --- slips of a phone's keyboard
+typo|hotrls in ibadan|at=Oyo/Ibadan
+typo|hotels in ikjea|at=Lagos/Ikeja
+typo|hotels in makrudi|at=Benue/Makurdi
+typo|hotels in Owerrri|at=Imo/Owerri
+typo|hotels in Abeokutta|at=Ogun/Abeokuta
+typo|hotels in Maidugri|at=Borno/Maiduguri
+typo|hotels in Onisha|at=Anambra/Onitsha
+typo|hotels in Yenegoa|at=Bayelsa/Yenagoa
+typo|hotels in Abakiliki|at=Ebonyi/Abakaliki
+typo|hotels in umuahai|at=Abia/Umuahia
+typo|hotels in Lokaja|at=Kogi/Lokoja
+typo|calaber hotels|at=Cross River/Calabar
+typo|hotels in illorin|at=Kwara/Ilorin
+typo|hotelsin enugu|at=Enugu
+typo|hotels in  jos .|at=Plateau/Jos
+typo|HOTELS IN ASABA!!!|at=Delta/Asaba
+
+# --- as people talk
+talk|abeg where I fit sleep for Benin tonight|at=Edo/Benin City;in=2026-12-30;out=2026-12-31
+talk|I dey find hotel for Owerri wey get swimming pool|at=Imo/Owerri;has=pool
+talk|which hotel dey for Ikeja wey light no dey go|at=Lagos/Ikeja
+talk|hotel wey cheap for Uyo|at=Akwa Ibom/Uyo
+talk|na where I go sleep for Jos|at=Plateau/Jos
+talk|my family dey come Enugu we need two rooms|at=Enugu;rooms=2
+talk|please I need a clean hotel in Asaba|at=Delta/Asaba
+talk|good evening, any available room in Lokoja?|at=Kogi/Lokoja
+talk|can you show me hotels in Ilorin|at=Kwara/Ilorin
+talk|is there a hotel in Mubi|at=Adamawa/Mubi
+talk|I'm travelling to Kano for business, where should I stay|at=Kano
+talk|looking for accommodation in Akure|at=Ondo/Akure
+talk|what are the best hotels in Calabar for couples|at=Cross River/Calabar
+talk|hotels with good reviews in Ibadan|at=Oyo/Ibadan
+talk|safe hotel for a woman alone in Abuja|at=FCT
+talk|hotel make I lodge for Warri|at=Delta/Warri
+
+# --- facilities and access
+has|wheelchair friendly hotels in Ikeja|at=Lagos/Ikeja;tell
+has|hotel with ramp for wheelchair in Abuja|at=FCT;tell
+has|disabled access hotel Port Harcourt|at=Rivers/Port Harcourt;tell
+has|hotels with 24 hour light in Uyo|at=Akwa Ibom/Uyo;has=power
+has|hotels with generator Kaduna|at=Kaduna/Kaduna;has=power
+has|hotels with hall in Awka|at=Anambra/Awka;has=events
+has|hotels with free wifi and breakfast in Lekki|at=Lagos/Lekki;has=wifi
+has|hotels in Enugu with car park|at=Enugu;has=parking
+has|hotel with internet in Makurdi|at=Benue/Makurdi;has=wifi
+has|hotels with swimming pool, gym, bar in Port Harcourt|at=Rivers/Port Harcourt;has=pool,gym,bar
+has|pool hotels lagos|at=Lagos;has=pool
+has|hotels that allow pets in Lagos|at=Lagos;tell
+has|air-conditioned rooms in Sokoto|at=Sokoto;has=ac
+has|hotels in Jos with hot water|at=Plateau/Jos;tell
+
+# --- money, dates and people
+trip|hotels in Aba between 10k and 20k|at=Abia/Aba;min=10000;max=20000
+trip|hotels in Ibadan 15000 to 25000|at=Oyo/Ibadan;min=15000;max=25000
+trip|hotels in Lagos not more than N30,000|at=Lagos;max=30000
+trip|Abuja hotel budget 45k|at=FCT;max=45000
+trip|hotels in Owerri for 10,000 naira|at=Imo/Owerri;max=10000
+trip|hotels in Uyo from 5th to 8th January 2027|at=Akwa Ibom/Uyo;in=2027-01-05;out=2027-01-08
+trip|hotel in Kano 15 Jan for 3 nights|at=Kano;in=2027-01-15;out=2027-01-18
+trip|hotels in Enugu next Friday|at=Enugu
+trip|hotel in Asaba from tomorrow till Sunday|at=Delta/Asaba;in=2026-12-31;out=2027-01-03
+trip|room for 1 adult in Yola|at=Adamawa/Yola;adults=1
+trip|3 rooms for 6 adults in Abuja 10 to 12 January|at=FCT;rooms=3;adults=6;in=2027-01-10;out=2027-01-12
+trip|hotel in Ikeja for me and my wife|at=Lagos/Ikeja;adults=2
+trip|family of five hotel in Calabar|at=Cross River/Calabar
+trip|hotels in Jos for easter|at=Plateau/Jos;nodate
+trip|hotels in Lagos december 2027|at=Lagos;nodate
+trip|hotels in Akure 30th February|at=Ondo/Akure;nodate
+trip|hotel in Benin City yesterday|at=Edo/Benin City;nodate
+trip|hotels in Umuahia under 0|at=Abia/Umuahia
+trip|hotels in Minna 5k - 10k|at=Niger/Minna;min=5000;max=10000
+
+# --- two places, and which one is meant
+which|hotels in Idah|ask
+which|hotels in Oke Ira|ask
+which|hotels in Idah Kogi|at=Kogi/Idah
+which|Edo state Idah hotel|at=Edo/Idah
+which|hotels in Aba or Umuahia|ask
+which|hotels between Lagos and Ibadan|ask
+which|hotels in GRA|ask
+which|hotels in GRA Benin|at=Edo/Benin City
+which|GRA Enugu hotels|at=Enugu/Enugu
+which|hotels in Samaru Zaria|at=Kaduna/Zaria
+
+# --- traps: a road or name that holds another place
+trap|hotels on Sapele Road Benin|at=Edo/Benin City;not=Delta
+trap|hotels along Aba road Port Harcourt|at=Rivers/Port Harcourt;not=Abia
+trap|hotels in Onitsha not Asaba|at=Anambra/Onitsha;not=Delta
+trap|hotels in Kaduna Road Zaria|at=Kaduna/Zaria
+trap|hotels on Ikorodu Road Lagos|at=Lagos
+trap|hotels in Niger|at=Niger
+trap|hotel in Oyo town|at=Oyo/Oyo
+trap|hotels in Ondo town|at=Ondo/Ondo
+trap|hotels on Enugu Onitsha expressway Awka|at=Anambra/Awka;not=Enugu
+trap|hotels in Kano city|at=Kano
+trap|hotels in Nasarawa GRA Kano|at=Kano/Kano;not=Nasarawa
+
+# --- near something
+near|hotels closest to me|near
+near|hotel around here|near
+near|find hotels near my location|near
+near|where is the nearest hotel|near
+near|hotels near me with pool|near

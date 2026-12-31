@@ -16,7 +16,7 @@ func TestACheckedPositionIsForItsAddress(t *testing.T) {
 	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
 	g.Now = func() time.Time { now = now.Add(time.Minute); return now }
 	seed := func(id int64, address string) {
-		lat := 6600000 + id*1000
+		lat := 6600120 + id*1000
 		if _, err := g.DB.Exec(`INSERT INTO hotels(id,source,source_id,name,name_key,name_ok,state,city,address,address_ok,source_hash,import_id,lifecycle,lat_e6,lng_e6,pin_precision,created_at,updated_at)
 			VALUES(?,'t',?,'Palm Court Hotel','palm court hotel',1,'Lagos','Ikeja',?,1,'',0,'published',?,3350000,'building','x','x')`, id, id, address, lat); err != nil {
 			t.Fatal(err)

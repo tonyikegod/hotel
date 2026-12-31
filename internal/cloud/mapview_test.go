@@ -2,8 +2,14 @@ package cloud
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"hms/internal/guide"
 )
@@ -89,6 +95,119 @@ func TestMapViewIsOneAnswer(t *testing.T) {
 	for _, p := range []string{"/api/directory/view?w=2&s=4&e=15&n=14&z=12", "/api/directory/places?q=air", "/api/directory/places/1"} {
 		if w := get(s, p); w.Code != 404 {
 			t.Error("the directory is off, but", p, "answers", w.Code)
+		}
+	}
+}
+
+// Guests look at the map while people hide, move and place hotels and an
+// import writes (T233). What was hidden before a question was asked is never
+// in its answer, and what is kept stays small.
+func TestMapWhileTheDirectoryChanges(t *testing.T) {
+	t.Setenv("HMS_DIRECTORY", "1")
+	s, err := New(Config{DataDir: t.TempDir(), PublicURL: "https://ghms.ng", BaseDomain: "ghms.ng", Secret: strings.Repeat("x", 40)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	mapDirectory(t, s, 1500)
+	var ids []int64
+	rows, err := s.guide.DB.Query(`SELECT id FROM hotels WHERE lifecycle='published' AND lat_e6 IS NOT NULL AND state='Lagos' ORDER BY id LIMIT 40`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if len(ids) < 40 {
+		t.Fatal("too few hotels to try with:", len(ids))
+	}
+	var hidden sync.Map // hidden for good, once the change was written
+	var stop atomic.Bool
+	var wait sync.WaitGroup
+	paths := []string{"/api/directory/view?w=2.5&s=5.8&e=4.5&n=7.2&z=17", "/api/directory/pins?w=2.5&s=5.8&e=4.5&n=7.2&z=17", "/api/directory/places/1", "/api/directory/view?w=3.2&s=6.4&e=3.5&n=6.7&z=12&state=Lagos"}
+	asked := atomic.Int64{}
+	for n := range 6 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for i := n; !stop.Load(); i++ {
+				gone := map[string]bool{}
+				hidden.Range(func(id, _ any) bool { gone[fmt.Sprintf(`"id":%d,`, id)] = true; return true })
+				q := httptest.NewRequest("GET", "https://ghms.ng"+paths[i%len(paths)], nil)
+				q.RemoteAddr = fmt.Sprintf("10.9.%d.%d:1", n, i%250)
+				w := httptest.NewRecorder()
+				s.ServeHTTP(w, q)
+				if w.Code != 200 {
+					t.Errorf("%s: %d %s", paths[i%len(paths)], w.Code, w.Body)
+					return
+				}
+				b := w.Body.String()
+				for id := range gone {
+					if strings.Contains(b, id) {
+						t.Errorf("%s shows a hidden hotel: %s", paths[i%len(paths)], id)
+						return
+					}
+				}
+				asked.Add(1)
+			}
+		}()
+	}
+	defer func() { stop.Store(true); wait.Wait() }()
+	for i, id := range ids {
+		tx, err := s.guide.DB.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, e1 := tx.Exec(`UPDATE hotels SET lifecycle='archived' WHERE id=?`, id)
+		_, e2 := tx.Exec(`UPDATE hotels SET lat_e6=lat_e6+137 WHERE id=?`, ids[(i+20)%40]) // another moves a little
+		_, e3 := tx.Exec(`UPDATE meta SET v=v+1 WHERE k='rev'`)
+		if err := errors.Join(e1, e2, e3, tx.Commit()); err != nil {
+			t.Fatal(err)
+		}
+		hidden.Store(id, true)
+		// Not a pause of some milliseconds: a slow machine would ask nothing in it.
+		for want, end := asked.Load()+3, time.Now().Add(time.Minute); asked.Load() < want && !t.Failed(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("no answers for a minute")
+			}
+		}
+	}
+	stop.Store(true)
+	wait.Wait()
+	if asked.Load() < 3*int64(len(ids)) {
+		t.Error("only", asked.Load(), "questions were asked meanwhile")
+	}
+	s.guideKept.Lock()
+	n := len(s.guideKept.kept)
+	s.guideKept.Unlock()
+	if n > 501 {
+		t.Error("answers kept without end:", n)
+	}
+}
+
+// Nonsense for a view is refused and never kept; it is no error of ours.
+func TestMapViewsThatMakeNoSense(t *testing.T) {
+	s, _ := guideServer(t)
+	for _, q := range []string{"w=NaN&s=4&e=15&n=14&z=6", "w=2&s=4&e=Inf&n=14&z=6", "w=-Inf&s=4&e=Inf&n=14&z=6", "w=15&s=4&e=2&n=14&z=6", "w=2&s=14&e=15&n=4&z=6", "w=2&s=4&e=15&n=14&z=0", "w=2&s=4&e=15&n=14&z=21", "w=2&s=4&e=15&n=14&z=-1", "w=2&s=4&e=15&n=14", "w=1e308&s=4&e=1e309&n=14&z=6", "w=2&s=4&e=15&n=14&z=6.5", "w=&s=&e=&n=&z="} {
+		for _, p := range []string{"view", "pins", "areas"} {
+			if w := get(s, "/api/directory/"+p+"?"+q); w.Code != 400 {
+				t.Errorf("%s?%s: %d %s", p, q, w.Code, w.Body)
+			} else if w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s?%s: a refusal may be kept", p, q)
+			}
+		}
+	}
+	for _, q := range []string{"w=-180&s=-90&e=180&n=90&z=1", "w=-1e9&s=-1e9&e=1e9&n=1e9&z=20"} { // the whole world, and more
+		if w := get(s, "/api/directory/view?"+q); w.Code != 200 && w.Code != 400 {
+			t.Errorf("%s: %d %s", q, w.Code, w.Body)
+		}
+	}
+	for _, p := range []string{"/api/directory/places/0", "/api/directory/places/-1", "/api/directory/places/x", "/api/directory/places/99999999999999999999"} {
+		if w := get(s, p); w.Code != 404 && w.Code != 400 {
+			t.Errorf("%s: %d", p, w.Code)
 		}
 	}
 }

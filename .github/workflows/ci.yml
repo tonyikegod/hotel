@@ -65,6 +65,12 @@ jobs:
       fail-fast: false
       matrix:
         package: [hotel, e2e, guide]
+        only: [""]
+        # cloud came within minutes of the limit by itself, and ran over it on
+        # 31 December: two halves, one with just what the other leaves out.
+        include:
+          - { package: cloud, only: "-run ^Test[A-L]" }
+          - { package: cloud, only: "-skip ^Test[A-L]" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -72,33 +78,4 @@ jobs:
           go-version: "1.27"
           cache: true
       - name: go test
-        run: go test -count=1 -race -timeout 30m ./internal/${{ matrix.package }}
-
-  # cloud alone still ran into the limit on slow machines, and one such run is
-  # enough to keep a finished commit off the server. Two machines take every
-  # second test each; the list comes from the tests themselves, so a new one
-  # can't be left out.
-  cloud:
-    name: slowest (cloud, half ${{ matrix.half }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        half: [1, 2]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.27"
-          cache: true
-      - name: go test
-        shell: bash # stops when the list can't be read
-        run: |
-          go test -race -c -o "$RUNNER_TEMP/cloud.test" ./internal/cloud
-          cd internal/cloud
-          "$RUNNER_TEMP/cloud.test" -test.list . > "$RUNNER_TEMP/all"
-          awk 'NR % 2 == ${{ matrix.half }} - 1' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
-          echo "$(wc -l < "$RUNNER_TEMP/mine") of $(wc -l < "$RUNNER_TEMP/all") tests"
-          test -s "$RUNNER_TEMP/mine"
-          "$RUNNER_TEMP/cloud.test" -test.count=1 -test.timeout 30m -test.run "^($(paste -sd'|' "$RUNNER_TEMP/mine"))$"
+        run: go test -count=1 -race -timeout 30m ${{ matrix.only }} ./internal/${{ matrix.package }}

@@ -9,6 +9,8 @@ package geoindex
 
 import (
 	"math"
+	"slices"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -108,6 +110,65 @@ func StreetKey(s string) string {
 		out = append(out, w)
 	}
 	return strings.Join(out, " ")
+}
+
+// titles stand before a person's name in a street's: one map says "Dr. Nnamdi
+// Azikiwe Road", an address leaves it out. "drive" is what StreetKey makes of
+// "Dr.". "General" is not one of them: a General Hospital Road is another.
+var titles = []string{"drive", "chief", "alhaji", "alh", "sir", "prof", "professor", "engr", "eng", "hon", "barr", "barrister", "capt", "captain", "rev", "doctor"}
+
+// spelt are words of street names written in more than one way.
+var spelt = map[string]string{"mohammed": "muhammed", "mohammad": "muhammed", "muhammad": "muhammed", "mohamed": "muhammed", "azikwe": "azikiwe", "first": "1st", "second": "2nd", "third": "3rd", "fourth": "4th", "fifth": "5th", "sixth": "6th", "seventh": "7th",
+	"ii": "2", "iii": "3", "general": "gen", "expway": "expressway", "wy": "way", "bvd": "boulevard", "crsc": "crescent", "crescen": "crescent"}
+
+// StreetPlain is a StreetKey in one spelling, without a title, for "is this
+// the same street?". The index holds StreetKeys, so it can't be looked up.
+func StreetPlain(key string) string {
+	k := " " + key + " "
+	for _, x := range [][2]string{{" express way ", " expressway "}, {" expressway way ", " expressway "}, {" bye pass ", " bypass "}, {" by pass ", " bypass "}, {" m m way ", " murtala muhammed way "}} {
+		k = strings.Replace(k, x[0], x[1], 1)
+	}
+	ws := strings.Fields(k)
+	for i, w := range ws {
+		if to, ok := spelt[w]; ok {
+			ws[i] = to
+		}
+	}
+	for len(ws) > 2 && slices.Contains(titles, ws[0]) {
+		ws = ws[1:]
+	}
+	return strings.Join(ws, " ")
+}
+
+// StreetForms are other keys the map may have for the same street: another
+// spelling, or with or without a title.
+func StreetForms(key string) []string {
+	plain := StreetPlain(key)
+	if len(strings.Fields(plain)) < 2 {
+		return nil
+	}
+	back := map[string][]string{}
+	for from, to := range spelt {
+		back[to] = append(back[to], from)
+	}
+	forms := []string{plain}
+	for i, w := range strings.Fields(plain) {
+		others := back[w]
+		sort.Strings(others)
+		for _, o := range others {
+			ws := strings.Fields(plain)
+			ws[i] = o
+			forms = append(forms, strings.Join(ws, " "))
+		}
+	}
+	out := []string{}
+	for _, f := range forms {
+		out = append(out, f)
+		for _, t := range titles {
+			out = append(out, t+" "+f)
+		}
+	}
+	return slices.DeleteFunc(out, func(f string) bool { return f == key })
 }
 
 func isNumber(w string) bool {
