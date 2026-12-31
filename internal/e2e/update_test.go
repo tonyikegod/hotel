@@ -27,6 +27,10 @@ func TestPairedPCUpdatesFromVPS(t *testing.T) {
 	update.Build = "2"
 	var hits atomic.Int32
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/"+update.Setup+".signed" && r.Header.Get("Authorization") == "" {
+			http.NotFound(w, r) // the Windows setup file is looked for too (T240)
+			return
+		}
 		if r.URL.Path != "/"+update.Target()+".signed" || r.Header.Get("Authorization") != "" {
 			t.Error("unexpected source request")
 		}
