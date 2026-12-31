@@ -806,17 +806,24 @@ SMS text avoids "₦" and long dates so each message fits in a single
 ## Housekeeping: rooms to clean, inspection and supplies
 
 Each day a supervisor (front desk or admin) gives rooms out to housekeepers
-on the **Housekeeping** page. "Tick rooms to clean" ticks every dirty room
-nobody has yet; choose a housekeeper and press **Give ticked rooms**. Rooms
+on the **Housekeeping** page. Find rooms by number or type, then choose
+**Select matching unassigned dirty rooms**, or tick individual rooms. The
+selection count includes all pages; choose a housekeeper and press
+**Assign rooms**. Changing the day clears the selection, and rooms with
+started tasks or do-not-disturb are not selectable. Rooms out of order
+cannot be assigned for cleaning today. Rooms
 can be given out for today and up to 7 days ahead. A room not started yet
 can be moved to someone else (or taken back); a room already being cleaned
 can't.
 
 Housekeepers log in on a phone and land on **My rooms**: only their own
-rooms, each showing whether a guest is staying or leaving today.
+rooms, each showing whether a guest is staying or leaving today. Tap the
+status counters to filter the queue, search by room or housekeeper and
+use **View on hold** to see rooms which are out of order or do not disturb.
+A failed refresh shows a retry message instead of an empty task list.
 
-- **Start cleaning**, then **Done** (or straight to Done).
-- Done opens the room type's **standard supplies** (for example 2 soaps
+- **Start cleaning**, then **Finish cleaning** (or straight to Finish cleaning).
+- Finish cleaning opens the room type's **standard supplies** (for example 2 soaps
   and 1 toilet roll), already filled in. The housekeeper changes the numbers
   to what they really used, adds anything else, and can leave a note
   ("towel torn").
@@ -856,15 +863,19 @@ housekeeper can be given it under Setup → Roles & permissions.
 
 ## Maintenance requests
 
-Anyone on the staff can report a fault on the **Maintenance** page: in a room
+Anyone on the staff can report a fault on the **Repairs** page: in a room
 or somewhere else (the kitchen, the generator...), with how urgent it is
-(low, normal, high: today, urgent: now).
+(low, normal, high: today, urgent: now). The repair queue opens first and
+can be filtered by room across all pages; **Report a fault** opens the form.
+The Rooms board can search by room number or type, filter do-not-disturb
+rooms, and open a repair form with the selected room already filled in.
 
 - **Out of order.** Staff who look after rooms (housekeeping, front desk,
-  admin) can tick "take the room out of order" when reporting, or later on
-  the request. The room is then not sold. When the last request keeping it
-  out is fixed or cancelled, the room comes back as **dirty**, to be cleaned
-  after the work. A room that someone put back in use by hand is left alone.
+  admin) can place a maintenance hold when reporting, or later on the
+  request. The room is then not sold. Releasing a hold requires confirmation
+  and does not promise room readiness: other repair holds may remain. When
+  the last request keeping it out is fixed or cancelled, the room comes
+  back as **dirty** if it was still out of order, to be cleaned after the work.
 - **Giving the job out.** The front desk or admin gives it to a member of
   staff or to someone from outside ("Emeka (electrician)").
 - **Doing the job.** The person given the job presses **Start** and then
@@ -879,6 +890,10 @@ or somewhere else (the kitchen, the generator...), with how urgent it is
 - **Activity log.** Reports, giving jobs out, fixes (with cost),
   cancellations and out-of-order changes are recorded.
 - **VPS copy.** Requests are copied to the VPS like everything else.
+
+The task filters, assignment safeguards and repair hold confirmation have a
+small dependency-free JavaScript regression suite: run
+`node --test tools/test_staff_room_ops_ux.js` from the repository root.
 
 A repair cost is a note on the request. It is **not** added to Expenses
 automatically; record the payment there as usual.
