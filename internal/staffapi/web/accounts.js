@@ -17,23 +17,80 @@ function accountsPage() {
     acKindsOf: [['profit', 'Profit and loss'], ['balance', 'Balance sheet'], ['cash', 'Cash flow'], ['owner', 'Owner’s money'], ['trial', 'Trial balance']],
     acCsv: { profit: 'profit-and-loss', balance: 'balance-sheet', cash: 'cash-flow', owner: 'owners-money', trial: 'full-trial-balance' },
     acTabs() {
-      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'Accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ...(this.has('ledger.write') ? [['companies', 'Companies'], ['suppliers', 'Suppliers'], ['bank', 'Bank']] : []), ['departments', 'Departments'], ['stock', 'Stock value'], ...(this.has('payroll.manage') ? [['salaries', 'Salaries']] : []), ['equipment', 'Equipment'], ['budget', 'Budget'], ['closing', 'Closing']];
+      const t = [['overview', 'Overview'], ['statements', 'Statements'], ['accounts', 'All accounts'], ['journal', 'Daily entries'], ['journals', 'Journals'], ...(this.has('ledger.write') ? [['companies', 'Companies'], ['suppliers', 'Suppliers'], ['bank', 'Bank']] : []), ['departments', 'Departments'], ['stock', 'Stock value'], ...(this.has('payroll.manage') ? [['salaries', 'Salaries']] : []), ['equipment', 'Equipment'], ['budget', 'Budget'], ['closing', 'Closing']];
       return this.has('data.export') ? [...t, ['quickbooks', 'QuickBooks']] : t;
     },
 
-    acRequest: 0, acStatus: '', acReadAt: '',
+    // The pages in six groups, so nobody reads fifteen names to find one.
+    acAreasOf: [['overview', 'Overview', '', ['overview']], ['results', 'Results', '', ['statements', 'departments', 'budget']], ['owing', 'Owing', '', ['companies', 'suppliers']],
+      ['money', 'Bank and pay', '', ['bank', 'salaries']], ['store', 'Stock and equipment', 'Stock', ['stock', 'equipment']], ['books', 'The books', 'Books', ['accounts', 'journal', 'journals', 'closing', 'quickbooks']]],
+    acAreas() {
+      const may = this.acTabs();
+      return this.acAreasOf.map(([key, name, brief, tabs]) => ({ key, name, brief: brief || name, tabs: may.filter(t => tabs.includes(t[0])) })).filter(g => g.tabs.length);
+    },
+    acArea() { return this.acAreas().find(g => g.tabs.some(t => t[0] === this.actab)) || this.acAreas()[0]; },
+    acLast: {}, // the page last open in each group
+    openGroup(g) { if (g.key !== this.acArea().key) this.showAccounts(g.tabs.some(t => t[0] === this.acLast[g.key]) ? this.acLast[g.key] : g.tabs[0][0]); },
+
+    // ---- what waits for this person ----
+    acTodo: null,
+    async loadTodo() { const v = await this.api('GET', '/accounts/todo').catch(() => null); if (v) this.acTodo = v; },
+    acPageOf(t) { return { orders: 'suppliers', unbilled: 'suppliers', deliveries: 'stock', counts: 'stock', sorting: 'stock' }[t] || t; },
+    acWaits(tabs) { return (this.acTodo || []).filter(t => t.key === 'approve' && tabs.some(x => x[0] === this.acPageOf(t.tab))).reduce((n, t) => n + t.n, 0); },
+    acTodoText(t) {
+      const many = (one, more) => t.n + ' ' + (t.n === 1 ? one : more);
+      switch (t.key) {
+        case 'approve': return many(...{ journals: ['journal', 'journals'], companies: ['company record', 'company records'], suppliers: ['supplier record', 'supplier records'], orders: ['order', 'orders'], budget: ['budget', 'budgets'],
+          departments: ['rule for sharing costs', 'rules for sharing costs'], counts: ['stock count', 'stock counts'], sorting: ['change to how stock is sorted', 'changes to how stock is sorted'] }[t.tab]) + ' to approve';
+        case 'late': return (t.n === 1 ? t.name + ' is' : t.n + ' companies are') + ' late with ' + this.exact(t.kobo);
+        case 'pay': return (t.n === 1 ? t.name + ' is' : t.n + ' suppliers are') + ' to be paid ' + this.exact(t.kobo) + ' by ' + fmtDate(addDays(this.today, 3));
+        case 'unbilled': return 'Goods worth ' + this.exact(t.kobo) + ' came without a bill';
+        case 'cost': return many('delivery has', 'deliveries have') + ' no cost yet';
+        case 'bank': return many('bank statement isn’t', 'bank statements aren’t') + ' finished';
+        case 'salaries': return 'The salaries of ' + this.monthLabel(t.name) + ' aren’t written yet';
+        case 'close': return t.n === 1 ? this.monthLabel(t.name) + ' can be closed' : t.n + ' months can be closed, first ' + this.monthLabel(t.name);
+      }
+      return '';
+    },
+    acTodoBtn: { approve: 'Look', late: 'See who', pay: 'See the bills', unbilled: 'See the orders', cost: 'Type the costs', bank: 'Carry on', salaries: 'Write them', close: 'Check it' },
+    async acTodoGo(t) {
+      await this.showAccounts(this.acPageOf(t.tab));
+      if (t.key === 'late' || t.key === 'pay') return this.ptShow('ages');
+      if (t.tab === 'orders' || t.tab === 'unbilled') return this.ptShow(t.tab);
+      if (['deliveries', 'counts', 'sorting'].includes(t.tab)) return this.svShow(t.tab);
+    },
+    // Nothing of this page has come yet.
+    acBlank() { return { departments: !this.dp, stock: !this.sv && this.svView === 'value', salaries: !this.pay, equipment: !this.eqL, budget: !this.bg, closing: !this.cl, quickbooks: !this.qb }[this.actab]; },
+
+    // Each page has its own address, so Back goes back and a page can be kept
+    // as a bookmark.
+    acGo(tab) {
+      this.actab = this.param = tab; this.acLast[this.acArea().key] = tab;
+      if (this.view === 'accounts' && location.hash !== '#/accounts/' + tab) history.pushState(null, '', '#/accounts/' + tab);
+      this.$nextTick(() => document.querySelectorAll('.ac-tabs,.ac-sub').forEach(n => { const on = n.querySelector('[aria-current=true]'); if (on) n.scrollLeft = on.offsetLeft - n.offsetLeft - (n.clientWidth - on.offsetWidth) / 2; }));
+    },
+
+    acRequest: 0, acStatus: '', acReadAt: '', acWait: false,
     async loadAccounts() {
+      const want = this.param || 'overview';
+      if (this.view === 'accounts' && want !== this.actab) { // Back, Forward, or an address typed
+        const ok = this.acTabs().some(t => t[0] === want);
+        if (!ok) history.replaceState(null, '', '#/accounts');
+        this.acReset(); this.acGo(ok ? want : 'overview');
+      }
       const id = ++this.acRequest, tab = this.actab;
+      this.loadTodo();
       const report = ['overview', 'statements', 'accounts', 'journal'].includes(tab);
       if (report && this.rp.custom && (!this.rp.from || !this.rp.to || this.rp.to < this.rp.from)) {
         this.acStatus = 'dates';
         return;
       }
-      this.acStatus = report ? 'loading' : '';
+      this.acStatus = report ? 'loading' : ''; this.acWait = !report;
       try {
         await this.acFetch(id, tab);
       } finally {
         if (report && id === this.acRequest && this.acStatus === 'loading') this.acStatus = 'error';
+        if (id === this.acRequest) this.acWait = false;
       }
     },
     async acFetch(id, tab) {
@@ -90,7 +147,8 @@ function accountsPage() {
       this.acAt = -1;
       this.acStatus = 'ready';
     },
-    async showAccounts(tab) { this.actab = tab; this.ptOn = false; this.ptEditOn = this.ptFormOn = this.ptAskOn = this.poOn = this.poSeen = this.eqOn = this.eqGoneOn = this.bgOn = this.dpOn = this.svOn = false; this.svView = 'value'; this.svCostOn = 0; this.dpAt = ''; this.ptFind = ''; this.ptView = 'list'; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; await this.loadAccounts(); },
+    async showAccounts(tab) { this.acReset(); this.acGo(tab); await this.loadAccounts(); },
+    acReset() { this.ptOn = false; this.ptEditOn = this.ptFormOn = this.ptAskOn = this.poOn = this.poSeen = this.eqOn = this.eqGoneOn = this.bgOn = this.dpOn = this.svOn = false; this.svView = 'value'; this.svCostOn = 0; this.dpAt = ''; this.ptFind = ''; this.ptView = 'list'; this.acL = null; this.acLKey = ''; this.acEdit = this.jvAsk = null; this.jvOn = this.jvSeen = false; },
     async loadJournal() {
       const { from, to } = this.period();
       return this.farList('journal', `/accounts/journal?from=${from}&to=${to}&account=${encodeURIComponent(this.acAccount)}&kind=${this.acKind}`,
@@ -225,7 +283,7 @@ function accountsPage() {
       const list = this.acNames.filter(a => (this.acAll || a.key in this.acBal) && (!q || a.name.toLowerCase().includes(q) || a.code.startsWith(q)));
       return Object.keys(this.acTypes).map(type => ({ type, list: list.filter(a => a.type === type) })).filter(g => g.list.length);
     },
-    openLedger(key) { this.jvSeen = false; this.actab = 'accounts'; this.acEdit = null; this.acLKey = key; this.acLFind = ''; this.loadAccounts(); window.scrollTo(0, 0); },
+    openLedger(key) { this.jvSeen = false; this.acGo('accounts'); this.acEdit = null; this.acLKey = key; this.acLFind = ''; this.loadAccounts(); window.scrollTo(0, 0); },
     async loadLedger() {
       const { from, to } = this.period(), key = this.acLKey;
       return this.farList('ledger', `/accounts/ledger?key=${encodeURIComponent(key)}&from=${from}&to=${to}&find=${encodeURIComponent(this.acLFind)}`, () => {}, 0, r => {
@@ -365,6 +423,7 @@ function accountsPage() {
       if (r) this.acRules = r;
     },
     clName(c) {
+      if (!c.to) return ''; // no month is over yet
       const last = addDays(c.to, -1);
       return c.from.slice(8) === '01' && c.from.slice(0, 7) === last.slice(0, 7) ? this.monthName(c.from) : fmtDate(c.from) + ' – ' + fmtDate(last);
     },
@@ -384,6 +443,7 @@ function accountsPage() {
     // ---- companies that pay later, suppliers who are paid later ----
     ptOn: false, ptList: [], ptWait: [], ptFind: '', ptView: 'list', pt: { open: [], unused: [], settle: [] }, ptDocs: [], 
     ptEditOn: false, ptFormOn: false, ptAskOn: false, ptEdit: {}, ptForm: { kind: 'receipt', settle: {} }, ptAsk: {}, ptAges: null, ptDay: '', ptFrom: '', ptTo: '', ptTry: null,
+    ptLate: [['not_due', 'Not due yet'], ['days_30', '1–30 days late'], ['days_60', '31–60 days'], ['days_90', '61–90 days'], ['older', 'Over 90 days'], ['disputed', 'Disputed']],
     ptKind() { return this.actab === 'suppliers' ? 'supplier' : 'company'; },
     ptNames: { charge: 'Guest’s bill', bill: 'Bill', opening: 'Owed from before', receipt: 'Payment received', payment: 'Payment made', credit: 'Credit note', writeoff: 'Written off' },
     ptStates: { waiting: 'To approve', approved: '', refused: 'Refused', undone: 'Undone' },
@@ -618,6 +678,9 @@ function accountsPage() {
       if (d) this.dp = d;
       if (r) this.dpRules = r;
     },
+    dpMost() { return Math.max(1, ...this.dp.centres.map(c => Math.max(c.income_kobo, c.cost_kobo + c.shared_kobo))); },
+    dpBar(k) { return 'width:' + Math.max(0, Math.min(100, 100 * k / this.dpMost())) + '%'; },
+    dpToggle(c) { const k = 'x' + c.key; this.dpAt = this.dpAt === k ? '' : k; if (this.dpAt) this.$nextTick(() => { const el = document.getElementById('dp-open'); if (el) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }); },
     dpNone() { return this.dp.centres.find(c => c.key === '') || { cost_kobo: 0, income_kobo: 0 }; },
     dpWaiting() { return this.dpRules && this.dpRules.rules.find(r => r.status === 'waiting'); },
     bpText(bp) { return (bp / 100).toFixed(1).replace(/\.0$/, '') + '%'; },
@@ -664,6 +727,16 @@ function accountsPage() {
       if (v && id === this.acRequest) this.sv = v;
     },
     svShow(view) { this.svView = view; this.svOn = false; this.svCostOn = 0; return this.loadStockValue(); },
+    // Three things have to be done once before the value can be trusted.
+    svSteps() {
+      const v = this.sv, none = v.unvalued.filter(u => u.why === 'no_cost').length;
+      return [
+        { name: 'Sort what you keep', hint: 'Say which categories are food, drinks or room supplies, and which costs in the books are goods for the store.', ok: !!v.policy, btn: 'Sort it', go: 'sorting' },
+        { name: 'Count the store and sign it', hint: 'Count everything, then write what those goods cost, from the suppliers’ bills.', ok: !!v.starts, btn: 'Sign a count', go: 'counts' },
+        { name: 'Give every delivery its cost', hint: none ? (none === 1 ? '1 item waits' : none + ' items wait') + ' for a cost.' : 'Orders bring theirs. For the others, type it from the bill.', ok: !!v.starts && !none, btn: 'Type the costs', go: 'deliveries' },
+      ];
+    },
+    async svStep(s) { await this.svShow(s.go); if (s.go === 'counts') await this.svStart(); },
     svQty(a, unit) { return this.poQty(a.units) + ' ' + (unit || ''); },
     svLost(r) { return r.wasted.kobo + r.missing.kobo - r.found.kobo; },
     svCSV() { const { from, to } = this.period(); return this.acFile(`/accounts/stock-value?format=csv&from=${from}&to=${to}`, 'Stock value.csv'); },

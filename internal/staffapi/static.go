@@ -49,6 +49,9 @@ var webFiles = sync.OnceValue(func() map[string]webFile {
 // are for us, not for a phone on slow hotel Wi-Fi (T186). A line inside a
 // `text over several lines` is never touched: such a script is left whole.
 func withoutNotes(name string, b []byte) []byte {
+	if path.Ext(name) == ".html" {
+		return withoutIndent(b)
+	}
 	if path.Ext(name) != ".js" || strings.HasSuffix(name, ".min.js") {
 		return b
 	}
@@ -63,6 +66,29 @@ func withoutNotes(name string, b []byte) []byte {
 		}
 		ticks += bytes.Count(line, []byte("`"))
 		out.Write(line)
+	}
+	return out.Bytes()
+}
+
+var htmlNote = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// withoutIndent leaves our notes and the spaces at the start of each line out
+// of a page. The line break stays, so words never run together. A page that
+// shows text as it is typed (pre, textarea) over several lines is left whole.
+func withoutIndent(b []byte) []byte {
+	for _, tag := range []string{"pre", "textarea"} {
+		for _, part := range bytes.Split(b, []byte("<"+tag))[1:] {
+			end := bytes.Index(part, []byte("</"+tag))
+			if end < 0 || bytes.Contains(part[:end], []byte("\n")) {
+				return b
+			}
+		}
+	}
+	var out bytes.Buffer
+	for _, line := range bytes.SplitAfter(htmlNote.ReplaceAll(b, nil), []byte("\n")) {
+		if line = bytes.TrimLeft(line, " \t"); len(bytes.TrimSpace(line)) > 0 {
+			out.Write(line)
+		}
 	}
 	return out.Bytes()
 }
