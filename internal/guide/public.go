@@ -31,8 +31,21 @@ type Card struct {
 	Lng     float64  `json:"lng,omitempty"`
 	Km      float64  `json:"km,omitempty"`
 	Roughly bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
+	Why     []Reason `json:"why,omitempty"`     // why it answers a search
 	key     string
 	thin    int
+}
+
+// WhyLine is the reasons a guest sees on a result. The town and state asked
+// for are left out: the address above it says them.
+func (c Card) WhyLine() string {
+	var say []string
+	for _, r := range c.Why {
+		if r.Code != WhyTown && r.Code != WhyState {
+			say = append(say, r.Say)
+		}
+	}
+	return strings.Join(say, " · ")
 }
 
 // Where is the address as people write it, without saying the town twice.
@@ -91,7 +104,7 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	var bits int
 	var exact string
 	err := r.Scan(&c.ID, &c.Name, &c.City, &c.State, &c.Address, &c.Phone, &c.Photo, &lat, &lng, &c.key, &c.Rooms, &c.thin, &bits, &exact)
-	c.Name = guestName(c.Name)
+	c.Name, c.Address = guestName(c.Name), unbroken(c.Address)
 	c.Has, c.Roughly = facilityNames(bits), exact == "street"
 	if lat.Valid && lng.Valid {
 		c.Lat, c.Lng = float64(lat.Int64)/1e6, float64(lng.Int64)/1e6
@@ -101,6 +114,17 @@ func scanCard(r interface{ Scan(...any) error }) (Card, error) {
 	}
 	c.URL = "/directory/hotel/" + strconv.FormatInt(c.ID, 10) + "/" + strings.ReplaceAll(c.key, " ", "-")
 	return c, err
+}
+
+// unbroken shows an address without the marks a wrong conversion left in some
+// sources: "Â 230 Azikiwe Road". The record itself is not changed.
+var broken = strings.NewReplacer("Â\u00a0", " ", "Â ", " ", "â€™", "’", "â€“", "–", "\u00a0", " ")
+
+func unbroken(s string) string {
+	if !strings.ContainsAny(s, "Ââ\u00a0") {
+		return s
+	}
+	return strings.Join(strings.Fields(broken.Replace(s)), " ")
 }
 
 func mark(c Card) string {

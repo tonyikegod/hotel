@@ -1,0 +1,434 @@
+# kind | what somebody types | what must happen
+# Written on 31 December 2026, before search was changed (T210), by the same
+# program that changed it, not by independent people. See
+# docs/discovery-quality-standard.md. "Today" is Wednesday 30 December 2026.
+#
+# at=State or State/Town    every hotel shown is there, and there is at least one
+# has=pool,bar              every hotel shown is said to have them
+# in= out=                  the dates; nodate: none may be made up
+# adults= children= rooms= min= max=
+# first=Name                the first hotel shown
+# ask                       the page asks which place is meant
+# near                      the page offers to use the visitor's position
+# tell                      the page says it didn't find what was asked
+# not=State                 no hotel shown is in that state
+
+# --- every state, as people say it
+state|hotels in abia|at=Abia
+state|hotel in adamawa state|at=Adamawa
+state|akwa ibom hotels|at=Akwa Ibom
+state|hotels in akwaibom|at=Akwa Ibom
+state|anambra state hotels|at=Anambra
+state|hotels in bauchi state|at=Bauchi
+state|bayelsa|at=Bayelsa
+state|benue state|at=Benue
+state|hotels in borno|at=Borno
+state|cross river state hotel|at=Cross River
+state|hotels in crossriver|at=Cross River
+state|delta state hotels|at=Delta
+state|hotels for ebonyi|at=Ebonyi
+state|edo state hotels|at=Edo
+state|ekiti hotels|at=Ekiti
+state|hotels in enugu state|at=Enugu
+state|gombe state|at=Gombe
+state|hotels in imo state|at=Imo
+state|jigawa hotels|at=Jigawa
+state|kaduna state hotels|at=Kaduna
+state|hotels in kano state nigeria|at=Kano
+state|katsina hotel|at=Katsina
+state|kebbi state|at=Kebbi
+state|kogi hotels|at=Kogi
+state|hotels in kwara|at=Kwara
+state|lagos state hotels|at=Lagos
+state|hotels in nassarawa state|at=Nasarawa
+state|niger state hotels|at=Niger
+state|hotels in ogun|at=Ogun
+state|ondo state hotel|at=Ondo
+state|osun state|at=Osun
+state|hotels in oyo state|at=Oyo
+state|plateau state hotels|at=Plateau
+state|hotels in rivers state|at=Rivers
+state|river state hotels|at=Rivers
+state|sokoto state|at=Sokoto
+state|taraba hotels|at=Taraba
+state|yobe state hotels|at=Yobe
+state|zamfara|at=Zamfara
+state|hotels in fct|at=FCT
+state|federal capital territory hotels|at=FCT
+state|abuja|at=FCT
+
+# --- towns, and how they are really typed
+town|hotels in aba|at=Abia/Aba
+town|aba hotel|at=Abia/Aba
+town|umuahia hotels|at=Abia/Umuahia
+town|hotel for yola|at=Adamawa/Yola
+town|hotels at mubi|at=Adamawa/Mubi
+town|uyo akwa ibom hotels|at=Akwa Ibom/Uyo
+town|hotels in eket|at=Akwa Ibom/Eket
+town|ikot ekpene|at=Akwa Ibom/Ikot Ekpene
+town|awka anambra|at=Anambra/Awka
+town|hotels inside onitsha|at=Anambra/Onitsha
+town|nnewi guest houses|at=Anambra/Nnewi
+town|azare bauchi|at=Bauchi/Azare
+town|yenegoa hotels|at=Bayelsa/Yenagoa
+town|makurdi|at=Benue/Makurdi
+town|otukpo hotels|at=Benue/Otukpo
+town|gboko benue state|at=Benue/Gboko
+town|maiduguri borno state|at=Borno/Maiduguri
+town|calabar|at=Cross River/Calabar
+town|hotels in calabar cross river state|at=Cross River/Calabar
+town|obudu|at=Cross River/Obudu
+town|asaba hotels|at=Delta/Asaba
+town|warri delta state|at=Delta/Warri
+town|agbor|at=Delta/Agbor
+town|abakiliki hotels|at=Ebonyi/Abakaliki
+town|benin hotels|at=Edo/Benin City
+town|hotels in benin city edo state|at=Edo/Benin City
+town|auchi|at=Edo/Auchi
+town|ado-ekiti|at=Ekiti/Ado Ekiti
+town|hotels in ado|at=Ekiti/Ado Ekiti
+town|nsukka hotel|at=Enugu/Nsukka
+town|enugu town hotels|at=Enugu
+town|owerri imo|at=Imo/Owerri
+town|hotels in orlu town|at=Imo/Orlu
+town|okigwe hotels|at=Imo/Okigwe
+town|zaria|at=Kaduna/Zaria
+town|dutse jigawa|at=Jigawa/Dutse
+town|birnin-kebbi|at=Kebbi/Birnin Kebbi
+town|lokoja|at=Kogi/Lokoja
+town|okene hotels|at=Kogi/Okene
+town|ilorin kwara|at=Kwara/Ilorin
+town|offa|at=Kwara/Offa
+town|ikeja|at=Lagos/Ikeja
+town|hotels in ikeja lagos state|at=Lagos/Ikeja
+town|lekki phase one hotels|at=Lagos/Lekki
+town|vi hotels|at=Lagos/Victoria Island
+town|V.I Lagos|at=Lagos/Victoria Island
+town|surulere hotels|at=Lagos/Surulere
+town|hotels in festac town|at=Lagos/Festac
+town|ikorodu|at=Lagos/Ikorodu
+town|lafia nasarawa state|at=Nasarawa/Lafia
+town|keffi hotels|at=Nasarawa/Keffi
+town|minna niger state|at=Niger/Minna
+town|bida|at=Niger/Bida
+town|abeokuta hotels|at=Ogun/Abeokuta
+town|shagamu|at=Ogun/Sagamu
+town|sango ota hotels|at=Ogun/Ota
+town|ijebu-ode|at=Ogun/Ijebu Ode
+town|akure ondo state|at=Ondo/Akure
+town|oshogbo|at=Osun/Osogbo
+town|ife hotels|at=Osun/Ile-Ife
+town|ibadan|at=Oyo/Ibadan
+town|hotels in ibadan oyo state|at=Oyo/Ibadan
+town|ogbomoso|at=Oyo/Ogbomosho
+town|jos plateau|at=Plateau/Jos
+town|ph hotels|at=Rivers/Port Harcourt
+town|phc|at=Rivers/Port Harcourt
+town|hotels in portharcourt|at=Rivers/Port Harcourt
+town|port-harcourt city|at=Rivers/Port Harcourt
+town|bonny island hotels|at=Rivers/Bonny
+town|gusau|at=Zamfara/Gusau
+town|damaturu yobe|at=Yobe/Damaturu
+town|jalingo taraba|at=Taraba/Jalingo
+town|wuse 2|at=FCT/Wuse
+town|garki abuja hotels|at=FCT/Garki
+town|hotels in gwarimpa|at=FCT/Gwarinpa
+town|gwarinpa abuja|at=FCT/Gwarinpa
+town|maitama|at=FCT/Maitama
+town|kubwa abuja|at=FCT/Kubwa
+
+# --- parts of a town that no record gives as its town
+area|hotels in opebi|at=Lagos/Ikeja
+area|allen avenue ikeja hotels|at=Lagos/Ikeja
+area|hotels in chevron lekki|at=Lagos/Lekki
+area|bodija ibadan|at=Oyo/Ibadan
+area|hotels in ring road ibadan|at=Oyo/Ibadan
+area|independence layout enugu|at=Enugu
+area|hotels in new haven enugu|at=Enugu
+area|trans ekulu|at=Enugu
+area|rumuokoro hotels|at=Rivers/Port Harcourt
+area|trans amadi port harcourt|at=Rivers/Port Harcourt
+area|ada george ph|at=Rivers/Port Harcourt
+area|ogbor hill aba|at=Abia/Aba
+area|hotels in ugbowo benin|at=Edo/Benin City
+area|okpanam road asaba|at=Delta/Asaba
+area|effurun warri|at=Delta/Warri
+area|new owerri|at=Imo/Owerri
+area|world bank owerri|at=Imo/Owerri
+area|barnawa kaduna|at=Kaduna
+area|rayfield jos|at=Plateau/Jos
+area|hotels in tanke ilorin|at=Kwara/Ilorin
+area|marian road calabar|at=Cross River/Calabar
+area|ewet housing estate uyo|at=Akwa Ibom/Uyo
+area|bompai kano|at=Kano
+area|high level makurdi|at=Benue/Makurdi
+area|ganaja lokoja|at=Kogi/Lokoja
+area|oke mosan abeokuta|at=Ogun/Abeokuta
+area|alagbaka akure|at=Ondo/Akure
+area|area 11 garki|at=FCT/Garki
+area|sangotedo ajah|at=Lagos/Ajah
+area|mile 2 festac|at=Lagos/Festac
+
+# --- roads named after another town, and towns people put in the wrong state
+trap|hotels on aba road port harcourt|at=Rivers/Port Harcourt
+trap|hotels along aba road umuahia|at=Abia/Umuahia
+trap|aba road port harcourt|at=Rivers/Port Harcourt
+trap|hotels off airport road warri|at=Delta/Warri
+trap|airport road benin|at=Edo/Benin City
+trap|sapele road benin city|at=Edo/Benin City
+trap|kaduna road zaria|at=Kaduna/Zaria
+trap|zaria road jos|at=Plateau/Jos
+trap|lagos road abeokuta|at=Ogun/Abeokuta
+trap|enugu road nsukka|at=Enugu/Nsukka
+trap|okene road lokoja|at=Kogi/Lokoja
+trap|port harcourt road aba|at=Abia/Aba
+trap|suleja abuja|at=Niger/Suleja
+trap|hotels in suleja, abuja|at=Niger/Suleja
+trap|karu abuja|at=Nasarawa/Karu
+trap|ota lagos|at=Ogun/Ota
+trap|hotels in sagamu lagos|at=Ogun/Sagamu
+trap|asaba anambra|at=Delta/Asaba
+trap|onitsha delta state|at=Anambra/Onitsha
+trap|bonny port harcourt|at=Rivers
+
+# --- one name in several places, or two places at once
+unsure|hotels in oke ira|ask
+unsure|idah|ask
+unsure|lagos abuja|ask
+unsure|hotels in lagos or abuja|ask
+unsure|kano kaduna|ask
+unsure|hotels between lagos and ibadan|ask
+unsure|hotels in idah kogi|at=Kogi/Idah
+unsure|oke ira lagos|at=Lagos/Oke Ira
+unsure|bendel state hotels|ask
+
+# --- spelt wrong
+typo|hotels in enugwu|at=Enugu
+typo|port harcort hotels|at=Rivers/Port Harcourt
+typo|potharcourt|at=Rivers/Port Harcourt
+typo|abeokutta|at=Ogun/Abeokuta
+typo|hotels in ibadon|at=Oyo/Ibadan
+typo|hotels in callabar|at=Cross River/Calabar
+typo|onisha hotels|at=Anambra/Onitsha
+typo|owerii|at=Imo/Owerri
+typo|hotels in lekky|at=Lagos/Lekki
+typo|ikejja lagos|at=Lagos/Ikeja
+typo|makudi|at=Benue/Makurdi
+typo|abakalilki|at=Ebonyi/Abakaliki
+typo|hotels in maidugri|at=Borno/Maiduguri
+typo|surelere|at=Lagos/Surulere
+typo|gwagwalda|at=FCT/Gwagwalada
+typo|sokotto hotels|at=Sokoto
+typo|hotles in aba|at=Abia/Aba
+typo|hotel in asabaa|at=Delta/Asaba
+typo|otels in warri|at=Delta/Warri
+typo|hotells in uyo|at=Akwa Ibom/Uyo
+typo|hotels in Ọyọ state|at=Oyo
+typo|Ìbàdàn hotels|at=Oyo/Ibadan
+
+# --- the way people talk
+talk|which hotel dey aba|at=Abia/Aba
+talk|hotel wey dey for enugu|at=Enugu
+talk|abeg show me hotels for warri|at=Delta/Warri
+talk|i want to sleep in owerri tonight|at=Imo/Owerri;in=2026-12-30;out=2026-12-31
+talk|where can i stay in jos|at=Plateau/Jos
+talk|i need a room in ikeja|at=Lagos/Ikeja
+talk|looking for a hotel in calabar|at=Cross River/Calabar
+talk|find me somewhere to stay in akure|at=Ondo/Akure
+talk|cheap hotel for ibadan|at=Oyo/Ibadan
+talk|cheapest hotels in kano|at=Kano
+talk|very affordable hotels in asaba|at=Delta/Asaba
+talk|good and clean hotel in uyo|at=Akwa Ibom/Uyo
+talk|list of hotels in awka|at=Anambra/Awka
+talk|names of hotels in minna|at=Niger/Minna
+talk|top 10 hotels in abeokuta|at=Ogun/Abeokuta
+talk|best 5 hotels in ilorin|at=Kwara/Ilorin
+talk|hotels in benin with prices|at=Edo/Benin City
+talk|hotels in yola and their prices|at=Adamawa/Yola
+talk|hotel prices in lokoja|at=Kogi/Lokoja
+talk|phone numbers of hotels in zaria|at=Kaduna/Zaria
+talk|what are the hotels in gombe|at=Gombe
+talk|please can you find hotels in sokoto|at=Sokoto
+talk|book hotel in lekki|at=Lagos/Lekki
+talk|hotel booking abuja|at=FCT
+talk|short let apartments in lekki|at=Lagos/Lekki
+talk|lodges in nsukka|at=Enugu/Nsukka
+talk|guest house for makurdi|at=Benue/Makurdi
+talk|3 star hotels in ikeja|at=Lagos/Ikeja
+talk|new hotels in enugu|at=Enugu
+talk|safe hotels in kaduna|at=Kaduna
+talk|hotels open now in port harcourt|at=Rivers/Port Harcourt
+talk|24 hour hotels in onitsha|at=Anambra/Onitsha
+talk|HOTELS IN ABA!!!|at=Abia/Aba
+talk|"hotels in uyo"|at=Akwa Ibom/Uyo
+talk|hotels-in-warri|at=Delta/Warri
+talk|hotels in jos 🙏|at=Plateau/Jos
+
+# --- what the hotel must have
+need|hotels with pool in uyo|at=Akwa Ibom/Uyo;has=pool
+need|hotel with swimming pool in enugu|at=Enugu;has=pool
+need|ibadan hotels with gym|at=Oyo/Ibadan;has=gym
+need|hotels in jos with wifi|at=Plateau/Jos;has=wifi
+need|hotels in warri with wifi and parking|at=Delta/Warri;has=wifi,parking
+need|hotels with bar and restaurant in owerri|at=Imo/Owerri;has=bar,restaurant
+need|swimming pool hotels in lagos|at=Lagos;has=pool
+need|hotels with light in aba|at=Abia/Aba;has=power
+need|hotel with constant light in benin|at=Edo/Benin City;has=power
+need|hotels with 24 hours light in akure|at=Ondo/Akure;has=power
+need|hotels that have generator in kano|at=Kano;has=power
+need|hotel wey get light for warri|at=Delta/Warri;has=power
+need|hotel wey get pool for asaba|at=Delta/Asaba;has=pool
+need|hotels with ac in calabar|at=Cross River/Calabar;has=ac
+need|hotels with conference hall in abuja|at=FCT;has=events
+need|event hall hotels in awka|at=Anambra/Awka;has=events
+need|hotels with car park and restaurant in abeokuta|at=Ogun/Abeokuta;has=parking,restaurant
+need|a hotel in ikeja that has a gym and a pool|at=Lagos/Ikeja;has=gym,pool
+need|wifi hotels ilorin|at=Kwara/Ilorin;has=wifi
+need|hotels in minna with internet|at=Niger/Minna;has=wifi
+need|hotels in uyo with pool, bar and gym|at=Akwa Ibom/Uyo;has=pool,bar,gym
+need|pool and gym lekki|at=Lagos/Lekki;has=pool,gym
+need|hotels with solar in enugu|at=Enugu;has=power
+need|hotels with inverter in garki|at=FCT/Garki;has=power
+need|hotels with secure parking in kaduna|at=Kaduna;has=parking
+need|hotel with bukka in ibadan|at=Oyo/Ibadan;tell
+need|hotels with spa in lagos|at=Lagos;tell
+need|hotel with jacuzzi in abuja|at=FCT;tell
+need|hotels with elevator in port harcourt|at=Rivers/Port Harcourt;tell
+need|hotels in aba with free breakfast|at=Abia/Aba;tell
+need|pet friendly hotels in lekki|at=Lagos/Lekki;tell
+
+# --- money
+money|hotels in aba under 20k|at=Abia/Aba;max=19999
+money|hotels in aba below 15000|at=Abia/Aba;max=14999
+money|hotels less than 30k in enugu|at=Enugu;max=29999
+money|enugu hotels under 25000 naira|at=Enugu;max=24999
+money|hotels in ikeja not more than 40k|at=Lagos/Ikeja;max=40000
+money|hotels in ikeja max 50k|at=Lagos/Ikeja;max=50000
+money|hotels between 20k and 40k in lagos|at=Lagos;min=20000;max=40000
+money|hotels in uyo 15k to 30k|at=Akwa Ibom/Uyo;min=15000;max=30000
+money|hotels in jos from 10,000 to 25,000|at=Plateau/Jos;min=10000;max=25000
+money|hotels in warri above 50k|at=Delta/Warri;min=50001
+money|₦20,000 hotels in benin|at=Edo/Benin City;max=20000
+money|10k hotel in ibadan|at=Oyo/Ibadan;max=10000
+money|hotels in kano for 15k|at=Kano;max=15000
+money|under N30k lekki|at=Lagos/Lekki;max=29999
+money|hotels within 20k in owerri|at=Imo/Owerri;max=20000
+money|hotels in abuja at 35k per night|at=FCT;max=35000
+money|budget of 25k asaba|at=Delta/Asaba;max=25000
+money|hotels in aba under 20 thousand|at=Abia/Aba;max=19999
+money|NGN 45,000 maximum hotels in calabar|at=Cross River/Calabar;max=45000
+money|hotels in akure less than twenty|at=Ondo/Akure;tell
+
+# --- when
+when|hotels in aba tonight|at=Abia/Aba;in=2026-12-30;out=2026-12-31
+when|tonight in enugu|at=Enugu;in=2026-12-30;out=2026-12-31
+when|hotels in jos tomorrow|at=Plateau/Jos;in=2026-12-31;out=2027-01-01
+when|tomorrow hotels in uyo|at=Akwa Ibom/Uyo;in=2026-12-31;out=2027-01-01
+when|hotels in calabar this weekend|at=Cross River/Calabar;in=2027-01-01;out=2027-01-03
+when|hotels in lagos next weekend|at=Lagos;in=2027-01-08;out=2027-01-10
+when|hotel in warri on friday|at=Delta/Warri;in=2027-01-01;out=2027-01-02
+when|hotels in owerri saturday|at=Imo/Owerri;in=2027-01-02;out=2027-01-03
+when|hotels in ibadan 5 january|at=Oyo/Ibadan;in=2027-01-05;out=2027-01-06
+when|hotels in ibadan january 5th for 3 nights|at=Oyo/Ibadan;in=2027-01-05;out=2027-01-08
+when|hotels in abuja 5-8 jan|at=FCT;in=2027-01-05;out=2027-01-08
+when|hotels in abuja from 5 to 8 january|at=FCT;in=2027-01-05;out=2027-01-08
+when|hotels in abuja 5 jan to 8 jan|at=FCT;in=2027-01-05;out=2027-01-08
+when|hotels in benin 30 january to 2 february|at=Edo/Benin City;in=2027-01-30;out=2027-02-02
+when|hotels in kano 05/01/2027|at=Kano;in=2027-01-05;out=2027-01-06
+when|hotels in kano 2027-01-05 to 2027-01-09|at=Kano;in=2027-01-05;out=2027-01-09
+when|hotel in asaba on 14 february 2027|at=Delta/Asaba;in=2027-02-14;out=2027-02-15
+when|hotels in awka 25th december|at=Anambra/Awka;in=2027-12-25;out=2027-12-26
+when|hotels in ikeja tonight for 2 nights|at=Lagos/Ikeja;in=2026-12-30;out=2027-01-01
+when|2 nights in lekki from tomorrow|at=Lagos/Lekki;in=2026-12-31;out=2027-01-02
+when|hotels in uyo tomorrow for one week|at=Akwa Ibom/Uyo;in=2026-12-31;out=2027-01-07
+when|hotels in akure for 3 nights|at=Ondo/Akure;nodate
+when|hotels in ilorin next week|at=Kwara/Ilorin;nodate
+when|hotels in jos in march|at=Plateau/Jos;nodate
+when|hotels in kaduna 31 february|at=Kaduna;nodate
+when|hotels in lokoja 8 jan to 5 jan|at=Kogi/Lokoja;nodate
+when|hotels in minna soon|at=Niger/Minna;nodate
+when|hotels in yola 1 january 2026|at=Adamawa/Yola;nodate
+
+# --- who
+who|hotels in aba for 2 adults|at=Abia/Aba;adults=2
+who|hotel in enugu for 2 people|at=Enugu;adults=2
+who|hotels in uyo for two|at=Akwa Ibom/Uyo;adults=2
+who|hotels in jos for 2 adults and 1 child|at=Plateau/Jos;adults=2;children=1
+who|2 adults 2 children lekki|at=Lagos/Lekki;adults=2;children=2
+who|hotels in ibadan for a couple|at=Oyo/Ibadan;adults=2
+who|2 rooms in warri for 4 adults|at=Delta/Warri;rooms=2;adults=4
+who|hotels in owerri 3 rooms 6 people|at=Imo/Owerri;rooms=3;adults=6
+who|i need 2 rooms in calabar|at=Cross River/Calabar;rooms=2;adults=2
+who|hotels in abuja for 1 person|at=FCT;adults=1
+who|family hotel in ikeja|at=Lagos/Ikeja
+who|hotel for 50 people in lagos|at=Lagos
+
+# --- all at once
+whole|hotels in enugu with pool and parking under 50k tonight|at=Enugu;has=pool,parking;max=49999;in=2026-12-30;out=2026-12-31
+whole|hotel in new haven enugu for 2 adults this weekend|at=Enugu;adults=2;in=2027-01-01;out=2027-01-03
+whole|tomorrow for 2 nights 2 adults hotels in lekki with wifi|at=Lagos/Lekki;adults=2;in=2026-12-31;out=2027-01-02;has=wifi
+whole|cheap hotel with light in warri for 2 people tonight under 20k|at=Delta/Warri;has=power;adults=2;in=2026-12-30;out=2026-12-31;max=19999
+whole|abeg hotel wey get pool for asaba this weekend for 2|at=Delta/Asaba;has=pool;in=2027-01-01;out=2027-01-03;adults=2
+whole|5-8 jan uyo 2 adults pool max 60k|at=Akwa Ibom/Uyo;in=2027-01-05;out=2027-01-08;adults=2;has=pool;max=60000
+whole|hotels in ibadan 14 feb couple restaurant|at=Oyo/Ibadan;in=2027-02-14;out=2027-02-15;adults=2;has=restaurant
+whole|port harcort hotels with gym below 45k|at=Rivers/Port Harcourt;has=gym;max=44999
+whole|2 rooms abuja tomorrow 3 nights|at=FCT;rooms=2;in=2026-12-31;out=2027-01-03
+whole|garki abuja, ac, parking, 20k to 50k|at=FCT/Garki;has=ac,parking;min=20000;max=50000
+
+# --- where I am
+near|hotels near me|near
+near|hotel near me|near
+near|nearest hotel|near
+near|closest hotels to me|near
+near|hotels around me with pool|near
+near|hotels close to me|near
+near|hotels nearby|near
+near|hotels within my area|near
+near|hotel wey near me|near
+near|hotels around here|near
+
+# --- a hotel whose name has such words in it
+name|Weekend Suites Ikeja|first=Weekend Suites
+name|weekend suites|first=Weekend Suites
+name|Two Nights Inn|first=Two Nights Inn
+name|two nights inn enugu|first=Two Nights Inn
+name|Friday Lodge Jos|first=Friday Lodge
+name|Bar Beach Hotel|first=Bar Beach Hotel
+name|bar beach hotel victoria island|first=Bar Beach Hotel
+name|Pool View Hotel uyo|first=Pool View Hotel
+name|Lagos Palace Hotel|first=Lagos Palace Hotel
+name|lagos palace hotel abuja|first=Lagos Palace Hotel
+name|Tonight Guest House|first=Tonight Guest House
+name|Couple's Nest warri|first=Couple's Nest
+name|The Good Price Hotel|first=The Good Price Hotel
+name|1960 Hotel|first=1960 Hotel
+name|1960 hotel owerri|first=1960 Hotel
+name|20k Lodge|first=20k Lodge
+name|24 Hours Hotel aba|first=24 Hours Hotel
+name|Light House Hotel|first=Light House Hotel
+name|lighthouse hotel calabar|first=Light House Hotel
+name|Near East Hotel|first=Near East Hotel
+name|My Place Hotel ibadan|first=My Place Hotel
+name|Best Hotel kano|first=Best Hotel
+name|Delta Hotel|first=Delta Hotel
+name|delta hotel asaba|first=Delta Hotel
+name|Hotel de Jos|first=Hotel de Jos
+name|New Year Hotel|first=New Year Hotel
+name|Two Rooms Apartments|first=Two Rooms Apartments
+name|January Suites|first=January Suites
+name|Family Hotel|first=Family Hotel
+name|Royal Tomorrow Hotel|first=Royal Tomorrow Hotel
+name|weekend suites ikeja this weekend|first=Weekend Suites;in=2027-01-01;out=2027-01-03
+name|lagos palace hotel tomorrow for 2 adults|first=Lagos Palace Hotel;in=2026-12-31;out=2027-01-01;adults=2
+
+# --- nothing to find: say so, and never show something else as the answer
+none|zzqqxx wwvvkk|tell
+none|hilton paris|tell
+none|hotels in accra|tell
+none|hotels in london|tell
+none|hotels in dubai|tell
+none|restaurants in ghana|tell
+none|asdfghjkl|tell
+none|hotels in atlantis with pool|tell
+none|<script>alert(1)</script>|tell
+none|"*) OR 1=1; -- NEAR(|tell

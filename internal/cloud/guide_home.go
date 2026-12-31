@@ -58,8 +58,10 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		}
 		return
 	}
-	// Prices, "open now" and "verified" are only known for hotels that joined.
-	if asked.Get("min") != "" || asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("max") != "" || asked.Get("open") != "" || asked.Get("free") != "" || asked.Get("cancel") != "" || asked.Get("pay") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
+	// "Open now" and "verified" are only known for hotels that joined. So are
+	// prices, but hotels here can be called and asked: the page says so.
+	d["NoPrices"] = asked.Get("min") != "" || asked.Get("max") != ""
+	if asked.Get("rating") != "" || asked.Get("km") != "" || asked.Get("open") != "" || asked.Get("free") != "" || asked.Get("cancel") != "" || asked.Get("pay") != "" || asked.Get("verified") != "" || asked.Get("page") != "" {
 		return
 	}
 	if q.Has("lat") && q.Get("centre") == "" && q.Get("q") == "" && q.Get("state") == "" && q.Get("city") == "" {
