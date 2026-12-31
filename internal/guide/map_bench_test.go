@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"sort"
@@ -53,17 +54,23 @@ func mapBench(t *testing.T, n int) {
 		if i%10 >= 7 {
 			life = "draft"
 		}
-		var lat any
+		var lat, lng any // some 160 m apart, all over the south
+		at, by := 5_000_000+(i%4000)*1500, 3_100_000+(i/4000)*300_000
 		prec := ""
 		switch i % 20 {
 		case 0, 1: // a checked building
-			lat, prec = 6500000+i, "building"
+			lat, lng, prec = at, by, "building"
 		case 2, 3, 4: // the street only
-			lat, prec = 6500000+i, "street"
+			lat, lng, prec = at, by, "street"
 		}
 		if _, err := tx.Exec(`INSERT INTO hotels(id,source,source_id,name,name_key,state,city,address,address_ok,source_hash,import_id,lifecycle,lat_e6,lng_e6,pin_precision,created_at,updated_at)
-			VALUES(?,'t',?,?,?,?,?,'1 Road',1,'',0,?,?,?,?,'x','x')`, i, fmt.Sprint(i), fmt.Sprint("Hotel ", i), fmt.Sprint("hotel ", i), st, st+" town", life, lat, lat, prec); err != nil {
+			VALUES(?,'t',?,?,?,?,?,'1 Road',1,'',0,?,?,?,?,'x','x')`, i, fmt.Sprint(i), fmt.Sprint("Hotel ", i), fmt.Sprint("hotel ", i), st, st+" town", life, lat, lng, prec); err != nil {
 			t.Fatal(err)
+		}
+		if prec != "" && i%4 == 0 { // some that stand: one approval that agrees
+			if _, err := tx.Exec(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,source,class,run_id,status,precision,decided_by,decided_at,created_at) VALUES(?,?,?,'Pin desk','owner',0,'approved',?,'x','x','x')`, i, lat, lng, prec); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for k := 0; k < i%4; k++ { // 0 to 3 proposals
 			status := "candidate"
@@ -74,7 +81,7 @@ func mapBench(t *testing.T, n int) {
 				status = "approved"
 			}
 			if _, err := tx.Exec(`INSERT INTO pins(hotel_id,lat_e6,lng_e6,source,class,run_id,status,created_at) VALUES(?,?,?,?,?,1,?,'x')`,
-				i, 6400000+i*3+k, 3300000+k, []string{"OpenStreetMap", "Overture Places", "hotel"}[k], classes[(i+k)%len(classes)], status); err != nil {
+				i, at+k*20, by+k*20, []string{"OpenStreetMap", "Overture Places", "hotel"}[k], classes[(i+k)%len(classes)], status); err != nil {
 				t.Fatal(err)
 			}
 			pins++
@@ -88,6 +95,16 @@ func mapBench(t *testing.T, n int) {
 		t.Fatal(err)
 	}
 	t.Logf("%d hotels, %d proposals", n, pins)
+	size := 0
+	if err := g.DB.QueryRow(outcomesSQL("public") + `SELECT count(*) FROM result WHERE outcome='building'`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d exact positions", size)
+	if size > 0 {
+		if _, err := g.StartAudit(ctx, "bench", NewAudit{Size: min(size, 628), Purpose: "Measured, not looked at"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	type read struct {
 		name string
 		do   func() error
@@ -104,6 +121,28 @@ func mapBench(t *testing.T, n int) {
 			_, err := g.CoverageHotels(ctx, "public", Outcomes[len(Outcomes)-1], "", 1, 50)
 			return err
 		}, ""},
+		{"one hotel's location record", func() error { _, err := g.LocationRecords(ctx, []int64{int64(n / 2)}); return err }, ""},
+		{"location records, 500 hotels", func() error {
+			ids := make([]int64, 500)
+			for i := range ids {
+				ids[i] = int64(1 + i*(n/500))
+			}
+			_, err := g.LocationRecords(ctx, ids)
+			return err
+		}, ""},
+		{"near me", func() error { _, err := g.Near(ctx, 6.5, 3.4, 24); return err }, ""},
+		{"public map, all Nigeria", func() error { _, err := g.Areas(ctx, nil, "", 2, 4, 15, 14, 6); return err }, ""},
+		{"public map, just after a change", func() error {
+			if err := g.tx(ctx, true, func(*sql.Tx) error { return nil }); err != nil {
+				return err
+			}
+			_, err := g.Areas(ctx, nil, "", 2, 4, 15, 14, 6)
+			return err
+		}, ""},
+		{"public map, one town", func() error { _, err := g.Areas(ctx, nil, "Lagos", 3.2, 6.4, 3.6, 6.7, 12); return err }, ""},
+		{"positions to look at again", func() error { _, err := g.Doubts(ctx); return err }, ""},
+		{"may 99% be said", func() error { _, err := g.Certified(ctx); return err }, ""},
+		{"audit, next position", func() error { _, err := g.AuditNext(ctx, "someone@ghms.ng"); return err }, ""},
 		{"pin desk, next hotel", func() error { _, err := g.DeskNext(ctx, "bench@ghms.ng", ""); return err }, ""},
 	}
 	for _, r := range reads {
@@ -126,7 +165,7 @@ func mapBench(t *testing.T, n int) {
 				}
 			}
 		}
-		t.Logf("%-28s p50 %7s  p95 %7s  p99 %7s%s", r.name, at(.5).Round(time.Microsecond*100), at(.95).Round(time.Microsecond*100), at(.99).Round(time.Microsecond*100), note)
+		t.Logf("%-32s p50 %7s  p95 %7s  p99 %7s%s", r.name, at(.5).Round(time.Microsecond*100), at(.95).Round(time.Microsecond*100), at(.99).Round(time.Microsecond*100), note)
 		if strings.Contains(note, "CORRELATED") {
 			t.Errorf("%s looks proposals up again for each hotel", r.name)
 		}

@@ -11,7 +11,8 @@ import (
 // counted apart.
 
 // Outcomes, the first that fits.
-//   - audit: the stored position and the approval or address don't agree
+//   - audit: the stored position and the approval or address don't agree, or
+//     the address changed since the position was approved
 //   - building, street: approved by a person, and how exact
 //   - address: no street address, so no position can be approved
 //   - review: a proposed position waits for a person
@@ -34,14 +35,17 @@ var coverScopes = map[string]string{
 
 // outcomesSQL gives each hotel its outcome. It goes through the positions
 // once and joins them (T146).
-func outcomesSQL(scope string) string {
-	return `WITH scope AS (SELECT id,name,address,city,CASE state WHEN '' THEN '` + NoState + `' ELSE state END state,address_ok,lat_e6,lng_e6,pin_precision FROM hotels WHERE ` + coverScopes[scope] + `),
+func outcomesSQL(scope string) string { return outcomesFor(coverScopes[scope]) }
+
+// outcomesFor is outcomesSQL for the hotels a condition names.
+func outcomesFor(where string) string {
+	return `WITH scope AS (SELECT id,name,address,city,CASE state WHEN '' THEN '` + NoState + `' ELSE state END state,address_ok,lat_e6,lng_e6,pin_precision,pin_stale FROM hotels WHERE ` + where + `),
 	 seen AS (SELECT p.hotel_id,sum(p.status='candidate') proposals,sum(p.status='approved') approvals,
 	  max(p.status='approved' AND p.lat_e6=s.lat_e6 AND p.lng_e6=s.lng_e6 AND p.precision=s.pin_precision) agrees
 	  FROM pins p JOIN scope s ON s.id=p.hotel_id WHERE p.status IN ('candidate','approved') GROUP BY p.hotel_id),
 	 result AS (SELECT s.id,s.name,s.address,s.city,s.state,coalesce(e.proposals,0) proposals,CASE
 	  WHEN s.lat_e6 IS NOT NULL OR s.lng_e6 IS NOT NULL OR coalesce(e.approvals,0)>0 THEN
-	   CASE WHEN e.approvals=1 AND e.agrees=1 AND s.address_ok=1 AND s.pin_precision IN ('building','street') THEN s.pin_precision ELSE 'audit' END
+	   CASE WHEN e.approvals=1 AND e.agrees=1 AND s.pin_stale=0 AND s.address_ok=1 AND s.pin_precision IN ('building','street') THEN s.pin_precision ELSE 'audit' END
 	  WHEN s.address_ok!=1 THEN 'address'
 	  WHEN coalesce(e.proposals,0)>0 THEN 'review'
 	  ELSE 'none' END outcome

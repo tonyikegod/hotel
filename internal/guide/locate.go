@@ -784,7 +784,7 @@ func (g *Store) ImportLocate(ctx context.Context, who, name string, r io.Reader)
 func (g *Store) LocateProgress(ctx context.Context) (Row, error) {
 	all, err := g.rows(ctx, `SELECT count(*) hotels,
 	 coalesce(sum(lat_e6 IS NOT NULL),0) verified,
-	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building'),0) verified_exact,
+	 coalesce(sum(lat_e6 IS NOT NULL AND pin_precision='building' AND pin_stale=0),0) verified_exact,
 	 coalesce(sum(lat_e6 IS NULL AND address_ok=1),0) addressed_without
 	 FROM hotels WHERE lifecycle!='archived' AND tenant_id IS NULL`)
 	if err != nil {
@@ -846,7 +846,7 @@ const statesSQL = `WITH w AS (SELECT hotel_id,max(class='high') high,max(class='
 	 u AS (SELECT hotel_id FROM locate_items WHERE class='unmatched' AND run_id=(SELECT max(id) FROM locate_runs WHERE status IN ('done','applied') AND source='OpenStreetMap'))
 	 SELECT CASE h.state WHEN '' THEN '` + NoState + `' ELSE h.state END state, count(*) hotels,
 	 coalesce(sum(h.lat_e6 IS NOT NULL),0) verified,
-	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building'),0) verified_exact,
+	 coalesce(sum(h.lat_e6 IS NOT NULL AND h.pin_precision='building' AND h.pin_stale=0),0) verified_exact,
 	 coalesce(sum(w.high),0) high,coalesce(sum(w.street),0) street,coalesce(sum(w.area),0) area,coalesce(sum(w.conflict),0) conflict,coalesce(sum(w.weak),0) weak,
 	 count(u.hotel_id) unmatched
 	 FROM hotels h LEFT JOIN w ON w.hotel_id=h.id AND h.lat_e6 IS NULL LEFT JOIN u ON u.hotel_id=h.id

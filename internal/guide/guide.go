@@ -284,5 +284,11 @@ func CheckPin(state string, lat, lng float64) string {
 	if !math.IsInf(d, 1) && d > 300 {
 		return "far from " + state
 	}
+	// In a big town of another state, and nowhere near one of its own.
+	for _, p := range Places {
+		if p.State != state && state != "" && d > 40 && !math.IsInf(d, 1) && Km(lat, lng, p.Lat, p.Lng) < 12 {
+			return "this is in " + p.City + ", " + p.State + ", not in " + state
+		}
+	}
 	return ""
 }

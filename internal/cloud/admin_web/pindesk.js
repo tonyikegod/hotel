@@ -90,3 +90,36 @@ function secondCheck() { let map = null, mark = null, gone = false; return { c: 
     const name = this.c.name, words = { agree: 'right', dispute: 'not right: a third person will settle it', unsure: 'can’t tell' }[this.verdict];
     if (await this.act('/guide/second-check/' + this.c.pin, { at: this.c.decided_at, verdict: this.verdict, note: this.note }, name + ': ' + words)) this.next();
   } }; }
+
+// One position of the audit (T220). The person is told nothing about who
+// put the pin there or whether anyone looked before.
+function auditDesk() { let map = null, mark = null, gone = false; return { c: null, m: null, V: {}, P: {}, ORDER: ['right', 'near', 'street', 'place', 'other', 'gone', 'cannot', 'no_proof'], PROOFS: ['visit', 'know', 'call', 'photo', 'page'], ready: false, err: '', f: {},
+  init() { this.next(); },
+  destroy() { gone = true; if (map) map.remove(); map = null; },
+  async next() {
+    this.err = ''; this.ready = false;
+    try {
+      const r = await this.api('POST', '/guide/map-audits/next', {}); if (gone) return;
+      Object.assign(this, { c: r.pin, m: r.map, V: r.verdicts, P: r.proofs, f: { verdict: '', proof: '', note: '', found: '' }, ready: true });
+      if (this.c && this.m) { await getMapFiles(this.m); if (!gone) this.$nextTick(() => this.draw()); }
+    } catch (e) { this.err = e.message; this.ready = true; }
+  },
+  draw() {
+    const box = this.$refs.amap; if (!box || gone) return;
+    if (map && map.getContainer() !== box) { map.remove(); map = null; }
+    if (!map) {
+      const [w, s, e, n] = this.m.bounds.split(',').map(Number), base = this.m.squares;
+      map = L.map(box, { attributionControl: false, minZoom: 5, maxBounds: L.latLngBounds([s, w], [n, e]).pad(.3) }).setView([9, 8], 6);
+      L.control.attribution({ prefix: false }).addTo(map);
+      protomapsL.leafletLayer({ url: { getZxy: async (z, x, y, signal) => { const r = await fetch(base + z + '/' + x + '/' + y, { signal }); if (!r.ok || r.status === 204) return null; return { data: await r.arrayBuffer() }; } }, maxDataZoom: this.m.zoom, flavor: 'light', lang: 'en', maxZoom: 19, attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> <a href="https://protomaps.com">Protomaps</a>' }).addTo(map);
+    }
+    const at = [this.c.lat_e6 / 1e6, this.c.lng_e6 / 1e6];
+    if (mark) mark.remove();
+    mark = L.marker(at, { title: 'The pin', icon: L.divIcon({ className: 'desk-pin', html: '<b></b>', iconSize: [30, 30], iconAnchor: [15, 30] }) }).addTo(map);
+    map.invalidateSize(); map.setView(at, 18);
+  },
+  spot() { return (this.c.lat_e6 / 1e6).toFixed(6) + ', ' + (this.c.lng_e6 / 1e6).toFixed(6); },
+  unclear() { return ['cannot', 'no_proof'].includes(this.f.verdict); },
+  web() { return 'https://www.google.com/search?q=' + encodeURIComponent([this.c.name, this.c.address, this.c.state].filter(Boolean).join(' ')); },
+  async save() { if (this.f.verdict && await this.act('/guide/map-audit-positions/' + this.c.id, { ...this.f, proof: this.f.proof || 'none' }, 'Written down')) this.next(); },
+  async pass(why) { if (await this.act('/guide/map-audit-positions/' + this.c.id, { pass: why }, 'Someone else will look at it')) this.next(); } }; }

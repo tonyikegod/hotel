@@ -46,6 +46,8 @@ On either server, against a directory folder (-data):
           writes audit.csv.manifest.txt with the seed, cohort fingerprint and population
   pilot-report -cohort exact [-seed S] [-n 299] [-exclude pilot.csv] -file a.csv,b.csv
           exact-pin precision with its one-sided 95% bound; refused if the cohort changed
+  inventory -out hotels.csv                             every hotel's grade and where its position came from;
+          reads only, no phones or people's names
   compare -run N -file overture.geojsonseq -out compare.csv
           look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
   overture -file overture.geojsonseq [-pilot | -state S] [-limit N]
@@ -122,6 +124,23 @@ func runLocate(args []string) error {
 			return auditCmd(ctx, g, cmd, *seed, *n, *exclude, *file, *out, *manifest)
 		}
 		return pilotCmd(ctx, g, cmd, *seed, *n, *file, *out)
+	case "inventory":
+		if *out == "" {
+			return errors.New("give -out hotels.csv")
+		}
+		f, err := os.Create(*out)
+		if err != nil {
+			return err
+		}
+		count, err := g.WriteInventory(ctx, f)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%d hotels in %s. Nothing in the directory was changed.\n", count, *out)
+		return nil
 	case "start":
 		id, count, err := g.StartLocate(ctx, who, guide.LocateScope{Pilot: *pilot, State: *state, Limit: *limit, Workers: *workers})
 		if err != nil {

@@ -1,7 +1,9 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -163,6 +165,99 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 			problems = []string{}
 		}
 		return map[string]any{"done": done, "problems": problems}, err
+	})
+	// The audit of exact positions (T220). People who check hotels answer;
+	// only super administrators draw, finish or give one up.
+	on("guide", "GET /admin/api/guide/map-audits", func(r *http.Request, a Admin) (any, error) {
+		return s.guide.Audits(r.Context(), a.Email)
+	})
+	on("guide", "POST /admin/api/guide/map-audits/next", func(r *http.Request, a Admin) (any, error) {
+		p, err := s.guide.AuditNext(r.Context(), a.Email)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"pin": p, "verdicts": guide.AuditVerdicts, "proofs": guide.AuditProofs, "map": s.deskMap()}, nil
+	})
+	on("guide", "POST /admin/api/guide/map-audit-positions/{id}", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		if str(in, "pass") != "" {
+			return map[string]bool{"ok": true}, s.guide.PassAudit(r.Context(), a.Email, run(r), str(in, "pass"))
+		}
+		l := guide.AuditLook{Verdict: str(in, "verdict"), Proof: str(in, "proof"), Note: str(in, "note")}
+		if at := str(in, "found"); at != "" { // "6.4598, 7.5380", as people copy it
+			la, lo, err := parsePin("", "", at)
+			if err != nil {
+				return nil, errDeskSpot
+			}
+			lat, lng := float64(la)/1e6, float64(lo)/1e6
+			l.Lat, l.Lng = &lat, &lng
+		}
+		return map[string]bool{"ok": true}, s.guide.AnswerAudit(r.Context(), a.Email, run(r), l)
+	})
+	on("guide", "GET /admin/api/guide/map-audits/{id}/faults", func(r *http.Request, a Admin) (any, error) {
+		list, err := s.guide.AuditFaults(r.Context(), run(r))
+		return map[string]any{"rows": list}, err
+	})
+	on("guide", "GET /admin/api/guide/doubts", func(r *http.Request, a Admin) (any, error) {
+		list, err := s.guide.Doubts(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+		size = min(max(size, 10), 100)
+		page = max(1, min(page, (len(list)+size-1)/size))
+		from := min((page-1)*size, len(list))
+		return map[string]any{"rows": append([]guide.Doubt{}, list[from:min(from+size, len(list))]...), "total": len(list), "page": page, "size": size}, nil
+	})
+	on("all", "POST /admin/api/guide/map-audits", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		n := guide.NewAudit{Size: int(whole0(in["size"])), Purpose: str(in, "purpose"), Again: in["again"] == true}
+		for _, w := range strings.FieldsFunc(str(in, "left_out"), func(c rune) bool { return c < '0' || c > '9' }) {
+			if id, err := strconv.ParseInt(w, 10, 64); err == nil {
+				n.LeftOut = append(n.LeftOut, id)
+			}
+		}
+		id, err := s.guide.StartAudit(r.Context(), a.Email, n)
+		return map[string]int64{"id": id}, err
+	})
+	sure("POST /admin/api/guide/map-audits/{id}/finish", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.guide.FinishAudit(r.Context(), a.Email, run(r), str(in, "statement"), in["early"] == true)
+	})
+	sure("POST /admin/api/guide/map-audits/{id}/give-up", func(r *http.Request, a Admin) (any, error) {
+		in, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, s.guide.GiveUpAudit(r.Context(), a.Email, run(r), str(in, "why"))
+	})
+	file := func(area, route, name string, write func(*http.Request, io.Writer) error) {
+		m.HandleFunc(route, s.adminMay(area, func(w http.ResponseWriter, r *http.Request, a Admin) {
+			var b bytes.Buffer // whole first, so a problem is said and never a cut file sent
+			if err := write(r, &b); err != nil {
+				s.guideErr(w, err)
+				return
+			}
+			w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+			w.Header().Set("Cache-Control", "no-store")
+			w.Write(b.Bytes())
+		}))
+	}
+	file("guide", "GET /admin/api/guide/map-audits/{id}/file", "map-audit.csv", func(r *http.Request, w io.Writer) error { return s.guide.WriteAudit(r.Context(), w, run(r)) })
+	file("all", "GET /admin/api/guide/inventory", "hotel-positions.csv", func(r *http.Request, w io.Writer) error {
+		_, err := s.guide.WriteInventory(r.Context(), w)
+		return err
 	})
 	on("all", "POST /admin/api/guide/locate/start", func(r *http.Request, a Admin) (any, error) {
 		in, err := body(r)
