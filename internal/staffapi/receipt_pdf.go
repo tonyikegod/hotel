@@ -140,7 +140,7 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 		d.center("ISSUED RECORD / VERIFICATION", size, true)
 		if matrix, err := qr.Matrix(verifyURL); err == nil && verifyURL != "" {
 			side := min(116, width-2*margin)
-			d.ensure(side+10)
+			d.ensure(side + 10)
 			mod := side / float64(len(matrix)+8)
 			x := (width - side) / 2
 			d.page.Rect(x, d.y, side, side, pdfdoc.Hex("#ffffff"))
@@ -207,7 +207,7 @@ func (d *staffReceiptLayout) center(text string, size float64, bold bool) {
 		return
 	}
 	for _, line := range pdfdoc.Wrap(text, d.doc.W-2*d.margin, size, bold) {
-		d.ensure(size*1.5)
+		d.ensure(size * 1.5)
 		d.y += size * 1.5
 		d.page.Text((d.doc.W-pdfdoc.Width(line, size, bold))/2, d.y, size, bold, d.ink, line)
 	}
@@ -222,7 +222,7 @@ func (d *staffReceiptLayout) rule() {
 func (d *staffReceiptLayout) row(label, value string) {
 	avail := d.doc.W - 2*d.margin
 	if pdfdoc.Width(label, d.size, false)+pdfdoc.Width(value, d.size, true)+8 <= avail {
-		d.ensure(d.size*1.6)
+		d.ensure(d.size * 1.6)
 		d.y += d.size * 1.6
 		d.page.Text(d.margin, d.y, d.size, false, d.ink, label)
 		d.page.TextRight(d.doc.W-d.margin, d.y, d.size, true, d.ink, value)
@@ -230,7 +230,7 @@ func (d *staffReceiptLayout) row(label, value string) {
 	}
 	for _, text := range []string{label, value} {
 		for _, line := range pdfdoc.Wrap(text, avail, d.size, false) {
-			d.ensure(d.size*1.5)
+			d.ensure(d.size * 1.5)
 			d.y += d.size * 1.5
 			d.page.Text(d.margin, d.y, d.size, false, d.ink, line)
 		}
@@ -245,7 +245,7 @@ func staffReceiptMoney(kobo int64) string {
 		sign, raw = "-", raw[1:]
 	}
 	for len(raw) < 3 {
-		raw = "0"+raw
+		raw = "0" + raw
 	}
 	whole, minor := raw[:len(raw)-2], raw[len(raw)-2:]
 	for i := len(whole) - 3; i > 0; i -= 3 {
