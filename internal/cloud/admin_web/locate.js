@@ -69,6 +69,6 @@ function mapAudits() { return { ...feed(() => '/guide/map-audits', { rows: false
   async wrong(x) { if (this.faults[x.id]) { delete this.faults[x.id]; return; } try { this.faults[x.id] = (await this.api('GET', '/guide/map-audits/' + x.id + '/faults')).rows; } catch (e) { this.toast(e.message, true); } },
   spot(x) { return 'https://www.openstreetmap.org/?mlat=' + x.lat_e6 / 1e6 + '&mlon=' + x.lng_e6 / 1e6 + '#map=18/' + x.lat_e6 / 1e6 + '/' + x.lng_e6 / 1e6; } }; }
 
-const DOUBT = { place: 'Place', disputed: 'Disputed', reported: 'Guest', address: 'Address', spot: 'Same spot' };
+const DOUBT = { place: 'Place', rough: 'Not exact', disputed: 'Disputed', reported: 'Guest', address: 'Address', spot: 'Same spot' };
 function doubts() { return { ...feed(p => '/guide/doubts?' + query({ page: p.dpage }), { main: false }), DOUBT,
   steps() { const d = this.d || {}; return { page: d.page || 1, total: d.total || 0, size: d.size || 20, go: n => this.set({ dpage: n }) }; } }; }

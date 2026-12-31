@@ -301,6 +301,8 @@ func (g *Store) decidePin(tx *sql.Tx, who string, c PinChoice, approve bool, not
 			return problem("this position can't be used: %s", warning)
 		case c.Exact != "street" && c.Exact != "building":
 			return problem("only a position exact to the street or the building can be shown")
+		case c.Exact == "building" && notBuilding(tx, hotel, lat, lng) != "":
+			return problem("%s. Approve it as the street, or find the gate itself", notBuilding(tx, hotel, lat, lng))
 		case placed && !correct:
 			return problem("this hotel already has an approved position. Open its record to correct it")
 		case len(note) < 10:

@@ -62,7 +62,7 @@ func testMap(t testing.TB) *geoindex.Index {
 		}
 	}
 	node(5.5167, 5.7500, "place", "city", "name", "Warri")
-	node(5.5300, 5.7600, "tourism", "hotel", "name", "Hotel Excellence & Suites", "alt_name", "Excellence Hotel", "addr:street", "Okumagba Avenue", "website", "https://excellence.example")
+	node(5.5303, 5.7602, "tourism", "hotel", "name", "Hotel Excellence & Suites", "alt_name", "Excellence Hotel", "addr:street", "Okumagba Avenue", "website", "https://excellence.example")
 	street("Okumagba Avenue", 5.5290, 5.7592, 2)
 	node(5.5400, 5.7300, "tourism", "hotel", "name", "Royal Palace Hotel")
 	node(5.5700, 5.7550, "tourism", "guest_house", "name", "Royal Palace Hotel")
@@ -103,9 +103,9 @@ func TestLocateClasses(t *testing.T) {
 		lat, lng            float64 // 0: no position
 		others              int
 	}{
-		{"Hotel Excellence & Suites", "No 5 Okumagba Avenue", "Warri", ClassHigh, 5.5300, 5.7600, 0},
-		{"Excellence Hotel Ltd", "Okumagba Ave., Warri", "Warri", ClassHigh, 5.5300, 5.7600, 0},
-		{"Hotel Excellence", "", "Warri", ClassHigh, 5.5300, 5.7600, 0},                            // the same name, nothing against it
+		{"Hotel Excellence & Suites", "No 5 Okumagba Avenue", "Warri", ClassHigh, 5.5303, 5.7602, 0},
+		{"Excellence Hotel Ltd", "Okumagba Ave., Warri", "Warri", ClassHigh, 5.5303, 5.7602, 0},
+		{"Hotel Excellence", "", "Warri", ClassHigh, 5.5303, 5.7602, 0},                            // the same name, nothing against it
 		{"Hotel Excellence", "10 Market Road, Warri", "Warri", ClassConflict, 0, 0, 1},             // the map gives another street
 		{"Royal Palace Hotel", "Warri", "Warri", ClassConflict, 0, 0, 2},                           // two of that name, 3 km apart
 		{"Sunrise Inn", "12, Effurun-Sapele Road, Warri", "Warri", ClassStreet, 5.5605, 5.7701, 0}, // the house number is on the map
@@ -408,7 +408,7 @@ func TestLocateRunAppliesSafelyAndUndoes(t *testing.T) {
 	if err != nil || done != 1 || len(probs) != 1 {
 		t.Fatal(done, probs, err)
 	}
-	if count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND lat_e6=5530000 AND pin_precision='building'`, exc) != 1 {
+	if count(t, g, `SELECT count(*) FROM hotels WHERE id=? AND lat_e6=5530300 AND pin_precision='building'`, exc) != 1 {
 		t.Fatal("the approved position is not the hotel's")
 	}
 

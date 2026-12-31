@@ -35,7 +35,7 @@ func cellOf(lat, lng int64) (a, b uint64) {
 // spots is the index as the directory is now.
 func (g *Store) spots(ctx context.Context) (*spotIndex, error) {
 	return keep(ctx, g, "spots", func(ctx context.Context) (*spotIndex, error) {
-		rows, err := g.DB.QueryContext(ctx, `SELECT id,lat_e6,lng_e6,pin_precision='street' OR pin_stale=1 FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL`)
+		rows, err := g.DB.QueryContext(ctx, `SELECT id,lat_e6,lng_e6,pin_precision!='building' OR pin_stale=1 FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND lng_e6 IS NOT NULL`)
 		if err != nil {
 			return nil, err
 		}
