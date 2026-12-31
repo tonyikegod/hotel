@@ -326,7 +326,14 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
 - **From the front desk (T190).** Admin and front desk staff answer the same
   requests in the staff app under **Guest help**; the menu shows how many are
   waiting. The hotel sees which person answered, the guest sees only the
-  hotel. A hotel PC needs the internet for this screen and nothing else.
+  hotel. The inbox has a separate private-note composer and protects
+  unsent text when switching requests. If a send may have arrived but the
+  connection dropped, retry the exact action from the same tab; it is not
+  sent twice. A stale conversation is refreshed without losing the draft.
+  Drafts stay in this signed-in session only and are cleared on logout.
+  A hotel PC needs the internet for this screen and nothing else.
+  Run the dependency-free UI regression suite with
+  `node --test tools/test_guest_help_ux.js`.
 - **A link in the wrong hands.** Staff or the owner can replace a booking's
   private link. The old one stops working at once and the new one goes to the
   phone or email on the booking, at most three times a day.

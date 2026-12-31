@@ -616,7 +616,9 @@
     <template x-if="view==='content' && ctReady"><div x-html="ctPage"></div></template>
 
     <!-- ---------- GUEST HELP (T190, guesthelp.js) ---------- -->
-    <template x-if="view==='guesthelp' && !ghReady"><div aria-busy="true"><h1>Guest help</h1><span class="skel tall"></span></div></template>
+    <template x-if="view==='guesthelp' && !ghReady"><div :aria-busy="ghAssetLoading"><h1>Guest help</h1>
+      <div class="card" role="alert" x-show="ghAssetError"><p x-text="ghAssetError"></p><button type="button" class="btn" @click="loadGuestHelp()" :disabled="ghAssetLoading">Try again</button></div>
+      <div x-show="!ghAssetError"><span class="sr">Opening Guest help</span><span class="skel tall"></span></div></div></template>
     <template x-if="view==='guesthelp' && ghReady"><div x-html="ghPage"></div></template>
 
     <!-- ---------- MAINTENANCE (T19, maintenance.js) ---------- -->

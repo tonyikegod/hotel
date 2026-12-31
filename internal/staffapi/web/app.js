@@ -184,17 +184,25 @@ function app() {
       return this.loadContent();
     },
     // Guests' requests for help (T190), the same way: guesthelp.js and .html.
-    ghReady: false, ghPage: '',
+    ghReady: false, ghPage: '', ghAssetLoading: false, ghAssetError: '',
     async loadGuestHelp() {
+      if (this.ghAssetLoading) return;
+      this.ghAssetLoading = true; this.ghAssetError = '';
       const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
       try {
-        await Promise.all([new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'guesthelp.js' + v, onload: ok, onerror: no }))),
-          fetch('guesthelp.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.ghPage = t; })]);
-      }
-      catch { this.toast('Guest help could not open. Check the connection to the hotel server, then try again.', true); return; }
-      Object.assign(this, guestHelpPage());
-      this.ghReady = true;
-      return this.loadGuestHelp();
+        // A retry after one asset succeeds must not evaluate the script twice.
+        const script = typeof guestHelpPage === 'function' ? Promise.resolve() : new Promise((ok, no) => {
+          const el = Object.assign(document.createElement('script'), { src: 'guesthelp.js' + v, onload: ok, onerror: () => { el.remove(); no(new Error('Script failed')); } });
+          document.head.append(el);
+        });
+        const html = this.ghPage ? Promise.resolve() : fetch('guesthelp.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.ghPage = t; });
+        const results = await Promise.allSettled([script, html]);
+        if (results.some(r => r.status === 'rejected')) throw new Error('Guest help assets failed');
+        Object.assign(this, guestHelpPage());
+        this.ghReady = true;
+        if (this.me && this.view === 'guesthelp') return this.loadGuestHelp();
+      } catch { this.ghAssetError = 'Guest help could not open. Check the connection to the hotel server, then try again.'; }
+      finally { this.ghAssetLoading = false; }
     },
     acReady: false, acPage: '',
     async loadAccounts() {
@@ -337,7 +345,7 @@ function app() {
         this.route();
       } catch (e) { this.error = e.message; }
     },
-    logout() { this.drawer = false; this.token = ''; this.me = null; localStorage.removeItem(KEY); },
+    logout() { if (this.ghReady) this.ghReset(); this.drawer = false; this.token = ''; this.me = null; localStorage.removeItem(KEY); },
     async loadMe() {
       try {
         const r = await this.api('GET', '/me');
