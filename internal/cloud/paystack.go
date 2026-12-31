@@ -79,7 +79,7 @@ func (p *Paystack) call(ctx context.Context, method, path string, body, out any)
 		// Never retain the free-form provider message. Subscription recovery
 		// recognises a missing transaction by the words "not found".
 		no := &paystackSaidNo{Code: resp.StatusCode}
-		switch strings.ToLower(strings.TrimSpace(env.Message)) {
+		switch strings.TrimSuffix(strings.ToLower(strings.TrimSpace(env.Message)), ".") {
 		case "not found", "transaction not found", "transaction reference not found":
 			if no.Code == http.StatusOK || no.Code == http.StatusBadRequest || no.Code == http.StatusNotFound {
 				no.Message = "not found"

@@ -78,7 +78,8 @@ func TestCheckoutDestinationAndSafeDecline(t *testing.T) {
 		}
 	}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"status":false,"message":"Transaction not found"}`)
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"status":false,"message":"Transaction reference not found."}`)
 	}))
 	defer s.Close()
 	p.BaseURL = s.URL
