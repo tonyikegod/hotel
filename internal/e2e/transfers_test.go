@@ -248,10 +248,29 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 	if bad, _ := send(t, "GET", receipt+"/receipt.pdf?paper=invalid", "", "", "", nil); bad.StatusCode != http.StatusBadRequest {
 		t.Fatal("invalid receipt format", bad.StatusCode)
 	}
+	// A scan must open an independent, privacy-safe verification page.
+	page := getPage(t, receipt)
+	match := regexp.MustCompile(`href="([^"]+/v/[^"]+)"`).FindStringSubmatch(page)
+	if len(match) != 2 || !strings.Contains(page, "Scan to verify receipt") {
+		t.Fatal("verification QR or link missing")
+	}
+	verified, check := send(t, "GET", match[1], "", "", "", nil)
+	if verified.StatusCode != http.StatusOK || !strings.Contains(check, "LIVE RECEIPT VERIFICATION") ||
+		!strings.Contains(check, "₦90,000") || strings.Contains(check, "Tolu Bakare") ||
+		strings.Contains(check, receipt) || verified.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("verification missing or exposed guest details", verified.StatusCode)
+	}
+	tampered := match[1] + "A"
+	if forged, _ := send(t, "GET", tampered, "", "", "", nil); forged.StatusCode != http.StatusNotFound {
+		t.Fatal("forged verification accepted", forged.StatusCode)
+	}
 	// A refund shows on the same receipt at once.
 	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "amount_kobo": 1000000, "method": "transfer", "description": "Goodwill"})
 	if p := getPage(t, receipt); !strings.Contains(p, "Refund: Bank transfer") || !strings.Contains(p, "Left to pay") || !strings.Contains(p, "₦10,000") {
 		t.Fatal("the receipt should follow the bill")
+	}
+	if checked, body := send(t, "GET", match[1], "", "", "", nil); checked.StatusCode != http.StatusOK || !strings.Contains(body, "₦10,000") || check == body {
+		t.Fatal("verification did not reflect the refund")
 	}
 	if res, _ := http.Get(ts.URL + "/r/ABCDEFGHJKMN"); res.StatusCode != 404 {
 		t.Fatal("a made-up receipt", res.StatusCode)
