@@ -73,7 +73,8 @@ Search and result cards are T187, now on main.
 | Compare 2 to 4 hotels for the same dates and party | Verified in T191 | `/compare`; `TestCompareHotels`. Same totals as search. What isn't known says so. No JavaScript needed |
 | Meals, step-free access | Verified in T194 | In the comparison as the hotel's own dated answer; `TestHotelFacts` |
 | Questions and answers per hotel | Verified in T194 | `/questions`; the hotel's words only. A question sent by the public isn't published: guests ask by WhatsApp or phone |
-| Why a hotel was suggested | Partial | Search says what it understood (T187); it gives no reasons for one hotel over another |
+| Why a hotel was suggested | Verified in T210 | A short reason on each result, worked out from its record; `TestReasonsAreTrue` |
+| Dates, people and a budget in a sentence | Verified in T210 | `TestQuestions`, `TestTripSaysWhatIsMissing`; never a made-up date |
 
 ## E. Phones, access and speed
 
@@ -102,7 +103,7 @@ agreement.
 | # | Scenario | State | Test or reason |
 |---|---|---|---|
 | 01 | Wrong or similar city | Verified | `TestSearchForgivesSpelling` |
-| 02 | Unclear landmark | Partial | `TestLandmarksOnThePublicPage`; one name in several towns is now asked, not guessed (T187) |
+| 02 | Unclear landmark | Partial | `TestLandmarksOnThePublicPage`; one name in several towns is asked, not guessed (T187). A landmark no address names is said to be unknown, with the hotels of its town (T210); distance from it waits for checked places |
 | 03 | Poor GPS | Partial | `TestNearestHotelIsTheClosestAndStaysPrivate`; not tried on a phone |
 | 04 | No map pin | Verified | `TestNearWithoutPositions` |
 | 05 | Unknown facilities | Verified | `TestHotelPagesSayOnlyWhatWeKnow` |

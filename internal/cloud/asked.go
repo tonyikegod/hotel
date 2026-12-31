@@ -76,6 +76,17 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 			need = append(need, f.With())
 		}
 	}
+	notes, _ := d["Notes"].([]string)
+	if len(p.Lack) > 0 {
+		notes = append(notes, "Hotels here don’t say whether they have "+listed(p.Lack)+". Call to ask.")
+	}
+	if len(p.Not) > 0 {
+		notes = append(notes, "Hotels tell us what they have, not what they don’t. Call to check about: "+strings.Join(p.Not, ", ")+".")
+	}
+	if p.Wrong != "" && p.State != "" {
+		notes = append(notes, p.Town+" is in "+place(p.State)+", not "+place(p.Wrong)+".")
+	}
+	d["Notes"] = notes
 	if len(p.Words) == 0 && l.Clash == "" && p.Clash == "" && (p.Said != "" && len(l.Choices) == 0 || len(need) > 0) {
 		read := "Hotels"
 		if p.Said != "" && len(l.Choices) == 0 {
@@ -127,6 +138,8 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 		links = append(links, choiceLink{name, with(change), c.N})
 	}
 	switch {
+	case p.Old != "":
+		d["Which"] = p.Old + " State is now two states. Which one?"
 	case p.Clash != "":
 		d["Which"] = "You named two places. Which one?"
 	case p.Said != "":
