@@ -1002,9 +1002,16 @@ notifications. It checks every 15 seconds; there is nothing to set up. The
 browser tab shows the count too, for example "(2) Palm View · HMS". Open the
 bell to see the last week's notifications:
 
-- Press one to go to the booking, room or page it is about. That also marks
-  it as read.
+- Press one to go straight to the booking, room or page it is about.
+  Marking it read happens in the background; a slow connection never
+  blocks opening the page.
 - **Mark all as read**, or **×** to remove one from your own list.
+- **Refresh** checks immediately. An unreachable server shows a warning
+  rather than an empty or falsely up-to-date list. Slow polls are not
+  started on top of one another, and older responses cannot undo a
+  confirmed read or removal.
+- Run the notification UI checks with
+  `node --test tools/test_staff_notification_ux.js`.
 - What one person reads or removes doesn't change anyone else's list.
 
 Who gets what:
