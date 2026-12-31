@@ -763,3 +763,12 @@ input,select,textarea{border-radius:12px}
   body.printing-doc .premium-receipt.wA4 .rt{font-size:13pt}
   .receipt-toolbar{display:none!important}
 }
+
+/* Formal hotel-branded staff receipt: contrast survives monochrome printing. */
+.premium-receipt .receipt-hotel{font-family:Georgia,serif;font-size:1.5em;letter-spacing:.02em;border-bottom:3px double #555;padding-bottom:2mm;margin-bottom:2mm}
+.premium-receipt .rt{font-weight:800;letter-spacing:.10em;padding:2mm 0;border-bottom:1px solid #777}
+.premium-receipt .rcpt-logo{max-width:40mm;max-height:20mm;margin:1mm auto 2mm;display:block;filter:none}
+.premium-receipt .tot{border:3px double #333;padding:3mm 1mm;text-transform:uppercase;font-size:1.2em}
+.premium-receipt .receipt-security{border-block:1px solid #777;margin:3mm 0;padding:1mm 0;text-align:center;overflow-wrap:anywhere;font:6pt/1.3 monospace;letter-spacing:.05em;color:#333}
+.premium-receipt .receipt-reconcile{border:1px solid #888;padding:2mm;margin-top:3mm;font-size:.9em}
+@media print{body.printing-doc .premium-receipt.w58 .rcpt-logo,body.printing-doc .premium-receipt.w80 .rcpt-logo{filter:grayscale(1);max-width:30mm}body.printing-doc .premium-receipt.wA4 .rcpt-logo{max-width:48mm}}
