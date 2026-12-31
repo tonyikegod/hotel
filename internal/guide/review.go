@@ -343,14 +343,17 @@ func (g *Store) DecideDuplicate(ctx context.Context, who string, id int64, sameH
 		if err := tx.QueryRow(`SELECT a,b FROM duplicates WHERE id=? AND status='open'`, id).Scan(&a, &b); err != nil {
 			return missing(err)
 		}
-		status := "different"
+		status, was, kept := "different", "draft", int64(0)
 		if sameHotel {
-			status = "same"
+			status, kept = "same", keep
 			drop := b
 			if keep == b {
 				drop = a
 			} else if keep != a {
 				return problem("choose which record to keep")
+			}
+			if err := tx.QueryRow(`SELECT lifecycle FROM hotels WHERE id=?`, drop).Scan(&was); err != nil {
+				return missing(err)
 			}
 			if err := one(tx.Exec(`UPDATE hotels SET lifecycle='archived',updated_at=? WHERE id=? AND claim_state='unclaimed' AND tenant_id IS NULL`, g.ts(), drop)); err != nil {
 				return problem("that record has an ownership claim. Deal with the claim first")
@@ -359,7 +362,7 @@ func (g *Store) DecideDuplicate(ctx context.Context, who string, id int64, sameH
 				return err
 			}
 		}
-		if _, err := tx.Exec(`UPDATE duplicates SET status=?,decided_by=? WHERE id=?`, status, who, id); err != nil {
+		if _, err := tx.Exec(`UPDATE duplicates SET status=?,decided_by=?,kept=?,was=? WHERE id=?`, status, who, kept, was, id); err != nil {
 			return err
 		}
 		return g.log(tx, who, "duplicate_"+status, a, "")

@@ -18,8 +18,8 @@ import (
 	"hms/internal/store"
 )
 
-// TestGuestTrustBrowser walks through what guests and staff see of T197 to
-// T195 at eleven sizes, with a keyboard and with JavaScript off. HMS_AXE is
+// TestGuestTrustBrowser walks through what guests and staff see of T193 to
+// T197 at eleven sizes, with a keyboard and with JavaScript off. HMS_AXE is
 // the path of axe.min.js, for the accessibility rules a program can check.
 func TestGuestTrustBrowser(t *testing.T) {
 	box, dir := newSMSBox(t), t.TempDir()

@@ -1,7 +1,9 @@
 # Guest experience: gap register
 
-30 December 2026. Checked against `main` at `9f702cd` plus the four draft pull
-requests T188 (#212), T189 (#213), T190 (#215) and T191 (#216). It answers the brief "Competitive Gap Closure".
+30 December 2026. Checked against `main` at `9f702cd` plus the drafts T188 (#212),
+T189 (#213), T190 (#215), T191 (#216) and, stacked on them, T193 to T197 (#222 to #226). None of
+these is merged. It answers the brief "Competitive Gap Closure"; the 46 checks of
+the final brief are in `agent1-guest-trust-completion.md`.
 
 - **Verified**: built, and an automated test covers it end to end.
 - **Partial**: some of it is built; what is missing is written down.
@@ -18,9 +20,9 @@ company or hotel took part.
 |---|---|---|---|
 | One private page for a booking: dates, room, bill, payments, receipt, cancel | Verified | `/r/{token}`, `receipts.go`; `TestBankTransferFromBookingToReceipt`, `TestGuestAsksToCancel` | |
 | The page says the true state of the booking and what is owed back | Verified in #212 | `StayState`; `TestBookingPageTellsTheTruthAfterCancelling`. Before: a cancelled booking looked live and money owed back read "Paid in full" | |
-| Lost booking code | Verified in #212 | `/d`; `TestLostBookingCode` | Email-only guests still have to call |
-| Private links can be cancelled | Verified in T190 | Staff or the owner replace the link; the old one stops at once. `TestFrontDeskAnswersAGuest` | |
-| Private links expire by themselves | Absent | They work for as long as the booking exists | Owner: how long should a link work? |
+| Lost booking code, by phone or email | Verified in T197 | `/d`; `TestLostBookingCode`, `TestLostBookingCodeByEmail` | |
+| Private links can be cancelled | Verified in T197 | T190 left a way round: the page about the bank transfer still led to the new link. `TestReplacedLinkStaysDead` tries every private address, four replacements at once | |
+| Private links expire by themselves | Built, off | `HMS_LINK_DAYS`; only links made after it is set. `TestPrivateLinksEnd` | Owner: how long should a link work? |
 | Price, taxes, party and policy fixed at checkout | Verified | `TestCheckoutPreservesChoice`, `TestPartyAndQuoteAtCheckout` | |
 | Several rooms, all or none | Verified | `TestRoomsTogetherAllOrNone`, `TestRoomsTogetherRace` | |
 | Paying: repeats, late money, closed tab, hotel offline | Verified | `TestCheckoutReplaysAndSettlement`, `TestPayNowOnlineAndWhileHotelOffline`, `TestHoldExpiryAndLatePayment` | |
@@ -38,10 +40,11 @@ company or hotel took part.
 | Other hotels, guests and roles kept out | Verified in #212 | the e2e tests above, `TestOwnerLoginNeverCrossesHotels`, `TestConsoleRoles` | |
 | Platform support, only when the guest asks | Verified in #212 | `TestGuestAsksSupportWhenTheHotelIsLate` | **Blocked** in practice until someone is named to answer |
 | Front desk answers from the staff app, with and without a hotel PC | Verified in T190 | `TestFrontDeskAnswersAGuest`, `TestFrontDeskAnswersFromTheHotelPC` | |
-| Assigning a request to a person | Absent | | Only useful with several support staff |
+| Taking, handing back and marking a request urgent; whether the message went out | Verified in T193 | `TestWorkingOnRequestsTogether` | |
+| Long conversations read back in full | Verified in T193 | `TestLongAndOldRequests` | |
 | Photos in a request | Absent | On purpose: text first | Owner, if wanted |
 | Refund steps (approved, sent, failed) shown to the guest | Partial | The page shows refunds staff recorded and what is still owed. "Failed" and "unknown" don't exist in the hotel's records | Accounting agent |
-| Deleting old requests | Absent | | Owner: how long to keep them |
+| Emptying old requests | Built, off | `HMS_HELP_KEEP_DAYS`; never an open one. `TestLongAndOldRequests` | Owner: how long to keep them |
 
 ## C. Reviews and trust
 
@@ -54,9 +57,12 @@ company or hotel took part.
 | Report a review; a person decides; recorded | Verified in T189 | `TestReviewReportsCountUp`, `TestReviewAfterCheckout` | |
 | All reviews, page by page, 100,000 rows | Verified in T189 | `/reviews`; `TestReviewsStayQuick` | |
 | Search reviews by topic and word | Verified in T189 | Eight topics found by whole words, with counts; says "mentions", never good or bad. `TestReviewTopics` | |
-| Written summaries of reviews | Absent | | AI only with the owner's approval |
-| Writing back to a guest whose review was removed | Absent | | Owner: is there an appeal? |
-| What is known, unknown or old about a hotel | Partial | Setup checklist and location grades exist; no "last checked" date for facilities | Next |
+| What guests mention most, in their own words | Verified in T195 | From three reviews on a topic, both sides shown, nothing written by us. `TestWhatGuestsSay` | |
+| Written summaries of reviews | Absent | On purpose | AI only with the owner's approval |
+| Putting a removed review back | Verified in T195 | `TestReviewAfterCheckout` | |
+| The guest asks for a second look | Built, off | `HMS_REVIEW_APPEALS`, once for each review | Owner: is there an appeal? |
+| What is known, unknown or old about a hotel | Verified in T194 | Fourteen dated answers; unknown is listed as unknown. `TestHotelFacts` | Hotels have to answer |
+| A wrong "same hotel" is taken back; the old address leads on | Verified in T196 | `TestTakingBackADouble`, `TestDoubleLeadsToTheOneKept` | |
 
 ## D. Finding and comparing
 
@@ -65,8 +71,9 @@ Search and result cards are T187, now on main.
 | Requirement | State | Where, and the test |
 |---|---|---|
 | Compare 2 to 4 hotels for the same dates and party | Verified in T191 | `/compare`; `TestCompareHotels`. Same totals as search. What isn't known says so. No JavaScript needed |
-| Meals, step-free access | Absent | Hotels aren't asked for them yet, and the page says so for meals |
-| Questions and answers per hotel | Absent | Guests with a booking can ask (T188) |
+| Meals, step-free access | Verified in T194 | In the comparison as the hotel's own dated answer; `TestHotelFacts` |
+| Questions and answers per hotel | Verified in T194 | `/questions`; the hotel's words only. A question sent by the public isn't published: guests ask by WhatsApp or phone |
+| Why a hotel was suggested | Partial | Search says what it understood (T187); it gives no reasons for one hotel over another |
 
 ## E. Phones, access and speed
 
@@ -118,8 +125,8 @@ agreement.
 | 22 | Cancelling against checking in | Verified in T189 | `TestCancelAgainstCheckIn`, 40 real races |
 | 23 | Asking for a change | Verified in #212 | `TestGuestHelpFromAskToSolved` |
 | 24 | Part refund shown | Verified in T189 | `TestBookingPageTellsTheTruthAfterCancelling` |
-| 25 | Failed refund shown | Absent | No such state in the records |
-| 26 | Guest link cancelled | Verified in T190 | `TestFrontDeskAnswersAGuest` |
+| 25 | Failed refund shown | Absent | No such state in the records; accounting agent |
+| 26 | Guest link cancelled | Verified in T197 | `TestReplacedLinkStaysDead` |
 | 27 | Another hotel's booking | Verified | `TestStaffTokenNeverCrossesHotels` |
 | 28 | Another hotel's request | Verified in #212 | `TestGuestHelpFromAskToSolved` |
 | 29 | Staff without permission | Verified | `TestRoleAccessMatrix` |
@@ -136,15 +143,15 @@ agreement.
 | 40 | Score unknown | Verified in T189 | `TestReviewSpread` |
 | 41 | Moderator decides | Verified in T189 | `TestReviewAfterCheckout` |
 | 42 | Hotel replies | Verified | `TestReviewAfterCheckout` |
-| 43 | Summary from few reviews | Verified for figures | None below three; there are no written summaries |
+| 43 | Summary from few reviews | Verified in T195 | `TestWhatGuestsSay`: nothing below three |
 | 44 | HTML in a review | Verified in T189 | `TestReviewAfterCheckout` |
-| 45 | Old hotel facts | Partial | Free rooms are never shown from an old copy (`TestSearchNeverSaysFreeFromAnOldCopy`); facilities carry no "last checked" date |
+| 45 | Old hotel facts | Verified in T194 | `TestHotelFacts`, `TestSearchNeverSaysFreeFromAnOldCopy` |
 | 46 | Correcting a hotel | Verified | `TestReportsWaitForAPerson` |
 | 47 | Comparing with missing facts | Verified in T191 | `TestCompareHotels` |
 | 48 | Browser back | Partial | `TestGuestBrowser` runs only where Chromium is set up |
 | 49 | Slow internet | Partial | Page sizes are tested; no slow phone was |
-| 50 | No JavaScript | Verified by hand | Chromium |
-| 51 | Narrow phone, large text | Checked by hand | 320 px at twice the text size, new guest pages |
+| 50 | No JavaScript | Verified | `TestGuestTrustBrowser` (Chromium) |
+| 51 | Narrow phone, large text | Verified | `TestGuestTrustBrowser`: eleven sizes, 320 px at twice the text size |
 | 52 | Screen reader | Blocked | |
 | 53 | Keyboard only | Partial | A request opened by keyboard with focus following; not walked through by a person |
 | 54 | No map pictures | Partial | `TestDamagedMapFallsBack` covers a damaged map file, not a page without pictures |
@@ -160,23 +167,25 @@ agreement.
 | 64 | 24 hours on a test server | Blocked | |
 | 65 | A real hotel | Blocked | |
 
+## Count of the 65
+
+49 verified, 10 partial, 5 blocked, 1 absent. Before T193 to T197: 47 verified, 11 partial, 1 absent, 1 checked by hand, 5 blocked.
+
 ## Score
 
-These are one engineer's opinion of the code, not a measurement, and no
-rival was measured.
+One engineer's opinion of the code, not a measurement; no rival was measured.
 
-| Area | Before | With all four | What holds it back |
+| Area | Before | With every draft | What holds it back |
 |---|---|---|---|
-| Booking and payment | 8.5 | 9.2 | The merchant check, link expiry, no live payment |
-| Help and disputes | 3 | 9 | Refund steps, a named person to answer, how long to keep requests |
-| Reviews | 6 | 9.2 | Appeals |
-| Finding and comparing | 7 | 8.7 | T187's sealed test on the real directory; meals and step-free access aren't collected |
-| Phones and access | 7.5 | 8.7 | Real phones, Safari, screen readers |
+| Booking and payment | 8.5 | 9.2 | The merchant check, no live payment |
+| Help and disputes | 3 | 9.2 | Refund steps, a named person to answer |
+| Reviews | 6 | 9.4 | No real reviews yet |
+| Finding and comparing | 7 | 9 | The sealed test on the real directory; hotels have to answer the questions |
+| Phones and access | 7.5 | 8.9 | Real phones, Safari, Firefox, screen readers |
 | Proof in the real world | 3 | 3 | Everything marked blocked |
 
-**9.8 is not reached and shouldn't be claimed.** Most of what more code can
-close is closed. The rest needs decisions and real use: see "What only the
-owner can unlock".
+**9.8 is not reached and shouldn't be claimed.** What is left is mostly
+decisions and real use.
 
 ## What only the owner can unlock
 

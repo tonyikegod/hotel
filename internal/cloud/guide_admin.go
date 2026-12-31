@@ -107,6 +107,7 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	})
 	get("/hotels", func(r *http.Request) (any, error) { return s.guide.Hotels(r.Context(), work(r.URL.Query())) })
 	get("/hotels/{id}", func(r *http.Request) (any, error) { return s.guide.Record(r.Context(), id(r)) })
+	get("/duplicates/settled", func(r *http.Request) (any, error) { return s.guide.SettledDoubles(r.Context(), num(r, "before")) })
 	get("/duplicates", func(r *http.Request) (any, error) { return s.guide.Duplicates(r.Context(), num(r, "after")) })
 	get("/imports", func(r *http.Request) (any, error) { return s.guide.Imports(r.Context(), num(r, "before")) })
 	get("/imports/{id}/problems", func(r *http.Request) (any, error) {
@@ -251,6 +252,9 @@ func (s *Server) guideAdminRoutes(m *http.ServeMux) {
 	do(false, "/duplicates/{id}", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		keep, _ := in["keep"].(float64)
 		return nil, s.guide.DecideDuplicate(r.Context(), a.Email, id(r), in["same"] == true, int64(keep))
+	})
+	do(true, "/duplicates/{id}/undo", func(r *http.Request, a Admin, in map[string]any) (any, error) {
+		return nil, s.guide.UndoDuplicate(r.Context(), a.Email, id(r), str(in, "why"))
 	})
 	do(true, "/imports", func(r *http.Request, a Admin, in map[string]any) (any, error) {
 		n, err := s.guide.Queue(r.Context(), str(in, "kind"), str(in, "file"), in["dry"] == true, a.Email)

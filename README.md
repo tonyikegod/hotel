@@ -341,6 +341,11 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**Doubles in the directory (T196).** When two records are decided to be one
+hotel, the address of the one put away leads to the one kept. A super admin can
+take the decision back under Console → Review → Possible doubles → Decided to be
+one hotel; the record is again what it was, with a reason in the history.
+
 **A second look at reviews (T195).** The reviews page starts with what guests
 mention most in the last twelve months: how many, how those guests rated their
 stay, and a sentence from each side, copied from reviews and never written by
