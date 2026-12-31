@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 73fe327355b9f579bb089bcdc82a52f0f2ff12a1
+          ref: 2ae0a698cf9c885411e87bdd6840933330e51b54
           path: old
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -32,17 +32,12 @@ jobs:
           free -m
           df -h .
           go version
-          cp financial_timing_test.go.txt internal/hotel/financial_timing_test.go
+          cd old
+          echo "Testing $(git rev-parse HEAD)"
+          gofmt -d internal/hotel
+          go test -count=1 -run 'Test(Receivable|StatementsAcross|MoneyOwed|Bank)' ./internal/hotel
+          cp ../financial_timing_test.go.txt internal/hotel/financial_timing_test.go
           gofmt -w internal/hotel/financial_timing_test.go
-          cp internal/hotel/financial_timing_test.go old/internal/hotel/
-          for d in old .; do
-            (cd "$d" && go test -c -o "$RUNNER_TEMP/bench-${d}" ./internal/hotel)
-          done
-          for MILLION in 0 1; do
-            export MILLION
-            for d in old .; do
-              echo "Fixture mode $MILLION on $d"
-              /usr/bin/time -v "$RUNNER_TEMP/bench-${d}" -test.run '^TestFinancialTiming$' -test.v -test.timeout 10m
-            done
-          done
-          go test -run '^$' -bench '^BenchmarkBankReview$' -benchmem -count=3 ./internal/hotel
+          go test -c -o "$RUNNER_TEMP/bench" ./internal/hotel
+          /usr/bin/time -v "$RUNNER_TEMP/bench" -test.run '^TestFinancialTiming$' -test.v -test.timeout 10m
+          go tool pprof -top -cum -nodecount=50 "$RUNNER_TEMP/bench" "$RUNNER_TEMP/month.cpu"
