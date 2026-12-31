@@ -54,7 +54,7 @@ func TestDoubts(t *testing.T) {
 	wrong := put(t, g, "Grand Ville", "Abia", "Aba", "4 Afaha Uqua Road, Eket")
 	broken := put(t, g, "Azikiwe House", "Abia", "Aba", "Â 230 Azikiwe Road, Aba")
 	put(t, g, "Road House", "Rivers", "Port Harcourt", "12 Aba Road, Port Harcourt") // a road, not the town
-	put(t, g, "Both", "Abia", "Aba", "Eket Close, Eket, Aba")                       // names its own town too
+	put(t, g, "Both", "Abia", "Aba", "Eket Close, Eket, Aba")                        // names its own town too
 	g.DB.Exec(`UPDATE hotels SET lifecycle='published'`)
 	list, err := g.Doubts(ctx)
 	if err != nil || len(list) != 2 {

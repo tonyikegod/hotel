@@ -343,6 +343,35 @@ func pageSize(q url.Values) int {
 	return limit
 }
 
+// joinedFacts is what a search needs to know about all hotels that take
+// bookings, worked out once for each list.
+type joinedFacts struct {
+	first           *listing
+	n               int
+	names           map[string]bool
+	prices, ratings bool
+}
+
+func (s *Server) joinedNow() *joinedFacts {
+	s.directory.RLock()
+	list := s.directory.list
+	s.directory.RUnlock()
+	var first *listing
+	if len(list) > 0 {
+		first = &list[0]
+	}
+	if f := s.joined.Load(); f != nil && f.first == first && f.n == len(list) { // a new list is always a new slice
+		return f
+	}
+	f := &joinedFacts{first: first, n: len(list), names: make(map[string]bool, len(list))}
+	for i := range list {
+		f.names[strings.TrimSpace(guide.ExpandPlaces(list[i].Name))] = true
+		f.prices, f.ratings = f.prices || list[i].Price > 0, f.ratings || list[i].Rating > 0
+	}
+	s.joined.Store(f)
+	return f
+}
+
 // current is the hotels guests may see, with who is open and featured now.
 func (s *Server) current() []listing {
 	s.directory.RLock()
@@ -844,9 +873,8 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["CityCenter"] = true
 	}
 	d["Find"], d["Typed"] = find, asked.Get("q")
-	for _, h := range s.current() { // a filter nobody can meet is no help
-		d["HasPrices"], d["HasRatings"] = d["HasPrices"] == true || h.Price > 0, d["HasRatings"] == true || h.Rating > 0
-	}
+	known := s.joinedNow() // a filter nobody can meet is no help
+	d["HasPrices"], d["HasRatings"] = known.prices, known.ratings
 	if find && e == nil && len(every) == 0 {
 		s.noBookingsHere(d, path, asked)
 	}

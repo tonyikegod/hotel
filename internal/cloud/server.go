@@ -128,7 +128,8 @@ type Server struct {
 	releaseSlots chan struct{}          // limits simultaneous release downloads
 	metrics      activity
 	directory    catalogue
-	freeRooms    freeRooms // T162
+	joined       atomic.Pointer[joinedFacts] // T210
+	freeRooms    freeRooms                   // T162
 	cfg          Config
 	control      *Control
 	hub          *Hub

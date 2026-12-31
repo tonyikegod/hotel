@@ -32,10 +32,7 @@ var tripFeatures = map[string]string{
 // bookings and of those in the directory are never taken apart.
 func (s *Server) readTrip(q string) guide.Trip {
 	now := s.now().In(lagos())
-	names := map[string]bool{}
-	for _, h := range s.current() {
-		names[strings.TrimSpace(guide.ExpandPlaces(h.Name))] = true
-	}
+	names := s.joinedNow().names
 	ours := func(key string) bool { return names[key] }
 	if guideOn() && s.guide != nil {
 		if t, err := s.guide.Trip(context.Background(), clip(q, 240), now, ours); err == nil {

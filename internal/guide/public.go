@@ -36,17 +36,14 @@ type Card struct {
 	thin    int
 }
 
-// WhyLine is the reasons on a result, or nothing when they only repeat the
-// place every hotel on the page was asked to be in.
+// WhyLine is the reasons a guest sees on a result. The town and state asked
+// for are left out: the address above it says them.
 func (c Card) WhyLine() string {
 	var say []string
-	more := false
 	for _, r := range c.Why {
-		say = append(say, r.Say)
-		more = more || r.Code != WhyTown && r.Code != WhyState
-	}
-	if !more {
-		return ""
+		if r.Code != WhyTown && r.Code != WhyState {
+			say = append(say, r.Say)
+		}
 	}
 	return strings.Join(say, " · ")
 }

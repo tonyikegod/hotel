@@ -75,6 +75,17 @@ def main():
             ask("eko hotel kano"); check("not there: said so", "Nothing for “eko” in Kano State" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
             ask("hotels near me"); check("near me points at the button", "tap “Use my location”" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
             ask("zzqqxx"); check("nothing: the old advice", "Check the spelling" in pg.inner_text("#results"))
+            # a whole sentence (T210)
+            ask("abeg hotel wey get pool for enugu this weekend for 2 under 30k"); u = pg.url
+            check("a sentence fills in the form", all(k in u for k in ("max=29999", "adults=2", "check_in=", "check_out=")) and pg.input_value("#f input[name=check_in]") != "", u)
+            check("no price known: said so, hotels still shown", "We don’t know these hotels’ prices" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg)); check("each says why", "Said to have a swimming pool" in pg.locator(".why").first.inner_text(), pg.locator(".why").count()); shot("sentence-1280")
+            pg.locator(".ons a", has_text="Up to").click(); pg.wait_for_load_state(); check("a part can be taken off again, the rest stays", "max=" not in pg.url and "adults=2" in pg.url, pg.url)
+            pg.go_back(); check("Back brings it back", "max=29999" in pg.url and pg.input_value("input[name=max]") == "29999", pg.url)
+            ask("hotels in aba for 3 nights"); check("no day said: none made up", "check_in=20" not in pg.url and "You said 3 nights" in pg.inner_text("#results"), pg.url)
+            check("the words typed stay in the box", pg.input_value("#f input[name=q]") == "hotels in aba for 3 nights", pg.input_value("#f input[name=q]"))
+            ask("idah lagos"); check("a town in the wrong state is put right", "Which one?" in pg.inner_text("#results") or "is in" in pg.inner_text("#results"), pg.inner_text("#results")[:200])
+            ask("bendel state hotels"); check("an old state", "now two states" in pg.inner_text("#results")); ask("hotels in aba with spa"); check("nobody recorded a spa", "don’t say whether they have a spa" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg))
+            ask("ikeja"); check("no rating or price filter while no hotel has one", pg.locator("[name=rating]").count() == 0 and pg.locator("[name=max]").count() == 0)
             # suggestions, by keyboard
             pg.goto(base + "/"); pg.locator("input[name=q]").first.click(); pg.keyboard.type("eko h", delay=40); pg.wait_for_selector(".sug a")
             pg.keyboard.press("ArrowDown"); check("suggestions by keyboard", pg.locator(".sug [aria-selected=true]").inner_text().startswith("Eko Hotel")); shot("suggest-1280")
@@ -84,7 +95,7 @@ def main():
             # widths, and without scripts
             for w in (320, 360, 390, 412, 768, 1280, 1920):
                 x = page(w)
-                for n, u in (("place", "/find?q=hotels+with+pool+in+enugu"), ("shared", "/find?q=royal+hotel"), ("clash", "/find?q=hotels+in+aba&state=Kano"), ("long", "/find?q=ikeja"), ("dir", "/directory?q=royal+hotel")):
+                for n, u in (("place", "/find?q=hotels+with+pool+in+enugu"), ("shared", "/find?q=royal+hotel"), ("clash", "/find?q=hotels+in+aba&state=Kano"), ("long", "/find?q=ikeja"), ("dir", "/directory?q=royal+hotel"), ("sentence", "/find?q=hotels+with+pool+in+enugu+this+weekend+for+2+under+30k"), ("odd", "/find?q=hotels+in+aba+with+spa+for+3+nights+under+20")):
                     x.goto(base + u); over = x.evaluate("document.documentElement.scrollWidth-innerWidth")
                     small = x.evaluate("[...document.querySelectorAll('.which a,.none .btn')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<43).length")
                     if over > 0 or small: check(f"{n} at {w}px", False, (over, small))
