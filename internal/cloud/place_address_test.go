@@ -96,6 +96,8 @@ func TestSiteMapIndexDates(t *testing.T) {
 // (a layout shift of 0.3 to 0.6).
 func TestSearchBarComesWhole(t *testing.T) {
 	s, _ := guideServer(t)
+	// This year's dates are shown without the year, so the test has its own.
+	s.cfg.Now = func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) }
 	b := get(s, "/find?q=lagos&check_in=2027-02-01&check_out=2027-02-03&adults=2&children=1&has=pool").Body.String()
 	head, _, _ := strings.Cut(b, "</head>")
 	for _, need := range []string{`class="sbar trip-ready asked"`, `>1 Feb 2027 – 3 Feb 2027 · 2 adults, 1 child, 1 room</button>`, `data-has="pool" aria-pressed="true"`, `data-has="wifi" aria-pressed="false"`, `/nojs.css"></noscript>`} {

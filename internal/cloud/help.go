@@ -25,6 +25,7 @@ type HelpStep struct {
 type HelpGuide struct {
 	Slug, Name, Short string
 	For               string // whose guide it is
+	Foot              string // a shorter name for the foot of every page, if it needs one
 	Need              []string
 	Steps             []HelpStep
 	Do, DoURL         string // the button that starts the job
@@ -96,7 +97,7 @@ func helpGuides(b BillingSettings) []HelpGuide {
 				{Q: "Can I charge more at weekends or Christmas?", A: "Yes. Set a Friday and Saturday price on the room type. For other dates, use Setup, then Seasons & taxes."},
 				{Q: "Can I stop online booking for a while?", A: "Yes. In the owner dashboard, open Settings and switch online booking off. Switch it on again when you are ready."},
 			}},
-		{Slug: "hotel-computer", Name: "Set up your hotel computer", Short: "One file and one code, so the front desk works without internet.", For: "hotels",
+		{Slug: "hotel-computer", Name: "Set up your hotel computer", Short: "One file and one code, so the front desk works without internet.", For: "hotels", Foot: "Hotel computer",
 			Need: []string{"A Windows 10 or 11 computer (64-bit) that stays on at the hotel", "An administrator's sign-in on that computer", "Internet while you set it up", "Your owner dashboard login"}, Do: "Open the owner dashboard", DoURL: "/owner/",
 			Steps: []HelpStep{
 				{"Download the setup file", "On the hotel's computer, sign in to your **owner dashboard** and open **Settings**, then **Set up the hotel computer**. Tap **Download for Windows**. If the internet cuts, the download goes on where it stopped.", "pc-get", "The settings page with Download for Windows ringed", "Only take this file from your dashboard on " + Brand() + ". Don't open one that someone sends you."},
@@ -228,7 +229,11 @@ func helpPaths() []string {
 func helpLinks() [][2]string {
 	var out [][2]string
 	for _, g := range helpGuides(BillingSettings{}) {
-		out = append(out, [2]string{g.URL(), strings.TrimSpace(g.Name)})
+		name := g.Name
+		if g.Foot != "" {
+			name = g.Foot
+		}
+		out = append(out, [2]string{g.URL(), strings.TrimSpace(name)})
 	}
 	return out
 }
