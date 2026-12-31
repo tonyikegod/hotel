@@ -249,9 +249,9 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 		t.Fatal("invalid receipt format", bad.StatusCode)
 	}
 	// A scan must open an independent, privacy-safe verification page.
-	page := getPage(t, receipt)
-	match := regexp.MustCompile(`href="([^"]+/v/[^"]+)"`).FindStringSubmatch(page)
-	if len(match) != 2 || !strings.Contains(page, "Scan to verify receipt") {
+	receiptPageHTML := getPage(t, receipt)
+	match := regexp.MustCompile(`href="([^"]+/v/[^"]+)"`).FindStringSubmatch(receiptPageHTML)
+	if len(match) != 2 || !strings.Contains(receiptPageHTML, "Scan to verify receipt") {
 		t.Fatal("verification QR or link missing")
 	}
 	verified, check := send(t, "GET", match[1], "", "", "", nil)
