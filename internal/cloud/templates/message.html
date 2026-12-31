@@ -1,4 +1,5 @@
 {{template "head" .Title}}
 <h1>{{.Title}}</h1>
 <p class="muted">{{.Text}}</p>
+{{with .Link}}<p><a class="btn" href="{{.}}">{{$.LinkText}}</a></p>{{end}}
 {{template "foot"}}

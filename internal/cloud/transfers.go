@@ -255,6 +255,7 @@ func lagosTime(at string) string {
 func (s *Server) transferPage(w http.ResponseWriter, r *http.Request, t Tenant, prefix, token string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Robots-Tag", "noindex")
 	ctx := r.Context()
 	token, paid := strings.CutSuffix(token, "/paid")
 	x, err := s.oneTransfer(ctx, `x.token=? AND p.tenant_id=?`, token, t.ID)
@@ -275,7 +276,7 @@ func (s *Server) transferPage(w http.ResponseWriter, r *http.Request, t Tenant, 
 		"Paid": prefix + "/pay/transfer/" + token + "/paid", "WhatsApp": proof != "",
 		"Left": max(0, x.DueKobo-x.AmountKobo)}
 	if x.State == "confirmed" {
-		data["Receipt"] = s.receiptLink(ctx, t.ID, x.BookingRef)
+		data["Receipt"] = s.shownLink(ctx, t.ID, x.BookingRef)
 	}
 	if h, err := s.hotelDB(t); err == nil {
 		if b, err := h.GetBooking(ctx, x.BookingRef); err == nil {

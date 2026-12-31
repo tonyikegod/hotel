@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -35,10 +36,14 @@ func (s *Server) deskPage(w http.ResponseWriter, r *http.Request, t Tenant, pref
 		if !s.limiter.allow("find|" + t.Slug + "|" + s.clientIP(r)) {
 			status, msg = http.StatusTooManyRequests, "Too many tries. Please wait a minute, or ask at the front desk."
 		} else if lost {
-			if NigerianNumber(r.FormValue("phone")) == "" {
+			email := plainEmail(r.FormValue("email"))
+			switch {
+			case r.FormValue("email") != "" && email == "":
+				status, msg = http.StatusBadRequest, "Check the email address."
+			case email == "" && NigerianNumber(r.FormValue("phone")) == "":
 				status, msg = http.StatusBadRequest, "Write the phone number like 0803 123 4567."
-			} else {
-				s.sendLostCode(t, r.FormValue("phone"))
+			default:
+				s.sendLostCode(t, r.FormValue("phone"), email)
 				sent = true
 			}
 		} else if to = s.findBooking(r, t, prefix); to == "" {
@@ -51,17 +56,17 @@ func (s *Server) deskPage(w http.ResponseWriter, r *http.Request, t Tenant, pref
 		}
 	}
 	s.page(w, status, "desk", map[string]any{"Tenant": t, "Base": prefix + "/", "Error": msg, "Code": r.FormValue("code"), "Phone": r.FormValue("phone"),
-		"Lost": lost, "Sent": sent, "CanSend": s.canTell(t) && s.smsProvider().enabled(),
+		"Lost": lost, "Sent": sent, "CanSend": s.canTell(t) && s.smsProvider().enabled(), "CanMail": s.canTell(t) && s.emailProvider().enabled(), "Email": r.FormValue("email"),
 		"WhatsApp": s.whatsappLink(r.Context(), t, "Hello "+t.Name+", I need help at the front desk.")})
 }
 
-// sendLostCode texts a guest the link to their stays here. The page says the
-// same thing whether or not the number has one, and the looking up happens
-// after it has answered, so neither the words nor the time taken tell anyone
-// who is staying. One SMS for a booking in a day: this can't run up a bill
-// or pester someone.
-func (s *Server) sendLostCode(t Tenant, phone string) {
-	if !s.canTell(t) || !s.smsProvider().enabled() {
+// sendLostCode sends a guest the link to their stays here, to the phone or
+// the email they booked with. The page says the same thing whether or not
+// there is one, and the looking up happens after it has answered, so neither
+// the words nor the time taken tell anyone who is staying. One message for a
+// booking in a day: this can't run up a bill or pester someone.
+func (s *Server) sendLostCode(t Tenant, phone, email string) {
+	if !s.canTell(t) || email == "" && !s.smsProvider().enabled() || email != "" && !s.emailProvider().enabled() {
 		return
 	}
 	go func() {
@@ -71,25 +76,53 @@ func (s *Server) sendLostCode(t Tenant, phone string) {
 		if err != nil {
 			return
 		}
-		refs, err := h.StaysByPhone(ctx, phone)
+		find, by := h.StaysByPhone, phone
+		if email != "" {
+			find, by = h.StaysByEmail, email
+		}
+		refs, err := find(ctx, by)
 		if err != nil {
 			s.log.Error("lost booking code", "err", err)
 			return
 		}
 		for _, ref := range refs {
 			b, err := h.Stay(ctx, ref)
-			// Only to the number the booking itself was made with.
-			if err != nil || NigerianNumber(b.Guest.Phone) != NigerianNumber(phone) {
+			if err != nil {
 				continue
 			}
-			link := s.receiptLink(ctx, t.ID, ref)
+			j := guestJob{tenant: t.ID, purpose: "lost_code", booking: ref, dedupe: fmt.Sprintf("lost|%d|%s|%s", t.ID, ref, lagosDate(s.now())), Hotel: t.Name}
+			// Only to the phone or email the booking itself was made with.
+			switch {
+			case email != "" && strings.EqualFold(strings.TrimSpace(b.Guest.Email), email):
+				j.Email, j.dedupe = strings.TrimSpace(b.Guest.Email), j.dedupe+"|email"
+			case email == "" && NigerianNumber(b.Guest.Phone) == NigerianNumber(phone):
+				j.Phone = b.Guest.Phone
+			default:
+				continue
+			}
+			link := s.freshLink(ctx, t.ID, b)
 			if link == "" {
 				continue
 			}
-			s.guests.add(guestJob{tenant: t.ID, purpose: "lost_code", booking: ref, dedupe: fmt.Sprintf("lost|%d|%s|%s", t.ID, ref, lagosDate(s.now())), Phone: b.Guest.Phone, Hotel: t.Name,
-				SMS: fitBest(t.Name, "{hotel}: your booking "+ref+", "+prettyDate(b.CheckIn)+" to "+prettyDate(b.CheckOut)+". See it here: "+link, "{hotel}: your booking "+ref+": "+link)})
+			stay := prettyDate(b.CheckIn) + " to " + prettyDate(b.CheckOut)
+			if j.Email != "" {
+				j.Subject = "Your booking " + ref
+				j.Mail = fmt.Sprintf("Dear %s,\n\nYou asked for your booking at %s.\n\nReference: %s\nStay: %s\n\nSee it here:\n%s\n\nIf you didn't ask for this, you can ignore it.\n", b.Guest.Name, t.Name, ref, stay, link)
+			} else {
+				j.SMS = fitBest(t.Name, "{hotel}: your booking "+ref+", "+stay+". See it here: "+link, "{hotel}: your booking "+ref+": "+link)
+			}
+			s.guests.add(j)
 		}
 	}()
+}
+
+// plainEmail is an address tidied for comparing, or "" when it isn't one.
+func plainEmail(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if a, err := mail.ParseAddress(s); err != nil || a.Address != s || len(s) > 160 {
+		return ""
+	}
+	return s
 }
 
 // findBooking gives the page for a booking code and the phone it was booked
@@ -116,7 +149,7 @@ func (s *Server) findBooking(r *http.Request, t Tenant, prefix string) string {
 	if x, err := s.oneTransfer(r.Context(), `p.reference=?`, payReference(t.ID, ref)); err == nil && x.State != "confirmed" {
 		return prefix + "/pay/transfer/" + x.Token
 	}
-	_, token, ok := strings.Cut(s.receiptLink(r.Context(), t.ID, ref), "/r/")
+	_, token, ok := strings.Cut(s.freshLink(r.Context(), t.ID, b), "/r/")
 	if !ok {
 		return ""
 	}

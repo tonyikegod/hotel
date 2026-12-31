@@ -117,12 +117,18 @@ func (s *Server) newGuestLink(ctx context.Context, t Tenant, ref string) (map[st
 	token := shortToken()
 	err = s.inControl(ctx, func(tx *sql.Tx) error {
 		// The write comes first, so two at once wait for each other.
-		res, err := tx.ExecContext(ctx, `UPDATE receipts SET token=? WHERE tenant_id=? AND booking_ref=?`, token, t.ID, ref)
+		res, err := tx.ExecContext(ctx, `UPDATE receipts SET token=?,replaced_at=?,until=CASE WHEN days>0 THEN max(until,?) ELSE until END WHERE tenant_id=? AND booking_ref=?`,
+			token, stamp(s.now()), s.linkUntil(), t.ID, ref)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return bad("this booking has no link yet, so there is nothing to replace")
+		}
+		// Their page about the bank transfer went to the same place. It ends
+		// too, unless the guest is still to pay on it.
+		if _, err := tx.ExecContext(ctx, `UPDATE transfers SET token=? WHERE payment_id=(SELECT id FROM payments WHERE reference=?) AND (closed_at IS NOT NULL OR (SELECT status FROM payments WHERE id=payment_id)!='pending')`, shortToken(), payReference(t.ID, ref)); err != nil {
+			return err
 		}
 		var today int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM guest_outbox WHERE tenant_id=? AND booking_ref=? AND purpose='new_link' AND created_at>?`, t.ID, ref, stamp(s.now().AddDate(0, 0, -1))).Scan(&today); err != nil {

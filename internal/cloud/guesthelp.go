@@ -381,7 +381,7 @@ func (s *Server) moveHelp(ctx context.Context, r helpRequest, m helpMove) (told 
 		send := reach && (r.told == "" || r.seen >= r.told)
 		link := ""
 		if send {
-			if link = s.receiptLink(ctx, t.ID, r.Ref); link == "" {
+			if link = s.freshLink(ctx, t.ID, b); link == "" {
 				return false, errors.New("no booking link")
 			}
 		}

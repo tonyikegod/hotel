@@ -3,6 +3,7 @@ package cloud
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -20,8 +21,8 @@ import (
 // receiptLink is a booking's receipt address, made the first time it's asked
 // for. "" if it can't be saved, so nobody is sent a link that doesn't work.
 func (s *Server) receiptLink(ctx context.Context, tenant int64, ref string) string {
-	if _, err := s.control.db.ExecContext(ctx, `INSERT INTO receipts(token,tenant_id,booking_ref,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`,
-		shortToken(), tenant, ref, stamp(s.now())); err != nil {
+	if _, err := s.control.db.ExecContext(ctx, `INSERT INTO receipts(token,tenant_id,booking_ref,created_at,days) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING`,
+		shortToken(), tenant, ref, stamp(s.now()), s.linkDays()); err != nil {
 		s.log.Error("receipt link", "err", err)
 		return ""
 	}
@@ -94,8 +95,9 @@ var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transf
 func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	rc := receipt{Token: token, Link: s.cfg.PublicURL + "/r/" + token, Printed: s.now().In(lagos()).Format("2 Jan 2006, 3:04pm")}
 	var tenant int64
-	var ref string
-	if s.control.db.QueryRowContext(ctx, `SELECT tenant_id,booking_ref FROM receipts WHERE token=?`, token).Scan(&tenant, &ref) != nil {
+	var ref, until string
+	var days int
+	if s.control.db.QueryRowContext(ctx, `SELECT tenant_id,booking_ref,days,until FROM receipts WHERE token=?`, token).Scan(&tenant, &ref, &days, &until) != nil {
 		return rc, hotel.ErrNotFound
 	}
 	t, err := s.control.TenantByID(ctx, tenant)
@@ -109,6 +111,10 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	f, err := h.StayFolio(ctx, ref)
 	if err != nil {
 		return rc, err
+	}
+	if s.linkEnded(days, until, f.Booking.CheckOut) {
+		rc.Tenant = t // only for the way back in: nothing of the booking
+		return rc, errLinkEnded
 	}
 	rc.Tenant, rc.Contact, rc.Booking = t, s.contactFor(ctx, t), f.Booking
 	for _, l := range f.Lines {
@@ -139,6 +145,11 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	rc, err := s.receipt(r.Context(), token)
+	if errors.Is(err, errLinkEnded) {
+		s.page(w, http.StatusGone, "message", map[string]any{"Title": "This link has ended", "Text": "Private links stop some time after the stay. Open your booking again with its code and the phone you booked with.",
+			"Link": s.HotelURL(rc.Tenant.Slug) + "d", "LinkText": "Find my booking"})
+		return
+	}
 	if err != nil {
 		if hotel.CodeOf(err) != "not_found" {
 			s.log.Error("receipt", "err", err)
@@ -186,7 +197,7 @@ func (s *Server) tellReceipt(ctx context.Context, t Tenant, h *hotel.Hotel, e ho
 		return
 	}
 	amount := found[len(found)-1][1]
-	link := s.receiptLink(ctx, t.ID, e.Subject)
+	link := s.freshLink(ctx, t.ID, f.Booking)
 	if link == "" {
 		return
 	}

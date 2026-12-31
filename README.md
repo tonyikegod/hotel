@@ -341,6 +341,15 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**Private links (T197).** A replaced link opens nothing, anywhere: the page
+about the bank transfer ends with it, and no page shows the new one, which only
+goes to the phone or email on the booking. Links work for as long as the
+booking exists unless `HMS_LINK_DAYS` says how many days after check-out new
+ones stop (at least 90, as a guest may ask for help that long). Links made
+before it was set never end. A guest whose link ended opens the booking again
+with its code and phone at **Find my booking**; that link works for a week.
+Guests who booked with an email and no phone can have a lost link sent there.
+
 **Reviews (T189).** After check-out the guest gets a private, one-use link.
 They give a rating and a comment, and may rate cleanliness, staff, comfort,
 location, facilities and value; what they skip counts as "not rated", never
