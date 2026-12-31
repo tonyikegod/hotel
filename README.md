@@ -1143,12 +1143,20 @@ everything else. The VPS sends the alert.
   hotel PC and are sent when it reconnects, marked "Delayed: this happened at
   14:05 while the hotel was offline". Events more than **6 hours** old by then
   are not sent at all, so an owner is not flooded after a long outage.
-- **Never twice.** The VPS remembers the last event it sent for each hotel, so
-  repeated uploads, a VPS restart or a hotel PC reconnecting never send an
-  alert again. (If the VPS crashes at the exact moment of sending, that one
-  alert can be lost instead.)
-- **Cloud-only hotels** get the same alerts, sent as soon as the event is saved.
-- **Delivery isolation.** Four bounded Telegram workers share 500 queue slots (125 per worker). Messages for the same chat retain arrival order; a slow delivery no longer blocks every other hotel. A busy worker can still delay chats assigned to that worker. Queue overflow and exhausted retries are logged, not guaranteed to be delivered, and queued messages are not durable across a VPS restart.
+- **When the queue is full.** Up to 300 messages can wait per chat.
+  The event reader advances only after enabled alerts are queued. It
+  retries failed pages every 30 seconds while running. A restart keeps
+  the saved position and queued messages. A hotel event still waiting
+  to enter the queue may need a new push or write to wake the reader.
+- **Delivery.** Up to eight chats can send at once, one message per chat.
+  A claim lasts 45 seconds. If Telegram accepts a message and its reply
+  is lost, a retry can deliver twice. Server acceptance does not prove
+  anyone read it. Waiting alerts normally expire after 12 hours. The
+  queue clears message text on completion or expiry and keeps the result
+  for seven days before periodic cleanup.
+- **Where to look.** Owners see waiting and missed counts in Alerts.
+  System health warns about full chats, failed sends and overdue replies.
+  Check the bot and the connection before resending.
 
 ## Daily email report and weekly digest
 
@@ -2075,6 +2083,12 @@ The VPS checks every 15 minutes. A complete all-day feed replaces that site's bl
 Once daily during synchronisation the hotel PC removes superseded change records acknowledged by the VPS and older than 14 days. The latest change per record, all unacknowledged changes and the actual hotel records stay in place. If a recovered VPS copy is older than the retained history, synchronisation pauses. Restore a more recent VPS backup. No staff action or API call is needed for routine cleanup.
 
 ## Next
+
+Use [the stability evidence and rollback steps](docs/stability-final-proof.md)
+for the isolated capacity and physical recovery gates. The meter simulator
+is test-only. A lost network connection cannot establish loss of mains.
+The load generator requires numeric loopback and refuses off-origin
+redirects. No new service or environment setting is required.
 
 Review [the T159 audit and test plan](docs/ghms-engineering-2026-12-27.md).
 Pilot the PC update, changed quotes, interrupted payments and recovery with
