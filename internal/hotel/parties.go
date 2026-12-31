@@ -849,7 +849,7 @@ func (h *Hotel) ChargeCompany(ctx context.Context, ref string, party, kobo int64
 }
 
 // companyCharged is what companies took over of a booking's bill.
-const companyCharged = `(SELECT COALESCE(SUM(d.kobo), 0) FROM party_docs d WHERE d.booking_id = ? AND d.kind = 'charge' AND d.status = 'approved')`
+const companyCharged = `(SELECT COALESCE(SUM(d.kobo), 0) FROM party_docs d WHERE d.booking_id = ? AND d.booking_id != 0 AND d.kind = 'charge' AND d.status = 'approved')`
 
 // CompanyCharge is one such part, for the bill.
 type CompanyCharge struct {

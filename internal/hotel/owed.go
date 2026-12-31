@@ -20,14 +20,15 @@ type Owing struct {
 const owedLookback = 30
 
 // owedRow lets scanBooking keep sole ownership of bookingSelect column order.
-// The five totals use the same definitions as folioTotals.
+// The totals use the same definitions as folioTotals: what a company took
+// over (T222) is no longer the guest's to pay.
 type owedRow struct {
 	*sql.Rows
-	charges, discounts, payments, refunds, bar int64
+	charges, discounts, payments, refunds, bar, company int64
 }
 
 func (r *owedRow) Scan(dest ...any) error {
-	return r.Rows.Scan(append(dest, &r.charges, &r.discounts, &r.payments, &r.refunds, &r.bar)...)
+	return r.Rows.Scan(append(dest, &r.charges, &r.discounts, &r.payments, &r.refunds, &r.bar, &r.company)...)
 }
 
 // Separate the two disjoint sets so SQLite can use bookings_status and
@@ -37,7 +38,8 @@ const owedQuery = `SELECT stay.*,
 	COALESCE(SUM(CASE WHEN l.kind = 'discount' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'payment' THEN l.amount_kobo END), 0),
 	COALESCE(SUM(CASE WHEN l.kind = 'refund' THEN l.amount_kobo END), 0),
-	COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0)
+	COALESCE(SUM(CASE WHEN l.kind = 'charge' AND l.reference LIKE 'ORD-%' THEN l.amount_kobo END), 0),
+	(SELECT COALESCE(SUM(d.kobo), 0) FROM party_docs d WHERE d.booking_id = stay.id AND d.booking_id != 0 AND d.kind = 'charge' AND d.status = 'approved')
 	FROM (` + bookingSelect + ` WHERE b.id IN (
 		SELECT id FROM bookings WHERE status = 'checked_in'
 		UNION ALL SELECT id FROM bookings WHERE status = 'checked_out' AND check_out >= ?
@@ -74,7 +76,7 @@ func (h *Hotel) MoneyOwed(ctx context.Context) ([]Owing, int64, error) {
 		}
 		room := roomCharge(b.Status, b.TotalKobo, b.CancelFeeKobo)
 		_, tax := taxLines(rules, b.CheckIn, taxedRoom(b.Status, room), r.charges, r.bar, r.discounts)
-		balance := room + r.charges - r.discounts + tax - r.payments + r.refunds
+		balance := room + r.charges - r.discounts + tax - r.payments + r.refunds - r.company
 		if balance > 0 {
 			if total > math.MaxInt64-balance {
 				return nil, 0, invalid("money owed exceeds the kobo limit")
