@@ -1,0 +1,184 @@
+{
+  "Window": {
+    "Property": "Practice Hotel",
+    "Currency": "NGN",
+    "ClosedThrough": "2026-11-30",
+    "AsOf": "2026-12-31",
+    "Policy": "example-1"
+  },
+  "Revision": "Demo 01",
+  "ObservedAt": "2026-12-31T18:00:00Z",
+  "Purchases": [
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "supplier",
+      "ID": "Vendor 1",
+      "Parent": "",
+      "Date": "2026-12-01",
+      "Reference": "REG1",
+      "TermDays": 14
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "request",
+      "ID": "PO-04",
+      "Parent": "Vendor 1",
+      "Date": "2026-12-01",
+      "Item": "Rice",
+      "Unit": "bag",
+      "Units": 10,
+      "Kobo": 5000000
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "approve",
+      "ID": "APR",
+      "Parent": "PO-04",
+      "Date": "2026-12-01"
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "receipt",
+      "ID": "GR-01",
+      "Parent": "PO-04",
+      "Date": "2026-12-01",
+      "Units": 8
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "invoice",
+      "ID": "INV-03",
+      "Parent": "GR-01",
+      "Date": "2026-12-01",
+      "Reference": "INV3",
+      "Due": "2026-12-15",
+      "Units": 6,
+      "Kobo": 5000000,
+      "Tax": 125000,
+      "Total": 30125000
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "accept",
+      "ID": "AP1",
+      "Parent": "INV-03",
+      "Date": "2026-12-01"
+    },
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Kind": "payment",
+      "ID": "match",
+      "Parent": "INV-03",
+      "Date": "2026-12-01",
+      "Kobo": 10000000,
+      "Reference": "Evidence 1"
+    }
+  ],
+  "Suppliers": 20000000,
+  "Stock": {
+    "Property": "Practice Hotel",
+    "Currency": "NGN",
+    "ClosedThrough": "2026-11-30",
+    "AsOf": "2026-12-31",
+    "Policy": "example-1",
+    "Item": "Rice",
+    "Unit": "bag",
+    "Opening": {
+      "Kitchen": {
+        "Units": 2,
+        "Kobo": 10000000
+      }
+    },
+    "ExpensedPurchases": 40000000,
+    "Control": 30000000
+  },
+  "Movements": [
+    {
+      "Property": "Practice Hotel",
+      "Policy": "example-1",
+      "Item": "Rice",
+      "Unit": "bag",
+      "Source": "GR-01",
+      "Kind": "receipt",
+      "Store": "Kitchen",
+      "Department": "Food",
+      "Actor": "entry",
+      "Date": "2026-12-01",
+      "Units": 8,
+      "ReceiptKobo": 40000000
+    },
+    {
+      "Property": "Practice Hotel",
+      "Policy": "example-1",
+      "Item": "Rice",
+      "Unit": "bag",
+      "Source": "POS-1",
+      "Kind": "sale",
+      "Store": "Kitchen",
+      "Department": "Food",
+      "Actor": "entry",
+      "Date": "2026-12-01",
+      "Units": 3
+    },
+    {
+      "Property": "Practice Hotel",
+      "Policy": "example-1",
+      "Item": "Rice",
+      "Unit": "bag",
+      "Source": "W-01",
+      "Kind": "waste",
+      "Store": "Kitchen",
+      "Department": "Food",
+      "Actor": "entry",
+      "Date": "2026-12-01",
+      "Units": 1,
+      "Reason": "damaged",
+      "Checker": "review"
+    }
+  ],
+  "Asset": {
+    "Property": "Practice Hotel",
+    "Maker": "entry",
+    "Checker": "review",
+    "ID": "Generator 01",
+    "Category": "Equipment",
+    "Location": "Main building",
+    "Acquired": "2026-11-09",
+    "Source": "AS-01",
+    "FirstPeriod": "2026-12-01",
+    "Cost": 250000000,
+    "Residual": 10000000,
+    "Months": 48
+  },
+  "Changes": [],
+  "AssetControl": null,
+  "Versions": [
+    {
+      "Property": "Practice Hotel",
+      "Maker": "entry",
+      "Checker": "review",
+      "Department": "Kitchen",
+      "Account": "Food used",
+      "Month": "2026-12",
+      "Version": 1,
+      "Kobo": 18000000,
+      "Expense": true,
+      "Note": "December practice plan."
+    }
+  ],
+  "Actual": 15000000
+}

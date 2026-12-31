@@ -97,6 +97,7 @@ func ReviewPurchases(ctx context.Context, w ReviewWindow, events []PurchaseEvent
 	vendors := map[string]bool{}
 	names := map[string]bool{}
 	orders := map[string]int{}
+	approvers := map[string]string{}
 	receipts := map[string]int64{}
 	bills := map[string]int{}
 	refs := map[[2]string]bool{}
@@ -159,6 +160,7 @@ func ReviewPurchases(ctx context.Context, w ReviewWindow, events []PurchaseEvent
 				if o.Approved || !vendors[o.Supplier] {
 					return Procurement{}, ErrReview
 				}
+				approvers[o.ID] = e.Checker
 				o.Approved = true
 			case "cancel":
 				if o.Backorder != parent.Units || !token(e.Reason) {
@@ -199,7 +201,7 @@ func ReviewPurchases(ctx context.Context, w ReviewWindow, events []PurchaseEvent
 				if err != nil {
 					return Procurement{}, err
 				}
-				if e.Units <= 0 || e.Units > remaining || e.Kobo != seen[o.ID].Kobo || amount != e.Total || amount <= 0 {
+				if !matchesReceipt(seen[o.ID], approvers[o.ID], parent, remaining, e) || amount != e.Total || amount <= 0 {
 					out.Issues = append(out.Issues, Exception{e.ID, "check receipt, price or total"})
 					break
 				}
@@ -308,7 +310,10 @@ func ReviewPurchases(ctx context.Context, w ReviewWindow, events []PurchaseEvent
 	if err != nil {
 		return Procurement{}, err
 	}
-	return out, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return Procurement{}, err
+	}
+	return out, nil
 }
 
 // Reject misplaced quantities and monetary fields instead of silently
@@ -336,4 +341,19 @@ func (e PurchaseEvent) validShape() bool {
 	default:
 		return e.Units == 0 && e.Kobo == 0
 	}
+}
+
+// Run the existing single-line matcher on the remaining receipt quantity
+// and gross price. Supplements are independently checked by invoiceAmount.
+func matchesReceipt(po PurchaseEvent, checker string, d PurchaseEvent, remaining int64, b PurchaseEvent) bool {
+	scope := Scope{Property: po.Property, Supplier: po.Parent, PO: po.ID, Line: po.ID, Item: po.Item, Unit: po.Unit}
+	order := Order{Scope: scope, Maker: po.Maker, Checker: checker, Units: po.Units, PriceKobo: po.Kobo}
+	delivery := Delivery{Scope: scope, GRN: d.ID, Date: d.Date, Accepted: remaining, Rejected: d.Rejected}
+	gross, err := ratio(b.Units, b.Kobo, 1, true)
+	if err != nil {
+		return false
+	}
+	invoice := Bill{Scope: scope, Source: b.ID, Reference: b.Reference, GRN: d.ID, Date: b.Date, Due: b.Due, Units: b.Units, PriceKobo: b.Kobo, TotalKobo: gross}
+	_, err = ReviewOrder(order, b.Date, []Delivery{delivery}, []Bill{invoice}, nil)
+	return err == nil
 }

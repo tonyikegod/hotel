@@ -1,8 +1,12 @@
 package financeops
 
 import (
+	"database/sql"
 	"hms/internal/hotel"
+	_ "hms/internal/sqlitedriver"
 	"math"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -21,4 +25,30 @@ func TestLegacyDryRun(t *testing.T) {
 	if _, err = AuditQuantities(0, 0, 1000, rows); err == nil {
 		t.Fatal("broken chain")
 	}
+}
+
+func TestStockMovementPagePlan(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	src, err := os.ReadFile("../hotel/migrations/0003_pos_stock.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(string(src)); err != nil {
+		t.Fatal(err)
+	}
+	var id, parent, aux int
+	var plan, version string
+	if err = db.QueryRow("SELECT sqlite_version()").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	err = db.QueryRow("EXPLAIN QUERY PLAN SELECT id,kind,qty,on_hand_after FROM stock_moves WHERE stock_item_id=? AND id>? ORDER BY id LIMIT 200", 1, 2).Scan(&id, &parent, &aux, &plan)
+	if err != nil || !strings.Contains(plan, "stock_moves_item") {
+		t.Fatal(plan, err)
+	}
+	t.Log(version, plan)
 }
