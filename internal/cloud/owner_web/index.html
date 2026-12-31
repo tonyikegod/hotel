@@ -88,6 +88,16 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 .feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px}
 .room-form{margin:8px 0 4px}
 @media(max-width:700px){.page-form{grid-template-columns:1fr}}
+/* T239: Settings as grouped rows that open */
+.settings{max-width:860px;display:grid;grid-template-columns:minmax(0,1fr);gap:28px}.sets>h2{margin:0 0 10px;font-size:15px;color:var(--muted);font-weight:600}
+.set-list{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}.set+.set,.set-list>template+.set{border-top:1px solid var(--line)}
+.set>summary{display:flex;align-items:center;gap:14px;min-height:72px;padding:12px 18px;font-weight:400}details.set>summary::before,details.set[open]>summary::before{content:none}.set>summary:hover{background:var(--surface-2)}
+.set>summary:focus-visible{outline:3px solid var(--link);outline-offset:-3px}.set>summary>.i:first-child{box-sizing:content-box;width:20px;height:20px;padding:10px;border-radius:12px;background:var(--surface-2);color:var(--link);flex:none}
+.set-t{flex:1;min-width:0}.set-t h3{margin:0;font-size:16px;line-height:1.35}.set-t small{display:block;color:var(--muted);font-size:14px;line-height:1.4}.set .chip{flex:none}
+.set .chev{width:20px;height:20px;flex:none;color:var(--muted);transition:transform .15s}.set[open] .chev{transform:rotate(90deg)}.set[open]>summary{border-bottom:1px solid var(--line)}
+.set-in{padding:18px}.set-in>:first-child{margin-top:0}.set-in>input{margin:0 8px 10px 0}
+@media(max-width:700px){.set>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:12px}.set>summary>.i:first-child,.set .chev{grid-row:1/span 2}.set .chev{grid-column:3}.set>summary>.chip{grid-column:2;justify-self:start}.set-in{padding:16px 14px}.set-t small{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.set .chev{transition:none}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .stat .l{font-weight:600;margin-top:4px}.stat .s{color:var(--text-2);font-size:14px;margin-top:2px}.stat .s.up{color:var(--good)}.stat .s.down{color:var(--bad)}
 .ovh{margin:18px 0 10px}.ovalert{padding:10px 12px;border-radius:var(--r-sm);margin:6px 0;background:var(--info-bg);color:var(--info)}.ovalert.bad{background:var(--bad-bg);color:var(--bad)}.ovalert.warn{background:var(--warn-bg);color:var(--warn)}.ovalert a{color:inherit;font-weight:600}
@@ -765,9 +775,18 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   </div></template>
 
   <template x-if="tab==='settings'"><div>
-  <!-- T239: the hotel's address and its social pages -->
-  <div class="card" x-data="{so:null, f:{}, err:'', take(r){ this.so = r; this.f = Object.fromEntries(r.networks.map(n => [n.key, n.link])); }}" x-init="api('GET','/social').then(r => take(r)).catch(e => err = e.message)">
-    <h2>Your web address and social links</h2>
+  <!-- T239: grouped rows that open on a click; no script beyond the browser's own <details> -->
+  <div class="settings">
+  <template x-if="st.tenant.mode==='edge'"><section class="sets"><h2>Hotel computer</h2><div class="set-list">
+    <details class="set" x-init="$el.open = !st.online && !st.last_seen"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#pc"/></svg><span class="set-t"><h3>Connect the hotel computer</h3><small>Get the code for a new or replacement computer.</small></span><span class="chip" :class="st.online && 'online'" x-text="st.online ? 'Connected' : st.last_seen ? 'Offline' : 'Not connected yet'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+      <p class="muted">Connect a new or replacement computer at the hotel. The old one stops being able to sell rooms as soon as the new one connects.</p>
+      <button class="btn ghost" @click="newCode()">Get a connection code</button>
+      <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
+    
+    </div></details>
+  </div></section></template>
+  <section class="sets"><h2>Your page and bookings</h2><div class="set-list">
+    <details class="set" x-data="{so:null, f:{}, err:'', take(r){ this.so = r; this.f = Object.fromEntries(r.networks.map(n => [n.key, n.link])); }}" x-init="api('GET','/social').then(r => take(r)).catch(e => err = e.message)"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#door"/></svg><span class="set-t"><h3>Web address and social links</h3><small>Your page’s address, and your Facebook, Instagram and other pages.</small></span><span class="chip" :class="so && so.networks.some(n => n.link) && 'online'" x-text="so ? so.networks.filter(n => n.link).length + ' of ' + so.networks.length : '…'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
     <template x-if="so"><div>
       <p>Your page: <a :href="so.url" target="_blank" rel="noopener" x-text="so.url.replace(/^https?:\/\//,'').replace(/\/$/,'')"></a></p>
       <p class="muted small">Guests see a “Follow us” button on that page for each one you fill in. Type your page's name, or paste its link. Leave the others empty.</p>
@@ -780,41 +799,32 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
       </form>
     </div></template>
     <p class="err" role="status" x-show="!so && err" x-text="err"></p>
-  </div>
-  <!-- T130: passwords -->
-  <div class="card" x-data="{cur:'', nw:'', again:'', err:''}">
-    <h2>Your password</h2>
-    <p class="muted small">Changing it signs you out on every other phone and computer.</p>
-    <form class="pwform" @submit.prevent="err = nw !== again ? 'The new passwords are not the same.' : ''; if (!err) changeOwnPassword(cur, nw).then(ok => { if (ok) { cur = nw = again = ''; } }).catch(e => err = e.message)">
-      <label>Current password <input type="password" x-model="cur" autocomplete="current-password" required></label>
-      <label>New password <input type="password" x-model="nw" autocomplete="new-password" minlength="8" required></label>
-      <label>New password again <input type="password" x-model="again" autocomplete="new-password" minlength="8" required></label>
-      <div class="err" x-show="err" x-text="err"></div>
-      <button class="btn" :disabled="busy">Change password</button>
-    </form>
-  </div>
-  <div class="card" x-data="{list:null, here:true, who:null, pw:'', mine:'', err:''}" x-init="api('GET','/staff').then(r => { list = r.staff; here = r.here }).catch(e => err = e.message)">
-    <h2>Staff passwords</h2>
-    <template x-if="!here"><p class="muted">Your staff logins are kept on the hotel computer. If someone forgets their password, an admin sets a new one there, under Staff. If no admin can sign in, contact us.</p></template>
-    <template x-if="here"><div>
-      <p class="muted small">Anyone who forgot their password, the managers too: set a temporary one here and tell them. They choose their own when they next sign in. Staff can also change their own password in the staff app, under their name.</p>
-      <template x-for="p in (list || [])" :key="p.id">
-        <div class="item staffpw">
-          <div class="it"><b x-text="p.full_name || p.username"></b><small x-text="p.username + ' · ' + label(p.role) + (p.active ? '' : ' · switched off') + (p.locked_until ? ' · locked' : '')"></small></div>
-          <button class="btn sm ghost" type="button" @click="who = p; pw = ''; mine = ''; err = ''" x-show="!who || who.id !== p.id">Set a new password</button>
-          <form class="pwform" x-show="who && who.id === p.id" @submit.prevent="api('POST','/staff/' + p.id + '/password', {password: pw, mine}).then(r => { toast('New password set for ' + r.username + '. They choose their own when they next sign in.'); who = null }).catch(e => err = e.message)">
-            <label>Temporary password for <span x-text="p.username"></span> <input type="text" x-model="pw" minlength="8" required autocomplete="off"></label>
-            <label>Your own password, to confirm <input type="password" x-model="mine" required autocomplete="current-password"></label>
-            <div class="err" x-show="err" x-text="err"></div>
-            <div class="row"><button class="btn" type="submit">Set password</button><button class="btn ghost" type="button" @click="who = null">Cancel</button></div>
-          </form>
+  
+    </div></details>
+    <details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#calendar"/></svg><span class="set-t"><h3>Online booking</h3><small>Let guests book on your page, or stop for a while.</small></span><span class="chip" :class="st.booking_open && 'online'" x-text="!st.tenant.booking_enabled ? 'Off' : st.booking_open ? 'On' : 'Paused'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+      <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>
+      <div class="row">
+        <button class="btn danger" x-show="st.tenant.booking_enabled" @click="save({booking_enabled:false}, 'Online booking switched off')" :disabled="busy">Switch online booking off</button>
+        <button class="btn ok" x-show="!st.tenant.booking_enabled" @click="save({booking_enabled:true}, 'Online booking switched on')" :disabled="busy">Switch online booking on</button>
+      </div>
+    
+    </div></details>
+    <details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#cash"/></svg><span class="set-t"><h3>Online payment (Paystack)</h3><small>Guests pay by card, transfer or USSD when they book.</small></span><span class="chip" :class="st.tenant.pay_online && 'online'" x-text="st.tenant.pay_online ? 'On' : 'Off'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+      <p class="muted" x-show="!st.paystack">Online payment is not set up on this platform yet.</p>
+      <template x-if="st.paystack"><div>
+        <p class="muted">Guests can pay when they book. Money settles to your bank through your Paystack subaccount.</p>
+        <div class="form">
+          <label>Subaccount code <input x-model="sub" placeholder="ACCT_…"></label>
+          <div class="row">
+            <button class="btn" @click="save({paystack_subaccount: sub, pay_online: true}, 'Online payment is on')" :disabled="busy">Save and turn on</button>
+            <button class="btn ghost" x-show="st.tenant.pay_online" @click="save({pay_online: false}, 'Online payment is off')" :disabled="busy">Turn off</button>
+          </div>
         </div>
-      </template>
-    </div></template>
-  </div>
-  <details class="card" x-data="{phone: '', id: '', pin: ''}"><summary>Verify a mobile for phone login</summary><input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button></details>
-    <div class="card">
-      <h2>Booking site calendars</h2>
+        <p class="small" x-text="st.tenant.pay_online ? 'Status: guests can pay online.' : 'Status: guests pay at the hotel.'"></p>
+      </div></template>
+    
+    </div></details>
+    <details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#list"/></svg><span class="set-t"><h3>Booking site calendars</h3><small>Share free rooms with Booking.com, Airbnb and Expedia.</small></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
       <p>Each link covers one room. Sites can take 30 minutes to several hours to update. The same room could sell twice. Keep some rooms on one channel only.</p>
       <label>Room<select x-model="calendarRoom" @change="calendarLink=''; calendarURL=''"><option value="">Choose a room</option><template x-for="room in calendarData.rooms" :key="room.id"><option :value="room.id" x-text="room.number"></option></template></select></label>
       <div x-show="calendarRoom">
@@ -832,32 +842,11 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           <button class="btn ghost" @click="calendarChannel=f.channel;calendarChange('remove')" :disabled="busy">Remove</button>
         </div></template>
       </div>
-    </div><div class="card" ><h2>Hotel data</h2><p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button></div>
-    <div class="card">
-      <h2>Online booking</h2>
-      <p class="muted">Your booking page: <a :href="st.hotel_url" target="_blank" x-text="st.hotel_url"></a></p>
-      <div class="row">
-        <button class="btn danger" x-show="st.tenant.booking_enabled" @click="save({booking_enabled:false}, 'Online booking switched off')" :disabled="busy">Switch online booking off</button>
-        <button class="btn ok" x-show="!st.tenant.booking_enabled" @click="save({booking_enabled:true}, 'Online booking switched on')" :disabled="busy">Switch online booking on</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Online payment (Paystack)</h2>
-      <p class="muted" x-show="!st.paystack">Online payment is not set up on this platform yet.</p>
-      <template x-if="st.paystack"><div>
-        <p class="muted">Guests can pay when they book. Money settles to your bank through your Paystack subaccount.</p>
-        <div class="form">
-          <label>Subaccount code <input x-model="sub" placeholder="ACCT_…"></label>
-          <div class="row">
-            <button class="btn" @click="save({paystack_subaccount: sub, pay_online: true}, 'Online payment is on')" :disabled="busy">Save and turn on</button>
-            <button class="btn ghost" x-show="st.tenant.pay_online" @click="save({pay_online: false}, 'Online payment is off')" :disabled="busy">Turn off</button>
-          </div>
-        </div>
-        <p class="small" x-text="st.tenant.pay_online ? 'Status: guests can pay online.' : 'Status: guests pay at the hotel.'"></p>
-      </div></template>
-    </div>
-    <div class="card" x-show="st.guest_sms || st.guest_email">
-      <h2>Messages to guests</h2>
+    
+    </div></details>
+  </div></section>
+  <section class="sets"><h2>Messages and alerts</h2><div class="set-list">
+    <details class="set" x-show="st.guest_sms || st.guest_email"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#phone"/></svg><span class="set-t"><h3>Messages to guests</h3><small>Booking confirmations by SMS, email or WhatsApp.</small></span><span class="chip" :class="st.tenant.notify_guests && 'online'" x-text="st.tenant.notify_guests ? 'On' : 'Off'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
       <form x-show="st.guest_sms" class="form" @submit.prevent="save({whatsapp:true,whatsapp_template:$refs.waName.value}, 'WhatsApp enabled')">
         <h3>Send confirmations by WhatsApp</h3>
         <p x-text="st.tenant.whatsapp?'On · '+st.tenant.whatsapp_template:'Off'"></p>
@@ -872,27 +861,9 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
         <button class="btn danger" x-show="st.tenant.notify_guests" @click="save({notify_guests:false}, 'Guest messages off')" :disabled="busy">Turn off</button>
         <button class="btn ok" x-show="!st.tenant.notify_guests" @click="save({notify_guests:true}, 'Guest messages on')" :disabled="busy">Turn on</button>
       </div>
-    </div>
-    <template x-if="tgReports &amp;&amp; (st.telegram || tgReports.chat)"><div class="card">
-      <h2>Telegram reports</h2>
-      <template x-if="!tgReports.chat"><div class="form">
-        <p>Send <strong>/link</strong> in your own private chat with <strong x-text="st.telegram_bot || 'the hotel bot'"></strong>. Enter the code here within 10 minutes. Never use someone else's code. The linked chat can read this hotel's financial summaries.</p>
-        <label>Private pairing code <input x-model="tgCode" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-        <div><button type="button" class="btn" :disabled="busy || !tgCode.trim()" @click="telegramReports('link')">Link my Telegram</button></div>
-      </div></template>
-      <template x-if="tgReports.chat"><div class="form">
-        <p>Private chat <strong x-text="tgReports.chat"></strong> can request <strong>/today</strong>, <strong>/daily</strong> and <strong>/weekly</strong>. Use <strong>/staff</strong> for team setup.</p>
-        <label class="tick"><input type="checkbox" x-model="tgReports.daily"> Yesterday's figures each morning</label>
-        <label class="tick"><input type="checkbox" x-model="tgReports.weekly"> Last week's figures on Mondays</label>
-        <p class="muted small">Delivery starts at 7 am Lagos time. If the server was offline, the latest summary comes when it returns. Disconnecting leaves ordinary booking alerts unchanged.</p>
-        <div class="row">
-          <button type="button" class="btn" :disabled="busy" @click="telegramReports('save')">Save schedule</button>
-          <button type="button" class="btn ghost" :disabled="busy" @click="telegramReports('unlink')">Disconnect reports</button>
-        </div>
-      </div></template>
-    </div></template>
-    <div class="card">
-      <h2>Telegram alerts</h2>
+    
+    </div></details>
+    <details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#bell"/></svg><span class="set-t"><h3>Telegram alerts</h3><small>New bookings, payments and warnings on your phone.</small></span><span class="chip" :class="st.tenant.telegram_chat_id && 'online'" x-text="st.tenant.telegram_chat_id ? 'On' : 'Off'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
       <p class="muted" x-show="!st.telegram">Alerts are not set up on this platform yet.</p>
       <template x-if="st.telegram"><div>
         <p class="muted">Get new online bookings, payments, refunds, "hotel offline" warnings and a summary every morning at 8:00.</p>
@@ -908,13 +879,68 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
           </div>
         </div>
       </div></template>
-    </div>
-    <div class="card" x-show="st.tenant.mode==='edge'">
-      <h2>Hotel computer</h2>
-      <p class="muted">Connect a new or replacement computer at the hotel. The old one stops being able to sell rooms as soon as the new one connects.</p>
-      <button class="btn ghost" @click="newCode()">Get a connection code</button>
-      <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
-    </div>
+    
+    </div></details>
+    <template x-if="tgReports &amp;&amp; (st.telegram || tgReports.chat)"><details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#chart"/></svg><span class="set-t"><h3>Telegram reports</h3><small>Yesterday’s and last week’s figures in your private chat.</small></span><span class="chip" :class="tgReports.chat && 'online'" x-text="tgReports.chat ? 'Linked' : 'Not linked'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+      <template x-if="!tgReports.chat"><div class="form">
+        <p>Send <strong>/link</strong> in your own private chat with <strong x-text="st.telegram_bot || 'the hotel bot'"></strong>. Enter the code here within 10 minutes. Never use someone else's code. The linked chat can read this hotel's financial summaries.</p>
+        <label>Private pairing code <input x-model="tgCode" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <div><button type="button" class="btn" :disabled="busy || !tgCode.trim()" @click="telegramReports('link')">Link my Telegram</button></div>
+      </div></template>
+      <template x-if="tgReports.chat"><div class="form">
+        <p>Private chat <strong x-text="tgReports.chat"></strong> can request <strong>/today</strong>, <strong>/daily</strong> and <strong>/weekly</strong>. Use <strong>/staff</strong> for team setup.</p>
+        <label class="tick"><input type="checkbox" x-model="tgReports.daily"> Yesterday's figures each morning</label>
+        <label class="tick"><input type="checkbox" x-model="tgReports.weekly"> Last week's figures on Mondays</label>
+        <p class="muted small">Delivery starts at 7 am Lagos time. If the server was offline, the latest summary comes when it returns. Disconnecting leaves ordinary booking alerts unchanged.</p>
+        <div class="row">
+          <button type="button" class="btn" :disabled="busy" @click="telegramReports('save')">Save schedule</button>
+          <button type="button" class="btn ghost" :disabled="busy" @click="telegramReports('unlink')">Disconnect reports</button>
+        </div>
+      </div></template>
+    
+    </div></details></template>
+  </div></section>
+  <section class="sets"><h2>Passwords and sign-in</h2><div class="set-list">
+    <details class="set" x-data="{cur:'', nw:'', again:'', err:''}"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#key"/></svg><span class="set-t"><h3>Your password</h3><small>Change the password you sign in with.</small></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+    <p class="muted small">Changing it signs you out on every other phone and computer.</p>
+    <form class="pwform" @submit.prevent="err = nw !== again ? 'The new passwords are not the same.' : ''; if (!err) changeOwnPassword(cur, nw).then(ok => { if (ok) { cur = nw = again = ''; } }).catch(e => err = e.message)">
+      <label>Current password <input type="password" x-model="cur" autocomplete="current-password" required></label>
+      <label>New password <input type="password" x-model="nw" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input type="password" x-model="again" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" x-show="err" x-text="err"></div>
+      <button class="btn" :disabled="busy">Change password</button>
+    </form>
+  
+    </div></details>
+    <details class="set" x-data="{list:null, here:true, who:null, pw:'', mine:'', err:''}" x-init="api('GET','/staff').then(r => { list = r.staff; here = r.here }).catch(e => err = e.message)"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#users"/></svg><span class="set-t"><h3>Staff passwords</h3><small>Set a new one for someone who forgot theirs.</small></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+    <template x-if="!here"><p class="muted">Your staff logins are kept on the hotel computer. If someone forgets their password, an admin sets a new one there, under Staff. If no admin can sign in, contact us.</p></template>
+    <template x-if="here"><div>
+      <p class="muted small">Anyone who forgot their password, the managers too: set a temporary one here and tell them. They choose their own when they next sign in. Staff can also change their own password in the staff app, under their name.</p>
+      <template x-for="p in (list || [])" :key="p.id">
+        <div class="item staffpw">
+          <div class="it"><b x-text="p.full_name || p.username"></b><small x-text="p.username + ' · ' + label(p.role) + (p.active ? '' : ' · switched off') + (p.locked_until ? ' · locked' : '')"></small></div>
+          <button class="btn sm ghost" type="button" @click="who = p; pw = ''; mine = ''; err = ''" x-show="!who || who.id !== p.id">Set a new password</button>
+          <form class="pwform" x-show="who && who.id === p.id" @submit.prevent="api('POST','/staff/' + p.id + '/password', {password: pw, mine}).then(r => { toast('New password set for ' + r.username + '. They choose their own when they next sign in.'); who = null }).catch(e => err = e.message)">
+            <label>Temporary password for <span x-text="p.username"></span> <input type="text" x-model="pw" minlength="8" required autocomplete="off"></label>
+            <label>Your own password, to confirm <input type="password" x-model="mine" required autocomplete="current-password"></label>
+            <div class="err" x-show="err" x-text="err"></div>
+            <div class="row"><button class="btn" type="submit">Set password</button><button class="btn ghost" type="button" @click="who = null">Cancel</button></div>
+          </form>
+        </div>
+      </template>
+    </div></template>
+  
+    </div></details>
+    <details class="set" x-data="{phone: '', id: '', pin: ''}"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#shield"/></svg><span class="set-t"><h3>Sign in with your phone</h3><small>Confirm a mobile number for phone login.</small></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+<input x-model="phone" placeholder="Nigerian mobile" :disabled="id"><input x-show="id" x-model="pin" placeholder="SMS code"><button class="btn" @click="api('POST','/phone',{phone,id,code:pin}).then(r=>{id=r.id || '';toast(id?'Code sent':'Phone verified')}).catch(e=>toast(e.message,true))" x-text="id?'Verify':'Send me an SMS code'"></button>
+    </div></details>
+  </div></section>
+  <section class="sets"><h2>Your records</h2><div class="set-list">
+    <details class="set"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#download"/></svg><span class="set-t"><h3>Hotel data</h3><small>Download your records as spreadsheets.</small></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+<p>Contains guest information. Keep the file private. Downloads are logged.</p><button class="btn ghost" :disabled="busy" @click="downloadHotel()">Download CSV files as ZIP</button>
+    </div></details>
+  </div></section>
+  </div>
   </div></template>
 </div>
   <nav class="bottombar noprint" aria-label="Main" x-show="!unpaid()">

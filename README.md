@@ -482,6 +482,9 @@ because the page and its photos are kept on the VPS.
   only that network's own address is accepted, and tracking is cut off. Each
   shows under **Follow us** on the hotel's page and goes to search engines as
   `sameAs`. API: `GET` and `POST /owner/api/social`.
+- **The Settings page (T239)** is grouped rows (hotel computer, page and bookings,
+  messages, passwords, records). Each says its state and opens on a click. A
+  hotel computer that never connected is first and open.
 - **WhatsApp number:** written the usual way (0803 123 4567). It adds a
   **Chat on WhatsApp** button with a ready-made first message. While online
   booking is paused, the notice offers it too.
