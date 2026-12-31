@@ -34,24 +34,35 @@ func (p *Paystack) call(ctx context.Context, method, path string, body, out any)
 	if base == "" {
 		base = "https://api.paystack.co"
 	}
-	client := p.Client
-	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+	// Never forward a payment payload or credentials to a redirect target.
+	var client http.Client
+	if p.Client != nil {
+		client = *p.Client
 	}
+	if client.Timeout <= 0 || client.Timeout > 20*time.Second {
+		client.Timeout = 20 * time.Second
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	var rd io.Reader
 	if body != nil {
-		b, _ := json.Marshal(body)
+		b, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("paystack: invalid request")
+		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(base, "/")+path, rd)
 	if err != nil {
-		return err
+		return fmt.Errorf("paystack: invalid endpoint")
 	}
 	req.Header.Set("Authorization", "Bearer "+p.Secret)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("paystack: %w", err)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("paystack: request did not complete")
 	}
 	defer resp.Body.Close()
 	var env struct {
@@ -59,13 +70,27 @@ func (p *Paystack) call(ctx context.Context, method, path string, body, out any)
 		Message string          `json:"message"`
 		Data    json.RawMessage `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&env); err != nil {
+	const limit = 1 << 20
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(raw) > limit || json.Unmarshal(raw, &env) != nil {
 		return fmt.Errorf("paystack: bad response (%d)", resp.StatusCode)
 	}
 	if !env.Status || resp.StatusCode >= 300 {
-		return &paystackSaidNo{Code: resp.StatusCode, Message: env.Message}
+		// Never retain the free-form provider message. Subscription recovery
+		// recognises a missing transaction by the words "not found".
+		no := &paystackSaidNo{Code: resp.StatusCode}
+		switch strings.TrimSuffix(strings.ToLower(strings.TrimSpace(env.Message)), ".") {
+		case "not found", "transaction not found", "transaction reference not found":
+			if no.Code == http.StatusOK || no.Code == http.StatusBadRequest || no.Code == http.StatusNotFound {
+				no.Message = "not found"
+			}
+		}
+		return no
 	}
-	return json.Unmarshal(env.Data, out)
+	if len(env.Data) == 0 || string(env.Data) == "null" || json.Unmarshal(env.Data, out) != nil {
+		return fmt.Errorf("paystack: invalid result")
+	}
+	return nil
 }
 
 // Initialize starts a checkout and returns the page to send the guest to.
@@ -83,14 +108,32 @@ func (p *Paystack) Initialize(ctx context.Context, email string, amountKobo int6
 	}
 	var out struct {
 		AuthorizationURL string `json:"authorization_url"`
+		Reference        string `json:"reference"`
 	}
 	if err := p.call(ctx, http.MethodPost, "/transaction/initialize", body, &out); err != nil {
 		return "", err
 	}
-	if out.AuthorizationURL == "" {
+	if out.Reference != reference || reference == "" {
+		return "", fmt.Errorf("paystack: checkout reference mismatch")
+	}
+	u, err := url.Parse(out.AuthorizationURL)
+	if err != nil || !p.checkoutURL(u) {
 		return "", fmt.Errorf("paystack: no checkout URL returned")
 	}
 	return out.AuthorizationURL, nil
+}
+
+func (p *Paystack) checkoutURL(u *url.URL) bool {
+	if u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	if p.BaseURL == "" {
+		return u.Scheme == "https" && strings.EqualFold(u.Host, "checkout.paystack.com")
+	}
+	// An explicit local test server may serve its own checkout over HTTP.
+	base, err := url.Parse(p.BaseURL)
+	return u.Scheme == "https" || (err == nil && u.Scheme == "http" && u.Host == base.Host &&
+		(u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))
 }
 
 // paystackSaidNo is a clear answer from Paystack, unlike no answer at all.
@@ -99,7 +142,12 @@ type paystackSaidNo struct {
 	Message string
 }
 
-func (e *paystackSaidNo) Error() string { return "paystack: " + e.Message }
+func (e *paystackSaidNo) Error() string {
+	if e.Message == "not found" {
+		return "paystack: transaction not found"
+	}
+	return fmt.Sprintf("paystack: request declined (%d)", e.Code)
+}
 
 // bookingCharge is common to signed notifications and server verification.
 type bookingCharge struct {
