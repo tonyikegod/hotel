@@ -216,6 +216,21 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 		t.Fatalf("the bill: %v", f)
 	}
 
+	// Issue a separate front-desk payment PDF from the recorded folio line.
+	paymentID := fmt.Sprint(lines[0].(map[string]any)["id"])
+	deskPDF, deskBody := send(t, "POST", staff.base+"/api/v1/bookings/"+ref+"/receipts/"+paymentID+"/pdf?paper=A4", "", staff.token, "", []byte("{}"))
+	if deskPDF.StatusCode != http.StatusOK || !strings.HasPrefix(deskBody, "%PDF-") {
+		t.Fatal("front desk receipt", deskPDF.StatusCode)
+	}
+	deskLink := deskPDF.Header.Get("X-Receipt-Verification")
+	if deskLink == "" {
+		t.Fatal("front desk receipt verification missing")
+	}
+	deskVerify, deskPage := send(t, "GET", deskLink, "", "", "", nil)
+	if deskVerify.StatusCode != http.StatusOK || !strings.Contains(deskPage, "90,000") || strings.Contains(deskPage, "Tolu Bakare") {
+		t.Fatal("front desk verification missing or leaking guest data")
+	}
+
 	sms := box.one(t, "booking "+ref+" confirmed")
 	t.Log(sms)
 	receipt := regexp.MustCompile(`http\S+/r/[A-Z2-9]{12}`).FindString(sms)
