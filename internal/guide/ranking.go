@@ -2,9 +2,9 @@ package guide
 
 import (
 	"context"
-	"database/sql"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Points. A word in the name is worth more than one in the address; the whole
@@ -65,9 +65,30 @@ type hunt struct {
 	hits   []uint32
 }
 
+// Each active query gets its own scratch space. Store only integer slices
+// between requests, never the index, the query or returned results.
+var huntPool sync.Pool
+
 func newHunt(f *finder) *hunt {
 	n := len(f.list)
-	return &hunt{f: f, last: make([]int32, n), points: make([]int32, n), most: make([]int32, n)}
+	h, _ := huntPool.Get().(*hunt)
+	if h == nil || cap(h.last) < n {
+		return &hunt{f: f, last: make([]int32, n), points: make([]int32, n), most: make([]int32, n)}
+	}
+	h.f = f
+	h.last, h.points, h.most = h.last[:n], h.points[:n], h.most[:n]
+	clear(h.last) // points and most are assigned on the first match
+	h.round = 0
+	return h
+}
+
+func (h *hunt) release() {
+	if cap(h.last) > 100000 || cap(h.hits) > 200000 {
+		return
+	}
+	h.f = nil
+	h.hits = h.hits[:0]
+	huntPool.Put(h)
 }
 
 func (h *hunt) begin() { h.round++; h.needed = 0; h.hits = h.hits[:0] }
@@ -106,7 +127,7 @@ func (h *hunt) next() { h.needed++ }
 
 // found is the hotels that had them all.
 func (h *hunt) found() []sought {
-	want, out := h.round<<5|h.needed, []sought{}
+	want, out := h.round<<5|h.needed, make([]sought, 0, min(len(h.hits), len(h.f.list)))
 	for _, i := range h.hits {
 		if h.last[i] == want {
 			h.last[i] = -1 // once
@@ -238,11 +259,12 @@ func (w where) ok(i uint32) bool {
 }
 
 // members is the hotels in the towns, and whether their own record says so.
-func (f *finder) members(towns []int32) map[uint32]bool {
-	out := map[uint32]bool{}
+func (f *finder) members(towns []int32) []byte {
+	// 0 absent, 1 nearby, 2 own town. A direct match always wins.
+	out := make([]byte, len(f.list))
 	for _, t := range towns {
 		for _, x := range f.towns[t].hotels {
-			out[x>>1] = out[x>>1] || x&1 == 0
+			out[x>>1] = max(out[x>>1], 2-byte(x&1))
 		}
 	}
 	return out
@@ -274,17 +296,16 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 		}
 	}
 	placed := p.Said != ""
-	var in map[uint32]bool
-	if placed {
+	var in []byte
+	if len(p.towns) > 0 {
 		in = f.members(p.towns)
 	}
 	inPlace := func(i uint32) (int32, bool) {
 		if len(p.towns) > 0 {
-			own, yes := in[i]
-			if own {
-				return forOwnTown, yes
+			if in[i] == 2 {
+				return forOwnTown, true
 			}
-			return forNear, yes
+			return forNear, in[i] != 0
 		}
 		if f.list[i].state != p.state {
 			return 0, false
@@ -356,6 +377,7 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 	}
 
 	h := newHunt(f)
+	defer h.release()
 	core := []string{}
 	for _, w := range p.Words {
 		if !kindWords[w] {
@@ -363,6 +385,7 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 		}
 	}
 	typed, coreKey := p.Typed, strings.Join(core, " ")
+	kind := sameKind(typed)
 	words := make([][]spelt, len(p.Words))
 	try := func(list [][]spelt, place bool) []sought {
 		h.begin()
@@ -372,8 +395,9 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 			}
 			h.next()
 		}
-		var out []sought
-		for _, x := range h.found() {
+		matches := h.found()
+		out := matches[:0]
+		for _, x := range matches {
 			if !ok.ok(x.i) {
 				continue
 			}
@@ -387,7 +411,7 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 				}
 				x.points += points
 			}
-			x.points += f.nameIs(x.i, typed, coreKey, p)
+			x.points += f.nameIs(x.i, typed, coreKey, kind, p)
 			out = append(out, x)
 		}
 		return out
@@ -481,7 +505,7 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 		return l, nil
 	}
 	for i, n := range some {
-		list = append(list, sought{i, n + f.nameIs(i, typed, coreKey, p)})
+		list = append(list, sought{i, n + f.nameIs(i, typed, coreKey, kind, p)})
 	}
 	l.Close = len(list) > 0
 	return l, f.order(list)
@@ -504,12 +528,12 @@ var singular = strings.NewReplacer(" hotels ", " hotel ", " suites ", " suite ",
 func sameKind(key string) string { return singular.Replace(" " + key + " ") }
 
 // nameIs is what the name as a whole is worth.
-func (f *finder) nameIs(i uint32, typed, core string, p Plan) (n int32) {
+func (f *finder) nameIs(i uint32, typed, core, kind string, p Plan) (n int32) {
 	e := &f.list[i]
 	switch {
 	case e.key == typed || e.key == typed+" "+strings.Join(p.either, " "):
 		n = forWhole + forCore
-	case sameKind(e.key) == sameKind(typed): // "Royal Hotels" for "royal hotel"
+	case e.singular == kind: // "Royal Hotels" for "royal hotel"
 		n = forWhole + forCore - 10
 	case core != "" && e.core == core:
 		n = forCore
@@ -639,6 +663,21 @@ func (g *Store) Numbered(ctx context.Context, fd Find, n, size int) (Listing, er
 	if err != nil {
 		return Listing{}, err
 	}
+	// The unfiltered index already has the final listing order. Only
+	// materialize this page, even when there are thousands more results.
+	if fd.Q == "" && fd.City == "" && fd.State == "" && fd.Has == 0 && size > 0 {
+		l := Listing{Total: len(f.list)}
+		if n > 1 && n-1 > l.Total/size {
+			return l, nil
+		}
+		first := min((max(n, 1)-1)*size, l.Total)
+		page := make([]sought, min(size, l.Total-first))
+		for i := range page {
+			page[i].i = uint32(first + i)
+		}
+		l.Hotels, err = g.cards(ctx, f, page)
+		return l, err
+	}
 	l, list := f.answer(fd)
 	l.Total = len(list)
 	if l.Close {
@@ -654,23 +693,11 @@ func (g *Store) cards(ctx context.Context, f *finder, list []sought) ([]Card, er
 	if len(list) == 0 {
 		return nil, nil
 	}
-	stmt, err := g.DB.PrepareContext(ctx, `SELECT `+cardCols+` FROM hotels WHERE id=? AND `+live)
-	if err != nil {
-		return nil, err
+	items := make([]Measured, len(list))
+	for i, x := range list {
+		items[i].ID = f.list[x.i].id
 	}
-	defer stmt.Close()
-	out := make([]Card, 0, len(list))
-	for _, x := range list {
-		c, err := scanCard(stmt.QueryRowContext(ctx, f.list[x.i].id))
-		if err == sql.ErrNoRows {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return g.guestCards(ctx, items, false)
 }
 
 // Suggest is a few hotels with at least one of the words in their name, and
@@ -707,7 +734,9 @@ func (f *finder) suggest(q string, n int) []sought {
 		return nil
 	}
 	h := newHunt(f)
+	defer h.release()
 	core := strings.Join(p.Words, " ")
+	kind := sameKind(p.Typed)
 	for _, find := range []func(string) []spelt{f.beginning, f.nearly} {
 		h.begin()
 		for i, w := range p.Words {
@@ -720,15 +749,16 @@ func (f *finder) suggest(q string, n int) []sought {
 			}
 			h.next()
 		}
-		var out []sought
-		for _, x := range h.found() {
+		matches := h.found()
+		out := matches[:0]
+		for _, x := range matches {
 			k := " " + f.list[x.i].key
 			named := false
 			for _, w := range p.Words {
 				named = named || strings.Contains(k, " "+w[:min(3, len(w))])
 			}
 			if named && x.points >= forName-2*lessSlip {
-				x.points += f.nameIs(x.i, p.Typed, core, p)
+				x.points += f.nameIs(x.i, p.Typed, core, kind, p)
 				if strings.HasPrefix(k, " "+p.Typed) {
 					x.points += forOrder
 				}

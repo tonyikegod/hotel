@@ -2311,6 +2311,32 @@ Messages to guests wait in `control.db` until sent, so a restart or an SMS outag
 
 In Admin → Featured hotels set 7 and 30 day prices (₦0 disables sales), and capacity (initially six per state). Grants use Lagos dates with an exclusive end date. The owner pays via platform Paystack. Only signed successful webhooks activate placements. If another payment fills the last slot first, review the payment manually in Admin. A suspension or state change flags the placement for follow-up. No automatic refunds. Configure a billing+<hotel ID>@ghms.ng mailbox alias for Paystack when the owner has no email.
 
+### Directory response checks
+
+The guest server reads public cards in batches of up to 100 IDs. It checks
+publication status on each read and checks both coordinates for nearby
+results. Search scratch space and small render buffers can be reused.
+No changes to booking, prices, ranking weights or availability checks.
+
+Run `go test -run '^$' -bench '^BenchmarkGuestResponse$' -benchmem -benchtime=120x -count=3 -cpu=2 ./internal/cloud`.
+For the comparison copy guest_response_test.go to the same package on
+73fe327. Deterministic 8,000 hotels (SQL sequence 1..8000), warm in-process
+HTTP, Go 1.24.6 linux/amd64, modernc SQLite v1.38.2, AMD EPYC 9V74,
+about 9.7 GiB visible, virtual 20 GiB volume. No network or live guests.
+Median of three per-run p50 / p95 / p99 (microseconds) / bytes allocated per request.
+
+| Request | Before | After |
+|---|---|---|
+| Home | 1681 / 5101 / 9557 / 292440 | 1693 / 6688 / 14141 / 190029 |
+| Browse | 3716 / 8326 / 13241 / 748734 | 2666 / 7064 / 10126 / 344446 |
+| Town | 4475 / 10283 / 22489 / 615736 | 2744 / 7584 / 11888 / 402956 |
+| Hotel | 1790 / 6325 / 8356 / 417870 | 1434 / 4363 / 7087 / 212414 |
+| Suggest | 2990 / 5944 / 13071 / 710436 | 1219 / 1764 / 4886 / 93430 |
+
+Home showed worse tail times despite fewer allocated bytes. Recheck under
+controlled mixed load before drawing conclusions. These short runs on a
+shared host cannot establish a production latency or capacity guarantee.
+
 ### Directory operations
 
 Admin → Directory handles listing verification, hiding with a reason, guest reports, demo leads and referral days (default 0). The reward in effect on registration is used after the first paid bill. The owner's Listing and reviews tab shows the referral URL and 30 days of aggregate activity. Counts are batched once per minute and may lose the last minute on restart.
