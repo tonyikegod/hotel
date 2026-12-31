@@ -57,9 +57,10 @@ func (t *PayrollLine) plus(l PayrollLine) {
 
 // payrollShares is, for each payroll journal and its reversal, what each
 // department has in each account.
-func payrollShares(q queryer) (map[int64]map[string]map[string]int64, error) {
+func payrollShares(q queryer, from, to string) (map[int64]map[string]map[string]int64, error) {
 	rows, err := q.Query(`SELECT j.id, p.centre, p.gross_kobo, p.employer_kobo FROM payroll_lines p
-		JOIN journals j ON j.id = p.journal_id OR j.reversal_of = p.journal_id`)
+		JOIN journals j ON j.id = p.journal_id OR j.reversal_of = p.journal_id
+		WHERE j.status = 'posted' AND j.date >= ? AND j.date < ?`, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (h *Hotel) Payroll(ctx context.Context, month string) (Payroll, error) {
 	if err != nil {
 		return p, invalid("choose a month")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return p, err
 	}
@@ -136,11 +137,12 @@ func (h *Hotel) Payroll(ctx context.Context, month string) (Payroll, error) {
 // salariesElsewhere is what a month's books have as salaries that no payroll
 // wrote.
 func (h *Hotel) salariesElsewhere(tx *sql.Tx, first time.Time) (int64, error) {
-	pay, err := payrollShares(tx)
+	from, to := first.Format(dateLayout), first.AddDate(0, 1, 0).Format(dateLayout)
+	pay, err := payrollShares(tx, from, to)
 	if err != nil {
 		return 0, err
 	}
-	list, err := h.totals(tx, first.Format(dateLayout), first.AddDate(0, 1, 0).Format(dateLayout))
+	list, err := h.totals(tx, from, to)
 	if err != nil {
 		return 0, err
 	}

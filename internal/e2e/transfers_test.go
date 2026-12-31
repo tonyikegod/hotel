@@ -520,6 +520,8 @@ func TestFrontDeskQRAndSelfService(t *testing.T) {
 	_, page, _ := bookByTransfer(t, ts.URL, "deskqr", rt["id"], in, out, "q1", "=HYPERLINK(1)")
 	x := transferItems(owner)[0]
 	ref := x["booking_ref"].(string)
+	// The month it was booked in: three hours on, late on the last day, is the next (T239).
+	month := clock.now().In(time.FixedZone("WAT", 3600)).Format("2006-01")
 	// Found by code (however it's typed) and phone; not by one alone, nor at another hotel.
 	if code, to := find("deskqr", " "+strings.ToLower(strings.TrimPrefix(ref, "BK-")), "+234 803 123 4567"); code != 303 || to != page {
 		t.Fatal("find my booking", code, to)
@@ -575,11 +577,11 @@ func TestFrontDeskQRAndSelfService(t *testing.T) {
 	}
 
 	// A month for the accounts, safe to open in a spreadsheet.
-	res, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+clock.now().Format("2006-01"), "", owner.token, "", nil)
+	res, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+month, "", owner.token, "", nil)
 	if res.StatusCode != 200 || !strings.Contains(body, "'=HYPERLINK") || !strings.Contains(body, "90000.00") || !strings.Contains(body, "Cancelled by guest") {
 		t.Fatal(res.StatusCode, body)
 	}
-	if _, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+clock.now().Format("2006-01"), "", other.token, "", nil); strings.Contains(body, ref) {
+	if _, body := send(t, "GET", ts.URL+"/owner/api/transfers.csv?month="+month, "", other.token, "", nil); strings.Contains(body, ref) {
 		t.Fatal("another hotel's list")
 	}
 

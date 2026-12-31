@@ -121,7 +121,7 @@ type SharingRules struct {
 // ShareRules lists the versions of the sharing rules.
 func (h *Hotel) ShareRules(ctx context.Context) (SharingRules, error) {
 	var out SharingRules
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -359,22 +359,39 @@ type CentreReport struct {
 	ProfitPAR  int64 `json:"profit_par_kobo"`
 }
 
+// payrollMatches compares the unsigned allocations with either the expense
+// or its reversal. Subtract each amount so a bad total cannot wrap around.
+func payrollMatches(posted int64, parts map[string]int64) bool {
+	remaining := abs64(posted)
+	for _, k := range parts {
+		if k < 0 || k > remaining {
+			return false
+		}
+		remaining -= k
+	}
+	return remaining == 0
+}
+
 // ProfitByCentre works a period out.
 func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreReport, error) {
 	out := CentreReport{From: from, To: to, Centres: []CentreProfit{}, Rules: []ShareRule{}}
 	if _, _, err := h.period(from, to); err != nil {
 		return out, err
 	}
-	sum, err := h.Report(ctx, from, to)
-	if err != nil {
-		return out, err
-	}
-	out.RoomsSold, out.RoomsAvail = sum.SoldRoomNights, sum.AvailableRoomNights
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
 	defer tx.Rollback()
+	// Count only nights on the same snapshot as the books. The full
+	// performance report also groups folio receipts and POS sales.
+	if err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM rooms WHERE active = 1) * CAST(julianday(?2) - julianday(?1) AS INTEGER),
+		COALESCE(SUM(CAST(julianday(min(check_out, ?2)) - julianday(max(check_in, ?1)) AS INTEGER)), 0)
+		FROM bookings WHERE check_in < ?2 AND check_out > ?1 AND check_out > check_in
+		AND status NOT IN ('cancelled', 'no_show', 'hold')`, from, to).Scan(&out.RoomsAvail, &out.RoomsSold); err != nil {
+		return out, err
+	}
 	accounts, err := chart(tx)
 	if err != nil {
 		return out, err
@@ -394,13 +411,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 		place[c.Key] = i
 	}
 	ruleOn := func(date string) int {
-		n := -1
-		for i, r := range rules {
-			if r.FromDate <= date {
-				n = i
-			}
-		}
-		return n
+		return sort.Search(len(rules), func(i int) bool { return rules[i].FromDate > date }) - 1
 	}
 	split := make([]map[string][]ShareLine, len(rules))
 	for i, r := range rules {
@@ -420,7 +431,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 		rule int
 		key  string
 	}
-	give := func(into map[cell]int64, heaps map[heap]int64) {
+	give := func(into map[cell]int64, heaps map[heap]int64, sharedBy map[int]int64) {
 		for hp, k := range heaps {
 			if c, own := ownCentre(hp.key); own {
 				i, ok := place[c]
@@ -448,10 +459,13 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 					c = place[centreNone]
 				}
 				into[cell{c, hp.key}] += part
+				if sharedBy != nil && c == place[centreShared] {
+					sharedBy[hp.rule] += part
+				}
 			}
 		}
 	}
-	pay, err := payrollShares(tx)
+	pay, err := payrollShares(tx, from, to)
 	if err != nil {
 		return out, err
 	}
@@ -473,6 +487,9 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 					if l.Kobo < 0 {
 						sign = -1
 					}
+					if !payrollMatches(l.Kobo, own) {
+						return out, errors.New("department salaries do not match the posted journal")
+					}
 					for c, k := range own {
 						i, ok := place[c]
 						if !ok {
@@ -481,6 +498,9 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 						books[cell{i, l.Key}] += sign * k
 						if c == centreShared {
 							sharedBy[rule] += sign * k
+							if k != 0 {
+								used[rule] = true
+							}
 						}
 					}
 					continue
@@ -490,15 +510,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 			used[rule] = true
 		}
 	}
-	give(books, heaps)
-	for hp, k := range heaps {
-		if hp.rule < 0 {
-			continue
-		}
-		one := map[cell]int64{}
-		give(one, map[heap]int64{hp: k})
-		sharedBy[hp.rule] += one[cell{place[centreShared], hp.key}]
-	}
+	give(books, heaps, sharedBy)
 	for i, r := range rules {
 		if used[i] {
 			out.Rules = append(out.Rules, r)
@@ -516,7 +528,7 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 			ph[heap{ruleOn(month + "-01"), key}] += k
 		}
 	}
-	give(plan, ph)
+	give(plan, ph, nil)
 
 	list2 := make([]CentreProfit, len(known))
 	for i, c := range known {
@@ -586,10 +598,18 @@ func (h *Hotel) ProfitByCentre(ctx context.Context, from, to string) (CentreRepo
 }
 
 func perRoom(k int64, n int) int64 {
-	if k < 0 {
-		return -perRoom(-k, n)
+	if n <= 0 {
+		return 0
 	}
-	return (k + int64(n)/2) / int64(n)
+	d := int64(n)
+	q, r := k/d, k%d
+	if abs64(r) >= d-abs64(r) {
+		if r < 0 {
+			return q - 1
+		}
+		return q + 1
+	}
+	return q
 }
 
 func (p *CentreProfit) finish() {

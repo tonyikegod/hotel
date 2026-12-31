@@ -42,6 +42,13 @@ func (f Facts) Town(name string) (Facts, bool) {
 			return t, true
 		}
 	}
+	if key := Key(name); key != "" { // "port-harcourt", as in an address (T238)
+		for _, t := range f.Towns {
+			if Key(t.Name) == key {
+				return t, true
+			}
+		}
+	}
 	return Facts{}, false
 }
 
@@ -200,6 +207,34 @@ func (g *Store) Links(ctx context.Context, part int) ([]Link, error) {
 func (g *Store) Parts(ctx context.Context) (n int) {
 	g.DB.QueryRowContext(ctx, `SELECT coalesce((max(id)-1)/5000+1,0) FROM hotels WHERE `+live).Scan(&n)
 	return n
+}
+
+// PartDates is when each piece of Links last changed, so a search engine
+// reads again only the pieces that did. Piece 0 also holds the states and
+// towns, which change with any hotel.
+func (g *Store) PartDates(ctx context.Context) map[int]string {
+	out, err := keep(ctx, g, "part dates", func(ctx context.Context) (map[int]string, error) {
+		out := map[int]string{}
+		rows, err := g.DB.QueryContext(ctx, `SELECT (id-1)/5000,max(updated_at) FROM hotels WHERE `+live+` GROUP BY 1`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var part int
+			var at string
+			if err := rows.Scan(&part, &at); err != nil {
+				return nil, err
+			}
+			out[part] = at
+			out[0] = max(out[0], at)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		return nil // no date is better than a wrong one
+	}
+	return out
 }
 
 // Changed is the hotels' pages that changed after a point, oldest first, so

@@ -479,6 +479,17 @@ def count_taps(browser, base, width=360):
     return rows
 
 
+def accounts_page(pg, name):
+    """Open a page of Accounts the way a person does: its group, then the page."""
+    groups = {"Overview": "Overview", "Statements": "Results", "Departments": "Results", "Budget": "Results", "Companies": "Owing", "Suppliers": "Owing", "Bank": "Bank and pay",
+              "Salaries": "Bank and pay", "Stock value": "Stock and equipment", "Equipment": "Stock and equipment"}
+    group = groups.get(name, "The books")
+    pg.locator(".ac-tabs button", has_text=group).first.click(); pg.wait_for_timeout(300)
+    sub = pg.locator(".ac-sub button:visible", has_text=name)
+    if sub.count(): sub.first.click()
+    pg.wait_for_timeout(500)
+
+
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 

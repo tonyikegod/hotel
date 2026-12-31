@@ -13,7 +13,7 @@ real hotel.
 """
 import argparse, datetime, os, random, sqlite3, subprocess, sys, tempfile, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from uicheck import free_port
+from uicheck import accounts_page, free_port
 from workday import API, PW, bad, check
 import workday
 from playwright.sync_api import sync_playwright
@@ -77,7 +77,7 @@ try:
             small = pg.evaluate("[...document.querySelectorAll('main button, main input, main select')].filter(e => e.offsetParent && e.type !== 'radio' && e.type !== 'checkbox' && e.getBoundingClientRect().height < 43.5).map(e => (e.textContent || e.placeholder).trim().slice(0, 30))")
             if small: wide.append(f"{name}: small to tap: {small[:4]}")
             if a.shots: pg.screenshot(path=f"{a.shots}/{name}.png", full_page=True)
-        def tab(name): pg.click(f".ac-tabs button:has-text('{name}')"); pg.wait_for_timeout(500)
+        def tab(name): accounts_page(pg, name)
         data = lambda e: pg.evaluate("e => { const d = Alpine.$data(document.body); return new Function('d', 'return ' + e)(d); }", e)
         shot("1-overview-new")
 

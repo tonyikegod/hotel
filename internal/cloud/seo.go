@@ -402,10 +402,16 @@ func (s *Server) sitemapMain(w http.ResponseWriter, r *http.Request) {
 	}
 	var b bytes.Buffer
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-	one := func(path string) { fmt.Fprintf(&b, "<sitemap><loc>%s</loc></sitemap>", s.cfg.PublicURL+path) }
-	one("/sitemap-pages.xml")
+	one := func(path, updated string) {
+		if updated != "" {
+			updated = "<lastmod>" + html.EscapeString(updated) + "</lastmod>"
+		}
+		fmt.Fprintf(&b, "<sitemap><loc>%s</loc>%s</sitemap>", s.cfg.PublicURL+path, updated)
+	}
+	one("/sitemap-pages.xml", "") // jobs and hotels that joined: no one true date
+	dates := s.guide.PartDates(r.Context())
 	for i := 0; i < max(1, s.guide.Parts(r.Context())); i++ {
-		one(fmt.Sprintf("/sitemap-directory/%d.xml", i))
+		one(fmt.Sprintf("/sitemap-directory/%d.xml", i), dates[i])
 	}
 	b.WriteString("</sitemapindex>")
 	sendXML(w, b.Bytes())

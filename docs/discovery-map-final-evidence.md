@@ -20,7 +20,7 @@ structured data. Their documents still stand.
 | Asked for | Done |
 |---|---|
 | Coverage with clear denominators, by state, LGA and town | Console → Map → **Numbers and lists of work**; `hms search truth`. Each number says what it is a part of. Records are not hotels: it also gives the fewest hotels there can be if every possible double is one |
-| Lists of work | 13 lists, the most harmful to a guest first, with their number, a page and a file. `hms search work` |
+| Lists of work | 14 lists, the most harmful to a guest first, with their number, a page and a file. `hms search work` |
 | False precision refused | "The building" is refused when a position is rounded to about 100 m, is the middle of a town or area on our map, or was given to three or more hotels. It may still be approved as the street. Older ones are listed under **Look again** as "Not exact" |
 | Unknown is never exact | A position nobody said is the building is now shown as "about", also when nothing at all was written down about it |
 | Nigerian street names | "Dr. Nnamdi Azikwe Rd" finds "Nnamdi Azikiwe Road", also Murtala Mohammed/Muhammad, First/1st, Express Way, Bye Pass, Chief, Alhaji, Engr. "General Hospital Road" and "Hospital Road" stay two. It only finds proposals; a person approves |
@@ -104,6 +104,20 @@ about 24 bytes a placed hotel. None is named by a guest's position.
 | Phones, slow networks, Safari, Firefox, screen reader | not done | only Chromium was used |
 | Search Console | needs the owner's export | the site map's own tests pass; indexing can't be seen from here |
 | Older positions no approval stands behind | the owner decides: keep showing them, say "about", or hide them | they are the second list of work |
+
+### Seen on ghms.ng after it went live (T234)
+
+Looked at as a guest, without signing in, 31 December 2026, 14:38 Lagos time.
+
+- **No hotel in Nigeria has a checked position on the public map.** The whole
+  country's view has numbers and no pin. So no distance can be given anywhere,
+  and "near me" and "close to a place" go by address. The pin desk comes before
+  the audit: there is nothing to audit yet.
+- The place finder didn't know "Murtala Muhammed", because the map writes
+  "Mohammed", and offered eight places called just "Market". Both put right.
+- At least four hotels in Ikeja give one and the same address, 5 Henry Adefowope
+  Crescent, probably that of the site they were listed on. There is now a list
+  of work for three or more hotels at one address.
 
 ## 6. Tests
 

@@ -100,6 +100,10 @@ func (w *receiptPDFWriter) start() {
 	w.page = &receiptPDFPage{}
 	w.pages = append(w.pages, w.page)
 	w.y = w.paper.margin
+	if !w.paper.thermal {
+		fmt.Fprintf(&w.page.body, "q 0.09 0.23 0.18 rg %.2f %.2f %.2f 3 re f Q\n", w.paper.margin, w.y, w.paper.width-2*w.paper.margin)
+		w.y += 13
+	}
 }
 
 func (w *receiptPDFWriter) finish() {
@@ -112,7 +116,7 @@ func (w *receiptPDFWriter) finish() {
 func (w *receiptPDFWriter) ensure(height float64) {
 	if w.y+height+w.paper.margin > w.paper.height {
 		w.start()
-		w.text("Payment receipt - continued", w.paper.font, true)
+		w.text("Hotel receipt - continued", w.paper.font, true)
 		w.rule()
 	}
 }
@@ -235,7 +239,11 @@ func (w *receiptPDFWriter) centered(value string, size float64, bold bool) {
 func (w *receiptPDFWriter) section(title string) {
 	w.ensure(w.paper.font*1.55 + 12)
 	width := w.paper.width - 2*w.paper.margin
-	fmt.Fprintf(&w.page.body, "q 0.93 g %.2f %.2f %.2f %.2f re f 0 g Q\n", w.paper.margin, w.y, width, w.paper.font*1.55+3)
+	fill := "0.93 g"
+	if !w.paper.thermal {
+		fill = "0.92 0.95 0.93 rg"
+	}
+	fmt.Fprintf(&w.page.body, "q %s %.2f %.2f %.2f %.2f re f 0 g Q\n", fill, w.paper.margin, w.y, width, w.paper.font*1.55+3)
 	w.y += 2
 	w.centered(title, w.paper.font, true)
 	w.y += 5
@@ -292,6 +300,9 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 	w.start()
 	w.drawLogo()
 	titleSize := paper.font + 5
+	if !paper.thermal {
+		titleSize = 21
+	}
 	w.centered(rc.Tenant.Name, titleSize, true)
 	for _, value := range []string{rc.Contact.Address, rc.Contact.Phone} {
 		if value != "" {
@@ -306,7 +317,13 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 	w.centered(title, paper.font+2, true)
 	w.y += 4
 	w.centered("NET AMOUNT RECEIVED", paper.font, false)
-	w.centered(Naira(rc.Paid), paper.font+5, true)
+	amountSize := paper.font + 5
+	if !paper.thermal {
+		amountSize = 26
+		w.page.body.WriteString("0.09 0.23 0.18 rg\n")
+	}
+	w.centered(Naira(rc.Paid), amountSize, true)
+	w.page.body.WriteString("0 g\n")
 	w.text("Booking status: "+rc.State().Title, paper.font, false)
 	w.rule()
 	b := rc.Booking
@@ -317,7 +334,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 	w.row("Check-in", prettyDate(b.CheckIn))
 	w.row("Check-out", prettyDate(b.CheckOut))
 	w.rule()
-	w.section("PAYMENT HISTORY")
+	w.section("PAYMENT AND CHARGE HISTORY")
 	if len(rc.Lines) == 0 {
 		w.text("No payment recorded yet", paper.font, false)
 	}
@@ -337,11 +354,16 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		w.row("Refunds recorded", Naira(rc.Refunded))
 	}
 	w.row("Net paid", Naira(rc.Paid))
+	if rc.Company != 0 {
+		w.row("Charged to company", Naira(rc.Company))
+	}
 	switch {
 	case rc.Balance > 0:
 		w.row("Left to pay", Naira(rc.Balance))
 	case rc.Balance < 0:
 		w.row("Owed to guest", Naira(rc.Owed()))
+	case rc.Company != 0 && !rc.Ended():
+		w.text("NO GUEST BALANCE DUE", paper.font+1, true)
 	case len(rc.Lines) > 0 && !rc.Ended():
 		w.text("PAID IN FULL", paper.font+1, true)
 	}
@@ -352,7 +374,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		w.centered("SECURITY FINGERPRINT", paper.font-1, false)
 		w.centered(rc.Fingerprint, paper.font, true)
 		w.text(rc.VerifyURL, paper.font-1, false)
-		w.text("Compare current amounts and fingerprint.", paper.font-1, false)
+		w.text("Compare current amounts and fingerprint. This confirms hotel records, not bank settlement.", paper.font-1, false)
 	}
 	w.securityBand(rc)
 	w.centered("Updated "+rc.Printed+" WAT", paper.font-1, false)

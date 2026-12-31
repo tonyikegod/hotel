@@ -37,6 +37,7 @@ GET /api/v1/accounts/stock-openings/{id}  +admin -frontdesk -housekeeping -pos -
 GET /api/v1/accounts/stock-policy  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/stock-value  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/summary  +admin -frontdesk -housekeeping -pos -kitchen -store
+GET /api/v1/accounts/todo  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/unbilled  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/written  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/accounts/written/{id}  +admin -frontdesk -housekeeping -pos -kitchen -store

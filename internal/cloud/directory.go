@@ -486,7 +486,7 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 		out = append(out, h)
 	}
 	order := q.Get("sort")
-	explicit := order == "price" || order == "price_desc" || order == "rating" || order == "name" || (order == "distance" && near)
+	explicit := order == "price" || order == "price_desc" || order == "rating" || order == "reviews" || order == "name" || (order == "distance" && near)
 	sort.SliceStable(out, func(i, j int) bool {
 		x, y := &out[i], &out[j]
 		switch order {
@@ -505,6 +505,10 @@ func (s *Server) matches(q url.Values) ([]listing, error) {
 				return x.Rating > y.Rating
 			}
 			if x.Rating > 0 && x.Reviews != y.Reviews {
+				return x.Reviews > y.Reviews
+			}
+		case "reviews":
+			if x.Reviews != y.Reviews {
 				return x.Reviews > y.Reviews
 			}
 		case "name":
@@ -559,6 +563,13 @@ func (s *Server) directoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/route", s.drivingRoute)
 	m.HandleFunc("GET /hotels/{state}/{city}", s.landing)
 	m.HandleFunc("GET /hotels/{state}", s.landing)
+	m.HandleFunc("GET /hotels", func(w http.ResponseWriter, r *http.Request) { // T238
+		to := "/find"
+		if guideOn() {
+			to = "/directory"
+		}
+		http.Redirect(w, r, to, http.StatusFound)
+	})
 	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		// Claim and stop pages carry noindex, so search engines may read them
 		// and see it; blocking them here would hide the noindex and leave them
@@ -710,8 +721,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		return false
 	}
 	if state := r.PathValue("state"); state != "" {
-		if !states[state] {
-			http.NotFound(w, r)
+		if s.placeAddress(w, r) {
 			return false
 		}
 		city := r.PathValue("city")
@@ -883,6 +893,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Facilities"], d["Has"] = guide.Facilities, ","+q.Get("has")+","
 		_, dated := s.stayWanted(q)
 		d["Dated"] = dated
+		d["StayLine"], d["Quick"] = stayLine(q, s.now()), quickFacilities
 	}
 	if guideOn() && e == nil {
 		s.addGuide(r, asked, q, find, d)

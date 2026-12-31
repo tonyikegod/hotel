@@ -8,7 +8,7 @@ It starts its own demo hotel in a temporary folder. Never a real one.
 """
 import argparse, datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from uicheck import USERS, free_port
+from uicheck import USERS, accounts_page, free_port
 
 bad = []
 
@@ -58,7 +58,7 @@ def main():
                 press = lambda t: (pg.locator(f"button:has-text('{t}'):visible").first.click(), pg.wait_for_timeout(700))
                 pg.goto(base + "/"); pg.fill("input[autocomplete=username]", "admin"); pg.fill("input[type=password]", USERS["admin"]); pg.click("form button"); pg.wait_for_timeout(1000)
                 pg.wait_for_selector("#staff-menu", state="attached"); pg.goto(base + "/#/accounts"); pg.wait_for_selector(".ac-eq")
-                tab = lambda: pg.locator(".ac-tabs button", has_text="Bank").click()
+                tab = lambda: accounts_page(pg, "Bank")
                 tab(); pg.wait_for_timeout(800); shot("empty")
                 check("it says how to begin", "None yet" in body()); press("Check a statement")
                 f = pg.locator("input[type=file]:visible")

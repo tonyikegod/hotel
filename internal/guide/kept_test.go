@@ -175,7 +175,8 @@ func TestFindPlace(t *testing.T) {
 		hotel      int
 		lat, lng   float64
 	}{{"Palm Junction", "bus_station", 0, 6.60, 3.34}, {"Murtala Muhammed International Airport", "aerodrome", 0, 6.577, 3.321}, {"University of Lagos", "university", 0, 6.519, 3.398},
-		{"University of Lagos", "university", 0, 6.520, 3.399}, {"Palm Hotel", "hotel", 1, 6.6, 3.3}, {"Palm Estate", "neighbourhood", 2, 9.06, 7.49}, {"Airport Road Market", "marketplace", 0, 6.33, 5.62}} {
+		{"University of Lagos", "university", 0, 6.520, 3.399}, {"Palm Hotel", "hotel", 1, 6.6, 3.3}, {"Palm Estate", "neighbourhood", 2, 9.06, 7.49}, {"Airport Road Market", "marketplace", 0, 6.33, 5.62},
+		{"Market", "marketplace", 0, 6.6, 3.35}, {"Murtala Park", "park", 0, 13.6, 9.9}, {"Muhammadu Buhari Stadium", "stadium", 0, 6.61, 3.36}} {
 		if _, err := g.DB.Exec(`INSERT INTO map_places(name,name_key,kind,hotel,lat_e6,lng_e6) VALUES(?,?,?,?,?,?)`, p.name, Key(p.name), p.kind, p.hotel, int64(p.lat*1e6), int64(p.lng*1e6)); err != nil {
 			t.Fatal(i, err)
 		}
@@ -183,6 +184,12 @@ func TestFindPlace(t *testing.T) {
 	for _, c := range []struct{ q, state, want string }{
 		{"airport", "", "Murtala Muhammed International Airport, Airport Road Market"},
 		{"murtala air", "", "Murtala Muhammed International Airport"},
+		{"murtala mohammed", "", "Murtala Muhammed International Airport"}, // the map writes it another way
+		{"murtala moham", "Lagos", "Murtala Muhammed International Airport"},
+		{"univarsity of lagos", "", "University of Lagos"},
+		{"murtala", "", "Murtala Muhammed International Airport, Murtala Park"}, // the one far from every town last
+		{"market", "", "Airport Road Market"},                                   // one called just that helps nobody
+		{"stadion of kano", "", ""},
 		{"UNIVERSITY of lag", "", "University of Lagos"}, // drawn twice, said once
 		{"palm", "", "Palm Junction, Palm Estate"},       // a place to stay is no landmark
 		{"palm", "FCT", "Palm Estate, Palm Junction"},    // the state being looked at first

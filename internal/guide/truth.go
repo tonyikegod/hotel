@@ -28,6 +28,7 @@ var WorkKinds = []WorkKind{
 	{"wrong", "Positions with something against them", "Guests are sent there now"},
 	{"audit", "Positions no approval stands behind", "Shown, but nobody can say who checked it"},
 	{"town", "Addresses that name another place", "It may be listed in the wrong town or state"},
+	{"shared", "Three or more hotels at one address", "The address may be the website’s it was copied from, not the hotel’s"},
 	{"doubles", "Records that may be one hotel", "Guests see it twice"},
 	{"proof", "Checked, but not how", "The approval doesn’t say who, when or how"},
 	{"waiting", "Proposed positions to check", "One look puts the hotel on the map"},
@@ -91,6 +92,10 @@ func (g *Store) known(ctx context.Context) ([]fact, error) {
 		if err != nil {
 			return nil, err
 		}
+		crowd, err := g.sharedAddresses(ctx)
+		if err != nil {
+			return nil, err
+		}
 		rows, err := g.DB.QueryContext(ctx, outcomesSQL("public")+`, ok AS (SELECT p.hotel_id,p.decided_by,p.decided_at,p.review_note!='' OR p.evidence!='' said,
 		  (SELECT count(*) FROM pin_checks c WHERE c.pin_id=p.id AND c.created_at>=p.decided_at AND c.verdict='agree') agrees
 		  FROM pins p WHERE p.status='approved')
@@ -126,6 +131,7 @@ func (g *Store) known(ctx context.Context) ([]fact, error) {
 			is(rate, knowsRate)
 			is(wrong[f.id] != "", workBit["wrong"])
 			is(town[f.id] != "", workBit["town"])
+			is(crowd[f.id] != 0, workBit["shared"])
 			is(same[f.id] != 0, workBit["doubles"])
 			is(f.outcome == "audit", workBit["audit"])
 			is(f.outcome == "review", workBit["waiting"])
@@ -144,6 +150,36 @@ func (g *Store) known(ctx context.Context) ([]fact, error) {
 		}
 		return out, rows.Err()
 	})
+}
+
+// sharedAddresses is the public hotels whose street address three or more
+// give, letter for letter but for commas and capitals.
+func (g *Store) sharedAddresses(ctx context.Context) (map[int64]int, error) {
+	rows, err := g.DB.QueryContext(ctx, `SELECT id,address,state FROM hotels WHERE `+live+` AND address_ok=1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	at := map[string][]int64{}
+	for rows.Next() {
+		var id int64
+		var address, state string
+		if err := rows.Scan(&id, &address, &state); err != nil {
+			return nil, err
+		}
+		if k := Key(address); strings.ContainsAny(k, "0123456789") { // "Aba Road" has room for many
+			at[state+"|"+k] = append(at[state+"|"+k], id)
+		}
+	}
+	out := map[int64]int{}
+	for _, ids := range at {
+		if len(ids) >= sharedSpot {
+			for _, id := range ids {
+				out[id] = len(ids)
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 // doubles gives each public record in an undecided pair the lowest number of

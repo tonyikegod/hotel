@@ -767,6 +767,32 @@ input,select,textarea{border-radius:12px}
   .ops-repair>.row>.btn{flex:1 1 120px}
 }
 
+/* ==== Lists as cards, and long rows of choices as one list, on a phone (T236) ==== */
+p a:not(.btn){text-decoration:underline}
+.seg.wide{display:flex;width:max-content;max-width:100%;margin:0 0 18px}
+.pick{display:none;margin:12px 0 16px}.picks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 0;border-top:1px solid var(--line)}.line small{display:block;color:var(--text-2)}
+form[id^=f-]{scroll-margin:90px}
+.more{margin-top:12px}.more .form{margin-top:12px}
+.cards .go{width:32px;color:var(--text-2)}.cards tr.click:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media screen and (max-width:600px){
+ .tablewrap td,.tablewrap th{padding-left:6px;padding-right:6px}
+ .pick{display:block}.pick select{width:100%}.picks{display:none}
+ .seg.wide{width:100%}.seg.wide button{flex:1;padding:0 6px}
+ .cards,.cards tbody,.cards tr,.cards td{display:block;width:100%}
+ .cards tr:has(th){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .cards tr{display:flex;flex-direction:column;position:relative;padding:12px 0;border-bottom:1px solid var(--line)}
+ .cards td{padding:3px 0;border:0;text-align:left;white-space:normal;min-width:0}
+ .cards td[data-label]{text-align:right}
+ .cards td[data-label]::before{content:attr(data-label);float:left;margin-right:16px;color:var(--text-2);font-weight:400;font-size:var(--t-small)}
+ .cards td:first-child:not([data-label]),.cards td.title{order:-1;padding-right:38%;text-align:left;font-weight:600}
+ .cards td.title::before,.cards td.sum::before{display:none}
+ .cards td.sum{position:absolute;top:12px;right:0;width:auto;font-weight:600}.cards tr:has(.go) td.sum{right:26px}
+ .cards td.tick{position:absolute;top:8px;left:0;width:auto;z-index:1}.cards td.tick:first-child{padding-right:0}.cards tr:has(.tick) td.title{padding-left:36px}
+ .cards td.title{min-height:30px}.cards tr.total td{border:0}
+ .cards td.none,.cards td.off{display:none}.cards td.go{position:absolute;top:12px;right:0;width:auto}
+}
+@media(max-width:360px){.stat{padding:12px}.stat .v{font-size:18px;letter-spacing:-.03em}} /* ₦21,588,000 fits half a small phone */
 /* One receipt template for preview and print; no external assets. */
 .receipt-preview{display:block;position:fixed;inset:0;z-index:5000;overflow:auto;background:var(--bg,#e8edf1);padding:16px;color:var(--text,#17232c)}
 .receipt-toolbar{max-width:640px;margin:0 auto 20px;padding:16px;border-radius:12px;background:var(--panel,#fff);border:1px solid var(--line,#ccd5db);display:grid;gap:10px}

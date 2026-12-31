@@ -2,7 +2,9 @@
 // names, limits and current values) in the same form, even in the dialog.
 (() => {
   const form = document.querySelector('form.trip,form.sbar');
-  if (!form || !window.HTMLDialogElement?.prototype.showModal) return;
+  if (!form) return;
+  // An old browser without dialogs: every field in the open, as they were.
+  if (!window.HTMLDialogElement?.prototype.showModal) { form.classList.remove('trip-ready'); return; }
   const home = form.classList.contains('trip');
   const field = key => form.elements.namedItem(key);
   const [arrival, departure, adults, children, rooms] =
@@ -74,7 +76,7 @@
   };
 
   const trigger = form.querySelector('.trip-more,.sbar-more') || action('', 'sbar-more', null);
-  if (!home) form.insertBefore(trigger, form.querySelector('button:not([type])'));
+  if (!trigger.parentNode) form.insertBefore(trigger, form.querySelector('button:not([type])'));
   const panel = node('dialog', 'stay-picker');
   panel.id = 'stay-options';
   panel.setAttribute('aria-labelledby', 'stay-title');
@@ -140,7 +142,6 @@
   panel.append(head, body, footer);
   form.append(panel);
   form.classList.add('trip-ready');
-  form.classList.remove('slim');
   if (home) form.classList.add('compact');
   trigger.setAttribute('aria-controls',panel.id);
   trigger.setAttribute('aria-haspopup','dialog');
@@ -263,28 +264,20 @@
         all.before(link);
       }
     }
-    const shelf = node('div','stay-filters');
+    // The page has them already, so nothing moves when this arrives (T238).
     const checks = [...form.elements].filter(x => x.name === 'has');
-    for (const key of ['power','wifi','pool','parking','ac']) {
-      const c = checks.find(x => x.value === key);
-      if (!c) continue;
-      const button = action(c.closest('label').textContent.trim(), '', () => {
+    for (const button of document.querySelectorAll('.stay-filters button')) {
+      const c = checks.find(x => x.value === button.dataset.has);
+      if (!c) { button.remove(); continue; }
+      button.onclick = () => {
         c.checked = !c.checked;
         sync();
         form.requestSubmit();
-      });
+      };
       function sync() { button.setAttribute('aria-pressed',String(c.checked)); }
       sync();
       c.addEventListener('change',sync);
       addEventListener('pageshow',sync);
-      shelf.append(button);
-    }
-    if (shelf.childElementCount) {
-      // On a phone the buttons and quick filters share one row to swipe (T224).
-      const tools = form.nextElementSibling, phone = matchMedia('(max-width:860px)');
-      const put = () => { if (phone.matches) tools?.append(shelf); else tools?.after(shelf); };
-      put();
-      phone.addEventListener('change',put);
     }
   }
 })();

@@ -326,7 +326,14 @@ staying, cancelled…), what was paid back, and what the hotel still owes them.
 - **From the front desk (T190).** Admin and front desk staff answer the same
   requests in the staff app under **Guest help**; the menu shows how many are
   waiting. The hotel sees which person answered, the guest sees only the
-  hotel. A hotel PC needs the internet for this screen and nothing else.
+  hotel. The inbox has a separate private-note composer and protects
+  unsent text when switching requests. If a send may have arrived but the
+  connection dropped, retry the exact action from the same tab; it is not
+  sent twice. A stale conversation is refreshed without losing the draft.
+  Drafts stay in this signed-in session only and are cleared on logout.
+  A hotel PC needs the internet for this screen and nothing else.
+  Run the dependency-free UI regression suite with
+  `node --test tools/test_guest_help_ux.js`.
 - **A link in the wrong hands.** Staff or the owner can replace a booking's
   private link. The old one stops working at once and the new one goes to the
   phone or email on the booking, at most three times a day.
@@ -476,6 +483,15 @@ because the page and its photos are kept on the VPS.
   rules (this was "Policies").
 - **Map link:** a `https://` link, for example from Google Maps' Share
   button. Without one, **View on map** searches Google Maps for the address.
+- **Social links (T239):** under **Settings → Your web address and social
+  links**: Facebook, Instagram, X, TikTok, YouTube, LinkedIn, Threads, Snapchat,
+  Pinterest and Telegram. The owner types the page's name or pastes its link;
+  only that network's own address is accepted, and tracking is cut off. Each
+  shows under **Follow us** on the hotel's page and goes to search engines as
+  `sameAs`. API: `GET` and `POST /owner/api/social`.
+- **The Settings page (T239)** is grouped rows (hotel computer, page and bookings,
+  messages, passwords, records). Each says its state and opens on a click. A
+  hotel computer that never connected is first and open.
 - **WhatsApp number:** written the usual way (0803 123 4567). It adds a
   **Chat on WhatsApp** button with a ready-made first message. While online
   booking is paused, the notice offers it too.
@@ -991,9 +1007,16 @@ notifications. It checks every 15 seconds; there is nothing to set up. The
 browser tab shows the count too, for example "(2) Palm View · HMS". Open the
 bell to see the last week's notifications:
 
-- Press one to go to the booking, room or page it is about. That also marks
-  it as read.
+- Press one to go straight to the booking, room or page it is about.
+  Marking it read happens in the background; a slow connection never
+  blocks opening the page.
 - **Mark all as read**, or **×** to remove one from your own list.
+- **Refresh** checks immediately. An unreachable server shows a warning
+  rather than an empty or falsely up-to-date list. Slow polls are not
+  started on top of one another, and older responses cannot undo a
+  confirmed read or removal.
+- Run the notification UI checks with
+  `node --test tools/test_staff_notification_ux.js`.
 - What one person reads or removes doesn't change anyone else's list.
 
 Who gets what:
@@ -1038,9 +1061,9 @@ checked against the open-source tinytuya library in
 
 **Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery shows 3.1 devices for information only.
 
-**Room electricity** is available under Power for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
+**Electricity each room used** is under Room power → Use for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
 
-**Optional Tuya setup** on the hotel PC. In Setup → Get keys from Tuya cloud, enter the project region, access ID and secret from the linked Tuya IoT developer project. Save and import devices contacts Tuya over HTTPS on demand. This is the only direct outside service used by the PC during setup. It stores the login locally. New devices start with automatic switching off. Under Power, verify each room, local IP, protocol (3.5 unless detected) and switch before enabling it. Importing again updates only keys on existing devices. Use Delete saved login afterwards. The switches continue to work offline. Protect local backups, which can include prior logins and device keys. Check any Tuya account fees before enabling cloud access.
+**Optional Tuya setup** on the hotel PC. In Room power → Set up → Get keys from Tuya cloud, enter the project region, access ID and secret from the linked Tuya IoT developer project. Save and import devices contacts Tuya over HTTPS on demand. This is the only direct outside service used by the PC during setup. It stores the login locally. New devices start with automatic switching off. Under Power, verify each room, local IP, protocol (3.5 unless detected) and switch before enabling it. Importing again updates only keys on existing devices. Use Delete saved login afterwards. The switches continue to work offline. Protect local backups, which can include prior logins and device keys. Check any Tuya account fees before enabling cloud access.
 
 **What happens**
 
@@ -2075,7 +2098,7 @@ Staff API under `/api/v1` includes GET/POST `/rooms/{id}/notes`, POST `/rooms/{i
 
 ## Download hotel data
 
-Choose Setup → Hotel data (staff permission `data.export`, admin by default) or Settings → Hotel data in the owner dashboard. The audited routes are `GET /api/v1/export.zip` and `GET /owner/api/export.zip`. The server streams CSV files with amounts in kobo (100 kobo is ₦1). Browsers with a file picker can stream directly to disk. The owner's download uses the VPS copy, which can lag if the hotel is offline, and adds current photos from the VPS backup or new uploads awaiting backup. Keep this private file safe.
+Choose Setup → Backups & data (staff permission `data.export`, admin by default) or Settings → Hotel data in the owner dashboard. The audited routes are `GET /api/v1/export.zip` and `GET /owner/api/export.zip`. The server streams CSV files with amounts in kobo (100 kobo is ₦1). Browsers with a file picker can stream directly to disk. The owner's download uses the VPS copy, which can lag if the hotel is offline, and adds current photos from the VPS backup or new uploads awaiting backup. Keep this private file safe.
 
 ## WhatsApp confirmations
 
@@ -2317,6 +2340,7 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
 - **Hotels near you in the big picture (T112).** Once a visitor's position is known (after a tap or from a recent result in this tab), the home page's big picture becomes a slider of up to 8 hotels near them: photo, name, distance, area and a few facilities or the price. Only hotels within 50 km with an approved position carry a distance; hotels of their area found by address follow with none. Before that, or with nothing near, it stays the drawing: never a hotel from another state. A hotel without a photo of its own shows the drawing, never another hotel's photo.
 - **The home page on a phone (T113).** The heading, then search with labelled location and search buttons on small phones, then the hotels near the visitor (or the drawing), then a small *Browse by state*. *Send my location on WhatsApp* is beside the hotels found. After the first quick position the phone's satellites are asked up to three more times, until the position is right to about 20 m; each better one quietly updates the list and the distances. The nearby and enhanced search styles are in `near.css`, which `near.js` loads, so the home page stays under 50 KB.
 - **Easier for a first-time guest (T224).** A town spelt like a much bigger one is answered *and* offered ("Did you mean Ikeja, Lagos?"), never swapped by itself. "Near" a landmark on our own map (an airport, a mall, a university) lists the hotels within 10 km first, with the distance, but only those whose position a person has checked; until there are any, the page says so. Search results for a place have the directory's map. Lagos and Abuja lead the home page's destinations. On a phone the first result starts about 360 px down instead of 520. "Directory listing" is now "Call to book" or "No online booking yet", and a hotel without a checked number offers a look on Google Maps, other hotels in the town, and a way for guests to send the number to the review list.
+- **Doors that open (T238).** Place addresses people type lead to the right page: `/hotels/lagos`, `/hotels/port-harcourt`, `/hotels/lagos/victoria-island` (301 to the one address each place has) and `/hotels/near/abuja-airport` (a search). A town in two states is asked about, never chosen. An unknown place gets our own *Page not found* with a search box. The search results page no longer jumps as it loads: the server sends the search bar in its final shape. On a phone the bar at the foot is *Home, Explore, Map, Saved, Account*; *Account* opens the menu (owner login first), as guests have no accounts. `/saved` has *Data and storage*: use less data (also on when the browser sends `Save-Data`), and clear kept pages and photos. [Evidence](docs/guest-doors-t238.md).
 - **A tidier home page (T115).** One spacing scale (56 px between sections on a computer, 40 on a phone), four popular destinations a row from 600 px wide, hotel features kept to one line (a feature that doesn't fit is left out, never cut), a quieter *Directory listing* label and three footer columns on a tablet.
 - **Share on WhatsApp (T110).** Every hotel near me, directory page, card and booking page opens WhatsApp with the hotel's name, address, map link and page ready to send; without an approved position the map link is left out. *Send my location on WhatsApp* on the home page finds the phone and opens WhatsApp with a map link to it. The visitor picks who gets it and presses send; the position doesn't pass through our server.
 - **Hotel positions (T109).** Console → *Hotel positions* counts, in all and by state, the hotels with an approved position, with only a proposed one, with a street address alone, and those a visitor can find by distance. *Look for more on our map* proposes a position where our own map has a hotel of that name in that state; where the map also has the road in its address within 300 m, it goes on a list where a person can open each, tick the right ones and approve up to 50 together. Nothing is approved by itself. After this update the server reads the map once more by itself, for roads and neighbourhoods: some minutes, in the background.
@@ -2463,9 +2487,15 @@ The combined export includes outlets, menu recipes, departments, requests, the s
 
 **Equipment and budget (T223).** **Equipment** lists what the hotel owns, and each month's depreciation is worked out from what you typed: cost, worth at the end, how many months. Ask your accountant for those. **Budget** keeps a plan for each month of the financial year beside the actual figures; changing it makes a new version. In **Cash shifts**, a manager notes whether a cash difference is accepted or to be paid back. When "a second person must approve every journal" is on, it covers all of these. Questions for the accountant: [docs/finance-pinnacle-decisions.md](docs/finance-pinnacle-decisions.md); what was tested: [docs/finance-pinnacle-evidence.md](docs/finance-pinnacle-evidence.md).
 
+**Easier staff screens (T236).** *Stock* opens on what is in the store, with a search box, what is running low, and what departments are asking for; moving stock and the departments have pages of their own. *Room power* opens on the rooms; connecting a breaker, the Tuya keys and the device file are under *Set up*. *Setup* has *Backups & data* for the backups and the download of the hotel's data. On a phone every long list, report and guest bill is shown as cards.
+
+**Reports don't hold up the desk (T237).** A long report used to open the hotel's records as if it were going to write, so a check-in or payment waited for it and could fail. Reports now only read, at most three run at once for a hotel, and sales are found by their day however many years came before. The tax report sends its bills a page at a time; its totals are always for the whole period, and the download for Excel has every bill. When something fails, staff read what to do next.
+
+**Finding your way in Accounts (T235).** The pages are in six groups: *Overview*, *Results* (statements, departments, budget), *Owing* (companies, suppliers), *Bank and pay*, *Stock and equipment* and *The books*. *Overview* has a *To do* list with what waits for you: things to approve, companies that are late, bills to pay within three days, goods without a bill, deliveries without a cost, a month that can be closed. You only see what you may do. The search box at the top finds these pages too: try "wages" or "supplier".
+
 **Stock value (T225).** *Accounts, Stock value* shows what the store holds in money, for comparison only: the books still count goods as a cost when they are bought. Count the store, sign the count with what those goods cost, and sort your categories. A delivery on an order takes the order's price; type the cost of any other under *What deliveries cost*. An item that can't be valued is named with the reason and left out, never guessed. *Suppliers, No bill yet* lists goods that came and weren't billed on any day.
 
-**Departments (T226).** Profit for rooms, each bar and restaurant, and services. *Share the costs* says which part of diesel, salaries or cleaning belongs where, from a month on; closed months keep the rules they had. What no rule covers stands on its own line, so the total is always the profit in the books.
+**Departments (T226).** Room nights and profit use the same database snapshot. If salary allocations disagree with a posted expense, check the payroll and its journal before relying on the report. Profit for rooms, each bar and restaurant, and services. *Share the costs* says which part of diesel, salaries or cleaning belongs where, from a month on; closed months keep the rules they had. What no rule covers stands on its own line, so the total is always the profit in the books.
 
 **Salaries (T227).** Type a month's totals for each department, or read them from a CSV file with only these columns: department, people, gross, paye, pension, housing fund, advances, employer pension. The system doesn't work out tax or pension. One journal is written; reverse it to correct the month. When staff are paid, write a journal that takes the money from Salaries Owed, not an expense. Seeing this needs its own permission, "See and write a month's salaries by department".
 

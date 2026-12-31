@@ -25,7 +25,7 @@ const (
 
 // QuickBooksFile builds an export's file: a zip, with a note on importing it.
 func (h *Hotel) QuickBooksFile(ctx context.Context, id int64) (name string, data []byte, err error) {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return "", nil, err
 	}

@@ -46,6 +46,15 @@
 .rcpt-page .verification-seal p{margin:4px 0}
 @media(max-width:370px){.rcpt-page .verification-seal{grid-template-columns:1fr;text-align:center}.rcpt-page .verification-seal .qr{margin:auto}}
 @media print{.rcpt-page .receipt-sheet{border:0;border-top:3px solid #222;box-shadow:none}.rcpt-page .issuer-head,.rcpt-page .security-strip,.rcpt-page .verification-seal{border-color:#333;color:#111}.rcpt-page .receipt-hotel,.rcpt-page .rcpt-amount,.rcpt-page .verification-seal .fp{color:#111}.rcpt-page .rcpt-section h2{color:#000;border-color:#888;background:#fff}.rcpt-page .verification-seal{break-inside:avoid}.rcpt-page .issuer-logo{max-height:22mm}.rcpt-page .verification-seal .qr svg{width:33mm;height:33mm}}
+/* A restrained, hotel-branded document with clear financial hierarchy. */
+.rcpt-page .receipt-sheet{border-radius:5px;box-shadow:0 16px 56px #173e3112}
+.rcpt-page .issuer-head{padding-bottom:22px}
+.rcpt-page .rcpt-summary{background:#f4f7f2;border:1px solid #c6d4c8;border-left:4px solid #234d40;padding:24px 14px}
+.rcpt-page .rcpt-amount{font-size:clamp(1.75rem,6vw,2.65rem);letter-spacing:-.025em}
+.rcpt-page .rcpt-section h2{background:transparent;border:0;border-bottom:1px solid #a7956c;padding:10px 0}
+.rcpt-page .verification-seal{border-radius:4px;background:#fafbf8}
+.rcpt-page .security-strip{font-size:8px;letter-spacing:.035em}
+@media print{.rcpt-page .receipt-sheet{box-shadow:none;border-radius:0}.rcpt-page .verification-seal,.rcpt-page .rcpt-summary{background:#fff}.rcpt-page .rcpt-amount{font-size:26pt}}
 </style>
 <div class="rcpt-page">
 <article class="receipt-sheet" aria-label="{{if .Lines}}Payment receipt{{else}}Booking summary{{end}}">
@@ -61,7 +70,7 @@
   <div class="rcpt-summary">
     <span class="rcpt-meta">Net amount received</span>
     <strong class="rcpt-amount">{{naira .Paid}}</strong>
-    {{if and .Lines (not .Ended) (eq .Balance 0)}}<p><strong>Paid in full</strong></p>{{else if gt .Balance 0}}<p>Left to pay: <strong>{{naira .Balance}}</strong></p>{{else if .Owed}}<p>To be given back to you: <strong>{{naira .Owed}}</strong></p>{{else if not .Lines}}<p>No payment recorded yet.</p>{{end}}
+    {{if and .Company (not .Ended) (eq .Balance 0)}}<p><strong>No guest balance due</strong></p>{{else if and .Lines (not .Ended) (eq .Balance 0)}}<p><strong>Paid in full</strong></p>{{else if gt .Balance 0}}<p>Left to pay: <strong>{{naira .Balance}}</strong></p>{{else if .Owed}}<p>To be given back to you: <strong>{{naira .Owed}}</strong></p>{{else if not .Lines}}<p>No payment recorded yet.</p>{{end}}
   </div>
   {{with .State}}<p class="state {{.Tone}}" role="status"><strong>{{.Title}}</strong>{{with .Text}} {{.}}{{end}}</p>{{end}}
   <section class="rcpt-section">
@@ -73,7 +82,7 @@
     </div><div class="noprint"><div class="qr" role="img" aria-label="Booking code for the front desk">{{bookingQR .Booking.Ref}}</div><p class="rcpt-meta">Front desk code</p></div></div>
   </section>
   <section class="rcpt-section">
-    <h2>Payment history</h2>
+    <h2>Payment and charge history</h2>
     {{range .Lines}}<div class="rcpt-row"><span>{{.What}}<br><span class="rcpt-meta">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{else}}<p class="rcpt-meta">No payment recorded yet.</p>{{end}}
   </section>
   <section class="rcpt-section" aria-label="Payment totals">
@@ -81,6 +90,7 @@
     {{if .Tax}}<div class="rcpt-row"><span>Taxes included</span><strong>{{naira .Tax}}</strong></div>{{end}}
     {{if .Refunded}}<div class="rcpt-row"><span>Refunds recorded</span><strong>{{naira .Refunded}}</strong></div>{{end}}
     <div class="rcpt-row"><span>Net paid</span><strong>{{naira .Paid}}</strong></div>
+    {{if .Company}}<div class="rcpt-row"><span>Charged to company</span><strong>{{naira .Company}}</strong></div>{{end}}
     {{if gt .Balance 0}}<div class="rcpt-row"><strong>Left to pay</strong><strong>{{naira .Balance}}</strong></div>{{else if .Owed}}<div class="rcpt-row"><strong>To be given back to you</strong><strong>{{naira .Owed}}</strong></div>{{end}}
     {{if .Owed}}<p class="muted small">{{.Tenant.Name}} gives this back, not {{brand}}. It shows above once they record it.</p>{{else if and .Ended .Paid}}<p class="muted small">The hotel kept {{naira .Paid}} by its cancellation rule.</p>{{end}}
     <p class="rcpt-meta">Updated {{.Printed}} · West Africa Time</p>

@@ -205,6 +205,15 @@ func (h *Hotel) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
+// reading opens a transaction that only reads: one steady picture of the
+// records for a report made of several queries. It must be read-only, since
+// any other transaction takes the hotel's one place to write as it begins
+// (see _txlock in internal/store): a long report opened that way kept the
+// front desk waiting, and past ten seconds its saves failed (T237).
+func (h *Hotel) reading(ctx context.Context) (*sql.Tx, error) {
+	return h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+}
+
 func (h *Hotel) now() time.Time { return h.Now().UTC().Truncate(time.Second) }
 
 func ts(t time.Time) string { return t.UTC().Format(time.RFC3339) }

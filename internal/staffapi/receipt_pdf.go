@@ -101,9 +101,14 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 		title = "ROOM CHARGE - NOT CASH PAYMENT"
 	}
 	d.center(title, size+2, true)
-	d.center(v.Ref, size, true)
-	d.center(staffReceiptMoney(v.Amount), size+6, true)
+	d.center("Reference: "+v.Ref, size, true)
+	amountSize := size + 6
+	if width >= 300 {
+		amountSize = 27
+	}
+	d.center(staffReceiptMoney(v.Amount), amountSize, true)
 	d.center("Recorded status: "+strings.ToUpper(v.Status), size, false)
+	d.center("Currency: NGN", size-1, false)
 	d.rule()
 	if v.Guest != "" {
 		d.row("Guest", v.Guest)
@@ -156,6 +161,7 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 			d.center("Not linked to GHMS online. Check at the hotel desk.", size-1, false)
 		}
 		d.center("Fingerprint: "+v.Fingerprint, size-1, true)
+		d.center("Confirms hotel records, not independent bank settlement.", size-1, false)
 	}
 	d.center(settings.Footer, size-0.5, false)
 	d.rule()

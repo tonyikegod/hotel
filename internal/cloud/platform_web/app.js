@@ -61,6 +61,16 @@ document.addEventListener('click',e=>{
 });
 
 // ---- the map: loaded only when someone is about to look at it
+// Someone who asked for less data gets a button in its place first (T238).
+const lite=document.body.classList.contains('lite');
+function askMap(node,then){
+ if(!lite||node.dataset.yes)return false;
+ if(!node.querySelector('.map-ask')){
+  const b=document.createElement('button');b.type='button';b.className='light map-ask';b.textContent='Show map';
+  b.onclick=()=>{node.dataset.yes=1;b.remove();then()};node.prepend(b);
+ }
+ return true;
+}
 let mapReady;
 function loadMap(){
  return mapReady||=new Promise((ok,no)=>{
@@ -303,6 +313,10 @@ document.querySelectorAll('input[data-suggest]').forEach((box,n)=>{
  box.addEventListener('blur',()=>setTimeout(()=>{if(!list.contains(document.activeElement)&&document.activeElement!==box)shut()},200));
 });
 
+// The results page's line of dates opens trip.js's picker. If that file never
+// came, as on a poor line, a tap shows the plain fields instead (T238).
+{const b=document.querySelector('.sbar-more');if(b)b.onclick=()=>{b.form.classList.remove('trip-ready');b.form.elements.namedItem('check_in').focus()}}
+
 // T182: the home search shows one line, the place, Near me and Search. Dates
 // and guests open with the small button under it, or when the place is
 // tapped; they stay open when they already hold something (back button).
@@ -315,17 +329,3 @@ document.querySelectorAll('form.trip').forEach(f=>{
  f.querySelector('input[name=q]')?.addEventListener('pointerdown',()=>!f.classList.contains('trip-ready')&&f.classList.contains('compact')&&set(true));
 });
 
-// T187: after a search on a phone, dates and guests fold away under one line
-// that says what they are. Without this script they all show, as before.
-{const f=document.querySelector('form.sbar'),q=f?.elements.namedItem('q');
- if(f&&(q.value||new URLSearchParams(location.search).get('state'))){
-  const v=n=>f.elements.namedItem(n)?.value||'',b=document.createElement('button');b.type='button';b.className='sbar-more';
-  const day=x=>new Date(x+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),some=(n,one,many)=>n+' '+(n==1?one:many);
-  const words=()=>{const kids=+v('children'),rooms=+v('rooms');
-   return (v('check_in')&&v('check_out')?day(v('check_in'))+' to '+day(v('check_out'))+' · ':'')+some(v('adults')||1,'adult','adults')+(kids?', '+some(kids,'child','children'):'')+(rooms>1?', '+rooms+' rooms':'')};
-  const set=open=>{f.classList.toggle('slim',!open);b.setAttribute('aria-expanded',open);b.textContent=open?'Hide dates and guests':(v('check_in')&&v('check_out')?'':'Add dates · ')+words()+' ▾'};
-  b.onclick=()=>{const open=f.classList.contains('slim');set(open);if(open)f.elements.namedItem('check_in').focus()};
-  f.append(b);set(false);
-  f.addEventListener('invalid',()=>{if(!f.classList.contains('trip-ready'))set(true)},true); // never hide a field the browser wants put right
-  addEventListener('pageshow',()=>f.classList.contains('slim')&&set(false));
- }}

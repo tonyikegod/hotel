@@ -328,8 +328,9 @@ func (h *Hotel) SearchBookings(ctx context.Context, q string) ([]Booking, error)
 	if len(q) < 2 {
 		return []Booking{}, nil
 	}
-	like := "%" + strings.NewReplacer("%", "", "_", "").Replace(q) + "%"
-	return h.listWhere(ctx, `b.ref LIKE ? OR g.name LIKE ? OR g.phone LIKE ? OR bg.ref LIKE ?`, like, like, like, like)
+	// Treat staff input literally; SQL LIKE wildcards must not widen a search.
+	like := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q) + "%"
+	return h.listWhere(ctx, `b.ref LIKE ? ESCAPE '!' OR g.name LIKE ? ESCAPE '!' OR g.phone LIKE ? ESCAPE '!' OR bg.ref LIKE ? ESCAPE '!'`, like, like, like, like)
 }
 
 // InHouse lists checked-in guests (for "charge to room").

@@ -722,7 +722,7 @@ func (h *Hotel) StockDeliveries(ctx context.Context, missing bool, page, size in
 	where := `j.units > 0 AND j.kind IN ('receive','count','sale_void') AND j.id > (SELECT COALESCE((SELECT after_id FROM stock_openings WHERE status = 'approved' ORDER BY id DESC LIMIT 1), 9223372036854775807))`
 	if missing { // a count or a cancelled sale has a cost of its own unless the value says otherwise
 		var ids []string
-		tx, err := h.db.BeginTx(ctx, nil)
+		tx, err := h.reading(ctx)
 		if err != nil {
 			return Paged[StockToCost]{}, err
 		}
@@ -1025,7 +1025,7 @@ func (h *Hotel) StockValued(ctx context.Context, from, to string) (StockValue, e
 	if out.To <= from {
 		return out, invalid("those days haven't come yet")
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -1267,7 +1267,7 @@ type StockToCount struct {
 // is on the shelf may have been bought for another.
 func (h *Hotel) StockOpenings(ctx context.Context) (StockToCount, error) {
 	out := StockToCount{Items: []StockOpeningLine{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -1303,7 +1303,7 @@ type StockSorting struct {
 // StockPolicy reads it.
 func (h *Hotel) StockPolicy(ctx context.Context) (StockSorting, error) {
 	out := StockSorting{Parts: StockParts, Categories: []string{}, Accounts: []LedgerAccount{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return out, err
 	}

@@ -73,7 +73,7 @@ func TestAppFilesAreVersionedAndSmall(t *testing.T) {
 	}
 	t.Logf("first visit: %d KB of code, compressed", total>>10)
 	// Accounts brings these when it is opened: they must be there, also offline.
-	for _, name := range []string{"accounts.js", "accounts.css", "accounts.html"} {
+	for _, name := range []string{"accounts.js", "accounts.css", "accounts.html", "power.html"} {
 		if v := refs[0][2]; !strings.Contains(sw, "'"+name+v+"'") || asset(t, "/"+name+v, nil).Code != 200 {
 			t.Errorf("%s is missing", name)
 		}
@@ -144,5 +144,24 @@ func TestScriptsAreSentWithoutNotes(t *testing.T) {
 	}
 	if w := asset(t, "/desk.js", nil); w.Code != 200 || strings.Contains(w.Body.String(), "\n// The desk") || !strings.Contains(w.Body.String(), "function deskPage()") {
 		t.Error("desk.js", w.Code)
+	}
+}
+
+// Leaving out our notes and the indentation changes nothing a person sees.
+func TestPagesKeepTheirWords(t *testing.T) {
+	got := string(withoutIndent([]byte("<p>one\n    <!-- a note\n over lines -->\n\t two</p>\n\n  <pre>a  b</pre>\n")))
+	if got != "<p>one\ntwo</p>\n<pre>a  b</pre>\n" {
+		t.Errorf("%q", got)
+	}
+	for _, whole := range []string{"<pre>a\n   b</pre>\n  <p>", "<textarea>\n  x</textarea>"} {
+		if got := string(withoutIndent([]byte(whole))); got != whole {
+			t.Errorf("%q became %q", whole, got)
+		}
+	}
+	plain, page := webFS, webFiles()["index.html"]
+	b, _ := plain.ReadFile("web/index.html")
+	words := func(b []byte) string { return strings.Join(strings.Fields(string(htmlNote.ReplaceAll(b, nil))), " ") }
+	if got := regexp.MustCompile(`\?v=[0-9a-f]{12}`).ReplaceAll(page.body, nil); words(got) != words(b) || len(got) == len(b) {
+		t.Errorf("the page lost some of its words, or kept its notes: %d and %d", len(got), len(b))
 	}
 }

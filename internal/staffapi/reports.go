@@ -32,6 +32,9 @@ func (a *API) stockReport(w http.ResponseWriter, r *http.Request, _ hotel.Staff)
 func (a *API) taxReport(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	from, to := monthRange(a.o.Hotel, r)
 	rep, err := a.o.Hotel.Taxes(r.Context(), from, to)
+	if page, size, ok := wantsPage(r); ok {
+		rep.OnePage(page, size)
+	}
 	a.ok(w, rep, err)
 }
 

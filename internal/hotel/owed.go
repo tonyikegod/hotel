@@ -52,7 +52,7 @@ const owedQuery = `SELECT stay.*,
 // Read tax rules and all balances in the same snapshot, regardless of how
 // many stays qualify. A stay with no folio lines still owes the room rate.
 func (h *Hotel) MoneyOwed(ctx context.Context) ([]Owing, int64, error) {
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, 0, err
 	}

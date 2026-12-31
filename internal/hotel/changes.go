@@ -204,7 +204,7 @@ func (h *Hotel) LastChangeSeq(ctx context.Context) (int64, error) {
 func (h *Hotel) Snapshot(ctx context.Context) ([]Change, int64, error) {
 	h.mu.Lock() // a consistent picture: no batch is applied half-way through
 	defer h.mu.Unlock()
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return nil, 0, err
 	}

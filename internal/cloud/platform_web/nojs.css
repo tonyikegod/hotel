@@ -1,0 +1,3 @@
+/* Without JavaScript the search bar has no picker: every field shows (T238). */
+form.sbar.trip-ready>label:not(.q){display:block!important}form.sbar.trip-ready .sbar-more,.stay-filters{display:none!important}
+form.sbar.trip-ready{grid-template-columns:1fr 1fr!important}form.sbar.trip-ready .q,form.sbar.trip-ready>button:not([type]){grid-area:auto/1/auto/-1!important}

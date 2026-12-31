@@ -220,7 +220,7 @@ func (h *Hotel) nextClose(q queryer) (from, to string, err error) {
 // closed already.
 func (h *Hotel) Closing(ctx context.Context) (Closing, error) {
 	c := Closing{Checks: []MonthCheck{}, Closes: []LedgerClose{}, Late: []JournalLine{}, LateFor: []CorrectionDay{}}
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := h.reading(ctx)
 	if err != nil {
 		return c, err
 	}

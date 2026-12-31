@@ -99,6 +99,6 @@ func (s *Server) verifyReceiptPage(w http.ResponseWriter, r *http.Request) {
 		"Hotel": rc.Tenant.Name, "Ref": rc.Booking.Ref, "Total": rc.Total,
 		"Paid": rc.Paid, "Refunded": rc.Refunded, "Balance": rc.Balance,
 		"Fingerprint": rc.Fingerprint, "Printed": rc.Printed,
-		"HasPayments": len(rc.Lines) > 0,
+		"HasPayments": len(rc.Lines) > 0, "Company": rc.Company, "Edge": rc.Tenant.Mode == "edge",
 	})
 }

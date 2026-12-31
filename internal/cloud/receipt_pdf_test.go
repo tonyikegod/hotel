@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"image/png"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -91,5 +93,29 @@ func TestReceiptVerificationAndHotelLogo(t *testing.T) {
 	rc.Paid++
 	if receiptFingerprint(secret, rc) == rc.Fingerprint {
 		t.Fatal("fingerprint ignored changed amount")
+	}
+}
+
+func TestReceiptCompanyAndPrintSample(t *testing.T) {
+	rc := receipt{Tenant: Tenant{Name: "Harbour Grand Hotel", Slug: "harbour"}, Paid: 5000000, Company: 2500000, Total: 7500000}
+	rc.Booking.Ref = "BK-20270101"
+	rc.Booking.Guest.Name = "Sample Guest"
+	rc.Booking.RoomType = "Executive Suite"
+	rc.Booking.CheckIn, rc.Booking.CheckOut = "2027-01-01", "2027-01-03"
+	rc.VerifyURL = "https://ghms.ng/v/1.BK-20270101.abcdefabcdefabcd"
+	rc.Fingerprint = "0123456789ABCDEF"
+	rc.Printed = "1 Jan 2027, 9:00am"
+	rc.Lines = []receiptLine{{What: "Bank transfer", Kobo: rc.Paid}, {What: "Charged to company", Kobo: rc.Company}}
+	for _, format := range []string{"a4", "58", "80"} {
+		paper, _ := receiptPaperFor(format)
+		data := receiptPDFForPaper(rc, paper)
+		if !bytes.Contains(data, []byte("NO GUEST BALANCE DUE")) || bytes.Contains(data, []byte("PAID IN FULL")) {
+			t.Fatalf("%s: company credit must not be shown as cash paid", format)
+		}
+		if dir := os.Getenv("HMS_RECEIPT_SAMPLES"); dir != "" {
+			if err := os.WriteFile(filepath.Join(dir, "receipt-"+format+".pdf"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

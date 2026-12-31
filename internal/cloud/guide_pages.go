@@ -132,7 +132,8 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 		if out.Within > nearMost { // the closest is hours away: that is no hotel near it
 			out.Hotels, out.Total, out.Within = out.Hotels[:0], 0, nearMost
 		}
-		return map[string]any{"name": name, "lat": lat, "lng": lng, "hotels": out.Hotels, "within": out.Within, "total": out.Total}, nil
+		// Few hotels have a checked place yet: those that say they are there too.
+		return map[string]any{"name": name, "lat": lat, "lng": lng, "hotels": out.Hotels, "within": out.Within, "total": out.Total, "around": s.hotelsAround(r.Context(), lat, lng)}, nil
 	})))
 	m.HandleFunc("GET /api/directory/areas", on(guideOn, s.guideAPI(func(r *http.Request) (any, error) {
 		v, z, err := view(r)
@@ -364,6 +365,17 @@ func (s *Server) guideLines(w http.ResponseWriter, r *http.Request, d map[string
 
 func (s *Server) guideList(w http.ResponseWriter, r *http.Request) {
 	state := guide.State(r.PathValue("state"))
+	if state == "" && r.PathValue("town") == "" { // /directory/port-harcourt (T238)
+		if st, name, many := s.townNamed(r, "", r.PathValue("state")); many {
+			http.Redirect(w, r, "/find?"+url.Values{"q": {name}}.Encode(), http.StatusFound)
+			return
+		} else if st != "" {
+			if twin := s.guideTwin(r.Context(), st, name); twin != "" {
+				http.Redirect(w, r, twin, http.StatusMovedPermanently)
+				return
+			}
+		}
+	}
 	if state == "" {
 		s.guidePage(w, r, http.StatusNotFound, "State not found", map[string]any{"View": "message", "Text": "There is no state with that name.", "NoIndex": true})
 		return

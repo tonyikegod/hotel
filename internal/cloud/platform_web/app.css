@@ -251,7 +251,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
   .hero{display:flex;flex-direction:column;align-items:stretch;margin-top:-16px;padding:30px var(--pad) 0}.hero>div{display:contents}
   .hero h1{font-size:clamp(38px,11vw,54px);margin:0 0 10px}.hero p{font-size:17px}
   .hero .row{margin:20px 0 10px;padding:6px}.hero .row input{min-height:50px}.hero .row button{min-height:50px}.home #near span{display:none}.home #near{width:50px;padding:0}
-  .hero #hint{font-size:13px}.home .by{min-height:40px}
+  .hero #hint{font-size:13px}.home .by{min-height:44px}
   .hero figure{order:1;align-self:stretch;min-height:0;height:clamp(210px,62vw,520px);margin:4px calc(-1*var(--pad)) 0}.hero .near-show.on{align-self:stretch;height:clamp(230px,62vw,320px);margin:8px 0 20px}
   .reach{order:2;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:16px var(--pad);font-size:13px;line-height:1.35}.reach b{display:block;font-size:18px}
   .wide{width:100%}
@@ -274,7 +274,6 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 @media(max-width:420px){.row{padding:4px;gap:4px}.row button{padding:0 14px}.row input{padding:10px 6px 10px 38px;background-position-x:11px}}
 /* The hotel guide (T77) */
 
-.after:has(>.n-next[hidden]){display:none}#nearest .n-rough{margin:0 0 14px}.nearest .only{align-self:start}
 @media(max-width:800px){#nearest.waiting .nearest{min-height:560px}}
 
 
@@ -284,6 +283,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .sug a:hover,.sug [aria-selected=true]{background:var(--blue-soft);text-decoration:none}.hero:has(.sug){position:relative;z-index:901}
 
 @media(max-width:600px){.dest{grid-template-columns:1fr 1fr}}
+.lite .dest a{aspect-ratio:auto;min-height:112px;background:#0c1a36}
 /* T137: the jobs band on the home page */
 .jobsband{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .jobsband a{display:flex;flex-direction:column;gap:8px;padding:28px;border-radius:22px;background:var(--soft);color:var(--ink);transition:background .15s}
@@ -304,6 +304,7 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .hero .trip-dates input:focus-visible{outline:2px solid var(--blue)}
 @media(max-width:370px){.trip-dates label{padding:0 3px}.hero .trip-dates input{font-size:14px}}
 /*-- the home page stops here: it carries the part above inside itself --*/
+#g-maps{scroll-margin-top:72px}#device h2{margin-top:4px} /* T238 */
 /* T150: what only the other pages use, moved out of the home page to keep it light */
 /* T163: lists to choose from. The arrow is ours everywhere; with a mouse, in
    browsers that can (Chrome, Edge, Opera), so is the open list. Phones and
@@ -437,7 +438,7 @@ main>.card{overflow-wrap:anywhere;padding:16px 24px;margin:16px 0;border-radius:
 .place{max-width:620px;margin:0 auto}.place #map{border-radius:12px;margin:8px 0 16px}
 .g-maps{margin:12px 0}.g-maps #map{height:min(60vh,440px);border-radius:14px}.g-maps.one #map{height:280px}
 .g-street{filter:saturate(.35) brightness(1.45)}.g-rough{margin:4px 0!important;color:var(--muted)}
-#g-find{margin:0 0 12px}#g-find label{display:block;font-weight:600;margin:0 0 6px}#g-find div{display:flex;gap:8px}#g-find input{flex:1;min-width:0;margin:0}#g-find button{flex:none;min-height:48px}#g-places,#g-closest ol{list-style:none;margin:0;padding:0}#g-places button{display:block;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 4px;box-shadow:none}#g-places small{display:block;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0;font-size:14px}#g-closest h3{margin:0 0 6px}#g-closest li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}#g-closest span{white-space:nowrap;color:var(--muted)}#g-closest:not(:empty){margin:0 0 12px}
+#g-find{margin:0 0 12px}#g-find label{display:block;font-weight:600;margin:0 0 6px}#g-find div{display:flex;gap:8px}#g-find input{flex:1;min-width:0;margin:0}#g-find button{flex:none;min-height:48px}#g-places,#g-closest ol{list-style:none;margin:0;padding:0}#g-places button{display:block;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 4px;box-shadow:none}#g-places small{display:block;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0;font-size:14px}#g-closest h3{margin:0 0 6px}#g-closest li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}#g-closest li small{display:block;color:var(--muted);text-transform:none;letter-spacing:0;font-size:14px;font-weight:400}#g-closest span{white-space:nowrap;color:var(--muted)}#g-closest .btn{margin-top:12px}#g-closest:not(:empty){margin:0 0 12px}
 .screens{display:flex;gap:24px;overflow-x:auto;scroll-snap-type:x proximity;margin:28px 0 12px;padding:4px 4px 10px}
 @media(min-width:861px){.screens{justify-content:center;gap:56px;padding:32px;background:var(--soft);border-radius:20px;margin-top:0}}
 .ask{display:grid;grid-template-columns:1fr 2fr;gap:8px 40px;margin-top:56px}.ask h2{margin:0 0 14px}.ask .faq{max-width:none}@media(max-width:860px){.ask{display:block;margin-top:40px}.ask .btn{margin-bottom:16px}}
@@ -802,8 +803,6 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 .amiss{margin:20px 0;max-width:520px}.amiss label{display:block;margin:10px 0}
 /* T187: how a search was read, and which place was meant */
 .read{margin:14px 0 0;font-size:18px;font-weight:600}.read+.range{margin-top:4px}.which{margin:14px 0 0}.which>p:first-child{margin:0;font-weight:600}.which .ons{margin-top:8px}.ons small{font-size:13px;font-weight:500;color:var(--muted)}.unsaid{margin:14px 0 0}
-/* after a search on a phone: the place and Search on one line, the rest one tap away, so the first hotel shows. Only with script. */
 .sbar-more{display:none}#g-more{margin-top:18px;font-size:24px}
-@media(max-width:860px){.sbar.slim{grid-template-columns:minmax(0,1fr) auto}.sbar.slim .q{grid-column:1;border:0}.sbar.slim label:not(.q){display:none}.sbar.slim button:not(.sbar-more){grid-column:2;grid-row:1;min-height:52px;margin:0}.sbar .sbar-more{display:block;grid-column:1/-1;min-height:44px;margin:0;padding:6px 14px;background:none;color:var(--blue-hi);font-size:14px;font-weight:600;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;justify-content:flex-start}}
 .why{margin:6px 0 0;color:var(--ink);font-size:14px;line-height:1.4}.note>p{margin:0}.note>p+p{margin-top:6px}
 .maybe a{font-weight:700}#g-spot{margin-top:18px;font-size:24px}

@@ -55,7 +55,7 @@ function whyNot(why){
 }
 
 // its own styles, next to it: the home page carries only what shows at once
-{const me=document.currentScript?.src;if(me){const l=document.createElement('link');l.rel='stylesheet';l.href=me.replace(/near\.js$/,'near.css');document.head.append(l)}}
+{const me=document.currentScript?.src;if(me&&!document.querySelector('link[href$="/near.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href=me.replace(/near\.js$/,'near.css');document.head.append(l)}}
 (()=>{
 const near=el('near'),hint=el('hint');if(!near||!hint)return;
 const box=el('nearest'),home=!!box,words=near.lastChild.textContent,said=[...hint.childNodes];
@@ -278,7 +278,7 @@ function showcase(r){
   const li=make('li'),a=link('',h.url,'n-slide'),txt=make('span',null,'n-cap'),feats=make('span',null,'n-feats');
   li.setAttribute('aria-label',(i+1)+' of '+all.length);
   // without a photo of its own: the drawing the page had, never someone else's photo
-  const m=make('img');m.src=h.photo_big||h.photo||fig.querySelector('img').src;m.alt='';m.loading=i?'lazy':'eager';m.decoding='async';a.append(m);
+  const m=make('img');m.src=!lite&&h.photo_big||h.photo||fig.querySelector('img').src;m.alt='';m.loading=i?'lazy':'eager';m.decoding='async';a.append(m);
   const has=h.book?[h.open?'Book online':'View rooms','From '+naira(h.from_price_kobo)+' a night']:(h.has||[]).slice(0,3);
   if(!has.length&&h.rooms)has.push(h.rooms);
   has.forEach(x=>feats.append(make('span',x)));
@@ -327,7 +327,7 @@ function top(h){
  if(h.slug)card.dataset.slug=h.slug;else delete card.dataset.slug;
  card.classList.toggle('only',!h.book);
  photo.hidden=!h.photo;photo.removeAttribute('srcset');
- if(h.photo){if(h.photo_big){photo.srcset=h.photo+' 400w, '+h.photo_big+' 800w';photo.sizes='(max-width:700px) 200px, 480px'}photo.src=h.photo;photo.alt=h.name}
+ if(h.photo){if(h.photo_big&&!lite){photo.srcset=h.photo+' 400w, '+h.photo_big+' 800w';photo.sizes='(max-width:700px) 200px, 480px'}photo.src=h.photo;photo.alt=h.name}
  q('.n-name').textContent=h.name;q('.n-place').textContent=h.where;
  q('.n-far').textContent=farOf(h).replace(/^a/,'A')+' away in a straight line';q('.n-road').textContent='';
  if(h.book)q('.n-price').replaceChildren('From ',make('strong',naira(h.from_price_kobo)),' a night');
@@ -368,6 +368,7 @@ function row(h,i){
 let watch;
 function mapWhenSeen(){
  const node=box.querySelector('.nearest-map');node.hidden=false;watch?.disconnect();
+ if(askMap(node,mapWhenSeen))return;
  watch=new IntersectionObserver(x=>{if(x.some(i=>i.isIntersecting)){watch.disconnect();draw()}},{rootMargin:'120px'});watch.observe(node);
 }
 function draw(){
