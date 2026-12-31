@@ -52,7 +52,9 @@ const (
 	helpDoneOrder = "r.updated_at DESC,r.id DESC"
 )
 
-var errHelpChanged = &hotel.Error{Code: "conflict", Msg: "someone answered while you had this open. Read the latest and try again"}
+func conflict(msg string) error { return &hotel.Error{Code: "conflict", Msg: msg} }
+
+var errHelpChanged = conflict("someone answered while you had this open. Read the latest and try again")
 
 type helpRequest struct {
 	ID       int64  `json:"id"`

@@ -166,6 +166,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelPage(w, r, t, prefix, "", http.StatusOK)
 	case path == "/reviews" && r.Method == http.MethodGet: // T189
 		s.allReviews(w, r, t, prefix)
+	case path == "/questions" && r.Method == http.MethodGet: // T194
+		s.hotelQuestions(w, r, t, prefix)
 	case path == "/reviews/report" && (r.Method == http.MethodGet || r.Method == http.MethodPost):
 		s.reportReview(w, r, t, prefix)
 	case path == "/book" && r.Method == http.MethodPost:
@@ -374,6 +376,20 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		data["Spread"], _ = s.reviewSpread(r.Context(), t.ID) // T189
 	}
 	data["Rating"] = s.ratingLine(r.Context(), t.ID)
+	if facts, e := s.facts(r.Context(), t.ID); e == nil { // T194: only what the hotel has answered
+		var known []fact
+		var feats []map[string]any
+		for _, f := range facts {
+			if f.Known() {
+				known = append(known, f)
+				feats = append(feats, map[string]any{"@type": "LocationFeatureSpecification", "name": f.Name, "value": f.Answer == "yes" || f.Answer == "paid" && f.Code != "breakfast"})
+			}
+		}
+		if data["Known"] = known; len(known) > 0 { // search engines read what the page shows
+			old, _ := meta.LD["amenityFeature"].([]map[string]any)
+			meta.LD["amenityFeature"] = append(old, feats...)
+		}
+	}
 	data["Announcements"] = s.showingAnnouncements(r.Context(), t.ID) // T66
 	var lat, lng float64
 	var address string

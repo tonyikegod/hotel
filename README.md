@@ -341,6 +341,15 @@ says "Not listed", never "no", and no hotel is named the best.
 my booking code** texts the link to the phone number on the booking, once a
 day. The page says the same thing whether or not that number has a booking.
 
+**Questions guests ask (T194).** Under Booking page an owner answers fourteen
+questions guests ask before booking (light, hot water, Wi-Fi, breakfast,
+parking, late check-in, steps, wheelchair users and so on) and can add up to
+ten of their own. Guests see each answer with its month on the hotel's page, on
+`/questions` and when comparing hotels; what nobody answered is listed as not
+known, never as "no". A yes also counts in the search filters. When an answer
+goes against the amenities list, guests are told to ask until both agree. After
+six months the owner is asked to read the answers again; nothing is hidden.
+
 **Working on requests together (T193).** Anyone who may answer can take a
 request, take it over, give it back or mark it urgent (first in the list, no
 deadline changes). Whoever answers first has it. The guest never sees any of

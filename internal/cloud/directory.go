@@ -128,7 +128,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 		}
 	}
 	rows, e = db.QueryContext(ctx, `SELECT t.id,t.name,t.slug,t.area,t.city,t.state,t.phone,coalesce(nullif(p.whatsapp,''),''),l.cover,t.lat_e6,t.lng_e6,l.from_price_kobo,t.booking_enabled,t.mode='edge',l.verified,coalesce((SELECT round(avg(rating),1) FROM stay_reviews WHERE tenant_id=t.id AND removed=0 HAVING count(rating)>=3),0),
- (SELECT count(rating) FROM stay_reviews WHERE tenant_id=t.id AND removed=0),l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0),coalesce(p.amenities,''),t.pay_online AND t.paystack_subaccount!=''
+ (SELECT count(rating) FROM stay_reviews WHERE tenant_id=t.id AND removed=0),l.room_name,l.room_rate_kobo,l.room_photo,coalesce((SELECT width FROM photos WHERE file=l.room_photo),0),coalesce((SELECT height FROM photos WHERE file=l.room_photo),0),coalesce(p.amenities,''),t.pay_online AND t.paystack_subaccount!='',coalesce((SELECT group_concat(code||' '||answer) FROM hotel_facts WHERE tenant_id=t.id),'')
  FROM tenants t JOIN listings l ON l.tenant_id=t.id LEFT JOIN public_pages p ON p.tenant_id=t.id
  WHERE l.ready=1 AND l.hidden_reason='' AND t.suspended=0 AND t.ownership_hold='' AND t.billing_state!='suspended' ORDER BY t.name`)
 	if e != nil {
@@ -138,11 +138,11 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 	var list []listing
 	for rows.Next() {
 		var h listing
-		var amenities string
-		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.Reviews, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height, &amenities, &h.payOnline); e != nil {
+		var amenities, facts string
+		if e = rows.Scan(&h.ID, &h.Name, &h.Slug, &h.Area, &h.City, &h.State, &h.Phone, &h.WhatsApp, &h.Cover, &h.Lat, &h.Lng, &h.Price, &h.enabled, &h.edge, &h.Verified, &h.Rating, &h.Reviews, &h.RoomName, &h.RoomRate, &h.RoomPhoto, &h.roomPic.Width, &h.roomPic.Height, &amenities, &h.payOnline, &facts); e != nil {
 			return e
 		}
-		h.has = guide.Bits(strings.Split(amenities, "\n"))
+		h.has = factBits(guide.Bits(strings.Split(amenities, "\n")), facts)
 		h.payOnline = h.payOnline && s.cfg.Paystack.enabled()
 		h.Lat /= 1e6
 		h.Lng /= 1e6

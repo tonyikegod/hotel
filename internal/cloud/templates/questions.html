@@ -1,0 +1,13 @@
+{{template "pagehead" .Meta}}
+<p class="links"><a href="{{.Base}}">← {{.Tenant.Name}}</a></p>
+<h1>Questions guests ask</h1>
+{{if or .Known .Own}}<p class="muted">Answers are the hotel’s own, with the month it gave them.</p>
+{{template "facts" .}}{{else}}<p class="muted">{{.Tenant.Name}} hasn’t answered any yet.</p>{{end}}
+{{with .Own}}<section class="card"><h2>More from the hotel</h2><dl class="qa">{{range .}}<div><dt>{{.Question}}</dt><dd>{{.Answer}}</dd></div>{{end}}</dl></section>{{end}}
+{{with .Open}}<section class="card"><h2>Not known yet</h2><p class="muted">Nobody has answered these. That doesn’t mean “no”: ask the hotel before you book.</p>
+<ul>{{range .}}<li>{{.Question}}{{if .Many}} <a href="{{$.Base}}reviews?about={{.About}}">{{.Many}} review{{if ne .Many 1}}s{{end}} may help</a>{{end}}</li>{{end}}</ul></section>{{end}}
+<p class="links">{{with .WhatsApp}}<a class="btn" href="{{.}}" rel="noopener">Ask on WhatsApp</a>{{end}}{{with .Contact.Phone}}<a class="btn" href="tel:{{$.Contact.PhoneLink}}">Call the hotel</a>{{end}}<a class="btn" href="{{.Base}}">See rooms and prices</a></p>
+{{template "foot"}}
+
+{{define "facts"}}<style>.qa{margin:12px 0;display:grid;gap:0}.qa div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 20px;padding:11px 0;border-top:1px solid var(--line)}.qa div:first-child{border-top:0}.qa dt{font-weight:600}.qa dd{margin:0;overflow-wrap:anywhere}@media(max-width:560px){.qa div{grid-template-columns:minmax(0,1fr)}}</style>
+{{with .Known}}<dl class="qa">{{range .}}<div><dt>{{.Question}}</dt><dd>{{.Words}}{{with .Note}}. {{.}}{{end}} <small class="muted">{{.Month}}</small>{{if and $.Base .Many}} <a class="muted small" href="{{$.Base}}reviews?about={{.About}}">{{.Many}} review{{if ne .Many 1}}s{{end}} mention this</a>{{end}}</dd></div>{{end}}</dl>{{end}}{{end}}
