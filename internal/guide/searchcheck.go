@@ -467,6 +467,9 @@ func ReadPeopleQuestions(r io.Reader) ([]SearchQuestion, error) {
 // AskAsPage asks as the /find page does.
 func (g *Store) AskAsPage() Asker {
 	return func(ctx context.Context, q string, size int) (Listing, error) {
+		if t, err := g.Trip(ctx, q, g.Now(), nil); err == nil && t.Changed { // dates, people and money are read first
+			q = t.Left()
+		}
 		f := Find{Q: q}
 		if len(q) > 100 {
 			f.Q = strings.ToValidUTF8(q[:100], "")

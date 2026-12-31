@@ -26,7 +26,7 @@ func TestPositionFinderInTheConsole(t *testing.T) {
 	pbf := filepath.Join(t.TempDir(), "warri.osm.pbf")
 	f, _ := os.Create(pbf)
 	w := osmpbf.NewWriter(f)
-	w.Node(osmpbf.Node{ID: 1, Lat: 5.5300, Lng: 5.7600, Tags: []osmpbf.Tag{{K: "tourism", V: "hotel"}, {K: "name", V: "Hotel Excellence"}}})
+	w.Node(osmpbf.Node{ID: 1, Lat: 5.5303, Lng: 5.7602, Tags: []osmpbf.Tag{{K: "tourism", V: "hotel"}, {K: "name", V: "Hotel Excellence"}}})
 	w.Close()
 	f.Close()
 	if _, err := geoindex.Build(context.Background(), pbf, filepath.Join(s.guide.Dir, "osm-index.db"), 1, nil); err != nil {

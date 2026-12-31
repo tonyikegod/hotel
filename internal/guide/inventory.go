@@ -129,7 +129,7 @@ type Doubt struct {
 // another state, or whose address has letters broken by a wrong conversion.
 // Nothing is changed: an address can rightly name another town.
 func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
-	f, err := newFinder(ctx, g, 0)
+	f, err := g.finder(ctx) // for the names of towns: one from before the last change will do
 	if err != nil {
 		return nil, err
 	}

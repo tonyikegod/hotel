@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -310,6 +311,9 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 	if len(p.towns) > 0 {
 		in = f.members(p.towns)
 	}
+	if p.itself = p.itself && slices.ContainsFunc(f.list, func(e entry) bool { return e.state == p.state && e.capital }); p.itself {
+		p.Town = p.State
+	}
 	inPlace := func(i uint32) (int32, bool) {
 		if len(p.towns) > 0 {
 			if in[i] == 2 {
@@ -323,7 +327,7 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 		if f.list[i].capital { // "in Enugu": the city before the rest of the state
 			return forOwnTown, true
 		}
-		return forNear, true
+		return forNear, !p.itself
 	}
 	if ok.state != 0 && placed && len(p.Words) == 0 {
 		there := p.state == ok.state

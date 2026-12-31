@@ -64,7 +64,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [hotel, cloud, e2e, guide]
+        package: [hotel, e2e, guide]
+        only: [""]
+        # cloud came within minutes of the limit by itself, and ran over it on
+        # 31 December: two halves, one with just what the other leaves out.
+        include:
+          - { package: cloud, only: "-run ^Test[A-L]" }
+          - { package: cloud, only: "-skip ^Test[A-L]" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -72,4 +78,4 @@ jobs:
           go-version: "1.27"
           cache: true
       - name: go test
-        run: go test -count=1 -race -timeout 30m ./internal/${{ matrix.package }}
+        run: go test -count=1 -race -timeout 30m ${{ matrix.only }} ./internal/${{ matrix.package }}
