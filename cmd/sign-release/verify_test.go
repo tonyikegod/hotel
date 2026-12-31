@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -80,6 +81,26 @@ func TestOversizedReleaseRejected(t *testing.T) {
 	}
 	if _, err := readRelease(path); err == nil {
 		t.Fatal("oversized artifact accepted")
+	}
+}
+
+// A release without the Windows setup file is not a whole one (T240).
+func TestReleaseNeedsTheSetupFile(t *testing.T) {
+	if err := verifyArtifact(make([]byte, 32), update.Setup, 1, nil, nil); err == nil {
+		t.Fatal("an unsigned setup file was accepted")
+	}
+	dir := t.TempDir()
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	if err := verifyRelease(base64.StdEncoding.EncodeToString(pub), "1", dir, update.Setup); err == nil {
+		t.Fatal("an empty release was accepted")
+	}
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	raw := []byte("MZ the hotel program")
+	if _, _, err := update.Verify(pub, update.Setup, update.Sign(key, "hms.exe", 1, raw)); err == nil {
+		t.Fatal("a program passed for the setup file")
+	}
+	if v, got, err := update.Verify(pub, update.Setup, update.Sign(key, update.Setup, 7, raw)); err != nil || v != 7 || !bytes.Equal(got, raw) {
+		t.Fatal(v, err)
 	}
 }
 

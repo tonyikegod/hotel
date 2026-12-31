@@ -281,7 +281,7 @@ def t3(f, cloud):
         run("netsh", "advfirewall", "firewall", "delete", "rule", "name=no names")
     need(c != 0 and "connect=13" in text and "has no internet" in text, "said: this computer has no internet")
     nothing_installed()
-    c, text, _ = installer(f.new, cloud, cloud.code(slug), password="short")
+    c, text, _ = installer(f.new, cloud, cloud.code(slug), password="Zq7-xy")
     need(c != 0 and "connect=17" in text, "said: the password is too short")
     good(f.new, cloud, cloud.code(slug))
     Desk()
@@ -585,6 +585,9 @@ def main():
         rows.append((f"{t.__name__.lstrip('t')}. {t.__doc__}" + (" — WRONG" if t.__name__ in wrong else ""), time.monotonic() - began))
     wipe()
     cloud.stop()
+    if os.environ.get("PRINT_PICTURES"):  # where only the log can be read
+        for p in sorted(f.shots.glob("*.png")):
+            print(f"PICTURE {p.name} " + base64.b64encode(p.read_bytes()).decode())
     size = f.new.stat().st_size / 1e6
     lines = [f"GHMS-Setup.exe is {size:.1f} MB; a clean install took {f.took:.0f} seconds.", "", "| Test | Seconds |", "|---|---:|"] + [f"| {n} | {s:.0f} |" for n, s in rows]
     print("\n" + "\n".join(lines))

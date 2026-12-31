@@ -80,6 +80,7 @@ jobs:
           python tools/setupcheck/setupcheck.py --dir try
         env:
           PYTHONUTF8: "1"
+          PRINT_PICTURES: ${{ startsWith(github.ref, 'refs/heads/setup-try/') && '1' || '' }}
 
       - name: Keep the setup file, for a person to try
         if: always()

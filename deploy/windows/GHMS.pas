@@ -5,6 +5,8 @@
 const
   Key = 'Software\GHMS';
   Service = '{#Service}';
+  { Where Windows keeps the entry under Apps: AppId in GHMS.iss. }
+  Listed = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6C0E6E53-7B0B-4F2B-9A57-6E1B6B8E2A40}_is1';
   MB = 1048576;
 
 var
@@ -233,7 +235,7 @@ begin
     DataDir := ExpandConstant('{sd}\HMS\data');
   if DataDir = '' then
     DataDir := Root + '\data';
-  RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#emit SetupSetting("AppId")}_is1', 'DisplayVersion', OldVersion);
+  RegQueryStringValue(HKLM, Listed, 'DisplayVersion', OldVersion);
   Say('data=' + DataDir + ' program=' + OldDir + ' port=' + IntToStr(OldPort));
 end;
 
@@ -856,9 +858,9 @@ begin
       DelTree(App, True, True, True);
       DeleteFile(ExpandConstant('{commondesktop}\Open hotel system.lnk'));
       DelTree(ExpandConstant('{commonprograms}\GHMS'), True, True, True);
-      RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#emit SetupSetting("AppId")}_is1');
+      RegDeleteKeyIncludingSubkeys(HKLM, Listed);
     end else if OldVersion <> '' then
-      RegWriteStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#emit SetupSetting("AppId")}_is1', 'DisplayVersion', OldVersion);
+      RegWriteStringValue(HKLM, Listed, 'DisplayVersion', OldVersion);
   end;
 end;
 

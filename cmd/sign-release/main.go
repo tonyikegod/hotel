@@ -16,7 +16,7 @@ import (
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "-verify" {
-		if err := verifyRelease(os.Getenv("HMS_RELEASE_PUBLIC"), os.Getenv("HMS_BUILD"), "dist"); err != nil {
+		if err := verifyRelease(os.Getenv("HMS_RELEASE_PUBLIC"), os.Getenv("HMS_BUILD"), "dist", update.Setup); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
