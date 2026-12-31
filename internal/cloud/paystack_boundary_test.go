@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,5 +66,23 @@ func TestNoticeSignatureWindow(t *testing.T) {
 	}
 	if p.VerifyWebhook([]byte("{ }"), h, now) {
 		t.Fatal("accepted altered body")
+	}
+}
+
+func TestCheckoutDestinationAndSafeDecline(t *testing.T) {
+	p := Paystack{}
+	for _, raw := range []string{"https://checkout.paystack.com/abc", "http://checkout.paystack.com/abc", "https://other.invalid/", "https://user@checkout.paystack.com/", "//checkout.paystack.com/"} {
+		u, err := url.Parse(raw)
+		if err != nil || p.checkoutURL(u) != (raw == "https://checkout.paystack.com/abc") {
+			t.Fatal("unexpected checkout destination", raw)
+		}
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"status":false,"message":"Transaction not found"}`)
+	}))
+	defer s.Close()
+	p.BaseURL = s.URL
+	if _, err := p.verifyBooking(t.Context(), "fixture"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatal("lost the missing transaction signal used by subscription recovery")
 	}
 }

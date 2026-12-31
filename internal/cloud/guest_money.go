@@ -65,7 +65,7 @@ func (s *Server) askAboutCheckout(ctx context.Context, p Payment) {
 	c, err := s.cfg.Paystack.verifyBooking(ctx, p.Reference)
 	now := s.now()
 	var no *paystackSaidNo
-	unknownThere := errors.As(err, &no) && (no.Code == http.StatusNotFound || no.Code == http.StatusBadRequest || no.Code == http.StatusOK)
+	unknownThere := errors.As(err, &no) && no.Message == "not found"
 	at, _ := time.Parse(time.RFC3339, p.CreatedAt)
 	clearNegative := (c.Status == "abandoned" || c.Status == "failed") && c.Reference == p.Reference
 	waiting := err == nil && c.Status != "success" && !clearNegative

@@ -41,7 +41,20 @@ func TestUnresolvedGuestPayment(t *testing.T) {
 	if m.row(ref)["problem"] != "no_answer" {
 		t.Fatal("unresolved payment needs a human")
 	}
-	if m.notice(strings.Repeat("x", 1<<20+1), true) != http.StatusUnauthorized {
+	if m.notice(strings.Repeat("x", 1<<20+1), true) != http.StatusRequestEntityTooLarge {
 		t.Fatal("oversized webhook accepted")
+	}
+}
+
+func TestGuestReturnPrivacyAndWrongCurrency(t *testing.T) {
+	m := newMoneyCloud(t)
+	ref := m.checkout("different-currency")
+	m.set(ref, func(x *fakeTxn) { x.Status, x.Currency = "success", "USD" })
+	res, body := send(t, "GET", m.public+"/pay/return?reference="+ref, "", "", "", nil)
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Cache-Control"), "no-store") || res.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("payment return must stay private")
+	}
+	if m.row(ref)["problem"] != "amount" || !strings.Contains(body, "do not pay again") || strings.Contains(body, "guest@example.com") {
+		t.Fatal("wrong currency should leave a private review notice")
 	}
 }

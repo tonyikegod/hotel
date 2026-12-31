@@ -223,3 +223,11 @@ aside nav .top>span,aside nav a>span{flex:1;min-width:0}aside nav .top>.chev{mar
  .job{align-items:flex-start;flex-direction:column;gap:10px}aside nav a,aside nav .top,.subs a{min-height:var(--tap)}
 }
 @media(prefers-reduced-motion:reduce){.chev{transition:none}}
+
+/* Long photo filters and bulk actions must fit even at 320px. */
+@media(max-width:360px){
+ [x-data="photoCentre()"] .spread>*,[x-data="photoCentre()"] .row>*,[x-data="photoCentre()"] .filters>*{min-width:0;max-width:100%}
+ [x-data="photoCentre()"] .filters select{flex-basis:100%}
+ [x-data="photoCentre()"] .state{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;overflow-wrap:anywhere}
+ [x-data="photoCentre()"] .btn{white-space:normal;overflow-wrap:anywhere}
+}

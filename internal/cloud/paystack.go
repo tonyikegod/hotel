@@ -76,7 +76,16 @@ func (p *Paystack) call(ctx context.Context, method, path string, body, out any)
 		return fmt.Errorf("paystack: bad response (%d)", resp.StatusCode)
 	}
 	if !env.Status || resp.StatusCode >= 300 {
-		return &paystackSaidNo{Code: resp.StatusCode, Message: env.Message}
+		// Never retain the free-form provider message. Subscription recovery
+		// recognises a missing transaction by the words "not found".
+		no := &paystackSaidNo{Code: resp.StatusCode}
+		switch strings.ToLower(strings.TrimSpace(env.Message)) {
+		case "not found", "transaction not found", "transaction reference not found":
+			if no.Code == http.StatusOK || no.Code == http.StatusBadRequest || no.Code == http.StatusNotFound {
+				no.Message = "not found"
+			}
+		}
+		return no
 	}
 	if len(env.Data) == 0 || string(env.Data) == "null" || json.Unmarshal(env.Data, out) != nil {
 		return fmt.Errorf("paystack: invalid result")
@@ -108,10 +117,23 @@ func (p *Paystack) Initialize(ctx context.Context, email string, amountKobo int6
 		return "", fmt.Errorf("paystack: checkout reference mismatch")
 	}
 	u, err := url.Parse(out.AuthorizationURL)
-	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && !(p.BaseURL != "" && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))) {
+	if err != nil || !p.checkoutURL(u) {
 		return "", fmt.Errorf("paystack: no checkout URL returned")
 	}
 	return out.AuthorizationURL, nil
+}
+
+func (p *Paystack) checkoutURL(u *url.URL) bool {
+	if u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	if p.BaseURL == "" {
+		return u.Scheme == "https" && strings.EqualFold(u.Host, "checkout.paystack.com")
+	}
+	// An explicit local test server may serve its own checkout over HTTP.
+	base, err := url.Parse(p.BaseURL)
+	return u.Scheme == "https" || (err == nil && u.Scheme == "http" && u.Host == base.Host &&
+		(u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))
 }
 
 // paystackSaidNo is a clear answer from Paystack, unlike no answer at all.
@@ -121,6 +143,9 @@ type paystackSaidNo struct {
 }
 
 func (e *paystackSaidNo) Error() string {
+	if e.Message == "not found" {
+		return "paystack: transaction not found"
+	}
 	return fmt.Sprintf("paystack: request declined (%d)", e.Code)
 }
 

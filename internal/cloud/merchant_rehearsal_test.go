@@ -45,11 +45,13 @@ func TestFrozenMerchantRehearsal(t *testing.T) {
 	}, f}
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			if m.start(ctx, r) == nil {
 				t.Error("timeout reported success")
 			}
-		})
+		}()
 	}
 	wg.Wait()
 	if f.calls.Load() != 1 {
