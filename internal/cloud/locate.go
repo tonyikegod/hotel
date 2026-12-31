@@ -202,7 +202,7 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		return map[string]any{"rows": list}, err
 	})
 	on("guide", "GET /admin/api/guide/doubts", func(r *http.Request, a Admin) (any, error) {
-		list, err := s.guide.Doubts(r.Context())
+		list, err := s.guide.PinDoubts(r.Context())
 		if err != nil {
 			return nil, err
 		}
@@ -211,7 +211,7 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		size = min(max(size, 10), 100)
 		page = max(1, min(page, (len(list)+size-1)/size))
 		from := min((page-1)*size, len(list))
-		return map[string]any{"rows": append([]guide.Doubt{}, list[from:min(from+size, len(list))]...), "total": len(list), "page": page, "size": size}, nil
+		return map[string]any{"rows": append([]guide.PinDoubt{}, list[from:min(from+size, len(list))]...), "total": len(list), "page": page, "size": size}, nil
 	})
 	on("all", "POST /admin/api/guide/map-audits", func(r *http.Request, a Admin) (any, error) {
 		in, err := body(r)
@@ -255,8 +255,8 @@ func (s *Server) locateRoutes(m *http.ServeMux) {
 		}))
 	}
 	file("guide", "GET /admin/api/guide/map-audits/{id}/file", "map-audit.csv", func(r *http.Request, w io.Writer) error { return s.guide.WriteAudit(r.Context(), w, run(r)) })
-	file("all", "GET /admin/api/guide/inventory", "hotel-positions.csv", func(r *http.Request, w io.Writer) error {
-		_, err := s.guide.WriteInventory(r.Context(), w)
+	file("all", "GET /admin/api/guide/positions-file", "hotel-positions.csv", func(r *http.Request, w io.Writer) error {
+		_, err := s.guide.WritePositions(r.Context(), w)
 		return err
 	})
 	on("all", "POST /admin/api/guide/locate/start", func(r *http.Request, a Admin) (any, error) {

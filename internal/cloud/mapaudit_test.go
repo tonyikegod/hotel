@@ -32,7 +32,7 @@ func TestMapAuditInTheConsole(t *testing.T) {
 	if code, r := call(s, boss, "POST", "/guide/map-audits", draw); code != 200 {
 		t.Fatal(code, r)
 	}
-	if code, _ := call(s, rev, "GET", "/guide/inventory", nil); code != 403 {
+	if code, _ := call(s, rev, "GET", "/guide/positions-file", nil); code != 403 {
 		t.Error("a reviewer took every record:", code)
 	}
 	_, r := call(s, rev, "GET", "/guide/map-audits", nil)
@@ -81,7 +81,7 @@ func TestMapAuditInTheConsole(t *testing.T) {
 	if w := get(rev, "/map-audits/1/file"); w.Code != 200 || strings.Count(w.Body.String(), "\n") != 7 || strings.Contains(w.Body.String(), "@") {
 		t.Error("the audit's file:", w.Code, w.Body.String())
 	}
-	if w := get(boss, "/inventory"); w.Code != 200 || !strings.Contains(w.Body.String(), "Audit Hotel 1") || strings.Contains(w.Body.String(), "@") {
+	if w := get(boss, "/positions-file"); w.Code != 200 || !strings.Contains(w.Body.String(), "Audit Hotel 1") || strings.Contains(w.Body.String(), "@") {
 		t.Error("the inventory:", w.Code)
 	}
 	// Two hotels 111 m apart are no doubt; a changed address is.

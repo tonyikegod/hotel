@@ -140,7 +140,7 @@ func mapBench(t *testing.T, n int) {
 			return err
 		}, ""},
 		{"public map, one town", func() error { _, err := g.Areas(ctx, nil, "Lagos", 3.2, 6.4, 3.6, 6.7, 12); return err }, ""},
-		{"positions to look at again", func() error { _, err := g.Doubts(ctx); return err }, ""},
+		{"positions to look at again", func() error { _, err := g.PinDoubts(ctx); return err }, ""},
 		{"may 99% be said", func() error { _, err := g.Certified(ctx); return err }, ""},
 		{"audit, next position", func() error { _, err := g.AuditNext(ctx, "someone@ghms.ng"); return err }, ""},
 		{"pin desk, next hotel", func() error { _, err := g.DeskNext(ctx, "bench@ghms.ng", ""); return err }, ""},

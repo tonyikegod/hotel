@@ -178,7 +178,7 @@ these rules:
 address, two hotels within 15 m, a place that doesn't fit the state, a second
 person who disagrees, or a guest's report. It changes nothing.
 
-**All hotels as a file** (also `hms locate inventory -out hotels.csv`) gives
+**All hotels as a file** (also `hms locate list -out hotels.csv`) gives
 every record its grade, and for a checked position its source, run, map and
 date. No phones, no names of people, and no position nobody checked.
 

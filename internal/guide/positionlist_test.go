@@ -10,7 +10,7 @@ import (
 // Every record is in the inventory once, with where its position came from;
 // a proposal's position never is, and what speaks against a checked position
 // is found: a changed address, two hotels at one spot, another state.
-func TestInventoryAndDoubts(t *testing.T) {
+func TestPositionListAndDoubts(t *testing.T) {
 	g := open(t)
 	add := func(id int, life, state, name, prec string, lat, lng any, status string) {
 		t.Helper()
@@ -39,7 +39,7 @@ func TestInventoryAndDoubts(t *testing.T) {
 	g.DB.Exec(`INSERT INTO reports(hotel_id,why,created_at) VALUES(2,'place','x')`)
 	g.DB.Exec(`INSERT INTO pin_checks(pin_id,hotel_id,who,verdict,note,created_at) VALUES(1,1,'tunde','dispute','Across the road','2026-12-02T10:00:00Z')`)
 
-	d, err := g.Doubts(ctx)
+	d, err := g.PinDoubts(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +54,12 @@ func TestInventoryAndDoubts(t *testing.T) {
 	for i := 100; i < 400; i++ {
 		add(i, "published", "Lagos", "Clump", "building", 6700000, 3400000, "approved")
 	}
-	if d, err := g.Doubts(ctx); err != nil || len(d) != 306 || !strings.Contains(d[305].Why, "and 298 more") {
+	if d, err := g.PinDoubts(ctx); err != nil || len(d) != 306 || !strings.Contains(d[305].Why, "and 298 more") {
 		t.Fatal(len(d), err)
 	}
 	g.DB.Exec(`UPDATE hotels SET lifecycle='archived' WHERE id>=100`)
 	var b bytes.Buffer
-	n, err := g.WriteInventory(ctx, &b)
+	n, err := g.WritePositions(ctx, &b)
 	if err != nil || n != 6 {
 		t.Fatal(n, err)
 	}

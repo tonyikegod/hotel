@@ -46,7 +46,7 @@ On either server, against a directory folder (-data):
           writes audit.csv.manifest.txt with the seed, cohort fingerprint and population
   pilot-report -cohort exact [-seed S] [-n 299] [-exclude pilot.csv] -file a.csv,b.csv
           exact-pin precision with its one-sided 95% bound; refused if the cohort changed
-  inventory -out hotels.csv                             every hotel's grade and where its position came from;
+  list    -out hotels.csv                             every hotel's grade and where its position came from;
           reads only, no phones or people's names
   compare -run N -file overture.geojsonseq -out compare.csv
           look for the run's hotels in Overture Places too; changes nothing (docs/locate.md)
@@ -124,7 +124,7 @@ func runLocate(args []string) error {
 			return auditCmd(ctx, g, cmd, *seed, *n, *exclude, *file, *out, *manifest)
 		}
 		return pilotCmd(ctx, g, cmd, *seed, *n, *file, *out)
-	case "inventory":
+	case "list":
 		if *out == "" {
 			return errors.New("give -out hotels.csv")
 		}
@@ -132,7 +132,7 @@ func runLocate(args []string) error {
 		if err != nil {
 			return err
 		}
-		count, err := g.WriteInventory(ctx, f)
+		count, err := g.WritePositions(ctx, f)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}

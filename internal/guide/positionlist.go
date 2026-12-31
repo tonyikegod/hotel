@@ -14,8 +14,8 @@ import (
 	"strings"
 )
 
-// Doubt is a public hotel whose checked position has something against it.
-type Doubt struct {
+// PinDoubt is a public hotel whose checked position has something against it.
+type PinDoubt struct {
 	Hotel int64  `json:"hotel_id"`
 	Name  string `json:"name"`
 	Where string `json:"where"`
@@ -25,10 +25,10 @@ type Doubt struct {
 
 const sameSpot = 15.0 // metres: two hotels closer than this share a building or a mistake
 
-// Doubts finds what speaks against checked positions: the address changed
+// PinDoubts finds what speaks against checked positions: the address changed
 // since, two hotels at one spot, a place that doesn't fit the state, a second
 // person who disagrees, or a guest who says it is wrong. It changes nothing.
-func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
+func (g *Store) PinDoubts(ctx context.Context) ([]PinDoubt, error) {
 	// The few with a dispute or a report are found once, not asked for again
 	// for each position.
 	few, err := g.rows(ctx, `SELECT p.hotel_id id,1 disputed FROM pins p JOIN pin_checks c ON c.pin_id=p.id AND c.created_at>=p.decided_at WHERE p.status='approved'
@@ -57,7 +57,7 @@ func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
 		beside      *spot // another hotel at the same spot
 		all         int   // how many others are there
 	}
-	var out []Doubt
+	var out []PinDoubt
 	var beside []*spot // those with another, each once however many there are
 	var close []*spot  // those within reach of this one, by latitude
 	for rows.Next() {
@@ -70,7 +70,7 @@ func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
 		}
 		s.lat, s.lng = float64(lat)/1e6, float64(lng)/1e6
 		s.where = address + "\x00" + city + "\x00" + state // made readable only for those listed
-		say := func(kind, why string) { out = append(out, Doubt{s.id, s.name, s.where, why, kind}) }
+		say := func(kind, why string) { out = append(out, PinDoubt{s.id, s.name, s.where, why, kind}) }
 		if stale {
 			say("address", "The address changed after the position was checked")
 		}
@@ -107,7 +107,7 @@ func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
 		if s.all > 1 {
 			why += fmt.Sprintf(" and %d more", s.all-1)
 		}
-		out = append(out, Doubt{s.id, s.name, s.where, why, "spot"})
+		out = append(out, PinDoubt{s.id, s.name, s.where, why, "spot"})
 	}
 	order := map[string]int{"place": 0, "disputed": 1, "reported": 2, "address": 3, "spot": 4}
 	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Kind] < order[out[j].Kind] })
@@ -118,15 +118,15 @@ func (g *Store) Doubts(ctx context.Context) ([]Doubt, error) {
 	return out, nil
 }
 
-// InventoryColumns are the columns of the inventory file.
-var InventoryColumns = []string{"hotel_id", "name", "state", "lga", "city", "address", "public", "grade", "lat", "lng", "position_source", "source_run", "map_version", "checked_on", "second_check", "look_again", "proposals", "sources_proposing", "best_proposal", "possible_duplicates", "listing_source"}
+// PositionColumns are the columns of the inventory file.
+var PositionColumns = []string{"hotel_id", "name", "state", "lga", "city", "address", "public", "grade", "lat", "lng", "position_source", "source_run", "map_version", "checked_on", "second_check", "look_again", "proposals", "sources_proposing", "best_proposal", "possible_duplicates", "listing_source"}
 
-// WriteInventory writes a line for every hotel of the directory that isn't
+// WritePositions writes a line for every hotel of the directory that isn't
 // put away or registered: its grade in the location contract, and for a
 // checked position its source, the run and map it came from, and when. A
 // position that isn't checked is never in it. No phone, no reviewer.
-func (g *Store) WriteInventory(ctx context.Context, w io.Writer) (n int, err error) {
-	doubts, err := g.Doubts(ctx)
+func (g *Store) WritePositions(ctx context.Context, w io.Writer) (n int, err error) {
+	doubts, err := g.PinDoubts(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -137,7 +137,7 @@ func (g *Store) WriteInventory(ctx context.Context, w io.Writer) (n int, err err
 		}
 	}
 	c := csv.NewWriter(w)
-	c.Write(InventoryColumns)
+	c.Write(PositionColumns)
 	for after := int64(0); ; {
 		// 500 hotels at a time, so a big directory needs no more memory than a small one.
 		rows, err := g.rows(ctx, `SELECT h.id,h.name,h.state,h.lga,h.city,h.address,h.source,
