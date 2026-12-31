@@ -139,7 +139,7 @@ func (h *Hotel) lateChanges(q queryer) (net map[string]int64, days []CorrectionD
 	for i, c := range closes {
 		for a := c.From; a < c.To; {
 			b := min(addDays(a, 92), c.To)
-			now, err := h.workedWith(q, a, b, h.saleTotals)
+			now, err := h.workedWith(q, a, b, h.saleTotals, h.partyTotals)
 			if err != nil {
 				return nil, nil, err
 			}

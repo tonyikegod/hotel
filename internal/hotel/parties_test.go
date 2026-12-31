@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/rand"
 	"slices"
 	"strings"
@@ -468,6 +469,29 @@ func TestAccountsAgreeWithTheBooksWhateverHappens(t *testing.T) {
 			}
 		}
 		booksOK(t, h, "2026-11-01", "2026-12-01")
+		// Adding up alike records in the database gives the same kobo for each
+		// day, account and guest as reading every record.
+		sums := func(list []JournalEntry, err error) map[string]int64 {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := map[string]int64{}
+			for _, e := range list {
+				for _, l := range e.Lines {
+					if k := e.Date + " " + e.Kind + " " + l.Key + " " + l.guest; m[k]+l.Kobo == 0 {
+						delete(m, k)
+					} else {
+						m[k] += l.Kobo
+					}
+				}
+			}
+			return m
+		}
+		one, many := sums(h.partyTotals(h.db, nil, "2026-11-01", "2026-12-01", "", "")), sums(h.partyEntries(h.db, nil, "2026-11-01", "2026-12-01", "", ""))
+		if len(many) < 10 || !maps.Equal(one, many) {
+			t.Errorf("seed %d: added up %v, one by one %v", seedNo, one, many)
+		}
 		before := statementsOK(t, h, "2026-11-01", "2026-12-01")
 		for i := 0; i < 30; i += 7 {
 			for _, k := range []string{"company", "supplier"} {

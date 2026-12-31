@@ -17,18 +17,18 @@ import (
 // totals is the journal for [from, to) for adding up only: sales are one
 // entry a day, and nothing is numbered. Every other entry is as in books.
 func (h *Hotel) totals(q queryer, from, to string) ([]JournalEntry, error) {
-	return h.checkedEntries(q, from, to, h.saleTotals)
+	return h.checkedEntries(q, from, to, h.saleTotals, h.partyTotals)
 }
 
 // statementEntries preserves each order and payment for gross debit, credit
 // and cash-flow classification. No statement consumes a display sequence,
 // so skip sorting every journal and constructing every daily entry number.
 func (h *Hotel) statementEntries(q queryer, from, to string) ([]JournalEntry, error) {
-	return h.checkedEntries(q, from, to, h.saleEntries)
+	return h.checkedEntries(q, from, to, h.saleEntries, h.partyEntries)
 }
 
-func (h *Hotel) checkedEntries(q queryer, from, to string, sales entriesOf) ([]JournalEntry, error) {
-	out, err := h.workedWith(q, from, to, sales)
+func (h *Hotel) checkedEntries(q queryer, from, to string, sales, parties entriesOf) ([]JournalEntry, error) {
+	out, err := h.workedWith(q, from, to, sales, parties)
 	if err != nil {
 		return nil, err
 	}

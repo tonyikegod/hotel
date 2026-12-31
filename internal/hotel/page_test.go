@@ -183,6 +183,10 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
 	}
+	for _, n := range []string{"stock_opening_lines", "stock_openings", "stock_costs", "stock_policies", "share_rule_lines", "share_rules", "payroll_lines"} { // 0047
+		db.Exec(`DROP TABLE ` + n)
+	}
+	db.Exec(`ALTER TABLE stock_journal DROP COLUMN ref`)
 	for _, n := range []string{"purchase_receipts", "purchase_lines", "purchase_orders", "ledger_asset_months", "ledger_assets", "ledger_budget_lines", "ledger_budgets"} { // 0046
 		db.Exec(`DROP TABLE ` + n)
 	}

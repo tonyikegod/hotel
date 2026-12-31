@@ -2436,6 +2436,14 @@ The combined export includes outlets, menu recipes, departments, requests, the s
 
 **Equipment and budget (T223).** **Equipment** lists what the hotel owns, and each month's depreciation is worked out from what you typed: cost, worth at the end, how many months. Ask your accountant for those. **Budget** keeps a plan for each month of the financial year beside the actual figures; changing it makes a new version. In **Cash shifts**, a manager notes whether a cash difference is accepted or to be paid back. When "a second person must approve every journal" is on, it covers all of these. Questions for the accountant: [docs/finance-pinnacle-decisions.md](docs/finance-pinnacle-decisions.md); what was tested: [docs/finance-pinnacle-evidence.md](docs/finance-pinnacle-evidence.md).
 
+**Stock value (T225).** *Accounts, Stock value* shows what the store holds in money, for comparison only: the books still count goods as a cost when they are bought. Count the store, sign the count with what those goods cost, and sort your categories. A delivery on an order takes the order's price; type the cost of any other under *What deliveries cost*. An item that can't be valued is named with the reason and left out, never guessed. *Suppliers, No bill yet* lists goods that came and weren't billed on any day.
+
+**Departments (T226).** Profit for rooms, each bar and restaurant, and services. *Share the costs* says which part of diesel, salaries or cleaning belongs where, from a month on; closed months keep the rules they had. What no rule covers stands on its own line, so the total is always the profit in the books.
+
+**Salaries (T227).** Type a month's totals for each department, or read them from a CSV file with only these columns: department, people, gross, paye, pension, housing fund, advances, employer pension. The system doesn't work out tax or pension. One journal is written; reverse it to correct the month. When staff are paid, write a journal that takes the money from Salaries Owed, not an expense. Seeing this needs its own permission, "See and write a month's salaries by department".
+
+**Statements of account.** Open a company or a supplier, choose the dates and download a PDF with the hotel's logo, or a CSV file.
+
 ### Check a bank statement in Accounts
 
 **Bank statements (T200).** Accounts, **Bank**, keeps a check of the bank's

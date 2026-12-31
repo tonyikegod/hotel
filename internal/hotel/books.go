@@ -463,13 +463,13 @@ func (h *Hotel) books(q queryer, from, to string) ([]JournalEntry, error) {
 
 // worked is the journal as the records stand now, whatever was closed.
 func (h *Hotel) worked(q queryer, from, to string) ([]JournalEntry, error) {
-	return h.workedWith(q, from, to, h.saleEntries)
+	return h.workedWith(q, from, to, h.saleEntries, h.partyEntries)
 }
 
 // entriesOf finds one kind of entry in a period.
 type entriesOf func(q queryer, rules []taxRule, from, to, fromUTC, toUTC string) ([]JournalEntry, error)
 
-func (h *Hotel) workedWith(q queryer, from, to string, sales entriesOf) ([]JournalEntry, error) {
+func (h *Hotel) workedWith(q queryer, from, to string, sales, parties entriesOf) ([]JournalEntry, error) {
 	if _, _, err := h.period(from, to); err != nil {
 		return nil, err
 	}
@@ -487,7 +487,7 @@ func (h *Hotel) workedWith(q queryer, from, to string, sales entriesOf) ([]Journ
 		return nil, err
 	}
 	for _, f := range []entriesOf{
-		h.stayEntries, h.guestMoney, sales, h.expenseEntries, h.partyEntries, h.shiftEntries, h.postedEntries,
+		h.stayEntries, h.guestMoney, sales, h.expenseEntries, parties, h.shiftEntries, h.postedEntries,
 	} {
 		list, err := f(q, rules, from, to, fromUTC, toUTC)
 		if err != nil {

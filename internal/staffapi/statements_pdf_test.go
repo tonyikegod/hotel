@@ -104,3 +104,37 @@ func TestStatementsPDFHoldsAnyHotel(t *testing.T) {
 		}
 	}
 }
+
+// A company's statement holds any name, amount and number of lines, and says
+// every page's number.
+func TestPartyStatementPDFHoldsAnything(t *testing.T) {
+	none := func(*pdfdoc.Doc) *pdfdoc.Image { return nil }
+	long := hotel.PartyStatement{From: "2026-01-01", To: "2026-12-31", OpeningKobo: -99_999_999_999_99, Party: hotel.Party{Kind: "company", Name: strings.Repeat("International Consolidated Oilfield Services ", 5),
+		Address: strings.Repeat("14 Long Street, ", 14), Phone: "0803", Email: strings.Repeat("a", 90) + "@example.com", TaxNo: "123"}}
+	bal := long.OpeningKobo
+	for i := range 180 {
+		k := int64(i-60) * 1_234_567_890_12
+		bal += k
+		long.Rows = append(long.Rows, hotel.PartyRow{Date: "2026-12-31", Number: "CC-2026-123456", Kind: "charge", Details: strings.Repeat("Ten rooms for the training week, ", i%6), DueDate: "2027-01-30", Kobo: k, BalanceKobo: bal})
+	}
+	long.ClosingKobo = bal
+	for name, x := range map[string]struct {
+		s     hotel.PartyStatement
+		age   *hotel.PartyAge
+		pages [2]int
+	}{"nothing": {hotel.PartyStatement{From: "2026-12-01", To: "2026-12-01", Party: hotel.Party{Kind: "supplier", Name: "A"}}, nil, [2]int{1, 1}},
+		"long": {long, &hotel.PartyAge{NotDue: 999_999_999_999_99, Days30: 1, Older: 888_888_888_888_88, Unused: 777_777_777_777_77}, [2]int{8, 22}}} {
+		d := partyDoc(x.s, x.age, hotel.Profile{Contact: hotel.Contact{Address: "1 Road"}}, "The Grand View Hotel, Suites and Conference Centre", "Prepared by the test", none)
+		if d.Pages() < x.pages[0] || d.Pages() > x.pages[1] {
+			t.Errorf("%s: %d pages", name, d.Pages())
+		}
+		for i := 0; i < d.Pages(); i++ {
+			for _, bad := range d.Page(i).Outside(20) {
+				t.Errorf("%s, page %d: %s", name, i+1, bad)
+			}
+		}
+		if dir := os.Getenv("HMS_PDF"); dir != "" {
+			os.WriteFile(dir+"/party-"+name+".pdf", d.Bytes(), 0o644)
+		}
+	}
+}
