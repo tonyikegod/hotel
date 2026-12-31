@@ -1,11 +1,11 @@
 package cloud
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -91,6 +91,12 @@ func (rc receipt) Ended() bool {
 // Owed is what the hotel's bill says goes back to the guest.
 func (rc receipt) Owed() int64 { return max(-rc.Balance, 0) }
 
+// ShareURL contains only the private link, not guest names, amounts or phone numbers.
+// The guest chooses the recipient in WhatsApp; GHMS sends nothing automatically.
+func (rc receipt) ShareURL() string {
+	return "https://wa.me/?" + url.Values{"text": {"My hotel receipt: " + rc.Link}}.Encode()
+}
+
 var methodWords = map[string]string{"cash": "Cash", "pos": "Card (POS)", "transfer": "Bank transfer", "paystack": "Online (Paystack)", "other": "Other"}
 
 func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
@@ -172,9 +178,14 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 		s.page(w, http.StatusOK, "receipt", rc)
 		return
 	}
-	pdf := receiptPDF(rc)
+	paper, ok := receiptPaperFor(r.URL.Query().Get("paper"))
+	if !ok {
+		http.Error(w, "Choose A4, 58 mm or 80 mm receipt paper", http.StatusBadRequest)
+		return
+	}
+	pdf := receiptPDFForPaper(rc, paper)
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `attachment; filename="receipt-`+rc.Booking.Ref+`.pdf"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="receipt-`+rc.Booking.Ref+paper.suffix+`.pdf"`)
 	w.Header().Set("Content-Length", fmt.Sprint(len(pdf)))
 	w.Write(pdf)
 }
@@ -257,93 +268,3 @@ func cut(s string, n int) string {
 	return s
 }
 
-// receiptPDF draws a receipt on one A5 page. Very long bills keep the newest
-// payments and say how many more the page has.
-func receiptPDF(rc receipt) []byte {
-	var c bytes.Buffer
-	y := 550.0
-	text := func(x, size float64, bold bool, s string) {
-		font := "F1"
-		if bold {
-			font = "F2"
-		}
-		fmt.Fprintf(&c, "BT /%s %.0f Tf %.1f %.1f Td (%s) Tj ET\n", font, size, x, y, pdfText(s))
-	}
-	rule := func() { fmt.Fprintf(&c, "0.8 G 36 %.1f m 384 %.1f l S\n", y+4, y+4); y -= 14 }
-	row := func(label, value string) { text(36, 10, false, label); text(150, 10, true, cut(value, 44)); y -= 17 }
-	text(36, 16, true, cut(rc.Tenant.Name, 40))
-	y -= 16
-	for _, l := range []string{rc.Contact.Address, rc.Contact.Phone} {
-		if l != "" {
-			text(36, 9, false, cut(l, 75))
-			y -= 13
-		}
-	}
-	y -= 14
-	text(36, 14, true, "Payment receipt")
-	y -= 14
-	rule()
-	b := rc.Booking
-	row("Booking", b.Ref)
-	row("Guest", b.Guest.Name)
-	row("Room", b.RoomType)
-	row("Check-in", prettyDate(b.CheckIn))
-	row("Check-out", prettyDate(b.CheckOut))
-	y -= 4
-	rule()
-	text(36, 10, true, "Payments")
-	y -= 17
-	lines := rc.Lines
-	const most = 9
-	if len(lines) > most {
-		text(36, 9, false, fmt.Sprintf("%d earlier payments are on the page below", len(lines)-most))
-		y -= 15
-		lines = lines[len(lines)-most:]
-	}
-	if len(lines) == 0 {
-		text(36, 10, false, "No payment recorded yet")
-		y -= 17
-	}
-	for _, l := range lines {
-		text(36, 9, false, l.When)
-		text(150, 9, false, cut(l.What, 26))
-		text(290, 10, true, Naira(l.Kobo))
-		y -= 15
-	}
-	y -= 4
-	rule()
-	total := func(label string, kobo int64) { text(150, 10, false, label); text(290, 11, true, Naira(kobo)); y -= 17 }
-	total("Total bill", rc.Total)
-	total("Paid", rc.Paid)
-	switch {
-	case rc.Balance > 0:
-		total("Left to pay", rc.Balance)
-	case rc.Balance < 0:
-		total("Owed to guest", -rc.Balance)
-	}
-	y -= 10
-	text(36, 8, false, "Check this receipt: "+rc.Link)
-	y -= 12
-	text(36, 8, false, "Printed "+rc.Printed+" - "+Brand())
-
-	objects := []string{"<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 595]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>>",
-		fmt.Sprintf("<</Length %d>>\nstream\n%s\nendstream", c.Len(), c.String()),
-		"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
-		"<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>",
-		"<</Title(Receipt " + pdfText(b.Ref) + ")/Producer(" + pdfText(Brand()) + ")>>"}
-	var out bytes.Buffer
-	out.WriteString("%PDF-1.4\n")
-	at := make([]int, len(objects))
-	for i, o := range objects {
-		at[i] = out.Len()
-		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", i+1, o)
-	}
-	xref := out.Len()
-	fmt.Fprintf(&out, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
-	for _, n := range at {
-		fmt.Fprintf(&out, "%010d 00000 n \n", n)
-	}
-	fmt.Fprintf(&out, "trailer\n<</Size %d/Root 1 0 R/Info %d 0 R>>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, len(objects), xref)
-	return out.Bytes()
-}
