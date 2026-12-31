@@ -163,8 +163,10 @@ func (h *Hotel) AddBankStatement(ctx context.Context, n NewStatement, by Actor) 
 		return BankCheck{}, invalid("a statement can't end after today")
 	case file.From < n.From || file.Upto >= n.To:
 		return BankCheck{}, invalid("the file has movements from %s to %s, outside the dates you gave", plainDay(file.From), plainDay(file.Upto))
-	case abs64(n.OpeningKobo) > maxLineKobo || abs64(n.ClosingKobo) > maxLineKobo:
+	case n.OpeningKobo < -maxLineKobo || n.OpeningKobo > maxLineKobo || n.ClosingKobo < -maxLineKobo || n.ClosingKobo > maxLineKobo:
 		return BankCheck{}, invalid("a balance is too large; check the number")
+	case file.Balances && (file.OpeningKobo != n.OpeningKobo || file.ClosingKobo != n.ClosingKobo):
+		return BankCheck{}, invalid("the opening or closing balance differs from the bank file")
 	case n.OpeningKobo+file.InKobo-file.OutKobo != n.ClosingKobo:
 		return BankCheck{}, invalid("it doesn't add up: ₦%s and the movements make ₦%s, not ₦%s. Check the two balances, or a page may be missing",
 			plainKobo(n.OpeningKobo), plainKobo(n.OpeningKobo+file.InKobo-file.OutKobo), plainKobo(n.ClosingKobo))
@@ -423,60 +425,108 @@ func letters(s string) string {
 	}, s)
 }
 
-// sameReference says whether a line and an entry name the same thing: the
-// booking or order code, or a slip number of six letters or more. A word
-// with no figure in it, like TRANSFER, says nothing.
-func sameReference(l BankLine, e BankEntry) bool {
-	slip := func(s string) bool { return len(s) >= 6 && strings.ContainsAny(s, "0123456789") }
-	line := letters(l.Reference) + "|" + letters(l.Details)
-	if own := letters(l.Reference); slip(own) && strings.Contains(letters(e.Ref)+"|"+letters(e.Memo), own) {
-		return true
-	}
-	if code := letters(e.Ref); len(code) >= 6 && strings.Contains(line, code) {
-		return true
-	}
-	return slices.ContainsFunc(strings.FieldsFunc(e.Memo, func(r rune) bool { return r == ',' || r == ' ' || r == ':' }), func(word string) bool {
-		w := letters(word)
-		return slip(w) && strings.Contains(line, w)
-	})
+// Normalize each entry once per check. An amount shared by many rooms
+// must not cause the same narration to be split again for every bank row.
+type bankWords struct {
+	text  string
+	codes []string
 }
 
-// offers finds, for each line with nothing matched, the one entry of the
-// same amount that fits, when only one does and it fits no other line.
+func bankSlip(s string) bool {
+	return len(s) >= 6 && strings.ContainsAny(s, "0123456789")
+}
+
+func entryWords(e BankEntry) bankWords {
+	ref := letters(e.Ref)
+	w := bankWords{text: ref + "|" + letters(e.Memo)}
+	if len(ref) >= 6 {
+		w.codes = append(w.codes, ref)
+	}
+	for _, word := range strings.FieldsFunc(e.Memo, func(r rune) bool { return r == ',' || r == ' ' || r == ':' }) {
+		if code := letters(word); bankSlip(code) && code != ref {
+			w.codes = append(w.codes, code)
+		}
+	}
+	return w
+}
+
+func lineWords(l BankLine) (string, string) {
+	own := letters(l.Reference)
+	text := own + "|" + letters(l.Details)
+	if !bankSlip(own) {
+		own = ""
+	}
+	return own, text
+}
+
+func (w bankWords) matches(own, text string) bool {
+	if own != "" && strings.Contains(w.text, own) {
+		return true
+	}
+	for _, code := range w.codes {
+		if strings.Contains(text, code) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameReference(l BankLine, e BankEntry) bool {
+	return entryWords(e).matches(lineWords(l))
+}
+
+// offers only suggests a unique candidate that no other line wants.
+// Exact references still outrank nearby dates. Never apply a suggestion.
 func offers(rows []CheckedLine, entries []BankEntry) {
-	byKobo := map[int64][]int{}
-	for i, e := range entries {
-		byKobo[e.Left] = append(byKobo[e.Left], i)
+	type candidate struct {
+		index int
+		words bankWords
+	}
+	byKobo := map[int64][]candidate{}
+	for i := range rows {
+		l := &rows[i]
+		l.Offer, l.Sure, l.Several = "", false, 0
+		if l.Left == l.Kobo {
+			byKobo[l.Kobo] = nil
+		}
+	}
+	for j := range entries {
+		e := &entries[j]
+		if _, ok := byKobo[e.Left]; ok && e.Kind != "held" {
+			byKobo[e.Left] = append(byKobo[e.Left], candidate{j, entryWords(*e)})
+		}
 	}
 	fits := make([]int, len(rows))
 	wanted := map[int]int{}
 	for i := range rows {
 		l := &rows[i]
 		fits[i] = -1
-		if l.Left != l.Kobo {
+		group := byKobo[l.Kobo]
+		if l.Left != l.Kobo || len(group) == 0 {
 			continue
 		}
-		var sure, near []int
-		for _, j := range byKobo[l.Kobo] {
-			e := entries[j]
-			if e.Kind == "held" {
-				continue
-			}
-			if sameReference(l.BankLine, e) {
-				sure = append(sure, j)
-			} else if e.Date >= addDays(l.Date, -bankAfter) && e.Date <= addDays(l.Date, bankAfter) {
-				near = append(near, j)
+		own, text := lineWords(l.BankLine)
+		first, last := addDays(l.Date, -bankAfter), addDays(l.Date, bankAfter)
+		var sure, near, exactIndex, nearIndex int
+		for _, c := range group {
+			j := c.index
+			if c.words.matches(own, text) {
+				sure++
+				exactIndex = j
+			} else if sure == 0 && entries[j].Date >= first && entries[j].Date <= last {
+				near++
+				nearIndex = j
 			}
 		}
 		switch {
-		case len(sure) == 1:
-			fits[i], l.Sure = sure[0], true
-		case len(sure) > 1:
-			l.Several = len(sure)
-		case len(near) == 1:
-			fits[i] = near[0]
-		case len(near) > 1:
-			l.Several = len(near)
+		case sure == 1:
+			fits[i], l.Sure = exactIndex, true
+		case sure > 1:
+			l.Several = sure
+		case near == 1:
+			fits[i] = nearIndex
+		case near > 1:
+			l.Several = near
 		}
 		if fits[i] >= 0 {
 			wanted[fits[i]]++
@@ -486,7 +536,7 @@ func offers(rows []CheckedLine, entries []BankEntry) {
 		if j < 0 {
 			continue
 		}
-		if wanted[j] > 1 { // two lines want the same entry
+		if wanted[j] > 1 {
 			rows[i].Sure, rows[i].Several = false, wanted[j]
 			continue
 		}

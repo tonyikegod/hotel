@@ -165,6 +165,15 @@ func (f *finder) beginning(w string) (out []spelt) {
 	return out
 }
 
+// longBeginning leaves out one and two letters, which begin a word of almost
+// every hotel.
+func (f *finder) longBeginning(w string) []spelt {
+	if len(w) < 3 {
+		return nil
+	}
+	return f.beginning(w)
+}
+
 func (f *finder) middle(w string) (out []spelt) {
 	if len(w) < 3 {
 		return nil
@@ -371,6 +380,20 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 				}
 			}
 		}
+		if len(strings.Fields(p.Typed)) > 1 { // "My Place Hotel Ibadan": only ordinary words, and still a name
+			for _, i := range f.named(p.Typed) {
+				for j := range out {
+					if out[j].i == i {
+						out[j].points += forWhole
+					}
+				}
+			}
+		}
+		for j := range out { // "good price hotel kaduna": ordinary words, but one hotel has them all
+			if len(p.Chat) > 0 && f.saysIt(out[j].i, p.Chat) {
+				out[j].points += forPhrase
+			}
+		}
 		l.Meant = p.Meant
 		l.Choices = f.which(p, ok)
 		return l, f.order(out)
@@ -430,9 +453,9 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 	exact := words
 	list := try(words, placed)
 	if len(list) == 0 { // beginnings: of the words nobody has, then of all
-		words = each(f.beginning, unknown)
+		words = each(f.longBeginning, unknown)
 		if list = try(words, placed); len(list) == 0 {
-			list = try(each(f.beginning, nil), placed)
+			list = try(each(f.longBeginning, nil), placed)
 		}
 	}
 	if len(list) == 0 {
@@ -504,6 +527,22 @@ func (f *finder) answer(fd Find) (Listing, []sought) {
 	if len(p.Words)+len(p.either) < 2 || longs == 0 {
 		return l, nil
 	}
+	if placed { // the place was understood: hotels there, and that name if it is somewhere else
+		there, any := map[uint32]int32{}, false
+		for i := range f.list {
+			if points, yes := inPlace(uint32(i)); yes && ok.ok(uint32(i)) {
+				there[uint32(i)], any = some[uint32(i)]+points, true
+			}
+		}
+		if any {
+			for i := range some {
+				if _, yes := there[i]; !yes && len(core) > 0 && f.saysIt(i, p.Words) {
+					there[i] = some[i] + forWhole
+				}
+			}
+			some = there
+		}
+	}
 	for i, n := range some {
 		list = append(list, sought{i, n + f.nameIs(i, typed, coreKey, kind, p)})
 	}
@@ -549,6 +588,9 @@ func (f *finder) nameIs(i uint32, typed, core, kind string, p Plan) (n int32) {
 		n = forWhole
 	}
 	k := " " + e.key + " "
+	if p.lead != "" && strings.Contains(sameKind(e.key), sameKind(p.lead)) { // "Delta Continental": the place is part of the name
+		n += forWhole + forPhrase
+	}
 	if strings.Contains(typed, " ") && strings.Contains(k, " "+typed+" ") {
 		n += forPhrase
 	}
@@ -684,8 +726,18 @@ func (g *Store) Numbered(ctx context.Context, fd Find, n, size int) (Listing, er
 		l.Total = min(l.Total, 5*size) // past a few pages they are hardly close
 	}
 	from := min((max(n, 1)-1)*size, l.Total)
-	l.Hotels, err = g.cards(ctx, f, list[from:min(from+size, l.Total)])
-	return l, err
+	page := list[from:min(from+size, l.Total)]
+	if l.Hotels, err = g.cards(ctx, f, page); err != nil || strings.TrimSpace(fd.Q) == "" && fd.Has == 0 {
+		return l, err
+	}
+	at := 0
+	for i := range l.Hotels { // a hotel taken down since is missing here
+		for f.list[page[at].i].id != l.Hotels[i].ID {
+			at++
+		}
+		l.Hotels[i].Why = f.why(page[at].i, l.Plan, fd, l.Close)
+	}
+	return l, nil
 }
 
 // cards reads hotels as they are now; one no longer public is left out.

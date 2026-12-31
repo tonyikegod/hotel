@@ -1,0 +1,63 @@
+# A second set, written on 31 December 2026 after search was changed, and
+# scored once before anything was put right: that score is in
+# docs/agent3-discovery-completion.md. Same form as questions.txt.
+fresh|I'm looking for a place to lodge in Enugu tonight|at=Enugu;in=2026-12-30;out=2026-12-31
+fresh|hotel in Warri with swimming pool and gym for tomorrow night|at=Delta/Warri;has=pool,gym;in=2026-12-31;out=2027-01-01
+fresh|how much is hotel in Uyo|at=Akwa Ibom/Uyo
+fresh|hotels in Abuja less than 50,000 naira per night|at=FCT;max=49999
+fresh|hotel for honeymoon in Calabar|at=Cross River/Calabar
+fresh|Jos hotel 3rd to 6th January|at=Plateau/Jos;in=2027-01-03;out=2027-01-06
+fresh|we are 4 people going to Ibadan on Saturday|at=Oyo/Ibadan;adults=4;in=2027-01-02;out=2027-01-03
+fresh|cheap guest house Ikorodu Lagos|at=Lagos/Ikorodu
+fresh|hotels in Lekki phase 1 with pool|at=Lagos/Lekki;has=pool
+fresh|Kaduna hotels near airport|at=Kaduna
+fresh|hotel Owerri imo state with generator and parking|at=Imo/Owerri;has=power,parking
+fresh|short stay apartments in Victoria Island|at=Lagos/Victoria Island
+fresh|hotels in Asaba, 2 nights from 9th January, 2 adults|at=Delta/Asaba;in=2027-01-09;out=2027-01-11;adults=2
+fresh|conference hotels in Abeokuta|at=Ogun/Abeokuta;has=events
+fresh|hotels in Benin City, Edo State, Nigeria|at=Edo/Benin City
+fresh|small hotels in Awka|at=Anambra/Awka
+fresh|hotels for a wedding in Akure|at=Ondo/Akure
+fresh|where can I lodge in Makurdi with 10k|at=Benue/Makurdi;max=10000
+fresh|any hotel in Damaturu?|at=Yobe/Damaturu
+fresh|hotels for tonight in Gombe under 25k|at=Gombe;in=2026-12-30;out=2026-12-31;max=24999
+fresh|hotel wey no cost for Aba|at=Abia/Aba
+fresh|Lagos mainland hotels|at=Lagos
+fresh|Lokoja transit hotel|at=Kogi/Lokoja
+fresh|hotels in Ota, Ogun State|at=Ogun/Ota
+fresh|Onitsha hotels with wifi for business trip|at=Anambra/Onitsha;has=wifi
+fresh|Zaria hotels near ABU|at=Kaduna/Zaria
+fresh|hotels in Kano for 1st to 4th of February|at=Kano;in=2027-02-01;out=2027-02-04
+fresh|two adults and two kids Calabar 28 December|at=Cross River/Calabar;adults=2;children=2;in=2027-12-28;out=2027-12-29
+fresh|Ilorin hotel with restaurant below ₦30,000|at=Kwara/Ilorin;has=restaurant;max=29999
+fresh|hotels in Minna Niger State not Niger Republic|at=Niger/Minna
+fresh|hotels around Ring Road Ibadan|at=Oyo/Ibadan
+fresh|luxury hotels in Port Harcourt GRA|at=Rivers/Port Harcourt
+fresh|hotels in Osogbo Osun with ac|at=Osun/Osogbo;has=ac
+fresh|Yenagoa hotel for one week from 2 January|at=Bayelsa/Yenagoa;in=2027-01-02;out=2027-01-09
+fresh|hotels in Sokoto with constant electricity and wifi|at=Sokoto;has=power,wifi
+fresh|i need hotel in lekki or ajah|ask
+fresh|hotels in Yaba Lagos for 3 guests next weekend|at=Lagos/Yaba;adults=3;in=2027-01-08;out=2027-01-10
+fresh|best place to stay in Eket Akwa Ibom|at=Akwa Ibom/Eket
+fresh|hotel in Keffi close to the university|at=Nasarawa/Keffi
+fresh|show hotels in Bauchi with pool|at=Bauchi;has=pool
+fresh|hotels in Cotonou|tell
+fresh|Transcorp Hilton Abuja|at=FCT;tell
+fresh|Dubai hotels|tell
+fresh|Bar Beach Hotel in Victoria Island for 2 nights from Friday|first=Bar Beach Hotel;in=2027-01-01;out=2027-01-03
+fresh|Lagos Palace|first=Lagos Palace Hotel
+fresh|Weekend Suites this weekend|first=Weekend Suites;in=2027-01-01;out=2027-01-03
+fresh|family hotel abeokuta with pool|at=Ogun/Abeokuta;has=pool
+fresh|hotels in Nsukka 5 Jan|at=Enugu/Nsukka;in=2027-01-05;out=2027-01-06
+fresh|Katsina hotels 40k max|at=Katsina;max=40000
+fresh|abuja airport hotels|at=FCT
+fresh|hotels in Abakaliki that accept transfer|at=Ebonyi/Abakaliki
+fresh|I want a room with AC in Umuahia|at=Abia/Umuahia;has=ac
+fresh|rooms in Surulere for two people|at=Lagos/Surulere;adults=2
+fresh|hotels in Ado Ekiti for NYSC|at=Ekiti/Ado Ekiti
+fresh|hotel reservation Jalingo 20/01/2027|at=Taraba/Jalingo;in=2027-01-20;out=2027-01-21
+fresh|Sagamu hotels along expressway|at=Ogun/Sagamu
+fresh|ph hotels 25k|at=Rivers/Port Harcourt;max=25000
+fresh|hotels in Maiduguri with security|at=Borno/Maiduguri;tell
+fresh|hotels in Birnin Kebbi for 5 nights|at=Kebbi/Birnin Kebbi;nodate
+fresh|enugu hotels new year|at=Enugu;nodate
