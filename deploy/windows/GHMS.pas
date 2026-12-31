@@ -838,7 +838,9 @@ begin
     S := S + 'Another program (' + Busy + ') uses the usual number 8080, so this hotel uses ' + IntToStr(Port) + '.' + #13#10#13#10;
   if (WifiNames <> '') and not OpenWifi then
     S := S + 'Staff phones can''t connect yet: Windows treats "' + WifiNames + '" as a public network. Open this file again to change that.' + #13#10#13#10;
-  if OldDir = '' then S := S + 'Next: add your rooms in the staff app, under Setup.';
+  if Connected and (Kind.SelectedValueIndex = 1) then
+    S := S + 'Your records are back. Staff logins are not kept on ghms.ng: add each person again under Setup, Staff.'
+  else if OldDir = '' then S := S + 'Next: add your rooms in the staff app, under Setup.';
   WizardForm.FinishedLabel.Caption := Trim(S);
   WizardForm.FinishedLabel.AdjustHeight;
   WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);

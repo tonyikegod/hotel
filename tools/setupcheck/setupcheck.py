@@ -535,7 +535,7 @@ def window(f, cloud):
             u.SendMessageW(ctypes.c_void_p(h), 0x000C, 0, v)
     try:
         until("the window opens", form, 60)
-        time.sleep(1)
+        time.sleep(4)  # until it is drawn
         shot("1-welcome")
         press("Next"); shot("2-kind")
         press("Next"); shot("3-awake")

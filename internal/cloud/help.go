@@ -96,6 +96,22 @@ func helpGuides(b BillingSettings) []HelpGuide {
 				{Q: "Can I charge more at weekends or Christmas?", A: "Yes. Set a Friday and Saturday price on the room type. For other dates, use Setup, then Seasons & taxes."},
 				{Q: "Can I stop online booking for a while?", A: "Yes. In the owner dashboard, open Settings and switch online booking off. Switch it on again when you are ready."},
 			}},
+		{Slug: "hotel-computer", Name: "Set up your hotel computer", Short: "One file and one code, so the front desk works without internet.", For: "hotels",
+			Need: []string{"A Windows 10 or 11 computer (64-bit) that stays on at the hotel", "An administrator's sign-in on that computer", "Internet while you set it up", "Your owner dashboard login"}, Do: "Open the owner dashboard", DoURL: "/owner/",
+			Steps: []HelpStep{
+				{"Download the setup file", "On the hotel's computer, sign in to your **owner dashboard** and open **Settings**, then **Set up the hotel computer**. Tap **Download for Windows**. If the internet cuts, the download goes on where it stopped.", "pc-get", "The settings page with Download for Windows ringed", "Only take this file from your dashboard on " + Brand() + ". Don't open one that someone sends you."},
+				{"Get your connection code", "On the same page, tap **Get a connection code**. It joins this computer to your hotel. It works once, for 24 hours. You can always get another.", "pc-code", "The settings page with a connection code ringed", ""},
+				{"Open the file", "Double-click **GHMS-Setup.exe** and say yes when Windows asks. If Windows says it protected your PC, tap **More info**, look that the name is GHMS-Setup.exe, then **Run anyway**. Tap **Next**.", "pc-open", "The first window of the setup with Next ringed", "Replacing a computer that broke? Choose that on the next page, and your records come back from " + Brand() + "."},
+				{"Type the code and choose a password", "Type the code, then a password for the first staff login, twice. If something is wrong, setup says what it is and you can try again. Then wait a minute or two.", "pc-type", "The setup page for the code and password, with the code ringed", "Write the password down and keep it safe. We can't see it."},
+				{"Open the staff app", "The last page shows the address for staff phones on the hotel's Wi-Fi. Sign in as **admin** with your new password. Then add your rooms under **Setup**: they show on your booking page by themselves.", "pc-ready", "The last page of the setup with the address for staff phones ringed", "Leave this computer on. Guests can book online only while it is awake and has internet."},
+			},
+			Ask: []Question{
+				{Q: "The file isn't there to download.", A: "Then it isn't ready yet. Contact us and we will help you."},
+				{Q: "Staff phones can't open the address.", A: "They must be on the same Wi-Fi as the computer. If Windows treats that Wi-Fi as a public one, open the setup file again and tick that it is the hotel's own."},
+				{Q: "Do I lose anything when I open a newer setup file?", A: "No. It makes a copy of your records first, and puts the old version back if the new one doesn't start."},
+				{Q: "I replaced a computer. Where are the staff logins?", A: "Rooms, bookings, bills and stock come back. Logins don't, because passwords never leave the hotel. Sign in as **admin** and add each person again under **Setup**, then **Staff**."},
+				{Q: "How do I remove it?", A: "In Windows, open Settings, then Apps. Your hotel's records stay on the computer unless you tick the box to delete them."},
+			}},
 		{Slug: "front-desk", Name: "Run the front desk", Short: "Book a walk-in guest, check in, take payment and check out.", For: "hotels",
 			Need: []string{"Your own staff login", "A phone, tablet or computer"}, Do: "List your hotel", DoURL: "/for-hotels",
 			Steps: []HelpStep{

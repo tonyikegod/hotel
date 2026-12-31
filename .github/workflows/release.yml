@@ -123,7 +123,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" \
-            --title "$TAG" \
-            --generate-notes \
+          # A tag made on the Releases page has its release already.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes --draft
+          gh release upload "$TAG" --clobber \
             dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/GHMS-Setup.exe dist/*.signed dist/SHA256SUMS
+          gh release edit "$TAG" --draft=false

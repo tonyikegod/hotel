@@ -99,7 +99,7 @@ internal/link/           messages between VPS and hotel servers
 internal/store/          SQLite open/migrate (WAL, synchronous=FULL for power cuts)
 internal/auth/           PBKDF2 passwords, signed session tokens (standard library only)
 internal/e2e/            tests that run the VPS, hotel servers, a fake Paystack and a fake Telegram together
-deploy/windows/          WinSW service config + install.ps1 for the hotel PC
+deploy/windows/          the Windows setup file (GHMS.iss, build-setup.ps1) + install.ps1 by hand
 deploy/linux/            systemd unit and Caddyfile for the VPS
 ```
 
@@ -1330,34 +1330,78 @@ How to report a security problem: see [SECURITY.md](SECURITY.md).
 
 ## Set up a hotel PC (Windows)
 
-Put these in `C:\HMS`:
+**For a hotel (T240):** in the owner dashboard, **Settings → Set up the hotel
+computer**: download `GHMS-Setup.exe`, get a connection code, open the file on
+the hotel's Windows 10 or 11 computer (64-bit) and type the code. The same
+file updates and repairs. The guide with pictures is at `/help/hotel-computer`.
+Until there is a release, the pages say that the setup isn't ready yet.
 
-- `hms.exe`
-- `hms-service.exe` (WinSW-x64.exe from the WinSW releases, renamed)
-- `deploy/windows/hms-service.xml`
-- `deploy/windows/install.ps1`
+**What it does.** It checks the PC (Windows version, disk, port 8080), pairs,
+installs a service that starts with Windows and restarts after a crash, opens
+the firewall for private and domain networks only, waits until the program
+answers, and shows the address for staff phones. It asks before switching off
+sleep and before treating a "public" Wi-Fi as the hotel's own.
 
+**Where things are**
+
+| What | Where | Why |
+|---|---|---|
+| The program | `C:\Program Files\GHMS` | Only administrators can change it |
+| The hotel's records | `C:\ProgramData\GHMS\data` | Only Windows itself (which runs the service) and administrators can open it: it holds guests' names and phones. The program's own nightly updates are kept in `data\updates`, so the program folder never has to be writable |
+| The program's logs | `C:\ProgramData\GHMS\logs` | |
+| Copies made before an update | `C:\ProgramData\GHMS\before-updates` | The three newest |
+| Setup's own log | `%TEMP%\Setup Log <date> #001.txt` | Never has the code or the password |
+
+A PC set up earlier with `install.ps1` is recognised by its service. Its
+records stay in `C:\HMS\data`; the program moves to Program Files.
+
+**Updates.** Setup stops the service, copies the records, replaces the
+program, starts it and waits for it. If it doesn't start, the old program is
+put back; the records are only taken from the copy if the old program can't
+open them, and then the newer file is kept beside it. It refuses to replace a
+newer version, and warns when a cash shift is open.
+
+**Removing.** Windows Settings → Apps. The records stay unless the owner ticks
+a box and confirms again; installing later finds them and needs no code.
+
+**Without a window** (for technicians and tests): `GHMS-Setup.exe /VERYSILENT
+/SUPPRESSMSGBOXES /LOG=file`, with the code in the environment variable
+`HMS_SETUP_CODE` and the first password in `HMS_SETUP_PASSWORD`. Options:
+`/RESTORE=1`, `/SLEEP=0`, `/PRIVATE=1` (the public network is the hotel's own),
+`/INTERRUPT=1` (even with an open cash shift), `/CLOUD=https://…`. Exit codes:
+0 done, 30 did not start and was removed, 31 did not start and the old version
+is back, anything else: nothing was changed.
+
+**Pairing by hand.** `hms edge -setup-only -cloud URL -data DIR -pair -` reads
+the code, then the first password, from standard input, so that no other
+program sees them. The exit code says what went wrong: 10 wrong code, 11 used,
+12 expired, 13 no internet, 14 the platform doesn't answer, 15 the PC's clock
+is wrong, 16 the folder has records in it, 17 password too short, 18 connected
+but the records didn't all come (run it again without `-pair`), 19 too many
+tries, 1 anything else. A failed first try leaves nothing behind.
+
+Code: `deploy/windows/GHMS.iss`, `GHMS.pas`, `build-setup.ps1`,
+`cmd/hms/setup.go`, `internal/edge/pairing.go`, `internal/cloud/setupfile.go`.
+Tests on a real Windows machine: `tools/setupcheck/setupcheck.py`, run by the
+**Windows setup** workflow on every pull request that touches these. It keeps
+the setup file it made for 30 days, for a person to try. That file is signed
+with a key made for the run, so it can't update itself: never leave it at a hotel.
+
+### By hand, without the setup file
+
+Put `hms.exe`, `hms-service.exe` (WinSW-x64.exe, renamed),
+`deploy/windows/hms-service.xml` and `deploy/windows/install.ps1` in `C:\HMS`.
 Then, in PowerShell as Administrator:
+`.\install.ps1 -CloudUrl https://ghms.ng -PairCode ABCD-EFGH` (add `-Restore`
+when replacing a PC). It prints the first admin password.
 
-```powershell
-cd C:\HMS
-.\install.ps1 -CloudUrl https://ghms.ng -PairCode ABCD-EFGH
-```
-
-The script:
-
-1. Pairs the PC and prints the first admin password.
-2. Opens port 8080 on the private network.
-3. Stops the PC from sleeping.
-4. Installs a service that starts with Windows and restarts if it crashes.
-
-Staff then open `http://<pc-ip>:8080` from any device on the hotel Wi-Fi. Give
-the PC a fixed IP address in the router.
+Give the PC a fixed IP address in the router, so that staff bookmarks keep
+working.
 
 ### Replacing a dead or stolen hotel PC
 
-1. In the owner dashboard, open Settings → Hotel computer and get a new code.
-2. On the new PC, run `.\install.ps1 -CloudUrl … -PairCode NEW-CODE -Restore`.
+1. In the owner dashboard, open Settings → Set up the hotel computer and get a new code.
+2. On the new PC, open `GHMS-Setup.exe` and choose **Replacing a computer that broke**.
 
 What happens:
 
@@ -1717,7 +1761,7 @@ Cloud-only hotels have no button: the VPS backs them up.
 **Backups contain secrets:** staff password hashes, Tuya device keys and the
 hotel PC's link token. Files are created with permission `0600` and folders
 with `0700`, so only the account running HMS can read them. On Windows these
-permissions don't apply, so keep `C:\HMS` and any USB drive away from guests
+permissions don't apply, so keep USB drives away from guests
 and casual users. When you copy backups off the VPS, store them encrypted.
 
 ### Restore
@@ -2457,9 +2501,64 @@ The manifest and `staff-sw.js` live beside the staff app. The worker uses the lo
 
 ## Signed releases and hotel PC updates
 
-Next, the owner approves the first tag and chooses who holds the private signing key. The release job expects a protected GitHub Actions **secret** named `HMS_RELEASE_SEED` (base64 of a random 32-byte Ed25519 seed) and a **variable** named `HMS_RELEASE_PUBLIC` (base64 public key). Keep a protected copy of the seed offline. Never paste it into an issue, command argument or hotel setting. Restrict releases to approved tags. Publication fails if the signing material is missing or mismatched. The build number is the release workflow run number. Keep that counter increasing and never reuse it to publish different binaries.
+### Your first release
 
-Install the first signed release manually on both the VPS and each hotel PC. On the VPS, set `HMS_RELEASE_SOURCE` to the HTTPS directory containing the three public .signed files. For a public GitHub release this can be `https://github.com/tonyikegod/hotel/releases/latest/download`. For a private repository use a public read-only release mirror. The VPS verifies and caches each platform's signed bundle for an hour. A paired PC requests `GET /edge/v1/releases/{target}?after={build}` from that VPS only and refuses redirects, wrong signatures, a different architecture or a repeated or older build.
+You do these once. Nobody else, and no assistant, should see the seed.
+
+1. **Make the signing key**, on the VPS or any Linux computer:
+
+   ```bash
+   umask 077
+   openssl genpkey -algorithm ed25519 -outform DER -out release-key.der
+   echo "HMS_RELEASE_SEED:";   tail -c 32 release-key.der | base64
+   echo "HMS_RELEASE_PUBLIC:"; openssl pkey -inform DER -in release-key.der -pubout -outform DER | tail -c 32 | base64
+   ```
+
+   Copy `release-key.der` to a USB stick you keep in a safe place, then delete
+   it from the computer: `shred -u release-key.der`. If the key is lost, hotels
+   can't be updated by themselves any more and need a new setup file each. If
+   someone steals it, they could sign a false update: tell your developer the
+   same day.
+2. **Give it to GitHub:** the repository → Settings → Secrets and variables →
+   Actions. Under **Secrets**, add `HMS_RELEASE_SEED`. Under **Variables**, add
+   `HMS_RELEASE_PUBLIC`.
+3. **Publish:** the repository → Releases → Draft a new release → Choose a tag
+   → type `v1.0.0` → Create new tag → Publish release. GitHub then builds,
+   signs and checks everything and adds the files, in about half an hour. Watch
+   it under Actions → Release.
+4. **Tell the server.** On the VPS, add two lines to `/etc/hms/env`, then
+   restart with `sudo systemctl restart hms`:
+
+   ```
+   HMS_RELEASE_SOURCE=https://github.com/tonyikegod/hotel/releases/latest/download
+   HMS_RELEASE_PUBLIC=(the public one from step 1)
+   ```
+
+   Within a minute, **Download for Windows** shows for hotels that have their
+   own computer. From then on, paired PCs also update themselves at night.
+5. **A Windows certificate (optional).** Without one, Windows warns people who
+   open the file. Buy an *OV* or *EV code signing certificate* in your
+   company's name, as a `.pfx` file, and add two more secrets:
+   `WINDOWS_CERTIFICATE` (the file in base64) and
+   `WINDOWS_CERTIFICATE_PASSWORD`. Many sellers now give the key only on a USB
+   token or in their cloud: ask first whether they can give a `.pfx`, because
+   the others need a change to `build-setup.ps1`.
+
+**Inno Setup's licence.** The setup file is made with Inno Setup 6.7.1. Its
+makers ask businesses that earn more than US$5,000 a year to buy a licence, by
+the time the installer is given to customers; they say it isn't strictly
+required (<https://jrsoftware.org/isorder.php>). WinSW, which runs the service,
+is under the MIT licence; its text is installed with the program.
+
+**Going back.** To stop offering a setup file, remove `HMS_RELEASE_SOURCE` and
+the files in `/var/lib/hms/releases`, and restart. To replace a bad release,
+publish a new one with a higher tag: hotels never go back to an older number.
+
+### How it works
+
+The owner approves each tag and holds the private signing key. The release job expects a protected GitHub Actions **secret** named `HMS_RELEASE_SEED` (base64 of a random 32-byte Ed25519 seed) and a **variable** named `HMS_RELEASE_PUBLIC` (base64 public key). Keep a protected copy of the seed offline. Never paste it into an issue, command argument or hotel setting. Restrict releases to approved tags. Publication fails if the signing material is missing or mismatched. The build number is the release workflow run number. Keep that counter increasing and never reuse it to publish different binaries.
+
+Hotel PCs get their first signed release with `GHMS-Setup.exe`. On the VPS, set `HMS_RELEASE_SOURCE` to the HTTPS directory containing the public .signed files, and `HMS_RELEASE_PUBLIC` to the public key (the VPS builds the program from the source, which has no key in it). For a public GitHub release this can be `https://github.com/tonyikegod/hotel/releases/latest/download`. For a private repository use a public read-only release mirror. The VPS verifies and caches each platform's signed bundle for an hour. A paired PC requests `GET /edge/v1/releases/{target}?after={build}` from that VPS only and refuses redirects, wrong signatures, a different architecture or a repeated or older build.
 
 Run the normal `hms edge` service after pairing. Once a night, at a time of its own between 02:00 and 04:59 Lagos time (shown under **Hotel PC**; set `HMS_UPDATE_TIME` in HH:MM to choose it), the PC checks once, waits until another night if offline or if any cashier shift is open and restarts for a verified release. The admin can choose **Hotel PC → Update now** (`POST /api/v1/computer/update`, permission `computer.update`) to interrupt work after a warning. Staff may need to refresh after a restart. The installed launcher stays in place and checks signatures on startup. It keeps the previous build in `data/updates` and tries the last good build if a new server cannot start and bind its port within two minutes. Protect that folder like the rest of the data directory. The VPS checks each release's signature once when it fetches it, then streams the file from disk to at most 16 hotels at a time (others wait their turn), so update night doesn't strain its memory. Rollback restores software only. Always back up hotel data and check migration compatibility before releasing.
 
