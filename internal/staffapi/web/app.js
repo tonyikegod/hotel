@@ -879,7 +879,21 @@ function app() {
     },
     async printReceipt(o) {
       const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
-      this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
+      this.previewReceipt({ kind: 'receipt', o, s, w: s.receipt_width });
+    },
+    // Preview the same receipt that will be printed. The choice is per
+    // print job, so changing paper never changes hotel-wide settings.
+    previewReceipt(doc) {
+      this.printing = { ...doc, w: String(doc.w) === '58' ? '58' : '80', preview: true, printed: new Date().toISOString() };
+      this.$nextTick(() => document.getElementById('receipt-paper')?.focus());
+    },
+    printReceiptPreview() {
+      if (!this.printing?.preview) return;
+      const doc = { ...this.printing, preview: false };
+      this.printDoc(doc, doc.w === 'A4' ? 'size: A4 portrait; margin: 12mm' : 'margin: 0');
+    },
+    closeReceiptPreview() {
+      if (this.printing?.preview) this.printing = null;
     },
     receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Void' : 'Receipt'; },
 
