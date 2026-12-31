@@ -51,6 +51,9 @@ type Config struct {
 	// port (default 6668; tests change it).
 	PowerOffDelay   time.Duration
 	PowerSweepEvery time.Duration
+	// PowerHealthEvery controls read-only checks between energy/tamper sweeps.
+	// Defaults to 15s; an explicit PowerSweepEvery keeps the old cadence unless set.
+	PowerHealthEvery time.Duration
 	// CleaningAllowance is how long housekeeping's cleaning power stays on
 	// in an empty room (default 30 minutes, T31).
 	CleaningAllowance time.Duration
@@ -126,7 +129,13 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.CloseEvery == 0 {
 		cfg.CloseEvery = time.Minute
 	}
-	if cfg.PowerSweepEvery == 0 {
+	if cfg.PowerHealthEvery <= 0 {
+		cfg.PowerHealthEvery = cfg.PowerSweepEvery
+		if cfg.PowerHealthEvery <= 0 {
+			cfg.PowerHealthEvery = 15 * time.Second
+		}
+	}
+	if cfg.PowerSweepEvery <= 0 {
 		cfg.PowerSweepEvery = 10 * time.Minute
 	}
 	if cfg.ScheduleEvery == 0 {
@@ -224,7 +233,7 @@ func (s *Server) Start(ctx context.Context) {
 	for _, port := range []int{6666, 6667, 7000} {
 		go s.power.listen(ctx, port)
 	}
-	go s.power.sweepLoop(ctx, s.cfg.PowerSweepEvery)
+	go s.power.monitorLoop(ctx, s.cfg.PowerSweepEvery, s.cfg.PowerHealthEvery)
 	go s.power.scheduleLoop(ctx, s.cfg.ScheduleEvery)
 	go s.backup.loop(ctx)
 	if url, token := s.linkConfig(ctx); url != "" && token != "" {

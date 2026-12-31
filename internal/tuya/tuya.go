@@ -57,11 +57,12 @@ type Device struct {
 var ErrUnsupported = errors.New("tuya: protocol version not supported (use 3.3, 3.4 or 3.5)")
 
 type conn struct {
-	c       net.Conn
-	d       *Device
-	key     []byte // session key (3.4/3.5) or local key (3.3)
-	seq     uint32
-	version string
+	c          net.Conn
+	d          *Device
+	key        []byte // session key (3.4/3.5) or local key (3.3)
+	seq        uint32
+	version    string
+	stopCancel func() bool
 }
 
 func (d *Device) dial(ctx context.Context) (*conn, error) {
@@ -86,18 +87,30 @@ func (d *Device) dial(ctx context.Context) (*conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tuya: cannot reach %s: %w", d.IP, err)
 	}
-	c.SetDeadline(time.Now().Add(2 * timeout))
+	deadline := time.Now().Add(2 * timeout)
+	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
+		deadline = limit
+	}
+	c.SetDeadline(deadline)
 	cn := &conn{c: c, d: d, key: []byte(d.Key), seq: 1, version: d.Version}
+	// A canceled caller must also interrupt negotiation and socket reads,
+	// not just the initial TCP dial.
+	cn.stopCancel = context.AfterFunc(ctx, func() { c.Close() })
 	if d.Version != "3.3" {
 		if err := cn.negotiate(); err != nil {
-			c.Close()
+			cn.close()
 			return nil, err
 		}
 	}
 	return cn, nil
 }
 
-func (cn *conn) close() { cn.c.Close() }
+func (cn *conn) close() {
+	if cn.stopCancel != nil {
+		cn.stopCancel()
+	}
+	cn.c.Close()
+}
 
 // Set changes data points, e.g. {"1": true} to switch on. It returns the
 // device's reported state when it sends one.
