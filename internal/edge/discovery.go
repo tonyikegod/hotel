@@ -49,6 +49,9 @@ func (p *power) hear(ctx context.Context, a tuya.Announcement) {
 		return
 	}
 	for _, saved := range list {
+		if saved.DeviceID == a.ID {
+			p.turns.forget(saved.ID) // it is on the network again
+		}
 		if saved.DeviceID != a.ID || saved.IP == a.IP || saved.Version != a.Version || !saved.HasKey {
 			continue
 		}

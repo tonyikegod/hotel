@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"time"
 
+	"hms/internal/hotel"
 	"hms/internal/tuya"
 )
 
 // healthSweep checks reachability without routine energy sampling. Automatic
 // room devices also reconcile booking policy, only switching mismatched loads.
-// Like the normal power sweep, probes run one at a time to protect devices
-// with limited local sessions and the hotel's LAN.
+// Like the normal power sweep, each device has one conversation at a time and
+// only a few are asked at once, to protect the hotel's LAN.
 func (p *power) healthSweep(ctx context.Context) {
 	list, err := p.s.Hotel.PowerDevicesWithKeys(ctx)
 	if err != nil {
@@ -28,15 +29,14 @@ func (p *power) healthSweep(ctx context.Context) {
 	for _, k := range settings.CheckoutOff {
 		offTypes[k] = true
 	}
-	for _, d := range list {
-		if ctx.Err() != nil {
+	each(ctx, list, sweepAtOnce, func(_ int, d hotel.PowerDevice) {
+		if p.turns.resting(d.ID) {
 			return
 		}
 		off := d.RoomID != nil && p.isGoingOff(*d.RoomID)
-		p.opMu.Lock()
+		defer p.turns.take(d.ID)()
 		p.healthDevice(ctx, d.ID, off, offTypes, settings.AutoCorrect != nil && *settings.AutoCorrect)
-		p.opMu.Unlock()
-	}
+	})
 }
 
 func (p *power) healthDevice(ctx context.Context, id int64, off bool, offTypes map[string]bool, correct bool) {
@@ -48,6 +48,9 @@ func (p *power) healthDevice(ctx context.Context, id int64, off bool, offTypes m
 	probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	dps, err := probe.Status(probeCtx)
 	cancel()
+	if ctx.Err() == nil {
+		p.turns.heard(d, err == nil)
+	}
 	state, message := "", ""
 	if err != nil {
 		message = err.Error()

@@ -35,6 +35,9 @@ type PowerDevice struct {
 	OverrideUntil string `json:"override_until,omitempty"`
 	OverrideOn    bool   `json:"override_on"`
 	FailCount     int    `json:"fail_count"` // failed checks in a row
+	// MustStayOn is equipment nothing here ever switches off: a fridge, a
+	// fire alarm, medical equipment. It can't be automatic either.
+	MustStayOn bool `json:"must_stay_on"`
 }
 
 var ipRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,3}){3}$`)
@@ -70,14 +73,20 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 	if !validKind(d.Kind) {
 		return d, invalid("the device type must be AC, lights, socket or other")
 	}
+	if d.ID == 0 && mustStayOnByName(d.Name) {
+		d.MustStayOn = true
+	}
+	if d.MustStayOn {
+		d.Auto = false
+	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
 		if d.ID == 0 {
 			if d.LocalKey == "" {
 				return invalid("the local key is required for a new device")
 			}
-			res, err := tx.Exec(`INSERT INTO power_devices (name, room_id, device_id, local_key, ip, version, switch_dp, auto, kind, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, ts(now))
+			res, err := tx.Exec(`INSERT INTO power_devices (name, room_id, device_id, local_key, ip, version, switch_dp, auto, kind, must_stay_on, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, d.MustStayOn, ts(now))
 			if err != nil {
 				if strings.Contains(err.Error(), "UNIQUE") {
 					return invalid("that device is already added")
@@ -87,13 +96,18 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 			d.ID, _ = res.LastInsertId()
 		} else {
 			res, err := tx.Exec(`UPDATE power_devices SET name = ?, room_id = ?, device_id = ?, ip = ?, version = ?, switch_dp = ?,
-				auto = ?, kind = ?, local_key = CASE WHEN ? = '' THEN local_key ELSE ? END, override_until='', updated_at = ? WHERE id = ?`,
-				d.Name, nullable(d.RoomID), d.DeviceID, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, d.LocalKey, d.LocalKey, ts(now), d.ID)
+				auto = ?, kind = ?, must_stay_on = ?, local_key = CASE WHEN ? = '' THEN local_key ELSE ? END, override_until='', updated_at = ? WHERE id = ?`,
+				d.Name, nullable(d.RoomID), d.DeviceID, d.IP, d.Version, d.SwitchDP, d.Auto, d.Kind, d.MustStayOn, d.LocalKey, d.LocalKey, ts(now), d.ID)
 			if err != nil {
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
 				return ErrNotFound
+			}
+			if d.MustStayOn { // a schedule would switch it off
+				if err := pauseSchedules(tx, now, d.ID); err != nil {
+					return err
+				}
 			}
 		}
 		return logChange(tx, now, "power_devices", d.ID)
@@ -103,7 +117,7 @@ func (h *Hotel) SavePowerDevice(ctx context.Context, d PowerDevice) (PowerDevice
 }
 
 const powerSelect = `SELECT p.id, p.name, p.room_id, COALESCE(r.number, ''), p.device_id, p.local_key, p.ip, p.version,
-	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen, p.health, p.fail_count, p.kind, p.override_until, p.override_on FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
+	p.switch_dp, p.auto, p.state, p.last_error, p.last_seen, p.health, p.fail_count, p.kind, p.override_until, p.override_on, p.must_stay_on FROM power_devices p LEFT JOIN rooms r ON r.id = p.room_id`
 
 func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, args ...any) ([]PowerDevice, error) {
 	rows, err := h.db.QueryContext(ctx, powerSelect+" WHERE "+where+" ORDER BY r.number, p.name", args...)
@@ -116,7 +130,7 @@ func (h *Hotel) powerWhere(ctx context.Context, withKeys bool, where string, arg
 		var d PowerDevice
 		var room sql.NullInt64
 		if err := rows.Scan(&d.ID, &d.Name, &room, &d.RoomNumber, &d.DeviceID, &d.LocalKey, &d.IP, &d.Version,
-			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen, &d.Health, &d.FailCount, &d.Kind, &d.OverrideUntil, &d.OverrideOn); err != nil {
+			&d.SwitchDP, &d.Auto, &d.State, &d.LastError, &d.LastSeen, &d.Health, &d.FailCount, &d.Kind, &d.OverrideUntil, &d.OverrideOn, &d.MustStayOn); err != nil {
 			return nil, err
 		}
 		if room.Valid {
@@ -278,7 +292,7 @@ func (h *Hotel) ImportTuyaDevices(ctx context.Context, raw []byte) (added, updat
 			d.Name = it.ID
 		}
 		if old, ok := byDevice[it.ID]; ok {
-			d.ID, d.RoomID, d.Auto, d.Kind = old.ID, old.RoomID, old.Auto, old.Kind // keep what staff set
+			d.ID, d.RoomID, d.Auto, d.Kind, d.MustStayOn = old.ID, old.RoomID, old.Auto, old.Kind, old.MustStayOn // keep what staff set
 			if d.IP == "" {
 				d.IP = old.IP
 			}

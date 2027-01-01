@@ -98,6 +98,7 @@ GET /api/v1/power  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/discovered  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/energy  +admin -frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/power/incidents  +admin +frontdesk +housekeeping -pos -kitchen -store
+GET /api/v1/power/rooms  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/power/schedules  +admin +frontdesk -housekeeping -pos -kitchen -store
 GET /api/v1/profile  +admin +frontdesk +housekeeping +pos +kitchen +store
 GET /api/v1/quote  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -258,8 +259,11 @@ POST /api/v1/power/import  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/incidents/{id}/resolve  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/project  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/cleaning  +admin +frontdesk +housekeeping -pos -kitchen -store
+POST /api/v1/power/rooms/{id}/cleaning/done  +admin +frontdesk +housekeeping -pos -kitchen -store
+POST /api/v1/power/rooms/{id}/cleaning/more  +admin +frontdesk +housekeeping -pos -kitchen -store
 POST /api/v1/power/rooms/{id}/off  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/schedules  +admin -frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/power/{id}/automatic  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/{id}/check  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/power/{id}/switch  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/profile  +admin -frontdesk -housekeeping -pos -kitchen -store

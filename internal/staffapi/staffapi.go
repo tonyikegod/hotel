@@ -84,13 +84,17 @@ type PowerControl interface {
 	ImportProject(context.Context, tuya.Project) (int, error)
 	ForgetProject(context.Context) error
 	Discovered(context.Context) ([]hotel.PowerDevice, error)
-	Switch(ctx context.Context, id int64, on bool, by hotel.Actor, reason string) error
+	Switch(ctx context.Context, id int64, on bool, by hotel.Actor, reason string, length time.Duration) error
+	// Automatic gives a device back to booking control before its time.
+	Automatic(ctx context.Context, id int64, by hotel.Actor) error
 	Check(ctx context.Context, id int64) (string, error)
 	// Clean switches an empty room's power on for cleaning, for a while (T31).
 	Clean(ctx context.Context, roomID int64, by hotel.Actor) (hotel.PowerAllowance, error)
-	// RoomOff and Bulk switch several devices, one at a time (T32).
-	RoomOff(ctx context.Context, roomID int64, by hotel.Actor, reason string) ([]hotel.PowerResult, error)
-	Bulk(ctx context.Context, ids []int64, on bool, by hotel.Actor, reason string) ([]hotel.PowerResult, error)
+	MoreCleaning(ctx context.Context, roomID int64, by hotel.Actor) (hotel.PowerAllowance, error)
+	CleaningDone(ctx context.Context, roomID int64, by hotel.Actor) error
+	// RoomOff and Bulk switch several devices, a few at a time (T32).
+	RoomOff(ctx context.Context, roomID int64, by hotel.Actor, reason string, length time.Duration) ([]hotel.PowerResult, error)
+	Bulk(ctx context.Context, ids []int64, on bool, by hotel.Actor, reason string, length time.Duration) ([]hotel.PowerResult, error)
 }
 
 // API is an http.Handler.
@@ -256,6 +260,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
 	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerOverride, a.switchPower))
+	m.HandleFunc("POST /api/v1/power/{id}/automatic", a.with(hotel.PermPowerOverride, a.automaticPower))
 	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(hotel.PermPowerSwitch, a.checkPower))
 	a.powerIncidentRoutes(m) // T31
 	a.powerBulkRoutes(m)     // T32
@@ -395,7 +400,7 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 		status = http.StatusForbidden
 	case "offline":
 		status = http.StatusServiceUnavailable
-	case "sold_out", "needs_confirm", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed", "already_exported",
+	case "no_answer", "must_stay_on", "sold_out", "needs_confirm", "conflict", "hold_lost", "bad_state", "not_held", "balance_due", "registration_incomplete", "room_occupied", "room_not_ready", "room_out_of_order", "too_early", "day_closed", "already_exported",
 		"table_busy", "out_of_stock", "over_limit", "already_there", "not_received", "closed", "do_not_disturb":
 		status = http.StatusConflict
 	}
@@ -553,7 +558,7 @@ func (a *API) me(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	writeJSON(w, http.StatusOK, map[string]any{"staff": st, "hotel": name, "today": a.o.Hotel.Today()})
 }
 
-func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
+func (a *API) status(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	out := map[string]any{}
 	if a.o.Status != nil {
 		out = a.o.Status(r.Context())
@@ -562,6 +567,8 @@ func (a *API) status(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 		out["online_booking_enabled"] = a.o.OnlineBooking(r.Context())
 	}
 	out["power_control"] = a.o.Power != nil
+	// An open screen follows a permission given or taken away (#272).
+	out["perms"] = st.Perms
 	writeJSON(w, http.StatusOK, out)
 }
 

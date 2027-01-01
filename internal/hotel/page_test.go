@@ -180,7 +180,9 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	db, _ = store.Open(path)
 	db.Exec(`DELETE FROM schema_migrations WHERE name >= '0036'`)
 	// 0050: remove the override columns when recreating the old schema.
-	for _, q := range []string{`ALTER TABLE power_devices DROP COLUMN override_until`, `ALTER TABLE power_devices DROP COLUMN override_on`, `ALTER TABLE power_settings DROP COLUMN auto_correct`} {
+	for _, q := range []string{`ALTER TABLE power_devices DROP COLUMN override_until`, `ALTER TABLE power_devices DROP COLUMN override_on`, `ALTER TABLE power_settings DROP COLUMN auto_correct`,
+		`ALTER TABLE power_devices DROP COLUMN must_stay_on`, `ALTER TABLE power_settings DROP COLUMN off_after_min`, `ALTER TABLE power_settings DROP COLUMN cleaning_min`, // 0051
+		`ALTER TABLE power_settings DROP COLUMN price_kobo`, `ALTER TABLE power_settings DROP COLUMN many_since`} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("restore old power schema: %v", err)
 		}

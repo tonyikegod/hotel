@@ -8,28 +8,45 @@ import (
 	"time"
 )
 
-const ManualPowerDuration = 30 * time.Minute
+// A switch by hand lasts as long as the person chose, then booking control
+// takes over again.
+const (
+	ManualPowerDuration = 30 * time.Minute // when nothing was chosen
+	ManualPowerMost     = 4 * time.Hour
+)
+
+// ErrMustStayOn refuses to switch protected equipment off.
+var ErrMustStayOn = &Error{Code: "must_stay_on", Msg: "this must always stay on. Only an admin can change that, under Room power, Set up"}
 
 // RecordPowerOverride records the authenticated operator and reason before
 // any LAN command. An automatic room device gets a bounded override; common
 // area/manual devices keep their existing manual behavior. The owner learns
 // of the request even if the switch fails; actual state is recorded separately.
-func (h *Hotel) RecordPowerOverride(ctx context.Context, id int64, on bool, by Actor, reason string) error {
-	reason = strings.TrimSpace(reason)
+func (h *Hotel) RecordPowerOverride(ctx context.Context, id int64, on bool, by Actor, reason string, length time.Duration) error {
+	if length == 0 {
+		length = ManualPowerDuration
+	}
+	if length < time.Minute || length > ManualPowerMost {
+		return invalid("choose between 1 minute and 4 hours")
+	}
+	reason = strings.Join(strings.Fields(reason), " ") // one line, also in a message
 	if reason == "" || len(reason) > 300 {
 		return invalid("give a reason for manual power (1–300 characters)")
 	}
 	return h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
 		var name, room string
-		var automatic bool
-		if err := tx.QueryRow(`SELECT p.name, COALESCE(r.number,''), p.auto AND p.room_id IS NOT NULL
-			FROM power_devices p LEFT JOIN rooms r ON r.id=p.room_id WHERE p.id=?`, id).Scan(&name, &room, &automatic); err != nil {
+		var automatic, stays bool
+		if err := tx.QueryRow(`SELECT p.name, COALESCE(r.number,''), p.auto AND p.room_id IS NOT NULL, p.must_stay_on
+			FROM power_devices p LEFT JOIN rooms r ON r.id=p.room_id WHERE p.id=?`, id).Scan(&name, &room, &automatic, &stays); err != nil {
 			return err
+		}
+		if stays && !on {
+			return ErrMustStayOn
 		}
 		until := ""
 		if automatic {
-			until = ts(now.Add(ManualPowerDuration))
+			until = ts(now.Add(length))
 		}
 		if _, err := tx.Exec(`UPDATE power_devices SET override_until=?, override_on=?, updated_at=? WHERE id=?`, until, on, ts(now), id); err != nil {
 			return err
@@ -47,7 +64,7 @@ func (h *Hotel) RecordPowerOverride(ctx context.Context, id int64, on bool, by A
 		}
 		details := fmt.Sprintf("%s requested %s: %s", by.Name, state, reason)
 		if until != "" {
-			details += " (30-minute override)"
+			details += fmt.Sprintf(" (until %s)", now.Add(length).In(h.Location).Format("15:04"))
 		}
 		if err := h.auditTx(tx, now, by, "power_override", subject, details); err != nil {
 			return err
@@ -94,7 +111,36 @@ func (h *Hotel) RemoveRoomOverrides(ctx context.Context, roomID int64) error {
 // ActivePowerOverride uses the hotel clock (also after a PC restart).
 func (h *Hotel) ActivePowerOverride(d PowerDevice) bool {
 	until, err := time.Parse(time.RFC3339, d.OverrideUntil)
-	return err == nil && h.now().Before(until)
+	// A clock that was set back must not make one last for days.
+	now := h.now()
+	return err == nil && now.Before(until) && until.Sub(now) <= ManualPowerMost+time.Minute
+}
+
+// EndPowerOverride gives a device back to booking control before its time. It
+// says whether there was something to end.
+func (h *Hotel) EndPowerOverride(ctx context.Context, id int64, by Actor) (bool, error) {
+	ended := false
+	err := h.write(ctx, func(tx *sql.Tx) error {
+		now := h.now()
+		var name, until string
+		if err := tx.QueryRow(`SELECT name, override_until FROM power_devices WHERE id=?`, id).Scan(&name, &until); err == sql.ErrNoRows {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if until == "" {
+			return nil
+		}
+		ended = true
+		if _, err := tx.Exec(`UPDATE power_devices SET override_until='', updated_at=? WHERE id=?`, ts(now), id); err != nil {
+			return err
+		}
+		if err := logChange(tx, now, "power_devices", id); err != nil {
+			return err
+		}
+		return h.auditTx(tx, now, by, "power_automatic", name, "back to automatic")
+	})
+	return ended, err
 }
 
 // ClearExpiredPowerOverride consumes only the specific expired override
@@ -102,7 +148,7 @@ func (h *Hotel) ActivePowerOverride(d PowerDevice) bool {
 func (h *Hotel) ClearExpiredPowerOverride(ctx context.Context, d PowerDevice) error {
 	return h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
-		res, err := tx.Exec(`UPDATE power_devices SET override_until='', updated_at=? WHERE id=? AND override_until=? AND override_until!='' AND override_until<=?`, ts(now), d.ID, d.OverrideUntil, ts(now))
+		res, err := tx.Exec(`UPDATE power_devices SET override_until='', updated_at=? WHERE id=? AND override_until=? AND override_until!='' AND (override_until<=? OR override_until>?)`, ts(now), d.ID, d.OverrideUntil, ts(now), ts(now.Add(ManualPowerMost+time.Minute)))
 		if err != nil {
 			return err
 		}

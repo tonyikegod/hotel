@@ -50,7 +50,7 @@ func TestBookingPowerReconciliationAndOverrideExpiry(t *testing.T) {
 		t.Fatal("vacant room with future booking remained on")
 	}
 	// Manual override is reported, survives a new controller instance and expires.
-	if err := p.Switch(ctx, d.ID, true, hotel.Actor{Name: "Manager"}, "maintenance inspection"); err != nil {
+	if err := p.Switch(ctx, d.ID, true, hotel.Actor{Name: "Manager"}, "maintenance inspection", 0); err != nil {
 		t.Fatal(err)
 	}
 	p = newPower(p.s, time.Minute, time.Minute)
