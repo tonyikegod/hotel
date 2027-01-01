@@ -1,22 +1,27 @@
 // The bell (T27): in-app notifications for staff, checked every 15 seconds
-// (no websockets). Each person sees what is for their role or for them, and
+// (no websockets) while the app is on the screen, and at once when somebody
+// comes back to it. Each person sees what is for their role or for them, and
 // marks or removes only their own. Kept apart from app.js; joined into the
 // app with one line (...notificationsPage()) and started by the bell's
 // x-init.
 function notificationsPage() {
   return {
-    bell: { open: false, unread: 0, items: [], top: 0 }, bellTimer: null,
+    bell: { open: false, unread: 0, items: [], top: 0 }, bellTimer: null, bellWatch: false,
     bellSession: '', bellEpoch: 0, bellLoadID: 0, bellLoading: false, bellMutating: false, bellError: '', bellChecked: 0,
 
     startBell() {
       clearInterval(this.bellTimer);
+      if (!this.bellWatch) {
+        this.bellWatch = true;
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) this.loadBell(); });
+      }
       if (this.bellSession !== this.token) {
         this.bellSession = this.token; this.bellEpoch++; this.bellLoadID++;
         this.bell = { open: false, unread: 0, items: [], top: 0 };
         this.bellLoading = false; this.bellMutating = false; this.bellChecked = 0; this.bellError = '';
       }
       this.loadBell();
-      this.bellTimer = setInterval(() => this.loadBell(), 15000);
+      this.bellTimer = setInterval(() => { if (!document.hidden) this.loadBell(); }, 15000);
     },
     async loadBell() {
       if (!this.me || this.me.must_change_password || this.bellSession !== this.token || this.bellLoading || this.bellMutating) return;
@@ -64,7 +69,8 @@ function notificationsPage() {
         }
       } finally { if (token === this.token && epoch === this.bellEpoch) this.bellMutating = false; }
     },
-    bellReadAll() { return this.bellMutate('POST', '/notifications/read', {}); },
+    // Only those on the screen and older: one that arrives meanwhile stays unread.
+    bellReadAll() { return this.bellMutate('POST', '/notifications/read', { up_to: this.bell.items.length ? this.bell.items[0].id : 0 }); },
     bellRemove(n) { return this.bellMutate('DELETE', '/notifications/' + n.id); },
     bellAgo(ts) {
       const m = Math.round((Date.now() - new Date(ts).getTime()) / 60000);

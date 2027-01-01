@@ -31,7 +31,7 @@ func (s *Server) ownerCheckOwn(r *http.Request, password string) (auth.Claims, e
 	if !ok {
 		return c, hotel.ErrNotFound
 	}
-	if !s.limiter.allow("login|" + s.clientIP(r)) {
+	if !s.limiter.allow("login|" + s.network(r)) {
 		return c, bad("too many attempts: wait a minute and try again")
 	}
 	var hash string

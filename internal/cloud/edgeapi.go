@@ -26,7 +26,7 @@ func (s *Server) edgeAuth(next func(http.ResponseWriter, *http.Request, Tenant))
 }
 
 func (s *Server) edgePair(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("pair|" + s.clientIP(r)) {
+	if !s.limiter.allow("pair|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}
@@ -47,6 +47,7 @@ func (s *Server) edgePair(w http.ResponseWriter, r *http.Request) {
 func (s *Server) edgePoll(w http.ResponseWriter, r *http.Request, t Tenant) {
 	s.noteSeen(r.Context(), t.ID)
 	s.hub.Told(t.ID, r.URL.Query().Get(link.PollSeq))
+	s.noteTroubles(r.Context(), t, r.URL.Query().Get(link.PollTrouble))
 	reqs := s.hub.Poll(r.Context(), t.ID, s.cfg.PollWait)
 	if reqs == nil {
 		reqs = []link.Request{}

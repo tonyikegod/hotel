@@ -145,7 +145,6 @@ func (s *Server) billingLoop(ctx context.Context) {
 		} else {
 			s.billedAt.Store(s.now().Unix())
 		}
-		s.watchHealth(ctx)
 		select {
 		case <-ctx.Done():
 			return

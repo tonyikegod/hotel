@@ -436,7 +436,7 @@ func (s *Server) conciergeResults(r *http.Request, c *conciergeView) {
 }
 
 func (s *Server) concierge(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("concierge|" + s.clientIP(r)) {
+	if !s.limiter.allow("concierge|" + s.network(r)) {
 		http.Error(w, "Too many searches. Please try again later.", http.StatusTooManyRequests)
 		return
 	}

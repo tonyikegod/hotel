@@ -1216,6 +1216,27 @@ everything else. The VPS sends the alert.
   System health warns about full chats, failed sends and overdue replies.
   Check the bot and the connection before resending.
 
+### When something is wrong (T241)
+
+- **Messages to guests** are taken in the database before they are sent, so
+  none goes out twice because of a fault of ours. "Sent" means the SMS or
+  email company took it, not that it was read. While a company is down, its
+  messages wait without using up their tries and it is asked about once a
+  minute. A message is given up after 9 tries or a day, and the hotel is then
+  asked to call the guest, but only if neither SMS nor email got through.
+- **The hotel computer** says with each question it sends when its records
+  can't reach ghms.ng, when it has made no backup for two nights, or when less
+  than 2 GB of its disk is free. The owner sees it on the dashboard at once,
+  is told on Telegram after 10 minutes (the alert "The hotel computer needs
+  care"), and hears when it is over. Only these three words are sent.
+- **The platform** looks at itself every 5 minutes and tells the administrator's
+  chat (`HMS_ADMIN_CHAT_ID`) what has turned bad, again once a day while it
+  lasts, and when it has been well again for 10 minutes. A restart repeats and
+  forgets nothing. System health has a line for hotels' computers, and says
+  since when an SMS or email company has not accepted anything.
+- What was wrong before, the measurements and what is left:
+  [docs/failure-register-t241.md](docs/failure-register-t241.md).
+
 ## Daily email report and weekly digest
 
 Each owner gets two emails at the address they signed up with, sent from the

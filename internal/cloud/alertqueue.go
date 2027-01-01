@@ -307,7 +307,7 @@ func (a *alerter) finish(r alertResult) {
 		set("failed", why)
 		return
 	}
-	why, wait := "no answer", max(te.wait, alertRetry[min(r.attempts, len(alertRetry)-1)])
+	why, wait := "no answer", later(max(te.wait, alertRetry[min(r.attempts, len(alertRetry)-1)]))
 	switch {
 	case te.code == 429:
 		why = "asked to wait"

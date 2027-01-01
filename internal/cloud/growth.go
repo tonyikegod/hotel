@@ -70,7 +70,7 @@ func (s *Server) growthRoutes(m *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		if !s.limiter.allow("tap|" + s.clientIP(r)) {
+		if !s.limiter.allow("tap|" + s.network(r)) {
 			w.WriteHeader(429)
 			return
 		}
@@ -118,7 +118,7 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request, t Tenant) {
 	writeJSON(w, 200, map[string]any{"counts": out, "days": days, "link": s.cfg.PublicURL + "/signup?ref=" + t.Slug})
 }
 func (s *Server) enquiry(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("lead|"+s.clientIP(r)) || !httpSize(w, r) {
+	if !s.limiter.allow("lead|"+s.network(r)) || !httpSize(w, r) {
 		http.Error(w, "Try later", 429)
 		return
 	}

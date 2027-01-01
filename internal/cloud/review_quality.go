@@ -280,7 +280,7 @@ func (s *Server) reportReview(w http.ResponseWriter, r *http.Request, t Tenant, 
 	data := map[string]any{"Tenant": t, "Base": prefix + "/", "Review": v, "Whys": reviewWhy, "Brand": Brand(), "Why": r.FormValue("why"), "Words": r.FormValue("words")}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
-		if !s.limiter.allow("report-review|" + s.clientIP(r)) {
+		if !s.limiter.allow("report-review|" + s.network(r)) {
 			status, data["Error"] = http.StatusTooManyRequests, "Too many tries. Please wait a minute."
 		} else if err := s.fileReport(r.Context(), v.ID, r.FormValue("why"), r.FormValue("words"), false); err != nil {
 			status, data["Error"] = http.StatusBadRequest, strings.ToUpper(err.Error()[:1])+err.Error()[1:]+"."
