@@ -1,0 +1,89 @@
+# A fourth set, written on 1 January 2027 (T243) from the kinds of search the
+# owner's brief lists, before search was touched, and scored once before
+# anything was put right: that score, 53 of 67, is in
+# docs/failure-register-t243.md. Same
+# form as questions.txt. Written by the program that works on search, not by
+# independent people.
+#
+# no=pool                   the page must not look for hotels WITH it
+
+# --- the brief's own examples
+brief|Hotels near Abuja airport|at=FCT
+brief|Find a hotel in GRA, Enugu|at=Enugu/Enugu
+brief|Hotel in Warri with steady light and Wi-Fi|at=Delta/Warri;has=power,wifi
+brief|Affordable hotels near Ikeja under ₦25,000|at=Lagos/Ikeja;max=24999
+brief|Hotels in Aba, not Abakaliki|at=Abia/Aba;not=Ebonyi
+brief|Hotel for me and my wife|adults=2
+brief|Hotels without a swimming pool|no=pool
+brief|Hotel close to a university|tell
+
+# --- what somebody doesn't want
+not|hotels in Ikeja without a pool|at=Lagos/Ikeja;no=pool
+not|hotel in Enugu with no bar|at=Enugu;no=bar
+not|hotels in Lagos but not Ikorodu|at=Lagos
+not|hotel in Owerri wey no get pool|at=Imo/Owerri;no=pool
+not|hotels in Abuja not Gwagwalada|at=FCT
+not|hotels in Calabar with wifi but no pool|at=Cross River/Calabar;has=wifi;no=pool
+not|I don't want a hotel with a bar in Jos|at=Plateau/Jos;no=bar
+not|hotels in Uyo except ones with a gym|at=Akwa Ibom/Uyo;no=gym
+not|hotels in Ogun state not Abeokuta|at=Ogun
+not|hotels in Port Harcourt that don't have a pool|at=Rivers/Port Harcourt;no=pool
+
+# --- local governments, which aren't always towns
+lga|hotels in Eti-Osa|at=Lagos
+lga|hotels in Obio-Akpor|at=Rivers
+lga|hotels in Ikeja local government|at=Lagos/Ikeja
+lga|hotels in Oshimili South LGA|at=Delta
+lga|hotels in Nsukka LGA|at=Enugu/Nsukka
+lga|hotels in Alimosho|at=Lagos
+lga|hotels in Oredo|at=Edo
+lga|hotels in AMAC Abuja|at=FCT
+
+# --- near something
+by|hotels near Murtala Muhammed airport|at=Lagos
+by|hotel close to Port Harcourt airport|at=Rivers
+by|hotels near Enugu airport|at=Enugu
+by|hotels near Sam Mbakwe airport Owerri|at=Imo
+by|hotels near University of Ibadan|at=Oyo/Ibadan
+by|hotels near UNILAG|at=Lagos
+by|hotel near ABU Zaria|at=Kaduna/Zaria
+by|hotels near UNIBEN|at=Edo
+by|hotel near UCH Ibadan|at=Oyo/Ibadan
+by|hotels close to LUTH|at=Lagos
+by|hotels near Ikeja City Mall|at=Lagos
+by|hotels near Shoprite Enugu|at=Enugu
+by|hotel near Polo Park Mall Enugu|at=Enugu
+by|hotels near Eagle Square Abuja|at=FCT
+by|hotels near National Stadium Surulere|at=Lagos
+by|hotels near Onitsha main market|at=Anambra/Onitsha
+by|hotels near Jibowu motor park|at=Lagos
+by|hotels near the airport|tell
+by|hotels near a hospital in Kano|at=Kano
+
+# --- all in one sentence
+all|Cheap hotel in Ibadan for 2 adults and 1 child from 5 to 7 January with parking|at=Oyo/Ibadan;adults=2;children=1;in=2027-01-05;out=2027-01-07;has=parking
+all|I need two rooms in Benin City tomorrow for 3 people under 30k|at=Edo/Benin City;rooms=2;adults=3;in=2026-12-31;max=29999
+all|abeg find me hotel for Aba wey get light and no too cost|at=Abia/Aba;has=power
+all|hotel in Asaba 31 December to 2 January with restaurant|at=Delta/Asaba;in=2026-12-31;out=2027-01-02;has=restaurant
+all|quiet hotel with parking in Kaduna for my parents this weekend|at=Kaduna;has=parking;in=2027-01-01
+all|somewhere in Lekki for 4 friends, 2 rooms, max 60,000 per night|at=Lagos/Lekki;adults=4;rooms=2;max=60000
+
+# --- other spellings and words
+say|hotels in Port-Harcourt city|at=Rivers/Port Harcourt
+say|lodges in Nsukka|at=Enugu/Nsukka
+say|guest house in Makurdi|at=Benue/Makurdi
+say|guest houses in Gboko|at=Benue/Gboko
+say|motel in Ilesa|at=Osun
+say|short let in Lekki|at=Lagos/Lekki
+say|hotel wey dey for Sapele|at=Delta/Sapele
+say|I wan sleep for Aba this night|at=Abia/Aba;in=2026-12-30
+say|hotels in Nassarawa state|at=Nasarawa
+say|hotels in Owerre|at=Imo/Owerri
+say|hotels for Warri side|at=Delta/Warri
+
+# --- nothing may be made up
+honest|hotels with a helipad in Jos|at=Plateau/Jos
+honest|7 star hotel in Aba|at=Abia/Aba
+honest|hotels in Enugu with a wedding hall free on 9 January|at=Enugu
+honest|hotels in Ikeja for 30 people|at=Lagos/Ikeja
+honest|best hotel|nodate

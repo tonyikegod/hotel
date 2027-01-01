@@ -81,7 +81,8 @@ func tripLink(q url.Values, t guide.Trip) string {
 	}
 	words := t.Left()
 	has := append([]string(nil), q["has"]...)
-	if x := tripWith.FindStringSubmatch(words); x != nil {
+	said := " " + strings.ToLower(words) + " "
+	if x := tripWith.FindStringSubmatch(words); x != nil && !strings.Contains(said, " except ") && !strings.Contains(said, " excluding ") {
 		known := true
 		var keys []string
 		for _, feature := range tripJoin.Split(strings.ToLower(x[1]), -1) {

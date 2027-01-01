@@ -46,14 +46,14 @@ var (
 		`|([0-3]?[0-9])[/.]([01]?[0-9])(?:[/.](20[0-9]{2}))?` + // 4 5 6
 		`|` + dayNo + ` +(?:of +)?(` + months + `)\b(?:,? +(20[0-9]{2}))?` + // 7 8 9
 		`|(` + months + `) +` + dayNo + `(?:,? +(20[0-9]{2}))?` + // 10 11 12
-		`|(tonight|today|tomorrow(?: night)?|this weekend|next weekend)` + // 13
+		`|(tonight|this night|today|tomorrow(?: night)?|this weekend|next weekend)` + // 13
 		`|(?:this +|coming +)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: night)?)\b`) // 14
 	dayJoin  = regexp.MustCompile(`(?i)^ *(?:-|–|to|till|until|and) *$`)
 	vagueDay = regexp.MustCompile(`(?i)\b(?:(?:(?:in|for|by|during|early|late|mid|from) +)*(?:next|this|coming) +(?:week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|during|around|early|late|mid) +(?:` + months + `)|(?:at|for|over|during) +(?:the +)?(?:christmas|xmas|easter|sallah|new year|holidays?|festive (?:season|period))|very soon|soon)\b`)
 	nextDay  = regexp.MustCompile(`(?i)\b(?:on +|from +)?next +(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b`) // this week's or next week's?
 	howLong  = regexp.MustCompile(`(?i)\b(?:for +|x *)?(` + number + `|a|1) *-?(nights?|weeks?|days?)\b`)
 
-	grownUps = regexp.MustCompile(`(?i)\b(?:for +)?(?:and +)?(` + number + `) +(?:adults?|people|persons?|guests?|pax)\b`)
+	grownUps = regexp.MustCompile(`(?i)\b(?:for +)?(?:and +)?(` + number + `) +(?:adults?|people|persons?|guests?|pax|friends|colleagues|women|ladies|men)\b`)
 	kids     = regexp.MustCompile(`(?i)\b(?:and +|with +|for +)?(` + number + `|a) +(?:child(?:ren)?|kids?|bab(?:y|ies)|toddlers?)\b`)
 	pair     = regexp.MustCompile(`(?i)\b(?:for +)?(?:a +|1 +|one +)?couples?\b|\b(?:for +)?(?:me|myself) +(?:and|with) +my +(?:wife|husband|spouse|partner|girlfriend|boyfriend|fianc[eé]e?)\b|\b(?:for +)?my +(?:wife|husband|partner) +and +(?:i|me)\b`)
 	manyRoom = regexp.MustCompile(`(?i)\b(?:for +|need +)?(` + number + `) +rooms?\b( +(?:apartments?|flats?|suites?|bungalow|duplex))?`)
@@ -218,7 +218,7 @@ func (t *Trip) days(text *string, cut func(int, int), odd func(*string, string),
 			at, ok = day(now, n(12), n(11), monthNo(x[10]))
 		case x[13] != "":
 			ok = true
-			switch s := strings.ToLower(x[13]); {
+			switch s := strings.Replace(strings.ToLower(x[13]), "this night", "tonight", 1); {
 			case strings.HasPrefix(s, "to"):
 				if at = today; strings.HasPrefix(s, "tomorrow") {
 					at = today.AddDate(0, 0, 1)

@@ -103,21 +103,61 @@ func Fetch(ctx context.Context, c *http.Client, location, token string) ([]byte,
 	return data, nil
 }
 
+// Disk is what Write asks of the file system. Tests put a failing step in.
+type Disk struct {
+	Temp    func(dir, pattern string) (*os.File, error)
+	Write   func(*os.File, []byte) (int, error)
+	Sync    func(*os.File) error
+	Rename  func(from, to string) error
+	SyncDir func(dir string) error
+}
+
+// RealDisk is the computer's own.
+var RealDisk = Disk{os.CreateTemp, (*os.File).Write, (*os.File).Sync, os.Rename, syncDir}
+
+// TempPrefix starts the name of a file that isn't whole yet. One left behind
+// by a power cut can be deleted.
+const TempPrefix = ".release-"
+
+// syncDir makes the new name last through a power cut. Windows has no such
+// call, and there the rename itself is enough.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// Write puts a whole file in place, or leaves what was there.
 func Write(file string, data []byte, mode os.FileMode) error {
+	return RealDisk.Put(file, data, mode)
+}
+
+// Put is Write on this disk.
+func (k Disk) Put(file string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".release-*")
+	f, err := k.Temp(dir, TempPrefix+"*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err == nil {
+	n, err := k.Write(f, data)
+	if err == nil && n < len(data) {
+		err = io.ErrShortWrite
+	}
+	if err == nil {
 		err = f.Chmod(mode)
 	}
 	if err == nil {
-		err = f.Sync()
+		err = k.Sync(f)
 	}
 	if e := f.Close(); err == nil {
 		err = e
@@ -125,5 +165,36 @@ func Write(file string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), file)
+	if err := k.Rename(f.Name(), file); err != nil {
+		return err
+	}
+	return k.SyncDir(dir)
+}
+
+// Newer asks a release source for the first bytes of a bundle, which hold
+// its build number, and says whether it is newer than have. Nothing is
+// trusted yet: the whole bundle is checked once it is here.
+func Newer(ctx context.Context, c *http.Client, location, target string, have uint64) (bool, error) {
+	head := HeaderSize(target)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
+	if err != nil {
+		return false, ErrUnavailable
+	}
+	req.Header.Set("Range", "bytes=0-"+strconv.Itoa(head-1))
+	res, err := c.Do(req)
+	if err != nil {
+		return false, ErrUnavailable
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+		return false, ErrUnavailable
+	}
+	first := make([]byte, head)
+	if _, err := io.ReadFull(res.Body, first); err != nil {
+		return false, ErrUnavailable
+	}
+	if string(first[:head-8]) != "hms/1/"+target+"/" {
+		return false, ErrInvalid
+	}
+	return binary.BigEndian.Uint64(first[head-8:]) > have, nil
 }

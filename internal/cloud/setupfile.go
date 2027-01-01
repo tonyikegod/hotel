@@ -1,13 +1,16 @@
 package cloud
 
 import (
+	"bytes"
+	"cmp"
 	"context"
-	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,47 +66,97 @@ func (s *Server) setupReady() (setupFile, bool) {
 	}
 	if s.cfg.ReleaseSource != "" && update.Key() != nil && !st.asking && time.Since(st.asked) > setupEvery {
 		st.asking, st.asked = true, time.Now()
-		have := st.file.Version
-		go func() {
-			f, err := s.fetchSetup(have)
-			if err != nil {
-				s.log.Warn("Windows setup file", "err", err)
-			}
-			st.mu.Lock()
-			old := st.file
-			if f.Version > old.Version {
-				st.file = f
-			}
-			st.asking = false
-			st.mu.Unlock()
-			if f.Version > old.Version {
-				s.log.Info("Windows setup file ready", "version", f.Version, "bytes", f.Size)
-				if old.path != "" {
-					os.Remove(old.path) // downloads that have it open keep it
-				}
-			}
-		}()
+		go s.renewSetup(st.file)
 	}
 	return st.file, st.file.Version > 0
 }
 
+// renewSetup puts a newer setup file on offer, but only once it is checked
+// and safely on disk. Until then, and if anything at all goes wrong, the one
+// on offer stays (T243).
+func (s *Server) renewSetup(old setupFile) {
+	f, err := s.fetchSetup(old.Version)
+	st := &s.setup
+	st.mu.Lock()
+	st.asking = false
+	if err != nil {
+		st.mu.Unlock()
+		s.log.Warn("Windows setup file: no newer one could be put in place", "err", err, "still_offering", old.Version)
+		return
+	}
+	if f.Version <= st.file.Version {
+		st.mu.Unlock()
+		return
+	}
+	st.file = f
+	st.mu.Unlock()
+	s.log.Info("Windows setup file ready", "version", f.Version, "bytes", f.Size)
+	// The one before stays: for downloads about to open it, and to fall back
+	// on if this one is found damaged after a restart.
+	tidySetups(s.releasesDir(), f.Version, old.Version)
+}
+
+// setupGone is told that the file on offer can't be opened. The next request
+// looks at the disk again, and at the release source.
+func (s *Server) setupGone(f setupFile, err error) {
+	st := &s.setup
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.file.path == f.path {
+		s.log.Error("Windows setup file can't be opened", "version", f.Version, "err", err)
+		st.file, st.opened, st.asked = setupFile{}, false, time.Time{}
+	}
+}
+
 func (s *Server) releasesDir() string { return filepath.Join(s.cfg.DataDir, "releases") }
 
-// newestSetup looks at the copies on disk after a restart. One that doesn't
-// check out is never offered.
-func newestSetup(dir string) setupFile {
-	var best setupFile
+func setupPath(dir string, version uint64) string {
+	return filepath.Join(dir, update.Setup+"-"+strconv.FormatUint(version, 10)+".signed")
+}
+
+// setupsOnDisk is the versions the names say are there, newest first.
+func setupsOnDisk(dir string) (versions []uint64) {
 	names, _ := filepath.Glob(filepath.Join(dir, update.Setup+"-*.signed"))
 	for _, name := range names {
-		b, err := os.ReadFile(name)
+		v := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(name), update.Setup+"-"), ".signed")
+		if n, err := strconv.ParseUint(v, 10, 64); err == nil && setupPath(dir, n) == name {
+			versions = append(versions, n)
+		}
+	}
+	slices.SortFunc(versions, func(a, b uint64) int { return cmp.Compare(b, a) })
+	return versions
+}
+
+// newestSetup is the newest copy on disk that checks out, after a restart.
+// One that doesn't is never offered, and the one before it is.
+func newestSetup(dir string) setupFile {
+	for _, v := range setupsOnDisk(dir) {
+		path := setupPath(dir, v)
+		b, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
-		if f, err := checkSetup(name, b); err == nil && f.Version > best.Version {
-			best = f
+		if f, err := checkSetup(path, b); err == nil && f.Version == v {
+			return f
 		}
 	}
-	return best
+	return setupFile{}
+}
+
+// tidySetups deletes copies older than the ones kept, and pieces a power cut
+// left of a file that was being written.
+func tidySetups(dir string, newest, before uint64) {
+	for _, v := range setupsOnDisk(dir) {
+		if v != newest && v != before && v < newest {
+			os.Remove(setupPath(dir, v))
+		}
+	}
+	pieces, _ := filepath.Glob(filepath.Join(dir, update.TempPrefix+"*"))
+	for _, p := range pieces {
+		if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
+			os.Remove(p)
+		}
+	}
 }
 
 func checkSetup(path string, b []byte) (setupFile, error) {
@@ -114,31 +167,18 @@ func checkSetup(path string, b []byte) (setupFile, error) {
 	return setupFile{Version: v, Size: int64(len(program)), at: int64(update.HeaderSize(update.Setup)), path: path, made: time.Now()}, nil
 }
 
-// fetchSetup brings a newer setup file, or says there is none. It reads the
-// first few bytes before the whole: they hold the version.
+// fetchSetup brings a newer setup file and returns it once it is checked and
+// on disk. No newer one is a zero setupFile; an error never comes with one.
 func (s *Server) fetchSetup(have uint64) (setupFile, error) {
 	ctx, cancel := context.WithTimeout(s.life, 10*time.Minute)
 	defer cancel()
 	src := strings.TrimRight(s.cfg.ReleaseSource, "/") + "/" + update.Setup + ".signed"
-	head := update.HeaderSize(update.Setup)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
-	if err != nil {
-		return setupFile{}, err
+	if have > 0 { // a look at the first bytes saves fetching the same one again
+		if newer, err := update.Newer(ctx, http.DefaultClient, src, update.Setup, have); err != nil || !newer {
+			return setupFile{}, err
+		}
 	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", head-1))
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return setupFile{}, update.ErrUnavailable
-	}
-	first := make([]byte, head)
-	_, err = io.ReadFull(res.Body, first)
-	res.Body.Close()
-	if err != nil || res.StatusCode/100 != 2 {
-		return setupFile{}, fmt.Errorf("%w: %d", update.ErrUnavailable, res.StatusCode)
-	}
-	if binary.BigEndian.Uint64(first[head-8:]) <= have {
-		return setupFile{}, nil
-	}
+
 	b, err := update.Fetch(ctx, http.DefaultClient, src, "")
 	if err != nil {
 		return setupFile{}, err
@@ -147,8 +187,41 @@ func (s *Server) fetchSetup(have uint64) (setupFile, error) {
 	if err != nil || f.Version <= have {
 		return setupFile{}, err
 	}
-	f.path = filepath.Join(s.releasesDir(), update.Setup+"-"+strconv.FormatUint(f.Version, 10)+".signed")
-	return f, update.Write(f.path, b, 0o600)
+	f.path = setupPath(s.releasesDir(), f.Version)
+	if err := s.releaseDisk.Put(f.path, b, 0o600); err != nil {
+		return setupFile{}, fmt.Errorf("saving version %d: %w", f.Version, err)
+	}
+	if err := sameOnDisk(f.path, b); err != nil {
+		os.Remove(f.path)
+		return setupFile{}, fmt.Errorf("version %d was not saved whole: %w", f.Version, err)
+	}
+	return f, nil
+}
+
+// sameOnDisk reads a saved file back, piece by piece.
+func sameOnDisk(path string, want []byte) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	piece := make([]byte, 64<<10)
+	for {
+		n, err := io.ReadFull(in, piece)
+		if n > len(want) || !bytes.Equal(piece[:n], want[:n]) {
+			return errors.New("the disk gave back something else")
+		}
+		want = want[n:]
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			if len(want) > 0 {
+				return io.ErrUnexpectedEOF
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }
 
 // setupTurn waits a little for a free place, and gives it back with done.
@@ -211,6 +284,11 @@ func (s *Server) downloadSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := os.Open(f.path)
 	if err != nil {
+		s.setupGone(f, err)
+		for _, k := range []string{"ETag", "Content-Disposition", "Cache-Control"} {
+			w.Header().Del(k)
+		}
+		w.Header().Set("Retry-After", "60")
 		http.Error(w, "please try again", http.StatusServiceUnavailable)
 		return
 	}

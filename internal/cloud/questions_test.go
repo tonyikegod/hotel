@@ -78,7 +78,7 @@ func questionServer(t testing.TB, n int) *Server {
 var (
 	cardAt  = regexp.MustCompile(`<li class="g-card[^>]*data-path="/directory/hotel/(\d+)/`)
 	pageTag = regexp.MustCompile(`<[^>]+>`)
-	telling = regexp.MustCompile(`Nothing for|No hotel|No hotels match|don’t know|didn’t understand|don’t say whether|No directory matches|We don’t have`)
+	telling = regexp.MustCompile(`Nothing for|No hotel|No hotels match|don’t know|didn’t understand|don’t say whether|No directory matches|We don’t have|Which (airport|university|hospital|market|stadium|mall)\?`)
 )
 
 // judge opens the page for a question and says what is wrong with it.
@@ -159,6 +159,11 @@ func judge(s *Server, q frozenQ) (wrong []string, took time.Duration, at string)
 		case "first":
 			if len(shown) == 0 || shown[0].name != v {
 				bad("first: %+v", shown[:min(1, len(shown))])
+			}
+		case "no": // what somebody doesn't want isn't what to look for
+			no, _ := guide.Wanted(strings.Split(v, ","))
+			if got, _ := guide.Wanted(asked["has"]); got&no != 0 {
+				bad("looks for what was not wanted: %s", asked.Get("has"))
 			}
 		case "ask":
 			if !strings.Contains(page, `class="which"`) {
@@ -259,13 +264,13 @@ func TestQuestions(t *testing.T) {
 
 // TestLaterQuestions keeps the second and the third set right. Their first
 // scores, before anything in them was put right, were 53 of 60 (T210) and 115
-// of 124 (T233).
+// of 124 (T233); the fourth set's was 53 of 67 (T243).
 func TestLaterQuestions(t *testing.T) {
 	s := questionServer(t, 8000)
 	for _, set := range []struct {
 		name, text string
 		n, least   int
-	}{{"second", made.Fresh, 60, 59}, {"third", made.Third, 124, 123}} {
+	}{{"second", made.Fresh, 60, 59}, {"third", made.Third, 124, 123}, {"fourth", made.Fourth, 67, 67}} {
 		right, n := 0, 0
 		for _, q := range parseQuestions(t, set.text) {
 			wrong, _, at := judge(s, q)

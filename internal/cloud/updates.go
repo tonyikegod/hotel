@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,29 +87,57 @@ func (s *Server) releaseFile(ctx context.Context, target string) (uint64, string
 		s.releases = map[string]releaseInfo{}
 	}
 	info := s.releases[target]
+	if info.version > 0 {
+		if _, err := os.Stat(cache); err != nil { // deleted under us: start again
+			s.log.Error("a release file is gone", "target", target, "version", info.version, "err", err)
+			info = releaseInfo{}
+		}
+	}
 	if time.Since(info.checked) < time.Hour {
 		return info.version, cache
 	}
 	// Don't retry a failing source on every request.
 	info.checked = time.Now()
-	fetch, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-	defer cancel()
-	src := strings.TrimRight(s.cfg.ReleaseSource, "/") + "/" + target + ".signed"
-	if b, err := update.Fetch(fetch, &http.Client{}, src, ""); err == nil {
-		if v, _, err := update.Verify(key, target, b); err == nil && v >= info.version {
-			if update.Write(cache, b, 0600) == nil {
-				info.version = v
-			}
-		}
-	}
 	if info.version == 0 {
-		// After a restart: trust a cached file only once it verifies.
+		// After a restart: trust a cached file only once it verifies. Look at
+		// it first, or an older one from the source would take its place.
 		if b, err := os.ReadFile(cache); err == nil {
 			if v, _, err := update.Verify(key, target, b); err == nil {
 				info.version = v
 			}
 		}
 	}
+	fetch, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	v, err := s.renewRelease(fetch, target, cache, info.version)
+	if err != nil {
+		s.log.Warn("hotel update file: no newer one could be put in place", "target", target, "err", err, "still_offering", info.version)
+	}
+	info.version = max(info.version, v)
 	s.releases[target] = info
 	return info.version, cache
+}
+
+// renewRelease saves a newer release than have and returns its build, or 0.
+// The file in place is only ever replaced by a checked, newer, whole one.
+func (s *Server) renewRelease(ctx context.Context, target, cache string, have uint64) (uint64, error) {
+	src := strings.TrimRight(s.cfg.ReleaseSource, "/") + "/" + target + ".signed"
+	if have > 0 { // a look at the first bytes saves fetching the same one again
+		if newer, err := update.Newer(ctx, http.DefaultClient, src, target, have); err != nil || !newer {
+			return 0, err
+		}
+	}
+
+	b, err := update.Fetch(ctx, http.DefaultClient, src, "")
+	if err != nil {
+		return 0, err
+	}
+	v, _, err := update.Verify(update.Key(), target, b)
+	if err != nil || v <= have {
+		return 0, err
+	}
+	if err := s.releaseDisk.Put(cache, b, 0o600); err != nil {
+		return 0, fmt.Errorf("saving build %d: %w", v, err)
+	}
+	return v, nil
 }

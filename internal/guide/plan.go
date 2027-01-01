@@ -26,6 +26,8 @@ type Plan struct {
 	Lack   []string // asked for, but not something we keep a record of: "spa"
 	Not    []string // "without a bar": nobody told us who has none
 	Chat   []string // ordinary words with nothing to look for: "prices", "dey"
+	Inside Inside   // "Oredo", "Ikeja airport": what is said isn't a town, but is in one
+	Vague  string   // "near the airport": which one?
 	Wrong  string   // the state typed beside a town that is in another one
 	Old    string   // a state that is now several
 	Typed  string   // all of it but the place, as Key writes it
@@ -134,6 +136,10 @@ func (f *finder) plan(q string, whole bool) Plan {
 		w = p.takeNeeds(w)
 	}
 	w, p.Near = takeNear(w)
+	if asked {
+		p.Vague = vague(w)
+		w = f.takeInside(&p, w)
+	}
 	if asked { // "hotels in Onitsha not Asaba": the second only says which isn't meant
 		if i := slices.Index(w, "not"); i > 0 && i+1 < len(w) && f.isPlace(w[:i]) > 0 && f.isPlace(w[i+1:]) == len(w)-i-1 {
 			w = w[:i]
@@ -182,6 +188,10 @@ func (p *Plan) takeLacks(w []string) (out, after []string) {
 next:
 	for i := 0; i < len(w); {
 		no := 0
+		if w[i] == "except" || w[i] == "excluding" { // "except ones with a gym"
+			for no = 1; i+no < len(w) && (w[i+no] == "ones" || w[i+no] == "those" || w[i+no] == "the" || w[i+no] == "with" || w[i+no] == "a"); no++ {
+			}
+		}
 		if w[i] == "without" || w[i] == "no" {
 			no = 1
 			if i+1 < len(w) && (w[i+1] == "a" || w[i+1] == "any") {
