@@ -120,7 +120,7 @@ async function locate(tapped){
 // there in this tab's own memory and is wiped as it is read: never an address.
 function hop(){
  try{sessionStorage.setItem('here',JSON.stringify([me.latitude,me.longitude,me.accuracy,me.measuredAt]));location.assign('/#nearest')}
- catch{location.assign('/find?lat='+me.latitude.toFixed(2)+'&lng='+me.longitude.toFixed(2))}
+ catch{location.assign('/find')}
  setTimeout(work,8000);
 }
 // The first answer comes quickly, from masts and Wi-Fi. Then the satellites
@@ -167,6 +167,7 @@ async function show(){
  }
  work();
  if(r.abroad){forget();box.hidden=true;return asked?trouble('You seem to be outside Nigeria, and all our hotels are in Nigeria.'):say(...said)}
+ if(r.location_uncertain){forget();box.hidden=true;showcase({hotels:[]});return asked?trouble('Your device has not provided a recent, accurate location. Try again outdoors or choose your town.'):say(...said)}
  fill(r);keep(r);
 }
 
@@ -180,7 +181,7 @@ function forget(){try{sessionStorage.removeItem('nearby')}catch{}}
 function kept(){
  try{
   const k=JSON.parse(sessionStorage.getItem('nearby')),age=Date.now()-k.at;
-  if(age>=0&&age<KEEP&&k.p.length===4&&Date.now()-k.p[3]>=0&&Date.now()-k.p[3]<KEEP&&k.p.every(Number.isFinite)&&Array.isArray(k.r.hotels)&&k.r.area_aware)return k;
+  if(age>=0&&age<KEEP&&k.p.length===4&&Date.now()-k.p[3]>=0&&Date.now()-k.p[3]<KEEP&&k.p.every(Number.isFinite)&&k.p[2]>0&&k.p[2]<=500&&Array.isArray(k.r.hotels)&&k.r.area_aware)return k;
  }catch{}
  forget();
 }
@@ -228,7 +229,7 @@ function detected(r){
  return a.estimated?'Near '+a.estimated+' (estimated), '+labels:labels;
 }
 function fill(r){
- const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000,area=detected(r);
+ const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>30,area=detected(r);
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
  if(!list.length&&!r.around){
   box.hidden=true;showcase({hotels:[]});
@@ -237,7 +238,7 @@ function fill(r){
   return;
  }
  q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=!list.length;
- q('#nearest-title').textContent=list.length?'Nearest hotel to you':(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name;
+ q('#nearest-title').textContent=list.length?(rough?'Hotels near your approximate location':'Nearest hotel to you'):(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name;
  if(list.length){
   top(list[0]);
   q('.n-more').replaceChildren(...list.slice(1).map(h=>row(h,list.indexOf(h))));
@@ -248,15 +249,15 @@ function fill(r){
  if(r.around){
   const n=r.around.name;
   a.querySelector('h3').textContent=list.length?(r.area_aware?'Also around ':'Also in ')+n:'';a.querySelector('h3').hidden=!list.length;
-  a.querySelector('p').textContent='We haven’t checked where '+(r.around.total===1?'this hotel is':'these '+hotels(r.around.total)+' are')+' on the map, so we can’t say how far '+(r.around.total===1?'it is.':'they are.')+(list.length?' One may be closer.':' They are listed here by address.');
+  a.querySelector('p').textContent=r.around.evidence?'These listings match mapped settlement references in this area. Hotel positions are not verified, so distances and directions cannot be calculated.':'We haven’t checked where '+(r.around.total===1?'this hotel is':'these '+hotels(r.around.total)+' are')+' on the map, so we can’t say how far '+(r.around.total===1?'it is.':'they are.')+(list.length?' One may be closer.':' They are listed here by address.');
   a.querySelector('ul').replaceChildren(...r.around.hotels.map(h=>row(h)));
-  const m=a.querySelector('a.n-there');m.href=r.around.url;m.textContent='See every hotel in '+n+' →';
+  const m=a.querySelector('a.n-there');m.href=r.around.url;m.textContent=(r.around.browse_label||'See every hotel in '+n)+' →';
  }
  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url;more.textContent=all(r.in).textContent+' →'}
  box.hidden=false;box.classList.remove('waiting');
  showcase(r);
  const off=q('.n-rough');off.hidden=!rough&&!area;
- off.textContent=area?'Mapped location: '+area+' ('+(r.location.sources?.join(' / ')||'OpenStreetMap')+').':rough?'Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.':'';
+ off.textContent=(area?'Mapped location: '+area+' ('+(r.location.sources?.join(' / ')||'OpenStreetMap')+'). ':'')+(rough?'Device accuracy: about '+away(me.accuracy)+'. Distances are estimates.':'');
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
@@ -311,11 +312,12 @@ function showcase(r){
 function sum(r){
  const p=box.querySelector('.n-sum'),b=box.querySelector('.n-next');
  const inside=r.within>=100?'':' within '+r.within+' km';
- p.textContent=(r.more||r.total>list.length?'The closest '+list.length+' of '+hotels(Math.max(r.total,list.length))+inside:hotels(list.length)+inside)+', closest first. Distances are in a straight line; the road is longer.';
+ p.textContent=(r.more||r.total>list.length?'The closest '+list.length+' of '+hotels(Math.max(r.total,list.length))+inside:hotels(list.length)+inside)+', '+(me.accuracy>30?'ordered from your estimated position. Distances are approximate.':'closest first. Distances are in a straight line; the road is longer.');
  b.hidden=!r.more;b.onclick=async()=>{
   b.setAttribute('aria-busy','true');
   try{
-   const x=await ask(page+1),from=list.length,have=new Set(list.map(h=>h.url));page++;
+   const x=await ask(page+1);if(x.location_uncertain){forget();b.removeAttribute('aria-busy');return trouble('Please refresh your location before showing more hotels.')}
+   const from=list.length,have=new Set(list.map(h=>h.url));page++;
    list.push(...x.hotels.filter(h=>!have.has(h.url)));
    const rows=list.slice(from).map((h,i)=>row(h,from+i));box.querySelector('.n-more').append(...rows);
    rows[0]?.querySelector('h2 a').focus({preventScroll:true});sum(x);view?.hotels(list);
@@ -326,7 +328,7 @@ function sum(r){
 // A position right only to the street is no place to be led to: Google then
 // looks for the hotel by its name.
 const wayTo=h=>'https://www.google.com/maps/'+(h.roughly?'search/?api=1&query='+encodeURIComponent(h.name+', '+h.where+', Nigeria'):'dir/?api=1&destination='+h.lat+','+h.lng);
-const farOf=h=>(h.roughly||me.accuracy>1000?'about ':'')+away(h.m);
+const farOf=h=>(h.roughly||me.accuracy>30?'about ':'')+away(h.m);
 function top(h){
  const q=s=>box.querySelector(s),card=q('.stay'),photo=q('.n-photo');
  if(h.slug)card.dataset.slug=h.slug;else delete card.dataset.slug;
@@ -391,7 +393,7 @@ async function pick(i){
  chosen=i;if(!view)return draw();
  const h=list[i],mine=view,line=view.to(i),note=box.querySelector('.n-trip');
  const straight=h.name+': '+farOf(h)+' in a straight line.';note.textContent=straight;
- if(box.dataset.routing!=='true'||me.accuracy>1000||h.roughly)return;
+ if(box.dataset.routing!=='true'||me.accuracy>100||h.roughly)return;
  try{
   const res=await post('/api/route',{...at(),...(h.slug?{slug:h.slug}:{id:h.id})});if(!res.ok)return;
   const road=await res.json(),text=away(road.meters)+' by road, about '+Math.max(1,Math.round(road.seconds/60))+' min by car';
