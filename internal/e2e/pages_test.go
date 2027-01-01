@@ -1,7 +1,10 @@
 package e2e
 
 import (
+	"html"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -83,8 +86,19 @@ func TestHotelPagesAndTheMainPage(t *testing.T) {
 		!strings.Contains(home, ">See Hotel alpha</a>") {
 		t.Fatal("the main page's room should open bigger with a link to the hotel's own page")
 	}
-	if !strings.Contains(home, `data-link="`+ts.URL+`/h/alpha/"`) {
-		t.Fatal("a card's Share should use the hotel's own address")
+	// Check the actual no-JavaScript sharing links, rather than an optional
+	// duplicate data attribute. Both hotel links must carry their own URL.
+	shares := map[string]bool{}
+	for _, match := range regexp.MustCompile(`<a class="share" href="([^"]+)">`).FindAllStringSubmatch(home, -1) {
+		u, err := url.Parse(html.UnescapeString(match[1]))
+		if err == nil && u.Scheme == "https" && u.Host == "wa.me" {
+			shares[u.Query().Get("text")] = true
+		}
+	}
+	for _, slug := range []string{"alpha", "beta"} {
+		if !shares[ts.URL+"/h/"+slug+"/"] {
+			t.Fatalf("a card's Share should use the hotel's own address: %s", slug)
+		}
 	}
 	if len(home) > 50000 {
 		t.Fatalf("main page is %d bytes", len(home))
