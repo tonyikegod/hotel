@@ -1,6 +1,8 @@
 package cloud
 
 import (
+	"math"
+	"math/rand"
 	"strings"
 	"testing"
 )
@@ -76,5 +78,57 @@ func TestOfflineBoundaryRelatedNames(t *testing.T) {
 	got := ix.locate(6.5, 7.5, 20)
 	if got == nil || got.Neighbourhood != "Trans-Ekulu" || got.LocalAdmin != "Example Admin" {
 		t.Fatalf("expected confirmed shared place name: %+v", got)
+	}
+}
+
+func denseBoundaryRing(n int) []boundaryPoint {
+	r := make([]boundaryPoint, n+1)
+	for i := 0; i < n; i++ {
+		a := 2 * math.Pi * float64(i) / float64(n)
+		r[i] = boundaryPoint{7.5 + .1*math.Cos(a), 6.5 + .1*math.Sin(a)}
+	}
+	r[n] = r[0]
+	return r
+}
+
+// Compare the fast box-rejection path to the previous full-distance
+// calculation. These intentionally include positions close to the edge.
+func TestFastRingMatchesReference(t *testing.T) {
+	r := denseBoundaryRing(1000)
+	random := rand.New(rand.NewSource(42))
+	for i := 0; i < 1000; i++ {
+		lat, lng := 6.5+(random.Float64()-.5)*.24, 7.5+(random.Float64()-.5)*.24
+		scaleX := 110000 * math.Cos(lat*math.Pi/180)
+		radius := 3 + random.Float64()*500
+		inside, nearest := false, math.Inf(1)
+		for j := 1; j < len(r); j++ {
+			ax, ay := (r[j-1][0]-lng)*scaleX, (r[j-1][1]-lat)*110000
+			bx, by := (r[j][0]-lng)*scaleX, (r[j][1]-lat)*110000
+			if (ay > 0) != (by > 0) && ax+(bx-ax)*(-ay)/(by-ay) > 0 {
+				inside = !inside
+			}
+			dx, dy := bx-ax, by-ay
+			u := 0.0
+			if d := dx*dx + dy*dy; d > 0 {
+				u = max(0, min(1, -(ax*dx+ay*dy)/d))
+			}
+			nearest = min(nearest, math.Hypot(ax+u*dx, ay+u*dy))
+		}
+		gotInside, gotNear := ringAt(r, lat, lng, scaleX, radius)
+		if gotInside != inside || gotNear != (nearest <= radius) {
+			t.Fatalf("fast polygon result disagrees at sample %d", i)
+		}
+	}
+}
+
+func BenchmarkLargePolygonLookup(b *testing.B) {
+	r := denseBoundaryRing(50000)
+	scaleX := 110000 * math.Cos(6.5*math.Pi/180)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		inside, near := ringAt(r, 6.5, 7.5, scaleX, 20)
+		if !inside || near {
+			b.Fatal("unexpected polygon result")
+		}
 	}
 }
