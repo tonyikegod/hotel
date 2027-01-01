@@ -31,8 +31,17 @@ type Card struct {
 	Km      float64  `json:"km,omitempty"`
 	Roughly bool     `json:"roughly,omitempty"` // the position is right to the street, not the building
 	Why     []Reason `json:"why,omitempty"`     // why it answers a search
+	Go      string   `json:"-"`                 // the guest's dates, for the link to its page (T244)
 	key     string
 	thin    int
+}
+
+// Link is the hotel's page, with the guest's dates when they gave any.
+func (c Card) Link() string {
+	if c.Go == "" {
+		return c.URL
+	}
+	return c.URL + "?" + c.Go
 }
 
 // WhyLine is the reasons a guest sees on a result. The town and state asked

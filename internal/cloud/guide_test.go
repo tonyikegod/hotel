@@ -246,7 +246,7 @@ func TestVisitsAreCountedWithoutNames(t *testing.T) {
 		}
 	}
 	w := send(s, "GET", "/admin/api/guide/visits.csv?sort=called", nil, "Authorization", rev)
-	if !strings.Contains(w.Body.String(), "Palm Court Hotel,Ikeja,Lagos,1,2,1,1,unclaimed") {
+	if !strings.Contains(w.Body.String(), "Palm Court Hotel,Ikeja,Lagos,1,2,1,1,0,unclaimed") {
 		t.Errorf("download: %s", w.Body)
 	}
 	// The same person tomorrow is a visitor again, and today becomes "before".
