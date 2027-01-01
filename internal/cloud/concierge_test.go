@@ -129,3 +129,33 @@ func TestConciergeDirectoryPlace(t *testing.T) {
 		t.Fatal("a complete locality in the address should match")
 	}
 }
+
+func TestConciergeNigerianEnquiries(t *testing.T) {
+	cases := []struct{ q, role, facility string }{
+		{"Money don comot but no confirmation", "support", ""},
+		{"I get hotel and need booking software", "owner", ""},
+		{"I dey find work for hotel", "jobs", ""},
+		{"Hotel wey get steady electricity", "guest", "power"},
+		{"Where I fit sleep in Warri", "guest", ""},
+		{"Hotel with Wi-Fi but no need for pool", "guest", "wifi"},
+	}
+	for _, c := range cases {
+		got := classifyConcierge(c.q)
+		if got.Role != c.role || got.Facility != c.facility {
+			t.Errorf("%q: %+v, want %s/%s", c.q, got, c.role, c.facility)
+		}
+	}
+	for q, want := range map[string]string{
+		"hotel not more than ₦25.5k": "25500",
+		"hotel max NGN 45000": "45000",
+		"hotel up to 3 adults": "",
+		"room under 25k for 2 adults": "25000",
+	} {
+		if got := budgetInQuestion(q); got != want {
+			t.Errorf("budget %q = %q, want %q", q, got, want)
+		}
+	}
+	if conciergePlaceMatches("Ike", "Ikeja") {
+		t.Fatal("partial town names must not be exact matches")
+	}
+}

@@ -261,7 +261,7 @@ func (h *Hotel) Restore(ctx context.Context, rows []Change, lastSeq int64) error
 	}
 	defer tx.Rollback()
 	var n int
-	if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM room_types) + (SELECT COUNT(*) FROM bookings) + (SELECT COUNT(*) FROM changes)`).Scan(&n); err != nil {
+	if err := tx.QueryRow(usedQuery).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {

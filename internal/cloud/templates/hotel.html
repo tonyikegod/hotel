@@ -34,6 +34,7 @@
 </form>
 <p class="hp-times">{{if or .Contact.CheckInTime .Contact.CheckoutTime}}<span>{{with .Contact.CheckInTime}}Check-in from {{.}}{{end}}{{if and .Contact.CheckInTime .Contact.CheckoutTime}} · check-out by {{else if .Contact.CheckoutTime}}Check-out by {{end}}{{.Contact.CheckoutTime}}</span>{{end}}{{if .Nights}}<span>{{date .CheckIn}} → {{date .CheckOut}} · {{.Nights}} night{{if ne .Nights 1}}s{{end}}</span>{{end}}</p>
 
+<nav class="hp-nav" aria-label="On this page">{{with .Gallery}}<a href="#{{.ID}}">Photos</a>{{end}}{{if or .Page.Description .Page.Amenities}}<a href="#about">About</a>{{end}}<a href="#rooms">Rooms</a>{{if .Announcements}}<a href="#news">News</a>{{end}}{{if or .Page.Rules .Page.Policies}}<a href="#rules">House rules</a>{{end}}{{if .Known}}<a href="#questions">Questions</a>{{end}}{{if .Reviews}}<a href="#reviews">Reviews</a>{{end}}<a href="#contact">Contact</a></nav>
 {{with .Error}}<div class="error" role="alert" tabindex="-1" autofocus>{{.}}</div>{{end}}
 <div class="hp">
 <div>
@@ -54,42 +55,14 @@
 </section>
 {{end}}
 
-{{if or .Page.Description .Page.Amenities}}<section class="about">
+{{if or .Page.Description .Page.Amenities}}<section class="about" id="about">
   <h2>About {{.Tenant.Name}}</h2>
   {{range .Page.Description}}<p>{{.}}</p>{{end}}
   {{with .Page.Amenities}}<h3>What this hotel offers</h3><ul class="hp-has" aria-label="Amenities">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>{{end}}
-
-{{with .Announcements}}<style>/* T125: the hotel's news, and an urgent notice in the banner */
-.news{margin:8px 0 36px}
-.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.post{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#fff}
-.post>img{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;background:var(--soft)}
-.post-in{padding:16px 18px 18px}
-.post-meta{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:.82rem;color:var(--muted)}
-.tag{padding:2px 10px;border-radius:99px;font-weight:600;letter-spacing:.02em;background:var(--blue-soft);color:var(--blue)}
-.tag.k-offer{background:#ecfdf3;color:#15803d}.tag.k-notice{background:#fff7ed;color:#c2410c}
-.post.urgent{border-color:#fca5a5}.post.urgent .tag{background:#fef2f2;color:#b91c1c}
-.post h3{margin:0 0 6px;font-size:1.12rem;line-height:1.3}
-.post-text{margin:0;color:#2b3647;white-space:pre-line}
-.post .until{margin:10px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}</style><section id="news" class="news">
-  <h2>News from the hotel</h2>
-  <div class="posts">{{range .}}<article class="post{{if .Urgent}} urgent{{end}}">
-    {{with .Pic}}<img src="{{$.Base}}media/{{.Medium}}" srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 700px) 100vw, 400px" alt="" loading="lazy" decoding="async">{{end}}
-    <div class="post-in">
-      <p class="post-meta"><span class="tag k-{{.Kind}}">{{.KindName}}</span>{{with .Posted}}<time datetime="{{.}}">{{date .}}</time>{{end}}</p>
-      <h3>{{.Title}}</h3>
-      {{with .Body}}<p class="post-text">{{.}}</p>{{end}}
-      {{with .ShowUntil}}<p class="until">Until {{date .}}</p>{{end}}
-    </div>
-  </article>{{end}}</div>
-</section>{{end}}
-
-
-
 <section id="rooms">
 <h2>Rooms and prices</h2>
-{{if not .Open}}<p class="notice">Booking is paused. Prices are for reference. Confirm availability with the hotel.</p>{{end}}
+{{if and (not .Open) .Options}}<p class="notice">Booking is paused. Prices are for reference. Confirm availability with the hotel.</p>{{end}}
 {{if .Wait}}<style>/* T126: sold-out dates: when rooms are free again, and Telegram alerts */
 .full-box{margin:0 0 18px;padding:18px 20px;border-radius:16px;background:#fff7ed;border:1px solid #fed7aa}
 .full-box strong{font-size:1.08rem;color:#9a3412}.full-box p{margin:6px 0 0;color:#7c2d12}
@@ -172,7 +145,32 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
 {{end}}
 </section>
 
-{{if or .Page.Rules .Page.Policies}}<section>
+{{with .Announcements}}<style>/* T125: the hotel's news, and an urgent notice in the banner */
+.news{margin:8px 0 36px}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.post{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#fff}
+.post>img{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;background:var(--soft)}
+.post-in{padding:16px 18px 18px}
+.post-meta{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:.82rem;color:var(--muted)}
+.tag{padding:2px 10px;border-radius:99px;font-weight:600;letter-spacing:.02em;background:var(--blue-soft);color:var(--blue)}
+.tag.k-offer{background:#ecfdf3;color:#15803d}.tag.k-notice{background:#fff7ed;color:#c2410c}
+.post.urgent{border-color:#fca5a5}.post.urgent .tag{background:#fef2f2;color:#b91c1c}
+.post h3{margin:0 0 6px;font-size:1.12rem;line-height:1.3}
+.post-text{margin:0;color:#2b3647;white-space:pre-line}
+.post .until{margin:10px 0 0;font-size:.88rem;font-weight:600;color:var(--muted)}</style><section id="news" class="news">
+  <h2>News from the hotel</h2>
+  <div class="posts">{{range .}}<article class="post{{if .Urgent}} urgent{{end}}">
+    {{with .Pic}}<img src="{{$.Base}}media/{{.Medium}}" srcset="{{$.Base}}media/{{.Small}} 400w, {{$.Base}}media/{{.Medium}} 800w" sizes="(max-width: 700px) 100vw, 400px" alt="" loading="lazy" decoding="async">{{end}}
+    <div class="post-in">
+      <p class="post-meta"><span class="tag k-{{.Kind}}">{{.KindName}}</span>{{with .Posted}}<time datetime="{{.}}">{{date .}}</time>{{end}}</p>
+      <h3>{{.Title}}</h3>
+      {{with .Body}}<p class="post-text">{{.}}</p>{{end}}
+      {{with .ShowUntil}}<p class="until">Until {{date .}}</p>{{end}}
+    </div>
+  </article>{{end}}</div>
+</section>{{end}}
+
+{{if or .Page.Rules .Page.Policies}}<section id="rules">
   <h2>House rules</h2>
   {{with .Page.Rules}}<ul class="hp-rules">{{range .}}<li class="{{if .Allowed}}yes{{else}}no{{end}}"><span aria-hidden="true">{{if .Allowed}}✓{{else}}✗{{end}}</span> {{.Label}}: <strong>{{if .Allowed}}allowed{{else}}not allowed{{end}}</strong></li>{{end}}</ul>{{end}}
   {{range .Page.Policies}}<p class="muted">{{.}}</p>{{end}}
@@ -180,7 +178,7 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
 
 {{if .Known}}<section id="questions"><h2>Questions guests ask</h2>{{template "facts" .}}<p><a href="{{.Base}}questions">All questions, and how to ask your own</a></p></section>{{end}}
 
-{{if .Reviews}}<section id="reviews"><h2>Guest reviews</h2>{{template "reviewcss"}}{{template "spread" .}}{{range .Reviews}}{{template "onereview" (reviewIn . $.Base)}}{{end}}{{with .Spread}}{{if gt .Many (len $.Reviews)}}<p class="links"><a class="btn" href="{{$.Base}}reviews">See all {{.Many}} reviews</a></p>{{end}}{{end}}</section>{{else if .ReviewsLoaded}}<section><h2>Guest reviews</h2><p class="muted">No guest reviews yet.</p></section>{{end}}
+{{if .Reviews}}<section id="reviews"><h2>Guest reviews</h2>{{template "reviewcss"}}{{template "spread" .}}{{range .Reviews}}{{template "onereview" (reviewIn . $.Base)}}{{end}}{{with .Spread}}{{if gt .Many (len $.Reviews)}}<p class="links"><a class="btn" href="{{$.Base}}reviews">See all {{.Many}} reviews</a></p>{{end}}{{end}}</section>{{end}}
 </div>
 
 <aside class="hp-side" aria-label="Contact and location">
@@ -191,18 +189,21 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
     <p class="price">From {{naira .FromTotal}} total</p>
     <a class="btn" href="#rooms">Compare rooms</a>
   </div>{{end}}
-  <div class="hp-card">
-    <h3>Contact the hotel</h3>
-    {{with .Contact.Address}}<p>{{.}}</p>{{end}}
-    {{with .Contact.Phone}}<p><a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a></p>{{end}}
-    {{with .Contact.Email}}<p><a href="mailto:{{.}}">{{.}}</a></p>{{end}}
-    {{with .Contact.Website}}<p><a href="{{.}}" rel="noopener">Hotel website</a></p>{{end}}
+  <div class="hp-card" id="contact">
+    <h3>Contact and location</h3>
+    <ul class="hp-lines">
+      {{with .Contact.Address}}<li>{{icon "pin"}}<span>{{.}}</span></li>{{end}}
+      {{with .Contact.Phone}}<li>{{icon "phone"}}<a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a></li>{{end}}
+      {{with .Contact.Email}}<li>{{icon "mail"}}<a href="mailto:{{.}}">{{.}}</a></li>{{end}}
+      {{with .Contact.Website}}<li>{{icon "web"}}<a href="{{.}}" rel="noopener">Hotel website</a></li>{{end}}
+    </ul>
+    <div class="hp-acts">
     {{with .Page.WhatsApp}}<a class="btn wa" href="{{.}}" rel="noopener">Chat on WhatsApp</a>{{end}}
     {{with .Directions}}<a class="btn" href="{{.}}">Directions</a>{{end}}
     {{with .Page.MapURL}}<a class="btn" href="{{.}}" rel="noopener">View on map</a>{{end}}
-    <a class="btn" href="{{.Share}}" rel="noopener">Share on WhatsApp</a>
-    <a class="btn" href="{{.Base}}d">Find my booking</a>
-    {{with .Page.Social}}<h3 class="hp-follow" id="follow">Follow us</h3><ul class="hp-social" aria-labelledby="follow">{{range .}}<li><a href="{{.URL}}" rel="noopener">{{.Name}}</a></li>{{end}}</ul>{{end}}
+    </div>
+    {{with .Page.Social}}<h4 id="follow">Follow us</h4><ul class="hp-social" aria-labelledby="follow">{{range .}}<li><a href="{{.URL}}" rel="noopener">{{icon .Key}}<span>{{.Name}}</span></a></li>{{end}}</ul>{{end}}
+    <p class="hp-small"><a href="{{.Base}}d">Find my booking</a><a href="{{.Share}}" rel="noopener">Share on WhatsApp</a></p>
   </div>
   {{if .Open}}<div class="hp-card">
     <h3>Book directly with the hotel</h3>

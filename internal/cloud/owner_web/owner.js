@@ -290,6 +290,21 @@ function owner() {
       try { await this.api('POST', '/settings', body); this.toast(msg); await this.loadStatus(); }
       catch (e) { this.toast(e.message, true); } finally { this.busy = false; }
     },
+    // T240: the hotel's own computer.
+    onWindows: /Windows NT/.test(navigator.userAgent),
+    fileMB(n) { return Math.max(1, Math.round(n / 1e6)) + ' MB'; },
+    async sendSetup() {
+      const url = this.st.setup.url;
+      try {
+        if (navigator.share) return await navigator.share({ title: 'GHMS setup for Windows', url });
+        await navigator.clipboard.writeText(url);
+        this.toast('Link copied. Paste it in a message to that computer.');
+      } catch (e) { if (e.name !== 'AbortError') this.toast('Type this address on that computer: ' + url.replace(/^https?:\/\//, ''), true); }
+    },
+    async toComputer() {
+      await this.show('settings');
+      this.$nextTick(() => { const d = document.getElementById('pc-setup'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } });
+    },
     async newCode() {
       try { this.code = (await this.api('POST', '/pairing-code')).code; } catch (e) { this.toast(e.message, true); }
     },

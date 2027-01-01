@@ -35,11 +35,11 @@ var conciergePhrases = []conciergePhrase{
 	{"restaurant", "restaurant|resturant|eatery|dining|food|meals|lunch|dinner|breakfast|buffet|catering|chop|room service|food delivery|menu|brunch|suya"},
 	{"bar", "bar|lounge|pub|cocktails|cocktail|drinks|nightclub|night club|sports bar|beer|wine|club house"},
 	{"gym", "gym|fitness|fitness centre|fitness center|workout|exercise|gym membership|gym access"},
-	{"wifi", "wifi|wi fi|internet|wireless internet|free wifi|work remotely|remote work"},
+	{"wifi", "wifi|wi fi|wi-fi|wifii|internet|wireless internet|free wifi|work remotely|remote work"},
 	{"parking", "parking|car park|carpark|park my car|parking space|secure parking|parking lot"},
 	{"ac", "ac|a c|air conditioning|air conditioner|air condition|aircon|air conditioned|cool room"},
-	{"power", "generator|gen set|power backup|constant light|24 hours light|24hrs light|electricity|inverter|steady light|24 hour power|solar power"},
-	{"", "room|rooms|hotel|hotels|accommodation|accomodation|accommodations|lodging|lodge|inn|guest house|guesthouse|resort|apartment|suite|suites|standard room|deluxe room|executive room|single room|double room|twin room|family room|presidential suite|book a room|booking|book hotel|reservation|reserve|vacancy|vacant room|available room|availability|nightly rate|room rate|room price|room cost|price per night|per night|night stay|overnight|sleep|sleepover|stay|short stay|day use|weekend getaway|holiday|honeymoon|check in|check out|checkin|checkout|early check in|late checkout|cheapest hotel|cheap hotel|budget hotel|luxury hotel|hotel near me|nearby hotel|motel|mottel|guest room|beds|bedroom|shortlet|short let|spa|massage|sauna|laundry|dry cleaning|airport shuttle|airport pickup|security|security guard|hot water|jacuzzi|bathtub|balcony|pet friendly|wheelchair accessible|accessibility|family hotel|pool table|snooker|tennis|garden|terrace|live music|karaoke|beach|gymnasium|recreation|resort day pass|day pass|photo shoot|photoshoot|business centre|business center|printing|sightseeing|transport|airport transfer"},
+	{"power", "generator|gen set|power backup|constant light|steady electricity|light no dey go|light dey|24 hours light|24hrs light|electricity|inverter|steady light|24 hour power|solar power"},
+	{"", "room|rooms|hotel|hotels|accommodation|accomodation|accommodations|lodging|lodge|inn|guest house|guesthouse|resort|apartment|suite|suites|standard room|deluxe room|executive room|single room|double room|twin room|family room|presidential suite|book a room|booking|book hotel|reservation|reserve|vacancy|vacant room|available room|availability|nightly rate|room rate|room price|room cost|price per night|per night|night stay|overnight|sleep|sleepover|stay|short stay|day use|weekend getaway|holiday|honeymoon|check in|check out|checkin|checkout|early check in|late checkout|cheapest hotel|cheap hotel|affordable hotel|hotel wey|where i fit sleep|where person fit sleep|place to sleep|budget hotel|luxury hotel|hotel near me|nearby hotel|motel|mottel|guest room|beds|bedroom|shortlet|short let|spa|massage|sauna|laundry|dry cleaning|airport shuttle|airport pickup|security|security guard|hot water|jacuzzi|bathtub|balcony|pet friendly|wheelchair accessible|accessibility|family hotel|pool table|snooker|tennis|garden|terrace|live music|karaoke|beach|gymnasium|recreation|resort day pass|day pass|photo shoot|photoshoot|business centre|business center|printing|sightseeing|transport|airport transfer"},
 }
 
 func conciergeWords(s string) string {
@@ -60,37 +60,63 @@ func conciergeHas(text, phrases string) bool {
 	return false
 }
 
+// Build the immutable matching tables once rather than normalizing hundreds
+// of phrases on every enquiry. All matches remain complete words.
+type conciergeMatcher struct {
+	facility        string
+	words, negative []string
+}
+
+var conciergeMatchers = func() []conciergeMatcher {
+	out := make([]conciergeMatcher, 0, len(conciergePhrases))
+	for _, group := range conciergePhrases {
+		m := conciergeMatcher{facility: group.facility}
+		for _, phrase := range strings.Split(group.words, "|") {
+			m.words = append(m.words, conciergeWords(phrase))
+			if group.facility != "" {
+				for _, prefix := range []string{"no ", "without ", "without a ", "without any ", "not ", "no need for ", "don't need ", "do not need "} {
+					m.negative = append(m.negative, conciergeWords(prefix + phrase))
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}()
+
+func conciergeAny(text string, words []string) bool {
+	for _, word := range words {
+		if strings.Contains(text, word) {
+			return true
+		}
+	}
+	return false
+}
+
 func classifyConcierge(question string) conciergeIntent {
 	q := conciergeWords(question)
 	// A pool table is recreation, not evidence of a swimming pool.
 	facilityText := strings.ReplaceAll(q, " pool table ", " snooker ")
 	// Existing bookings, account and payment problems must not be mistaken
 	// for a new stay. Owner language also takes priority over room terms.
-	if conciergeHas(q, "refund|cancel my booking|cancel booking|cancel reservation|my hotel reservation|my hotel booking|hotel i booked|payment failed|paid but|money deducted|booking reference|booking code|my booking|existing booking|forgot password|reset password|cannot login|can't login|sign in problem|report a problem|complaint|wrong charge|double charge|receipt missing|booking confirmation|help with booking") {
+	if conciergeHas(q, "refund|refund my money|debit alert|debited twice|money don comot|money comot|no confirmation|payment pending|cancel my booking|cancel booking|cancel reservation|my hotel reservation|my hotel booking|hotel i booked|payment failed|paid but|money deducted|booking reference|booking code|my booking|existing booking|forgot password|reset password|cannot login|can't login|sign in problem|report a problem|complaint|wrong charge|double charge|receipt missing|booking confirmation|help with booking") {
 		return conciergeIntent{Role: "support"}
 	}
-	if conciergeHas(q, "my hotel business|our hotel business|my hotel staff|our hotel staff|own a hotel|hotel owner|hotel manager|manage a hotel|manage my hotel|list my hotel|list a hotel|register my hotel|register hotel|add my hotel|claim my hotel|hotel software|hotel management software|property management|front desk software|staff permissions|owner dashboard|subscription|software pricing|hotel system|hotel business|pos system|hotel pos|hms|pms|software demo") {
+	if conciergeHas(q, "my hotel business|our hotel business|my hotel staff|our hotel staff|own a hotel|hotel owner|i get hotel|na my hotel|hotel manager|manage a hotel|manage my hotel|list my hotel|list a hotel|register my hotel|register hotel|add my hotel|claim my hotel|hotel software|hotel management software|property management|front desk software|staff permissions|owner dashboard|subscription|software pricing|hotel system|hotel business|pos system|hotel pos|hms|pms|software demo") {
 		return conciergeIntent{Role: "owner"}
 	}
-	if conciergeHas(q, "looking for work|looking for a job|job vacancy|job vacancies|hotel job|hotel jobs|hotel vacancy job|employment|apply for a job|recruitment|hiring|vacancy for receptionist|job application|housekeeping job|security job|staff recruitment") {
+	if conciergeHas(q, "looking for work|i dey find work|i need work|any job|looking for a job|job vacancy|job vacancies|hotel job|hotel jobs|hotel vacancy job|employment|apply for a job|recruitment|hiring|vacancy for receptionist|job application|housekeeping job|security job|staff recruitment") {
 		return conciergeIntent{Role: "jobs"}
 	}
 	var facilities []string
 	guest := false
 	needsConfirmation := conciergeHas(q, "spa|massage|sauna|laundry|dry cleaning|airport shuttle|airport pickup|airport transfer|security|hot water|jacuzzi|bathtub|balcony|pet friendly|wheelchair accessible|accessibility|pool table|snooker|tennis|garden|terrace|live music|karaoke|beach|day pass|photo shoot|photoshoot|printing|room service|breakfast|buffet|catering|swimming lessons|gym membership|nightclub|security guard|presidential suite|executive room|deluxe room|standard room|family room|single room|double room|twin room|early check in|late checkout")
 
-	for _, group := range conciergePhrases {
-		if conciergeHas(q, group.words) {
+	for _, group := range conciergeMatchers {
+		if conciergeAny(q, group.words) {
 			guest = true
-			if group.facility != "" && conciergeHas(facilityText, group.words) {
-				negated := false
-				for _, phrase := range strings.Split(group.words, "|") {
-					if conciergeHas(q, "no "+phrase+"|without "+phrase+"|without a "+phrase+"|without any "+phrase+"|not "+phrase) {
-						negated = true
-						break
-					}
-				}
-				if negated {
+			if group.facility != "" && conciergeAny(facilityText, group.words) {
+				if conciergeAny(q, group.negative) {
 					needsConfirmation = true
 				} else {
 					facilities = append(facilities, group.facility)
@@ -117,13 +143,13 @@ type conciergeView struct {
 	Lat, Lng, Radius, Note                                       string
 	OnlyBookable, NeedsConfirmation                              bool
 	Cards, Alternatives                                          []conciergeCard
-	Searched                                                     bool
+	Searched, AutoRole                                           bool
 }
 
 // Match the whole named area or town, not fragments, hotel names or other
 // states. The shared place normalizer understands known Nigerian aliases.
 func conciergePlaceMatches(location, candidate string) bool {
-	return location == "" || strings.Contains(guide.ExpandPlaces(candidate), guide.ExpandPlaces(location))
+	return location == "" || strings.Contains(conciergeWords(guide.ExpandPlaces(candidate)), conciergeWords(guide.ExpandPlaces(location)))
 }
 
 // Directory address text may contain a road named after a different town.
@@ -142,15 +168,32 @@ func conciergeDirectoryPlace(location string, h guide.Card) bool {
 	return false
 }
 
-var conciergeBudget = regexp.MustCompile(`(?i)(?:under|below|less than|up to|budget(?: of)?|maximum|max)\s*(?:₦|ngn|n\s*)?\s*([0-9][0-9,]*)(?:\s*(k|thousand))?(?:\s|$|[.?!,])`)
+var conciergeBudget = regexp.MustCompile(`(?i)\b(?:under|below|less than|up to|not more than|no more than|budget(?: of| is)?|maximum|max)\s*(?:₦\s*|ngn\s*|n\s*)?\s*([0-9][0-9,]*)(?:\.([0-9]{1,3}))?(?:\s*(k|thousand))?(?:\s|$|[.!?,])`)
+
+var conciergeQuantityTail = regexp.MustCompile(`(?i)^(?:adults?|children|child|guests?|rooms?|people|nights?|days?|km|kilometres?)\b`)
 
 func budgetInQuestion(q string) string {
-	if m := conciergeBudget.FindStringSubmatch(q); m != nil {
-		n, err := strconv.ParseUint(strings.ReplaceAll(m[1], ",", ""), 10, 38)
-		if err == nil && n > 0 {
-			if m[2] != "" {
-				n *= 1000
+	if m := conciergeBudget.FindStringSubmatchIndex(q); m != nil {
+		// Don't turn a request for "up to 3 adults" into a ₦3 budget.
+		tail := strings.TrimSpace(q[m[1]:])
+		if conciergeQuantityTail.MatchString(tail) && m[6] == -1 && !conciergeHas(conciergeWords(q[m[0]:m[1]]), "budget|max|maximum|ngn") && !strings.Contains(q[m[0]:m[1]], "₦") {
+			return ""
+		}
+		n, err := strconv.ParseUint(strings.ReplaceAll(q[m[2]:m[3]], ",", ""), 10, 38)
+		if err != nil {
+			return ""
+		}
+		if m[6] != -1 {
+			n *= 1000
+			if m[4] != -1 {
+				fraction := q[m[4]:m[5]]
+				extra, _ := strconv.ParseUint(fraction+strings.Repeat("0", 3-len(fraction)), 10, 10)
+				n += extra
 			}
+		} else if m[4] != -1 {
+			return "" // a fractional naira ceiling needs explicit confirmation
+		}
+		if n > 0 {
 			return strconv.FormatUint(n, 10)
 		}
 	}
@@ -275,12 +318,13 @@ func (s *Server) conciergeResults(r *http.Request, c *conciergeView) {
 		}
 	}
 	c.SearchURL = "/find?" + q.Encode()
-	c.Searched = true
 	list, err := s.matches(q)
 	if err != nil {
 		c.Message = "We couldn't check hotels just now. Please try the full hotel search."
+		c.Searched = true
 		return
 	}
+	c.Searched = true
 	// The normal search may feature promoted hotels. For the concierge only,
 	// rank by actual availability, then distance or known price.
 	sort.SliceStable(list, func(i, j int) bool {
@@ -338,7 +382,7 @@ func (s *Server) conciergeResults(r *http.Request, c *conciergeView) {
 		}
 		card := conciergeCard{Name: h.Name, Where: strings.Trim(h.Area+", "+h.City, ", "), Link: link, Photo: h.Cover, Status: status, Price: price}
 		if gps {
-			card.Distance = conciergeDistance(guide.Km(lat, lng, h.Lat, h.Lng), false)
+			card.Distance = conciergeDistance(guide.Km(lat, lng, h.Lat, h.Lng), true)
 		}
 		if known && len(c.Cards) < 8 {
 			c.Cards = append(c.Cards, card)
@@ -346,7 +390,7 @@ func (s *Server) conciergeResults(r *http.Request, c *conciergeView) {
 			c.Alternatives = append(c.Alternatives, card)
 		}
 	}
-	if guideOn() && !c.OnlyBookable && len(c.Alternatives) < 8 {
+	if guideOn() && s.guide != nil && !c.OnlyBookable && len(c.Alternatives) < 8 {
 		bits, _ := guide.Wanted(q["has"])
 		var cards []guide.Card
 		var err error
@@ -426,6 +470,7 @@ func (s *Server) concierge(w http.ResponseWriter, r *http.Request) {
 		c.Question, c.Role = quick, "guest"
 	}
 	intent := classifyConcierge(c.Question)
+	c.AutoRole = c.Role == "" || c.Role == "auto" || c.Role == "unknown" || v("quick") != ""
 	switch c.Role {
 	case "", "auto", "unknown":
 		c.Role = intent.Role

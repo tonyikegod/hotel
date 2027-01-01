@@ -61,16 +61,20 @@
       if (form.getAttribute('aria-busy') === 'true') return;
       const data = new URLSearchParams(new FormData(form));
       if (event.submitter?.name) data.set(event.submitter.name, event.submitter.value);
+      form.querySelector('[data-concierge-status]')?.remove();
       const status = document.createElement('p');
+      status.dataset.conciergeStatus = '';
       status.setAttribute('role', 'status');
       status.textContent = 'Checking your request…';
       form.append(status);
       form.setAttribute('aria-busy', 'true');
       const buttons = Array.from(form.querySelectorAll('button'));
       buttons.forEach(button => { button.disabled = true; });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
       try {
         const response = await fetch(form.action, {
-          method: 'POST', body: data, credentials: 'same-origin',
+          method: 'POST', body: data, credentials: 'same-origin', signal: controller.signal,
           headers: { 'Accept': 'text/html' }
         });
         if (!response.ok) throw new Error('Request failed');
@@ -85,6 +89,8 @@
         status.textContent = 'Unable to check right now. Try again or open the hotel search.';
         form.removeAttribute('aria-busy');
         buttons.forEach(button => { button.disabled = false; });
+      } finally {
+        clearTimeout(timer);
       }
     });
   }

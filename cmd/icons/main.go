@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
@@ -120,6 +121,62 @@ func svg() []byte {
 		corner, night.hex(), x, y, ring, ring, mid+ring, mid, mid+door, 2*half, mid-door, floor, mid, door, door, 2*door, floor, brass.hex()))
 }
 
+// ico is a Windows icon: the drawing in the sizes Windows asks for, each as
+// plain points, so that the file is the same whichever Go draws it.
+func ico(sizes ...int) []byte {
+	var head, body bytes.Buffer
+	put := func(b *bytes.Buffer, v ...any) {
+		for _, x := range v {
+			binary.Write(b, binary.LittleEndian, x)
+		}
+	}
+	put(&head, uint16(0), uint16(1), uint16(len(sizes)))
+	for _, n := range sizes {
+		im, err := png.Decode(bytes.NewReader(draw(n, false)))
+		if err != nil {
+			panic(err)
+		}
+		mask := (n + 31) / 32 * 4 * n
+		put(&head, uint8(n), uint8(n), uint16(0), uint16(1), uint16(32), uint32(40+4*n*n+mask), uint32(6+16*len(sizes)+body.Len())) // 256 is written 0
+		put(&body, uint32(40), int32(n), int32(2*n), uint16(1), uint16(32), uint32(0), uint32(0), int32(0), int32(0), uint32(0), uint32(0))
+		for y := n - 1; y >= 0; y-- {
+			for x := range n {
+				c := color.NRGBAModel.Convert(im.At(x, y)).(color.NRGBA)
+				body.Write([]byte{c.B, c.G, c.R, c.A})
+			}
+		}
+		body.Write(make([]byte, mask))
+	}
+	return append(head.Bytes(), body.Bytes()...)
+}
+
+// bmp is a picture for the Windows setup program: the mark, side wide, with
+// its middle at (x, y) on a plain ground.
+func bmp(wide, high, side int, x, y int, ground rgb, bleed bool) []byte {
+	mark, err := png.Decode(bytes.NewReader(draw(side, bleed)))
+	if err != nil {
+		panic(err)
+	}
+	row := (wide*3 + 3) / 4 * 4
+	var b bytes.Buffer
+	b.WriteString("BM")
+	for _, v := range []any{uint32(54 + row*high), uint32(0), uint32(54), uint32(40), int32(wide), int32(high), uint16(1), uint16(24), uint32(0), uint32(row * high), int32(3780), int32(3780), uint32(0), uint32(0)} {
+		binary.Write(&b, binary.LittleEndian, v)
+	}
+	for py := high - 1; py >= 0; py-- {
+		line := make([]byte, row)
+		for px := range wide {
+			c := color.NRGBAModel.Convert(mark.At(px-x+side/2, py-y+side/2)).(color.NRGBA)
+			a := float64(c.A) / 255
+			for k, v := range []uint8{c.B, c.G, c.R} {
+				line[px*3+k] = uint8(float64(v)*a + ground[2-k]*(1-a) + .5)
+			}
+		}
+		b.Write(line)
+	}
+	return b.Bytes()
+}
+
 // files is every logo file, by its path from the project root.
 func files() map[string][]byte {
 	const cloud, staff = "internal/cloud/platform_web/", "internal/staffapi/web/"
@@ -129,6 +186,10 @@ func files() map[string][]byte {
 		out[dir+"logo.svg"], out[dir+"192.png"], out[dir+"512.png"], out[dir+"apple.png"] = mark, small, big, apple
 		out[dir+"mask-512.png"] = mask
 	}
+	const setup = "deploy/windows/"
+	out[setup+"ghms.ico"] = ico(16, 24, 32, 48, 64, 256)
+	out[setup+"side.bmp"] = bmp(328, 628, 260, 164, 250, night, true)
+	out[setup+"top.bmp"] = bmp(110, 116, 104, 55, 58, white, false)
 	return out
 }
 

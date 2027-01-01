@@ -1,6 +1,9 @@
-# Builds the hms binaries when a version tag (v1.2.3) is pushed and attaches
-# them, with a SHA256SUMS file, to a GitHub release. Pure Go, no cgo, so the
-# same runner builds Linux and Windows binaries.
+# Builds the hms binaries and the Windows setup file when a version tag
+# (v1.2.3) is pushed, signs them, and attaches them with a SHA256SUMS file to
+# a GitHub release. Pure Go, no cgo, so one Linux machine builds every binary;
+# the setup file is then made on Windows from the very same hms.exe (T240).
+#
+# The owner's steps, one by one: README "Your first release".
 name: Release
 
 on:
@@ -8,12 +11,14 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    outputs:
+      hms: ${{ steps.build.outputs.hms }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,16 +28,17 @@ jobs:
           cache: true
 
       - name: Test
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 35m ./...
 
       - name: Build
+        id: build
         env:
           CGO_ENABLED: "0"
           HMS_RELEASE_PUBLIC: ${{ vars.HMS_RELEASE_PUBLIC }}
           HMS_BUILD: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          test -n "$HMS_RELEASE_PUBLIC"
+          test -n "$HMS_RELEASE_PUBLIC" || { echo "::error::Add the variable HMS_RELEASE_PUBLIC first (README, Your first release)"; exit 1; }
           mkdir -p dist
           build() {
             GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w -X hms/internal/update.PublicKey=$HMS_RELEASE_PUBLIC -X hms/internal/update.Build=$HMS_BUILD" -o "dist/$3" ./cmd/hms
@@ -40,6 +46,58 @@ jobs:
           build linux   amd64 hms-linux-amd64
           build linux   arm64 hms-linux-arm64
           build windows amd64 hms.exe
+          echo "hms=$(sha256sum dist/hms.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs
+          path: dist
+          retention-days: 7
+
+  setup:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          path: dist
+      - name: Make GHMS-Setup.exe from the hms.exe that will be signed
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ((Get-FileHash dist/hms.exe).Hash.ToLower() -ne "${{ needs.build.outputs.hms }}") { throw "this is not the hms.exe that was built" }
+          & deploy/windows/build-setup.ps1 -Hms dist/hms.exe -Build ${{ github.run_number }} -Out setup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: setup/GHMS-Setup.exe
+          retention-days: 7
+
+  publish:
+    needs: [build, setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: dist
 
       - name: Sign release bundles
         env:
@@ -48,7 +106,7 @@ jobs:
           HMS_BUILD: ${{ github.run_number }}
         run: |
           go run ./cmd/sign-release
-          cd dist && sha256sum hms-linux-amd64 hms-linux-arm64 hms.exe *.signed > SHA256SUMS
+          cd dist && sha256sum hms-linux-amd64 hms-linux-arm64 hms.exe GHMS-Setup.exe *.signed > SHA256SUMS
           cat SHA256SUMS
 
       - name: Independently verify artifacts before publishing
@@ -58,13 +116,15 @@ jobs:
         run: |
           go run ./cmd/sign-release -verify
           cd dist && sha256sum -c SHA256SUMS
+          test "$(sha256sum hms.exe | cut -d' ' -f1)" = "${{ needs.build.outputs.hms }}"
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" \
-            --title "$TAG" \
-            --generate-notes \
-            dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/*.signed dist/SHA256SUMS
+          # A tag made on the Releases page has its release already.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes --draft
+          gh release upload "$TAG" --clobber \
+            dist/hms-linux-amd64 dist/hms-linux-arm64 dist/hms.exe dist/GHMS-Setup.exe dist/*.signed dist/SHA256SUMS
+          gh release edit "$TAG" --draft=false
