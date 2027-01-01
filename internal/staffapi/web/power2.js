@@ -84,6 +84,7 @@ function powerPage() {
       if (s === 'silent') return 'The switch is not answering, so nobody can tell from here whether the power is on.';
       if (s === 'unsure') return 'The switch has not answered in the last minutes, so this may have changed.';
       if (hand) return 'Somebody switched it by hand. ' + (auto ? 'At ' + fmtTime(hand) + ' it follows the guest again.' : '');
+      if (p.cleaning_until && !on) return 'Asked to come on for cleaning by ' + p.cleaning_by + '. The switch has not said that it is on yet.';
       if (p.cleaning_until) return p.cleaning_by + ' is cleaning. The power goes off by itself at ' + fmtTime(p.cleaning_until) + '.';
       if (!p.id || !auto) return this.pwMain(p).every(d => d.must_stay_on) ? 'This always stays on.' : 'It changes only when somebody switches it, or at its daily times.';
       if (p.guest) return on ? 'A guest is staying here. The power stays on until they check out.' : 'A guest is staying here, but the power is off.';
@@ -150,9 +151,9 @@ function powerPage() {
     async pwClean(p, what) {
       this.pwBusy = 'clean';
       const ok = await this.run(() => this.api('POST', `/power/rooms/${p.id}/cleaning` + (what ? '/' + what : ''), {}),
-        { '': 'Power is on for cleaning', more: 'You have more time', done: 'Thank you. The power is going off.' }[what || '']);
+        { '': 'Asking the switch to come on', more: 'You have more time', done: 'Thank you. The power goes off now.' }[what || '']);
+      if (ok) { await this.pwLoad(); for (const ms of [1500, 5000]) setTimeout(() => this.view === 'power' && this.pwLoad(), ms); } // the switch answers a moment later
       this.pwBusy = '';
-      if (ok) this.pwLoad();
     },
 
     // ---- switching by hand: why, for how long, then what the switch said ----

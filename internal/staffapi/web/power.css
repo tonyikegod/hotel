@@ -78,6 +78,7 @@
 .pw details>summary::before{content:"";width:8px;height:8px;margin:0 12px 0 4px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg)}
 .pw details[open]>summary::before{transform:rotate(45deg)}
 @media(max-width:600px){
+ .pw .seg.wide button{flex:1 1 auto}
  .pw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .pw .drawer{padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
  .pw-picked{bottom:calc(76px + env(safe-area-inset-bottom))}

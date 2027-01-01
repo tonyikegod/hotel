@@ -170,7 +170,7 @@
     <template x-if="pwAsk"><div class="pw-ask">
       <div class="spread"><h1 id="pw-name" x-text="'Turn ' + (pwAsk.on ? 'on ' : 'off ') + pwAsk.what"></h1></div>
       <form x-show="pwAsk.step==='ask'" @submit.prevent="pwSend()">
-        <p class="alert bad" role="alert" x-show="pwAsk.guests"><i x-icon="alert"></i><span x-text="pwAsk.guests > 1 ? pwAsk.guests + ' of these rooms have a guest in them. They will lose power.' : 'A guest is staying in this room. They will lose power.'"></span></p>
+        <p class="alert bad" role="alert" x-show="pwAsk.guests"><i x-icon="alert"></i><span x-text="pwAsk.guests > 1 ? pwAsk.guests + ' of these rooms have a guest in them. It goes off for them.' : 'A guest is staying in this room. This goes off for them.'"></span></p>
         <fieldset><legend id="pw-why" tabindex="-1">Why?</legend><div class="pw-opts"><template x-for="w in pwWhy" :key="w"><label><input type="radio" name="pw-why" :value="w" x-model="pwReasonNow"><span x-text="w"></span></label></template></div>
           <template x-if="pwReasonNow==='Something else'"><label style="margin-top:12px">Reason (required)<input x-model="pwOther" maxlength="300" x-init="$nextTick(() => $el.focus())"></label></template></fieldset>
         <fieldset x-show="pwAsk.auto"><legend>For how long?</legend><div class="pw-opts"><template x-for="[n, t] in pwLong" :key="n"><label><input type="radio" name="pw-long" :value="n" x-model.number="pwMins"><span x-text="t"></span></label></template></div>
