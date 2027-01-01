@@ -222,13 +222,17 @@ for(const b of document.querySelectorAll('.n-send')){
 
 // ---- the answer
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
+function detected(r){
+ const a=r.location;if(!a)return '';
+ return [...new Set([a.neighbourhood,a.town,a.lga,a.state].filter(Boolean))].join(', ');
+}
 function fill(r){
- const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000;
+ const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000,area=detected(r);
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
  if(!list.length&&!r.around){
   box.hidden=true;showcase({hotels:[]});
   if(!asked)return say(...said);
-  say(...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
+  say(...(area?['Mapped location: '+area+'. ']:[]),...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
  }
  q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=!list.length;
@@ -250,8 +254,8 @@ function fill(r){
  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url;more.textContent=all(r.in).textContent+' →'}
  box.hidden=false;box.classList.remove('waiting');
  showcase(r);
- const off=q('.n-rough');off.hidden=!rough;
- if(rough)off.textContent='Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.';
+ const off=q('.n-rough');off.hidden=!rough&&!area;
+ off.textContent=area?'Mapped location: '+area+' (OpenStreetMap).':rough?'Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.':'';
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
