@@ -170,24 +170,32 @@ func readBoundaries(r io.Reader) (boundaryIndex, error) {
 	return out, nil
 }
 
-// ringAt returns containment and minimum edge distance in a conservative
-// local metre projection. An accuracy circle touching an edge is uncertain.
-func ringAt(r []boundaryPoint, lat, lng, scaleX float64) (bool, float64) {
-	inside, nearest := false, math.Inf(1)
+// ringAt tests the ray in coordinate space and measures only edges whose
+// bounding boxes meet the uncertainty circle. No square roots or projection
+// are needed for the vast majority of edges of a large state polygon.
+func ringAt(r []boundaryPoint, lat, lng, scaleX, radius float64) (inside, near bool) {
+	rx, ry := radius/scaleX, radius/110000
+	limit := radius * radius
 	for i := 1; i < len(r); i++ {
-		ax, ay := (r[i-1][0]-lng)*scaleX, (r[i-1][1]-lat)*110000
-		bx, by := (r[i][0]-lng)*scaleX, (r[i][1]-lat)*110000
-		if (ay > 0) != (by > 0) && ax+(bx-ax)*(-ay)/(by-ay) > 0 {
+		a, b := r[i-1], r[i]
+		if (a[1] > lat) != (b[1] > lat) && a[0]+(b[0]-a[0])*(lat-a[1])/(b[1]-a[1]) > lng {
 			inside = !inside
 		}
+		if near || (a[0] < lng-rx && b[0] < lng-rx) || (a[0] > lng+rx && b[0] > lng+rx) ||
+			(a[1] < lat-ry && b[1] < lat-ry) || (a[1] > lat+ry && b[1] > lat+ry) {
+			continue
+		}
+		ax, ay := (a[0]-lng)*scaleX, (a[1]-lat)*110000
+		bx, by := (b[0]-lng)*scaleX, (b[1]-lat)*110000
 		dx, dy := bx-ax, by-ay
 		t := 0.0
 		if d := dx*dx + dy*dy; d > 0 {
 			t = max(0, min(1, -(ax*dx+ay*dy)/d))
 		}
-		nearest = min(nearest, math.Hypot(ax+t*dx, ay+t*dy))
+		x, y := ax+t*dx, ay+t*dy
+		near = x*x+y*y <= limit
 	}
-	return inside, nearest
+	return
 }
 
 func (b boundaryFeature) at(lat, lng, radius, scaleX float64) (certain, possible bool) {
@@ -196,14 +204,14 @@ func (b boundaryFeature) at(lat, lng, radius, scaleX float64) (certain, possible
 		return false, false
 	}
 	for _, p := range b.polygons {
-		inside, edge := ringAt(p[0], lat, lng, scaleX)
+		inside, near := ringAt(p[0], lat, lng, scaleX, radius)
 		for _, hole := range p[1:] {
-			inHole, d := ringAt(hole, lat, lng, scaleX)
+			inHole, close := ringAt(hole, lat, lng, scaleX, radius)
 			inside = inside && !inHole
-			edge = min(edge, d)
+			near = near || close
 		}
-		certain = certain || inside && edge > radius
-		possible = possible || inside || edge <= radius
+		certain = certain || inside && !near
+		possible = possible || inside || near
 	}
 	return
 }
