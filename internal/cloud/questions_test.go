@@ -264,7 +264,7 @@ func TestQuestions(t *testing.T) {
 
 // TestLaterQuestions keeps the second and the third set right. Their first
 // scores, before anything in them was put right, were 53 of 60 (T210) and 115
-// of 124 (T233); the fourth set's was 53 of 67 (T241).
+// of 124 (T233); the fourth set's was 53 of 67 (T243).
 func TestLaterQuestions(t *testing.T) {
 	s := questionServer(t, 8000)
 	for _, set := range []struct {

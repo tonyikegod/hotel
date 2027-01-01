@@ -67,7 +67,7 @@ jobs:
           name: capacity-${{ matrix.real }}-${{ matrix.light }}-${{ matrix.idle }}
           path: /tmp/lt/res
 
-  # Two reports on very large books, with the driver we ship (T241).
+  # Two reports on very large books, with the driver we ship (T243).
   large-books:
     runs-on: ubuntu-latest
     timeout-minutes: 30

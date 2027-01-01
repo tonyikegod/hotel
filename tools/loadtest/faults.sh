@@ -1,5 +1,5 @@
 #!/bin/bash
-# Troubles for a long test (T241): beside capacity.sh, in turn for ever,
+# Troubles for a long test (T243): beside capacity.sh, in turn for ever,
 #   - every hotel loses its line for 90 s and comes back in the same moment;
 #   - a backup of everything while hotels work;
 #   - forty people read a page at 300 bytes a second;

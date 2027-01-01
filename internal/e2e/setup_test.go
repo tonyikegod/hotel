@@ -260,7 +260,7 @@ func TestWindowsSetupDownload(t *testing.T) {
 	if res, body = get(ts.URL, "bytes=1000000-", tag); res.StatusCode != 200 || body != string(newer) {
 		t.Fatalf("the rest of an older version: %d", res.StatusCode)
 	}
-	// The one before is kept to fall back on (T241); anything older goes.
+	// The one before is kept to fall back on (T243); anything older goes.
 	eventually(t, "two copies kept", func() bool {
 		left, _ := filepath.Glob(filepath.Join(data, "releases", "GHMS-Setup.exe-*.signed"))
 		return len(left) == 2

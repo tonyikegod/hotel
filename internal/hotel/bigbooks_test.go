@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Two reports were too slow on very large books (T241). This measures them,
+// Two reports were too slow on very large books (T243). This measures them,
 // with the driver the tests were built with:
 //
 //	HMS_BIG_BOOKS=1 go test -run TestBigBooks -v ./internal/hotel

@@ -1,4 +1,4 @@
--- Two reports were too slow on very large books (T241).
+-- Two reports were too slow on very large books (T243).
 --
 -- Who is late: one index holds every approved record by account, with all the
 -- report needs, so the records needn't be opened.

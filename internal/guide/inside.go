@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Names people search by that no hotel writes as its town (T241): local
+// Names people search by that no hotel writes as its town (T243): local
 // government areas, and a few airports and motor parks. Each is in the state,
 // and where one town plainly is its seat, in the town given. The page says
 // what was done with the name; it never calls a hotel "in" the area itself,

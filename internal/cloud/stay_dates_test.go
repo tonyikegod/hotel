@@ -13,7 +13,7 @@ import (
 // The search bar's test began to fail on 1 January 2027, because it had been
 // written in 2026. Every case here has its own clock, at the moments where
 // dates go wrong: the turn of a year, a month and a day in Lagos (one hour
-// ahead of UTC), 29 February, and a page left open since yesterday (T241).
+// ahead of UTC), 29 February, and a page left open since yesterday (T243).
 func TestStayDatesAtTheEdges(t *testing.T) {
 	at := func(s string) time.Time {
 		x, err := time.Parse("2006-01-02 15:04:05", s)

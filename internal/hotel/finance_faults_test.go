@@ -45,7 +45,7 @@ func everything(t *testing.T, h *Hotel) string {
 
 // Work with money is cut off after its first write, its second, and so on,
 // as by a full disk. Each time nothing of it may be left; then it is done
-// again, whole, and the same tap sent once more changes nothing (T241).
+// again, whole, and the same tap sent once more changes nothing (T243).
 func TestMoneyWorkIsAllOrNothing(t *testing.T) {
 	ctx := context.Background()
 	h, c, _ := creditHotel(t)

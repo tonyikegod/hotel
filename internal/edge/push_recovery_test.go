@@ -182,7 +182,7 @@ func TestPushCursorRejectsUnsafeCheckpoint(t *testing.T) {
 
 // A line so slow that a full batch never arrives in time: the same batch used
 // to be sent for ever. Smaller ones get through, nothing is skipped, and the
-// batches grow again once the line is better (T241).
+// batches grow again once the line is better (T243).
 func TestPushGetsThroughASlowLine(t *testing.T) {
 	was := pushRetry
 	pushRetry = 10 * time.Millisecond

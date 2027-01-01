@@ -22,7 +22,7 @@ import (
 )
 
 // A failed save of a newer setup file used to put it on offer all the same
-// and delete the good one (T241). Every step of saving is broken here in turn.
+// and delete the good one (T243). Every step of saving is broken here in turn.
 
 type releaseSource struct {
 	*httptest.Server

@@ -1,6 +1,6 @@
 package hotel
 
-// Notes of what the store held at some movement (T241), so that a hotel with
+// Notes of what the store held at some movement (T243), so that a hotel with
 // years of movements since its signed count doesn't read them all again for
 // each report.
 //

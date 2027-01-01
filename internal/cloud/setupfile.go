@@ -73,7 +73,7 @@ func (s *Server) setupReady() (setupFile, bool) {
 
 // renewSetup puts a newer setup file on offer, but only once it is checked
 // and safely on disk. Until then, and if anything at all goes wrong, the one
-// on offer stays (T241).
+// on offer stays (T243).
 func (s *Server) renewSetup(old setupFile) {
 	f, err := s.fetchSetup(old.Version)
 	st := &s.setup

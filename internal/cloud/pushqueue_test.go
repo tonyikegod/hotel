@@ -78,7 +78,7 @@ func TestPushQueue(t *testing.T) {
 // Two hundred hotels come back in the same second after an outage, each
 // with its whole day, some answers get lost and everything is sent again. No
 // hotel loses or doubles a change, none gets another's, and guests' pages
-// answer meanwhile (T241).
+// answer meanwhile (T243).
 func TestEveryHotelComesBackAtOnce(t *testing.T) {
 	hotels := 200
 	if testing.Short() {

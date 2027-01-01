@@ -15,7 +15,7 @@ const (
 )
 
 // pushQueue lets in as many requests as their sizes together allow, first
-// come, first served (T241).
+// come, first served (T243).
 type pushQueue struct {
 	mu      sync.Mutex
 	free    int64
