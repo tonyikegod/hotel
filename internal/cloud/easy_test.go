@@ -98,10 +98,10 @@ func TestEasyDiscovery(t *testing.T) {
 
 	// always something to do next
 	b = page(fmt.Sprintf("/directory/hotel/%d/terminal-hotel", terminal))
-	has("no number", b, "Look for its number", "https://www.google.com/maps/search/?api=1&amp;query=Terminal%20Hotel", "See other hotels", `href="#others"`, `id="others"`, "I know its phone number", "Get directions")
+	has("no number", b, "Contact the hotel</a>", "https://www.google.com/maps/search/?api=1&amp;query=Terminal%20Hotel", "See other hotels", `href="#others"`, `id="others"`, "I know its phone number", "Get directions")
 	b = page(fmt.Sprintf("/directory/hotel/%d/runway-hotel", runway))
 	has("a number", b, "Call to book", "Call to ask for a room", "tel:&#43;2348030000009")
-	lacks("a number", b, "Look for its number", "I know its phone number")
+	lacks("a number", b, "Contact the hotel</a>", "I know its phone number")
 	report := fmt.Sprintf("/directory/report/%d", terminal)
 	if w := post(s, report, url.Values{"why": {"number"}, "note": {"ask me"}}); w.Code != 400 {
 		t.Errorf("no number in it: %d", w.Code)

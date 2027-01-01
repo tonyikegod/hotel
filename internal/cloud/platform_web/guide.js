@@ -151,3 +151,10 @@ if(views&&window.HTMLDialogElement){
  if(asked&&all[+asked[1]]){history.replaceState(null,'',location.pathname+location.search);open(+asked[1])}
 }
 })();
+// Back on a hotel's page (T248): to where the guest came from, at the same
+// place in the list. Photos and "Choose dates" add steps inside the page, so
+// keep going back until the page is left. Opened from outside: the link's list.
+(()=>{const b=document.querySelector('.g-back');let going=false;
+ if(!b||!document.referrer.startsWith(location.origin+'/')||history.length<2)return;
+ addEventListener('popstate',()=>{if(going)history.back()});addEventListener('pageshow',()=>{going=false});
+ b.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();going=true;history.back()})})();
