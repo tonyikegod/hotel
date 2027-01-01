@@ -57,8 +57,8 @@ type nearReply struct {
 	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
 	Abroad bool        `json:"abroad,omitempty"`
 	// True for clients that supplied a measured accuracy, even if unknown.
-	AreaAware bool `json:"area_aware,omitempty"`
-	Location *mappedLocation `json:"location,omitempty"`
+	AreaAware bool            `json:"area_aware,omitempty"`
+	Location  *mappedLocation `json:"location,omitempty"`
 }
 
 // nearAround is hotels found by their address, because nobody has checked
