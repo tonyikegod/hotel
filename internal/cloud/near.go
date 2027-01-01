@@ -55,6 +55,8 @@ type nearReply struct {
 	Around *nearAround `json:"around,omitempty"`
 	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
 	Abroad bool        `json:"abroad,omitempty"`
+	// True for clients that supplied a measured accuracy, even if unknown.
+	AreaAware bool `json:"area_aware,omitempty"`
 }
 
 // nearAround is hotels found by their address, because nobody has checked
@@ -90,7 +92,11 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		s.did(r, "Used my location", "", 0)
 	}
 	lat, lng := float64(a)/1e6, float64(b)/1e6
-	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng)}
+	accuracyText := r.PostFormValue("accuracy")
+	accuracy, accuracyErr := strconv.ParseFloat(accuracyText, 64)
+	age, ageErr := strconv.ParseInt(r.PostFormValue("age_ms"), 10, 64)
+	known := accuracyErr == nil && !math.IsNaN(accuracy) && !math.IsInf(accuracy, 0) && accuracy > 0 && ageErr == nil && age >= 0 && age <= 120000
+	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng), AreaAware: accuracyText != ""}
 	if out.Abroad { // the closest hotel to London is no help to anyone
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -101,8 +107,13 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if guideOn() && page == 1 {
-		out.Area = s.areaOf(r.Context(), lat, lng)
-		out.Around = s.hotelsAround(r.Context(), lat, lng)
+		if !out.AreaAware { // older clients: preserve the existing API contract
+			out.Area = s.areaOf(r.Context(), lat, lng)
+			out.Around = s.hotelsAround(r.Context(), lat, lng)
+		} else if known && accuracy <= 500 {
+			// Point-only data can suggest a town, not establish neighbourhood containment.
+			out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy)
+		}
 	}
 	for _, h := range out.Hotels {
 		if h.Book {
@@ -118,6 +129,23 @@ func (s *Server) hotelsAround(ctx context.Context, lat, lng float64) *nearAround
 	x, err := s.guide.Around(ctx, lat, lng, s.stateAt(lat, lng), 6)
 	if err != nil {
 		s.log.Error("hotels around", "err", err) // never the position
+	}
+	if err != nil || x == nil {
+		return nil
+	}
+	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+	for _, c := range x.Hotels {
+		out.Hotels = append(out.Hotels, listedNear(c))
+	}
+	return out
+}
+
+// hotelsAroundTown never tries a different neighbourhood just because it has
+// more hotels. The town is an estimate until verified polygons are installed.
+func (s *Server) hotelsAroundTown(ctx context.Context, lat, lng, accuracy float64) *nearAround {
+	x, err := s.guide.AroundTown(ctx, lat, lng, s.stateAt(lat, lng), accuracy, 6)
+	if err != nil {
+		s.log.Error("hotels around town", "err", err)
 	}
 	if err != nil || x == nil {
 		return nil
