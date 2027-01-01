@@ -672,7 +672,7 @@ const (
 // loginBlocked answers 429 when this address, or this owner's or admin's
 // account, has had too many wrong passwords.
 func (s *Server) loginBlocked(w http.ResponseWriter, r *http.Request, account string) bool {
-	wait := max(s.ipFails.Wait("ip|"+s.clientIP(r)), s.accountFails.Wait(account))
+	wait := max(s.ipFails.Wait("ip|"+s.network(r)), s.accountFails.Wait(account))
 	if wait > 0 {
 		websec.TooMany(w, wait)
 		return true
@@ -681,13 +681,17 @@ func (s *Server) loginBlocked(w http.ResponseWriter, r *http.Request, account st
 }
 
 func (s *Server) loginFailed(r *http.Request, account string) {
-	s.ipFails.Fail("ip|" + s.clientIP(r))
+	s.ipFails.Fail("ip|" + s.network(r))
 	s.accountFails.Fail(account)
 }
 
 func accountKey(kind, email string) string {
 	return kind + "|" + strings.ToLower(strings.TrimSpace(email))
 }
+
+// network is who a request counts as when tries are limited: the address, or
+// for IPv6 the block it is in, which one visitor has all to themselves.
+func (s *Server) network(r *http.Request) string { return auth.Network(s.clientIP(r)) }
 
 func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
@@ -710,7 +714,13 @@ type rateLimiter struct {
 	n      int
 	window time.Duration
 	hits   map[string]*bucket
+	swept  time.Time
 }
+
+const (
+	limiterTidy = 10_000  // above this, forget old visitors now and then
+	limiterMost = 100_000 // never remember more than this many
+)
 
 type bucket struct {
 	start time.Time
@@ -725,7 +735,11 @@ func (l *rateLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	if len(l.hits) > 10_000 {
+	// Once in a while, not at every request: with many new visitors at once
+	// there is nothing to forget yet, and looking each time would hold up
+	// everybody (T241).
+	if len(l.hits) > limiterTidy && now.Sub(l.swept) > l.window/4 {
+		l.swept = now
 		for k, b := range l.hits {
 			if now.Sub(b.start) > l.window {
 				delete(l.hits, k)
@@ -734,6 +748,12 @@ func (l *rateLimiter) allow(key string) bool {
 	}
 	b := l.hits[key]
 	if b == nil || now.Sub(b.start) > l.window {
+		if b == nil && len(l.hits) >= limiterMost {
+			for k := range l.hits { // any one: the memory has an end
+				delete(l.hits, k)
+				break
+			}
+		}
 		l.hits[key] = &bucket{start: now, count: 1}
 		return true
 	}

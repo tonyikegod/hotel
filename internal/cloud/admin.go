@@ -95,7 +95,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 }
 
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("admin-login|" + s.clientIP(r)) {
+	if !s.limiter.allow("admin-login|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}

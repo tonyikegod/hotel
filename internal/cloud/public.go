@@ -522,7 +522,7 @@ func (s *Server) confirmAtHotel(ctx context.Context, t Tenant, b hotel.Booking) 
 func (s *Server) bookForm(w http.ResponseWriter, r *http.Request, t Tenant, prefix string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	parseErr := r.ParseForm()
-	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
+	if !s.limiter.allow("book|" + t.Slug + "|" + s.network(r)) {
 		s.hotelPage(w, r, t, prefix, "Too many booking attempts. Please wait a minute or call the hotel.", http.StatusTooManyRequests)
 		return
 	}
@@ -621,7 +621,7 @@ func (s *Server) apiAvailability(w http.ResponseWriter, r *http.Request, t Tenan
 }
 
 func (s *Server) apiBook(w http.ResponseWriter, r *http.Request, t Tenant) {
-	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
+	if !s.limiter.allow("book|" + t.Slug + "|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "rate_limited", "error": "too many attempts"})
 		return
 	}

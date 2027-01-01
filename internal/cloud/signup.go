@@ -603,13 +603,13 @@ func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
 }
 func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
 	var in struct{ Phone, ID, Code string }
-	if readJSON(w, r, &in, 4096) != nil || !s.limiter.allow("otp|"+s.clientIP(r)) {
+	if readJSON(w, r, &in, 4096) != nil || !s.limiter.allow("otp|"+s.network(r)) {
 		http.Error(w, "Try again later", 429)
 		return
 	}
 	kind := fmt.Sprintf("link%d", t.ID)
 	if in.ID == "" {
-		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), "", s.clientIP(r), kind)
+		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), "", s.network(r), kind)
 		if e != nil {
 			s.writeErr(w, e)
 			return
@@ -688,7 +688,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	v := r.PostForm.Get
 	act := v("step")
 	act0 := act
-	if !s.formLimit.allow("wizard|" + step + "|" + s.clientIP(r)) {
+	if !s.formLimit.allow("wizard|" + step + "|" + s.network(r)) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		show("Too many tries. Wait one minute, then try again. Your details are saved.")
 		return
@@ -706,7 +706,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		if act == "phone" {
 			telegram = v("delivery") == "telegram"
 		}
-		newID, code, e := s.sendSignupCode(ctx, phone, email, s.clientIP(r), purpose, telegram)
+		newID, code, e := s.sendSignupCode(ctx, phone, email, s.network(r), purpose, telegram)
 		if e != nil {
 			show(e.Error())
 			return

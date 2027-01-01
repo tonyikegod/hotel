@@ -619,7 +619,7 @@ func (s *Server) guideCovers(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, n)
 		}
 	}
-	if !guideOn() || len(ids) == 0 || !s.guideLimit.allow("covers|"+s.clientIP(r)) {
+	if !guideOn() || len(ids) == 0 || !s.guideLimit.allow("covers|"+s.network(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -729,7 +729,7 @@ func (s *Server) claimStart(w http.ResponseWriter, r *http.Request) {
 		s.claimShow(w, r, id, "SMS codes aren't available right now. Please contact us.")
 		return
 	}
-	c, err := s.guide.StartClaim(r.Context(), s.cfg.Secret, id, r.PostForm.Get("name"), r.PostForm.Get("role"), s.clientIP(r))
+	c, err := s.guide.StartClaim(r.Context(), s.cfg.Secret, id, r.PostForm.Get("name"), r.PostForm.Get("role"), s.network(r))
 	if err != nil {
 		var p guide.Problem
 		msg := "This hotel can't be claimed online. Please contact us."
@@ -811,7 +811,7 @@ func (s *Server) claimDocument(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopPage(w http.ResponseWriter, r *http.Request, do bool) {
-	if !s.guideLimit.allow(s.clientIP(r)) {
+	if !s.guideLimit.allow(s.network(r)) {
 		http.Error(w, "Too many requests.", http.StatusTooManyRequests)
 		return
 	}
@@ -868,7 +868,7 @@ func (s *Server) reportHotel(w http.ResponseWriter, r *http.Request) {
 	if !s.sameSite(w, r) {
 		return
 	}
-	if !s.limiter.allow("lead|" + s.clientIP(r)) {
+	if !s.limiter.allow("lead|" + s.network(r)) {
 		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
 		return
 	}

@@ -26,7 +26,7 @@ func (s *Server) edgeAuth(next func(http.ResponseWriter, *http.Request, Tenant))
 }
 
 func (s *Server) edgePair(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("pair|" + s.clientIP(r)) {
+	if !s.limiter.allow("pair|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}

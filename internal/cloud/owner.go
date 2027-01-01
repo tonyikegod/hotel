@@ -38,7 +38,7 @@ func (s *Server) ownerAuth(next func(http.ResponseWriter, *http.Request, Tenant)
 }
 
 func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("login|" + s.clientIP(r)) {
+	if !s.limiter.allow("login|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}
