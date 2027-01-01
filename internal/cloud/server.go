@@ -126,6 +126,7 @@ type Config struct {
 // Server is the VPS application.
 type Server struct {
 	setup        setupStore // the Windows setup file (setupfile.go)
+	releaseDisk  update.Disk
 	releaseMu    sync.Mutex
 	releases     map[string]releaseInfo // verified release builds (updates.go)
 	releaseSlots chan struct{}          // limits simultaneous release downloads
@@ -266,6 +267,7 @@ func New(cfg Config) (*Server, error) {
 		told:         map[string]time.Time{},
 		releaseSlots: make(chan struct{}, releaseDownloads),
 		setup:        setupStore{slots: make(chan struct{}, setupDownloads)},
+		releaseDisk:  update.RealDisk,
 		cfg:          cfg,
 		control:      control,
 		hub:          newHub(cfg.Lease),
