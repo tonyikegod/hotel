@@ -1,0 +1,24 @@
+{{template "pagehead" (private .Hotel)}}
+<style>.verify-doc{max-width:540px;margin:0 auto;color:#183434}.verify-seal{border:2px solid #315b4c;border-radius:4px;padding:22px;background:#fff}.verify-seal h1{font-size:1.65rem;margin:0 0 8px}.verify-seal h2{font-size:1.05rem;margin:18px 0 6px}.verify-seal .check{font:700 .82rem/1.4 sans-serif;letter-spacing:.08em;color:#315b4c}.verify-seal .fp{font:700 1rem/1.5 monospace;overflow-wrap:anywhere;border:1px solid #84948a;padding:12px;text-align:center}.verify-seal .row{gap:12px}.verify-seal .row>*{min-width:0;overflow-wrap:anywhere}</style>
+{{define "receipt_amounts"}}<div class="row"><span>Total bill</span><strong>{{naira .Total}}</strong></div>
+<div class="row"><span>Net paid</span><strong>{{naira .Paid}}</strong></div>
+{{if .Company}}<div class="row"><span>Charged to company</span><strong>{{naira .Company}}</strong></div>{{end}}
+{{if .Refunded}}<div class="row"><span>Given back</span><strong>{{naira .Refunded}}</strong></div>{{end}}
+<div class="row"><span>Balance{{if lt .Balance 0}} (owed to the guest){{end}}</span><strong>{{naira .Balance}}</strong></div>{{end}}
+<div class="verify-doc"><section class="verify-seal">
+<p class="check">GHMS · RECEIPT VERIFICATION</p>
+<h1>{{.Hotel}}</h1>
+<p><strong>This hotel gave this receipt</strong> on {{.IssuedAt}}.</p>
+<h2>What the receipt said then</h2>
+<div class="row"><span>Booking reference</span><strong>{{.Ref}}</strong></div>
+{{template "receipt_amounts" .Issued}}
+<p class="muted small">Security fingerprint</p><p class="fp">{{.Issued.Fingerprint}}</p>
+<p>These must be the same as on the paper or PDF in your hand. If the hotel, the reference, an amount or the fingerprint is different, the receipt was altered or the code was copied from another one. Don't rely on it.</p>
+{{if .Now}}<h2>What the hotel's records say now</h2>
+{{if .Changed}}<p class="warn"><strong>The bill has changed since this receipt was given.</strong> The receipt is genuine, but it is not the latest.</p>{{template "receipt_amounts" .Now}}
+{{else}}<p><strong>Nothing has changed since.</strong></p>{{end}}
+{{if .Edge}}<p class="muted small">From the hotel's last connection. Changes made while its computer is offline are not here yet.</p>{{end}}
+{{else}}<p class="muted small">The booking is no longer open online, so its bill today isn't shown. Ask the hotel.</p>{{end}}
+<p class="muted small">Checked {{.Checked}}. No guest's name, phone or dates are shown. This confirms the hotel's own records, not that a bank moved the money.</p>
+</section></div>
+{{template "foot"}}

@@ -1,26 +1,121 @@
 {{template "pagehead" (private .Tenant.Name)}}
-<style>.row>*{min-width:0;overflow-wrap:anywhere}.state{margin:14px 0 16px;padding:12px 16px;border-radius:12px;background:var(--soft)}.state.ok{background:#e8f5ee;color:#0f5a2c}.state.bad{background:var(--err-bg);color:var(--err)}.state.warn{background:var(--warn-bg);color:var(--warn)}a.btn.go{background:var(--blue);border-color:var(--blue);color:#fff}</style>
-<h1>{{if .Lines}}Receipt{{else}}Your booking{{end}}</h1>
-<p class="muted">{{.Tenant.Name}}{{with .Contact.Address}} · {{.}}{{end}}</p>
-{{with .State}}<p class="state {{.Tone}}" role="status"><strong>{{.Title}}</strong>{{with .Text}} {{.}}{{end}}</p>{{end}}
-<section class="card">
-  <div class="scan"><div class="qr" role="img" aria-label="Booking QR code">{{bookingQR .Booking.Ref}}</div>
-  <div><p class="ref">{{.Booking.Ref}}</p><p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p>{{if not .Ended}}<p class="muted small">Show this at the front desk.</p>{{end}}</div></div>
-</section>
-<section class="card">
-  {{range .Lines}}<div class="row"><span>{{.What}}<br><span class="muted small">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{end}}
-  <div class="row sum"><span>Total{{if .Tax}} with taxes{{end}}</span><strong>{{naira .Total}}</strong></div>
-  {{if gt .Balance 0}}<div class="row"><span>Left to pay</span><strong class="price">{{naira .Balance}}</strong></div>{{else if .Owed}}<div class="row"><span>To be given back to you</span><strong class="price">{{naira .Owed}}</strong></div>{{else if and .Lines (not .Ended)}}<div class="row"><span>Paid in full</span><strong>✓</strong></div>{{end}}
-  {{if .Owed}}<p class="muted small">{{.Tenant.Name}} gives this back, not {{brand}}. It shows above once they record it.</p>{{else if and .Ended .Paid}}<p class="muted small">The hotel kept {{naira .Paid}} by its cancellation rule.</p>{{end}}
-</section>
+<style>
+/* Premium document palette: forest ink, ivory paper and restrained brass. */
+.rcpt-page {--receipt-ink:#102f26;--receipt-gold:#a88a50;--receipt-line:#d9e2dc;max-width:720px;margin:0 auto;overflow-wrap:anywhere}
+.rcpt-page .receipt-sheet {background:#fff;color:#172923;border:1px solid #cbd7cf;border-top:6px solid var(--receipt-ink);border-radius:4px;padding:clamp(16px,5vw,40px);box-shadow:0 12px 40px #102f2617}
+.rcpt-page .issuer-head{text-align:center;padding:7px 0 20px;border-bottom:1px solid var(--receipt-gold)}
+.rcpt-page .issuer-logo{display:block;max-width:min(200px,90%);max-height:86px;object-fit:contain;margin:0 auto 12px}
+.rcpt-page .receipt-hotel{margin:0;font-family:Georgia,serif;font-weight:700;font-size:clamp(1.5rem,4vw,2.2rem);line-height:1.15;color:var(--receipt-ink)}
+.rcpt-page .issuer-head .rcpt-meta{margin:6px 0}
+.rcpt-page .doc-title{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--receipt-ink);margin:20px 0 6px}
+.rcpt-page .rcpt-meta{font-size:.82rem;color:#52635d}
+.rcpt-page .security-strip{border-block:1px solid #d8ded5;margin:10px 0;padding:5px 0;text-align:center;font:600 .68rem/1.45 monospace;letter-spacing:.035em;overflow-wrap:anywhere;color:#52635d}
+.rcpt-page .rcpt-summary{background:var(--receipt-ink);color:#fff;border-bottom:3px solid var(--receipt-gold);border-radius:3px;text-align:center;margin:20px 0 14px;padding:clamp(18px,4vw,28px) 12px}
+.rcpt-page .rcpt-summary .rcpt-meta{color:#e2eae4;letter-spacing:.045em}
+.rcpt-page .rcpt-summary p{margin:10px 0 0;color:#e2eae4}
+.rcpt-page .rcpt-amount{display:block;margin-top:6px;font:700 clamp(1.7rem,6vw,2.85rem)/1.2 Georgia,serif;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rcpt-page .state{padding:10px 12px;border-radius:6px;margin:10px 0;background:#f1f5f3}
+.rcpt-page .state.ok{background:#e8f5ee;color:#0f5a2c}.rcpt-page .state.bad{background:#fcebea;color:#9a2828}.rcpt-page .state.warn{background:#fff4d6;color:#735000}
+.rcpt-page .rcpt-section{margin-top:24px}
+.rcpt-page .rcpt-section h2{font-size:.8rem;letter-spacing:.09em;text-transform:uppercase;background:#f3f6f2;border-left:3px solid var(--receipt-gold);margin:0 0 12px;padding:10px 12px;color:var(--receipt-ink)}
+.rcpt-page .rcpt-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;min-width:0}
+.rcpt-page .rcpt-row>*{min-width:0;overflow-wrap:anywhere}
+.rcpt-page .rcpt-row strong{text-align:right;font-variant-numeric:tabular-nums}
+.rcpt-page .rcpt-row+.rcpt-row{border-top:1px solid #e5eae6}
+.rcpt-page .rcpt-booking{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+.rcpt-page .rcpt-booking .qr svg{width:82px;height:82px}
+.rcpt-page .receipt-sheet .muted{color:#52635d}
+.rcpt-page .verification-seal{border:1px solid var(--receipt-gold);border-radius:3px;background:#fafaf6;margin:24px 0 0;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.rcpt-page .verification-seal .qr{border:0;margin:0;padding:0;background:#fff}.rcpt-page .verification-seal .qr svg{display:block;width:120px;height:120px}
+.rcpt-page .verification-seal .fp{font:700 .9rem/1.4 monospace;letter-spacing:.04em;overflow-wrap:anywhere;color:var(--receipt-ink)}
+.rcpt-page .verification-seal a{font-size:.9rem;overflow-wrap:anywhere}.rcpt-page .verification-seal p{margin:5px 0}
+.rcpt-page .rcpt-actions{margin:18px 0;padding:16px;border:1px solid var(--receipt-line);border-radius:12px;background:var(--soft)}
+.rcpt-page .rcpt-actions h2{font-size:1.1rem;margin:0 0 6px}
+.rcpt-page .rcpt-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.rcpt-page .rcpt-options a{font-size:.9rem;text-align:center;padding:10px 4px;min-width:0}
+.rcpt-page .rcpt-options small{display:block;font-weight:400;font-size:.72rem}
+.rcpt-page .rcpt-share{display:block;background:#14683d;border-color:#14683d;color:#fff;text-align:center;margin-top:12px}
+@media(max-width:370px){.rcpt-page .rcpt-booking,.rcpt-page .verification-seal,.rcpt-page .rcpt-options{grid-template-columns:1fr}.rcpt-page .verification-seal{text-align:center}.rcpt-page .verification-seal .qr{margin:auto}}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ .rcpt-page{max-width:none}
+ .rcpt-page .receipt-sheet{border:0;border-radius:0;padding:0;box-shadow:none}
+ .rcpt-page .rcpt-summary{background:#fff;color:#111;border:1px solid #555}
+ .rcpt-page .rcpt-summary .rcpt-meta,.rcpt-page .rcpt-summary p,.rcpt-page .rcpt-amount,.rcpt-page .receipt-hotel,.rcpt-page .verification-seal .fp{color:#111}
+ .rcpt-page .rcpt-amount{font-size:26pt}
+ .rcpt-page .rcpt-section h2{color:#000;border-color:#666;background:#fff}
+ .rcpt-page .rcpt-row,.rcpt-page .rcpt-booking,.rcpt-page .rcpt-summary,.rcpt-page .verification-seal{break-inside:avoid}
+ .rcpt-page .verification-seal{background:#fff;border-color:#555}
+ .rcpt-page .verification-seal .qr svg{width:33mm;height:33mm}
+ .rcpt-page .issuer-logo{max-height:22mm}
+ .rcpt-page .noprint{display:none!important}
+}
+</style>
+<div class="rcpt-page">
+<article class="receipt-sheet" aria-label="{{if .Lines}}Payment receipt{{else}}Booking summary{{end}}">
+  <header class="issuer-head">
+    {{with .LogoURL}}<img class="issuer-logo" src="{{.}}" alt="{{$.Tenant.Name}} logo">{{end}}
+    <h1 class="receipt-hotel">{{.Tenant.Name}}</h1>
+    {{with .Contact.Address}}<p class="rcpt-meta">{{.}}</p>{{end}}
+    {{with .Contact.Phone}}<p class="rcpt-meta">{{.}}</p>{{end}}
+    <p class="doc-title">{{if .Lines}}Official payment receipt{{else}}Booking summary{{end}}</p>
+    <p class="rcpt-meta">Reference <strong>{{.Booking.Ref}}</strong> · NGN</p>
+  </header>
+  {{if .Fingerprint}}<div class="security-strip" aria-label="Security fingerprint">{{.Tenant.Name}} · {{.Fingerprint}} · {{.Tenant.Name}} · {{.Fingerprint}}</div>{{end}}
+  <div class="rcpt-summary">
+    <span class="rcpt-meta">Net amount received</span>
+    <strong class="rcpt-amount">{{naira .Paid}}</strong>
+    {{if and .Company (not .Ended) (eq .Balance 0)}}<p><strong>No guest balance due</strong></p>{{else if and .Lines (not .Ended) (eq .Balance 0)}}<p><strong>Paid in full</strong></p>{{else if gt .Balance 0}}<p>Left to pay: <strong>{{naira .Balance}}</strong></p>{{else if .Owed}}<p>To be given back to you: <strong>{{naira .Owed}}</strong></p>{{else if not .Lines}}<p>No payment recorded yet.</p>{{end}}
+  </div>
+  {{with .State}}<p class="state {{.Tone}}" role="status"><strong>{{.Title}}</strong>{{with .Text}} {{.}}{{end}}</p>{{end}}
+  <section class="rcpt-section">
+    <h2>Booking details</h2>
+    <div class="rcpt-booking"><div>
+      <p class="ref">{{.Booking.Ref}}</p>
+      <p><strong>{{.Booking.Guest.Name}}</strong><br>{{.Booking.RoomType}}<br>{{date .Booking.CheckIn}} to {{date .Booking.CheckOut}}</p>
+      {{if not .Ended}}<p class="rcpt-meta">Show this at the front desk.</p>{{end}}
+    </div><div class="noprint"><div class="qr" role="img" aria-label="Booking code for the front desk">{{bookingQR .Booking.Ref}}</div><p class="rcpt-meta">Front desk code</p></div></div>
+  </section>
+  <section class="rcpt-section">
+    <h2>Payment and charge history</h2>
+    {{range .Lines}}<div class="rcpt-row"><span>{{.What}}<br><span class="rcpt-meta">{{.When}}</span></span><strong>{{naira .Kobo}}</strong></div>{{else}}<p class="rcpt-meta">No payment recorded yet.</p>{{end}}
+  </section>
+  <section class="rcpt-section" aria-label="Payment totals">
+    <div class="rcpt-row"><span>Total{{if .Tax}} with taxes{{end}}</span><strong>{{naira .Total}}</strong></div>
+    {{if .Tax}}<div class="rcpt-row"><span>Taxes included</span><strong>{{naira .Tax}}</strong></div>{{end}}
+    {{if .Refunded}}<div class="rcpt-row"><span>Refunds recorded</span><strong>{{naira .Refunded}}</strong></div>{{end}}
+    <div class="rcpt-row"><span>Net paid</span><strong>{{naira .Paid}}</strong></div>
+    {{if .Company}}<div class="rcpt-row"><span>Charged to company</span><strong>{{naira .Company}}</strong></div>{{end}}
+    {{if gt .Balance 0}}<div class="rcpt-row"><strong>Left to pay</strong><strong>{{naira .Balance}}</strong></div>{{else if .Owed}}<div class="rcpt-row"><strong>To be given back to you</strong><strong>{{naira .Owed}}</strong></div>{{end}}
+    {{if .Owed}}<p class="muted small">{{.Tenant.Name}} gives this back, not {{brand}}. It shows above once they record it.</p>{{else if and .Ended .Paid}}<p class="muted small">The hotel kept {{naira .Paid}} by its cancellation rule.</p>{{end}}
+    <p class="rcpt-meta">Updated {{.Printed}} · West Africa Time</p>
+  </section>
+  {{if .VerifyURL}}<section class="verification-seal" aria-label="Receipt verification">
+    {{with .VerifyQR}}<div class="qr" role="img" aria-label="Scan to verify receipt against hotel records">{{.}}</div>{{end}}
+    <div><strong>Verify this receipt</strong><p class="rcpt-meta">Scan to compare the hotel’s current payment record.</p>
+    <p class="rcpt-meta">Security fingerprint</p><p class="fp">{{.Fingerprint}}</p>
+    <a href="{{.VerifyURL}}" rel="noreferrer">Open verification page</a></div>
+  </section>
+  <div class="security-strip">{{.Tenant.Slug}} · {{.Fingerprint}} · {{.Tenant.Slug}} · {{.Fingerprint}}</div>{{end}}
+</article>
+{{if .Lines}}<section class="rcpt-actions noprint" aria-label="Download and share receipt">
+  <h2>Keep your receipt</h2>
+  <p class="rcpt-meta">Download a PDF for your records or print it at the correct paper size.</p>
+  <div class="rcpt-options">
+    <a class="btn" href="{{.Link}}/receipt.pdf">A4<small>Download PDF</small></a>
+    <a class="btn" href="{{.Link}}/receipt.pdf?paper=80">80 mm<small>Thermal PDF</small></a>
+    <a class="btn" href="{{.Link}}/receipt.pdf?paper=58">58 mm<small>Thermal PDF</small></a>
+  </div>
+  <a class="btn rcpt-share" href="{{.ShareURL}}" rel="noopener noreferrer" referrerpolicy="no-referrer">Share receipt on WhatsApp</a>
+  <p class="rcpt-meta">Anyone you share this private link with can view the booking and payment details until the link expires. Share only with someone you trust.</p>
+</section>{{else}}<p class="muted small noprint">Just paid? Open this page again in a minute.</p>{{end}}
 <a class="btn {{if .HelpAnswered}}go {{end}}full noprint" href="{{.Link}}/help">{{if .HelpAnswered}}You have an answer about this booking{{else if .HelpOpen}}See my request for help{{else}}Get help with this booking{{end}}</a>
-{{with .Account}}<section class="card">
+{{with .Account}}<section class="card noprint">
   <p class="muted">Pay {{naira $.Balance}} by transfer</p>
   <p class="ref acct">{{.AccountNumber}}</p>
   <p><strong>{{.Bank}}</strong><br>{{.AccountName}}</p>
   {{with $.Proof}}<a class="btn wa full" href="{{.}}" rel="noopener">Send proof on WhatsApp</a>{{end}}
 </section>{{end}}
-{{if .Lines}}<a class="btn full noprint" href="{{.Link}}/receipt.pdf">Download PDF</a>{{else}}<p class="muted small">Just paid? Open this page again in a minute.</p>{{end}}
 {{with .Cancel}}{{if .Asked}}<section class="card noprint"><p><strong>You asked to cancel, {{.Asked}}.</strong></p><p class="muted">{{$.Tenant.Name}} has been told. The booking stands until they confirm.{{with $.Contact.Phone}} To be sure, call <a href="tel:{{$.Contact.PhoneLink}}">{{.}}</a>.{{end}}</p></section>
 {{else if .Can}}<details class="quiet noprint"><summary>I need to cancel</summary><form method="post" action="/r/{{$.Token}}/cancel">
 <p>{{if not .Paid}}You have not paid anything, so there is nothing to refund.{{else if .Back}}By the hotel’s rule, cancelling now gives you back <strong>{{naira .Back}}</strong> of {{naira .Paid}}. The hotel sends it to you.{{else}}By the hotel’s rule, there is no refund if you cancel now.{{end}}</p>
@@ -29,4 +124,5 @@
 {{if .Can}}<p class="muted">You can ask once for a person to look at it again.</p><form method="post" action="/r/{{$.Token}}/review"><label>Why should it come back? <textarea name="words" rows="3" maxlength="1000" required style="width:100%"></textarea></label><button class="btn full">Ask for a second look</button></form>
 {{else if .Asked}}<p class="muted">You asked for a second look. The answer will show here.</p>
 {{else}}<p class="muted">We looked at it again and it stays removed.</p>{{end}}</section>{{end}}{{end}}
+</div>
 {{template "foot"}}

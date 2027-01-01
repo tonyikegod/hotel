@@ -189,6 +189,8 @@ func (s *Server) serveHotel(w http.ResponseWriter, r *http.Request, t Tenant, pr
 		s.hotelLogo(w, r, t)
 	case path == "/login" && r.Method == http.MethodGet:
 		s.hotelLoginPage(w, r, t, prefix)
+	case strings.HasPrefix(path, "/v/R-") && r.Method == http.MethodGet:
+		s.verifyStaffReceipt(w, r, t, strings.TrimPrefix(path, "/v/"))
 	case strings.HasPrefix(path, "/v/") && r.Method == http.MethodGet: // T132: is this printed register genuine?
 		s.verifyPrint(w, r, t, prefix, strings.TrimPrefix(path, "/v/"))
 	case path == "/indexnow-"+s.indexNowKey()+".txt" && r.Method == http.MethodGet:
