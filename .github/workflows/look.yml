@@ -1,0 +1,13 @@
+name: look
+on: {push: {branches: ['tmp/**']}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.27", cache: true}
+      - run: python3 -m pip install --break-system-packages playwright==1.57.0 && python3 -m playwright install --with-deps firefox
+      - run: go build -o /tmp/hms ./cmd/hms && python3 look.py
