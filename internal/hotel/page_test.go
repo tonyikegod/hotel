@@ -179,6 +179,14 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	// it, and upgrade.
 	db, _ = store.Open(path)
 	db.Exec(`DELETE FROM schema_migrations WHERE name >= '0036'`)
+	// 0050: remove the override columns when recreating the old schema.
+	for _, q := range []string{`ALTER TABLE power_devices DROP COLUMN override_until`, `ALTER TABLE power_devices DROP COLUMN override_on`, `ALTER TABLE power_settings DROP COLUMN auto_correct`,
+		`ALTER TABLE power_devices DROP COLUMN must_stay_on`, `ALTER TABLE power_settings DROP COLUMN off_after_min`, `ALTER TABLE power_settings DROP COLUMN cleaning_min`, // 0051
+		`ALTER TABLE power_settings DROP COLUMN price_kobo`, `ALTER TABLE power_settings DROP COLUMN many_since`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("restore old power schema: %v", err)
+		}
+	}
 	for _, n := range []string{"bookings_status", "bookings_check_out", "bookings_guest_stay", "bookings_checked_in_at", "bookings_checked_out_at",
 		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
@@ -233,6 +241,10 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	defer h.Close()
 	if got, err := h.GetBooking(ctx, b.Ref); err != nil || got.TotalKobo != b.TotalKobo {
 		t.Fatalf("booking after upgrade: %+v %v", got, err)
+	}
+	var autoCorrect bool
+	if err := h.db.QueryRow(`SELECT auto_correct FROM power_settings WHERE id=1`).Scan(&autoCorrect); err != nil || !autoCorrect {
+		t.Fatalf("power correction default after upgrade: %v, %v", autoCorrect, err)
 	}
 	var n int
 	h.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'bookings_%' AND name IN ('bookings_status', 'bookings_check_out', 'bookings_guest_stay', 'bookings_checked_in_at', 'bookings_checked_out_at')`).Scan(&n)

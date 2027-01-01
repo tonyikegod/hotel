@@ -511,13 +511,17 @@ def window(f, cloud):
     def dialog():
         return next((h for h in wins() if kind(h) == "#32770"), None)
 
-    def press(name):
-        for h in wins(form()):
-            if text(h).replace("&", "").startswith(name) and "Button" in kind(h):
-                u.PostMessageW(ctypes.c_void_p(h), 0x00F5, 0, 0)
-                time.sleep(1.5)
-                return
-        raise AssertionError("no button " + name)
+    # A busy computer takes a moment to draw the next page, or this one again
+    # after a message: wait for the button, as a person would.
+    def press(*names):
+        for _ in range(60):
+            for h in wins(form()) if form() else []:
+                if text(h).replace("&", "").startswith(names) and "Button" in kind(h) and u.IsWindowEnabled(ctypes.c_void_p(h)):
+                    u.PostMessageW(ctypes.c_void_p(h), 0x00F5, 0, 0)
+                    time.sleep(1.5)
+                    return
+            time.sleep(.5)
+        raise AssertionError("no button " + " or ".join(names))
 
     def shot(name, h=None):
         r = (ctypes.c_long * 4)()
@@ -529,7 +533,12 @@ def window(f, cloud):
         im.save(f.shots / f"{name}.png")
 
     def fill(*values):
-        edits = [h for h in wins(form()) if "Edit" in kind(h)]
+        for _ in range(60):
+            edits = [h for h in wins(form()) if "Edit" in kind(h)] if form() else []
+            if len(edits) >= len(values):
+                break
+            time.sleep(.5)
+        need(len(edits) >= len(values), f"{len(values)} boxes to fill in")
         edits.sort(key=lambda h: (lambda r: (u.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(r)), r[1])[1])((ctypes.c_long * 4)()))
         for h, v in zip(edits, values):
             u.SendMessageW(ctypes.c_void_p(h), 0x000C, 0, v)
@@ -540,7 +549,7 @@ def window(f, cloud):
         press("Next"); shot("2-kind")
         press("Next"); shot("3-awake")
         press("Next"); fill("ABCD-2345", "my-password-1", "my-password-1"); shot("4-code")
-        press("Install" if any(text(h).startswith("&Install") for h in wins(form())) else "Next")
+        press("Install", "Next")
         until("a wrong code gets a message with Try again", dialog, 60)
         shot("5-wrong", dialog())
         u.PostMessageW(ctypes.c_void_p(dialog()), 0x0466, 7, 0)  # TDM_CLICK_BUTTON, "No": go back and change it
@@ -549,7 +558,7 @@ def window(f, cloud):
             u.PostMessageW(ctypes.c_void_p(dialog()), 0x0111, 7, 0)
             time.sleep(1)
         fill(cloud.code(slug), "my-password-1", "my-password-1")
-        press("Install" if any(text(h).startswith("&Install") for h in wins(form())) else "Next")
+        press("Install", "Next")
         time.sleep(4)
         if form():
             shot("6-installing")

@@ -12,6 +12,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // FakeDevice emulates a Tuya plug on 127.0.0.1 for tests (3.5, 3.4 or 3.3).
@@ -25,7 +26,15 @@ type FakeDevice struct {
 	dps  map[string]any
 	ln   net.Listener
 	hits int
+	wait time.Duration
+	deaf bool
 }
+
+// Slow makes it take a while over each answer, like a switch far from the
+// Wi-Fi. Deaf makes it take the connection and never answer, like one that
+// hangs. Slow(0) and Deaf(false) make it well again.
+func (f *FakeDevice) Slow(d time.Duration) { f.mu.Lock(); f.wait = d; f.mu.Unlock() }
+func (f *FakeDevice) Deaf(on bool)         { f.mu.Lock(); f.deaf = on; f.mu.Unlock() }
 
 // StartFake listens on a free local port.
 func StartFake(id, key, version string) (*FakeDevice, error) {
@@ -100,6 +109,13 @@ func (f *FakeDevice) serve(c net.Conn) {
 		if !ok {
 			return
 		}
+		f.mu.Lock()
+		wait, deaf := f.wait, f.deaf
+		f.mu.Unlock()
+		if deaf {
+			continue
+		}
+		time.Sleep(wait)
 		switch cmd {
 		case cmdSessStart:
 			local, remote = p[:16], make([]byte, 16)

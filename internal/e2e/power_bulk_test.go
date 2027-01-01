@@ -70,7 +70,7 @@ func TestPowerAllOffBulkTypesAndSchedule(t *testing.T) {
 	// Room all-off: every device in the room, at once from the screen.
 	ac.Flip("1", true)
 	lights.Flip("1", true)
-	res := desk.must("POST", "/api/v1/power/rooms/"+fmt.Sprint(room["id"])+"/off", map[string]any{})["raw"].(string)
+	res := desk.must("POST", "/api/v1/power/rooms/"+fmt.Sprint(room["id"])+"/off", map[string]any{"reason": "maintenance test"})["raw"].(string)
 	if ac.On("1") || lights.On("1") || strings.Count(res, `"ok":true`) != 2 {
 		t.Fatalf("room all-off: %s (ac %v, lights %v)", res, ac.On("1"), lights.On("1"))
 	}
@@ -79,12 +79,12 @@ func TestPowerAllOffBulkTypesAndSchedule(t *testing.T) {
 	}
 
 	// Several devices together.
-	desk.must("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{ids["Room 101 AC"], ids["Corridor lights"]}, "on": true})
+	desk.must("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{ids["Room 101 AC"], ids["Corridor lights"]}, "on": true, "reason": "maintenance test"})
 	if !ac.On("1") || !corridor.On("1") || lights.On("1") {
 		t.Fatal("bulk on switched the wrong devices")
 	}
-	desk.must("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{ids["Room 101 AC"], ids["Corridor lights"]}, "on": false})
-	if status, _ := desk.call("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{}, "on": true}); status != http.StatusBadRequest {
+	desk.must("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{ids["Room 101 AC"], ids["Corridor lights"]}, "on": false, "reason": "maintenance test"})
+	if status, _ := desk.call("POST", "/api/v1/power/bulk", map[string]any{"ids": []any{}, "on": true, "reason": "maintenance test"}); status != http.StatusBadRequest {
 		t.Fatalf("empty bulk: %d", status)
 	}
 
@@ -112,7 +112,7 @@ func TestPowerAllOffBulkTypesAndSchedule(t *testing.T) {
 	desk.must("POST", "/api/v1/power/schedules", map[string]any{"device_id": ids["Corridor lights"],
 		"on_at": now.Add(-time.Minute).Format("15:04"), "off_at": now.Add(3 * time.Hour).Format("15:04"), "enabled": true})
 	eventually(t, "schedule switched the corridor on", func() bool { return corridor.On("1") })
-	desk.must("POST", "/api/v1/power/"+fmt.Sprint(ids["Corridor lights"])+"/switch", map[string]any{"on": false})
+	desk.must("POST", "/api/v1/power/"+fmt.Sprint(ids["Corridor lights"])+"/switch", map[string]any{"on": false, "reason": "maintenance test"})
 	time.Sleep(500 * time.Millisecond)
 	if corridor.On("1") {
 		t.Fatal("the schedule switched the corridor on again after it was switched off by hand")
