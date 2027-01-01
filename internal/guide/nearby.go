@@ -202,12 +202,50 @@ func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limi
 		match += ` AND "` + townKey + `"`
 		words += " " + townKey
 	}
-	out, err := g.addressed(ctx, state, match, clampLimit(limit))
+	requiredTown := ""
+	if anywhere[key] {
+		requiredTown = townKey
+	}
+	out, err := g.addressedMapped(ctx, state, match, key, requiredTown, clampLimit(limit))
 	if err != nil || out.Total == 0 {
 		return nil, err
 	}
 	out.Name, out.State, out.Words = name, state, words
 	return &out, nil
+}
+
+// A hotel name containing a neighbourhood is not address evidence. Use
+// FTS only as a candidate generator, then confirm the phrase in the city
+// or address fields. Keep the exact count and rank complete cards first.
+func (g *Store) addressedMapped(ctx context.Context, state, match, locality, town string, limit int) (Around, error) {
+	return keep(ctx, g, fmt.Sprintf("mapped|%s|%s|%s|%d", state, locality, town, limit), func(ctx context.Context) (Around, error) {
+		var out Around
+		query := `SELECT ` + cardCols + ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND lng_e6 IS NULL
+			AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?) ORDER BY thin,name_key,id`
+		rows, err := g.DB.QueryContext(ctx, query, state, match)
+		if err != nil {
+			return out, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			c, err := scanCard(rows)
+			if err != nil {
+				return out, err
+			}
+			city, address := " "+Key(c.City)+" ", " "+Key(c.Address)+" "
+			has := func(k string) bool {
+				return strings.Contains(city, " "+k+" ") || strings.Contains(address, " "+k+" ")
+			}
+			if !has(locality) || town != "" && !has(town) {
+				continue
+			}
+			out.Total++
+			if len(out.Hotels) < limit {
+				out.Hotels = append(out.Hotels, c)
+			}
+		}
+		return out, rows.Err()
+	})
 }
 
 // namedArea is a town or neighbourhood of our map.
