@@ -222,6 +222,8 @@ func eventText(e hotel.Event) string {
 		return text
 	case hotel.EventStaffLogin:
 		return "Staff login: " + e.Subject + " (" + e.Details + ")"
+	case hotel.EventPowerOverride:
+		return "MANUAL POWER REQUEST. " + e.Subject + ": " + e.Details
 	case hotel.EventPowerTamper:
 		return "POWER ON IN AN EMPTY ROOM. " + e.Subject + ": " + e.Details
 	case hotel.EventDeviceUnreachable:

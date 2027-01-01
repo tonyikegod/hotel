@@ -15,7 +15,6 @@
 <script src="groups.js"></script>
 <script src="expenses.js"></script>
 <script src="company.js"></script>
-<script src="power2.js"></script>
 <script src="housekeeping.js"></script>
 <script src="maintenance.js"></script>
 <script src="notifications.js"></script>
@@ -2315,10 +2314,12 @@
           <div class="card" style="margin-top:16px" x-show="editing.base !== 'admin' && editing.id">
             <h2>What <span x-text="editing.full_name || editing.username"></span> can do</h2>
             <p class="muted small">Ticked items come from the <strong x-text="editing.role_name"></strong> role. Change them here for this person only; changing the role later puts them back to that role's.</p>
+            <label>Find a privilege <input type="search" x-model="permQuery" placeholder="Search power, bookings, reports…"></label>
+            <p class="small muted" x-show="!matchingPerms().length">No matching privileges.</p>
             <template x-for="area in permAreas()" :key="area"><div class="permarea">
               <h3 x-text="area"></h3>
               <template x-for="p in permsIn(area)" :key="p.key"><label class="check" :class="permMark(editing, p.key)">
-                <input type="checkbox" :value="p.key" x-model="editing.perms"> <span x-text="p.label"></span>
+                <input type="checkbox" :value="p.key" x-model="editing.perms" :disabled="!has(p.key)"> <span x-text="p.label"></span>
                 <span class="chip" x-show="permMark(editing, p.key)" x-text="permMark(editing, p.key) === 'added' ? 'added' : 'taken away'"></span></label></template>
             </div></template>
             <div class="row" style="margin-top:12px">
@@ -2326,7 +2327,7 @@
               <button class="btn ghost" @click="resetStaffPerms(editing)" :disabled="busy" x-show="(editing.added||[]).length || (editing.removed||[]).length">Back to the role's</button>
             </div>
           </div>
-          <p class="muted small" x-show="editing.base === 'admin'">Admins can always do everything.</p>
+          <p class="muted small" x-show="editing.base === 'admin'">Super admins can always do everything. Use a custom manager role to grant and revoke individual privileges.</p>
         </div></div>
         </template>
       </div>
@@ -2334,7 +2335,7 @@
       <div x-show="tab==='roles'">
         <div class="card tablewrap">
           <h2>Roles</h2>
-          <p class="muted small">A role is a set of things staff can do. The built-in roles start with what they could always do; change them, or make your own role based on one. Admins can always do everything.</p>
+          <p class="muted small">A role is a set of things staff can do. The built-in roles start with what they could always do; change them, or make your own role based on one. Super admins can always do everything. Use a custom manager role to grant and revoke individual privileges.</p>
           <table x-cards><tr><th>Role</th><th>Based on</th><th class="right">Permissions</th><th class="right">Staff</th><th></th></tr>
             <template x-for="r in paged('roles', roleList)" :key="r.id"><tr class="click" @click="editRole(r)">
               <td><strong x-text="r.name"></strong> <span class="chip" x-show="!r.builtin">your own</span>
@@ -2363,10 +2364,12 @@
           <label x-show="!roleEdit.id">Start from <select x-model="roleEdit.base" @change="roleEdit.perms = defaultsFor(roleEdit.base)">
             <template x-for="b in baseRoles()" :key="b.code"><option :value="b.code" x-text="b.name"></option></template></select></label>
           <p class="muted small" x-show="roleEdit.id && !roleEdit.builtin" x-text="'Based on ' + roleName(roleEdit.base) + '. Its screens are the ones that role sees.'"></p>
-          <template x-for="area in permAreas()" :key="area"><div class="permarea">
+          <label>Find a privilege <input type="search" x-model="permQuery" placeholder="Search power, bookings, reports…"></label>
+            <p class="small muted" x-show="!matchingPerms().length">No matching privileges.</p>
+            <template x-for="area in permAreas()" :key="area"><div class="permarea">
             <h3 x-text="area"></h3>
             <template x-for="p in permsIn(area)" :key="p.key"><label class="check">
-              <input type="checkbox" :value="p.key" x-model="roleEdit.perms"> <span x-text="p.label"></span></label></template>
+              <input type="checkbox" :value="p.key" x-model="roleEdit.perms" :disabled="!has(p.key)"> <span x-text="p.label"></span></label></template>
           </div></template>
           <div class="row"><button class="btn" :disabled="busy">Save role</button>
             <button type="button" class="btn ghost" x-show="roleEdit.builtin" @click="roleEdit.perms = defaultsFor(roleEdit.base)">Back to the built-in permissions</button>
@@ -2781,7 +2784,7 @@
     </template>
 
     <!-- ---------- POWER ---------- (its page is power.html, fetched when it is first opened) -->
-    <template x-if="view==='power' && pwPage"><div x-html="pwPage"></div></template>
+    <template x-if="view==='power' && pwReady"><div x-html="pwPage"></div></template>
 
     <!-- ---------- AUDIT ---------- -->
     <template x-if="view==='audit'">

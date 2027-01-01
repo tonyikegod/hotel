@@ -82,6 +82,7 @@ func TestPowerIncidentsAndCleaning(t *testing.T) {
 	dir := t.TempDir()
 	pc := startPowerPC(t, dir, plug.Port)
 	desk := login(t, pc.web.URL, "admin", "admin-password")
+	desk.must("POST", "/api/v1/settings/power", map[string]any{"checkout_off": []string{"ac", "lights", "socket", "other"}, "auto_correct": false})
 	rt := desk.must("POST", "/api/v1/room-types", map[string]any{"name": "Standard", "rate_kobo": 2000000})
 	room := desk.must("POST", "/api/v1/rooms", map[string]any{"number": "101", "room_type_id": rt["id"], "active": true})
 	devicesJSON := `[{"name":"Room 101 breaker","id":"bf452fb1ea44e33c2cpap1","key":"` + key + `","ip":"127.0.0.1",

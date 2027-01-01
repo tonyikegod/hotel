@@ -14,9 +14,9 @@ func (h *Hotel) ImportPowerKeys(ctx context.Context, devices []PowerDevice, sett
 			if d.DeviceID == "" || len(d.LocalKey) != 16 || d.Name == "" {
 				return invalid("invalid device")
 			}
-			_, err := tx.Exec(`INSERT INTO power_devices(name,room_id,device_id,local_key,ip,version,switch_dp,auto,kind,updated_at)
- VALUES(?,?,?,?,?,?,?,0,?,?) ON CONFLICT(device_id) DO UPDATE SET local_key=excluded.local_key,updated_at=excluded.updated_at`,
-				d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, guessKind(d.Name), ts(now))
+			_, err := tx.Exec(`INSERT INTO power_devices(name,room_id,device_id,local_key,ip,version,switch_dp,auto,kind,must_stay_on,updated_at)
+ VALUES(?,?,?,?,?,?,?,0,?,?,?) ON CONFLICT(device_id) DO UPDATE SET local_key=excluded.local_key,updated_at=excluded.updated_at`,
+				d.Name, nullable(d.RoomID), d.DeviceID, d.LocalKey, d.IP, d.Version, d.SwitchDP, guessKind(d.Name), mustStayOnByName(d.Name), ts(now))
 			if err != nil {
 				return err
 			}

@@ -66,7 +66,15 @@ func TestEveryHotelAlert(t *testing.T) {
 		m := k.(map[string]any)
 		kinds[m["key"].(string)] = m["on"].(bool)
 	}
-	if len(kinds) != 19 || !kinds["check_in"] || kinds["staff_login"] || al["telegram_chat"] != true {
+	// Check every expected key, not just the number of entries. Two urgent
+	// additions, hotel PC health and manual power, must both be enabled.
+	wantKinds := []string{"refund", "transfer", "cancel_request", "guest_help", "message_failed", "offline", "hotel_pc", "power_tamper", "power_override", "device_unreachable", "booking", "payment", "check_in", "check_out", "late_checkout", "overstay", "low_stock", "housekeeping", "staff_login", "summary"}
+	for _, key := range wantKinds {
+		if on, ok := kinds[key]; !ok || on != (key != "staff_login") {
+			t.Fatalf("unexpected default for alert %s: %v", key, al)
+		}
+	}
+	if len(kinds) != len(wantKinds) || al["telegram_chat"] != true {
 		t.Fatalf("alert kinds: %v", al)
 	}
 
@@ -206,12 +214,22 @@ func TestPowerAlerts(t *testing.T) {
 		t.Fatal("an urgent alert was silent in quiet hours")
 	}
 
-	// The breaker stops answering.
+	// A staff override is reported to the owner with the reason, urgently.
 	var id string
 	list := desk.must("GET", "/api/v1/power", nil)["raw"].(string)
 	if i := strings.Index(list, `"id":`); i >= 0 {
 		id = strings.SplitN(list[i+5:], ",", 2)[0]
 	}
+	if id == "" {
+		t.Fatal("power device missing")
+	}
+	desk.must("POST", "/api/v1/power/"+id+"/switch", map[string]any{"on": false, "reason": "maintenance inspection"})
+	eventually(t, "manual power alert", func() bool { return tg.count("MANUAL POWER REQUEST.") == 1 })
+	if silent, found := tg.silentOf("maintenance inspection"); !found || silent {
+		t.Fatal("manual power alert did not include its reason or was silent")
+	}
+
+	// The breaker stops answering.
 	plug.Close()
 	desk.call("POST", "/api/v1/power/"+id+"/check", map[string]any{})
 	desk.call("POST", "/api/v1/power/"+id+"/check", map[string]any{})
