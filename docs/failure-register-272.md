@@ -28,6 +28,11 @@ gone when taken away. The button is now called "Turn on" and is one tap inside
 the room, and the check also covers three more widths, a second tab, direct
 requests, a cleaner, and a switch that does not answer.
 
+**The Windows setup check** failed once on this pull request and passed on the
+version before, which differed only in two documents. It clicked "Next" once,
+1½ seconds after closing a message, before the window had come back. It now
+waits up to 30 seconds for the button and the boxes; what it checks is the same.
+
 **One existing test was changed on purpose.** `TestCheckoutSwitchesOffChosenTypes`
 expected a fridge socket to go off at check-out. The brief forbids that. It now
 expects the fridge to stay on, and to go off only after an admin removes the mark.
