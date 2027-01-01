@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 )
@@ -18,8 +19,8 @@ const indexedGeoFile = "/var/lib/hms/geodata/nigeria-geography.db"
 // A bounded geometry cache keeps frequently visited regions warm without
 // loading the entire national dataset. The R-tree returns only local boxes.
 type indexedGeography struct {
-	db *sql.DB
-	mu sync.Mutex
+	db    *sql.DB
+	mu    sync.Mutex
 	cache map[int64][]boundaryPolygon
 	bytes int
 }
@@ -106,7 +107,7 @@ func (x *indexedGeography) geometry(ctx context.Context, id int64) ([]boundaryPo
 }
 
 type indexedRegion struct {
-	id int64
+	id     int64
 	source string
 	boundaryFeature
 }
@@ -143,6 +144,9 @@ func (x *indexedGeography) regions(ctx context.Context, lat, lng, radius float64
 		return nil, errors.New("too many overlapping geographic regions")
 	}
 	for i := range result {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		result[i].polygons, err = x.geometry(ctx, result[i].id)
 		if err != nil {
 			return nil, err
@@ -171,7 +175,7 @@ func (x *indexedGeography) nearbyPoint(ctx context.Context, lat, lng, accuracy f
 	defer rows.Close()
 	type candidate struct {
 		name, source string
-		distance float64
+		distance     float64
 	}
 	byName := make(map[string]candidate)
 	n := 0
@@ -238,6 +242,9 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	sources := make(map[string]bool)
 	scaleX := 110000 * math.Cos(lat*math.Pi/180)
 	for _, r := range rs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if r.rank == 6 {
 			if certain, _ := r.at(lat, lng, accuracy+3, scaleX); certain {
 				extents = append(extents, r)
@@ -267,5 +274,6 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	for source := range sources {
 		loc.Sources = append(loc.Sources, source)
 	}
+	sort.Strings(loc.Sources)
 	return loc, nil
 }
