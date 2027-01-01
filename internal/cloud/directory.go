@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -841,11 +842,16 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Days"] = s.nearbyDays(r.URL.EscapedPath(), asked, stay, every)
 	}
 	dates := url.Values{}
-	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms", "has"} {
+	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms"} {
 		if q.Get(k) != "" {
 			dates.Set(k, q.Get(k))
 		}
 	}
+	_, facilityKeys := guide.Wanted(q["has"])
+	if facilityKeys != "" {
+		dates.Set("has", facilityKeys)
+	}
+	d["StayFacilities"] = facilityKeys
 	var links []string
 	for _, h := range list {
 		s.countTap(h.ID, "view")
@@ -899,6 +905,18 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 	}
 	if guideOn() && e == nil {
 		s.addGuide(r, asked, q, find, d)
+		if stay, dated := s.stayWanted(q); dated { // the dates go along to a listed hotel too (T244)
+			for _, k := range []string{"GuideList", "SpotNear"} {
+				cards, _ := d[k].([]guide.Card)
+				cards = slices.Clone(cards) // the guide may keep its own
+				for i := range cards {
+					cards[i].Go = stayQuery(stay, true)
+				}
+				if len(cards) > 0 {
+					d[k] = cards
+				}
+			}
+		}
 	}
 	if find {
 		plain := pageURL(path, asked, 1) == path // no search words or filters

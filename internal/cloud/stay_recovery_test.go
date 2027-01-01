@@ -72,7 +72,7 @@ func TestStayRecoveryStrictMatches(t *testing.T) {
 	if got == nil || len(got.Alternatives) != 2 || got.Alternatives[0].Name != "Inn 002" || got.Alternatives[1].Name != "Inn 005" {
 		t.Fatalf("wrong recommendations: %+v", got)
 	}
-	if len(got.Required) != 3 || got.NextIn != out || got.NextOut != start.AddDate(0, 0, 6).Format("2006-01-02") || got.NextTotal != 6_000_000 {
+	if !got.NearbyKnown || len(got.Required) != 3 || got.NextIn != out || got.NextOut != start.AddDate(0, 0, 6).Format("2006-01-02") || got.NextTotal != 6_000_000 {
 		t.Fatalf("full-stay recovery: %+v", got)
 	}
 	for _, a := range got.Alternatives {
@@ -106,6 +106,17 @@ func TestStayRecoveryStrictMatches(t *testing.T) {
 	if got := s.recoverStay(s.directory.list[4].ID, w, nil, true); got != nil {
 		t.Fatalf("available hotel diverted: %+v", got)
 	}
+	// A nearby result cannot be called exact unless both pins are verified.
+	s.directory.list[0].Verified = false
+	s.directory.list[4].Verified = true
+	if got := s.recoverStay(source.ID, w, nil, true); len(got.Alternatives) != 1 || !got.Alternatives[0].Approximate {
+		t.Fatalf("unverified source must disclose approximate distance: %+v", got)
+	}
+	s.directory.list[0].Lat, s.directory.list[0].Lng = 0, 0
+	if got := s.recoverStay(source.ID, w, nil, true); got == nil || got.NearbyKnown || len(got.Alternatives) != 0 || got.NextURL == "" || !strings.Contains(got.SearchURL, "has=wifi%2Cpool%2Cpower") {
+		t.Fatalf("missing pin must still allow later dates and an explicit wider search: %+v", got)
+	}
+	s.directory.list[0].Lat, s.directory.list[0].Lng = source.Lat, source.Lng
 	page := get(s, "/find?check_in="+in+"&check_out="+out+"&adults=2&children=1&has=pool").Body.String()
 	if !strings.Contains(page, "Find nearby hotels") || !strings.Contains(page, "has=pool") {
 		t.Fatal("dated search doesn't link to recovery with facilities preserved")

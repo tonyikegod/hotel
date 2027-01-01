@@ -16,7 +16,7 @@ import (
 type VisitKey struct{ Day, Kind, Name string }
 
 // HotelKey is one thing done with one listed hotel on one day. What is found,
-// opened, called or directions.
+// opened, called, directions or asked.
 type HotelKey struct {
 	Day, What string
 	Hotel     int64
@@ -33,7 +33,7 @@ func (g *Store) AddVisits(ctx context.Context, all map[VisitKey]int, hotels map[
 			}
 		}
 		for k, n := range hotels {
-			if k.What != "found" && k.What != "opened" && k.What != "called" && k.What != "directions" {
+			if k.What != "found" && k.What != "opened" && k.What != "called" && k.What != "directions" && k.What != "asked" {
 				continue
 			}
 			if _, err := tx.Exec(`INSERT INTO hotel_visits(hotel_id,day,`+k.What+`) VALUES(?,?,?) ON CONFLICT(day,hotel_id) DO UPDATE SET `+k.What+`=`+k.What+`+excluded.`+k.What, k.Hotel, k.Day, n); err != nil {
@@ -76,11 +76,11 @@ func (g *Store) VisitTotals(ctx context.Context, from, to string) (map[string]in
 
 // HotelVisits ranks listed hotels by what people did with them.
 func (g *Store) HotelVisits(ctx context.Context, from, to, sort, state string, skip, limit int) ([]Row, error) {
-	if sort != "found" && sort != "called" && sort != "directions" {
+	if sort != "found" && sort != "called" && sort != "directions" && sort != "asked" {
 		sort = "opened"
 	}
-	return g.rows(ctx, `SELECT h.id,h.name,h.city,h.state,h.claim_state,v.found,v.opened,v.called,v.directions FROM
-	 (SELECT hotel_id,sum(found) found,sum(opened) opened,sum(called) called,sum(directions) directions FROM hotel_visits WHERE day BETWEEN ? AND ? GROUP BY hotel_id) v
+	return g.rows(ctx, `SELECT h.id,h.name,h.city,h.state,h.claim_state,v.found,v.opened,v.called,v.directions,v.asked FROM
+	 (SELECT hotel_id,sum(found) found,sum(opened) opened,sum(called) called,sum(directions) directions,sum(asked) asked FROM hotel_visits WHERE day BETWEEN ? AND ? GROUP BY hotel_id) v
 	 JOIN hotels h ON h.id=v.hotel_id WHERE (?='' OR h.state=?) ORDER BY v.`+sort+` DESC,v.opened DESC,h.name_key,h.id LIMIT ? OFFSET ?`, from, to, state, state, limit, skip)
 }
 
@@ -91,10 +91,10 @@ func (g *Store) VisitsCSV(ctx context.Context, w io.Writer, from, to, sort, stat
 		return err
 	}
 	c := csv.NewWriter(w)
-	c.Write([]string{"Hotel", "Town", "State", "Found in searches", "Page opened", "Call tapped", "Directions tapped", "Claim"})
+	c.Write([]string{"Hotel", "Town", "State", "Found in searches", "Page opened", "Call tapped", "Directions tapped", "Asked for a room", "Claim"})
 	for _, r := range list {
 		line := []string{}
-		for _, k := range []string{"name", "city", "state", "found", "opened", "called", "directions", "claim_state"} {
+		for _, k := range []string{"name", "city", "state", "found", "opened", "called", "directions", "asked", "claim_state"} {
 			v := fmt.Sprint(r[k])
 			if strings.ContainsAny(v[:min(1, len(v))], "=+-@\t") { // a spreadsheet would run it
 				v = "'" + v

@@ -25,7 +25,7 @@
 </div>
 </header>
 
-<form class="hp-search dates" method="get" action="{{.Base}}#rooms" aria-label="Check availability">
+<form id="dates" class="hp-search dates" method="get" action="{{.Base}}#rooms" aria-label="Check availability">
   <label>Check-in <input type="date" name="check_in" value="{{.CheckIn}}" min="{{.Today}}" required></label>
   <label>Check-out <input type="date" name="check_out" value="{{.CheckOut}}" min="{{.Today}}" required></label>
   <label>Adults<input type="number" name="adults" inputmode="numeric" min="1" max="20" value="{{.Adults}}" required></label>
@@ -82,39 +82,43 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
 {{with .Recovery}}
 <section class="hp-recovery" id="booking-recovery" aria-labelledby="recovery-title">
 <style>
-.hp-recovery{margin:0 0 24px;padding:clamp(14px,3vw,24px);border:1px solid #d7e3fb;border-radius:18px;background:#f4f7ff;color:var(--ink)}
+.hp-recovery{margin:0 0 24px;padding:clamp(14px,3vw,24px);border:1px solid #d7e3fb;border-radius:18px;background:#f4f7ff;color:var(--ink);scroll-margin-top:100px}
 .hp-recovery h3{margin:0;font-size:1.35rem;line-height:1.3}.hp-recovery h4{margin:0;font-size:1.05rem}.hp-recovery p{margin:6px 0 12px}
 .hp-recovery .rec-stay{color:#43516a;font-size:.94rem}.hp-recovery .rec-section{margin-top:18px}.hp-recovery .rec-list{display:grid;gap:12px}
-.hp-recovery .rec-card{padding:16px;background:#fff;border:1px solid #dce5f3;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.hp-recovery .rec-card{padding:16px;background:#fff;border:1px solid #dce5f3;border-radius:14px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column}
 .hp-recovery .rec-card h5{font-size:1.08rem;margin:5px 0 3px;line-height:1.35}.hp-recovery .rec-label{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .hp-recovery .rec-status{display:inline-block;font-weight:700;font-size:.82rem;color:#166534;background:#e7f7ed;padding:4px 8px;border-radius:6px}
 .hp-recovery .rec-nearest{font-size:.82rem;color:#384969;font-weight:600}.hp-recovery .rec-match{font-size:.88rem;color:#43516a;margin:6px 0 0}
-.hp-recovery .rec-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e4ebf6;margin:12px 0 0;padding-top:12px}
+.hp-recovery .rec-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e4ebf6;margin-top:auto;padding-top:12px}
 .hp-recovery .rec-money{font-size:1.25rem;color:#182c50;font-weight:700;display:block}.hp-recovery .rec-sub{display:block;font-size:.88rem;color:#43516a}
 .hp-recovery .rec-card .btn{display:inline-flex;min-height:48px;align-items:center;text-align:center;justify-content:center;white-space:normal;padding:10px 16px}
 .hp-recovery .rec-card .btn.main{background:var(--blue);color:#fff;border-color:var(--blue)}.hp-recovery .rec-future{border-left:4px solid var(--blue)}
 .hp-recovery .rec-note{margin:12px 0 0;font-size:.84rem;line-height:1.5;color:#43516a}
+.hp-recovery .rec-more{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}.hp-recovery .rec-more a{min-height:44px;display:inline-flex;align-items:center}
+.hp-recovery a:focus-visible{outline:3px solid var(--blue);outline-offset:3px}.hp-recovery .rec-card>p:last-of-type{margin-bottom:12px}
+@media(min-width:800px){.hp-recovery .rec-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.hp-recovery .rec-footer{align-items:stretch;flex-direction:column}.hp-recovery .rec-footer .btn{width:100%}}
 </style>
 <h3 id="recovery-title">Still need a room?</h3>
 <p class="rec-stay">{{date $.CheckIn}} – {{date $.CheckOut}} · {{$.Party}} guest{{if ne $.Party 1}}s{{end}}{{if gt $.RequestedRooms 1}} · {{$.RequestedRooms}} rooms{{end}}</p>
-<div class="rec-section"><h4>Keep your dates</h4><p>Nearby hotels within 3.5 km</p>
+<div class="rec-section"><h4>Keep your dates</h4>{{if .NearbyKnown}}<p>Nearby hotels within 3.5 km of the saved map pin</p>{{else}}<p>We cannot confirm a nearby radius for this hotel because its map location is missing or invalid.</p>{{end}}
 {{if .Required}}<p class="rec-match">Matching facilities: {{range $i,$f := .Required}}{{if $i}} · {{end}}{{$f}}{{end}}</p>{{else}}<p class="rec-match">Facility information is incomplete. Check each hotel's amenities before booking.</p>{{end}}
 {{if .Alternatives}}<div class="rec-list">{{range $i,$hotel := .Alternatives}}
 <article class="rec-card">
-<div class="rec-label"><span class="rec-status">✓ Rooms available</span>{{if not $i}}<span class="rec-nearest">Closest match</span>{{end}}</div>
-<h5>{{.Name}}</h5><p class="rec-match">{{.Area}}{{if .City}}, {{.City}}{{end}} · {{.Distance}} km straight-line{{if .Verified}} · Verified location{{end}}</p>
+<div class="rec-label"><span class="rec-status">Available on your dates</span>{{if not $i}}<span class="rec-nearest">Closest match</span>{{end}}</div>
+<h5>{{.Name}}</h5><p class="rec-match">{{.Area}}{{if .City}}, {{.City}}{{end}} · {{if .Approximate}}about {{end}}{{.Distance}} km straight-line{{if .Verified}} · Verified location{{end}}</p>
 {{if .Facilities}}<p class="rec-match">{{range $i,$f := .Facilities}}{{if $i}} · {{end}}{{$f}}{{end}}</p>{{end}}
 <div class="rec-footer"><div><strong class="rec-money">{{naira .Fit.TotalKobo}}</strong><span class="rec-sub">{{.Fit.Rooms}} room{{if ne .Fit.Rooms 1}}s{{end}} · total including taxes</span></div>
 <a class="btn main" href="{{.URL}}" aria-label="View rooms at {{.Name}}">View rooms</a></div>
 </article>{{end}}</div>
 <p class="rec-note">Distances are between map pins, not by road. Room prices and availability may change before booking; some facilities may cost extra.</p>
-{{else}}<div class="rec-card">No matching rooms are available within 3.5 km. Try different dates or contact the hotel.</div>{{end}}
+{{else}}<div class="rec-card">{{if .NearbyKnown}}No matching rooms are confirmed within 3.5 km for your full stay.{{else}}No distance-based recommendations are shown.{{end}} Try the wider search or change your dates.</div>{{end}}
 </div>
 {{if .NextURL}}<div class="rec-section"><h4>Flexible dates? Book ahead here</h4>
 <div class="rec-card rec-future"><p class="rec-stay"><strong>{{date .NextIn}} – {{date .NextOut}}</strong></p>
 <div class="rec-footer"><div><strong class="rec-money">{{naira .NextTotal}}</strong><span class="rec-sub">Total for your stay, taxes included</span></div>
 <a class="btn main" href="{{.NextURL}}">Check these dates</a></div></div></div>{{end}}
+<div class="rec-more">{{with .SearchURL}}<a class="btn light" href="{{.}}">Search more hotels for these dates</a>{{end}}<a href="#dates">Change dates or guests</a></div>
 </section>{{end}}
 {{with .RoomsURL}}<p class="notice" style="background:var(--blue-soft);color:var(--ink);border-color:#c7d7fe">{{if $.SplitRooms}}{{if $.TooMany}}No single room sleeps {{$.Party}} guests. {{end}}<a href="{{.}}" style="color:var(--blue)"><b>Book {{$.SplitRooms}} rooms together</b></a>{{else}}Need more than one room? <a href="{{.}}" style="color:var(--blue)"><b>Book 2 to 5 rooms together</b></a>{{end}}</p>{{end}}
 {{if .Options}}

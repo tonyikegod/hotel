@@ -20,7 +20,7 @@ const recoveryLimit = 3
 
 type recoveryHotel struct {
 	Name, Area, City, URL, Distance string
-	Verified                        bool
+	Verified, Approximate           bool
 	Fit                             hotel.StayFit
 	Facilities                      []string
 }
@@ -30,9 +30,11 @@ type stayRecovery struct {
 	Required                 []string
 	NextIn, NextOut, NextURL string
 	NextTotal                int64
+	SearchURL                string
+	NearbyKnown              bool
 }
 
-func recoveryURL(base string, w hotel.StayWanted, rooms int, facilities string) string {
+func recoveryValues(w hotel.StayWanted, rooms int, facilities string) url.Values {
 	q := url.Values{
 		"check_in": {w.CheckIn}, "check_out": {w.CheckOut},
 		"adults": {strconv.Itoa(w.Adults)}, "children": {strconv.Itoa(w.Children)},
@@ -41,13 +43,17 @@ func recoveryURL(base string, w hotel.StayWanted, rooms int, facilities string) 
 	if facilities != "" {
 		q.Set("has", facilities)
 	}
-	return base + "?" + q.Encode() + "#rooms"
+	return q
+}
+
+func recoveryURL(base string, w hotel.StayWanted, rooms int, facilities string) string {
+	return base + "?" + recoveryValues(w, rooms, facilities).Encode() + "#rooms"
 }
 
 func recoveryPin(h listing) bool {
 	return !math.IsNaN(h.Lat) && !math.IsNaN(h.Lng) &&
 		math.Abs(h.Lat) <= 90 && math.Abs(h.Lng) <= 180 &&
-		(h.Lat != 0 || h.Lng != 0)
+		guide.InNigeria(h.Lat, h.Lng)
 }
 
 // An affirmative detailed answer is more precise than a general amenity.
@@ -88,7 +94,7 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 			break
 		}
 	}
-	if source.ID == 0 || !recoveryPin(source) {
+	if source.ID == 0 {
 		return nil
 	}
 	required, _ := guide.Wanted(wanted)
@@ -100,7 +106,18 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 		}
 	}
 	_, facilities := guide.Wanted(keys)
-	result := &stayRecovery{Required: recoveryFacilityNames(required, source.recoveryFacts)}
+	result := &stayRecovery{Required: recoveryFacilityNames(required, source.recoveryFacts), NearbyKnown: recoveryPin(source)}
+	// A wider town search is a separate, explicit action; never widen the
+	// recommended radius automatically. Keep dates and every selected amenity.
+	q := recoveryValues(w, w.Rooms, facilities)
+	q.Set("free", "on")
+	if source.State != "" {
+		q.Set("state", source.State)
+	}
+	if source.City != "" {
+		q.Set("q", source.City)
+	}
+	result.SearchURL = "/find?" + q.Encode()
 	if originalOpen {
 		if o, ok := s.openNights(id); ok {
 			switch o.Fit(w).State {
@@ -122,22 +139,12 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 		}
 	}
 
-	var matches []listing
-	for _, h := range list {
-		if h.ID == id || !h.Open || !recoveryPin(h) || h.has&required != required || h.recoveryFacts&source.recoveryFacts != source.recoveryFacts {
-			continue
-		}
-		h.Distance = haversine(source.Lat, source.Lng, h.Lat, h.Lng)
-		if h.Distance > recoveryRadiusKM {
-			continue
-		}
-		h.Fit = s.fitOf(h, w)
-		if h.Fit.State == hotel.StayFree {
-			matches = append(matches, h)
-		}
+	if !result.NearbyKnown {
+		return result
 	}
-	sort.Slice(matches, func(i, j int) bool {
-		a, b := matches[i], matches[j]
+	// Keep only the best three, regardless of how many properties match.
+	matches := make([]listing, 0, recoveryLimit)
+	less := func(a, b listing) bool {
 		if a.Distance != b.Distance {
 			return a.Distance < b.Distance
 		}
@@ -148,13 +155,35 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 			return a.Fit.TotalKobo < b.Fit.TotalKobo
 		}
 		return a.ID < b.ID
-	})
-	for _, h := range matches[:min(len(matches), recoveryLimit)] {
+	}
+	for _, h := range list {
+		if h.ID == id || !h.Open || !recoveryPin(h) || h.has&required != required || h.recoveryFacts&source.recoveryFacts != source.recoveryFacts {
+			continue
+		}
+		h.Distance = haversine(source.Lat, source.Lng, h.Lat, h.Lng)
+		if h.Distance > recoveryRadiusKM {
+			continue
+		}
+		h.Fit = s.fitOf(h, w)
+		if h.Fit.State != hotel.StayFree {
+			continue
+		}
+		at := sort.Search(len(matches), func(i int) bool { return less(h, matches[i]) })
+		if at == recoveryLimit {
+			continue
+		}
+		if len(matches) < recoveryLimit {
+			matches = append(matches, listing{})
+		}
+		copy(matches[at+1:], matches[at:])
+		matches[at] = h
+	}
+	for _, h := range matches {
 		result.Alternatives = append(result.Alternatives, recoveryHotel{
 			Name: h.Name, Area: h.Area, City: h.City,
 			URL:      recoveryURL(h.Link, w, h.Fit.Rooms, facilities),
 			Distance: strconv.FormatFloat(h.Distance, 'f', 2, 64),
-			Verified: h.Verified, Fit: h.Fit, Facilities: recoveryFacilityNames(h.has, h.recoveryFacts),
+			Verified: h.Verified, Approximate: !source.Verified || !h.Verified, Fit: h.Fit, Facilities: recoveryFacilityNames(h.has, h.recoveryFacts),
 		})
 	}
 	return result

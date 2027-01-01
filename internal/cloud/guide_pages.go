@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -592,6 +593,28 @@ func (s *Server) guideHotel(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.Lat != 0 {
 		d["CenterLat"], d["CenterLng"] = h.Lat, h.Lng
+	}
+	q := r.URL.Query()
+	ask, stay, dated := s.askRoom(q, h)
+	d["Ask"], d["Q"], d["Dates"] = ask, q, template.URL(stayQuery(stay, dated))
+	if list, near := s.bookInstead(h, around.City, stay, dated); len(list) > 0 {
+		if dated {
+			s.staySays(d, stay, list, list)
+		}
+		d["Results"], d["Near"], d["CityCenter"] = list, near, false
+	}
+	all := url.Values{"state": {h.State}}
+	if around.City != "" {
+		all.Set("city", around.City)
+	}
+	if dated {
+		for k, v := range mustQuery(stayQuery(stay, true)) {
+			all[k] = v
+		}
+	}
+	d["AllURL"] = "/find?" + all.Encode()
+	if dated || ask.Bad { // one address for each hotel in search engines
+		d["NoIndex"] = true
 	}
 	title, desc := hotelWords(h, s.guide.Twins(r.Context(), h.Card))
 	d["Desc"], d["About"] = desc, hotelAbout(h)

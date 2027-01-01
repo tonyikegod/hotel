@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -342,19 +341,7 @@ func (s *Server) staySays(d map[string]any, w hotel.StayWanted, all, shown []lis
 			}
 		}
 	}
-	guests := fmt.Sprintf("%d adult", w.Adults)
-	if w.Adults != 1 {
-		guests += "s"
-	}
-	if w.Children == 1 {
-		guests += ", 1 child"
-	} else if w.Children > 1 {
-		guests += fmt.Sprintf(", %d children", w.Children)
-	}
-	if w.Rooms > 1 {
-		guests += fmt.Sprintf(", %d rooms", w.Rooms)
-	}
-	d["Stay"] = map[string]any{"Free": free, "Nights": stayNights(w), "When": shortDay(w.CheckIn) + " to " + shortDay(w.CheckOut), "Who": guests}
+	d["Stay"] = map[string]any{"Free": free, "Nights": stayNights(w), "When": shortDay(w.CheckIn) + " to " + shortDay(w.CheckOut), "Who": partyWords(w)}
 }
 
 func stayNights(w hotel.StayWanted) int {
