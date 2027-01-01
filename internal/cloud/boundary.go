@@ -27,11 +27,13 @@ type boundaryFeature struct {
 type boundaryIndex []boundaryFeature
 
 type mappedLocation struct {
-	State         string `json:"state,omitempty"`
-	LGA           string `json:"lga,omitempty"`
-	LocalAdmin    string `json:"local_admin,omitempty"`
-	Town          string `json:"town,omitempty"`
-	Neighbourhood string `json:"neighbourhood,omitempty"`
+	State         string   `json:"state,omitempty"`
+	LGA           string   `json:"lga,omitempty"`
+	LocalAdmin    string   `json:"local_admin,omitempty"`
+	Town          string   `json:"town,omitempty"`
+	Neighbourhood string   `json:"neighbourhood,omitempty"`
+	Estimated     string   `json:"estimated,omitempty"`
+	Sources       []string `json:"sources,omitempty"`
 }
 
 const boundaryFile = "/var/lib/hms/geodata/nigeria-boundaries.geojsonseq"
