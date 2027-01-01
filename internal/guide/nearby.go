@@ -190,6 +190,26 @@ func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, 
 	return &out, nil
 }
 
+// AroundMapped searches only the locality identified by polygon containment.
+// A lack of matching hotels is not evidence for a different locality.
+func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limit int) (*Around, error) {
+	key, townKey := Key(name), Key(town)
+	if state == "" || len(key) < 3 || (anywhere[key] && (townKey == "" || townKey == key)) {
+		return nil, nil
+	}
+	match, words := `"`+key+`"`, key
+	if anywhere[key] {
+		match += ` AND "`+townKey+`"`
+		words += " "+townKey
+	}
+	out, err := g.addressed(ctx, state, match, clampLimit(limit))
+	if err != nil || out.Total == 0 {
+		return nil, err
+	}
+	out.Name, out.State, out.Words = name, state, words
+	return &out, nil
+}
+
 // namedArea is a town or neighbourhood of our map.
 type namedArea struct {
 	name, key, kind string
