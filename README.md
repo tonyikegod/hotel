@@ -466,6 +466,25 @@ All of these now live in one shared profile:
 Every change is in the activity log. The profile holds nothing secret,
 because guests can see all of it.
 
+## Hotel enquiry concierge
+
+Contact us includes a guided, free hotel search assistant. It recognizes over
+200 room, amenity and hotel-service phrases, including local expressions and
+common misspellings. It distinguishes prospective guests, hotel owners, job
+seekers and existing booking/account support. Guests can confirm an inferred
+town/state and budget, or share approximate location with browser permission
+and choose a strict 5, 10 or 25 km radius. The assistant uses the existing
+catalogue and directory, requires all selected amenities, and separates up to
+eight online-booking options from up to eight local alternatives requiring
+confirmation. Optional dates, guests, room count, nightly budget and online-only
+filter narrow results. A full-search link and human support remain available.
+Searches are not stored as leads, require no phone number and use no external
+AI or new dependency. Popup results have a normal HTML fallback. Distances are
+straight-line only; directory prices, unavailable or unsupported service
+details and specific room types must be confirmed by the hotel. No booking or
+payment is made by the assistant.
+
+
 ## Booking page: photos and details
 
 The owner fills in the hotel's booking page in the owner dashboard, under

@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
-	"hms/internal/staffapi"
-	"hms/internal/websec"
 	"html/template"
 	"io/fs"
 	"net"
@@ -18,6 +16,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"hms/internal/guide"
+	"hms/internal/staffapi"
+	"hms/internal/websec"
 )
 
 //go:embed platform_web
@@ -58,6 +60,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	s.directoryRoutes(m)
 	s.featureRoutes(m)
 	s.growthRoutes(m)
+	m.HandleFunc("POST /contact/concierge", s.concierge)
 	s.reviewRoutes(m)
 	s.helpRoutes(m) // T188
 	s.factRoutes(m) // T194
@@ -285,6 +288,7 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 		d["Title"], d["NoIndex"] = "Saved hotels", true
 	case "/contact": // T70
 		d["Contact"] = contactDetails()
+		d["Concierge"], d["ConciergeStates"] = conciergeView{}, guide.States
 	case "/questions":
 		d["Title"], d["Desc"] = "Frequently asked questions", "Answers about booking hotels, payments, hotel management, jobs, privacy and support."
 	case "/privacy": // T71

@@ -181,7 +181,18 @@ const spotKm = 10
 // NearSpot is the hotels within 10 km of a landmark whose place on the map a
 // person has checked, the closest first, and how many there are.
 func (g *Store) NearSpot(ctx context.Context, s Known, fd Find, limit int) ([]Card, int, error) {
-	spots, err := g.Spots(ctx, s.Lat, s.Lng, spotKm)
+	return g.nearWithin(ctx, s.Lat, s.Lng, spotKm, fd.Has, limit)
+}
+
+// NearWithin returns only published, pinned properties in the chosen radius,
+// with all requested facilities. It never expands the radius.
+func (g *Store) NearWithin(ctx context.Context, lat, lng, km float64, has, limit int) ([]Card, error) {
+	cards, _, err := g.nearWithin(ctx, lat, lng, km, has, clampLimit(limit))
+	return cards, err
+}
+
+func (g *Store) nearWithin(ctx context.Context, lat, lng, km float64, has, limit int) ([]Card, int, error) {
+	spots, err := g.Spots(ctx, lat, lng, km)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -189,7 +200,7 @@ func (g *Store) NearSpot(ctx context.Context, s Known, fd Find, limit int) ([]Ca
 	if err != nil {
 		return nil, 0, err
 	}
-	if need := uint16(fd.Has); need != 0 {
+	if need := uint16(has); need != 0 {
 		has := map[int64]bool{}
 		for i := range f.list {
 			has[f.list[i].id] = f.list[i].has&need == need
