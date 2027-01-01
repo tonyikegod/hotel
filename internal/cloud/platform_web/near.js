@@ -260,7 +260,6 @@ function fill(r){
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
-  if(asked==='auto'){mapWhenSeen();return} // it looked by itself: the slides rise in place, the page doesn't jump
   el('nearest-title').focus({preventScroll:true});
   // the slides are what they came for: keep them in view, else go to the list
   const show=document.querySelector('.near-show.on');(show||box).scrollIntoView({block:show?'nearest':'start'});
@@ -406,11 +405,10 @@ if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
 if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
-let prior=false;try{prior=!!sessionStorage.getItem('nearby')}catch{}
 const had=kept();
-// Only a previously chosen location in this tab authorizes a silent refresh.
-// Never display expired coordinates or prompt on the basis of permission alone.
-if(!had){box.hidden=true;if(prior){permission().then(p=>{if(p?.state==='granted')locate('auto');else remember(false)})}else remember(false);return}
+// An expired or missing reading requires a new deliberate tap, even if the
+// browser previously granted permission. Only a fresh session can refine.
+if(!had){box.hidden=true;remember(false);return}
 permission().then(async p=>{
  if(busy||asked)return;
  if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
