@@ -75,7 +75,7 @@ var conciergeMatchers = func() []conciergeMatcher {
 			m.words = append(m.words, conciergeWords(phrase))
 			if group.facility != "" {
 				for _, prefix := range []string{"no ", "without ", "without a ", "without any ", "not ", "no need for ", "don't need ", "do not need "} {
-					m.negative = append(m.negative, conciergeWords(prefix + phrase))
+					m.negative = append(m.negative, conciergeWords(prefix+phrase))
 				}
 			}
 		}

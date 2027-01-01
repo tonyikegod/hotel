@@ -146,9 +146,9 @@ func TestConciergeNigerianEnquiries(t *testing.T) {
 		}
 	}
 	for q, want := range map[string]string{
-		"hotel not more than ₦25.5k": "25500",
-		"hotel max NGN 45000": "45000",
-		"hotel up to 3 adults": "",
+		"hotel not more than ₦25.5k":  "25500",
+		"hotel max NGN 45000":         "45000",
+		"hotel up to 3 adults":        "",
 		"room under 25k for 2 adults": "25000",
 	} {
 		if got := budgetInQuestion(q); got != want {
