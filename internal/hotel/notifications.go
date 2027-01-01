@@ -82,7 +82,7 @@ const (
 
 func clip(s string, n int) string {
 	if len(s) > n {
-		return s[:n]
+		return strings.ToValidUTF8(s[:n], "") // never half a letter, or half of ₦
 	}
 	return s
 }
@@ -277,14 +277,17 @@ func (h *Hotel) StaffNotifications(ctx context.Context, st Staff, limit int) (No
 }
 
 // MarkNotificationsRead marks some of someone's notifications as read (all
-// of them when ids is empty). Ids that aren't theirs are ignored.
-func (h *Hotel) MarkNotificationsRead(ctx context.Context, st Staff, ids []int64) error {
+// up to upTo when ids is empty, and all of them when that is 0 too). Ids that
+// aren't theirs are ignored.
+func (h *Hotel) MarkNotificationsRead(ctx context.Context, st Staff, ids []int64, upTo int64) error {
 	if len(ids) > 500 {
 		return invalid("too many notifications at once")
 	}
 	which := ""
 	if len(ids) > 0 {
 		which = " AND n.id IN (" + idList(ids) + ")"
+	} else if upTo > 0 { // one that came after the person looked stays unread (T241)
+		which = " AND n.id <= " + itoa(upTo)
 	}
 	return h.write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT OR IGNORE INTO notification_reads (notification_id, staff_id, read_at)

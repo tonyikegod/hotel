@@ -575,7 +575,8 @@ details.fold>summary{color:var(--link)}
  .pagehead>.btn{width:100%}
  .item{flex-wrap:wrap}
  .item .it{flex:1 1 180px}
- .item .end{margin-left:auto}
+ .item .end{margin-left:auto;max-width:100%}
+ .item .end .chip{white-space:normal}
  .hide-sm{display:none}
  .item .it b{white-space:normal}
 }

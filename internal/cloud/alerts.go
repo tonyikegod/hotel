@@ -131,6 +131,9 @@ func (s *Server) watchAlerts(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		if err := s.tellTroubles(ctx, tenants); err != nil && ctx.Err() == nil {
+			s.log.Error("hotel computer alert", "err", err)
+		}
 		told, err := s.outagesTold(ctx)
 		if err != nil {
 			continue

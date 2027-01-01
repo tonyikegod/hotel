@@ -68,13 +68,14 @@ func (a *API) notifications(w http.ResponseWriter, r *http.Request, st hotel.Sta
 
 func (a *API) readNotifications(w http.ResponseWriter, r *http.Request, st hotel.Staff) {
 	var req struct {
-		IDs []int64 `json:"ids"` // empty: all of them
+		IDs  []int64 `json:"ids"`   // empty: all of them
+		UpTo int64   `json:"up_to"` // with no ids: only up to this one, the newest on the screen
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
-	if err := a.o.Hotel.MarkNotificationsRead(r.Context(), st, req.IDs); err != nil {
+	if err := a.o.Hotel.MarkNotificationsRead(r.Context(), st, req.IDs, req.UpTo); err != nil {
 		a.fail(w, err)
 		return
 	}

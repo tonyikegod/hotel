@@ -412,7 +412,7 @@ func (s *Server) resetPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-	if !s.limiter.allow("reset|" + s.clientIP(r)) {
+	if !s.limiter.allow("reset|" + s.network(r)) {
 		websec.TooMany(w, time.Minute)
 		return
 	}

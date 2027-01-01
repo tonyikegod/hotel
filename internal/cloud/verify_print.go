@@ -22,7 +22,7 @@ func (s *Server) verifyPrint(w http.ResponseWriter, r *http.Request, t Tenant, p
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	data := map[string]any{"Title": "Check a guest register · " + t.Name, "Hotel": t.Name, "Code": code, "Page": prefix + "/"}
-	if !printCodeShape.MatchString(code) || !s.limiter.allow("verify|"+s.clientIP(r)) {
+	if !printCodeShape.MatchString(code) || !s.limiter.allow("verify|"+s.network(r)) {
 		data["Found"] = false
 		s.page(w, http.StatusNotFound, "verify", data)
 		return

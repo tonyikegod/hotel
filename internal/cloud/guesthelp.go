@@ -519,7 +519,7 @@ func (s *Server) guestHelp(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Robots-Tag", "noindex")
 	ctx, token := r.Context(), r.PathValue("token")
 	post := r.Method == http.MethodPost
-	if post && !s.limiter.allow("help|"+s.clientIP(r)) {
+	if post && !s.limiter.allow("help|"+s.network(r)) {
 		http.Error(w, "Too many requests. Please wait a minute, then go back and send it again.", http.StatusTooManyRequests)
 		return
 	}

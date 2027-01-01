@@ -537,7 +537,7 @@ func (s *Server) jobApply(w http.ResponseWriter, r *http.Request) {
 		s.jobShow(w, r, "", false)
 		return
 	}
-	if !s.limiter.allow("jobapply|" + s.clientIP(r)) {
+	if !s.limiter.allow("jobapply|" + s.network(r)) {
 		s.jobShow(w, r, "Too many applications from here. Please wait a minute and try again.", false)
 		return
 	}
@@ -753,7 +753,7 @@ func (s *Server) sendJobCode(r *http.Request, phone, email, purpose, payload str
 	if email == "" && via == nil || email != "" && !mailer.enabled() {
 		return "", errors.New("Codes can't be sent right now. Please try again later.")
 	}
-	ip := s.clientIP(r)
+	ip := s.network(r)
 	since := stamp(s.now().Add(-24 * time.Hour))
 	var byWho, byIP int
 	s.control.db.QueryRowContext(ctx, `SELECT count(case when phone=?1 AND ?1!='' OR email=?2 AND ?2!='' then 1 end),count(case when ip=?3 then 1 end) FROM job_codes WHERE created_at>?4`, phone, email, ip, since).Scan(&byWho, &byIP)

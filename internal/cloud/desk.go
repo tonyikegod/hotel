@@ -33,7 +33,7 @@ func (s *Server) deskPage(w http.ResponseWriter, r *http.Request, t Tenant, pref
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		to := ""
-		if !s.limiter.allow("find|" + t.Slug + "|" + s.clientIP(r)) {
+		if !s.limiter.allow("find|" + t.Slug + "|" + s.network(r)) {
 			status, msg = http.StatusTooManyRequests, "Too many tries. Please wait a minute, or ask at the front desk."
 		} else if lost {
 			email := plainEmail(r.FormValue("email"))
