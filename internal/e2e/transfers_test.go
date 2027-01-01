@@ -216,6 +216,21 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 		t.Fatalf("the bill: %v", f)
 	}
 
+	// Issue a separate front-desk payment PDF from the recorded folio line.
+	paymentID := fmt.Sprint(lines[0].(map[string]any)["id"])
+	deskPDF, deskBody := send(t, "POST", staff.base+"/api/v1/bookings/"+ref+"/receipts/"+paymentID+"/pdf?paper=A4", "", staff.token, "", []byte("{}"))
+	if deskPDF.StatusCode != http.StatusOK || !strings.HasPrefix(deskBody, "%PDF-") {
+		t.Fatal("front desk receipt", deskPDF.StatusCode)
+	}
+	deskLink := deskPDF.Header.Get("X-Receipt-Verification")
+	if deskLink == "" {
+		t.Fatal("front desk receipt verification missing")
+	}
+	deskVerify, deskPage := send(t, "GET", deskLink, "", "", "", nil)
+	if deskVerify.StatusCode != http.StatusOK || !strings.Contains(deskPage, "90,000") || strings.Contains(deskPage, "Tolu Bakare") {
+		t.Fatal("front desk verification missing or leaking guest data")
+	}
+
 	sms := box.one(t, "booking "+ref+" confirmed")
 	t.Log(sms)
 	receipt := regexp.MustCompile(`http\S+/r/[A-Z2-9]{12}`).FindString(sms)
@@ -230,10 +245,47 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 	if res.Header.Get("Content-Type") != "application/pdf" || !strings.Contains(res.Header.Get("Content-Disposition"), "receipt-"+ref+".pdf") || !strings.HasPrefix(pdf, "%PDF-") || !strings.Contains(pdf, "NGN 90,000") {
 		t.Fatal("PDF", res.Header, len(pdf))
 	}
+	for _, format := range []struct {
+		query, width, suffix string
+	}{
+		{"58", "/MediaBox[0 0 164.41 ", "-58mm.pdf"},
+		{"80", "/MediaBox[0 0 226.77 ", "-80mm.pdf"},
+		{"a4", "/MediaBox[0 0 595.28 ", ".pdf"},
+	} {
+		res, body := send(t, "GET", receipt+"/receipt.pdf?paper="+format.query, "", "", "", nil)
+		if res.StatusCode != http.StatusOK || !strings.Contains(body, format.width) || !strings.Contains(res.Header.Get("Content-Disposition"), format.suffix) || res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
+			t.Fatalf("PDF format %s: %d %v", format.query, res.StatusCode, res.Header)
+		}
+	}
+	if page := getPage(t, receipt); !strings.Contains(page, "Share receipt on WhatsApp") || !strings.Contains(page, "https://wa.me/") || !strings.Contains(page, "paper=58") || !strings.Contains(page, "paper=80") || !strings.Contains(page, "no-referrer") {
+		t.Fatal("receipt actions missing")
+	}
+	if bad, _ := send(t, "GET", receipt+"/receipt.pdf?paper=invalid", "", "", "", nil); bad.StatusCode != http.StatusBadRequest {
+		t.Fatal("invalid receipt format", bad.StatusCode)
+	}
+	// A scan must open an independent, privacy-safe verification page.
+	receiptPageHTML := getPage(t, receipt)
+	match := regexp.MustCompile(`href="([^"]+/v/[^"]+)"`).FindStringSubmatch(receiptPageHTML)
+	if len(match) != 2 || !strings.Contains(receiptPageHTML, "Scan to verify receipt") {
+		t.Fatal("verification QR or link missing")
+	}
+	verified, check := send(t, "GET", match[1], "", "", "", nil)
+	if verified.StatusCode != http.StatusOK || !strings.Contains(check, "GHMS · RECEIPT VERIFICATION") ||
+		!strings.Contains(check, "₦90,000") || strings.Contains(check, "Tolu Bakare") ||
+		strings.Contains(check, receipt) || verified.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("verification missing or exposed guest details", verified.StatusCode)
+	}
+	tampered := match[1] + "A"
+	if forged, _ := send(t, "GET", tampered, "", "", "", nil); forged.StatusCode != http.StatusNotFound {
+		t.Fatal("forged verification accepted", forged.StatusCode)
+	}
 	// A refund shows on the same receipt at once.
 	staff.must("POST", "/api/v1/bookings/"+ref+"/folio", map[string]any{"kind": "refund", "amount_kobo": 1000000, "method": "transfer", "description": "Goodwill"})
 	if p := getPage(t, receipt); !strings.Contains(p, "Refund: Bank transfer") || !strings.Contains(p, "Left to pay") || !strings.Contains(p, "₦10,000") {
 		t.Fatal("the receipt should follow the bill")
+	}
+	if checked, body := send(t, "GET", match[1], "", "", "", nil); checked.StatusCode != http.StatusOK || !strings.Contains(body, "₦10,000") || check == body {
+		t.Fatal("verification did not reflect the refund")
 	}
 	if res, _ := http.Get(ts.URL + "/r/ABCDEFGHJKMN"); res.StatusCode != 404 {
 		t.Fatal("a made-up receipt", res.StatusCode)

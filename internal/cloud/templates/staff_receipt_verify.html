@@ -1,0 +1,18 @@
+{{template "pagehead" (private .Hotel)}}
+<style>.staff-check{max-width:550px;margin:auto;border:3px double #927a49;border-top:6px solid #244d40;background:#fff;color:#1b3830;padding:24px}.staff-check h1{font-family:Georgia,serif}.staff-check .fp{font-family:monospace;overflow-wrap:anywhere}.staff-check .row>*{min-width:0;overflow-wrap:anywhere}</style>
+<section class="staff-check">
+<p class="small">GHMS · HOTEL RECEIPT VERIFICATION</p><h1>{{.Hotel}}</h1>
+<p><strong>Issued record found</strong></p>
+{{if .Edge}}<p class="muted small">This is the hotel's last synchronized record. Changes on an offline hotel computer are not yet visible.</p>{{end}}
+<div class="row"><span>Receipt reference</span><strong>{{.Issued.Ref}}</strong></div>
+<div class="row"><span>Issued status</span><strong>{{.Issued.Status}}</strong></div>
+<div class="row"><span>Issued amount</span><strong>{{naira .Issued.Amount}}</strong></div>
+<p>Issued fingerprint <strong class="fp">{{.Issued.Fingerprint}}</strong></p>
+<p>These must be the same as on the receipt in your hand. If one is different, don't rely on it: ask the hotel.</p>
+{{if .Missing}}<p class="warn">The record behind it could not be read. Ask the hotel before relying on this receipt.</p>
+{{else if .Changed}}<p class="warn"><strong>This record has changed since the receipt was given.</strong></p>
+<div class="row"><span>Status now</span><strong>{{.Status}}</strong></div>
+<div class="row"><span>Amount now</span><strong>{{naira .Amount}}</strong></div>
+{{else}}<p><strong>Nothing has changed since.</strong></p>{{end}}
+<p class="muted small">No customer name, room or contact information is shown. This confirms hotel records, not independent bank settlement.</p>
+</section>{{template "foot"}}
