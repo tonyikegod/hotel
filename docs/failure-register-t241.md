@@ -70,6 +70,10 @@ logs. The tests are listed in [security.md](security.md).
   Hiding it would confuse honest people; tries are limited. Owner's choice.
 - **Sign-in work under a flood.** Checking a password is slow on purpose. A
   flood from very many networks would keep a 1-core server busy.
+- **Firefox with the app kept for offline use.** The test tool missed the end
+  of loading once in every visit, though the page was complete and nothing was
+  waiting. The screens are therefore checked there without that part. One
+  person should open the staff app in a real Firefox.
 - **Real thermal printers, iPhones and Android phones** were not touched.
 
 ## Where each part of the brief stands

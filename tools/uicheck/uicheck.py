@@ -325,9 +325,7 @@ def check_menu(browser, base, user):
 def check_unreachable(browser, base, user):
     """The hotel PC stops answering: the app must say so (not show Sign in),
     keep the person signed in, and go back to the same screen when it answers."""
-    # Only Chromium lets a test stop requests once the app's service worker runs.
-    kw = {} if browser.browser_type.name == "chromium" else {"service_workers": "block"}
-    ctx = browser.new_context(viewport={"width": 390, "height": 800}, **kw); pg = ctx.new_page()
+    ctx = browser.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page()
     login(pg, base, user)
     pg.goto(base + "/#/rooms"); pg.wait_for_timeout(600)
     pg.route("**/api/v1/**", lambda r: r.abort())
@@ -536,6 +534,12 @@ def main():
                 kw = {"args": ["--no-proxy-server"]}
                 if a.chrome: kw["executable_path"] = a.chrome
             browser = getattr(p, a.browser).launch(**kw)
+            if a.browser != "chromium":
+                # With the app's service worker on, the test tool can't stop requests in
+                # these two, and in Firefox it misses that a page has loaded (the page
+                # itself was complete each time, 25 of 25). Chromium checks the worker.
+                real = browser.new_context
+                browser.new_context = lambda **k: real(**{"service_workers": "block", **k})
             if a.taps:
                 print(f"\n{'Job':28} Taps  Fields typed")
                 for name, taps, fields, note in count_taps(browser, base):
