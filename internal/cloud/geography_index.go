@@ -112,12 +112,16 @@ type indexedRegion struct {
 	boundaryFeature
 }
 
-func (x *indexedGeography) regions(ctx context.Context, lat, lng, radius float64) ([]indexedRegion, error) {
+func (x *indexedGeography) regions(ctx context.Context, lat, lng, radius float64, extents bool) ([]indexedRegion, error) {
 	dy := radius / 110000
 	dx := dy / math.Cos(lat*math.Pi/180)
+	filter := "r.rank<>6"
+	if extents {
+		filter = "r.rank=6"
+	}
 	rows, err := x.db.QueryContext(ctx, `SELECT r.id,r.rank,r.name,r.source,b.west,b.south,b.east,b.north
 		FROM region_boxes b JOIN regions r ON r.id=b.id
-		WHERE b.west<=? AND b.east>=? AND b.south<=? AND b.north>=? LIMIT 257`,
+		WHERE b.west<=? AND b.east>=? AND b.south<=? AND b.north>=? AND `+filter+` LIMIT 257`,
 		lng+dx, lng-dx, lat+dy, lat-dy)
 	if err != nil {
 		return nil, err
@@ -233,24 +237,15 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	}
 	ctx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer cancel()
-	rs, err := x.regions(ctx, lat, lng, accuracy+3)
+	rs, err := x.regions(ctx, lat, lng, accuracy+3, false)
 	if err != nil {
 		return nil, err
 	}
 	var named boundaryIndex
-	var extents []indexedRegion
 	sources := make(map[string]bool)
-	scaleX := 110000 * math.Cos(lat*math.Pi/180)
 	for _, r := range rs {
 		if err := ctx.Err(); err != nil {
 			return nil, err
-		}
-		if r.rank == 6 {
-			if certain, _ := r.at(lat, lng, accuracy+3, scaleX); certain {
-				extents = append(extents, r)
-				sources[r.source] = true
-			}
-			continue
 		}
 		if r.rank == 1 {
 			if name := mappedState(r.name); name != "" {
@@ -264,11 +259,24 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	if loc == nil {
 		return nil, nil
 	}
-	if loc.Neighbourhood == "" && loc.Town == "" {
-		name, source, err := x.nearbyPoint(ctx, lat, lng, accuracy, extents)
-		if err == nil && name != "" {
-			loc.Estimated = name
-			sources[source] = true
+	// The large settlement-extent layer is read only when no named
+	// place polygon resolved the request and the reading is accurate.
+	if loc.Neighbourhood == "" && loc.Town == "" && accuracy <= 100 && ctx.Err() == nil {
+		blocks, err := x.regions(ctx, lat, lng, accuracy+3, true)
+		if err == nil {
+			var extents []indexedRegion
+			scaleX := 110000 * math.Cos(lat*math.Pi/180)
+			for _, r := range blocks {
+				if certain, _ := r.at(lat, lng, accuracy+3, scaleX); certain {
+					extents = append(extents, r)
+					sources[r.source] = true
+				}
+			}
+			name, source, err := x.nearbyPoint(ctx, lat, lng, accuracy, extents)
+			if err == nil && name != "" {
+				loc.Estimated = name
+				sources[source] = true
+			}
 		}
 	}
 	for source := range sources {
