@@ -62,3 +62,19 @@ func TestOfflineBoundaryOverlapsAndCorruptInput(t *testing.T) {
 		t.Fatal("accepted broken export")
 	}
 }
+
+func TestOfflineBoundaryRelatedNames(t *testing.T) {
+	const state = `{"properties":{"name":"Enugu","boundary":"administrative","admin_level":"4"},"geometry":{"type":"Polygon","coordinates":[[[7,6],[8,6],[8,7],[7,7],[7,6]]]}}`
+	const suburb = `{"properties":{"name":"Trans-Ekulu","place":"suburb"},"geometry":{"type":"Polygon","coordinates":[[[7.4,6.4],[7.6,6.4],[7.6,6.6],[7.4,6.6],[7.4,6.4]]]}}`
+	duplicate := strings.Replace(suburb, "Trans-Ekulu", "Trans Ekulu", 1)
+	layout := strings.Replace(suburb, "Trans-Ekulu", "Ngwu-Agu Layout Trans-Ekulu", 1)
+	const local = `{"properties":{"name":"Example Admin","boundary":"administrative","admin_level":"8"},"geometry":{"type":"Polygon","coordinates":[[[7.4,6.4],[7.6,6.4],[7.6,6.6],[7.4,6.6],[7.4,6.4]]]}}`
+	ix, err := readBoundaries(strings.NewReader(strings.Join([]string{state, suburb, duplicate, layout, local}, "\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ix.locate(6.5, 7.5, 20)
+	if got == nil || got.Neighbourhood != "Trans-Ekulu" || got.LocalAdmin != "Example Admin" {
+		t.Fatalf("expected confirmed shared place name: %+v", got)
+	}
+}
