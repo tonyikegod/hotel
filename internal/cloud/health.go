@@ -108,21 +108,7 @@ func (s *Server) health(ctx context.Context) (list []check) {
 		add("Database", "ok", "Answering. "+size(used)+" for the platform and the directory.")
 	}
 
-	var waiting, failed int
-	var oldest string
-	count(s.control.db, &waiting, `SELECT count(*) FROM guest_outbox WHERE status='waiting'`)
-	count(s.control.db, &oldest, `SELECT coalesce(min(created_at),'') FROM guest_outbox WHERE status='waiting'`)
-	count(s.control.db, &failed, `SELECT count(*) FROM guest_outbox WHERE status='failed' AND updated_at>=?`, stamp(now.Add(-24*time.Hour)))
-	text := fmt.Sprintf("%d waiting, %d given up on in the last 24 hours.", waiting, failed)
-	state := "ok"
-	if t, err := time.Parse(time.RFC3339, oldest); failed > 0 || err == nil && now.Sub(t) > time.Hour {
-		state = "warn"
-	}
-	if failed >= 10 {
-		state = "bad"
-	}
-	add("Messages to guests", state, text+" Each is tried 9 times over about 10 hours.")
-
+	list = append(list, s.guests.check(ctx, now))
 	list = append(list, s.alerts.check(ctx, now))
 
 	var stuck, refunds int
@@ -130,7 +116,7 @@ func (s *Server) health(ctx context.Context) (list []check) {
 	count(s.control.db, &refunds, `SELECT count(*) FROM payments WHERE status='refund_needed' AND refunded_kobo<amount_kobo`)
 	var odd int
 	count(s.control.db, &odd, `SELECT count(*) FROM payments WHERE problem!=''`)
-	state = "ok"
+	state := "ok"
 	if stuck+refunds+odd > 0 {
 		state = "warn"
 	}
