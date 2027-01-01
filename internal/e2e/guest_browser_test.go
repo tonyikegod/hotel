@@ -76,7 +76,7 @@ func TestFreeRoomsBrowser(t *testing.T) {
 	for _, slug := range []string{"garden", "palms", "lagoon"} {
 		owner, staff, rt := cloudHotel(t, ts, slug)
 		staff.must("POST", "/api/v1/taxes", map[string]any{"name": "VAT", "rate_bp": 750, "applies_to": "rooms", "active": true})
-		owner.must("POST", "/owner/api/page", map[string]any{"description": "A quiet place.", "amenities": map[string]string{"garden": "Free WiFi\nSwimming pool\nCar park", "palms": "24hrs light", "lagoon": "Restaurant\nFree wifi"}[slug]})
+		owner.must("POST", "/owner/api/page", map[string]any{"description": "A quiet place.", "amenities": map[string]string{"garden": "Free WiFi\nSwimming pool\nCar park\n24hrs light", "palms": "24hrs light", "lagoon": "Restaurant\nFree wifi"}[slug]})
 		uploadPhoto(t, owner, "kind=cover", phonePhoto(100, 100, false))
 		if slug == "lagoon" {
 			continue

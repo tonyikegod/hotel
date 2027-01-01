@@ -53,10 +53,11 @@ type listing struct {
 	// Fit is what it has for the dates searched for (T162).
 	Fit hotel.StayFit `json:"fit,omitzero"`
 	// Until is when free cancellation ends for those dates, if still to come.
-	Until     string `json:"free_until,omitempty"`
-	has       int    // guide.Facilities the hotel says it has, as bits
-	payOnline bool   // guests can pay it on Paystack
-	named     int    // how many of the words searched for are in its name
+	Until         string `json:"free_until,omitempty"`
+	has           int    // guide.Facilities the hotel says it has, as bits
+	recoveryFacts uint64 // affirmative detailed answers, for stay recovery
+	payOnline     bool   // guests can pay it on Paystack
+	named         int    // how many of the words searched for are in its name
 }
 type catalogue struct {
 	sync.RWMutex
@@ -143,6 +144,7 @@ func (s *Server) refreshDirectory(ctx context.Context, first bool) error {
 			return e
 		}
 		h.has = factBits(guide.Bits(strings.Split(amenities, "\n")), facts)
+		h.recoveryFacts = recoveryFactBits(facts)
 		h.payOnline = h.payOnline && s.cfg.Paystack.enabled()
 		h.Lat /= 1e6
 		h.Lng /= 1e6
@@ -839,7 +841,7 @@ func (s *Server) directoryPage(w http.ResponseWriter, r *http.Request, d map[str
 		d["Days"] = s.nearbyDays(r.URL.EscapedPath(), asked, stay, every)
 	}
 	dates := url.Values{}
-	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms"} {
+	for _, k := range []string{"check_in", "check_out", "adults", "children", "rooms", "has"} {
 		if q.Get(k) != "" {
 			dates.Set(k, q.Get(k))
 		}
