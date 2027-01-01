@@ -1,6 +1,11 @@
 package cloud
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func TestSocialLinks(t *testing.T) {
 	by := map[string]socialSite{}
@@ -39,6 +44,22 @@ func TestSocialLinks(t *testing.T) {
 		}
 		if got := socialLinks(map[string]string{c[0]: c[1]}); len(got) != 0 {
 			t.Errorf("a guest would see %v", got)
+		}
+	}
+}
+
+// A tag too many closes the dashboard early, and the menu on phones dies with
+// it, though the page still opens (T239).
+func TestOwnerPageTagsBalance(t *testing.T) {
+	b, err := os.ReadFile("owner_web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAll(b, nil)
+	for _, tag := range []string{"template", "div", "details", "section", "form"} {
+		opened := len(regexp.MustCompile("<"+tag+`[\s>]`).FindAll(b, -1))
+		if closed := strings.Count(string(b), "</"+tag+">"); opened != closed {
+			t.Errorf("<%s>: %d opened, %d closed", tag, opened, closed)
 		}
 	}
 }

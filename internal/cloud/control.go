@@ -16,6 +16,7 @@ import (
 
 	"hms/internal/auth"
 	"hms/internal/hotel"
+	"hms/internal/link"
 	"hms/internal/store"
 )
 
@@ -225,7 +226,7 @@ func (c *Control) NewPairingCode(ctx context.Context, tenantID int64, ttl time.D
 // Pair redeems a pairing code. Any previously paired hotel server for the
 // same hotel is revoked.
 func (c *Control) Pair(ctx context.Context, code, label string) (Tenant, string, error) {
-	code = strings.ToUpper(strings.TrimSpace(code))
+	code = link.NormalCode(code)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	tx, err := c.db.BeginTx(ctx, nil)
@@ -238,8 +239,17 @@ func (c *Control) Pair(ctx context.Context, code, label string) (Tenant, string,
 	var used bool
 	err = tx.QueryRow(`SELECT tenant_id, expires_at, used FROM pairing_codes WHERE code_hash = ?`,
 		auth.HashToken(code)).Scan(&tenantID, &expires, &used)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (used || expires <= c.ts())) {
-		return Tenant{}, "", bad("pairing code is wrong, used or expired")
+	// Which of the three it is tells the person setting up what to do, and
+	// tells a guesser nothing: they would need the code to hear it was used.
+	switch refuse := func(code, msg string) (Tenant, string, error) {
+		return Tenant{}, "", &hotel.Error{Code: code, Msg: msg}
+	}; {
+	case errors.Is(err, sql.ErrNoRows):
+		return refuse(link.PairWrong, "that code is wrong")
+	case err == nil && used:
+		return refuse(link.PairUsed, "that code has been used already")
+	case err == nil && expires <= c.ts():
+		return refuse(link.PairExpired, "that code has expired")
 	}
 	if err != nil {
 		return Tenant{}, "", err

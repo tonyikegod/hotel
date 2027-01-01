@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -37,8 +38,9 @@ var hotelStyle = func() template.CSS {
 }()
 
 func parseTemplates() *template.Template {
-	return template.Must(template.New("").Funcs(template.FuncMap{
+	all := template.Must(template.New("").Funcs(template.FuncMap{
 		"asset": asset,
+		"icon":  pageIcon,
 		"bookingQR": func(ref string) template.HTML {
 			// The encoder emits numeric coordinates only.
 			svg, _ := qr.SVG(ref)
@@ -61,7 +63,15 @@ func parseTemplates() *template.Template {
 		"stars":    stars,
 		"reviewIn": func(v stayReview, base string) map[string]any { return map[string]any{"Review": v, "Base": base} },
 	}).ParseFS(templatesFS, "templates/*.html"))
+	// The hotel's page without its indentation: 3 KB less on every visit (T239).
+	src, err := templatesFS.ReadFile("templates/hotel.html")
+	if err != nil {
+		panic(err)
+	}
+	return template.Must(all.New("hotel.html").Parse(string(indentation.ReplaceAll(src, []byte("\n")))))
 }
+
+var indentation = regexp.MustCompile(`\n\s+`)
 
 // Naira formats kobo as ₦12,345 (or ₦12,345.50).
 func Naira(kobo int64) string {
@@ -128,7 +138,7 @@ func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in
 			s.writeErr(w, err)
 			return
 		}
-		data["Code"] = code
+		data["Code"], data["Setup"], data["Windows"] = code, s.setupState(), onWindows(r)
 	}
 	data["Title"] = t.Name
 	data["Path"] = "/signup"

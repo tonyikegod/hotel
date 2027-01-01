@@ -7,6 +7,7 @@ import (
 	"hms/internal/qr"
 	"net"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -75,4 +76,25 @@ func staffAddresses(listen string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// StaffAddress is where phones and other computers on the hotel's network
+// open the staff app, or "" with no network: the address of the way out to
+// the router, so that a virtual network of some program's doesn't win.
+func StaffAddress(port int) string {
+	list := staffAddresses(fmt.Sprintf(":%d", port))
+	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil { // sends nothing
+		ip := c.LocalAddr().(*net.UDPAddr).IP
+		c.Close()
+		if ip.IsPrivate() {
+			return fmt.Sprintf("http://%s:%d/", ip, port)
+		}
+	}
+	for _, a := range list {
+		if strings.Contains(a, "//[") {
+			continue // IPv6: too long to type on a phone
+		}
+		return a
+	}
+	return ""
 }

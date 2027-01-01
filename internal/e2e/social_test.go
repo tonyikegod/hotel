@@ -24,9 +24,14 @@ func TestSocialLinksOnTheHotelPage(t *testing.T) {
 		t.Fatal(v)
 	}
 	b := page("palmview")
-	for _, want := range []string{"Follow us", `<a href="https://www.facebook.com/palmviewng" rel="noopener">Facebook</a>`, `<a href="https://instagram.com/palmview" rel="noopener">Instagram</a>`, `"sameAs":["https://www.facebook.com/palmviewng","https://instagram.com/palmview"]`} {
+	for _, want := range []string{"Follow us", `<a href="https://www.facebook.com/palmviewng" rel="noopener"><svg class="ic"`, `<a href="https://instagram.com/palmview" rel="noopener"><svg class="ic"`, "<span>Instagram</span>", `"sameAs":["https://www.facebook.com/palmviewng","https://instagram.com/palmview"]`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the page lacks %s", want)
+		}
+	}
+	for _, never := range []string{"TikTok", "YouTube", "Snapchat"} { // not added: not shown
+		if strings.Contains(b, never) {
+			t.Error("the page shows", never)
 		}
 	}
 	// One wrong link is refused, and nothing changes.

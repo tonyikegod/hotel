@@ -1,0 +1,39 @@
+name: Signup review browser
+
+on:
+  pull_request:
+    paths:
+      - 'internal/cloud/platform_web/**'
+      - 'internal/cloud/signup_review_browser_test.go'
+      - 'tools/uicheck/signup_review.py'
+      - '.github/workflows/signup-review-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'internal/cloud/platform_web/**'
+      - 'internal/cloud/signup_review_browser_test.go'
+      - 'tools/uicheck/signup_review.py'
+      - '.github/workflows/signup-review-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  responsive-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Test the real signup review
+        run: go test -tags uicheck ./internal/cloud -run '^TestSignupReviewBrowser$' -count=1 -timeout=5m

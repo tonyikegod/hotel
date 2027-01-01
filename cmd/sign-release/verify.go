@@ -18,7 +18,8 @@ import (
 
 // Verify the public release artifacts independently of the signing seed.
 // Check the target architecture, expected build and actual binary contents.
-func verifyRelease(public, version, dir string) error {
+// more adds the Windows setup file, which every real release has.
+func verifyRelease(public, version, dir string, more ...string) error {
 	key, err := base64.StdEncoding.DecodeString(public)
 	if err != nil || len(key) != ed25519.PublicKeySize {
 		return errors.New("invalid release public key")
@@ -27,7 +28,7 @@ func verifyRelease(public, version, dir string) error {
 	if err != nil || build == 0 {
 		return errors.New("invalid release build number")
 	}
-	for _, target := range []string{"hms-linux-amd64", "hms-linux-arm64", "hms.exe"} {
+	for _, target := range append([]string{"hms-linux-amd64", "hms-linux-arm64", "hms.exe"}, more...) {
 		raw, err := readRelease(filepath.Join(dir, target))
 		if err != nil {
 			return fmt.Errorf("%s: %w", target, err)
@@ -106,6 +107,13 @@ func matchesTarget(target string, raw []byte) bool {
 		_, is64 := f.OptionalHeader.(*pe.OptionalHeader64)
 		return is64 && f.Machine == pe.IMAGE_FILE_MACHINE_AMD64 &&
 			f.Characteristics&0x0002 != 0 && f.Characteristics&0x2000 == 0 // executable, not DLL
+	case update.Setup: // made by Inno Setup, whose own part is 32-bit
+		f, err := pe.NewFile(bytes.NewReader(raw))
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		return (f.Machine == pe.IMAGE_FILE_MACHINE_I386 || f.Machine == pe.IMAGE_FILE_MACHINE_AMD64) && f.Characteristics&0x2000 == 0
 	default:
 		return false
 	}

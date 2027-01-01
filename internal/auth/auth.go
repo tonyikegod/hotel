@@ -25,10 +25,18 @@ var b64 = base64.RawURLEncoding
 
 // HashPassword returns "pbkdf2-sha256$iter$salt$hash".
 func HashPassword(password string) (string, error) {
-	if len(password) < 8 {
-		return "", errors.New("password must be at least 8 characters")
+	if err := PasswordRule(password); err != nil {
+		return "", err
 	}
 	return HashSecret(password)
+}
+
+// PasswordRule says what is wrong with a new password, if anything.
+func PasswordRule(password string) error {
+	if len(password) < 8 {
+		return errors.New("password must be at least 8 characters")
+	}
+	return nil
 }
 
 // HashSecret hashes a short secret the same way, with no length rule: a

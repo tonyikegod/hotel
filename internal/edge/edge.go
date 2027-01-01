@@ -19,6 +19,7 @@ import (
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/staffapi"
+	"hms/internal/update"
 )
 
 // Config for a hotel server.
@@ -89,6 +90,9 @@ type Server struct {
 	// GeneratedPassword is set when the first admin password was generated
 	// and must be shown to the person installing the system.
 	GeneratedPassword string
+	// AdminName is who signs in first after a restore, when the hotel's
+	// admin isn't called "admin".
+	AdminName string
 
 	mu         sync.Mutex
 	lastPollOK time.Time
@@ -116,6 +120,13 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.Label == "" {
 		cfg.Label, _ = os.Hostname()
 	}
+	if cfg.AdminPassword != "" {
+		if err := auth.PasswordRule(cfg.AdminPassword); err != nil {
+			return nil, why(WhyPassword, err)
+		}
+	}
+	_, noDir := os.Stat(cfg.DataDir)
+	_, noData := os.Stat(filepath.Join(cfg.DataDir, "hotel.db"))
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return nil, err
 	}
@@ -165,10 +176,10 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		return nil, err
 	}
 
+	pw := cfg.AdminPassword
 	if n, err := h.StaffCount(ctx); err != nil {
 		return nil, err
 	} else if n == 0 {
-		pw := cfg.AdminPassword
 		if pw == "" {
 			pw = auth.RandomToken(9)
 			s.GeneratedPassword = pw
@@ -187,13 +198,33 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		if cfg.CloudURL == "" {
 			return nil, errors.New("-cloud is required with -pair")
 		}
+		if cfg.Restore {
+			// Look before the code is spent: it works once.
+			if used, err := h.HasRecords(ctx); err != nil {
+				return nil, err
+			} else if used {
+				h.Close()
+				return nil, why(WhyDataInUse, errors.New("restore failed: this computer already has hotel data; restore into a new, empty data folder"))
+			}
+		}
 		if err := s.pair(ctx); err != nil {
+			if os.IsNotExist(noData) {
+				forget(cfg.DataDir, h, os.IsNotExist(noDir))
+			} else {
+				h.Close()
+			}
 			return nil, fmt.Errorf("pairing failed: %w", err)
 		}
-		if cfg.Restore {
-			if err := s.restore(ctx); err != nil {
-				return nil, fmt.Errorf("restore failed: %w", err)
-			}
+		if err := s.fill(ctx, pw); err != nil {
+			return nil, err
+		}
+	} else if half, err := h.Meta(ctx, hotel.MetaRestoring); err != nil {
+		return nil, err
+	} else if half != "" {
+		// Connected, but the records had not all come: carry on from there
+		// with the token it already has.
+		if err := s.fill(ctx, cfg.AdminPassword); err != nil {
+			return nil, err
 		}
 	} else if cfg.Restore {
 		return nil, errors.New("-restore needs -cloud and a new -pair code from the owner dashboard")
@@ -207,6 +238,29 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	return s, nil
 }
 
+// fill brings the hotel's records from the VPS copy, when this computer
+// replaces one that broke. Staff passwords are never in that copy, so an
+// admin of the hotel gets the password chosen here.
+func (s *Server) fill(ctx context.Context, password string) error {
+	half, err := s.Hotel.Meta(ctx, hotel.MetaRestoring)
+	if err != nil || half == "" {
+		return err
+	}
+	// They come in one piece or not at all, so if some are here all are.
+	if here, err := s.Hotel.HasRecords(ctx); err != nil {
+		return err
+	} else if !here {
+		if err := s.restore(ctx); err != nil {
+			s.Hotel.Close()
+			return why(WhyRestore, fmt.Errorf("restore failed: %w", err))
+		}
+	}
+	if s.AdminName, err = s.Hotel.GiveAdminPassword(ctx, password); err != nil {
+		return fmt.Errorf("admin after the restore: %w", err)
+	}
+	return s.Hotel.SetMeta(ctx, hotel.MetaRestoring, "")
+}
+
 // Close closes the database.
 func (s *Server) Close() error { return s.Hotel.Close() }
 
@@ -214,6 +268,12 @@ func (s *Server) Close() error { return s.Hotel.Close() }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.activity.RLock()
 	defer s.activity.RUnlock()
+	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+		// For setup: this port is answered by us, and by which build.
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"app":"ghms","build":%d}`, update.Current())
+		return
+	}
 	if s.restarting.Load() {
 		http.Error(w, "Restarting", http.StatusServiceUnavailable)
 		return

@@ -9,10 +9,14 @@
 {{if .Code}}
 <section class="card">
   <h2>Connect your hotel computer</h2>
-  <p>Install HMS on the computer that stays on at the hotel, then run it with this one-time code (valid for 24 hours):</p>
-  <p><span class="code">{{.Code}}</span></p>
-  <pre>hms edge -cloud {{.PublicURL}} -pair {{.Code}}</pre>
-  <p class="muted">Online booking switches on as soon as that computer connects, and pauses whenever it is offline.</p>
+  <p>Do this on the Windows computer that stays on at the hotel.</p>
+  <ol>
+    <li>{{if not .Setup.ready}}{{.Setup.sorry}} <a href="/contact">Contact us</a>{{else if .Windows}}<a class="btn" href="{{.Setup.url}}">Download for Windows</a>{{else}}This file is for a Windows computer. Open this address there: <b>{{.Setup.url}}</b>{{end}}</li>
+    <li>Open the file and type this code. It works once, for 24 hours: <span class="code">{{.Code}}</span></li>
+    <li>When setup is done, it opens the staff app. Add your rooms there.</li>
+  </ol>
+  <p><a class="plain" href="/help/hotel-computer">See every step with pictures</a></p>
+  <p class="muted">Not at the hotel now? You can get a new code any time in your dashboard, under Settings. Online booking switches on as soon as that computer connects, and pauses whenever it is offline.</p>
 </section>
 {{else}}
 <section class="card">

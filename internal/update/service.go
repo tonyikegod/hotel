@@ -21,6 +21,7 @@ func Folder(data string) string { return filepath.Join(data, "updates") }
 // running executable). Only signed copies can be selected instead. A candidate
 // must finish opening the DB and bind its listener before becoming active.
 func Supervise(ctx context.Context, dir string) error {
+	dieTogether()
 	original, err := os.Executable()
 	if err != nil {
 		return err
