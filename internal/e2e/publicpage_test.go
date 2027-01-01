@@ -383,7 +383,7 @@ func TestNewHotelPageWhileOffline(t *testing.T) {
 	ts, _ := startCloud(t)
 	signup(t, ts.URL, "newlodge", "edge") // no hotel PC connected yet
 	page := getPage(t, ts.URL+"/h/newlodge/")
-	for _, want := range []string{"<p>3 Road, Ikeja, Lagos</p>", "Ikeja · Lagos</p>", "Online booking opens soon.",
+	for _, want := range []string{"<span>3 Road, Ikeja, Lagos</span>", "Ikeja · Lagos</p>", "Online booking opens soon.",
 		"Rooms and prices are coming soon.", `To book now, call <a href="tel:`, `class="hp-search dates"`, "Share on WhatsApp"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("new hotel's page lacks %q", want)
