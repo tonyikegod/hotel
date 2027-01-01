@@ -14,7 +14,7 @@ func TestOfflineBoundaryContainment(t *testing.T) {
 {"properties":{"name":"Trans Ekulu","place":"suburb"},"geometry":{"type":"Polygon","coordinates":[[[7.45,6.45],[7.50,6.45],[7.50,6.50],[7.45,6.50],[7.45,6.45]],[[7.46,6.46],[7.47,6.46],[7.47,6.47],[7.46,6.47],[7.46,6.46]]]}}
 {"properties":{"name":"New Haven","place":"suburb"},"geometry":{"type":"MultiPolygon","coordinates":[[[[7.50,6.45],[7.55,6.45],[7.55,6.50],[7.50,6.50],[7.50,6.45]]]]}}
 `
-	ix, err := readBoundaries(strings.NewReader("\x1e"+fixture))
+	ix, err := readBoundaries(strings.NewReader("\x1e" + fixture))
 	if err != nil || len(ix) != 5 {
 		t.Fatalf("read: %d, %v", len(ix), err)
 	}
@@ -53,14 +53,14 @@ func TestOfflineBoundaryOverlapsAndCorruptInput(t *testing.T) {
 	const state = `{"properties":{"name":"Enugu","boundary":"administrative","admin_level":"4"},"geometry":{"type":"Polygon","coordinates":[[[7,6],[8,6],[8,7],[7,7],[7,6]]]}}`
 	const one = `{"properties":{"name":"One","place":"suburb"},"geometry":{"type":"Polygon","coordinates":[[[7.4,6.4],[7.6,6.4],[7.6,6.6],[7.4,6.6],[7.4,6.4]]]}}`
 	two := strings.Replace(one, "One", "Two", 1)
-	ix, err := readBoundaries(strings.NewReader(state+"\n"+one+"\n"+two))
+	ix, err := readBoundaries(strings.NewReader(state + "\n" + one + "\n" + two))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if loc := ix.locate(6.5, 7.5, 20); loc == nil || loc.Neighbourhood != "" {
 		t.Fatalf("overlap claimed: %+v", loc)
 	}
-	if _, err := readBoundaries(strings.NewReader(state+"\n{")); err == nil {
+	if _, err := readBoundaries(strings.NewReader(state + "\n{")); err == nil {
 		t.Fatal("accepted broken export")
 	}
 }
