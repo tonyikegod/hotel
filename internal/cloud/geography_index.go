@@ -168,12 +168,12 @@ func (x *indexedGeography) geometry(ctx context.Context, id int64, rank int) ([]
 		if len(poly) == 0 {
 			return nil, errors.New("empty polygon")
 		}
-		cost += cap(poly)*24
+		cost += cap(poly) * 24
 		for _, ring := range poly {
 			if len(ring) < 4 || ring[0] != ring[len(ring)-1] {
 				return nil, errors.New("invalid polygon ring")
 			}
-			cost += cap(ring)*16
+			cost += cap(ring) * 16
 		}
 	}
 	if cost <= geometryCacheBudget {
@@ -379,4 +379,3 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	sort.Strings(loc.Sources)
 	return loc, nil
 }
-
