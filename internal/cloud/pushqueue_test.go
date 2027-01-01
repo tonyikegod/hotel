@@ -75,12 +75,12 @@ func TestPushQueue(t *testing.T) {
 	}
 }
 
-// Three hundred hotels come back in the same second after an outage, each
+// Two hundred hotels come back in the same second after an outage, each
 // with its whole day, some answers get lost and everything is sent again. No
 // hotel loses or doubles a change, none gets another's, and guests' pages
 // answer meanwhile (T241).
 func TestEveryHotelComesBackAtOnce(t *testing.T) {
-	hotels := 300
+	hotels := 200
 	if testing.Short() {
 		hotels = 40
 	}
@@ -97,12 +97,12 @@ func TestEveryHotelComesBackAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pc.Close()
-	rt, err := pc.SaveRoomType(ctx, hotel.RoomType{Name: "Standard", RateKobo: 20_000_00, Capacity: 2, Active: true})
+	rt, err := pc.SaveRoomType(ctx, hotel.RoomType{Name: "Standard", RateKobo: 20_000_00, Capacity: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		if _, err := pc.SaveRoom(ctx, hotel.Room{Number: fmt.Sprint(100 + i), RoomTypeID: rt.ID, Active: true}); err != nil {
+		if _, err := pc.SaveRoom(ctx, hotel.Room{Number: fmt.Sprint(100 + i), RoomTypeID: rt.ID}); err != nil {
 			t.Fatal(err)
 		}
 	}

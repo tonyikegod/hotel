@@ -332,6 +332,9 @@ func (s *Server) refreshPushCursor(ctx context.Context) (blocked bool, err error
 // How many changes go up at once.
 const pushMost, pushLeast = 500, 20
 
+// pushRetry is the pause after a batch that didn't arrive; tests shorten it.
+var pushRetry = 5 * time.Second
+
 // pushLoop ships the change log to the VPS copy, oldest first. Each batch is
 // acknowledged with the last change the VPS has applied. After an uncertain
 // reply or rejected batch, read the durable checkpoint again rather than
@@ -408,7 +411,7 @@ func (s *Server) pushLoop(ctx context.Context) {
 			// Rate-limit state checks and retries even if desk writes keep
 			// waking this process during an outage.
 			// Not all hotels in the same moment after the VPS was away.
-			sleep(ctx, 5*time.Second+rand.N(3*time.Second))
+			sleep(ctx, pushRetry+rand.N(pushRetry*3/5))
 			continue
 		}
 		select {
