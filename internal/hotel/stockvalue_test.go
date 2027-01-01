@@ -41,6 +41,7 @@ func sign(t *testing.T, h *Hotel, lines ...StockOpeningLine) StockOpening {
 
 func value(t *testing.T, h *Hotel, from, to string) StockValue {
 	t.Helper()
+	sameWithoutNotes(t, h, from, min(to, addDays(h.Today(), 1)))
 	v, err := h.StockValued(context.Background(), from, to)
 	if err != nil {
 		t.Fatal(err)

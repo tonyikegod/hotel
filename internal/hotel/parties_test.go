@@ -61,12 +61,87 @@ func agesOK(t *testing.T, h *Hotel, kind, asOf string) PartyAges {
 			t.Errorf("%s %s: %+v doesn't add up", asOf, x.Name, x)
 		}
 	}
+	if want := agesByHand(t, h, kind, asOf); !slices.Equal(r.Rows, want) {
+		t.Errorf("%s:\ngot  %+v\nwant %+v", asOf, r.Rows, want)
+	}
 	for _, c := range r.Checks {
 		if !c.OK {
 			t.Errorf("%s %s: accounts say %d, the books %d", asOf, c.Name, c.PartyKobo, c.BooksKobo)
 		}
 	}
 	return r
+}
+
+// agesByHand is the same report the plain way: one record after another.
+func agesByHand(t *testing.T, h *Hotel, kind, asOf string) []PartyAge {
+	t.Helper()
+	type doc struct {
+		party          int64
+		kind, due, why string
+		open           int64
+	}
+	docs := map[int64]*doc{}
+	rows, err := h.db.Query(`SELECT id, party_id, kind, due_date, disputed, kobo FROM party_docs WHERE status = 'approved' AND date <= ?`, asOf)
+	must(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var d doc
+		must(t, rows.Scan(&id, &d.party, &d.kind, &d.due, &d.why, &d.open))
+		docs[id] = &d
+	}
+	rows, err = h.db.Query(`SELECT from_doc, to_doc, kobo FROM party_allocs WHERE undone = 0`)
+	must(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var from, to, kobo int64
+		must(t, rows.Scan(&from, &to, &kobo))
+		if docs[from] != nil && docs[to] != nil {
+			docs[from].open -= kobo
+			docs[to].open -= kobo
+		}
+	}
+	out := []PartyAge{}
+	rows, err = h.db.Query(`SELECT id, name, control FROM ledger_parties WHERE kind = ? ORDER BY lower(name), id`, kind)
+	must(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var a PartyAge
+		must(t, rows.Scan(&a.ID, &a.Name, &a.Control))
+		any := false
+		for _, d := range docs {
+			if d.party != a.ID || d.open == 0 {
+				continue
+			}
+			any = true
+			late := 0
+			if d.due != "" {
+				late = daysBetween(d.due, asOf)
+			}
+			a.Total += d.open
+			switch {
+			case d.kind != "charge" && d.kind != "bill" && d.kind != "opening":
+				a.Unused += d.open
+				a.Total -= 2 * d.open
+			case d.why != "":
+				a.Disputed += d.open
+			case late > 90:
+				a.Older += d.open
+			case late > 60:
+				a.Days90 += d.open
+			case late > 30:
+				a.Days60 += d.open
+			case late > 0:
+				a.Days30 += d.open
+			default:
+				a.NotDue += d.open
+			}
+		}
+		if any {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // A company's stay from check-in to payment, worked out by hand: two nights
