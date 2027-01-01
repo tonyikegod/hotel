@@ -84,6 +84,10 @@ var samePlace = map[string]string{
 	"ikotekpene": "ikot ekpene", "ijebuode": "ijebu ode", "adoekiti": "ado ekiti", "birninkebbi": "birnin kebbi", "g r a": "gra",
 	"lekki phase one": "lekki phase 1", "wuse ii": "wuse 2", "garki ii": "garki 2",
 	"guesthouse": "guest house", "guesthouses": "guest house", "rd": "road", "str": "street", "ave": "avenue", "cres": "crescent", "expy": "expressway",
+	"unilag": "university of lagos", "uniben": "university of benin", "uniport": "university of port harcourt", "unical": "university of calabar", "uniuyo": "university of uyo", "unijos": "university of jos",
+	"unilorin": "university of ilorin", "unimaid": "university of maiduguri", "uniabuja": "university of abuja", "futa": "federal university of technology akure", "futo": "federal university of technology owerri",
+	"unizik": "nnamdi azikiwe university awka", "lasu": "lagos state university", "luth": "lagos university teaching hospital", "lasuth": "lagos state university teaching hospital",
+	"ubth": "university of benin teaching hospital", "upth": "university of port harcourt teaching hospital", "ucth": "university of calabar teaching hospital",
 	"apt": "apartment", "apts": "apartments", "int l": "international", "intl": "international", "wi fi": "wifi",
 }
 

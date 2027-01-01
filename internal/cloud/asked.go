@@ -84,6 +84,20 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 	if len(p.Not) > 0 {
 		notes = append(notes, "Hotels tell us what they have, not what they don’t. Call to check about: "+strings.Join(p.Not, ", ")+".")
 	}
+	if x := p.Inside; x.What != "" && p.State != "" && d["SpotNear"] == nil {
+		where := placeSaid(p.Town, p.State)
+		switch {
+		case x.What != guide.LocalGovernment:
+			notes = append(notes, x.Name+" is in "+where+". These are hotels there; we haven’t measured how far each is from it.")
+		case p.Town != "":
+			notes = append(notes, x.Name+" is a local government area. These are hotels in "+where+".")
+		default:
+			notes = append(notes, x.Name+" is a local government area in "+where+". We don’t know which hotels are inside it, so these are from anywhere in "+place(p.State)+". Try the name of a town in it.")
+		}
+	}
+	if p.Vague != "" && p.Said == "" && d["Spot"] == nil {
+		notes = append(notes, "Which "+p.Vague+"? Add its name or the town.")
+	}
 	if p.Wrong != "" && p.State != "" {
 		notes = append(notes, p.Town+" is in "+place(p.State)+", not "+place(p.Wrong)+".")
 	}

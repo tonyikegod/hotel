@@ -329,6 +329,12 @@ func (s *Server) refreshPushCursor(ctx context.Context) (blocked bool, err error
 	return false, nil
 }
 
+// How many changes go up at once.
+const pushMost, pushLeast = 500, 20
+
+// pushRetry is the pause after a batch that didn't arrive; tests shorten it.
+var pushRetry = 5 * time.Second
+
 // pushLoop ships the change log to the VPS copy, oldest first. Each batch is
 // acknowledged with the last change the VPS has applied. After an uncertain
 // reply or rejected batch, read the durable checkpoint again rather than
@@ -336,6 +342,7 @@ func (s *Server) refreshPushCursor(ctx context.Context) (blocked bool, err error
 func (s *Server) pushLoop(ctx context.Context) {
 	fails := 0
 	needState := true
+	most := pushMost
 	var nextCompact time.Time
 	compact := func(ack int64) {
 		// Compact only after freshly confirming the remote position, not from
@@ -377,15 +384,19 @@ func (s *Server) pushLoop(ctx context.Context) {
 			s.mu.Lock()
 			after := s.pushedSeq
 			s.mu.Unlock()
-			batch, err := s.Hotel.ChangesAfter(ctx, after, 500)
+			batch, err := s.Hotel.ChangesAfter(ctx, after, most)
 			if err != nil || len(batch) == 0 {
 				break
 			}
 			var st link.State
 			if err := s.do(ctx, http.MethodPost, link.PathChanges, link.ChangeBatch{Changes: batch}, &st); err != nil {
+				// On a slow line a full batch may never arrive in time, however
+				// often it is sent; a smaller one does.
+				most = max(most/2, pushLeast)
 				needState = true
 				break
 			}
+			most = min(most*2, pushMost)
 			if st.LastSeq <= after || st.LastSeq > batch[len(batch)-1].Seq {
 				// Never compact or advance beyond a batch we actually sent.
 				needState = true
@@ -399,7 +410,8 @@ func (s *Server) pushLoop(ctx context.Context) {
 		if needState {
 			// Rate-limit state checks and retries even if desk writes keep
 			// waking this process during an outage.
-			sleep(ctx, 5*time.Second)
+			// Not all hotels in the same moment after the VPS was away.
+			sleep(ctx, pushRetry+rand.N(pushRetry*3/5))
 			continue
 		}
 		select {

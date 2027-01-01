@@ -1423,6 +1423,10 @@ Tests on a real Windows machine: `tools/setupcheck/setupcheck.py`, run by the
 the setup file it made for 30 days, for a person to try. That file is signed
 with a key made for the run, so it can't update itself: never leave it at a hotel.
 
+**If a newer setup file can't be saved on the VPS (T243),** such as on a full
+disk, the one before stays on offer, and the log says what went wrong. The two
+newest files are kept in `data/releases`.
+
 ### By hand, without the setup file
 
 Put `hms.exe`, `hms-service.exe` (WinSW-x64.exe, renamed),
@@ -1555,6 +1559,10 @@ ghms.ng itself is the shared shop window.
 test, 400 hotels used about 3% of one CPU core and 151 MB of memory, and 15%
 at 7½ times the traffic. See [docs/load-test.md](docs/load-test.md), and
 `cmd/hmsload` to run the test again.
+
+Later figures (T243): 500 connected hotels use 449 MB, 1,000 use 837 MB, and
+1,000 with 4,000 more registered 1,483 MB. Use 2 GB up to about 500, 4 GB for
+1,000 ([how it was measured](docs/failure-register-t243.md)).
 
 **Quickest: `deploy/linux/install-vps.sh`.** On an Ubuntu VPS with Caddy,
 `sudo bash install-vps.sh` does the whole install, and running it again
@@ -2615,6 +2623,8 @@ The combined export includes outlets, menu recipes, departments, requests, the s
 **Reports don't hold up the desk (T237).** A long report used to open the hotel's records as if it were going to write, so a check-in or payment waited for it and could fail. Reports now only read, at most three run at once for a hotel, and sales are found by their day however many years came before. The tax report sends its bills a page at a time; its totals are always for the whole period, and the download for Excel has every bill. When something fails, staff read what to do next.
 
 **Finding your way in Accounts (T235).** The pages are in six groups: *Overview*, *Results* (statements, departments, budget), *Owing* (companies, suppliers), *Bank and pay*, *Stock and equipment* and *The books*. *Overview* has a *To do* list with what waits for you: things to approve, companies that are late, bills to pay within three days, goods without a bill, deliveries without a cost, a month that can be closed. You only see what you may do. The search box at the top finds these pages too: try "wages" or "supplier".
+
+**Very large books (T243).** Stock value goes on from notes of what was worked out before, so it stays quick after years without a signed count. The notes are on this computer only (`stock_marks`), go by themselves when an older cost or count changes, and can be deleted at any time. After an update the first report takes a few seconds longer on a very long history.
 
 **Stock value (T225).** *Accounts, Stock value* shows what the store holds in money, for comparison only: the books still count goods as a cost when they are bought. Count the store, sign the count with what those goods cost, and sort your categories. A delivery on an order takes the order's price; type the cost of any other under *What deliveries cost*. An item that can't be valued is named with the reason and left out, never guessed. *Suppliers, No bill yet* lists goods that came and weren't billed on any day.
 

@@ -179,3 +179,68 @@ func TestPushCursorRejectsUnsafeCheckpoint(t *testing.T) {
 		t.Fatal("restored backup guard was bypassed", blocked, err)
 	}
 }
+
+// A line so slow that a full batch never arrives in time: the same batch used
+// to be sent for ever. Smaller ones get through, nothing is skipped, and the
+// batches grow again once the line is better (T243).
+func TestPushGetsThroughASlowLine(t *testing.T) {
+	was := pushRetry
+	pushRetry = 10 * time.Millisecond
+	defer func() { pushRetry = was }()
+	replica := openPushTestHotel(t)
+	var most, largest atomic.Int64
+	most.Store(60)
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == link.PathState {
+			seq, _ := replica.ReplicaSeq(r.Context())
+			json.NewEncoder(w).Encode(link.State{LastSeq: seq})
+			return
+		}
+		var batch link.ChangeBatch
+		json.NewDecoder(r.Body).Decode(&batch)
+		if n := int64(len(batch.Changes)); n > most.Load() {
+			panic(http.ErrAbortHandler) // the line gives up half way
+		} else {
+			largest.Store(max(largest.Load(), n))
+		}
+		seq, err := replica.ApplyChanges(r.Context(), batch.Changes)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		json.NewEncoder(w).Encode(link.State{LastSeq: seq})
+	}))
+	defer remote.Close()
+	s := newPushTestEdge(t, remote.URL, remote.Client())
+	write := func(n int) int64 {
+		for range n {
+			if _, err := s.Hotel.AddExpense(t.Context(), hotel.Expense{Date: s.Hotel.Today(), Category: "Diesel", AmountKobo: 100}, hotel.Actor{Name: "Ada"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		seq, err := s.Hotel.LastChangeSeq(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seq
+	}
+	last := write(700)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); s.pushLoop(ctx) }()
+	defer func() { cancel(); <-done }()
+	waitPushPosition(t, s, last)
+	if largest.Load() > 60 {
+		t.Error("a batch of", largest.Load())
+	}
+	most.Store(0) // the line is down while staff work
+	last2 := write(700)
+	most.Store(1000)
+	waitPushPosition(t, s, last2)
+	if largest.Load() < 100 {
+		t.Error("batches stayed small:", largest.Load())
+	}
+	if seq, err := replica.ReplicaSeq(ctx); err != nil || seq != last+700 {
+		t.Error(seq, last, err)
+	}
+}
