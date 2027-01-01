@@ -58,3 +58,20 @@ func TestDiscoveryEvidenceDoesNotPublishPins(t *testing.T) {
 		}
 	}
 }
+
+func TestMappedAreaRequiresAddressEvidence(t *testing.T) {
+	g := open(t)
+	inbox(t, g, "h.json", m{"schema": 7, "hotels": sample()})
+	load(t, g, "hotels", "h.json", false)
+	if _, err := g.DB.Exec("UPDATE hotels SET lifecycle='published' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.AroundMapped(ctx, "Palm Court", "", "Lagos", 6)
+	if err != nil || got != nil {
+		t.Fatalf("name-only match was treated as an address: %+v %v", got, err)
+	}
+	got, err = g.AroundMapped(ctx, "Ikeja", "", "Lagos", 6)
+	if err != nil || got == nil || got.Total != 1 || len(got.Hotels) != 1 {
+		t.Fatalf("address/city match not found: %+v %v", got, err)
+	}
+}
