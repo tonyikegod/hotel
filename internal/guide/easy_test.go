@@ -98,4 +98,13 @@ func TestEasySearch(t *testing.T) {
 	if near, _, _ = g.NearSpot(ctx, at, Find{Has: 1}, 24); len(near) != 1 {
 		t.Errorf("a facility asked for still counts: %+v", near)
 	}
+	within, err := g.NearWithin(ctx, at.Lat, at.Lng, 2, 1, 24)
+	if err != nil || len(within) != 1 || within[0].Name != "Encore Lagos Hotel" || within[0].Km > 2 {
+		t.Fatalf("fixed radius and requested facilities: %+v %v", within, err)
+	}
+	within, err = g.NearWithin(ctx, at.Lat, at.Lng, .1, 1, 24)
+	if err != nil || len(within) != 0 {
+		t.Fatalf("no radius expansion: %+v %v", within, err)
+	}
+
 }
