@@ -57,7 +57,7 @@
 <section><h2>Hotel</h2><dl><dt>Name</dt><dd>{{.D.Name}}</dd><dt>Web address</dt><dd>{{.D.Slug}}.{{brand}}</dd><dt>Plan</dt><dd>{{if eq .D.Mode "cloud"}}Cloud only{{else}}Offline + online{{end}}</dd>{{if .Testing}}<dt>Price</dt><dd>Free, with no end date (test mode)</dd>{{end}}</dl></section>
 <section><h2>Owner</h2><dl><dt>Name</dt><dd>{{.D.Owner}}</dd>{{with .Phone}}<dt>Phone</dt><dd>{{.}}{{if $.D.PhoneOK}} <span class="ok">✓ Verified</span>{{end}}</dd>{{end}}{{with .D.Email}}<dt>Email</dt><dd>{{.}}{{if $.D.EmailOK}} <span class="ok">✓ Verified</span>{{end}}</dd>{{end}}</dl></section>
 <section><h2>Location</h2><dl><dt>Address</dt><dd>{{.D.Address}}, {{.D.Area}}, {{.D.City}}, {{.D.State}}</dd><dt>Map pin</dt><dd>{{.Lat}}, {{.Lng}}</dd></dl></section>
-<section><h2>Photos</h2>{{if .Photos}}<div class="strip-photos">{{range .Photos}}<img class="signup-thumb" src="/signup/photo?v={{.}}" alt="" width="160" height="100">{{end}}</div>{{else}}<p class="muted">None yet. You can add them in your dashboard.</p>{{end}}</section>
+<section><h2>Photos</h2>{{if .Photos}}<div class="strip-photos">{{range $i, $p := .Photos}}<img src="/signup/photo?v={{$p}}" alt="{{if eq $i 0}}Cover photo{{else}}Photo {{inc $i}}{{end}}" width="160" height="100">{{end}}</div>{{else}}<p class="muted">None yet. You can add them in your dashboard.</p>{{end}}</section>
 </div>
 <div class="go"><button type="submit" class="ghost" name="back" value="yes" formnovalidate>← Back</button><button name="confirm" value="yes">Create hotel</button></div>
 <p class="small"><button type="submit" class="link" name="edit" value="yes" formnovalidate>Edit from the start</button></p>{{end}}</form>
