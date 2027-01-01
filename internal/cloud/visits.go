@@ -205,7 +205,7 @@ func (s *Server) saveVisits(ctx context.Context) {
 func (s *Server) visitRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/directory/tap/{id}/{what}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		label := map[string]string{"called": "Tapped Call", "directions": "Tapped Directions"}[r.PathValue("what")]
+		label := map[string]string{"called": "Tapped Call", "directions": "Tapped Directions", "asked": "Asked for a room"}[r.PathValue("what")]
 		if !guideOn() || err != nil || id < 1 || label == "" {
 			http.NotFound(w, r)
 			return

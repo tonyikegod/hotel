@@ -1195,6 +1195,22 @@ everything else. The VPS sends the alert.
   System health warns about full chats, failed sends and overdue replies.
   Check the bot and the connection before resending.
 
+### Hotels that are only listed (T244)
+
+A hotel in the directory that hasn't joined can't be booked on ghms.ng, and its
+page says so. It is no dead end: the guest gives dates and party once (dates
+from a search come along) and gets
+
+- a message to the hotel, written out, to send from their own WhatsApp or SMS
+  (mobile numbers we have confirmed), or to read out when calling. We send
+  nothing and keep no dates; it is called a question, never a booking;
+- up to three hotels that can be booked online now: within 15 km when the
+  hotel's place was checked, otherwise in its town, and with dates only those
+  with a room for the whole stay.
+
+"Asked for a room" is counted for each hotel under Visitors in the console and
+in its download: a number to show a hotel that hasn't joined yet.
+
 ### When something is wrong (T241)
 
 - **Messages to guests** are taken in the database before they are sent, so
