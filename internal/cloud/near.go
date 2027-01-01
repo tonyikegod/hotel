@@ -115,12 +115,17 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		} else if known && accuracy <= 500 {
 			// Never infer a neighbourhood from hotel stock. Use named polygons
 			// when available, or a clearly approximate town suggestion.
-			ix := offlineBoundaries()
-			out.Location = ix.locate(lat, lng, accuracy)
+			if indexed := indexedGeographyAt(); indexed != nil {
+				out.Location, _ = indexed.locate(r.Context(), lat, lng, accuracy)
+			} else {
+				ix := offlineBoundaries()
+				out.Location = ix.locate(lat, lng, accuracy)
+				if out.Location == nil && len(ix) == 0 {
+					out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy)
+				}
+			}
 			if out.Location != nil {
 				out.Around = s.hotelsAroundMapped(r.Context(), out.Location)
-			} else if len(ix) == 0 {
-				out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy)
 			}
 		}
 	}
