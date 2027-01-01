@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -74,11 +73,11 @@ func CheckPassword(stored, password string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-var nobody = sync.OnceValue(func() string { h, _ := HashSecret("nobody has this password"); return h })
-
 // CheckNobody does the work of CheckPassword for a login that doesn't exist,
 // so that the time an answer takes doesn't say which logins do.
-func CheckNobody(password string) { CheckPassword(nobody(), password) }
+func CheckNobody(password string) {
+	pbkdf2.Key(sha256.New, password, make([]byte, 16), Iterations, 32)
+}
 
 // RandomToken returns n random bytes, base64url encoded.
 func RandomToken(n int) string {

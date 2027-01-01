@@ -68,7 +68,6 @@ func TestSignInTimeSaysNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin(t, s, "boss@x.example", "super")
-	auth.CheckNobody("x")                                    // made once
 	s.control.db.Exec(`UPDATE admins SET pass_hash=?`, hash) // as strong as in real life
 	least := func(f func()) time.Duration {
 		best := time.Hour
