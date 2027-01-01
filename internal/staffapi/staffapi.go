@@ -501,7 +501,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	ip := "ip|" + a.o.ClientIP(r)
+	ip := "ip|" + auth.Network(a.o.ClientIP(r))
 	if wait := a.o.LoginFails.Wait(ip); wait > 0 {
 		websec.TooMany(w, wait)
 		return

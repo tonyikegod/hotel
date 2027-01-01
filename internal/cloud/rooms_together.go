@@ -307,7 +307,7 @@ func (s *Server) bookRooms(w http.ResponseWriter, r *http.Request, t Tenant, pre
 		}
 		again(msg, statusFor(err))
 	}
-	if !s.limiter.allow("book|" + t.Slug + "|" + s.clientIP(r)) {
+	if !s.limiter.allow("book|" + t.Slug + "|" + s.network(r)) {
 		again("Too many booking attempts. Please wait a minute or call the hotel.", http.StatusTooManyRequests)
 		return
 	}

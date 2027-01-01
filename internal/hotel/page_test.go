@@ -179,9 +179,18 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	// it, and upgrade.
 	db, _ = store.Open(path)
 	db.Exec(`DELETE FROM schema_migrations WHERE name >= '0036'`)
+	// 0050: remove the override columns when recreating the old schema.
+	for _, q := range []string{`ALTER TABLE power_devices DROP COLUMN override_until`, `ALTER TABLE power_devices DROP COLUMN override_on`, `ALTER TABLE power_settings DROP COLUMN auto_correct`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("restore old power schema: %v", err)
+		}
+	}
 	for _, n := range []string{"bookings_status", "bookings_check_out", "bookings_guest_stay", "bookings_checked_in_at", "bookings_checked_out_at",
 		"order_lines_working", "orders_open_staff"} {
 		db.Exec(`DROP INDEX IF EXISTS ` + n)
+	}
+	for _, q := range []string{`TRIGGER stock_marks_move_late`, `TRIGGER stock_marks_move`, `TABLE stock_marks`, `TABLE stock_marks_changed`} { // 0049
+		db.Exec(`DROP ` + q)
 	}
 	for _, q := range []string{`DROP INDEX orders_sold`, `DROP INDEX order_payments_of`, `DROP INDEX order_payments_taken`, `DROP INDEX stock_journal_held`, // 0048
 		`CREATE INDEX order_payments_order ON order_payments (order_id)`, `CREATE INDEX order_payments_created ON order_payments (created_at)`} {
@@ -230,6 +239,10 @@ func TestUpgradeFromBeforeBookingIndexes(t *testing.T) {
 	defer h.Close()
 	if got, err := h.GetBooking(ctx, b.Ref); err != nil || got.TotalKobo != b.TotalKobo {
 		t.Fatalf("booking after upgrade: %+v %v", got, err)
+	}
+	var autoCorrect bool
+	if err := h.db.QueryRow(`SELECT auto_correct FROM power_settings WHERE id=1`).Scan(&autoCorrect); err != nil || !autoCorrect {
+		t.Fatalf("power correction default after upgrade: %v, %v", autoCorrect, err)
 	}
 	var n int
 	h.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'bookings_%' AND name IN ('bookings_status', 'bookings_check_out', 'bookings_guest_stay', 'bookings_checked_in_at', 'bookings_checked_out_at')`).Scan(&n)

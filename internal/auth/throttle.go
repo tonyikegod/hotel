@@ -19,7 +19,16 @@ type Throttle struct {
 
 	mu   sync.Mutex
 	keys map[string]*fails
+
+	swept time.Time
 }
+
+// Above tidyAt keys, old ones are forgotten now and then; above mostKeys one
+// goes for each new one, so a flood can't use up the memory.
+const (
+	tidyAt   = 20_000
+	mostKeys = 100_000
+)
 
 type fails struct {
 	start time.Time
@@ -58,7 +67,8 @@ func (t *Throttle) Fail(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
-	if len(t.keys) > 50_000 {
+	if len(t.keys) > tidyAt && now.Sub(t.swept) > t.Window/10 {
+		t.swept = now
 		for k, f := range t.keys {
 			if now.Sub(f.start) > t.Window {
 				delete(t.keys, k)
@@ -67,6 +77,12 @@ func (t *Throttle) Fail(key string) {
 	}
 	f := t.keys[key]
 	if f == nil || now.Sub(f.start) > t.Window {
+		if f == nil && len(t.keys) >= mostKeys {
+			for k := range t.keys {
+				delete(t.keys, k)
+				break
+			}
+		}
 		t.keys[key] = &fails{start: now, n: 1}
 		return
 	}

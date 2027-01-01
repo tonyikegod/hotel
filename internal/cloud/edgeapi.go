@@ -26,7 +26,7 @@ func (s *Server) edgeAuth(next func(http.ResponseWriter, *http.Request, Tenant))
 }
 
 func (s *Server) edgePair(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("pair|" + s.clientIP(r)) {
+	if !s.limiter.allow("pair|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}
@@ -47,6 +47,7 @@ func (s *Server) edgePair(w http.ResponseWriter, r *http.Request) {
 func (s *Server) edgePoll(w http.ResponseWriter, r *http.Request, t Tenant) {
 	s.noteSeen(r.Context(), t.ID)
 	s.hub.Told(t.ID, r.URL.Query().Get(link.PollSeq))
+	s.noteTroubles(r.Context(), t, r.URL.Query().Get(link.PollTrouble))
 	reqs := s.hub.Poll(r.Context(), t.ID, s.cfg.PollWait)
 	if reqs == nil {
 		reqs = []link.Request{}
@@ -83,8 +84,18 @@ func (s *Server) edgeState(w http.ResponseWriter, r *http.Request, t Tenant) {
 }
 
 func (s *Server) edgeChanges(w http.ResponseWriter, r *http.Request, t Tenant) {
+	// After an outage every hotel sends what it did meanwhile at once. Only so
+	// much of it is read into memory at a time; the others wait their turn, or
+	// are told to come back, and keep their changes until we say we have them.
+	done, ok := s.pushes.enter(r.Context(), r.ContentLength)
+	if !ok {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "busy", "error": "many hotels are sending at once; this one's turn comes in a moment"})
+		return
+	}
+	defer done()
 	var batch link.ChangeBatch
-	if err := readJSON(w, r, &batch, 16<<20); err != nil {
+	if err := readJSON(w, r, &batch, maxPush); err != nil {
 		s.writeErr(w, err)
 		return
 	}

@@ -79,7 +79,7 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, e)
 		return
 	}
-	if !s.guideLimit.allow(s.clientIP(r)) {
+	if !s.guideLimit.allow(s.network(r)) {
 		w.Header().Set("Retry-After", "60")
 		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
 		return

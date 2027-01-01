@@ -188,6 +188,9 @@ func (c *Control) CheckOwner(ctx context.Context, email, password string) (owner
 	var hash string
 	err = c.db.QueryRowContext(ctx, `SELECT id, tenant_id, pass_hash,version FROM owners WHERE email = ? OR phone = ?`,
 		strings.ToLower(strings.TrimSpace(email)), mobile(email)).Scan(&ownerID, &tenantID, &hash, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		auth.CheckNobody(password)
+	}
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !auth.CheckPassword(hash, password)) {
 		return 0, 0, 0, bad("wrong phone, email or password")
 	}

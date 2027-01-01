@@ -99,6 +99,9 @@ hotels run. 60 rooms, 100,000 entries a year:
 | Who is late, 100,000 open bills | 345 ms (was 1.4 s) | 485 ms (was 1.7 s) | 100 ms: **not met** |
 | Goods without a bill | under 1 ms | under 1 ms | 100 ms |
 
+Both reports that missed their aim were made quicker on 1 January 2027: see
+[the newer figures](failure-register-t243.md).
+
 A million movements without one signed count is several years of a busy bar.
 Signing a count each month keeps it to that month. 100,000 bills all unpaid is
 far more than a hotel has. Nothing was loosened to get these figures. Memory

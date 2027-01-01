@@ -39,7 +39,7 @@ func (s *Server) drivingRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !s.limiter.allow("route|" + s.clientIP(r)) {
+	if !s.limiter.allow("route|" + s.network(r)) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}

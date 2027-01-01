@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hms/internal/auth"
 )
 
 // crawlerNames are the names a real search engine's address looks up to.
@@ -110,7 +112,7 @@ func (c *crawlerCheck) confirmed(ctx context.Context, ip string, now time.Time) 
 // pageAllowed is the directory's limit on how fast one address may read:
 // the usual allowance, or a search engine's once it is confirmed.
 func (s *Server) pageAllowed(ctx context.Context, ip, agent string) bool {
-	if s.guideLimit.allow(ip) {
+	if s.guideLimit.allow(auth.Network(ip)) {
 		return true
 	}
 	if !saysCrawler(agent) || !s.crawlers.confirmed(ctx, ip, s.now()) {

@@ -210,7 +210,7 @@ func (s *Server) visitRoutes(m *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		if s.guideLimit.allow("tap|" + s.clientIP(r)) {
+		if s.guideLimit.allow("tap|" + s.network(r)) {
 			if _, err := s.guide.Get(r.Context(), id); err == nil {
 				s.did(r, label, r.PathValue("what"), id)
 			}

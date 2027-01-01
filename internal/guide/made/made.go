@@ -187,3 +187,9 @@ func FillNamed(db *sql.DB, n int, key func(string) string) error {
 	_, err := db.Exec(`UPDATE meta SET v=v+1 WHERE k='rev'`)
 	return err
 }
+
+// Fourth is from the kinds of search in the owner's brief of January 2027,
+// written and saved before search was touched again (T243).
+//
+//go:embed fourth.txt
+var Fourth string

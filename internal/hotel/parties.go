@@ -874,20 +874,26 @@ func companyCharges(q queryer, booking int64) ([]CompanyCharge, error) {
 // ---- the books ----
 
 func (h *Hotel) partyEntries(q queryer, _ []taxRule, from, to, _, _ string) ([]JournalEntry, error) {
-	return partyRows(q, `d.id, d.number, d.kind, d.date, d.kobo, d.held_kobo, d.account, d.their_ref, d.memo, p.kind, p.name, p.control, COALESCE(b.ref, '')`, `ORDER BY d.id`, from, to)
+	return partyRows(q, `d.id, d.number, d.kind, d.date, d.kobo, d.held_kobo, d.account, d.their_ref, d.memo, p.kind, p.name, p.control, COALESCE(b.ref, '')`,
+		`(SELECT * FROM party_docs WHERE `+postedDocs+`)`, `ORDER BY d.id`, from, to)
 }
 
 // partyTotals is partyEntries for adding up only: records that are alike on a
 // day are one entry (books_totals.go).
 func (h *Hotel) partyTotals(q queryer, _ []taxRule, from, to, _, _ string) ([]JournalEntry, error) {
 	return partyRows(q, `MIN(d.id), '', d.kind, d.date, SUM(d.kobo), SUM(d.held_kobo), d.account, '', '', p.kind, '', p.control, COALESCE(b.ref, '')`,
+		`(SELECT MIN(id) AS id, party_id, kind, date, SUM(kobo) AS kobo, SUM(held_kobo) AS held_kobo, account, booking_id
+			FROM party_docs INDEXED BY party_docs_days WHERE `+postedDocs+` GROUP BY date, kind, account, party_id, booking_id)`,
 		`GROUP BY d.date, d.kind, d.account, p.kind, p.control, b.ref ORDER BY 1`, from, to)
 }
 
-func partyRows(q queryer, cols, how, from, to string) ([]JournalEntry, error) {
+// postedDocs are the records the books take from here; the rest are entered
+// elsewhere, as an expense or an opening balance.
+const postedDocs = `status = 'approved' AND kind != 'opening' AND expense_id = 0 AND date >= ? AND date < ?`
+
+func partyRows(q queryer, cols, docs, how, from, to string) ([]JournalEntry, error) {
 	rows, err := q.Query(`SELECT `+cols+`
-		FROM party_docs d JOIN ledger_parties p ON p.id = d.party_id LEFT JOIN bookings b ON b.id = d.booking_id
-		WHERE d.status = 'approved' AND d.kind != 'opening' AND d.expense_id = 0 AND d.date >= ? AND d.date < ? `+how, from, to)
+		FROM `+docs+` d JOIN ledger_parties p ON p.id = d.party_id LEFT JOIN bookings b ON b.id = d.booking_id `+how, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -1005,54 +1011,93 @@ func (h *Hotel) PartyAges(ctx context.Context, kind, asOf string) (PartyAges, er
 		return r, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`WITH docs AS (SELECT * FROM party_docs WHERE status = 'approved' AND date <= ?1),
-		used AS (SELECT a.from_doc, a.to_doc, a.kobo FROM party_allocs a JOIN docs f ON f.id = a.from_doc JOIN docs t ON t.id = a.to_doc WHERE a.undone = 0),
-		gone AS (SELECT to_doc AS id, SUM(kobo) AS kobo FROM used GROUP BY 1 UNION ALL SELECT from_doc, SUM(kobo) FROM used GROUP BY 1),
-		late AS (SELECT d.party_id, d.kind, d.due_date, d.disputed != '' AS disputed, SUM(d.kobo - COALESCE(g.kobo, 0)) AS open
-			FROM docs d LEFT JOIN gone g ON g.id = d.id GROUP BY 1, 2, 3, 4)
-		SELECT p.id, p.name, p.control, l.kind, l.due_date, l.disputed, l.open
-		FROM late l JOIN ledger_parties p ON p.id = l.party_id WHERE p.kind = ?2 AND l.open != 0 ORDER BY lower(p.name), p.id`, asOf, kind)
+	// The database adds the columns up, so a few rows an account come back
+	// however many bills there are. The records come from one index; what
+	// settled them is taken off after.
+	column := func(d string) string {
+		return `CASE WHEN ` + d + `.kind NOT IN ('charge','bill','opening') THEN 5 WHEN ` + d + `.disputed != '' THEN 6
+			WHEN ` + d + `.due_date = '' OR ` + d + `.due_date >= ?1 THEN 0 WHEN ` + d + `.due_date >= ?2 THEN 1 WHEN ` + d + `.due_date >= ?3 THEN 2 WHEN ` + d + `.due_date >= ?4 THEN 3 ELSE 4 END`
+	}
+	days := []any{asOf, addDays(asOf, -30), addDays(asOf, -60), addDays(asOf, -90)}
+	owes := map[int64]*PartyAge{}
+	put := func(party, column, kobo int64) {
+		a := owes[party]
+		if a == nil {
+			a = &PartyAge{}
+			owes[party] = a
+		}
+		*[]*int64{&a.NotDue, &a.Days30, &a.Days60, &a.Days90, &a.Older, &a.Unused, &a.Disputed}[column] += kobo
+		if column == 5 {
+			kobo = -kobo
+		}
+		a.Total += kobo
+	}
+	over := func(day string) string { // bills that were due before a day
+		return `COALESCE(SUM(d.kobo) FILTER (WHERE d.due_date < ` + day + ` AND d.due_date != ''), 0)`
+	}
+	rows, err := tx.Query(`SELECT d.party_id, d.kind, d.disputed, SUM(d.kobo), `+over("?1")+`, `+over("?2")+`, `+over("?3")+`, `+over("?4")+`
+		FROM party_docs d INDEXED BY party_docs_ages
+		WHERE d.status = 'approved' AND d.date <= ?1 GROUP BY d.party_id, d.kind, d.disputed`, days...) // in the order of the index; the other kind of account is left out below
 	if err != nil {
 		return r, err
 	}
 	defer rows.Close()
-	at := map[int64]int{}
 	for rows.Next() {
-		var a PartyAge
-		var docKind, due string
-		var disputed bool
-		var open int64
-		if err := rows.Scan(&a.ID, &a.Name, &a.Control, &docKind, &due, &disputed, &open); err != nil {
+		var party, all, late, late30, late60, late90 int64
+		var kind, disputed string
+		if err := rows.Scan(&party, &kind, &disputed, &all, &late, &late30, &late60, &late90); err != nil {
 			return r, err
 		}
-		a.Total = open
-		late := 0
-		if due != "" {
-			late = daysBetween(due, asOf)
-		}
 		switch {
-		case !(PartyDoc{Kind: docKind}).bill():
-			a.Unused, a.Total = open, -open
-		case disputed:
-			a.Disputed = open
-		case late <= 0:
-			a.NotDue = open
-		case late <= 30:
-			a.Days30 = open
-		case late <= 60:
-			a.Days60 = open
-		case late <= 90:
-			a.Days90 = open
+		case !(PartyDoc{Kind: kind}).bill():
+			put(party, 5, all)
+		case disputed != "":
+			put(party, 6, all)
 		default:
-			a.Older = open
+			for i, kobo := range []int64{all - late, late - late30, late30 - late60, late60 - late90, late90} {
+				put(party, int64(i), kobo)
+			}
 		}
-		i, ok := at[a.ID]
-		if !ok {
-			i, at[a.ID] = len(r.Rows), len(r.Rows)
-			r.Rows = append(r.Rows, PartyAge{ID: a.ID, Name: a.Name, Control: a.Control})
+	}
+	if err := rows.Err(); err != nil {
+		return r, err
+	}
+	rows.Close()
+	rows, err = tx.Query(`SELECT f.party_id, `+column("f")+`, t.party_id, `+column("t")+`, SUM(a.kobo)
+		FROM party_allocs a CROSS JOIN party_docs f ON f.id = a.from_doc CROSS JOIN party_docs t ON t.id = a.to_doc
+		WHERE a.undone = 0 AND f.status = 'approved' AND f.date <= ?1 AND t.status = 'approved' AND t.date <= ?1
+		GROUP BY 1, 2, 3, 4`, days...)
+	if err != nil {
+		return r, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var from, fromColumn, to, toColumn, kobo int64
+		if err := rows.Scan(&from, &fromColumn, &to, &toColumn, &kobo); err != nil {
+			return r, err
 		}
-		r.Rows[i].add(a)
-		r.Total.add(a)
+		put(from, fromColumn, -kobo)
+		put(to, toColumn, -kobo)
+	}
+	if err := rows.Err(); err != nil {
+		return r, err
+	}
+	rows.Close()
+	rows, err = tx.Query(`SELECT id, name, control FROM ledger_parties WHERE kind = ? ORDER BY lower(name), id`, kind)
+	if err != nil {
+		return r, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a PartyAge
+		if err := rows.Scan(&a.ID, &a.Name, &a.Control); err != nil {
+			return r, err
+		}
+		if o := owes[a.ID]; o != nil && *o != (PartyAge{}) {
+			a.add(*o)
+			r.Total.add(a)
+			r.Rows = append(r.Rows, a)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return r, err
@@ -1060,7 +1105,7 @@ func (h *Hotel) PartyAges(ctx context.Context, kind, asOf string) (PartyAges, er
 	rows.Close()
 
 	mark := addDays(asOf, 1)
-	pos, err := h.positions(tx, []string{mark}, "", mark, nil)
+	pos, err := h.positionsWith(tx, []string{mark}, "", mark, h.totals, nil)
 	if err != nil {
 		return r, err
 	}

@@ -49,7 +49,7 @@ func (s *Server) photoDraft(r *http.Request) (id, raw string, d draft, ok bool) 
 }
 
 func (s *Server) signupPhotoUpload(w http.ResponseWriter, r *http.Request) {
-	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" || !s.limiter.allow("signup-photo|"+s.clientIP(r)) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" || !s.limiter.allow("signup-photo|"+s.network(r)) {
 		http.Error(w, "Try again later", http.StatusTooManyRequests)
 		return
 	}

@@ -176,6 +176,7 @@ func (p *stockPool) giveBack(m stockMoveRow) (kobo int64, exact, known bool) {
 }
 
 // apply works one movement out. in says it belongs to the period reported.
+// When what it does changes, so must stockMarkRules (stockmarks.go).
 func (p *stockPool) apply(m stockMoveRow, in bool) {
 	if p.why != "" || m.units == 0 || m.kind == "transfer" || m.kind == "dispatch" {
 		return
@@ -731,6 +732,8 @@ func (h *Hotel) StockDeliveries(ctx context.Context, missing bool, page, size in
 		if err != nil {
 			return Paged[StockToCost]{}, err
 		}
+		tx.Rollback()
+		h.saveStockMarks(ctx, v)
 		for _, p := range v.pools {
 			if p.why == stockNoCost {
 				ids = append(ids, fmt.Sprint(p.move))
@@ -805,11 +808,53 @@ type stockValues struct {
 	pools    map[int64]*stockPool
 	moves    int
 	starts   string // the first signed count
+
+	// For the next report to go on from (stockmarks.go).
+	marks   []stockMark
+	changed int64 // what marks were worked out from, as it was
+	marked  bool  // this one went on from a mark itself
 }
 
 // stockValues replays the movements from the last count signed before the
-// period up to the end of it.
+// period up to the end of it, or from a note of them when there is one. The
+// caller keeps the new notes once it has stopped reading.
 func (h *Hotel) stockValues(q queryer, from, to string) (stockValues, error) {
+	v, err := h.stockValuesFrom(q, from, to, true)
+	if err != nil || !v.marked {
+		return v, err
+	}
+	// Should a note ever be wrong, what it leads to doesn't add up or isn't what
+	// the store holds. Then nothing of it is used.
+	right := true
+	for _, p := range v.pools {
+		right = right && p.why != stockDiffers && (p.why != "" || p.flow.balances())
+	}
+	if right && to > h.Today() {
+		rows, err := q.Query(`SELECT id, CAST(round(on_hand * 1000) AS INTEGER) FROM stock_items`)
+		if err != nil {
+			return v, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, held int64
+			if err := rows.Scan(&id, &held); err != nil {
+				return v, err
+			}
+			p := v.pools[id]
+			right = right && (p == nil || p.why != "" || p.Units == held)
+		}
+		if err := rows.Err(); err != nil {
+			return v, err
+		}
+		rows.Close()
+	}
+	if !right {
+		return h.stockValuesFrom(q, from, to, false)
+	}
+	return v, nil
+}
+
+func (h *Hotel) stockValuesFrom(q queryer, from, to string, marks bool) (stockValues, error) {
 	v := stockValues{from: from, to: to, pools: map[int64]*stockPool{}}
 	signed, err := stockOpenings(q, `status = 'approved' AND date < ? ORDER BY after_id, id`, to)
 	if err != nil || len(signed) == 0 {
@@ -877,15 +922,53 @@ func (h *Hotel) stockValues(q queryer, from, to string) (stockValues, error) {
 		}
 		return nil
 	}
-	if err := open(signed[0]); err != nil {
-		return v, err
-	}
 	next, after := signed[1:], signed[0].after
-	if signed[0].Date >= v.from {
-		begin()
-	}
 	fromUTC, _ := h.dayBoundsUTC(v.from)
 	toUTC, _ := h.dayBoundsUTC(to)
+	now := stockMark{opening: signed[0].ID} // the last movement applied
+	if marks {
+		if err := q.QueryRow(`SELECT n FROM stock_marks_changed`).Scan(&v.changed); err != nil {
+			return v, err
+		}
+		m, pools, err := stockMarkFor(q, signed[0], next, v, fromUTC, toUTC)
+		if err != nil {
+			return v, err
+		}
+		if m != nil {
+			v.pools, v.moves, v.marked, after, begun = pools, m.moves, true, m.last, m.from != ""
+			now.last, now.maxDate, now.moves = m.last, m.maxDate, m.moves
+		}
+	}
+	if !v.marked {
+		if err := open(signed[0]); err != nil {
+			return v, err
+		}
+		if signed[0].Date >= v.from {
+			begin()
+		}
+	}
+	every, noted, opened := stockMarkEvery, now.moves, false
+	if marks {
+		var newest int64
+		if err := q.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM stock_journal`).Scan(&newest); err != nil {
+			return v, err
+		}
+		every = max(every, (newest-signed[0].after)/stockMarksKept)
+	}
+	// note keeps what is worked out so far, if it saves the next report enough.
+	note := func(least int64) {
+		if !marks || opened || int64(now.moves-noted) < least {
+			return
+		}
+		noted = now.moves
+		m := now
+		if begun {
+			m.from = fromUTC
+		}
+		if m.state = stockStateOf(v.pools); len(m.state) <= stockMarkMost {
+			v.marks = append(v.marks, m)
+		}
+	}
 	rows, err := q.Query(`SELECT j.id, j.item_id, j.department_id, j.units, j.kind, j.ref, j.created_at, c.kobo,
 			CASE WHEN j.created_at >= ? AND j.ref LIKE 'ORD-%' THEN COALESCE((SELECT outlet_id FROM orders WHERE ref = j.ref), 0) ELSE 0 END
 		FROM stock_journal j LEFT JOIN stock_costs c ON c.journal_id = j.id AND c.undone = 0
@@ -901,13 +984,18 @@ func (h *Hotel) stockValues(q queryer, from, to string) (stockValues, error) {
 				if err := open(next[0]); err != nil {
 					return err
 				}
-				next = next[1:]
+				next, opened = next[1:], true
 			}
 			in := m.date >= fromUTC
-			if in {
+			if in && !begun {
+				note(stockMarkLeast)
 				begin()
 			}
 			pool(m.item).apply(m, in)
+			now.last, now.maxDate, now.moves = m.id, max(now.maxDate, m.date), now.moves+1
+			if !begun {
+				note(every)
+			}
 		}
 		v.moves += len(list)
 		list = list[:0]
@@ -935,6 +1023,7 @@ func (h *Hotel) stockValues(q queryer, from, to string) (stockValues, error) {
 	if err := flush(); err != nil {
 		return v, err
 	}
+	note(stockMarkLeast)
 	for _, o := range next {
 		if err := open(o); err != nil {
 			return v, err
@@ -1041,6 +1130,10 @@ func (h *Hotel) StockValued(ctx context.Context, from, to string) (StockValue, e
 	if err != nil {
 		return out, err
 	}
+	defer func() { // after everything is read: one connection may be all there is
+		tx.Rollback()
+		h.saveStockMarks(ctx, v)
+	}()
 	out.Starts, out.Moves = v.starts, v.moves
 	if out.Starts == "" {
 		return out, nil

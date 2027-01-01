@@ -38,7 +38,7 @@ func (s *Server) ownerAuth(next func(http.ResponseWriter, *http.Request, Tenant)
 }
 
 func (s *Server) ownerLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("login|" + s.clientIP(r)) {
+	if !s.limiter.allow("login|" + s.network(r)) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
 		return
 	}
@@ -126,6 +126,8 @@ func (s *Server) ownerStatus(w http.ResponseWriter, r *http.Request, t Tenant) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"setup":              setup,
 		"cancels_to_check":   len(asks),
+		"pc_troubles":        s.ownerTroubles(r.Context(), t), // T241
+		"unreached":          s.unreached(r.Context(), t.ID),
 		"help_to_answer":     s.helpToAnswer(r.Context(), t.ID), // T188
 		"transfers_to_check": toCheck,
 		"job_apps_new":       s.newJobApps(r.Context(), t.ID), // T137

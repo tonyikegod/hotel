@@ -274,6 +274,7 @@ function owner() {
       if (o.urgent_faults) out.push({ cls: 'bad', text: n(o.urgent_faults, 'urgent repair is', 'urgent repairs are') + ' open.' });
       if (o.out_of_order) out.push({ cls: 'warn', text: n(o.out_of_order, 'room is', 'rooms are') + ' out of order and can’t be sold.', tab: 'rooms', link: 'See rooms' });
       if (o.open_shifts) out.push({ cls: 'info', text: n(o.open_shifts, 'cash shift is', 'cash shifts are') + ' still open.', tab: 'shifts', link: 'See shifts' });
+      if (s && s.unreached && s.unreached.length) out.push({ cls: 'bad', text: 'No SMS or email could reach the guest of ' + (s.unreached.length === 1 ? 'booking ' : 'bookings ') + s.unreached.slice(0, 3).join(', ') + (s.unreached.length > 3 ? ' and ' + (s.unreached.length - 3) + ' more' : '') + '. Please call them.', tab: 'bookings', link: 'See bookings' });
       if (s && s.tenant.mode === 'edge' && !s.online) out.push({ cls: 'warn', text: 'The hotel computer is offline, so these figures stop at the last time it was online and guests can’t book online.' });
       return out;
     },

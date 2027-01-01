@@ -108,21 +108,8 @@ func (s *Server) health(ctx context.Context) (list []check) {
 		add("Database", "ok", "Answering. "+size(used)+" for the platform and the directory.")
 	}
 
-	var waiting, failed int
-	var oldest string
-	count(s.control.db, &waiting, `SELECT count(*) FROM guest_outbox WHERE status='waiting'`)
-	count(s.control.db, &oldest, `SELECT coalesce(min(created_at),'') FROM guest_outbox WHERE status='waiting'`)
-	count(s.control.db, &failed, `SELECT count(*) FROM guest_outbox WHERE status='failed' AND updated_at>=?`, stamp(now.Add(-24*time.Hour)))
-	text := fmt.Sprintf("%d waiting, %d given up on in the last 24 hours.", waiting, failed)
-	state := "ok"
-	if t, err := time.Parse(time.RFC3339, oldest); failed > 0 || err == nil && now.Sub(t) > time.Hour {
-		state = "warn"
-	}
-	if failed >= 10 {
-		state = "bad"
-	}
-	add("Messages to guests", state, text+" Each is tried 9 times over about 10 hours.")
-
+	list = append(list, s.computersCheck(ctx, now))
+	list = append(list, s.guests.check(ctx, now))
 	list = append(list, s.alerts.check(ctx, now))
 
 	var stuck, refunds int
@@ -130,7 +117,7 @@ func (s *Server) health(ctx context.Context) (list []check) {
 	count(s.control.db, &refunds, `SELECT count(*) FROM payments WHERE status='refund_needed' AND refunded_kobo<amount_kobo`)
 	var odd int
 	count(s.control.db, &odd, `SELECT count(*) FROM payments WHERE problem!=''`)
-	state = "ok"
+	state := "ok"
 	if stuck+refunds+odd > 0 {
 		state = "warn"
 	}
@@ -207,18 +194,102 @@ func (s *Server) adminHealth(w http.ResponseWriter, r *http.Request, a Admin) {
 	writeJSON(w, http.StatusOK, map[string]any{"system": s.system(r.Context()), "checks": s.health(r.Context()), "switches": s.switches(), "errors": errs, "started": stamp(s.startedAt), "build": assetBuild})
 }
 
-// watchHealth tells the platform's owner when something turns bad, at most
-// once a day for each thing.
+const (
+	healthEvery = 5 * time.Minute  // how often the platform looks at itself
+	healthFine  = 10 * time.Minute // how long something must be well again to say so
+)
+
+// healthLoop looks a minute after the start, then every few minutes, so a
+// full disk or a stopped SMS account is told within minutes (T241).
+func (s *Server) healthLoop(ctx context.Context) {
+	wait := time.Minute
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = healthEvery
+		s.watchHealth(ctx)
+	}
+}
+
+// watchHealth tells the platform's owner when something turns bad, again
+// once a day while it stays bad, and when it is over. What was told is kept
+// in the database: a restart repeats nothing and forgets nothing. Nothing is
+// called told until it is in the queue.
 func (s *Server) watchHealth(ctx context.Context) {
-	for _, c := range s.health(ctx) {
-		if c.State != "bad" || s.backups == nil && c.Name == "Nightly backup" { // off on purpose
+	if b := s.bot(); b.chat == "" || !b.enabled() {
+		return // nobody to tell
+	}
+	if err := s.tellHealth(ctx, s.health(ctx)); err != nil && ctx.Err() == nil {
+		s.log.Error("health warnings", "err", err)
+	}
+}
+
+func (s *Server) tellHealth(ctx context.Context, list []check) error {
+	type row struct{ since, told, fine string }
+	rows, err := s.control.db.QueryContext(ctx, `SELECT name,since,told_at,fine_at FROM health_told`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	told := map[string]row{}
+	for rows.Next() {
+		var name string
+		var r row
+		if err := rows.Scan(&name, &r.since, &r.told, &r.fine); err != nil {
+			return err
+		}
+		told[name] = r
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	now := s.now()
+	ago := func(at string) time.Duration {
+		t, _ := time.Parse(time.RFC3339, at)
+		return now.Sub(t)
+	}
+	set := func(query string, args ...any) error {
+		_, err := s.control.db.ExecContext(ctx, query, args...)
+		return err
+	}
+	for _, c := range list {
+		if s.backups == nil && c.Name == "Nightly backup" { // off on purpose
 			continue
 		}
-		if at := s.told[c.Name]; time.Since(at) > 24*time.Hour {
-			s.told[c.Name] = time.Now()
-			s.notifyPlatform(ctx, Brand()+" needs attention. "+c.Name+": "+c.Text)
+		was, known := told[c.Name]
+		switch {
+		case c.State == "bad" && (!known || ago(was.told) > 24*time.Hour):
+			if !known {
+				was.since = stamp(now)
+			}
+			if err := s.tellPlatformOnce("bad|"+c.Name+"|"+was.since+"|"+stamp(now), Brand()+" needs attention. "+c.Name+": "+c.Text); err != nil {
+				return err
+			}
+			if err := set(`INSERT INTO health_told(name,since,told_at) VALUES(?1,?2,?3) ON CONFLICT(name) DO UPDATE SET told_at=?3,fine_at=''`, c.Name, was.since, stamp(now)); err != nil {
+				return err
+			}
+		case c.State == "bad" && was.fine != "":
+			if err := set(`UPDATE health_told SET fine_at='' WHERE name=?`, c.Name); err != nil {
+				return err
+			}
+		case c.State != "bad" && known && was.fine == "":
+			if err := set(`UPDATE health_told SET fine_at=? WHERE name=?`, stamp(now), c.Name); err != nil {
+				return err
+			}
+		case c.State != "bad" && known && ago(was.fine) >= healthFine:
+			if err := s.tellPlatformOnce("fine|"+c.Name+"|"+was.since, Brand()+": "+c.Name+" is no longer in trouble. "+c.Text); err != nil {
+				return err
+			}
+			if err := set(`DELETE FROM health_told WHERE name=?`, c.Name); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // ---- errors, kept in memory for the console ----
