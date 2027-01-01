@@ -106,6 +106,9 @@ func (rc receipt) ShareURL() string {
 
 // VerifyQR renders a separate verification capability, never the private token.
 func (rc receipt) VerifyQR() template.HTML {
+	if rc.VerifyURL == "" {
+		return ""
+	}
 	svg, _ := qr.SVG(rc.VerifyURL)
 	return template.HTML(svg)
 }
@@ -162,8 +165,6 @@ func (s *Server) receipt(ctx context.Context, token string) (receipt, error) {
 	if rc.Contact.HasLogo {
 		_, rc.Logo, _ = h.LogoImage(ctx)
 	}
-	rc.VerifyURL = strings.TrimRight(s.cfg.PublicURL, "/") + "/v/" + receiptVerificationCode(s.cfg.Secret, tenant, ref, token)
-	rc.Fingerprint = receiptFingerprint(s.cfg.Secret, rc)
 	return rc, nil
 }
 
@@ -185,6 +186,9 @@ func (s *Server) receiptPage(w http.ResponseWriter, r *http.Request, token strin
 		}
 		s.page(w, http.StatusNotFound, "message", map[string]any{"Title": "Receipt not found", "Text": "Check the link in your message. If you have just paid, wait a minute and try again, or ask the hotel."})
 		return
+	}
+	if err := s.issueReceipt(r.Context(), &rc); err != nil {
+		s.log.Error("receipt not given a code", "err", err) // it is still shown, without one
 	}
 	if !asPDF {
 		if len(rc.Logo) > 0 {

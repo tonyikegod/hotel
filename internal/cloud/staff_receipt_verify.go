@@ -31,7 +31,9 @@ func (s *Server) verifyStaffReceipt(w http.ResponseWriter, r *http.Request, t Te
 	}
 	s.page(w, http.StatusOK, "staff_receipt_verify", map[string]any{
 		"Hotel": t.Name, "Issued": issued, "Edge": t.Mode == "edge", "Missing": false,
-		"Status": current.Status, "Amount": current.Amount, "Balance": current.Balance,
-		"Changed": issued.Fingerprint != current.Fingerprint, "Fingerprint": current.Fingerprint,
+		"Status": current.Status, "Amount": current.Amount,
+		// Only what this receipt is about. The booking's balance, the room or
+		// the hotel's logo can change without making the payment less true (T242).
+		"Changed": issued.Status != current.Status || issued.Amount != current.Amount,
 	})
 }

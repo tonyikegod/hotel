@@ -52,16 +52,10 @@ func TestReceiptShareOnlyIncludesPrivateLink(t *testing.T) {
 
 func TestReceiptVerificationAndHotelLogo(t *testing.T) {
 	secret := strings.Repeat("a", 40)
-	token := "ABCDEFGHJKMN"
-	code := receiptVerificationCode(secret, 17, "BK-123456", token)
-	tenant, ref, ok := parseReceiptVerificationCode(code)
-	if !ok || tenant != 17 || ref != "BK-123456" || strings.Contains(code, token) {
-		t.Fatal("verification code leaked private token or failed to parse")
-	}
-	if code == receiptVerificationCode(secret, 18, ref, token) ||
-		code == receiptVerificationCode(secret, tenant, "BK-654321", token) ||
-		code == receiptVerificationCode(secret, tenant, ref, "different-token") {
-		t.Fatal("verification not bound to hotel and receipt")
+	code := receiptCode(17, "BK-123456", receiptIssue{N: 40, Check: "abcdefgh-_ABCD12"})
+	tenant, ref, n, check, ok := parseReceiptCode(code)
+	if !ok || tenant != 17 || ref != "BK-123456" || n != 40 || check != "abcdefgh-_ABCD12" {
+		t.Fatal("verification code failed to parse")
 	}
 	rc := receipt{Tenant: Tenant{ID: tenant, Name: "Harbour Hotel", Slug: "harbour"}, Total: 50000, Paid: 50000}
 	rc.Booking.Ref = ref
