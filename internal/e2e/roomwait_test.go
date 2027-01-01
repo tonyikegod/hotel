@@ -44,7 +44,7 @@ func TestFullyBookedAndTelegramWait(t *testing.T) {
 
 	page := getPage(t, ts.URL+"/h/fullhouse/?check_in="+in+"&check_out="+today.AddDate(0, 0, 11).Format("2006-01-02"))
 	start := "https://t.me/TestHMSBot?start=w"
-	for _, want := range []string{"Fully booked for", "The first free night is", "?check_in=" + free, "Free again from", start} {
+	for _, want := range []string{"Fully booked for", "Your full stay can start from", "?check_in=" + free, "Free again from", start} {
 		if !strings.Contains(page, want) {
 			t.Errorf("sold-out page lacks %q", want)
 		}

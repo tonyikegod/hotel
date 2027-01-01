@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hms/internal/auth"
+	"hms/internal/guide"
 	"hms/internal/hotel"
 	"hms/internal/link"
 	"hms/internal/qr"
@@ -368,6 +369,27 @@ func (s *Server) hotelPage(w http.ResponseWriter, r *http.Request, t Tenant, pre
 			rooms[i] = galleryRoom{ID: o.ID, Name: o.Name, Rate: o.AvgNightKobo}
 		}
 		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, rooms, content.RoomPhotos) // T67; nil without photos
+	}
+	// Preserve the whole stay for recovery links, including group size.
+	// Never tell guests to switch hotels when the current one fits.
+	q := r.URL.Query()
+	q.Set("check_in", in)
+	q.Set("check_out", out)
+	q.Set("adults", strconv.Itoa(adults))
+	q.Set("children", strconv.Itoa(children))
+	if wanted, ok := s.stayWanted(q); ok && valid && err == nil {
+		data["RequestedRooms"] = wanted.Rooms
+		_, data["RequestedFacilities"] = guide.Wanted(q["has"])
+		suitable := false
+		for _, o := range opts {
+			if o.Free > 0 && o.Capacity >= adults+children {
+				suitable = true
+				break
+			}
+		}
+		if !open || !suitable || wanted.Rooms > 1 {
+			data["Recovery"] = s.recoverStay(t.ID, wanted, q["has"], open)
+		}
 	}
 	if g, _ := data["Gallery"].(*gallery); g == nil && len(content.HotelPhotos) > 0 { // no rooms to show: the hotel's own photos still do
 		data["Gallery"] = hotelGallery(prefix+"/", t.Name, content.HotelPhotos, nil, nil)
