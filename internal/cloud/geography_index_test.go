@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"math"
-	"reflect"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -94,7 +94,6 @@ func BenchmarkIndexedGeography(b *testing.B) {
 		}
 	}
 }
-
 
 func testFastGeometry(parts []boundaryPolygon) []byte {
 	raw := binary.LittleEndian.AppendUint32(nil, uint32(len(parts)))
