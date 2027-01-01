@@ -224,7 +224,7 @@ for(const b of document.querySelectorAll('.n-send')){
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
 function detected(r){
  const a=r.location;if(!a)return '';
- return [...new Set([a.neighbourhood,a.town,a.lga,a.state].filter(Boolean))].join(', ');
+ return [...new Set([a.neighbourhood||a.local_admin,a.town,a.lga,a.state].filter(Boolean))].join(', ');
 }
 function fill(r){
  const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000,area=detected(r);
