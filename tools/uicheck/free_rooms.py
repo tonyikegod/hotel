@@ -6,6 +6,7 @@ usage: free_rooms.py BASE CHECK_IN CHECK_OUT [FOLDER FOR PICTURES]
 """
 import os
 import sys
+from urllib.parse import urlparse, parse_qs
 
 from playwright.sync_api import sync_playwright
 
@@ -52,6 +53,10 @@ with sync_playwright() as p:
         look("search-map")
         page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2&has=pool")
         assert cards.count() == 1 and "Swimming pool" in cards.first.inner_text()
+        share = cards.first.locator("a.share").get_attribute("href")
+        message = parse_qs(urlparse(share).query)["text"][0]
+        expected = cards.first.locator("a.pic").get_attribute("href").split("?")[0]
+        assert message.endswith("\nMore: " + expected), message
         page.get_by_role("link", name="Remove filter: Swimming pool").click()
         assert cards.count() == 3
         if device == "phone":
