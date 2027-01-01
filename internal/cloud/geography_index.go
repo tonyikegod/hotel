@@ -1,8 +1,10 @@
 package cloud
 
 import (
+	"container/list"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"math"
@@ -20,9 +22,19 @@ const indexedGeoFile = "/var/lib/hms/geodata/nigeria-geography.db"
 // loading the entire national dataset. The R-tree returns only local boxes.
 type indexedGeography struct {
 	db    *sql.DB
+	fast  bool
 	mu    sync.Mutex
-	cache map[int64][]boundaryPolygon
+	cache map[int64]*list.Element
+	lru   list.List
 	bytes int
+}
+
+const geometryCacheBudget = 64 << 20
+
+type cachedGeometry struct {
+	id       int64
+	polygons []boundaryPolygon
+	cost     int
 }
 
 var indexedGeoOnce sync.Once
@@ -47,7 +59,9 @@ func openIndexedGeography(path string) (*indexedGeography, error) {
 		db.Close()
 		return nil, errors.New("unsupported geographic index")
 	}
-	return &indexedGeography{db: db, cache: make(map[int64][]boundaryPolygon)}, nil
+	var fastVersion string
+	fast := db.QueryRow("SELECT v FROM meta WHERE k='fast_geometry_version'").Scan(&fastVersion) == nil && fastVersion == "1"
+	return &indexedGeography{db: db, fast: fast, cache: make(map[int64]*list.Element)}, nil
 }
 
 func indexedGeographyAt() *indexedGeography {
@@ -61,48 +75,124 @@ func indexedGeographyAt() *indexedGeography {
 	return indexedGeo
 }
 
-func (x *indexedGeography) geometry(ctx context.Context, id int64) ([]boundaryPolygon, error) {
+// decodeFastGeometry uses lossless IEEE-754 coordinate pairs. The format
+// stores counts before each nested array, with no coordinate quantization.
+func decodeFastGeometry(raw []byte) ([]boundaryPolygon, error) {
+	bad := errors.New("invalid binary geography")
+	if len(raw) > 16<<20 {
+		return nil, bad
+	}
+	u32 := func() (int, bool) {
+		if len(raw) < 4 {
+			return 0, false
+		}
+		n := binary.LittleEndian.Uint32(raw)
+		raw = raw[4:]
+		if uint64(n) > uint64(len(raw)) {
+			return 0, false
+		}
+		return int(n), true
+	}
+	n, ok := u32()
+	if !ok || n == 0 || n > len(raw)/72 {
+		return nil, bad
+	}
+	parts := make([]boundaryPolygon, n)
+	for i := range parts {
+		nr, ok := u32()
+		if !ok || nr == 0 || nr > len(raw)/68 {
+			return nil, bad
+		}
+		parts[i] = make(boundaryPolygon, nr)
+		for j := range parts[i] {
+			np, ok := u32()
+			if !ok || np < 4 || np > len(raw)/16 {
+				return nil, bad
+			}
+			ring := make([]boundaryPoint, np)
+			for k := range ring {
+				lng := math.Float64frombits(binary.LittleEndian.Uint64(raw))
+				lat := math.Float64frombits(binary.LittleEndian.Uint64(raw[8:]))
+				raw = raw[16:]
+				if math.IsNaN(lng) || math.IsNaN(lat) || math.Abs(lng) > 180 || math.Abs(lat) > 90 {
+					return nil, bad
+				}
+				ring[k] = boundaryPoint{lng, lat}
+			}
+			if ring[0] != ring[len(ring)-1] {
+				return nil, bad
+			}
+			parts[i][j] = ring
+		}
+	}
+	if len(raw) != 0 {
+		return nil, bad
+	}
+	return parts, nil
+}
+
+func (x *indexedGeography) geometry(ctx context.Context, id int64, rank int) ([]boundaryPolygon, error) {
 	x.mu.Lock()
-	p, ok := x.cache[id]
-	x.mu.Unlock()
-	if ok {
+	if e := x.cache[id]; e != nil {
+		x.lru.MoveToFront(e)
+		p := e.Value.(cachedGeometry).polygons
+		x.mu.Unlock()
 		return p, nil
 	}
-	var raw string
-	if err := x.db.QueryRowContext(ctx, "SELECT geometry FROM regions WHERE id=?", id).Scan(&raw); err != nil {
-		return nil, err
+	x.mu.Unlock()
+	var p []boundaryPolygon
+	if x.fast && rank != 6 {
+		var raw []byte
+		if err := x.db.QueryRowContext(ctx, "SELECT geometry FROM geo_fast_geometry WHERE id=?", id).Scan(&raw); err != nil {
+			return nil, err
+		}
+		var err error
+		p, err = decodeFastGeometry(raw)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		var raw string
+		if err := x.db.QueryRowContext(ctx, "SELECT geometry FROM regions WHERE id=?", id).Scan(&raw); err != nil {
+			return nil, err
+		}
+		if len(raw) > 16<<20 {
+			return nil, errors.New("geometry is too large")
+		}
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			return nil, err
+		}
 	}
-	if len(raw) > 16<<20 {
-		return nil, errors.New("geometry is too large")
-	}
-	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return nil, err
-	}
+	cost := 256 + cap(p)*24
 	for _, poly := range p {
 		if len(poly) == 0 {
 			return nil, errors.New("empty polygon")
 		}
+		cost += cap(poly)*24
 		for _, ring := range poly {
 			if len(ring) < 4 || ring[0] != ring[len(ring)-1] {
 				return nil, errors.New("invalid polygon ring")
 			}
+			cost += cap(ring)*16
 		}
 	}
-	x.mu.Lock()
-	// Account for decoded coordinates conservatively; clear rather than grow
-	// without bound. No guest positions are retained in this cache.
-	cost := len(raw) * 3
-	if x.bytes+cost > 24<<20 {
-		x.cache = make(map[int64][]boundaryPolygon)
-		x.bytes = 0
-	}
-	if cost <= 24<<20 {
-		if _, ok := x.cache[id]; !ok {
-			x.cache[id] = p
+	if cost <= geometryCacheBudget {
+		x.mu.Lock()
+		if e := x.cache[id]; e == nil {
+			for x.bytes+cost > geometryCacheBudget {
+				old := x.lru.Back()
+				entry := old.Value.(cachedGeometry)
+				delete(x.cache, entry.id)
+				x.bytes -= entry.cost
+				x.lru.Remove(old)
+			}
+			x.cache[id] = x.lru.PushFront(cachedGeometry{id: id, polygons: p, cost: cost})
 			x.bytes += cost
+		} else {
+			x.lru.MoveToFront(e)
 		}
+		x.mu.Unlock()
 	}
-	x.mu.Unlock()
 	return p, nil
 }
 
@@ -115,12 +205,16 @@ type indexedRegion struct {
 func (x *indexedGeography) regions(ctx context.Context, lat, lng, radius float64, extents bool) ([]indexedRegion, error) {
 	dy := radius / 110000
 	dx := dy / math.Cos(lat*math.Pi/180)
+	box := "region_boxes"
+	if x.fast && !extents {
+		box = "named_region_boxes"
+	}
 	filter := "r.rank<>6"
 	if extents {
 		filter = "r.rank=6"
 	}
 	rows, err := x.db.QueryContext(ctx, `SELECT r.id,r.rank,r.name,r.source,b.west,b.south,b.east,b.north
-		FROM region_boxes b JOIN regions r ON r.id=b.id
+		FROM `+box+` b JOIN regions r ON r.id=b.id
 		WHERE b.west<=? AND b.east>=? AND b.south<=? AND b.north>=? AND `+filter+` LIMIT 257`,
 		lng+dx, lng-dx, lat+dy, lat-dy)
 	if err != nil {
@@ -151,7 +245,7 @@ func (x *indexedGeography) regions(ctx context.Context, lat, lng, radius float64
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		result[i].polygons, err = x.geometry(ctx, result[i].id)
+		result[i].polygons, err = x.geometry(ctx, result[i].id, result[i].rank)
 		if err != nil {
 			return nil, err
 		}
@@ -285,3 +379,4 @@ func (x *indexedGeography) locate(ctx context.Context, lat, lng, accuracy float6
 	sort.Strings(loc.Sources)
 	return loc, nil
 }
+
