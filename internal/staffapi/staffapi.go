@@ -198,6 +198,7 @@ func New(o Options) *API {
 	m.HandleFunc("POST /api/v1/guests/{id}/merge", a.with(hotel.PermGuestMerge, a.mergeGuests))
 	m.HandleFunc("POST /api/v1/bookings", a.with(hotel.PermBookingManage, a.createBooking))
 	m.HandleFunc("GET /api/v1/bookings/{ref}", a.with(hotel.PermBookingView, a.folio))
+	m.HandleFunc("POST /api/v1/bookings/{ref}/receipts/{id}/pdf", a.with(hotel.PermFolioPost, a.paymentReceiptPDF))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio", a.with(hotel.PermFolioPost, a.addLine))
 	m.HandleFunc("POST /api/v1/bookings/{ref}/transfer-received", a.with(hotel.PermFolioPost, a.transferReceived)) // T73
 	m.HandleFunc("POST /api/v1/bookings/{ref}/folio/{id}/void", a.with(hotel.PermFolioVoid, a.voidLine))
@@ -223,6 +224,7 @@ func New(o Options) *API {
 	m.HandleFunc("GET /api/v1/orders/closed", a.with(hotel.PermPOSSell, a.closedOrders))
 	m.HandleFunc("POST /api/v1/orders", a.with(hotel.PermPOSSell, a.openOrder))
 	m.HandleFunc("GET /api/v1/orders/{ref}", a.with(hotel.PermPOSSell, a.getOrder))
+	m.HandleFunc("POST /api/v1/orders/{ref}/receipt.pdf", a.with(hotel.PermPOSSell, a.orderReceiptPDF))
 	m.HandleFunc("POST /api/v1/orders/{ref}/items", a.with(hotel.PermPOSSell, a.addItem))
 	m.HandleFunc("POST /api/v1/orders/{ref}/lines/{id}/void", a.with(hotel.PermPOSSell, a.voidOrderLine))
 	m.HandleFunc("POST /api/v1/orders/{ref}/pay", a.with(hotel.PermPOSSell, a.payOrder))

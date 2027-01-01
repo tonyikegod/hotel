@@ -174,7 +174,7 @@ function dashPage() {
       const got = this.pays || (await this.api('GET', '/bill-payments?q=' + p.ref).catch(() => null)); // a cashier can't open the invoice settings
       const s = (got && got.receipt) || { header: '', footer: '', receipt_width: 80 };
       const f = await this.run(() => this.api('GET', '/bookings/' + p.ref));
-      if (f) this.printDoc({ kind: 'payment', p, f, s, w: s.receipt_width, again }, 'margin: 0');
+      if (f) this.previewReceipt({ kind: 'payment', p, f, s, w: s.receipt_width, again });
     },
 
     // ---- connection, in plain words ----

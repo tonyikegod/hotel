@@ -197,6 +197,7 @@ POST /api/v1/bookings/{ref}/folio  +admin +frontdesk -housekeeping -pos -kitchen
 POST /api/v1/bookings/{ref}/folio/{id}/void  +admin -frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/invoices  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/late-checkout  +admin +frontdesk -housekeeping -pos -kitchen -store
+POST /api/v1/bookings/{ref}/receipts/{id}/pdf  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/registration  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/transfer-received  +admin +frontdesk -housekeeping -pos -kitchen -store
 POST /api/v1/bookings/{ref}/{action}  +admin +frontdesk -housekeeping -pos -kitchen -store
@@ -242,6 +243,7 @@ POST /api/v1/orders/{ref}/hold  +admin +frontdesk -housekeeping +pos -kitchen -s
 POST /api/v1/orders/{ref}/items  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/lines/{id}/void  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/pay  +admin +frontdesk -housekeeping +pos -kitchen -store
+POST /api/v1/orders/{ref}/receipt.pdf  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/resume  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/split-items  +admin +frontdesk -housekeeping +pos -kitchen -store
 POST /api/v1/orders/{ref}/split-pay  +admin +frontdesk -housekeeping +pos -kitchen -store

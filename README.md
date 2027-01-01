@@ -466,6 +466,25 @@ All of these now live in one shared profile:
 Every change is in the activity log. The profile holds nothing secret,
 because guests can see all of it.
 
+## Hotel enquiry concierge
+
+Contact us includes a guided, free hotel search assistant. It recognizes over
+200 room, amenity and hotel-service phrases, including local expressions and
+common misspellings. It distinguishes prospective guests, hotel owners, job
+seekers and existing booking/account support. Guests can confirm an inferred
+town/state and budget, or share approximate location with browser permission
+and choose a strict 5, 10 or 25 km radius. The assistant uses the existing
+catalogue and directory, requires all selected amenities, and separates up to
+eight online-booking options from up to eight local alternatives requiring
+confirmation. Optional dates, guests, room count, nightly budget and online-only
+filter narrow results. A full-search link and human support remain available.
+Searches are not stored as leads, require no phone number and use no external
+AI or new dependency. Popup results have a normal HTML fallback. Distances are
+straight-line only; directory prices, unavailable or unsupported service
+details and specific room types must be confirmed by the hotel. No booking or
+payment is made by the assistant.
+
+
 ## Booking page: photos and details
 
 The owner fills in the hotel's booking page in the owner dashboard, under
@@ -724,9 +743,7 @@ it is now.
 - **Invoices** print on A4, with the hotel's address, contacts and tax number
   at the top and bank details at the bottom (set in Setup → Invoices &
   receipts). They are stamped PAID or VOID.
-- **Bar and restaurant receipts** print on 80 mm or 58 mm thermal paper. Use
-  **Print bill** on an open order, **Print receipt** right after payment, or
-  print from *Closed today*.
+- **Bar, restaurant and guest payment receipts** have a preview with 58 mm, 80 mm and A4 choices. Use **Print / save PDF** in the device print dialog; choose matching printer paper, 100% scale and turn off browser headers/footers. Preview works offline; selecting a paper size does not modify hotel settings.
 
 ## Booking calendar
 
@@ -2451,7 +2468,9 @@ Owner API: `GET /owner/api/transfers`, `POST /owner/api/transfers/account`, `POS
 
 ### Receipts (T73)
 
-Guests who pay online or by transfer get a receipt link in their confirmation SMS and email: `/r/<private code>`, with a PDF to download. It is read from the hotel's bill each time, so refunds and voided payments show. Anyone holding the link can open it. Owners can also send one whenever staff take a payment (off at first, as each SMS costs money).
+Guests who pay online or by transfer get a receipt link in their confirmation SMS and email: `/r/<private code>`, with a complete payment history and a downloadable A4, 80 mm or 58 mm PDF. The A4 PDF uses coordinated forest-and-brass styling, serif amount and hotel typography, and a compact verification panel. Thermal PDFs have their actual roll width and short receipts use a variable page height. Long receipts paginate without dropping earlier payments. Guest receipt PDFs embed the hotel's actual uploaded logo and a vector verification QR, with a separate signed verification link and a security fingerprint tied to the logo and current payment record. The verification page shows only hotel, booking reference and current financial amounts; it never exposes the guest's name or private receipt link. Compare the printed amounts and fingerprint with live records; refunds, voids, profile logo changes or key rotation may change the fingerprint. Microtext is a visual security cue rather than certified anti-counterfeit printing. Staff can download a real PDF from the preview in 58 mm, 80 mm or A4. Payment and POS issuance uses the authoritative local record, writes an append-only issuance event in the existing replicated audit log, and never posts another payment. Its unguessable QR capability opens a privacy-safe issued/current record check after synchronization. Unpaired hotels print a local reference; an unsynchronized edge receipt is not claimed verified, and verification shows the last synchronized state. Open orders download as provisional bills, not paid receipts. If a URL exceeds the built-in QR encoder capacity, the full verification URL is printed as text. The guest can share the private link on WhatsApp, choosing the recipient themselves; anyone holding the link can open it until it expires. It is read from the hotel's bill each time, so refunds and voided payments show. No automatic WhatsApp message or payment is triggered. Owners can also send one whenever staff take a payment (off at first, as each SMS costs money).
+
+**A receipt stays genuine (T242).** The QR on a guest's receipt leads to what that receipt said when it was given (amounts, fingerprint, day), kept in `receipt_issues` and never changed, and next to it what the hotel's records say now. A later payment, a refund, checking out, a new logo, a new private link or the link ending never makes a genuine receipt look false; changed amounts, a code from another receipt and a code at another hotel do. The same bill always gives the same code; only new amounts give a new one. The desk's receipts are compared by their own payment or order, not by the booking's balance. The page shows no name, phone, room or dates. Codes were read from black-and-white pictures at a thermal printer's resolution (203 dots an inch); a real printer still has to be tried.
 
 ### Guest messages
 

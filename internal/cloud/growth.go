@@ -137,6 +137,13 @@ func (s *Server) enquiry(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Enter your name, a mobile number or email we can reply to, and your message.", 400)
 			return
 		}
+		// Older enquiry forms did not distinguish hotel searches from messages.
+		// A direct message explicitly addressed to the team is always delivered.
+		if v("route") != "team" && len(msg) <= 500 && classifyConcierge(msg).Role == "guest" {
+			c := conciergeView{Question: msg, Role: "guest", Message: "We can help you find a hotel. Choose your location below, or send your message directly to the team."}
+			s.renderConcierge(w, r, c)
+			return
+		}
 		details = name + " · " + reach + ": " + msg
 	} else if slug == "" {
 		kind = "demo"

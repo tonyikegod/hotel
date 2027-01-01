@@ -1,0 +1,44 @@
+name: Receipt presentation
+on:
+  pull_request:
+    paths:
+      - 'internal/cloud/**receipt*'
+      - 'internal/staffapi/**receipt*'
+      - 'internal/hotel/receipt_evidence.go'
+      - 'internal/e2e/staff_receipt_test.go'
+      - '.github/workflows/receipt-presentation.yml'
+permissions:
+  contents: read
+jobs:
+  receipt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Format check detail
+        run: gofmt -d internal/staffapi/receipt_pdf.go internal/cloud/receipt_pdf.go internal/cloud/receipt_pdf_test.go internal/cloud/receipt_verify.go
+      - name: Generate and test receipts
+        run: |
+          mkdir -p "$RUNNER_TEMP/receipts"
+          HMS_RECEIPT_SAMPLES="$RUNNER_TEMP/receipts" go test ./internal/cloud -run '^TestReceipt' -count=1 -timeout=5m
+          go test ./internal/e2e -run 'TestStaffPOSReceiptPDFAndVerification|Test.*Receipt' -count=1 -timeout=5m
+      - name: Rasterize paper sizes and scan verification QR
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils zbar-tools
+          for f in "$RUNNER_TEMP"/receipts/*.pdf; do
+            pdftoppm -r 200 -png "$f" "${f%.pdf}"
+            pdftotext "$f" -
+            decoded=$(zbarimg --quiet --raw "${f%.pdf}"-*.png || true)
+            printf '%s\n' "$decoded" | grep -Fx 'https://ghms.ng/v/1.BK-20270101.abcdefabcdefabcd'
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-receipt-samples
+          path: ${{ runner.temp }}/receipts
+          retention-days: 7

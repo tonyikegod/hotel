@@ -2839,7 +2839,14 @@
 </template>
 
 <!-- ============ PRINTED DOCUMENTS ============ -->
-<div class="print-doc" x-show="printing">
+<div class="print-doc" x-show="printing" :class="printing?.preview && 'receipt-preview'" :role="printing?.preview ? 'dialog' : null" :aria-modal="printing?.preview ? 'true' : null" :aria-label="printing?.preview ? 'Receipt preview' : null" @keydown.escape.window="closeReceiptPreview()">
+  <template x-if="printing?.preview"><div class="receipt-toolbar noprint">
+    <div><strong>Receipt preview</strong><div class="muted small">Choose paper, then print or save as PDF in your print dialog.</div></div>
+    <label>Paper size <select id="receipt-paper" x-model="printing.w"><option value="58">58 mm thermal</option><option value="80">80 mm thermal</option><option value="A4">A4</option></select></label>
+    <div class="row"><button type="button" class="btn" @click="printReceiptPreview()">Print preview</button><button type="button" class="btn" :disabled="busy" @click="downloadReceiptPDF()"><span x-text="printing.kind==='receipt' && printing.o.status==='open' ? 'Download bill PDF' : 'Download receipt PDF'"></span></button><button type="button" class="btn ghost" @click="closeReceiptPreview()">Close</button></div>
+    <template x-if="printing.verifyURL"><a class="btn ghost" :href="'https://wa.me/?text=' + encodeURIComponent('Verify hotel receipt: ' + printing.verifyURL)" target="_blank" rel="noopener noreferrer">Share verification on WhatsApp</a></template>
+    <p class="muted small" x-show="printing.w!=='A4'">Select the matching printer roll size and 100% scale in your printer settings. Turn off browser headers and footers.</p>
+  </div></template>
   <template x-if="printing && printing.kind==='close'">
   <div class="close-doc">
     <div class="doc-head"><div><h1 x-text="hotel"></h1><h2 x-text="'End of day · ' + fmtDate(printing.c.date)"></h2></div>
@@ -2945,10 +2952,11 @@
   </template>
 
   <template x-if="printing && printing.kind==='payment'">
-  <div class="receipt" :class="'w' + printing.w">
+  <div class="receipt premium-receipt" :class="'w' + printing.w">
     <div class="c" x-show="profile && profile.logo"><img class="rcpt-logo" :src="profile && profile.logo" alt=""></div>
-    <div class="c"><b x-text="hotel"></b></div><div class="c pre" x-text="printing.s.header"></div>
+    <div class="c receipt-hotel"><b x-text="hotel"></b></div><div class="c pre" x-text="printing.s.header"></div>
     <div class="c rt" x-text="printing.p.kind==='refund' ? 'REFUND' : 'PAYMENT RECEIPT'"></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.p.ref + '-' + printing.p.id + ' · ' + hotel"></div>
     <div class="rl"><span>No.</span><span x-text="printing.p.ref + '-' + printing.p.id"></span></div>
     <div class="rl"><span>Date</span><span x-text="fmtDate(printing.p.at) + ', ' + fmtClock(printing.p.at)"></span></div>
     <div class="rl"><span>Guest</span><span x-text="printing.p.guest"></span></div><div class="rl"><span>Room</span><span x-text="printing.p.room"></span></div>
@@ -2957,16 +2965,19 @@
     <div class="rl" x-show="printing.p.reference"><span>Slip</span><span x-text="printing.p.reference"></span></div>
     <div class="rl"><span x-text="printing.f.balance_kobo < 0 ? 'Owed to guest now' : 'Still to pay now'"></span><span x-text="naira(Math.abs(printing.f.balance_kobo))"></span></div>
     <hr><div x-text="'Recorded by ' + (printing.p.staff_name || 'the system')"></div><div x-show="printing.again" x-text="'Printed again ' + fmtDate(new Date().toISOString())"></div>
+    <div class="receipt-reconcile"><b>Hotel record reference</b><div x-text="printing.p.ref + '-' + printing.p.id"></div><small>Verify this staff copy at the hotel desk.</small></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.p.ref + '-' + printing.p.id + ' · ' + hotel"></div>
     <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
   </div>
   </template>
   <template x-if="printing && printing.kind==='ticket'"><pre class="receipt w80" x-text="printing.text"></pre></template>
   <template x-if="printing && printing.kind==='receipt'">
-  <div class="receipt" :class="'w' + printing.w">
+  <div class="receipt premium-receipt" :class="'w' + printing.w">
     <div class="c" x-show="profile && profile.logo"><img class="rcpt-logo" :src="profile && profile.logo" alt=""></div>
-    <div class="c"><b x-text="hotel"></b></div>
+    <div class="c receipt-hotel"><b x-text="hotel"></b></div>
     <div class="c pre" x-text="printing.s.header"></div>
     <div class="c rt" x-text="receiptTitle(printing.o).toUpperCase()"></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.o.ref + ' · ' + hotel"></div>
     <div x-text="printing.o.outlet + ' · ' + (printing.o.label || printing.o.ref)"></div>
     <div x-text="fmtTime(printing.o.closed_at || printing.printed) + ' · ' + printing.o.staff_name"></div>
     <hr>
@@ -2985,7 +2996,8 @@
     <div x-show="printing.o.status==='paid' && printing.o.method!=='split'" x-text="'Paid by ' + method(printing.o.method)"></div>
     <div x-show="printing.o.status==='charged'" x-text="'Charged to room ' + printing.o.room_number + ' · ' + printing.o.guest_name"></div>
     <div class="c pre" style="margin-top:3mm" x-text="printing.s.footer"></div>
-    <div class="c" x-text="printing.o.ref"></div>
+    <div class="receipt-reconcile"><b>Hotel record reference</b><div x-text="printing.o.ref"></div><small>Verify this staff copy at the hotel desk.</small></div>
+    <div class="receipt-security" x-text="hotel + ' · ' + printing.o.ref + ' · ' + hotel"></div>
   </div>
   </template>
 </div>

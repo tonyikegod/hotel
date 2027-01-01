@@ -895,7 +895,48 @@ function app() {
     },
     async printReceipt(o) {
       const s = (await this.loadInvSettings()) || { header: '', footer: '', receipt_width: 80 };
-      this.printDoc({ kind: 'receipt', o, s, w: s.receipt_width }, 'margin: 0');
+      this.previewReceipt({ kind: 'receipt', o, s, w: s.receipt_width });
+    },
+    // Preview the same receipt that will be printed. The choice is per
+    // print job, so changing paper never changes hotel-wide settings.
+    previewReceipt(doc) {
+      this.printing = { ...doc, w: String(doc.w) === '58' ? '58' : '80', preview: true, printed: new Date().toISOString() };
+      this.$nextTick(() => document.getElementById('receipt-paper')?.focus());
+    },
+    async downloadReceiptPDF() {
+      const doc = this.printing;
+      if (!doc?.preview || this.busy) return;
+      const path = doc.kind === 'payment'
+        ? '/bookings/' + encodeURIComponent(doc.p.ref) + '/receipts/' + encodeURIComponent(doc.p.id) + '/pdf'
+        : '/orders/' + encodeURIComponent(doc.o.ref) + '/receipt.pdf';
+      this.busy = true;
+      try {
+        const res = await fetch(BASE + path + '?' + new URLSearchParams({ paper: doc.w }), {
+          method: 'POST', headers: { Authorization: 'Bearer ' + this.token }
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Receipt could not be issued. Refresh the record and try again.');
+        }
+        const blob = await res.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'receipt-' + (doc.kind === 'payment' ? doc.p.ref + '-' + doc.p.id : doc.o.ref) + '.pdf';
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+        const verify = res.headers.get('X-Receipt-Verification');
+        if (this.printing === doc && verify) this.printing.verifyURL = verify;
+        this.toast('Receipt downloaded');
+      } catch (e) { this.toast(e.message || 'Receipt download failed', true); }
+      finally { this.busy = false; }
+    },
+    printReceiptPreview() {
+      if (!this.printing?.preview) return;
+      const doc = { ...this.printing, preview: false };
+      this.printDoc(doc, doc.w === 'A4' ? 'size: A4 portrait; margin: 12mm' : 'margin: 0');
+    },
+    closeReceiptPreview() {
+      if (this.printing?.preview) this.printing = null;
     },
     receiptTitle(o) { return o.status === 'open' ? 'Bill' : o.status === 'charged' ? 'Charged to room' : o.status === 'void' ? 'Cancelled' : 'Receipt'; },
 
