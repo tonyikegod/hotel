@@ -53,7 +53,7 @@ addEventListener('online',()=>{
 
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');if(!a||e.defaultPrevented)return;
- if(a.dataset.g)navigator.sendBeacon?.('/api/directory/tap/'+a.dataset.g+'/'+(a.protocol==='tel:'?'called':'directions'));
+ if(a.dataset.g)navigator.sendBeacon?.('/api/directory/tap/'+a.dataset.g+'/'+(a.protocol==='tel:'?'called':a.dataset.ask?'asked':'directions'));
  const card=a.closest('.stay'),web=/^https?:/.test(a.href),leaves=web&&a.href.split('#')[0]!==location.href.split('#')[0];
  if(leaves&&!navigator.onLine&&a.hostname!==location.hostname){e.preventDefault();offline();document.querySelector('.offbar').scrollIntoView({block:'center'});return}
  if(card?.dataset.slug&&a.dataset.tap)navigator.sendBeacon?.('/api/tap/'+card.dataset.slug+'/'+a.dataset.tap);

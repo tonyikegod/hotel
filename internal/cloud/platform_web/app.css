@@ -808,3 +808,6 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 .sbar-more{display:none}#g-more{margin-top:18px;font-size:24px}
 .why{margin:6px 0 0;color:var(--ink);font-size:14px;line-height:1.4}.note>p{margin:0}.note>p+p{margin-top:6px}
 .maybe a{font-weight:700}#g-spot{margin-top:18px;font-size:24px}
+/* T244: ask a listed hotel for a room */
+.ask-room{margin:12px 0;scroll-margin-top:90px}.ask-for{margin:0 0 10px;padding:12px 14px;border-radius:12px;background:#f3f6f4}.ask-room form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:10px}.ask-room label{grid-column:span 2;margin:0;min-width:0}.ask-room label:nth-child(-n+2){grid-column:span 3}.ask-room input{width:100%;min-width:0;box-sizing:border-box}.ask-room form button{grid-column:1/-1}.ask-room summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.ask-room details p{overflow-wrap:anywhere}#instead,#others{scroll-margin-top:90px}
+.ask-room details{margin-top:14px}
