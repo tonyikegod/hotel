@@ -106,7 +106,11 @@ func (a *API) staffReceiptPDF(w http.ResponseWriter, r *http.Request, st hotel.S
 	if width >= 300 {
 		amountSize = 27
 	}
-	d.center(staffReceiptMoney(v.Amount), amountSize, true)
+	if width >= 300 {
+		d.amountPanel(staffReceiptMoney(v.Amount), amountSize)
+	} else {
+		d.center(staffReceiptMoney(v.Amount), amountSize, true)
+	}
 	d.center("Recorded status: "+strings.ToUpper(v.Status), size, false)
 	d.center("Currency: NGN", size-1, false)
 	d.rule()
@@ -189,8 +193,14 @@ type staffReceiptLayout struct {
 func (d *staffReceiptLayout) start() {
 	d.page = d.doc.AddPage()
 	d.y = d.margin
-	d.page.Rect(d.margin, d.y, d.doc.W-2*d.margin, 2, d.ink)
-	d.y += 8
+	if d.doc.W >= 300 {
+		d.page.Rect(d.margin, d.y, d.doc.W-2*d.margin, 5, d.ink)
+		d.page.Rect(d.margin, d.y+7, d.doc.W-2*d.margin, 1, d.accent)
+		d.y += 18
+	} else {
+		d.page.Rect(d.margin, d.y, d.doc.W-2*d.margin, 2, d.ink)
+		d.y += 8
+	}
 	if d.doc.Pages() > 1 {
 		d.center(d.name+" / "+d.ref, d.size, true)
 	}
@@ -211,6 +221,26 @@ func (d *staffReceiptLayout) center(text string, size float64, bold bool) {
 		d.y += size * 1.5
 		d.page.Text((d.doc.W-pdfdoc.Width(line, size, bold))/2, d.y, size, bold, d.ink, line)
 	}
+}
+
+// The A4 amount block is deliberately reserved as a single block. The
+// existing status and transaction labels below it remain the source of truth.
+func (d *staffReceiptLayout) amountPanel(value string, size float64) {
+	available := d.doc.W - 2*d.margin
+	for size > d.size && pdfdoc.Width(value, size, true) > available-32 {
+		size--
+	}
+	rows := pdfdoc.Wrap(value, available, size, true)
+	height := 18 + float64(len(rows))*size*1.5
+	d.ensure(height + 8)
+	d.page.Rect(d.margin, d.y, available, height, d.ink)
+	d.page.Rect(d.margin, d.y+height-2, available, 2, d.accent)
+	d.y += 5
+	ink := d.ink
+	d.ink = pdfdoc.Hex("#ffffff")
+	d.center(value, size, true)
+	d.ink = ink
+	d.y += 21
 }
 
 func (d *staffReceiptLayout) rule() {

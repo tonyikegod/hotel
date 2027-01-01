@@ -112,6 +112,16 @@ func TestReceiptCompanyAndPrintSample(t *testing.T) {
 		if !bytes.Contains(data, []byte("NO GUEST BALANCE DUE")) || bytes.Contains(data, []byte("PAID IN FULL")) {
 			t.Fatalf("%s: company credit must not be shown as cash paid", format)
 		}
+		if format == "a4" {
+			if !bytes.Contains(data, []byte("/BaseFont/Times-Bold")) || !bytes.Contains(data, []byte("BT /F3 ")) {
+				t.Fatal("A4 receipt lost its display typography")
+			}
+			if !bytes.Contains(data, []byte("/Count 1>>")) {
+				t.Fatal("ordinary A4 receipt should fit on one page")
+			}
+		} else if bytes.Contains(data, []byte("BT /F3 ")) {
+			t.Fatal("thermal receipts must keep their fixed-width typography")
+		}
 		if dir := os.Getenv("HMS_RECEIPT_SAMPLES"); dir != "" {
 			if err := os.WriteFile(filepath.Join(dir, "receipt-"+format+".pdf"), data, 0600); err != nil {
 				t.Fatal(err)

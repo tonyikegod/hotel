@@ -1,60 +1,55 @@
 {{template "pagehead" (private .Tenant.Name)}}
 <style>
-.rcpt-page {max-width:640px;margin:0 auto;overflow-wrap:anywhere}
-.rcpt-page .receipt-sheet {background:#fff;border:1px solid #dbe3e7;border-radius:18px;padding:clamp(16px,4vw,30px);color:#152c34;box-shadow:0 8px 24px #1738470a}
-.rcpt-page .receipt-hotel {margin:0;font-size:1.5rem;line-height:1.2;color:#173e48}
-.rcpt-page .rcpt-kicker {color:#506571;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:0 0 8px}
-.rcpt-page .rcpt-summary {margin:24px 0 18px;padding:18px;background:#f0f6f5;border:1px solid #d8e7e3;border-radius:12px}
-.rcpt-page .rcpt-amount {display:block;font-size:clamp(1.55rem,6vw,2.2rem);line-height:1.15;font-weight:750;color:#133e3d;font-variant-numeric:tabular-nums}
-.rcpt-page .state {padding:10px 12px;border-radius:10px;margin:10px 0;background:#f1f5f7}
-.rcpt-page .state.ok {background:#e8f5ee;color:#0f5a2c}.rcpt-page .state.bad{background:#fcebea;color:#9a2828}.rcpt-page .state.warn{background:#fff4d6;color:#735000}
-.rcpt-page .rcpt-section {margin-top:20px;border-top:1px solid #dce5e7;padding-top:16px}
-.rcpt-page .rcpt-section h2 {font-size:1rem;margin:0 0 12px;color:#173e48}
-.rcpt-page .rcpt-row {display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0;min-width:0}
-.rcpt-page .rcpt-row>* {min-width:0;overflow-wrap:anywhere}
-.rcpt-page .rcpt-row strong {text-align:right;font-variant-numeric:tabular-nums}
-.rcpt-page .rcpt-row+ .rcpt-row {border-top:1px solid #e9eef0}
-.rcpt-page .rcpt-meta {font-size:.82rem;color:#4e606b}
-.rcpt-page .rcpt-booking {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
-.rcpt-page .rcpt-booking .qr {max-width:100px;align-self:center}
-.rcpt-page .rcpt-actions {margin:18px 0;padding:16px;border:1px solid #dce5e7;border-radius:14px;background:var(--soft)}
+/* Premium document palette: forest ink, ivory paper and restrained brass. */
+.rcpt-page {--receipt-ink:#102f26;--receipt-gold:#a88a50;--receipt-line:#d9e2dc;max-width:720px;margin:0 auto;overflow-wrap:anywhere}
+.rcpt-page .receipt-sheet {background:#fff;color:#172923;border:1px solid #cbd7cf;border-top:6px solid var(--receipt-ink);border-radius:4px;padding:clamp(16px,5vw,40px);box-shadow:0 12px 40px #102f2617}
+.rcpt-page .issuer-head{text-align:center;padding:7px 0 20px;border-bottom:1px solid var(--receipt-gold)}
+.rcpt-page .issuer-logo{display:block;max-width:min(200px,90%);max-height:86px;object-fit:contain;margin:0 auto 12px}
+.rcpt-page .receipt-hotel{margin:0;font-family:Georgia,serif;font-weight:700;font-size:clamp(1.5rem,4vw,2.2rem);line-height:1.15;color:var(--receipt-ink)}
+.rcpt-page .issuer-head .rcpt-meta{margin:6px 0}
+.rcpt-page .doc-title{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--receipt-ink);margin:20px 0 6px}
+.rcpt-page .rcpt-meta{font-size:.82rem;color:#52635d}
+.rcpt-page .security-strip{border-block:1px solid #d8ded5;margin:10px 0;padding:5px 0;text-align:center;font:600 .68rem/1.45 monospace;letter-spacing:.035em;overflow-wrap:anywhere;color:#52635d}
+.rcpt-page .rcpt-summary{background:var(--receipt-ink);color:#fff;border-bottom:3px solid var(--receipt-gold);border-radius:3px;text-align:center;margin:20px 0 14px;padding:clamp(18px,4vw,28px) 12px}
+.rcpt-page .rcpt-summary .rcpt-meta{color:#e2eae4;letter-spacing:.045em}
+.rcpt-page .rcpt-summary p{margin:10px 0 0;color:#e2eae4}
+.rcpt-page .rcpt-amount{display:block;margin-top:6px;font:700 clamp(1.7rem,6vw,2.85rem)/1.2 Georgia,serif;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rcpt-page .state{padding:10px 12px;border-radius:6px;margin:10px 0;background:#f1f5f3}
+.rcpt-page .state.ok{background:#e8f5ee;color:#0f5a2c}.rcpt-page .state.bad{background:#fcebea;color:#9a2828}.rcpt-page .state.warn{background:#fff4d6;color:#735000}
+.rcpt-page .rcpt-section{margin-top:24px}
+.rcpt-page .rcpt-section h2{font-size:.8rem;letter-spacing:.09em;text-transform:uppercase;background:#f3f6f2;border-left:3px solid var(--receipt-gold);margin:0 0 12px;padding:10px 12px;color:var(--receipt-ink)}
+.rcpt-page .rcpt-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;min-width:0}
+.rcpt-page .rcpt-row>*{min-width:0;overflow-wrap:anywhere}
+.rcpt-page .rcpt-row strong{text-align:right;font-variant-numeric:tabular-nums}
+.rcpt-page .rcpt-row+.rcpt-row{border-top:1px solid #e5eae6}
+.rcpt-page .rcpt-booking{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+.rcpt-page .rcpt-booking .qr svg{width:82px;height:82px}
+.rcpt-page .receipt-sheet .muted{color:#52635d}
+.rcpt-page .verification-seal{border:1px solid var(--receipt-gold);border-radius:3px;background:#fafaf6;margin:24px 0 0;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.rcpt-page .verification-seal .qr{border:0;margin:0;padding:0;background:#fff}.rcpt-page .verification-seal .qr svg{display:block;width:120px;height:120px}
+.rcpt-page .verification-seal .fp{font:700 .9rem/1.4 monospace;letter-spacing:.04em;overflow-wrap:anywhere;color:var(--receipt-ink)}
+.rcpt-page .verification-seal a{font-size:.9rem;overflow-wrap:anywhere}.rcpt-page .verification-seal p{margin:5px 0}
+.rcpt-page .rcpt-actions{margin:18px 0;padding:16px;border:1px solid var(--receipt-line);border-radius:12px;background:var(--soft)}
 .rcpt-page .rcpt-actions h2{font-size:1.1rem;margin:0 0 6px}
 .rcpt-page .rcpt-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
-.rcpt-page .rcpt-options a{font-size:.9rem;text-align:center;padding:10px 3px;min-width:0}
+.rcpt-page .rcpt-options a{font-size:.9rem;text-align:center;padding:10px 4px;min-width:0}
 .rcpt-page .rcpt-options small{display:block;font-weight:400;font-size:.72rem}
 .rcpt-page .rcpt-share{display:block;background:#14683d;border-color:#14683d;color:#fff;text-align:center;margin-top:12px}
-.rcpt-page .receipt-sheet .muted {color:#4e606b}
-@media(max-width:360px){.rcpt-page .rcpt-booking{grid-template-columns:1fr}.rcpt-page .rcpt-options{grid-template-columns:1fr}}
-@media print{@page{size:A4 portrait;margin:12mm}.rcpt-page .receipt-sheet{box-shadow:none;border:0;padding:0;border-radius:0}.rcpt-page .rcpt-summary{background:#fff;border:1px solid #777}.rcpt-page .rcpt-row,.rcpt-page .rcpt-booking{break-inside:avoid}.rcpt-page .noprint{display:none!important}}
-/* Formal document styling: rich on screen, legible in monochrome print. */
-.rcpt-page .receipt-sheet{border:1px solid #b8c7bb;border-top:7px solid #244d40;border-radius:3px;padding:clamp(15px,4vw,34px);box-shadow:0 12px 34px #11261d16}
-.rcpt-page .issuer-head{text-align:center;padding:6px 0 18px;border-bottom:3px double #9b8859}
-.rcpt-page .issuer-logo{display:block;max-width:min(200px,90%);max-height:86px;object-fit:contain;margin:0 auto 10px}
-.rcpt-page .receipt-hotel{font-family:Georgia,serif;font-weight:700;letter-spacing:.02em;font-size:clamp(1.5rem,4vw,2rem);color:#163b30}
-.rcpt-page .issuer-head .rcpt-meta{margin:4px 0}
-.rcpt-page .doc-title{font-size:.85rem;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:#29473b;margin:16px 0 5px}
-.rcpt-page .security-strip{border-block:1px solid #8b805e;margin:8px 0;padding:4px 0;text-align:center;font:600 7px/1.45 monospace;letter-spacing:.06em;overflow-wrap:anywhere;color:#514d3d}
-.rcpt-page .rcpt-summary{border:double 3px #9b8859;background:#faf8f1;border-radius:2px;text-align:center;margin:18px 0;padding:18px}
-.rcpt-page .rcpt-amount{font-family:Georgia,serif;font-weight:700;color:#173e31}
-.rcpt-page .rcpt-section{border-top:0;margin-top:20px;padding-top:0}
-.rcpt-page .rcpt-section h2{font-size:.8rem;letter-spacing:.09em;text-transform:uppercase;background:#e9eee7;border-block:1px solid #c1cfc1;padding:9px 10px;color:#233e31}
-.rcpt-page .rcpt-booking .qr{max-width:none}.rcpt-page .rcpt-booking .qr svg{width:82px;height:82px}
-.rcpt-page .verification-seal{border:1px solid #a7956c;border-top:3px double #8b805e;margin:24px 0 0;padding:15px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
-.rcpt-page .verification-seal .qr{border:0;margin:0;padding:0}.rcpt-page .verification-seal .qr svg{width:120px;height:120px}
-.rcpt-page .verification-seal .fp{font:700 .9rem/1.3 monospace;letter-spacing:.04em;overflow-wrap:anywhere;color:#224737}
-.rcpt-page .verification-seal a{font-size:.85rem;overflow-wrap:anywhere}
-.rcpt-page .verification-seal p{margin:4px 0}
-@media(max-width:370px){.rcpt-page .verification-seal{grid-template-columns:1fr;text-align:center}.rcpt-page .verification-seal .qr{margin:auto}}
-@media print{.rcpt-page .receipt-sheet{border:0;border-top:3px solid #222;box-shadow:none}.rcpt-page .issuer-head,.rcpt-page .security-strip,.rcpt-page .verification-seal{border-color:#333;color:#111}.rcpt-page .receipt-hotel,.rcpt-page .rcpt-amount,.rcpt-page .verification-seal .fp{color:#111}.rcpt-page .rcpt-section h2{color:#000;border-color:#888;background:#fff}.rcpt-page .verification-seal{break-inside:avoid}.rcpt-page .issuer-logo{max-height:22mm}.rcpt-page .verification-seal .qr svg{width:33mm;height:33mm}}
-/* A restrained, hotel-branded document with clear financial hierarchy. */
-.rcpt-page .receipt-sheet{border-radius:5px;box-shadow:0 16px 56px #173e3112}
-.rcpt-page .issuer-head{padding-bottom:22px}
-.rcpt-page .rcpt-summary{background:#f4f7f2;border:1px solid #c6d4c8;border-left:4px solid #234d40;padding:24px 14px}
-.rcpt-page .rcpt-amount{font-size:clamp(1.75rem,6vw,2.65rem);letter-spacing:-.025em}
-.rcpt-page .rcpt-section h2{background:transparent;border:0;border-bottom:1px solid #a7956c;padding:10px 0}
-.rcpt-page .verification-seal{border-radius:4px;background:#fafbf8}
-.rcpt-page .security-strip{font-size:8px;letter-spacing:.035em}
-@media print{.rcpt-page .receipt-sheet{box-shadow:none;border-radius:0}.rcpt-page .verification-seal,.rcpt-page .rcpt-summary{background:#fff}.rcpt-page .rcpt-amount{font-size:26pt}}
+@media(max-width:370px){.rcpt-page .rcpt-booking,.rcpt-page .verification-seal,.rcpt-page .rcpt-options{grid-template-columns:1fr}.rcpt-page .verification-seal{text-align:center}.rcpt-page .verification-seal .qr{margin:auto}}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ .rcpt-page{max-width:none}
+ .rcpt-page .receipt-sheet{border:0;border-radius:0;padding:0;box-shadow:none}
+ .rcpt-page .rcpt-summary{background:#fff;color:#111;border:1px solid #555}
+ .rcpt-page .rcpt-summary .rcpt-meta,.rcpt-page .rcpt-summary p,.rcpt-page .rcpt-amount,.rcpt-page .receipt-hotel,.rcpt-page .verification-seal .fp{color:#111}
+ .rcpt-page .rcpt-amount{font-size:26pt}
+ .rcpt-page .rcpt-section h2{color:#000;border-color:#666;background:#fff}
+ .rcpt-page .rcpt-row,.rcpt-page .rcpt-booking,.rcpt-page .rcpt-summary,.rcpt-page .verification-seal{break-inside:avoid}
+ .rcpt-page .verification-seal{background:#fff;border-color:#555}
+ .rcpt-page .verification-seal .qr svg{width:33mm;height:33mm}
+ .rcpt-page .issuer-logo{max-height:22mm}
+ .rcpt-page .noprint{display:none!important}
+}
 </style>
 <div class="rcpt-page">
 <article class="receipt-sheet" aria-label="{{if .Lines}}Payment receipt{{else}}Booking summary{{end}}">

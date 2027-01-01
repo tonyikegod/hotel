@@ -101,8 +101,8 @@ func (w *receiptPDFWriter) start() {
 	w.pages = append(w.pages, w.page)
 	w.y = w.paper.margin
 	if !w.paper.thermal {
-		fmt.Fprintf(&w.page.body, "q 0.09 0.23 0.18 rg %.2f %.2f %.2f 3 re f Q\n", w.paper.margin, w.y, w.paper.width-2*w.paper.margin)
-		w.y += 13
+		fmt.Fprintf(&w.page.body, "q 0.06 0.20 0.16 rg %.2f %.2f %.2f 5 re f 0.66 0.54 0.31 rg %.2f %.2f %.2f 1 re f Q\n", w.paper.margin, w.y, w.paper.width-2*w.paper.margin, w.paper.margin, w.y+7, w.paper.width-2*w.paper.margin)
+		w.y += 19
 	}
 }
 
@@ -236,12 +236,53 @@ func (w *receiptPDFWriter) centered(value string, size float64, bold bool) {
 	}
 }
 
+// display uses a standard PDF serif face on A4 only; thermal keeps its
+// fixed-width face for predictable output on small printers.
+func (w *receiptPDFWriter) display(value string, size float64) {
+	if w.paper.thermal {
+		w.centered(value, size, true)
+		return
+	}
+	// Standard Times-Bold ASCII advance widths, in thousandths of an em.
+	widths := [...]int{
+		250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278,
+		500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
+		930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778,
+		611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500,
+		333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500,
+		556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520,
+	}
+	for _, line := range receiptWrap(value, int((w.paper.width-2*w.paper.margin)/size)) {
+		w.ensure(size * 1.35)
+		escaped := pdfText(line)
+		advance := 0
+		for i := 0; i < len(escaped); i++ {
+			if escaped[i] == '\\' && i+1 < len(escaped) {
+				i++ // the escaped character is printed, not its PDF escape
+			}
+			if c := escaped[i]; c >= 32 && c <= 126 {
+				advance += widths[c-32]
+			}
+		}
+		x := max(w.paper.margin, (w.paper.width-float64(advance)*size/1000)/2)
+		fmt.Fprintf(&w.page.body, "BT /F3 %.2f Tf 1 0 0 -1 %.2f %.2f Tm (%s) Tj ET\n", size, x, w.y+size, escaped)
+		w.y += size * 1.35
+	}
+}
+
 func (w *receiptPDFWriter) section(title string) {
 	w.ensure(w.paper.font*1.55 + 12)
 	width := w.paper.width - 2*w.paper.margin
 	fill := "0.93 g"
 	if !w.paper.thermal {
-		fill = "0.92 0.95 0.93 rg"
+		fmt.Fprintf(&w.page.body, "q 0.95 0.96 0.94 rg %.2f %.2f %.2f %.2f re f 0.66 0.54 0.31 rg %.2f %.2f 2 %.2f re f Q\n",
+			w.paper.margin, w.y, width, w.paper.font*1.55+3, w.paper.margin, w.y, w.paper.font*1.55+3)
+		w.y += 2
+		w.page.body.WriteString("0.06 0.20 0.16 rg\n")
+		w.centered(title, w.paper.font, true)
+		w.page.body.WriteString("0 g\n")
+		w.y += 5
+		return
 	}
 	fmt.Fprintf(&w.page.body, "q %s %.2f %.2f %.2f %.2f re f 0 g Q\n", fill, w.paper.margin, w.y, width, w.paper.font*1.55+3)
 	w.y += 2
@@ -277,17 +318,75 @@ func (w *receiptPDFWriter) verifyQR(value string) {
 	}
 	w.ensure(side + 12)
 	x := (w.paper.width - side) / 2
+	w.drawQR(matrix, x, w.y, side)
+	w.y += side + 6
+}
+
+func (w *receiptPDFWriter) drawQR(matrix [][]bool, x, top, side float64) {
 	module := side / float64(len(matrix)+8)
-	fmt.Fprintf(&w.page.body, "q 1 g %.3f %.3f %.3f %.3f re f 0 g\n", x, w.y, side, side)
+	fmt.Fprintf(&w.page.body, "q 1 g %.3f %.3f %.3f %.3f re f 0 g\n", x, top, side, side)
 	for y, row := range matrix {
 		for col, dark := range row {
 			if dark {
-				fmt.Fprintf(&w.page.body, "%.3f %.3f %.3f %.3f re f\n", x+float64(col+4)*module, w.y+float64(y+4)*module, module, module)
+				fmt.Fprintf(&w.page.body, "%.3f %.3f %.3f %.3f re f\n", x+float64(col+4)*module, top+float64(y+4)*module, module, module)
 			}
 		}
 	}
 	w.page.body.WriteString("Q\n")
-	w.y += side + 6
+}
+
+// The document-sized verification panel keeps the QR and the information it
+// authenticates together. Narrow rolls retain the vertical layout.
+func (w *receiptPDFWriter) verificationPanel(rc receipt) bool {
+	if w.paper.thermal {
+		return false
+	}
+	matrix, err := qr.Matrix(rc.VerifyURL)
+	if err != nil || len(matrix) == 0 {
+		return false
+	}
+	const side, inset, size = 122.0, 10.0, 9.0
+	width := w.paper.width - 2*w.paper.margin
+	textWidth := width - side - inset*3
+	type line struct {
+		value string
+		bold  bool
+	}
+	content := []line{
+		{"SECURITY FINGERPRINT", false},
+		{rc.Fingerprint, true},
+		{"Scan or open the verification link:", false},
+		{rc.VerifyURL, true},
+		{"Compare current amounts and fingerprint. This confirms hotel records, not bank settlement.", false},
+	}
+	rows := 0
+	for _, item := range content {
+		rows += len(receiptWrap(item.value, int(textWidth/(size*0.6))))
+	}
+	height := max(side, float64(rows)*size*1.55+float64(len(content))*3) + 2*inset
+	// Keep the panel atomic, even if a nonstandard link becomes unusually long.
+	if height+60 > w.paper.height-2*w.paper.margin {
+		return false
+	}
+	w.ensure(height + 32)
+	w.section("VERIFY THIS RECEIPT")
+	fmt.Fprintf(&w.page.body, "q 0.97 0.97 0.95 rg %.2f %.2f %.2f %.2f re f 0.66 0.54 0.31 RG 0.6 w %.2f %.2f %.2f %.2f re S Q\n",
+		w.paper.margin, w.y, width, height, w.paper.margin, w.y, width, height)
+	w.drawQR(matrix, w.paper.margin+inset, w.y+inset, side)
+	x, y := w.paper.margin+side+inset*2, w.y+inset
+	for _, item := range content {
+		font := "F1"
+		if item.bold {
+			font = "F2"
+		}
+		for _, row := range receiptWrap(item.value, int(textWidth/(size*0.6))) {
+			fmt.Fprintf(&w.page.body, "BT /%s %.2f Tf 1 0 0 -1 %.2f %.2f Tm (%s) Tj ET\n", font, size, x, y+size, pdfText(row))
+			y += size * 1.55
+		}
+		y += 3
+	}
+	w.y += height + 6
+	return true
 }
 
 func receiptPDF(rc receipt) []byte {
@@ -303,27 +402,38 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 	if !paper.thermal {
 		titleSize = 21
 	}
-	w.centered(rc.Tenant.Name, titleSize, true)
+	w.display(rc.Tenant.Name, titleSize)
 	for _, value := range []string{rc.Contact.Address, rc.Contact.Phone} {
 		if value != "" {
 			w.centered(value, paper.font, false)
 		}
 	}
-	w.securityBand(rc)
+	if paper.thermal {
+		w.securityBand(rc)
+	}
 	title := "PAYMENT RECEIPT"
 	if len(rc.Lines) == 0 {
 		title = "BOOKING SUMMARY"
 	}
 	w.centered(title, paper.font+2, true)
 	w.y += 4
-	w.centered("NET AMOUNT RECEIVED", paper.font, false)
-	amountSize := paper.font + 5
-	if !paper.thermal {
-		amountSize = 26
-		w.page.body.WriteString("0.09 0.23 0.18 rg\n")
+	if paper.thermal {
+		w.centered("NET AMOUNT RECEIVED", paper.font, false)
+		w.centered(Naira(rc.Paid), paper.font+5, true)
+	} else {
+		amount := Naira(rc.Paid)
+		amountSize := min(28.0, (paper.width-2*paper.margin-12)/float64(max(1, len(pdfText(amount)))))
+		amountRows := len(receiptWrap(amount, int((paper.width-2*paper.margin)/amountSize)))
+		panelHeight := 26 + float64(amountRows)*amountSize*1.35
+		w.ensure(panelHeight + 8)
+		fmt.Fprintf(&w.page.body, "q 0.06 0.20 0.16 rg %.2f %.2f %.2f %.2f re f 0.66 0.54 0.31 rg %.2f %.2f %.2f 2 re f Q\n", paper.margin, w.y, paper.width-2*paper.margin, panelHeight, paper.margin, w.y+panelHeight-2, paper.width-2*paper.margin)
+		w.y += 5
+		w.page.body.WriteString("1 g\n")
+		w.centered("NET AMOUNT RECEIVED", 9, false)
+		w.display(amount, amountSize)
+		w.page.body.WriteString("0 g\n")
+		w.y += 13
 	}
-	w.centered(Naira(rc.Paid), amountSize, true)
-	w.page.body.WriteString("0 g\n")
 	w.text("Booking status: "+rc.State().Title, paper.font, false)
 	w.rule()
 	b := rc.Booking
@@ -368,7 +478,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		w.text("PAID IN FULL", paper.font+1, true)
 	}
 	w.rule()
-	if rc.VerifyURL != "" {
+	if rc.VerifyURL != "" && !w.verificationPanel(rc) {
 		w.section("VERIFY THIS RECEIPT")
 		w.verifyQR(rc.VerifyURL)
 		w.centered("SECURITY FINGERPRINT", paper.font-1, false)
@@ -381,18 +491,19 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 	w.centered(Brand(), paper.font-1, true)
 	w.finish()
 
-	// PDF objects: catalog, pages, two fonts, info, then page/stream pairs.
+	// PDF objects: catalog, pages, two mono fonts, info, display font, optional logo, then page/stream pairs.
 	objects := []string{"<</Type/Catalog/Pages 2 0 R>>", "",
 		"<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>",
 		"<</Type/Font/Subtype/Type1/BaseFont/Courier-Bold/Encoding/WinAnsiEncoding>>",
-		"<</Title(Receipt " + pdfText(b.Ref) + ")/Producer(" + pdfText(Brand()) + ")>>"}
+		"<</Title(Receipt " + pdfText(b.Ref) + ")/Producer(" + pdfText(Brand()) + ")>>",
+		"<</Type/Font/Subtype/Type1/BaseFont/Times-Bold/Encoding/WinAnsiEncoding>>"}
 	logoResource := ""
 	if w.logo != nil {
 		colorSpace := "/DeviceRGB"
 		if w.logo.channels == 1 {
 			colorSpace = "/DeviceGray"
 		}
-		logoResource = "/XObject<</Logo 6 0 R>>"
+		logoResource = "/XObject<</Logo 7 0 R>>"
 		objects = append(objects, fmt.Sprintf("<</Type/XObject/Subtype/Image/Width %d/Height %d/ColorSpace%s/BitsPerComponent 8/Filter/FlateDecode/Length %d>>\nstream\n%sendstream",
 			w.logo.width, w.logo.height, colorSpace, len(w.logo.compressed), string(w.logo.compressed)+"\n"))
 	}
@@ -404,7 +515,7 @@ func receiptPDFForPaper(rc receipt, paper receiptPaper) []byte {
 		stream += fmt.Sprintf("BT /F1 %.2f Tf 1 0 0 -1 %.2f %.2f Tm (Page %d of %d) Tj ET\nQ\n",
 			paper.font-1, paper.margin, p.height-paper.margin/3, i+1, len(w.pages))
 		objects = append(objects,
-			fmt.Sprintf("<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Contents %d 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>%s>>>>", paper.width, p.height, id+1, logoResource),
+			fmt.Sprintf("<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Contents %d 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R/F3 6 0 R>>%s>>>>", paper.width, p.height, id+1, logoResource),
 			fmt.Sprintf("<</Length %d>>\nstream\n%sendstream", len(stream), stream))
 	}
 	objects[1] = fmt.Sprintf("<</Type/Pages/Kids[%s]/Count %d>>", kids.String(), len(w.pages))
