@@ -222,8 +222,8 @@ func TestNearAccuracyUsesTownBeforeStock(t *testing.T) {
 			if a.Around == nil || a.Around.Name != "Enugu" || a.Around.Total != 4 {
 				t.Fatalf("expected broad Enugu suggestion, not another neighbourhood: %+v", a.Around)
 			}
-		} else if a.Around != nil || a.Area != nil {
-			t.Fatalf("invalid or stale reading must not identify a place: %+v", a)
+		} else if a.Around != nil || a.Area != nil || len(a.Hotels) != 0 || !a.LocationUncertain {
+			t.Fatalf("invalid or stale reading must not identify or rank hotels: %+v", a)
 		}
 	}
 }
@@ -462,5 +462,16 @@ func TestCompactHomeSearch(t *testing.T) {
 	css, _ := platform.ReadFile("platform_web/near.css")
 	if pick := regexp.MustCompile(`\.n-pick\{[^}]*\}`).FindString(string(css)); !strings.Contains(pick, "color:") {
 		t.Errorf("the choose-your-area box takes the hero's white words: %s", pick)
+	}
+}
+
+func TestDiscoveryLocationUncertaintySuppressesDistances(t *testing.T) {
+	s, _ := guideServer(t)
+	for _, reading := range []struct{ accuracy, age string }{{"501", "0"}, {"10", "120001"}, {"NaN", "0"}} {
+		w := post(s, "/api/nearest", url.Values{"lat": {"6.6"}, "lng": {"3.35"}, "accuracy": {reading.accuracy}, "age_ms": {reading.age}})
+		var got nearReply
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || !got.LocationUncertain || len(got.Hotels) != 0 || got.Around != nil || got.Location != nil {
+			t.Fatalf("uncertain location returned discovery claims: %d %s", w.Code, w.Body.String())
+		}
 	}
 }
