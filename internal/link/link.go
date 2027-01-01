@@ -33,6 +33,16 @@ const (
 	PollStuck = "stuck"
 )
 
+// PollTrouble goes with each poll (T241): what is wrong with the hotel PC
+// itself, as Trouble… words with commas between. It is left out when all is
+// well, and a hotel PC from before this never sends it.
+const (
+	PollTrouble   = "trouble"
+	TroubleCopy   = "copy"   // its records don't reach the VPS
+	TroubleBackup = "backup" // no backup for two days
+	TroubleDisk   = "disk"   // the disk is nearly full
+)
+
 // Defaults shared by both sides.
 const (
 	PollWait = 20 * time.Second // how long the VPS holds a poll open

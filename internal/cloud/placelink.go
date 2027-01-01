@@ -41,7 +41,7 @@ func (s *Server) placeGone(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Server) placePage(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("place|" + s.clientIP(r)) {
+	if !s.limiter.allow("place|" + s.network(r)) {
 		http.Error(w, "Please wait a minute and try again.", http.StatusTooManyRequests)
 		return
 	}
@@ -57,7 +57,7 @@ func (s *Server) placeSent(w http.ResponseWriter, r *http.Request) {
 	if !s.sameSite(w, r) {
 		return
 	}
-	if !s.limiter.allow("place|" + s.clientIP(r)) {
+	if !s.limiter.allow("place|" + s.network(r)) {
 		http.Error(w, "Please wait a minute and try again.", http.StatusTooManyRequests)
 		return
 	}

@@ -98,10 +98,17 @@ func (s *Server) digest(id, code string) string {
 	fmt.Fprint(h, id, ":", code)
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
-func (s *Server) notifyPlatform(ctx context.Context, msg string) {
-	if b := s.bot(); b.chat != "" && b.enabled() {
-		b.Send(ctx, b.chat, msg)
+func (s *Server) notifyPlatform(_ context.Context, msg string) { s.tellPlatformOnce("", msg) }
+
+// tellPlatformOnce queues a message to the platform's own chat, like an owner's
+// alert: Telegram being slow or down neither holds up a page nor loses it
+// (T241). One with a name is only ever queued once.
+func (s *Server) tellPlatformOnce(name, msg string) error {
+	b := s.bot()
+	if b.chat == "" || !b.enabled() {
+		return nil
 	}
+	return s.alerts.put(ownerNote{chat: b.chat, dedupe: name, text: msg})
 }
 
 // otpVia is how sign-up codes go out: the configured sender, else Termii
@@ -596,13 +603,13 @@ func (s *Server) draftList(w http.ResponseWriter, r *http.Request, a Admin) {
 }
 func (s *Server) linkPhone(w http.ResponseWriter, r *http.Request, t Tenant) {
 	var in struct{ Phone, ID, Code string }
-	if readJSON(w, r, &in, 4096) != nil || !s.limiter.allow("otp|"+s.clientIP(r)) {
+	if readJSON(w, r, &in, 4096) != nil || !s.limiter.allow("otp|"+s.network(r)) {
 		http.Error(w, "Try again later", 429)
 		return
 	}
 	kind := fmt.Sprintf("link%d", t.ID)
 	if in.ID == "" {
-		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), "", s.clientIP(r), kind)
+		id, _, e := s.sendCode(r.Context(), mobile(in.Phone), "", s.network(r), kind)
 		if e != nil {
 			s.writeErr(w, e)
 			return
@@ -681,7 +688,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 	v := r.PostForm.Get
 	act := v("step")
 	act0 := act
-	if !s.formLimit.allow("wizard|" + step + "|" + s.clientIP(r)) {
+	if !s.formLimit.allow("wizard|" + step + "|" + s.network(r)) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		show("Too many tries. Wait one minute, then try again. Your details are saved.")
 		return
@@ -699,7 +706,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *http.Request) {
 		if act == "phone" {
 			telegram = v("delivery") == "telegram"
 		}
-		newID, code, e := s.sendSignupCode(ctx, phone, email, s.clientIP(r), purpose, telegram)
+		newID, code, e := s.sendSignupCode(ctx, phone, email, s.network(r), purpose, telegram)
 		if e != nil {
 			show(e.Error())
 			return

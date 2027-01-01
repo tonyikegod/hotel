@@ -42,7 +42,7 @@ func (s *Server) cancelAsk(ctx context.Context, rc receipt) (a cancelAsk) {
 
 func (s *Server) askCancel(w http.ResponseWriter, r *http.Request) {
 	// The address itself is the guest's key, so another site can't send this.
-	if !s.limiter.allow("lead|" + s.clientIP(r)) {
+	if !s.limiter.allow("lead|" + s.network(r)) {
 		http.Error(w, "Too many requests. Please wait a minute.", http.StatusTooManyRequests)
 		return
 	}

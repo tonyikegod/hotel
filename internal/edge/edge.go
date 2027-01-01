@@ -103,6 +103,7 @@ type Server struct {
 	// not the connection, so staff must keep seeing it.
 	syncBlocked string
 	pushedSeq   int64
+	troubles    troubles
 }
 
 // New opens the hotel database, creates the first admin and, when given a

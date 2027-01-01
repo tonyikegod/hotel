@@ -3,8 +3,10 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestNotificationPollKeepsFullUnreadCount(t *testing.T) {
@@ -58,7 +60,7 @@ func TestNotificationPollKeepsFullUnreadCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.MarkNotificationsRead(ctx, st, []int64{first}); err != nil {
+	if err := h.MarkNotificationsRead(ctx, st, []int64{first}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.RemoveNotification(ctx, st, second); err != nil {
@@ -99,5 +101,37 @@ func TestNotificationPollKeepsFullUnreadCount(t *testing.T) {
 	got, err = h.StaffNotifications(ctx, st, 30)
 	if err != nil || got.Unread != 0 || len(got.Items) != 0 || got.Items == nil {
 		t.Fatalf("expired history: %+v, %v", got, err)
+	}
+}
+
+// "Mark all as read" covers what the person had on the screen; one that came
+// in meanwhile stays unread. Long text is cut between letters (T241).
+func TestMarkAllLeavesWhatCameLater(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{t: time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)}
+	h := newTestHotel(t, c)
+	id, err := h.CreateStaffNamed(ctx, "desk", "Desk", "password-desk", "frontdesk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.GetStaff(ctx, id)
+	add := func(body string) {
+		t.Helper()
+		if err := h.write(ctx, func(tx *sql.Tx) error { return h.notify(tx, h.now(), NoteFault, "Repair", body, "", "") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("first")
+	seen, _ := h.StaffNotifications(ctx, st, 30)
+	add(strings.Repeat("a", 399) + "₦5,000") // the naira sign would be cut in half
+	if err := h.MarkNotificationsRead(ctx, st, nil, seen.Items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := h.StaffNotifications(ctx, st, 30)
+	if got.Unread != 1 || got.Items[0].Read || !got.Items[1].Read {
+		t.Errorf("%d unread, %+v", got.Unread, got.Items)
+	}
+	if !utf8.ValidString(got.Items[0].Body) || len(got.Items[0].Body) != 399 {
+		t.Errorf("cut inside a letter: %q", got.Items[0].Body[390:])
 	}
 }

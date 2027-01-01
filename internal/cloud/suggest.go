@@ -16,7 +16,7 @@ import (
 const mostSuggestions = 8
 
 func (s *Server) suggest(w http.ResponseWriter, r *http.Request) {
-	if !s.suggestLimit.allow(s.clientIP(r)) {
+	if !s.suggestLimit.allow(s.network(r)) {
 		w.Header().Set("Retry-After", "60")
 		http.Error(w, "Too many requests", http.StatusTooManyRequests)
 		return

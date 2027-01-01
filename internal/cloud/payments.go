@@ -167,6 +167,7 @@ func (s *Server) refundDue(t Tenant, p Payment, b hotel.Booking, got int64) {
 // offline, and tidying abandoned checkouts.
 func (s *Server) Start(ctx context.Context) {
 	go s.watchAlerts(ctx)
+	go s.healthLoop(ctx)
 	s.startBackups(ctx)
 	go s.closeLoop(ctx)
 	go s.hotels.loop(ctx)

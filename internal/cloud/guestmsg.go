@@ -32,6 +32,21 @@ type Termii struct {
 	Client                            *http.Client
 }
 
+// termiiError is an SMS that Termii didn't take.
+type termiiError struct {
+	code int // 0: no answer
+	err  error
+}
+
+func (e *termiiError) Error() string {
+	if e.code == 0 {
+		return "termii: " + e.err.Error()
+	}
+	return fmt.Sprintf("termii: request rejected (%d)", e.code)
+}
+
+func (e *termiiError) Unwrap() error { return e.err }
+
 func (t *Termii) enabled() bool { return t != nil && t.APIKey != "" && t.Sender != "" }
 
 // NigerianNumber turns 0803..., +234803... or 234803... into 234803...
@@ -105,7 +120,7 @@ func (t *Termii) post(ctx context.Context, path string, body []byte) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("termii: %w", err)
+		return &termiiError{err: err}
 	}
 	defer resp.Body.Close()
 	var out struct {
@@ -114,7 +129,7 @@ func (t *Termii) post(ctx context.Context, path string, body []byte) error {
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
 	if resp.StatusCode >= 300 || out.MessageID == "" {
-		return fmt.Errorf("termii: request rejected (%d)", resp.StatusCode)
+		return &termiiError{code: resp.StatusCode}
 	}
 	return nil
 }

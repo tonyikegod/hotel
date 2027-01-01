@@ -167,7 +167,7 @@ func (s *Server) pollLoop(ctx context.Context) {
 	fails := 0
 	for ctx.Err() == nil {
 		var pr link.PollResponse
-		err := s.do(ctx, http.MethodGet, link.PathPoll+"?"+link.PollSeq+"="+s.lastChange(ctx), nil, &pr)
+		err := s.do(ctx, http.MethodGet, s.pollPath(s.lastChange(ctx)), nil, &pr)
 		if err != nil {
 			if ctx.Err() != nil {
 				return

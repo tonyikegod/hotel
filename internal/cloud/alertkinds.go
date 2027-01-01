@@ -31,6 +31,7 @@ var alertKinds = []alertKind{
 	{"guest_help", "A guest needs help with a booking", true, true},
 	{"message_failed", "A guest couldn't be reached by SMS or email", false, true},
 	{"offline", "Hotel system offline, and back online", true, true},
+	{"hotel_pc", "The hotel computer needs care: records not reaching ghms.ng, no backup, disk nearly full", true, true},
 	{"power_tamper", "Power on in an empty room", true, true},
 	{"device_unreachable", "Power devices not answering", true, true},
 	{"booking", "New bookings, online and at the desk", false, true},

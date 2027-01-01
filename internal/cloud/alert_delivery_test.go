@@ -205,7 +205,9 @@ func TestOwnerAlertsSurviveARestart(t *testing.T) {
 	a.put(ownerNote{chat: "1", dedupe: "x|3", text: "online"})
 	eventuallyTrue(t, "a failed try", func() bool {
 		var n int
-		db.QueryRow(`SELECT count(*) FROM alert_outbox WHERE attempts > 0 AND status = 'waiting'`).Scan(&n)
+		// Answered, not only taken to be sent: a request on its way at the
+		// stop may still be accepted, and is then rightly sent again.
+		db.QueryRow(`SELECT count(*) FROM alert_outbox WHERE attempts > 0 AND status = 'waiting' AND last_error != 'awaiting reply'`).Scan(&n)
 		return n == 1
 	})
 	a.close()

@@ -99,7 +99,7 @@ func (s *Server) removedReview(ctx context.Context, tenant int64, ref string) (r
 // private booking page: nobody else can ask for them.
 func (s *Server) askAgain(w http.ResponseWriter, r *http.Request) {
 	token, ctx := r.PathValue("token"), r.Context()
-	if !s.limiter.allow("help|" + s.clientIP(r)) {
+	if !s.limiter.allow("help|" + s.network(r)) {
 		http.Error(w, "Too many requests. Please wait a minute, then go back and send it again.", http.StatusTooManyRequests)
 		return
 	}
