@@ -17,9 +17,9 @@ func TestOfflineBoundaryContainment(t *testing.T) {
 		t.Fatalf("read: %d, %v", len(ix), err)
 	}
 	for _, tc := range []struct {
-		name string
+		name               string
 		lat, lng, accuracy float64
-		want string
+		want               string
 	}{
 		{"inside trans ekulu", 6.48, 7.48, 20, "Trans Ekulu"},
 		{"inside new haven", 6.48, 7.52, 20, "New Haven"},
