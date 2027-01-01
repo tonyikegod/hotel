@@ -10,6 +10,7 @@ import json
 import math
 import os
 import sqlite3
+import subprocess
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -84,7 +85,7 @@ def osm_rank(p):
 def put(db, rank, name, source, licence, geometry):
     if rank != 6 and (not isinstance(name, str) or not name.strip()):
         return False
-    name = (name or "").strip()[:256]
+    name = name.strip()[:256] if isinstance(name, str) else ""
     if rank == 0:
         if geometry["type"] != "Point":
             return False
@@ -114,30 +115,67 @@ def put(db, rank, name, source, licence, geometry):
     return bool(cur.rowcount)
 
 
-def import_seq(db, path, kind, name_field, source, licence):
+def import_features(db, stream, path, kind, name_field, source, licence):
     counts = Counter()
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.lstrip("\x1e").strip()
-            if not line:
-                continue
-            obj = json.loads(line)  # corrupt input aborts the whole build
-            p = obj.get("properties") or {}
-            rank = osm_rank(p) if kind == "osm" else RANKS[kind]
-            if rank is None:
-                counts["ignored"] += 1
-                continue
-            name = (p.get("name") or p.get("name:en") or "") if kind == "osm" else (
-                "" if name_field == "-" else p.get(name_field, ""))
-            try:
-                ok = put(db, rank, name, source, licence, obj["geometry"])
-            except (KeyError, TypeError, ValueError):
-                counts["invalid"] += 1
-                continue
-            counts["inserted" if ok else "ignored"] += 1
+    for line_no, line in enumerate(stream, 1):
+        line = line.lstrip("\x1e").strip()
+        if not line:
+            continue
+        obj = json.loads(line)  # corrupt input aborts the whole build
+        p = obj.get("properties") or {}
+        rank = osm_rank(p) if kind == "osm" else RANKS[kind]
+        if rank is None:
+            counts["ignored"] += 1
+            continue
+        name = (p.get("name") or p.get("name:en") or "") if kind == "osm" else (
+            "" if name_field == "-" else p.get(name_field, ""))
+        try:
+            ok = put(db, rank, name, source, licence, obj["geometry"])
+        except (KeyError, TypeError, ValueError):
+            counts["invalid"] += 1
+            continue
+        counts["inserted" if ok else "ignored"] += 1
+        if line_no % 10000 == 0:
+            print(path, "processed", line_no, dict(counts), flush=True)
     if not counts["inserted"]:
         raise ValueError(f"{path}: no usable records; check field mapping and CRS")
     print(path, dict(counts), flush=True)
+
+
+def import_seq(db, path, kind, name_field, source, licence):
+    with open(path, encoding="utf-8") as f:
+        import_features(db, f, path, kind, name_field, source, licence)
+
+
+def import_gpkg(db, path, layer, kind, field, source, licence):
+    # Stream just the required geometry and name to the importer. Avoid
+    # writing a second multi-GB GeoJSON file to the production VPS.
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(uri, uri=True) as gpkg:
+        g = gpkg.execute("SELECT column_name FROM gpkg_geometry_columns WHERE table_name=?",
+                         (layer,)).fetchone()
+        if not g:
+            raise ValueError(f"{path}: layer {layer!r} not found")
+        columns = {row[1] for row in gpkg.execute("SELECT * FROM pragma_table_info(?)", (layer,))}
+        if field != "-" and field not in columns:
+            raise ValueError(f"{path}: name field {field!r} not found")
+    quote = lambda s: '"' + s.replace('"', '""') + '"'
+    select = [quote(g[0])]
+    if field != "-":
+        select.append(quote(field))
+    query = "SELECT " + ", ".join(select) + " FROM " + quote(layer)
+    cmd = ["ogr2ogr", "-f", "GeoJSONSeq", "/vsistdout/", str(path),
+           "-dialect", "SQLite", "-sql", query, "-t_srs", "EPSG:4326"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        import_features(db, proc.stdout, f"{path}:{layer}", kind, field, source, licence)
+        if proc.wait() != 0:
+            raise RuntimeError(f"{path}: GDAL conversion failed; index not published")
+    finally:
+        proc.stdout.close()
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
 
 
 def main():
@@ -147,8 +185,10 @@ def main():
     ap.add_argument("--osm-points", help="existing GHMS osm-index.db (read-only)")
     ap.add_argument("--layer", action="append", nargs=5, default=[],
                     metavar=("KIND", "NAME_FIELD", "SOURCE", "LICENCE", "FILE"))
+    ap.add_argument("--gpkg-layer", action="append", nargs=6, default=[],
+                    metavar=("KIND", "NAME_FIELD", "SOURCE", "LICENCE", "FILE", "LAYER"))
     a = ap.parse_args()
-    if not a.osm and not a.layer:
+    if not a.osm and not a.layer and not a.gpkg_layer:
         ap.error("at least one region input is required")
     output = Path(a.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -165,6 +205,10 @@ def main():
                 if kind not in RANKS or not source.strip() or not licence.strip():
                     raise ValueError("invalid layer kind or missing source/licence")
                 import_seq(db, path, kind, field, source, licence)
+            for kind, field, source, licence, path, layer in a.gpkg_layer:
+                if kind not in RANKS or not source.strip() or not licence.strip():
+                    raise ValueError("invalid layer kind or missing source/licence")
+                import_gpkg(db, path, layer, kind, field, source, licence)
             if a.osm_points:
                 uri = Path(a.osm_points).resolve().as_uri() + "?mode=ro"
                 with sqlite3.connect(uri, uri=True) as old:
