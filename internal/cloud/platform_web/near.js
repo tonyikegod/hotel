@@ -401,10 +401,11 @@ if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
 if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
+let prior=false;try{prior=!!sessionStorage.getItem('nearby')}catch{}
 const had=kept();
-// A position deliberately picked in this tab can be reused. A permission
-// setting on its own never starts a new location request.
-if(!had){box.hidden=true;remember(false);return}
+// Only a previously chosen location in this tab authorizes a silent refresh.
+// Never display expired coordinates or prompt on the basis of permission alone.
+if(!had){box.hidden=true;if(prior){permission().then(p=>{if(p?.state==='granted')locate('auto');else remember(false)})}else remember(false);return}
 permission().then(async p=>{
  if(busy||asked)return;
  if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
