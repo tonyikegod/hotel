@@ -1,6 +1,9 @@
 package guide
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // Names people search by that no hotel writes as its town (T241): local
 // government areas, and a few airports and motor parks. Each is in the state,
@@ -67,7 +70,7 @@ park/Lagos: Jibowu=Yaba`), "\n") {
 		}
 	}
 	// "International" is usually left out, and as often said.
-	for k, x := range m {
+	for k, x := range maps.Clone(m) {
 		if x.What == "airport" {
 			m[strings.Replace(k, " airport", " international airport", 1)] = x
 		}
