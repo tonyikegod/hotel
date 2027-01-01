@@ -87,17 +87,7 @@
 {{else if eq .Path "/saved"}}<h1>Saved hotels</h1><p class="muted">Kept on this phone or computer only.</p><div id="saved" data-empty="No saved hotels yet. Tap the heart on a hotel to keep it here.">No saved hotels yet. Tap the heart on a hotel to keep it here.</div><h2>Recently viewed</h2><div id="seen" data-empty="Hotels you open will show here.">Hotels you open will show here.</div><h2>Recent searches</h2><div id="recent" data-empty="Your searches will show here.">Your searches will show here.</div><p><a class="btn" href="/find">Find a hotel</a></p>
 <section class="panel" id="device" aria-labelledby="device-title"><h2 id="device-title">Data and storage</h2><label class="tick"><input type="checkbox" id="lite"{{if .Lite}} checked{{end}}>Use less data</label><p class="muted">Smaller photos, and maps that wait until you ask for them.</p><p id="device-kept">Looking at what is kept on this device.</p><button type="button" class="light" id="device-clear" disabled>Clear saved pages and photos</button><p class="muted small">Your saved hotels stay in the list above.</p><p id="device-said" role="status"></p></section><noscript><style>#device{display:none}</style></noscript><script defer src="{{asset "device.js"}}"></script>
 {{else if eq .Path "/contact"}}
-<h1>Contact us</h1><p class="lead">Find a room, discover hotel services, or get help with your hotel business.</p>
-{{template "concierge" .}}
-{{with .Contact}}<div class="grid contact">
-{{with .phone}}<article><small>CALL</small><h3><a href="tel:{{$.Contact.phone_dial}}">{{.}}</a></h3></article>{{end}}
-{{with .whatsapp_link}}<article><small>WHATSAPP</small><h3><a href="{{.}}" rel="noopener">Chat with us</a></h3></article>{{end}}
-{{with .email}}<article><small>EMAIL</small><h3><a href="mailto:{{.}}">{{.}}</a></h3></article>{{end}}
-{{with .address}}<article><small>OFFICE</small><h3>{{.}}</h3></article>{{end}}
-{{with .hours}}<article><small>HOURS</small><h3>{{.}}</h3></article>{{end}}
-</div>{{with .company}}<p class="muted">{{brand}} is run by {{.}}.</p>{{end}}{{end}}
-<h2 id="team-message">Send us a message</h2><form method="post" action="/demo" class="panel contact-form"><input type="hidden" name="kind" value="contact"><input type="hidden" name="route" value="team"><label>Your name<input name="name" required maxlength="100" autocomplete="name"></label><label>Mobile or email, for our reply<input name="reach" required maxlength="160" autocomplete="tel"></label><label>Message<textarea name="message" required maxlength="1000" rows="5"></textarea></label><button>Send message to GHMS team</button></form>
-<h2>How we use SMS</h2><p>{{brand}} sends text messages only to do what you asked for: a code to confirm your phone when you sign up or sign in, booking confirmations to guests who booked a hotel, and messages a hotel sends about a guest's own stay. We don't send advertising.</p>
+{{template "contact" .}}
 {{else if eq .Path "/privacy"}}{{template "privacy" .}}
 {{else if eq .Path "/terms"}}{{template "terms" .}}
 {{else if .Find}}

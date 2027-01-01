@@ -17,7 +17,7 @@
     dialog.addEventListener('close', () => {
       place.replaceWith(results);
       dialog.remove();
-      document.getElementById('cc-role')?.focus();
+      document.getElementById('cc-question')?.focus();
     });
     try { dialog.showModal(); } catch {
       place.replaceWith(results);
@@ -77,6 +77,7 @@
           method: 'POST', body: data, credentials: 'same-origin', signal: controller.signal,
           headers: { 'Accept': 'text/html' }
         });
+        if (response.status === 429) throw new Error('wait');
         if (!response.ok) throw new Error('Request failed');
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.getElementById('concierge');
@@ -84,9 +85,9 @@
         document.getElementById('concierge').replaceWith(next);
         connect();
         if (document.getElementById('concierge-results')) showResults();
-        else (next.querySelector('select[name="state"]') || next.querySelector('#cc-role'))?.focus();
-      } catch {
-        status.textContent = 'Unable to check right now. Try again or open the hotel search.';
+        else next.querySelector('#cc-answer')?.focus(); // the answer first, read out and in view
+      } catch (error) {
+        status.textContent = error.message === 'wait' ? 'Too many searches just now. Please wait a minute and try again.' : 'Unable to check right now. Try again or open the hotel search.';
         form.removeAttribute('aria-busy');
         buttons.forEach(button => { button.disabled = false; });
       } finally {

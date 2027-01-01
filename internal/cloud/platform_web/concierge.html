@@ -1,25 +1,58 @@
-{{define "concierge"}}
+{{/* The Contact page (T245): help by topic on the left, a person on the right;
+on a phone one under the other, with the ways to a person named first. */}}
+{{define "contact"}}
 <link rel="stylesheet" href="{{asset "concierge.css"}}">
 <script defer src="{{asset "concierge.js"}}"></script>
+<div class="ct">
+<div class="ct-top"><div><h1>Contact us</h1><p class="lead">Get an answer now, or talk to our team.</p></div>
+<nav class="ct-jump" aria-label="Talk to a person">{{with .Contact.whatsapp_link}}<a class="btn ct-wa" href="{{.}}" rel="noopener">{{template "ct-wa"}}WhatsApp</a>{{end}}{{with .Contact.phone}}<a class="btn light" href="tel:{{$.Contact.phone_dial}}">{{template "ct-call"}}Call</a>{{end}}<a class="btn light" href="#team-message">{{template "ct-mail"}}Message</a></nav></div>
+<div class="ct-cols">
+{{template "concierge" .}}
+<section class="ct-person" id="team-message" aria-labelledby="ct-person-title">
+<h2 id="ct-person-title">Talk to a person</h2>
+{{with .Contact}}{{if or .whatsapp_link .phone .email}}<ul class="ct-ways">
+{{with .whatsapp_link}}<li class="ct-both"><a class="ct-wa" href="{{.}}" rel="noopener">{{template "ct-wa"}}<span><b>WhatsApp</b><small>Chat with us</small></span></a></li>{{end}}
+{{with .phone}}<li class="ct-both"><a href="tel:{{$.Contact.phone_dial}}">{{template "ct-call"}}<span><b>Call</b><small>{{.}}</small></span></a></li>{{end}}
+{{with .email}}<li><a href="mailto:{{.}}">{{template "ct-mail"}}<span><b>Email</b><small>{{.}}</small></span></a></li>{{end}}
+</ul>{{end}}{{if or .hours .address}}<p class="ct-where">{{with .hours}}<span><b>Hours:</b> {{.}}</span>{{end}}{{with .address}}<span><b>Office:</b> {{.}}</span>{{end}}</p>{{end}}{{end}}
+<h3>Send us a message</h3>
+<form method="post" action="/demo" class="contact-form ct-form"><input type="hidden" name="kind" value="contact"><input type="hidden" name="route" value="team"><label>Your name<input name="name" required maxlength="100" autocomplete="name"></label><label>Mobile or email<input name="reach" required maxlength="160" autocomplete="tel" aria-describedby="ct-reply"></label><label class="ct-wide">Message<textarea name="message" required maxlength="800" rows="3"></textarea></label><button class="ct-wide">Send message to GHMS team</button><p class="ct-wide" id="ct-reply">We reply to the number or email you give. Never send a password or card details.</p></form>
+</section>
+</div>
+<nav class="ct-more" aria-label="More help"><a href="/help"><b>Help centre</b><small>Step-by-step guides</small></a><a href="/questions"><b>Common questions</b><small>Quick answers</small></a><a href="/demo"><b>See the demo</b><small>For hotel owners</small></a></nav>
+<section class="ct-sms"><h2>How we use SMS</h2><p>{{brand}} sends text messages only to do what you asked for: a code to confirm your phone when you sign up or sign in, booking confirmations to guests who booked a hotel, and messages a hotel sends about a guest's own stay. We don't send advertising.</p>{{with .Contact.company}}<p>{{brand}} is run by {{.}}.</p>{{end}}</section>
+</div>
+{{end}}
+{{define "ct-wa"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8.2 18.9zM9 9.5c.3 2.5 2.5 4.700 5 5"/></svg>{{end}}
+{{define "ct-call"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></svg>{{end}}
+{{define "ct-mail"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></svg>{{end}}
+
+{{define "concierge"}}
 <section id="concierge" class="concierge" aria-labelledby="concierge-title">
   <div class="cc-head"><div class="cc-mark" aria-hidden="true">✦</div><div><h2 id="concierge-title">Ask GHMS</h2><p>Your hotel assistant</p></div></div>
   <div class="cc-body">
-  {{with .Concierge}}<div class="cc-answer" aria-live="polite">
+  {{with .Concierge}}{{if or .Role .Message .Searched}}<div class="cc-answer" id="cc-answer" tabindex="-1">
     {{if .Message}}<p>{{.Message}}</p>{{else if .Searched}}<p>Here are the hotels matching your request. You can refine your search below.</p>{{else if eq .Role "guest"}}<p>Let's find a hotel or service for you. Choose where you'd like to go.</p>{{else if eq .Role "owner"}}<p>Great! GHMS helps you run your property, take bookings and manage your front desk.</p><div class="cc-actions"><a class="btn" href="/for-hotels">Explore hotel software</a><a class="btn light" href="/signup">List my hotel</a><a href="/demo">Request a demo</a></div>{{else if eq .Role "support"}}<p>We're here to help. For an existing booking, use its confirmation link or contact the hotel. For account or payment problems, contact our team. Never send passwords or card details.</p><a class="btn light" href="#team-message">Contact the team</a>{{else if eq .Role "jobs"}}<p>Looking for hotel work? View open vacancies or post the work you want.</p><a class="btn" href="/jobs">Find hotel jobs</a>{{else}}<p>Are you looking for a hotel or hotel service, do you own or manage a hotel, need help with an existing booking, or want a hotel job?</p>{{end}}
-  </div>{{end}}
+  </div>{{end}}{{end}}
   <form id="concierge-form" method="post" action="/contact/concierge" class="cc-form">
-    <label for="cc-question">What can I help you with?</label><textarea id="cc-question" name="question" maxlength="500" rows="2" placeholder="How much is a room? I need a hotel with a swimming pool…">{{.Concierge.Question}}</textarea>
-    {{if ne .Concierge.Role "guest"}}<div class="cc-quick" aria-label="Popular hotel services"><button type="submit" class="light" name="quick" value="room">Rooms</button><button type="submit" class="light" name="quick" value="swimming pool">Swimming pool</button><button type="submit" class="light" name="quick" value="event hall">Event halls</button><button type="submit" class="light" name="quick" value="restaurant">Restaurant</button><button type="submit" class="light" name="quick" value="bar">Bar / lounge</button><button type="submit" class="light" name="quick" value="gym">Gym</button></div>{{end}}
-    <label for="cc-role">I'm looking for</label><select id="cc-role" name="role"><option value="auto">Help me choose</option><option value="guest" {{if and (not .Concierge.AutoRole) (eq .Concierge.Role "guest")}}selected{{end}}>A hotel, room or hotel service</option><option value="owner" {{if and (not .Concierge.AutoRole) (eq .Concierge.Role "owner")}}selected{{end}}>Hotel management / listing my hotel</option><option value="support" {{if and (not .Concierge.AutoRole) (eq .Concierge.Role "support")}}selected{{end}}>Help with a booking or account</option><option value="jobs" {{if and (not .Concierge.AutoRole) (eq .Concierge.Role "jobs")}}selected{{end}}>Hotel jobs</option></select>
+    {{$role := .Concierge.Role}}{{if eq $role "guest"}}<input type="hidden" name="role" value="{{if .Concierge.AutoRole}}auto{{else}}guest{{end}}">{{end}}
+    {{if ne $role "guest"}}<fieldset class="cc-pick"><legend>What do you need help with?</legend><div class="cc-topics">
+    <button type="submit" class="light" name="role" value="guest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19v-9m0 5h18v4m0-4v-2a3 3 0 0 0-3-3h-7v5M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg><span><b>Find a hotel</b><small>Rooms and services</small></span></button>
+    <button type="submit" class="light{{if eq $role "support"}} on{{end}}" name="role" value="support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v16l-3.5-2-3.5 2-3.5-2L5 21zM9 10h6M9 14h4"/></svg><span><b>My booking</b><small>Payment or account help</small></span></button>
+    <button type="submit" class="light{{if eq $role "owner"}} on{{end}}" name="role" value="owner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h14v17M3 21h18M9 8h1m4 0h1M9 12h1m4 0h1m-5 9v-4h4v4"/></svg><span><b>I run a hotel</b><small>Listing and software</small></span></button>
+    <button type="submit" class="light{{if eq $role "jobs"}} on{{end}}" name="role" value="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/></svg><span><b>Hotel jobs</b><small>Vacancies near you</small></span></button></div></fieldset>{{end}}
+    <label for="cc-question">{{if eq $role "guest"}}What do you need? <span class="cc-opt">(optional)</span>{{else}}Or ask in your own words{{end}}</label><textarea id="cc-question" name="question" maxlength="500" rows="2" placeholder="How much is a room? I need a hotel with a swimming pool…">{{.Concierge.Question}}</textarea>
     {{if eq .Concierge.Role "guest"}}
     <input type="hidden" name="search" value="1"><div class="cc-location"><label>State / FCT<select name="state"><option value="">Choose state</option>{{range .ConciergeStates}}<option value="{{.}}" {{if eq . $.Concierge.State}}selected{{end}}>{{place .}}</option>{{end}}</select></label><label>Town or area (optional)<input name="location" maxlength="80" value="{{.Concierge.Location}}" placeholder="e.g. Warri, Ikeja, Garki"></label></div>
     <div class="cc-gps" id="cc-gps" hidden><input type="hidden" name="lat" value="{{.Concierge.Lat}}"><input type="hidden" name="lng" value="{{.Concierge.Lng}}"><div class="cc-location"><button class="light" type="button" id="cc-use-gps">Use my current location</button><label>Search radius<select name="radius"><option value="5" {{if eq .Concierge.Radius "5"}}selected{{end}}>5 km</option><option value="10" {{if or (eq .Concierge.Radius "10") (eq .Concierge.Radius "")}}selected{{end}}>10 km</option><option value="25" {{if eq .Concierge.Radius "25"}}selected{{end}}>25 km</option></select></label></div><p id="cc-gps-status" role="status">{{if .Concierge.Lat}}Searching near the location you shared.{{end}}</p><button type="button" class="light" id="cc-clear-gps" {{if not .Concierge.Lat}}hidden{{end}}>Use town and state instead</button></div>
     <label>Maximum nightly price (₦, optional)<input type="number" name="max" min="1" inputmode="numeric" value="{{.Concierge.MaxPrice}}" placeholder="Any price"></label>
     <details class="cc-dates" {{if or .Concierge.CheckIn .Concierge.CheckOut}}open{{end}}><summary>Check room availability by date</summary><div class="cc-location"><label>Check-in<input type="date" name="check_in" value="{{.Concierge.CheckIn}}"></label><label>Check-out<input type="date" name="check_out" value="{{.Concierge.CheckOut}}"></label></div><div class="cc-location"><label>Adults<input type="number" name="adults" min="1" max="20" value="{{or .Concierge.Adults "1"}}"></label><label>Rooms<input type="number" name="rooms" min="1" max="5" value="{{or .Concierge.Rooms "1"}}"></label></div></details>
-    <label class="cc-check"><input type="checkbox" name="bookable" value="1" {{if .Concierge.OnlyBookable}}checked{{end}}> Only hotels taking online bookings</label><button>Find matching hotels</button>
-    {{else}}<button>Get help</button>{{end}}
+    <label class="cc-check"><input type="checkbox" name="bookable" value="1" {{if .Concierge.OnlyBookable}}checked{{end}}> Only hotels taking online bookings</label><button class="cc-go">Find matching hotels</button>
+    <a class="cc-back" href="/contact">Ask something else</a>
+    {{else}}<button class="cc-go">Get help</button>
+    <fieldset class="cc-pick"><legend>Popular searches</legend><div class="cc-quick"><button type="submit" class="light" name="quick" value="room">Rooms</button><button type="submit" class="light" name="quick" value="swimming pool">Swimming pool</button><button type="submit" class="light" name="quick" value="event hall">Event halls</button><button type="submit" class="light" name="quick" value="restaurant">Restaurant</button><button type="submit" class="light" name="quick" value="bar">Bar / lounge</button><button type="submit" class="light" name="quick" value="gym">Gym</button></div></fieldset>{{end}}
   </form>
-  <p class="cc-note">You don't need to share your phone number to search. <a href="#team-message">Talk to a person instead.</a></p>
+  {{if eq .Concierge.Role "guest"}}<p class="cc-note">You don't need to share your phone number to search.</p>{{end}}
   {{if .Concierge.Searched}}<section class="cc-results" id="concierge-results" aria-labelledby="cc-results-title">
   <h2 id="cc-results-title">Hotels {{if .Concierge.Lat}}{{.Concierge.SearchPlace}}{{else}}in {{.Concierge.SearchPlace}}{{end}}</h2>
   <p>Confirm specific service fees and details with each hotel. Room rates are not pool, hall or restaurant prices.</p>
