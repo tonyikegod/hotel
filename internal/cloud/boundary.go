@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // The exported OSM polygons are separate from the hotel database and need no
@@ -28,6 +29,7 @@ type boundaryIndex []boundaryFeature
 type mappedLocation struct {
 	State         string `json:"state,omitempty"`
 	LGA           string `json:"lga,omitempty"`
+	LocalAdmin    string `json:"local_admin,omitempty"`
 	Town          string `json:"town,omitempty"`
 	Neighbourhood string `json:"neighbourhood,omitempty"`
 }
@@ -96,6 +98,8 @@ func readBoundaries(r io.Reader) (boundaryIndex, error) {
 				rank = 1
 			case "6":
 				rank = 2
+			case "8":
+				rank = 5
 			}
 		}
 		if rank == 0 {
@@ -202,8 +206,50 @@ func (b boundaryFeature) at(lat, lng, radius, scaleX float64) (certain, possible
 	return
 }
 
-// Location labels are independent of hotel stock. Competing polygons at the
-// same detail level cause a fallback, not an arbitrary choice.
+// Normalise punctuation (for example Trans-Ekulu and Trans Ekulu) without
+// treating unrelated names as aliases.
+func boundaryName(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}), " ")
+}
+
+type boundaryMatch struct {
+	label   string
+	certain bool
+}
+
+// Multiple copies of one named polygon are one candidate. For named places,
+// if a mapped parent itself contains the entire accuracy circle and all
+// competing names include that parent's full name, keep the parent label.
+// An unrelated overlap is ambiguous. Administrative levels never use this
+// name-based parent rule.
+func chooseBoundary(matches map[string]boundaryMatch, related bool) string {
+	chosen := ""
+	for key, m := range matches {
+		if key == "" || !m.certain {
+			continue
+		}
+		ok := true
+		for other := range matches {
+			if other != key && (!related || !strings.Contains(" "+other+" ", " "+key+" ")) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			if chosen != "" {
+				return ""
+			}
+			chosen = m.label
+		}
+	}
+	return chosen
+}
+
+// Location labels are independent of hotel stock. Administrative boundaries
+// and named settlements are separate layers: an uncertain smaller district
+// must not erase a separately confirmed neighbourhood.
 func (ix boundaryIndex) locate(lat, lng, accuracy float64) *mappedLocation {
 	if math.IsNaN(lat) || math.IsNaN(lng) || math.IsNaN(accuracy) || math.Abs(lat) > 85 ||
 		math.Abs(lng) > 180 || accuracy <= 0 || accuracy > 500 {
@@ -211,33 +257,33 @@ func (ix boundaryIndex) locate(lat, lng, accuracy float64) *mappedLocation {
 	}
 	radius := accuracy + 3 // includes rounding and a small projection margin
 	scaleX := 110000 * math.Cos(lat*math.Pi/180)
-	var names [5]string
-	var possible [5]string
-	var conflict [5]bool
+	var matches [6]map[string]boundaryMatch
 	for _, b := range ix {
 		certain, maybe := b.at(lat, lng, radius, scaleX)
 		if !maybe {
 			continue
 		}
 		r := b.rank
-		if possible[r] != "" && !strings.EqualFold(possible[r], b.name) {
-			conflict[r] = true
+		key := boundaryName(b.name)
+		if matches[r] == nil {
+			matches[r] = make(map[string]boundaryMatch)
 		}
-		possible[r] = b.name
-		if certain {
-			names[r] = b.name
+		m := matches[r][key]
+		if m.label == "" || certain && !m.certain {
+			m.label = b.name
 		}
+		m.certain = m.certain || certain
+		matches[r][key] = m
 	}
-	for i := 1; i < len(names); i++ {
-		if conflict[i] || (possible[i] != "" && names[i] == "") {
-			for j := i; j < len(names); j++ {
-				names[j] = ""
-			}
-			break
-		}
-	}
-	if names[1] == "" {
+	state := chooseBoundary(matches[1], false)
+	if state == "" {
 		return nil // do not make a local claim without state containment
 	}
-	return &mappedLocation{State: names[1], LGA: names[2], Town: names[3], Neighbourhood: names[4]}
+	return &mappedLocation{
+		State:         state,
+		LGA:           chooseBoundary(matches[2], false),
+		Town:          chooseBoundary(matches[3], true),
+		Neighbourhood: chooseBoundary(matches[4], true),
+		LocalAdmin:    chooseBoundary(matches[5], false),
+	}
 }
