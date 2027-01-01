@@ -72,7 +72,7 @@ func TestBigBooks(t *testing.T) {
 			if settled {
 				name = "who is late, 100,000 bills, each part paid"
 			}
-			measure(t, name, 40, 0, func() {
+			measure(t, name, 40, 0, func() { // the aim is 100 ms
 				r, err := h.PartyAges(context.Background(), "company", h.Today())
 				if err != nil || len(r.Rows) != 200 {
 					t.Fatal(err, len(r.Rows))

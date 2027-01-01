@@ -28,8 +28,10 @@ import (
 const pragmas = basePragmas + "&_pragma=cache_size(-2000)"
 
 // smallPragmas is for the VPS, where hundreds of hotels are open at once and
-// each is small (T104).
-const smallPragmas = basePragmas + "&_pragma=cache_size(-400)"
+// each is small (T104). The system keeps the same pages in memory of its own,
+// which it can take back when it needs to; this cache it can't. 100 KB is what
+// one page of a guest's or a front desk's needs (T241).
+const smallPragmas = basePragmas + "&_pragma=cache_size(-100)"
 
 const basePragmas = "?_txlock=immediate" +
 	"&_pragma=busy_timeout(10000)" +

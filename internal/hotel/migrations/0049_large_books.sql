@@ -10,7 +10,9 @@ CREATE INDEX party_docs_days ON party_docs (date, kind, account, party_id, booki
 -- report goes on from there instead of from the signed count. These are only
 -- notes to save time: they stay on this computer, can be deleted at any
 -- moment, and go by themselves as soon as anything they were worked out from
--- changes, whoever changes it.
+-- changes, whoever changes it. What can't change needs no trigger: the lines of
+-- a signed count, and which outlet an order belongs to; none of these tables
+-- ever loses a row.
 CREATE TABLE stock_marks (
   id         INTEGER PRIMARY KEY,
   rules      INTEGER NOT NULL,              -- the way of working it out (stockmarks.go)
@@ -29,25 +31,9 @@ CREATE TRIGGER stock_marks_cost_new AFTER INSERT ON stock_costs BEGIN
   DELETE FROM stock_marks WHERE last_id >= NEW.journal_id; UPDATE stock_marks_changed SET n = n + 1; END;
 CREATE TRIGGER stock_marks_cost AFTER UPDATE ON stock_costs BEGIN
   DELETE FROM stock_marks WHERE last_id >= min(OLD.journal_id, NEW.journal_id); UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_cost_gone AFTER DELETE ON stock_costs BEGIN
-  DELETE FROM stock_marks WHERE last_id >= OLD.journal_id; UPDATE stock_marks_changed SET n = n + 1; END;
 CREATE TRIGGER stock_marks_move_late AFTER INSERT ON stock_journal WHEN EXISTS (SELECT 1 FROM stock_journal WHERE id > NEW.id) BEGIN
   DELETE FROM stock_marks WHERE last_id >= NEW.id; UPDATE stock_marks_changed SET n = n + 1; END;
 CREATE TRIGGER stock_marks_move AFTER UPDATE ON stock_journal BEGIN
   DELETE FROM stock_marks WHERE last_id >= min(OLD.id, NEW.id); UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_move_gone AFTER DELETE ON stock_journal BEGIN
-  DELETE FROM stock_marks WHERE last_id >= OLD.id; UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_count_new AFTER INSERT ON stock_openings BEGIN
-  DELETE FROM stock_marks WHERE opening_id = NEW.id; UPDATE stock_marks_changed SET n = n + 1; END;
 CREATE TRIGGER stock_marks_count AFTER UPDATE ON stock_openings BEGIN
   DELETE FROM stock_marks WHERE opening_id IN (OLD.id, NEW.id); UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_count_gone AFTER DELETE ON stock_openings BEGIN
-  DELETE FROM stock_marks WHERE opening_id = OLD.id; UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_line_new AFTER INSERT ON stock_opening_lines BEGIN
-  DELETE FROM stock_marks WHERE opening_id = NEW.opening_id; UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_line AFTER UPDATE ON stock_opening_lines BEGIN
-  DELETE FROM stock_marks WHERE opening_id IN (OLD.opening_id, NEW.opening_id); UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_line_gone AFTER DELETE ON stock_opening_lines BEGIN
-  DELETE FROM stock_marks WHERE opening_id = OLD.opening_id; UPDATE stock_marks_changed SET n = n + 1; END;
-CREATE TRIGGER stock_marks_order AFTER UPDATE ON orders WHEN OLD.outlet_id != NEW.outlet_id OR OLD.ref != NEW.ref BEGIN
-  DELETE FROM stock_marks WHERE from_utc != ''; UPDATE stock_marks_changed SET n = n + 1; END;

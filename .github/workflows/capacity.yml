@@ -67,6 +67,27 @@ jobs:
           name: capacity-${{ matrix.real }}-${{ matrix.light }}-${{ matrix.idle }}
           path: /tmp/lt/res
 
+  # Two reports on very large books, with the driver we ship (T241).
+  large-books:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    name: A million stock movements, 100,000 open bills
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - name: Measure
+        env:
+          CGO_ENABLED: "0"
+          HMS_BIG_BOOKS: "1"
+          GOMAXPROCS: "2"
+        run: |
+          go test -count=1 -timeout 25m -run TestBigBooks -v ./internal/hotel | tee /tmp/books.txt; ok=${PIPESTATUS[0]}
+          { echo '```'; grep 'bigbooks_test.go' /tmp/books.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ok"
+
   small-box:
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'capacity/2gb') }}
     runs-on: ubuntu-latest
