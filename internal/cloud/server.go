@@ -126,6 +126,7 @@ type Config struct {
 // Server is the VPS application.
 type Server struct {
 	setup        setupStore // the Windows setup file (setupfile.go)
+	pushes       pushQueue  // what hotels' PCs send, as much as memory allows
 	releaseDisk  update.Disk
 	releaseMu    sync.Mutex
 	releases     map[string]releaseInfo // verified release builds (updates.go)
@@ -266,6 +267,7 @@ func New(cfg Config) (*Server, error) {
 		startedAt:    time.Now(),
 		told:         map[string]time.Time{},
 		releaseSlots: make(chan struct{}, releaseDownloads),
+		pushes:       pushQueue{free: pushMemory, wait: pushWait},
 		setup:        setupStore{slots: make(chan struct{}, setupDownloads)},
 		releaseDisk:  update.RealDisk,
 		cfg:          cfg,

@@ -94,6 +94,7 @@ if [[ -n "$MEMBYTES" ]]; then
   candidate="/sys/fs/cgroup/hms-capacity-$$-$RANDOM"
   sudo -n mkdir "$candidate" || die "cannot create isolated cgroup"
   CG="$candidate"
+  sudo -n chmod 755 "$CG" # umask 077 above would keep us from reading it back (T241)
   printf '%s\n' "$MEMBYTES" | sudo -n tee "$CG/memory.max" >/dev/null
   printf '0\n' | sudo -n tee "$CG/memory.swap.max" >/dev/null
   [[ $(cat "$CG/memory.max") == "$MEMBYTES" && $(cat "$CG/memory.swap.max") == 0 ]] || die "memory/swap limit did not apply"
