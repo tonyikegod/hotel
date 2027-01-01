@@ -73,10 +73,10 @@
 .soon{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line-2)}
 .soon p{flex:1 1 100%;margin:0;font-size:.95rem}
 a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{background:#1c8cc0;color:#fff}</style>{{end}}
-{{$future := false}}{{with .Recovery}}{{if .NextURL}}{{$future = true}}{{end}}{{end}}
+{{$future := false}}{{with .Recovery}}{{if .Dates}}{{$future = true}}{{end}}{{end}}
 {{if and .Open .AllFull}}<div class="full-box" role="status">
   <strong>Fully booked for your party on {{date .CheckIn}}{{if gt .Nights 1}} to {{date .CheckOut}}{{end}}.</strong>
-  {{if $future}}<p>You can still find a room nearby or choose a later stay below.</p>{{else if .Earliest}}<p>Your full stay can start from <b>{{date .Earliest}}</b>{{with .Contact.CheckInTime}}, with check-in from {{.}}{{end}}. Book ahead to be sure of your room.</p>{{else}}<p>No matching stay found in the next 60 days. Call the hotel to ask about cancellations.</p>{{end}}
+  {{if $future}}<p>You can still find a room nearby or choose other dates below.</p>{{else if .Earliest}}<p>Your full stay can start from <b>{{date .Earliest}}</b>{{with .Contact.CheckInTime}}, with check-in from {{.}}{{end}}. Book ahead to be sure of your room.</p>{{else}}<p>No matching stay found in the next 60 days. Call the hotel to ask about cancellations.</p>{{end}}
   <div class="full-go">{{if and .Earliest (not $future)}}<a class="btn main" href="{{.Base}}?check_in={{.Earliest}}&amp;check_out={{.EarliestOut}}&amp;adults={{.Adults}}&amp;children={{.Children}}#rooms">Book from {{date .Earliest}}</a>{{end}}{{with .WaitAny}}<a class="btn tg" href="{{.}}" rel="noopener">Tell me on Telegram when a room is free</a>{{end}}</div>
 </div>{{end}}
 {{with .Recovery}}
@@ -106,19 +106,20 @@ a.btn.tg{background:#229ed9;border-color:#229ed9;color:#fff}a.btn.tg:hover{backg
 {{if .Alternatives}}<div class="rec-list">{{range $i,$hotel := .Alternatives}}
 <article class="rec-card">
 <div class="rec-label"><span class="rec-status">Available on your dates</span>{{if not $i}}<span class="rec-nearest">Closest match</span>{{end}}</div>
-<h5>{{.Name}}</h5><p class="rec-match">{{.Area}}{{if .City}}, {{.City}}{{end}} · {{if .Approximate}}about {{end}}{{.Distance}} km straight-line{{if .Verified}} · Verified location{{end}}</p>
+<h5>{{.Name}}</h5><p class="rec-match">{{.Area}}{{if .City}}, {{.City}}{{end}} · {{.Distance}} straight-line{{if .Verified}} · Verified location{{end}}</p>
 {{if .Facilities}}<p class="rec-match">{{range $i,$f := .Facilities}}{{if $i}} · {{end}}{{$f}}{{end}}</p>{{end}}
 <div class="rec-footer"><div><strong class="rec-money">{{naira .Fit.TotalKobo}}</strong><span class="rec-sub">{{.Fit.Rooms}} room{{if ne .Fit.Rooms 1}}s{{end}} · total including taxes</span></div>
 <a class="btn main" href="{{.URL}}" aria-label="View rooms at {{.Name}}">View rooms</a></div>
 </article>{{end}}</div>
 <p class="rec-note">Distances are between map pins, not by road. Room prices and availability may change before booking; some facilities may cost extra.</p>
-{{else}}<div class="rec-card">{{if .NearbyKnown}}No matching rooms are confirmed within 3.5 km for your full stay.{{else}}No distance-based recommendations are shown.{{end}} Try the wider search or change your dates.</div>{{end}}
+{{else}}<div class="rec-card">{{if .NearbyKnown}}No matching rooms are confirmed within 3.5 km for your full stay.{{else}}No distance-based recommendations are shown.{{end}} {{if .Dates}}This hotel has rooms on other dates, just below.{{else}}Try the wider search or change your dates.{{end}}</div>{{end}}
 </div>
-{{if .NextURL}}<div class="rec-section"><h4>Flexible dates? Book ahead here</h4>
-<div class="rec-card rec-future"><p class="rec-stay"><strong>{{date .NextIn}} – {{date .NextOut}}</strong></p>
-<div class="rec-footer"><div><strong class="rec-money">{{naira .NextTotal}}</strong><span class="rec-sub">Total for your stay, taxes included</span></div>
-<a class="btn main" href="{{.NextURL}}">Check these dates</a></div></div></div>{{end}}
-<div class="rec-more">{{with .SearchURL}}<a class="btn light" href="{{.}}">Search more hotels for these dates</a>{{end}}<a href="#dates">Change dates or guests</a></div>
+{{if .Dates}}<div class="rec-section"><h4>Flexible dates? Book ahead here</h4>
+<p class="rec-match">The same number of nights, guests and rooms at this hotel.</p><div class="rec-list">{{range .Dates}}
+<div class="rec-card rec-future"><div class="rec-label"><span class="rec-nearest">{{.When}}</span></div><p class="rec-stay"><strong>{{date .In}} – {{date .Out}}</strong></p>
+<div class="rec-footer"><div><strong class="rec-money">{{naira .Total}}</strong><span class="rec-sub">{{.Rooms}} room{{if ne .Rooms 1}}s{{end}} · total including taxes</span></div>
+<a class="btn main" href="{{.URL}}" aria-label="Check {{date .In}} to {{date .Out}}">Check these dates</a></div></div>{{end}}</div></div>{{end}}
+<div class="rec-more">{{with .SearchURL}}<a class="btn light" href="{{.}}">Search more hotels for these dates</a>{{end}}{{with .AnyURL}}<a class="btn light" href="{{.}}">Search without these facilities</a>{{end}}<a href="#dates">Change dates or guests</a></div>
 </section>{{end}}
 {{with .RoomsURL}}<p class="notice" style="background:var(--blue-soft);color:var(--ink);border-color:#c7d7fe">{{if $.SplitRooms}}{{if $.TooMany}}No single room sleeps {{$.Party}} guests. {{end}}<a href="{{.}}" style="color:var(--blue)"><b>Book {{$.SplitRooms}} rooms together</b></a>{{else}}Need more than one room? <a href="{{.}}" style="color:var(--blue)"><b>Book 2 to 5 rooms together</b></a>{{end}}</p>{{end}}
 {{if .Options}}

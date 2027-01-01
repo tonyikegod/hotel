@@ -74,6 +74,9 @@ with sync_playwright() as p:
         assert recovery.get_by_text("Nearby hotels within 3.5 km").is_visible()
         assert recovery.get_by_text("Flexible dates? Book ahead here").is_visible()
         assert recovery.locator(".rec-list article").count() == 1
+        assert recovery.get_by_text("Arrive earlier").is_visible() and recovery.get_by_text("Arrive later").is_visible()
+        small = page.evaluate("[...document.querySelectorAll('.hp-recovery a')].filter(a=>a.offsetHeight<44).map(a=>a.textContent)")
+        assert not small, small
         assert recovery.get_by_role("link", name="Search more hotels for these dates").is_visible()
         assert "check_in=" + start in recovery.get_by_role("link", name="Search more hotels for these dates").get_attribute("href")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")

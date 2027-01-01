@@ -26,12 +26,31 @@ type recoveryHotel struct {
 }
 
 type stayRecovery struct {
-	Alternatives             []recoveryHotel
-	Required                 []string
-	NextIn, NextOut, NextURL string
-	NextTotal                int64
-	SearchURL                string
-	NearbyKnown              bool
+	Alternatives []recoveryHotel
+	Required     []string
+	Dates        []recoveryDates // at this hotel: the closest earlier stay, the first later one
+	SearchURL    string
+	AnyURL       string // the same search without the facilities, when nothing matched them all
+	NearbyKnown  bool
+}
+
+// recoveryDates is the same stay on other days at the hotel first chosen.
+type recoveryDates struct {
+	When, In, Out, URL string
+	Rooms              int
+	Total              int64
+}
+
+// recoveryDistance is as exact as two map pins allow, and no more.
+func recoveryDistance(km float64, about bool) string {
+	if km < .1 {
+		return "under 100 m"
+	}
+	said := strconv.FormatFloat(km, 'f', 1, 64) + " km"
+	if about {
+		return "about " + said
+	}
+	return said
 }
 
 func recoveryValues(w hotel.StayWanted, rooms int, facilities string) url.Values {
@@ -126,19 +145,28 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 				// rooms). Don't divert a guest unnecessarily.
 				return nil
 			case hotel.StayFull:
-				in, out := o.Next(w)
-				if in != "" && out != "" {
+				other := func(when, in, out string) {
 					next := w
 					next.CheckIn, next.CheckOut = in, out
+					if in == "" || out == "" {
+						return
+					}
 					if f := o.Fit(next); f.State == hotel.StayFree {
-						result.NextIn, result.NextOut, result.NextTotal = in, out, f.TotalKobo
-						result.NextURL = recoveryURL(source.Link, next, f.Rooms, facilities)
+						result.Dates = append(result.Dates, recoveryDates{When: when, In: in, Out: out, Rooms: f.Rooms, Total: f.TotalKobo, URL: recoveryURL(source.Link, next, f.Rooms, facilities)})
 					}
 				}
+				in, out := o.Before(w, s.today())
+				other("Arrive earlier", in, out)
+				in, out = o.Next(w)
+				other("Arrive later", in, out)
 			}
 		}
 	}
 
+	if q.Has("has") {
+		q.Del("has")
+		result.AnyURL = "/find?" + q.Encode()
+	}
 	if !result.NearbyKnown {
 		return result
 	}
@@ -182,9 +210,10 @@ func (s *Server) recoverStay(id int64, w hotel.StayWanted, wanted []string, orig
 		result.Alternatives = append(result.Alternatives, recoveryHotel{
 			Name: h.Name, Area: h.Area, City: h.City,
 			URL:      recoveryURL(h.Link, w, h.Fit.Rooms, facilities),
-			Distance: strconv.FormatFloat(h.Distance, 'f', 2, 64),
+			Distance: recoveryDistance(h.Distance, !source.Verified || !h.Verified),
 			Verified: h.Verified, Approximate: !source.Verified || !h.Verified, Fit: h.Fit, Facilities: recoveryFacilityNames(h.has, h.recoveryFacts),
 		})
+		result.AnyURL = ""
 	}
 	return result
 }

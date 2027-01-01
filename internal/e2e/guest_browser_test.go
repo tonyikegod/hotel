@@ -89,9 +89,15 @@ func TestFreeRoomsBrowser(t *testing.T) {
 		(&client{t: t, base: ts.URL + "/h/" + slug}).must("POST", "/api/book", map[string]any{"room_type_id": rt["id"], "check_in": in, "check_out": out,
 			"guest": map[string]string{"name": "Example Guest", "phone": "08030000000"}})
 	}
-	eventually(t, "the hotels in search, with who is free", func() bool {
-		p := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out)
-		return strings.Contains(p, "Sold out on your dates") && strings.Contains(p, "Available on your dates")
+	// All three, with their prices, taxes and facilities: the list is made every
+	// two seconds, and two hotels of the three are enough for "one free, one full".
+	eventually(t, "the three hotels in search, with who is free", func() bool {
+		p := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out+"&adults=2")
+		pool := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out+"&adults=2&has=pool")
+		food := getPage(t, ts.URL+"/find?check_in="+in+"&check_out="+out+"&adults=2&has=restaurant")
+		const card = `<article class="stay"`
+		return strings.Count(p, card) == 3 && strings.Count(p, "Sold out on your dates") == 1 && strings.Count(p, "Available on your dates") == 2 &&
+			strings.Count(p, `stay-cost"><strong>₦96,750`) == 2 && strings.Count(pool, card) == 1 && strings.Count(food, card) == 1
 	})
 	args := []string{"../../tools/uicheck/free_rooms.py", ts.URL, in, out}
 	if dir := os.Getenv("HMS_SHOTS"); dir != "" {
