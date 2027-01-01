@@ -4,7 +4,7 @@
 It starts a demo hotel server (hms edge) in a temporary folder, fills it with
 demo data through the staff API, signs in as admin, frontdesk, cashier,
 housekeeping, pos, kitchen and store, and opens every screen each person can see at
-360/390/768/1024/1280/1920 px wide, in light and dark mode. It fails on:
+320/360/390/768/1024/1280/1920 px wide, in light and dark mode. It fails on:
 
   * errors in the browser console,
   * sideways scrolling,
@@ -499,11 +499,12 @@ def main():
     ap.add_argument("--hms", default="./hms", help="the hms program to run (default ./hms)")
     ap.add_argument("--base", help="use a server that is already running and seeded instead of starting one")
     ap.add_argument("--users", default=",".join(USERS))
-    ap.add_argument("--widths", default="360,390,768,1024,1280,1920")
+    ap.add_argument("--widths", default="320,360,390,768,1024,1280,1920")
     ap.add_argument("--themes", default="light,dark")
     ap.add_argument("--views", default=",".join(VIEWS))
     ap.add_argument("--out", default=str(HERE / "out"))
     ap.add_argument("--chrome", default=shutil.which("google-chrome") or shutil.which("chromium") or "")
+    ap.add_argument("--browser", choices=["chromium", "firefox", "webkit"], default="chromium", help="webkit is the engine inside Safari (T241)")
     ap.add_argument("--no-shots", action="store_true", help="check only, save no screenshots")
     ap.add_argument("--no-once", action="store_true", help="skip the once-per-person checks (menu heights, hotel PC unreachable)")
     ap.add_argument("--taps", action="store_true", help="only count taps for the everyday jobs (on a 360 px phone)")
@@ -528,9 +529,11 @@ def main():
     problems, seen, tiny_total, small44 = [], 0, 0, 0
     try:
         with sync_playwright() as p:
-            kw = {"args": ["--no-proxy-server"]}
-            if a.chrome: kw["executable_path"] = a.chrome
-            browser = p.chromium.launch(**kw)
+            kw = {}
+            if a.browser == "chromium":
+                kw = {"args": ["--no-proxy-server"]}
+                if a.chrome: kw["executable_path"] = a.chrome
+            browser = getattr(p, a.browser).launch(**kw)
             if a.taps:
                 print(f"\n{'Job':28} Taps  Fields typed")
                 for name, taps, fields, note in count_taps(browser, base):

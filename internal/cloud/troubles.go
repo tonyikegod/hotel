@@ -20,7 +20,7 @@ import (
 var troubleText = map[string]struct{ text, over string }{
 	link.TroubleCopy: {"The hotel computer's records are not reaching ghms.ng, so this dashboard and its figures are behind. The hotel can go on working. Contact support.",
 		"The hotel computer's records reach ghms.ng again. The dashboard is catching up."},
-	link.TroubleBackup: {"The hotel computer has not made a backup for more than 2 days. On that computer open Settings, Backup, and press Back up now.",
+	link.TroubleBackup: {"The hotel computer has not made a backup for more than 2 days. On that computer open Setup, Backups & data, and press Back up now.",
 		"The hotel computer has made a backup again."},
 	link.TroubleDisk: {"The hotel computer's disk is nearly full. If it fills up, the hotel can't save new work. Delete files that aren't needed on that computer.",
 		"The hotel computer has enough space again."},
