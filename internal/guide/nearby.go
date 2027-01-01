@@ -182,7 +182,7 @@ func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, 
 	if first.state != state || first.km+accuracy/1000 > 25 || second.km-first.km <= 2*accuracy/1000 || len(first.key) < 3 {
 		return nil, nil
 	}
-	out, err := g.addressed(ctx, first.state, "\"" + first.key + "\"", clampLimit(limit))
+	out, err := g.addressed(ctx, first.state, "\""+first.key+"\"", clampLimit(limit))
 	if err != nil || out.Total == 0 {
 		return nil, err
 	}
@@ -197,7 +197,7 @@ func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limi
 	if state == "" || len(key) < 3 || (anywhere[key] && (townKey == "" || townKey == key)) {
 		return nil, nil
 	}
-	match, words := `"` + key + `"`, key
+	match, words := `"`+key+`"`, key
 	if anywhere[key] {
 		match += ` AND "` + townKey + `"`
 		words += " " + townKey
