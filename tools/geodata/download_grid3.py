@@ -100,7 +100,7 @@ def arcgis_export(root, label, meta, workers):
             returned = {str(f.get("properties", {}).get(oid, f.get("id"))) for f in fs}
             if returned != {str(v) for v in batch}:
                 raise ValueError("returned feature IDs did not match request")
-        if any(not f.get("geometry") for f in fs):
+        if label != "wards" and any(not f.get("geometry") for f in fs):
             raise ValueError("source has features without geometry")
         return fs
 
@@ -125,19 +125,25 @@ def arcgis_export(root, label, meta, workers):
             if i % 10 == 0 or i == len(batches):
                 print(label, f"{i}/{len(batches)} batches", flush=True)
     tmp = dst.with_suffix(".part")
-    count = 0
+    count, missing = 0, 0
     with tmp.open("wb") as out:
         for part in paths:
             with part.open("rb") as src:
                 for line in src:
+                    if label == "wards" and not json.loads(line).get("geometry"):
+                        missing += 1
                     out.write(line)
                     count += 1
     if count != len(object_ids):
         raise ValueError(f"incomplete staged layer: {count}/{len(object_ids)}")
+    if count == missing:
+        raise ValueError("layer contains no usable geometry")
     os.replace(tmp, dst)
     write_json(marker, {"count": count, "bytes": dst.stat().st_size,
-                        "modified": meta.get("modified"), "fields": fields})
-    print("COMPLETE", label, count, dst.stat().st_size, "bytes", flush=True)
+                        "modified": meta.get("modified"), "fields": fields,
+                        "missing_geometry": missing, "with_geometry": count-missing})
+    print("COMPLETE", label, count, dst.stat().st_size, "bytes",
+          "missing geometry:", missing, flush=True)
 
 
 def extents(root):
