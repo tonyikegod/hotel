@@ -138,7 +138,7 @@ func (s *Server) signupDone(w http.ResponseWriter, r *http.Request, t Tenant, in
 			s.writeErr(w, err)
 			return
 		}
-		data["Code"] = code
+		data["Code"], data["Setup"], data["Windows"] = code, s.setupState(), onWindows(r)
 	}
 	data["Title"] = t.Name
 	data["Path"] = "/signup"

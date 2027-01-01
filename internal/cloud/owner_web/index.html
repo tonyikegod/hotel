@@ -91,7 +91,8 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
 /* T239: Settings as grouped rows that open */
 .settings{max-width:860px;display:grid;grid-template-columns:minmax(0,1fr);gap:28px}.sets>h2{margin:0 0 10px;font-size:15px;color:var(--muted);font-weight:600}
 .set-list{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}.set+.set,.set-list>template+.set{border-top:1px solid var(--line)}
-.set>summary{display:flex;align-items:center;gap:14px;min-height:72px;padding:12px 18px;font-weight:400}details.set>summary::before,details.set[open]>summary::before{content:none}.set>summary:hover{background:var(--surface-2)}
+.set>summary{display:flex;align-items:center;gap:14px;min-height:72px;padding:12px 18px;font-weight:400}ol.pc-steps{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.pc-steps>li{counter-increment:n;position:relative;padding-left:44px}.pc-steps>li::before{content:counter(n);position:absolute;left:0;top:-2px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:600;background:var(--acc-bg);color:var(--accent2)}.pc-steps h4{margin:0 0 6px;font-size:16px;line-height:26px}.pc-steps p{margin:6px 0}.pc-link{overflow-wrap:anywhere;font-weight:600}.pc-code{font-size:22px;letter-spacing:.06em}
+details.set>summary::before,details.set[open]>summary::before{content:none}.set>summary:hover{background:var(--surface-2)}
 .set>summary:focus-visible{outline:3px solid var(--link);outline-offset:-3px}.set>summary>.i:first-child{box-sizing:content-box;width:20px;height:20px;padding:10px;border-radius:12px;background:var(--surface-2);color:var(--link);flex:none}
 .set-t{flex:1;min-width:0}.set-t h3{margin:0;font-size:16px;line-height:1.35}.set-t small{display:block;color:var(--muted);font-size:14px;line-height:1.4}.set .chip{flex:none}
 .set .chev{width:20px;height:20px;flex:none;color:var(--muted);transition:transform .15s}.set[open] .chev{transform:rotate(90deg)}.set[open]>summary{border-bottom:1px solid var(--line)}
@@ -184,7 +185,7 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <div class="err" aria-live="assertive" x-show="tabErr"><span x-text="tabErr + ' '"></span><a href="#" @click.prevent="show(tab)">Try again</a></div>
   <p class="muted small" role="status" x-show="loadingView">Updating…</p>
   <p class="muted small" x-show="!loadingView && !tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
-  <p class="muted small" x-show="st.tenant.mode==='edge' && !st.online">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
+  <p class="muted small" x-show="(!st.setup || st.setup.paired) && (st.tenant.mode==='edge' && !st.online)">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
   <div class="err" x-show="st.help_to_answer && tab!=='help'"><span x-text="st.help_to_answer===1 ? 'A guest is waiting for your answer. ' : st.help_to_answer + ' guests are waiting for your answer. '"></span><a href="#" @click.prevent="show('help')">Answer now</a></div>
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>
@@ -338,7 +339,12 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
     </table><div class="pager" x-pager="bkFar || ['bookings', bookings]"></div>
   </div></template>
 
-    <template x-if="tab==='rooms' && st.tenant.mode==='edge'"><section class="card">
+    <template x-if="tab==='rooms' && st.tenant.mode==='edge' && !st.setup.paired && !board.length"><section class="card">
+      <h2>Connect the hotel’s computer first</h2>
+      <p>You chose to run the hotel on its own computer. Rooms and prices are added there, in the staff app, and then show here by themselves.</p>
+      <button type="button" class="btn" @click="toComputer()">Set up the hotel computer</button>
+    </section></template>
+    <template x-if="tab==='rooms' && st.tenant.mode==='edge' && (st.setup.paired || board.length)"><section class="card">
       <h2>Room electricity</h2>
       <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
       <form class="row" @submit.prevent="loadEnergy()"><label>Day in Lagos<input type="date" x-model="energyDay"></label>
@@ -782,11 +788,26 @@ details.card>summary{min-height:44px;display:flex;align-items:center;font-weight
   <!-- T239: grouped rows that open on a click; no script beyond the browser's own <details> -->
   <div class="settings">
   <template x-if="st.tenant.mode==='edge'"><section class="sets"><h2>Hotel computer</h2><div class="set-list">
-    <details class="set" x-init="$el.open = !st.online && !st.last_seen"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#pc"/></svg><span class="set-t"><h3>Connect the hotel computer</h3><small>Get the code for a new or replacement computer.</small></span><span class="chip" :class="st.online && 'online'" x-text="st.online ? 'Connected' : st.last_seen ? 'Offline' : 'Not connected yet'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
-      <p class="muted">Connect a new or replacement computer at the hotel. The old one stops being able to sell rooms as soon as the new one connects.</p>
-      <button class="btn ghost" @click="newCode()">Get a connection code</button>
-      <p x-show="code">Code (valid 24 hours): <strong class="mono" x-text="code"></strong></p>
-    
+    <details class="set" id="pc-setup" x-init="$el.open = !st.setup.paired"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#pc"/></svg><span class="set-t"><h3>Set up the hotel computer</h3><small>The download for Windows, and the code for a new or replacement computer.</small></span><span class="chip" :class="st.online && 'online'" x-text="st.online ? 'Connected' : st.setup.paired ? 'Offline' : 'Not connected yet'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+      <p class="muted">For a Windows 10 or 11 computer that stays on at the hotel. The front desk then works without internet.</p>
+      <ol class="pc-steps">
+        <li><h4>Download the setup file</h4>
+          <template x-if="st.setup.ready"><div>
+            <a class="btn" x-show="onWindows" :href="st.setup.url">Download for Windows</a>
+            <div x-show="!onWindows"><p>This file is for a Windows computer. Open this page there, or send the link to it:</p>
+              <p class="pc-link mono" x-text="st.setup.url.replace(/^https?:\/\//,'')"></p>
+              <button type="button" class="btn ghost" @click="sendSetup()">Send the link</button></div>
+            <p class="muted small" x-text="'Version ' + st.setup.version + ', ' + fileMB(st.setup.size) + '. If the internet cuts, the download goes on where it stopped.'"></p>
+          </div></template>
+          <p x-show="!st.setup.ready"><span x-text="st.setup.sorry"></span> <a :href="st.setup.url.replace('/download/windows','/contact')" target="_blank" rel="noopener">Contact us</a></p></li>
+        <li><h4>Get a connection code</h4>
+          <p>Setup asks for it. It works once, for 24 hours.</p>
+          <button type="button" class="btn" :class="st.setup.ready && 'ghost'" @click="newCode()">Get a connection code</button>
+          <p x-show="code" role="status">Your code: <strong class="mono pc-code" x-text="code"></strong></p></li>
+        <li><h4>Open the file on the hotel computer</h4>
+          <p>Double-click <strong>GHMS-Setup.exe</strong> and type the code. When it is done, it opens the staff app.</p></li>
+      </ol>
+      <p class="muted small">Replacing a computer? Follow the same steps and choose “Replacing a computer that broke”. The old one can’t sell rooms any more once the new one connects. <a :href="st.setup.url.replace('/download/windows','/help/hotel-computer')" target="_blank" rel="noopener">See every step with pictures</a></p>
     </div></details>
   </div></section></template>
   <section class="sets"><h2>Your page and bookings</h2><div class="set-list">

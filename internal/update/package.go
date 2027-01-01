@@ -22,6 +22,10 @@ var PublicKey, Build string
 const MaxSize = 64 << 20
 const Path = "/edge/v1/releases/"
 
+// Setup is the Windows setup file. It is signed like the programs, under its
+// own name, so one can never pass for the other.
+const Setup = "GHMS-Setup.exe"
+
 var ErrInvalid = errors.New("invalid software release")
 var ErrUnavailable = errors.New("update service unavailable")
 
@@ -43,6 +47,10 @@ func Supported(target string) bool {
 	return target == "hms-linux-amd64" || target == "hms-linux-arm64" || target == "hms.exe"
 }
 
+// HeaderSize is where the file begins inside a signed bundle. The build
+// number is the last eight bytes before it.
+func HeaderSize(target string) int { return len("hms/1/"+target+"/") + 8 }
+
 func Sign(key ed25519.PrivateKey, target string, build uint64, data []byte) []byte {
 	header := binary.BigEndian.AppendUint64([]byte("hms/1/"+target+"/"), build)
 	message := append(header, data...)
@@ -51,7 +59,7 @@ func Sign(key ed25519.PrivateKey, target string, build uint64, data []byte) []by
 
 func Verify(key ed25519.PublicKey, target string, bundle []byte) (uint64, []byte, error) {
 	header := "hms/1/" + target + "/"
-	if len(key) != ed25519.PublicKeySize || !Supported(target) || len(bundle) > MaxSize || len(bundle) <= len(header)+8+ed25519.SignatureSize || string(bundle[:len(header)]) != header {
+	if len(key) != ed25519.PublicKeySize || !(Supported(target) || target == Setup) || len(bundle) > MaxSize || len(bundle) <= len(header)+8+ed25519.SignatureSize || string(bundle[:len(header)]) != header {
 		return 0, nil, ErrInvalid
 	}
 	end := len(bundle) - ed25519.SignatureSize

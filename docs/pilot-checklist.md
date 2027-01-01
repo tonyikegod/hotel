@@ -4,7 +4,7 @@ Leave T09 open until the owner dates every result. Use a pilot hotel with writte
 
 ## Before the visit
 
-On the hotel PC run `hms doctor -data C:\HMS\data`. On the VPS use `hms doctor -vps` in the service environment. Add `-check` only when ready to make test calls. A configuration check alone cannot prove delivery. The PC reads power status and checks its paired VPS and configured kitchen printer connections. The VPS checks the Paystack and Termii accounts, Telegram bot and SMTP connection. It never charges a card, sends a message, moves a breaker or prints a ticket.
+On the hotel PC run `"C:\Program Files\GHMS\hms.exe" doctor -data C:\ProgramData\GHMS\data` as administrator (`C:\HMS\data` on a PC set up before the setup file). On the VPS use `hms doctor -vps` in the service environment. Add `-check` only when ready to make test calls. A configuration check alone cannot prove delivery. The PC reads power status and checks its paired VPS and configured kitchen printer connections. The VPS checks the Paystack and Termii accounts, Telegram bot and SMTP connection. It never charges a card, sends a message, moves a breaker or prints a ticket.
 
 ## Tuya breakers and plugs
 
@@ -61,7 +61,14 @@ On the hotel PC run `hms doctor -data C:\HMS\data`. On the VPS use `hms doctor -
 
 ## Windows service
 
-- [ ] Repeat on Windows 10 and 11. Run the installer as administrator in a fresh folder, with a fresh pilot pairing code each time.
+The setup file passes its tests on GitHub's Windows machine (T240). Only a person with a real PC can check these:
+
+- [ ] Repeat on Windows 10 and 11. Download `GHMS-Setup.exe` from the owner dashboard with Edge and with Chrome. Write down what the browser and Windows SmartScreen say, and whether "More info, Run anyway" is there.
+- [ ] Open it with the antivirus programs hotels use (Windows Defender, Avast, Kaspersky, Smadav). Nothing should be removed or blocked, then or the day after.
+- [ ] Cut the internet in the middle of the download, then go on.
+- [ ] On a hotel's own router: open the address on the last page from an Android phone and an iPhone. If they can't connect, open the file again and say the Wi-Fi is the hotel's own.
+- [ ] Pull the power plug while the front desk is in use. Start the PC again: the last saved booking is there and the program starts without anyone signing in to Windows.
+- [ ] Remove it in Windows Settings, Apps, without ticking the box. Install it again: no code is asked for and the records are there.
 - [ ] Open **Open hotel system**, then **Hotel PC**. Compare backup age, free space, network addresses and web booking state with the PC. Try the QR and hms.local on staff Wi-Fi. Check Android and iPhone shortcuts.
 - [ ] Reboot. Expect the service to start automatically and the same rooms to appear. Check that the old PC is retired before using another pairing code.
 
