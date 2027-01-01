@@ -95,6 +95,7 @@ const (
 	EventOutOfOrder        = "out_of_order"
 	EventStaffLogin        = "staff_login"
 	EventPowerTamper       = "power_tamper"
+	EventPowerOverride     = "power_override"
 	EventDeviceUnreachable = "device_unreachable"
 )
 

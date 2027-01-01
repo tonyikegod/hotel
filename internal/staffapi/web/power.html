@@ -1,5 +1,6 @@
 <div>
       <h1>Room power</h1>
+      <p class="muted small">Checked-in rooms have automatic power. Vacant rooms switch off selected device types. Manual overrides require a reason and are reported to the owner.</p>
       <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
         <h2>Needs attention</h2>
         <template x-for="i in openIncidents()" :key="i.id"><div style="padding:8px 0;border-bottom:1px solid var(--line)">
@@ -16,29 +17,30 @@
       <div x-show="pwTab==='rooms' && has('power.view')">
       <div class="card tablewrap" x-show="has('power.view')">
         <div class="empty" x-show="!devices.length"><p><b>No room is connected yet.</b></p><p>With a smart breaker in each room, the power goes on when the guest checks in and off after they leave, also without internet.</p><button class="btn" x-show="has('power.manage')" @click="pwTab='setup'">Connect a room</button><p x-show="!has('power.manage')">Ask an admin to connect the rooms.</p></div>
-        <div class="row" x-show="selectedIDs().length" style="margin-bottom:8px">
+        <div class="row" x-show="has('power.override') && selectedIDs().length" style="margin-bottom:8px">
           <span class="small" x-text="selectedIDs().length + ' selected'"></span>
           <button class="btn sm ok" @click="bulkSwitch(true)" :disabled="busy">Switch selected on</button>
           <button class="btn sm ghost" @click="bulkSwitch(false)" :disabled="busy">Switch selected off</button>
         </div>
         <table x-cards x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
           <template x-for="d in paged('devices', devices)" :key="d.id"><tr>
-            <td class="tick"><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
+            <td class="tick"><input x-show="has('power.override')" type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
             <td class="title"><a href="#" x-show="has('power.manage')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!has('power.manage')" x-text="d.name"></span>
               <div class="muted small" x-text="kindName(d.kind) + ' · ' + d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
               <div class="small" style="color:var(--bad)" x-show="d.last_error" :title="d.last_error" x-text="deviceError(d)"></div></td>
             <td x-text="d.room_number || '—'"></td>
             <td class="sum"><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="{on:'On',off:'Off'}[d.state] || 'Not known'"></span>
-              <span class="chip cancelled" x-show="d.health==='unreachable'">not answering</span></td>
+              <span class="chip cancelled" x-show="d.health==='unreachable'">not answering</span>
+              <div class="small" x-show="d.override_until && new Date(d.override_until) > new Date()" x-text="'Manual ' + (d.override_on ? 'on' : 'off') + ' until ' + fmtTime(d.override_until)"></div></td>
             <td class="small" x-text="d.last_seen ? fmtTime(d.last_seen) : 'never'"></td>
             <td class="right"><div class="row" style="justify-content:flex-end">
-              <button class="btn sm ok" @click="switchDevice(d, true)" :disabled="busy">On</button>
-              <button class="btn sm ghost" @click="switchDevice(d, false)" :disabled="busy">Off</button>
-              <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
+              <button class="btn sm ok" x-show="has('power.override')" @click="switchDevice(d, true)" :disabled="busy">On</button>
+              <button class="btn sm ghost" x-show="has('power.override')" @click="switchDevice(d, false)" :disabled="busy">Off</button>
+              <button class="btn sm ghost" x-show="has('power.switch')" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
           </tr></template>
         </table><div class="pager" x-pager="['devices', devices]"></div>
       </div>
-      <div class="card" x-show="deviceRooms().length && has('power.view')">
+      <div class="card" x-show="deviceRooms().length && has('power.override')">
         <h2>Room all-off</h2>
         <p class="muted small">Switches off every device in the room, automatic or not.</p>
         <div class="row"><template x-for="r in deviceRooms()" :key="r.id">
@@ -46,7 +48,7 @@
       </div>
       </div>
       <div x-show="pwTab==='rooms' || !has('power.view')">
-      <div class="card">
+      <div class="card" x-show="has('power.cleaning')">
         <h2>Power for cleaning</h2>
         <p class="muted small">Switches an empty room's power on for 30 minutes, then off again by itself. Switching it on any other way while the room is empty is reported to the owner.</p>
         <form class="row" @submit.prevent="startCleaning()">
@@ -60,7 +62,7 @@
       <div x-show="pwTab==='times' && has('power.view')">
       <div class="card tablewrap" x-show="has('power.view')">
         <h2>Schedules</h2>
-        <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 6:00 pm to 6:00 am. Each switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
+        <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 6:00 pm to 6:00 am. Automatic room devices follow booking control instead when automatic correction is enabled. Each common-area switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
         <p class="muted small" x-show="!psched.length">No schedules yet.</p>
         <table x-cards x-show="psched.length"><tr><th>Device</th><th>On</th><th>Off</th><th></th></tr>
           <template x-for="s in paged('psched', psched)" :key="s.id"><tr :class="!s.enabled && 'muted'">
@@ -82,6 +84,7 @@
         <h2>What switches off at check-out</h2>
         <p class="muted small">Automatic devices of these types go off shortly after a guest checks out. Types left unticked stay on (a fridge socket, say), and are not reported when on in an empty room.</p>
         <template x-if="pset"><form @submit.prevent="savePowerSettings()">
+          <label class="check"><input type="checkbox" x-model="pset.autoCorrect"> Automatically correct power that disagrees with room occupancy (including after restart)</label>
           <div class="row"><template x-for="k in pset.kinds" :key="k">
             <label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" x-model="pset.off[k]" style="width:auto"> <span x-text="kindName(k)"></span></label></template></div>
           <button class="btn sm" :disabled="busy" style="margin-top:8px">Save</button>

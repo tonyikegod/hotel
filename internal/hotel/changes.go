@@ -70,9 +70,9 @@ var replicated = map[string][]string{
 		"voided", "created_at", "updated_at"},
 	// local_key is deliberately missing: device keys stay at the hotel.
 	"power_devices": {"id", "name", "room_id", "device_id", "ip", "version", "switch_dp", "auto", "state",
-		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack", "kind"},
+		"last_error", "last_seen", "updated_at", "fail_count", "health", "tamper_ack", "kind", "override_until", "override_on"},
 	"room_energy":     {"id", "room_id", "device_id", "day", "kwh", "watts", "volts", "amps", "updated_at"},
-	"power_settings":  {"id", "checkout_off", "updated_at"},
+	"power_settings":  {"id", "checkout_off", "auto_correct", "updated_at"},
 	"power_schedules": {"id", "device_id", "on_at", "off_at", "enabled", "last_fired", "updated_at"},
 	// Power incidents and cleaning allowances (T31): the VPS needs them for
 	// the owner's reports.

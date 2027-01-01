@@ -20,6 +20,7 @@ type power struct {
 	offDelay  time.Duration
 	cleaning  time.Duration // how long a cleaning allowance lasts
 
+	opMu     sync.Mutex // serializes manual commands, automation and observation
 	mu       sync.Mutex
 	pending  map[int64]*time.Timer // room -> scheduled switch-off
 	cleaners map[int64]*time.Timer // allowance -> its end
@@ -63,7 +64,21 @@ func (p *power) isGoingOff(roomID int64) bool {
 
 // roomEvent is called by the hotel core after check-in / check-out.
 func (p *power) roomEvent(roomID int64, event string) {
+	// Room hooks are asynchronous: ignore events superseded by another stay.
+	p.opMu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	busy, err := p.s.Hotel.RoomOccupied(ctx, roomID)
+	if err != nil || (event == "check_in") != busy {
+		cancel()
+		p.opMu.Unlock()
+		return
+	}
+	if err := p.s.Hotel.RemoveRoomOverrides(ctx, roomID); err != nil {
+		p.s.log.Warn("could not clear power override", "err", err)
+	}
+	cancel()
 	p.mu.Lock()
+	p.opMu.Unlock()
 	p.cancelOff(roomID)
 	if event == "check_out" {
 		p.goingOff[roomID]++
@@ -146,6 +161,33 @@ func (p *power) switchDevices(ctx context.Context, list []hotel.PowerDevice, on 
 			return
 		}
 		err := retryPowerSwitch(ctx, func() error {
+			p.opMu.Lock()
+			defer p.opMu.Unlock()
+			// A delayed checkout must never turn off the next guest.
+			if d.RoomID != nil {
+				fresh, err := p.s.Hotel.PowerDeviceWithKey(ctx, d.ID)
+				if err != nil {
+					return err
+				}
+				if fresh.RoomID == nil || *fresh.RoomID != *d.RoomID {
+					return nil
+				}
+				d = fresh
+				if d.RoomID == nil || !d.Auto || p.s.Hotel.ActivePowerOverride(d) {
+					return nil
+				}
+				busy, err := p.s.Hotel.RoomOccupied(ctx, *d.RoomID)
+				if err != nil {
+					return err
+				}
+				clean, err := p.s.Hotel.CleaningRooms(ctx)
+				if err != nil {
+					return err
+				}
+				if on != (busy || clean[*d.RoomID]) {
+					return nil
+				}
+			}
 			return p.set(ctx, d, on, why)
 		}, waitPowerRetry)
 		if err != nil {
@@ -155,7 +197,18 @@ func (p *power) switchDevices(ctx context.Context, list []hotel.PowerDevice, on 
 }
 
 func (p *power) set(ctx context.Context, d hotel.PowerDevice, on bool, why string) error {
-	dps, err := device(d, p.s.cfg.TuyaPort).Set(ctx, map[string]any{d.SwitchDP: on})
+	dev := device(d, p.s.cfg.TuyaPort)
+	dps, err := dev.Set(ctx, map[string]any{d.SwitchDP: on})
+	if err == nil {
+		actual, ok := tuya.IsOn(dps, d.SwitchDP)
+		if !ok { // acknowledgement alone is not a confirmed relay state
+			dps, err = dev.Status(ctx)
+			actual, ok = tuya.IsOn(dps, d.SwitchDP)
+		}
+		if err == nil && (!ok || actual != on) {
+			err = fmt.Errorf("device did not confirm requested power state")
+		}
+	}
 	state := "off"
 	if on {
 		state = "on"
@@ -167,18 +220,24 @@ func (p *power) set(ctx context.Context, d hotel.PowerDevice, on bool, why strin
 	if err := p.s.Hotel.RecordEnergy(ctx, d, dps); err != nil {
 		p.s.log.Warn("could not save energy", "device", d.ID, "err", err)
 	}
-	p.s.Hotel.RecordPower(ctx, d.ID, state, "")
-	p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_"+state, "room "+d.RoomNumber, d.Name+": "+why)
-	return nil
+	if err := p.s.Hotel.RecordPower(ctx, d.ID, state, ""); err != nil {
+		return err
+	}
+	return p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_"+state, "room "+d.RoomNumber, d.Name+": "+why)
 }
 
 // Switch turns a device on or off by hand.
-func (p *power) Switch(ctx context.Context, id int64, on bool, by string) error {
+func (p *power) Switch(ctx context.Context, id int64, on bool, by hotel.Actor, reason string) error {
+	p.opMu.Lock()
+	defer p.opMu.Unlock()
 	d, err := p.s.Hotel.PowerDeviceWithKey(ctx, id)
 	if err != nil {
 		return err
 	}
-	return p.set(ctx, d, on, "switched by "+by)
+	if err := p.s.Hotel.RecordPowerOverride(ctx, id, on, by, reason); err != nil {
+		return err
+	}
+	return p.set(ctx, d, on, "switched by "+by.Name+": "+reason)
 }
 
 // Check reads a device's state.
@@ -217,53 +276,107 @@ func (p *power) sweep(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	vacant := map[int64]bool{}
-	if vl, err := p.s.Hotel.VacantRoomPower(ctx); err == nil {
-		for _, d := range vl {
-			vacant[d.ID] = true
-		}
+	settings, err := p.s.Hotel.PowerSettings(ctx)
+	if err != nil {
+		return
 	}
-	cleaning, _ := p.s.Hotel.CleaningRooms(ctx)
-	scheduled, _ := p.s.Hotel.ScheduledOn(ctx) // on because of a schedule: not tamper (T32)
-	// Only types the hotel switches off at check-out count as tamper: a
-	// socket left on for a fridge on purpose is not (T32).
 	offTypes := map[string]bool{}
-	if ps, err := p.s.Hotel.PowerSettings(ctx); err == nil {
-		for _, k := range ps.CheckoutOff {
-			offTypes[k] = true
-		}
+	for _, k := range settings.CheckoutOff {
+		offTypes[k] = true
 	}
 	for _, d := range list {
 		if ctx.Err() != nil {
 			return
 		}
-		// Looked at before and after the check, which takes a moment: a room
-		// whose power we are about to switch off, or just have (T103).
+		// Preserve the before/after checkout grace and refresh live policy
+		// after the device probe, which can take several seconds.
 		off := d.RoomID != nil && p.isGoingOff(*d.RoomID)
 		if p.beforeCheck != nil {
 			p.beforeCheck()
 		}
-		state, err := p.Check(ctx, d.ID)
-		if off || (d.RoomID != nil && p.isGoingOff(*d.RoomID)) {
-			continue
+		p.opMu.Lock()
+		p.reconcileDevice(ctx, d.ID, off, offTypes, settings.AutoCorrect != nil && *settings.AutoCorrect)
+		p.opMu.Unlock()
+	}
+}
+
+func (p *power) reconcileDevice(ctx context.Context, id int64, goingOff bool, offTypes map[string]bool, correct bool) {
+	state, err := p.Check(ctx, id)
+	if err != nil {
+		return
+	}
+	p.reconcileObserved(ctx, id, state, goingOff, offTypes, correct)
+}
+
+// reconcileObserved also runs during the fast health probe, without a
+// second device session or energy sample.
+func (p *power) reconcileObserved(ctx context.Context, id int64, state string, goingOff bool, offTypes map[string]bool, correct bool) {
+	d, err := p.s.Hotel.PowerDeviceWithKey(ctx, id)
+	if err != nil || d.RoomID == nil || !d.Auto {
+		return
+	}
+	if goingOff || p.isGoingOff(*d.RoomID) {
+		return
+	}
+	busy, err := p.s.Hotel.RoomOccupied(ctx, *d.RoomID)
+	if err != nil {
+		return
+	}
+	clean, err := p.s.Hotel.CleaningRooms(ctx)
+	if err != nil {
+		return
+	}
+	if p.s.Hotel.ActivePowerOverride(d) {
+		// An authorized temporary deviation is not tamper. Retry the
+		// requested state on the next sweep if the device missed it.
+		if (state == "on") != d.OverrideOn {
+			_ = p.set(ctx, d, d.OverrideOn, "manual override")
 		}
-		if err != nil || state != "on" || !vacant[d.ID] || (d.RoomID != nil && cleaning[*d.RoomID]) || scheduled[d.ID] || !offTypes[d.Kind] {
-			continue
-		}
-		if d.RoomID != nil { // someone may have checked in, or started cleaning, since the lists were read
-			if now, err := p.s.Hotel.CleaningRooms(ctx); err != nil || now[*d.RoomID] {
-				continue
+		return
+	}
+	// On expiry return to booking control even if continuous correction
+	// was turned off. An authorized override is not a tamper incident.
+	if d.OverrideUntil != "" {
+		want := busy || clean[*d.RoomID]
+		if want || offTypes[d.Kind] {
+			if (state == "on") != want {
+				if err := p.set(ctx, d, want, "manual override expired"); err != nil {
+					return
+				}
 			}
-			if busy, err := p.s.Hotel.RoomOccupied(ctx, *d.RoomID); err != nil || busy {
-				continue
-			}
 		}
-		why := d.Name + " is on but nobody is checked in"
-		opened, err := p.s.Hotel.OpenTamper(ctx, d.ID, why)
-		if err == nil && opened { // once per incident; the alert goes through the VPS (rule 1)
-			p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_on_vacant_room", "room "+d.RoomNumber, why)
+		_ = p.s.Hotel.ClearExpiredPowerOverride(ctx, d)
+		return
+	}
+	if busy || clean[*d.RoomID] {
+		if correct && state != "on" {
+			_ = p.set(ctx, d, true, "restore occupied/cleaning room power")
+		}
+		return
+	}
+	if state != "on" || !offTypes[d.Kind] {
+		return
+	}
+	// When automatic correction is disabled preserve legacy schedule and
+	// incident monitoring. In enforcement mode room occupancy wins.
+	if !correct {
+		scheduled, err := p.s.Hotel.ScheduledOn(ctx)
+		if err != nil || scheduled[d.ID] {
+			return
 		}
 	}
+	why := d.Name + " is on but nobody is checked in"
+	opened, err := p.s.Hotel.OpenTamper(ctx, d.ID, why)
+	if err != nil {
+		return
+	}
+	if opened {
+		p.s.Hotel.Audit(ctx, hotel.Actor{Name: "system"}, "power_on_vacant_room", "room "+d.RoomNumber, why)
+	}
+	if correct {
+		_ = p.set(ctx, d, false, "restore vacant room power")
+	}
+
 }
 
 // Clean switches an empty room's power on for the cleaning allowance; it
@@ -337,7 +450,7 @@ func (p *power) endExpiredCleaning(ctx context.Context) {
 }
 
 func (p *power) sweepLoop(ctx context.Context, every time.Duration) {
-	p.endExpiredCleaning(ctx) // pick up allowances that were running before a restart
+	p.sweep(ctx) // restore booking policy and allowances after a restart
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {

@@ -1419,7 +1419,8 @@ function app() {
       if (ok) { this.pd = null; this.loadPower(); }
     },
     async switchDevice(d, on) {
-      const ok = await this.run(() => this.api('POST', `/power/${d.id}/switch`, { on }), d.name + (on ? ' on' : ' off'));
+      const reason = await this.powerReason(d.name, on); if (!reason) return;
+      await this.run(() => this.api('POST', `/power/${d.id}/switch`, { on, reason }), d.name + (on ? ' on' : ' off'));
       this.loadPower();
     },
     async checkDevice(d) {

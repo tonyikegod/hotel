@@ -39,9 +39,13 @@ function powerPage() {
     psel: {}, psched: [], pnew: { device_id: '', on_at: '18:00', off_at: '06:00' }, pset: null,
     kindName(k) { return { ac: 'AC', lights: 'Lights', socket: 'Socket', other: 'Other' }[k] || k; },
     selectedIDs() { return Object.keys(this.psel).filter(k => this.psel[k]).map(Number); },
+    async powerReason(name, on) {
+      return this.confirmAsk('Switch ' + name + (on ? ' on?' : ' off?'), { body: 'Automatic room devices return to booking control after 30 minutes or a guest arrival/departure. The owner is notified of this request.', input: 'Reason (required)', required: true, yes: 'Confirm switch', danger: !on });
+    },
     async bulkSwitch(on) {
       const ids = this.selectedIDs();
-      const res = await this.run(() => this.api('POST', '/power/bulk', { ids, on }));
+      const reason = await this.powerReason(ids.length + ' selected devices', on); if (!reason) return;
+      const res = await this.run(() => this.api('POST', '/power/bulk', { ids, on, reason }));
       if (res) { this.powerResultToast(res, on ? 'on' : 'off'); for (const k in this.psel) this.psel[k] = false; this.loadPowerAll(); }
     },
     deviceRooms() {
@@ -50,7 +54,8 @@ function powerPage() {
       return Object.values(seen).sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
     },
     async roomAllOff(r) {
-      const res = await this.run(() => this.api('POST', `/power/rooms/${r.id}/off`, {}));
+      const reason = await this.powerReason('all devices in room ' + r.number, false); if (!reason) return;
+      const res = await this.run(() => this.api('POST', `/power/rooms/${r.id}/off`, { reason }));
       if (res) { this.powerResultToast(res, 'off'); this.loadPowerAll(); }
     },
     powerResultToast(res, word) {
@@ -61,7 +66,7 @@ function powerPage() {
     async loadSchedules() {
       this.psched = (await this.run(() => this.api('GET', '/power/schedules'))) || [];
       const s = await this.run(() => this.api('GET', '/settings/power'));
-      if (s) this.pset = { kinds: s.kinds, off: Object.fromEntries(s.kinds.map(k => [k, s.checkout_off.includes(k)])) };
+      if (s) this.pset = { autoCorrect: s.auto_correct, kinds: s.kinds, off: Object.fromEntries(s.kinds.map(k => [k, s.checkout_off.includes(k)])) };
     },
     async addSchedule() {
       const s = await this.run(() => this.api('POST', '/power/schedules', { ...this.pnew, device_id: Number(this.pnew.device_id), enabled: true }), 'Schedule saved');
@@ -77,7 +82,7 @@ function powerPage() {
     },
     async savePowerSettings() {
       const checkout_off = this.pset.kinds.filter(k => this.pset.off[k]);
-      const ok = await this.run(() => this.api('POST', '/settings/power', { checkout_off }), 'Saved');
+      const ok = await this.run(() => this.api('POST', '/settings/power', { checkout_off, auto_correct: this.pset.autoCorrect }), 'Saved');
       if (ok) this.loadSchedules();
     },
     async loadIncidents() {

@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -39,12 +40,14 @@ func guessKind(name string) string {
 // PowerSettings choose which device types switch off at check-out.
 type PowerSettings struct {
 	CheckoutOff []string `json:"checkout_off"`
+	AutoCorrect *bool    `json:"auto_correct,omitempty"`
 }
 
 func (h *Hotel) PowerSettings(ctx context.Context) (PowerSettings, error) {
 	var raw string
-	err := h.db.QueryRowContext(ctx, `SELECT checkout_off FROM power_settings WHERE id = 1`).Scan(&raw)
-	s := PowerSettings{CheckoutOff: []string{}}
+	var correct bool
+	err := h.db.QueryRowContext(ctx, `SELECT checkout_off, auto_correct FROM power_settings WHERE id = 1`).Scan(&raw, &correct)
+	s := PowerSettings{CheckoutOff: []string{}, AutoCorrect: &correct}
 	for _, k := range strings.Split(raw, ",") {
 		if validKind(k) {
 			s.CheckoutOff = append(s.CheckoutOff, k)
@@ -72,14 +75,18 @@ func (h *Hotel) SetPowerSettings(ctx context.Context, s PowerSettings, by Actor)
 	}
 	return s, h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
-		if _, err := tx.Exec(`UPDATE power_settings SET checkout_off = ?, updated_at = ? WHERE id = 1`,
-			strings.Join(kinds, ","), ts(now)); err != nil {
+		if _, err := tx.Exec(`UPDATE power_settings SET checkout_off = ?, auto_correct = COALESCE(?, auto_correct), updated_at = ? WHERE id = 1`,
+			strings.Join(kinds, ","), s.AutoCorrect, ts(now)); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "power_settings", 1); err != nil {
 			return err
 		}
-		return h.auditTx(tx, now, by, "power_settings", "check-out", "switch off: "+strings.Join(kinds, ", "))
+		details := "switch off: " + strings.Join(kinds, ", ")
+		if s.AutoCorrect != nil {
+			details += fmt.Sprintf("; automatic correction: %t", *s.AutoCorrect)
+		}
+		return h.auditTx(tx, now, by, "power_settings", "check-out", details)
 	})
 }
 

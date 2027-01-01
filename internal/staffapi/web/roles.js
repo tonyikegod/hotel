@@ -12,8 +12,10 @@ function rolesPage() {
       const a = await this.api('GET', '/settings/approvals').catch(() => null);
       if (a) this.apr = { void: a.void_limit_kobo == null ? '' : String(a.void_limit_kobo / 100), discount: a.discount_limit_kobo == null ? '' : String(a.discount_limit_kobo / 100) };
     },
-    permAreas() { return [...new Set(this.permCatalog.map(p => p.area))]; },
-    permsIn(area) { return this.permCatalog.filter(p => p.area === area); },
+    permQuery: "",
+    matchingPerms() { const q = this.permQuery.trim().toLowerCase(); return this.permCatalog.filter(p => (p.area + " " + p.label + " " + p.key).toLowerCase().includes(q)); },
+    permAreas() { return [...new Set(this.matchingPerms().map(p => p.area))]; },
+    permsIn(area) { return this.matchingPerms().filter(p => p.area === area); },
     roleName(code) { const r = this.roleList.find(x => x.code === code); return r ? r.name : code; },
     baseRoles() { return this.roleList.filter(r => r.builtin && r.code !== 'admin'); },
     defaultsFor(base) { return [...((this.defaults || {})[base] || [])]; },

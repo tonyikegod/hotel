@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"hms/internal/hotel"
 )
@@ -56,13 +57,18 @@ func (a *API) switchPower(w http.ResponseWriter, r *http.Request, st hotel.Staff
 		return
 	}
 	var req struct {
-		On bool `json:"on"`
+		On     bool   `json:"on"`
+		Reason string `json:"reason"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		a.fail(w, err)
 		return
 	}
-	if err := a.o.Power.Switch(r.Context(), pathID(r, "id"), req.On, st.Display()); err != nil {
+	if err := validatePowerReason(req.Reason); err != nil {
+		a.fail(w, err)
+		return
+	}
+	if err := a.o.Power.Switch(r.Context(), pathID(r, "id"), req.On, actor(st), req.Reason); err != nil {
 		a.fail(w, &hotel.Error{Code: "conflict", Msg: err.Error()})
 		return
 	}
@@ -94,4 +100,11 @@ func (a *API) discoveredPower(w http.ResponseWriter, r *http.Request, _ hotel.St
 func (a *API) powerEnergy(w http.ResponseWriter, r *http.Request, _ hotel.Staff) {
 	list, err := a.o.Hotel.Energy(r.Context(), r.URL.Query().Get("day"))
 	a.ok(w, list, err)
+}
+
+func validatePowerReason(reason string) error {
+	if strings.TrimSpace(reason) == "" || len(reason) > 300 {
+		return &hotel.Error{Code: "invalid", Msg: "Give a reason for manual power (1–300 characters)"}
+	}
+	return nil
 }

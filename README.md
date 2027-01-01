@@ -1054,6 +1054,10 @@ with no internet. Protocols 3.5, 3.4 and 3.3 are supported. The protocol code is
 checked against the open-source tinytuya library in
 `internal/tuya/tuya_test.go`.
 
+**Booking-controlled power and staff accountability.** Only a checked-in stay turns automatic room devices on; a future reservation does not. After checkout, configured device types turn off after the normal delay. The hotel PC checks actual relay state, corrects unexpected power in vacant rooms (and restores occupied rooms) after a restart or outage, and reports unauthorized vacant-room power. In Room power → Times, an admin can disable continuous correction for legacy alert-only operation; checkout device type choices are retained. Common-area schedules still work; automatic room devices follow occupancy instead when correction is enabled. Use only suitable AC, light and other approved circuits, never critical or life-safety loads.
+
+Manual switches, bulk switching and room all-off require **Manually override power** (admin by default; grant to a custom manager role or individual in Setup → Staff). Every request requires a reason and creates an authenticated activity record and owner alert; the final device state or failure is recorded separately. Automatic devices return to booking control after 30 minutes or when the guest arrives/leaves. A revoked privilege is enforced on the next request, even with an existing session. Cleaning power is separate and time-limited. Super admins remain protected; managers cannot grant privileges beyond their own or promote themselves.
+
 **Setup**
 
 1. Run `python -m tinytuya wizard` once to get `devices.json`, with each

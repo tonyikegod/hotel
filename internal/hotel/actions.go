@@ -184,6 +184,7 @@ var actionNames = map[string]string{
 	"day_close_settings":   "Close the day settings changed",
 
 	// room power
+	"power_override":         "Manual power override requested",
 	"power_device_saved":     "Room power switch saved",
 	"power_devices_imported": "Room power switches added",
 	"power_room_off":         "Room power switched off",

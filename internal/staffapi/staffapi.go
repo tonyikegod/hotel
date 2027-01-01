@@ -84,13 +84,13 @@ type PowerControl interface {
 	ImportProject(context.Context, tuya.Project) (int, error)
 	ForgetProject(context.Context) error
 	Discovered(context.Context) ([]hotel.PowerDevice, error)
-	Switch(ctx context.Context, id int64, on bool, by string) error
+	Switch(ctx context.Context, id int64, on bool, by hotel.Actor, reason string) error
 	Check(ctx context.Context, id int64) (string, error)
 	// Clean switches an empty room's power on for cleaning, for a while (T31).
 	Clean(ctx context.Context, roomID int64, by hotel.Actor) (hotel.PowerAllowance, error)
 	// RoomOff and Bulk switch several devices, one at a time (T32).
-	RoomOff(ctx context.Context, roomID int64, by string) ([]hotel.PowerResult, error)
-	Bulk(ctx context.Context, ids []int64, on bool, by string) ([]hotel.PowerResult, error)
+	RoomOff(ctx context.Context, roomID int64, by hotel.Actor, reason string) ([]hotel.PowerResult, error)
+	Bulk(ctx context.Context, ids []int64, on bool, by hotel.Actor, reason string) ([]hotel.PowerResult, error)
 }
 
 // API is an http.Handler.
@@ -253,7 +253,7 @@ func New(o Options) *API {
 	m.HandleFunc("DELETE /api/v1/power/project", a.with(hotel.PermPowerManage, a.tuyaSetup))
 	m.HandleFunc("POST /api/v1/power", a.with(hotel.PermPowerManage, a.savePower))
 	m.HandleFunc("POST /api/v1/power/import", a.with(hotel.PermPowerManage, a.importPower))
-	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerSwitch, a.switchPower))
+	m.HandleFunc("POST /api/v1/power/{id}/switch", a.with(hotel.PermPowerOverride, a.switchPower))
 	m.HandleFunc("POST /api/v1/power/{id}/check", a.with(hotel.PermPowerSwitch, a.checkPower))
 	a.powerIncidentRoutes(m) // T31
 	a.powerBulkRoutes(m)     // T32

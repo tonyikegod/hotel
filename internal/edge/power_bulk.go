@@ -11,16 +11,16 @@ import (
 // (T32). Devices are always switched one at a time (rule 13 at the hotel).
 
 // RoomOff switches off every device in a room, automatic or not.
-func (p *power) RoomOff(ctx context.Context, roomID int64, by string) ([]hotel.PowerResult, error) {
+func (p *power) RoomOff(ctx context.Context, roomID int64, by hotel.Actor, reason string) ([]hotel.PowerResult, error) {
 	list, err := p.s.Hotel.RoomPowerDevices(ctx, roomID)
 	if err != nil {
 		return nil, err
 	}
-	return p.switchEach(ctx, list, false, "room all-off by "+by), nil
+	return p.switchEach(ctx, list, false, by, reason), nil
 }
 
 // Bulk switches the chosen devices on or off together.
-func (p *power) Bulk(ctx context.Context, ids []int64, on bool, by string) ([]hotel.PowerResult, error) {
+func (p *power) Bulk(ctx context.Context, ids []int64, on bool, by hotel.Actor, reason string) ([]hotel.PowerResult, error) {
 	if len(ids) == 0 || len(ids) > 200 {
 		return nil, &hotel.Error{Code: "invalid", Msg: "choose between 1 and 200 devices"}
 	}
@@ -32,14 +32,14 @@ func (p *power) Bulk(ctx context.Context, ids []int64, on bool, by string) ([]ho
 		}
 		list = append(list, d)
 	}
-	return p.switchEach(ctx, list, on, "switched with others by "+by), nil
+	return p.switchEach(ctx, list, on, by, reason), nil
 }
 
-func (p *power) switchEach(ctx context.Context, list []hotel.PowerDevice, on bool, why string) []hotel.PowerResult {
+func (p *power) switchEach(ctx context.Context, list []hotel.PowerDevice, on bool, by hotel.Actor, reason string) []hotel.PowerResult {
 	out := make([]hotel.PowerResult, 0, len(list))
 	for _, d := range list {
 		r := hotel.PowerResult{DeviceID: d.ID, Name: d.Name, OK: true}
-		if err := p.set(ctx, d, on, why); err != nil {
+		if err := p.Switch(ctx, d.ID, on, by, reason); err != nil {
 			r.OK, r.Error = false, err.Error()
 		}
 		out = append(out, r)
@@ -73,7 +73,24 @@ func (p *power) runSchedules(ctx context.Context) {
 			continue
 		}
 		state := map[bool]string{true: "on", false: "off"}[a.On]
-		if err := p.set(ctx, d, a.On, "schedule"); err != nil {
+		p.opMu.Lock()
+		d, err = p.s.Hotel.PowerDeviceWithKey(ctx, a.DeviceID)
+		if err != nil {
+			p.opMu.Unlock()
+			continue
+		}
+		settings, settingsErr := p.s.Hotel.PowerSettings(ctx)
+		if settingsErr != nil {
+			p.opMu.Unlock()
+			continue
+		}
+		if p.s.Hotel.ActivePowerOverride(d) || (d.Auto && d.RoomID != nil && settings.AutoCorrect != nil && *settings.AutoCorrect) {
+			p.opMu.Unlock()
+			continue // booking control takes precedence
+		}
+		err = p.set(ctx, d, a.On, "schedule")
+		p.opMu.Unlock()
+		if err != nil {
 			// Tried again on the next round; the device's health records it.
 			p.s.log.Warn("scheduled switch failed", "device", d.Name, "to", state, "err", err)
 			continue

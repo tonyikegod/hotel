@@ -8,7 +8,8 @@ import (
 	"hms/internal/tuya"
 )
 
-// healthSweep checks reachability without sampling energy or switching loads.
+// healthSweep checks reachability without routine energy sampling. Automatic
+// room devices also reconcile booking policy, only switching mismatched loads.
 // Like the normal power sweep, probes run one at a time to protect devices
 // with limited local sessions and the hotel's LAN.
 func (p *power) healthSweep(ctx context.Context) {
@@ -19,31 +20,57 @@ func (p *power) healthSweep(ctx context.Context) {
 		}
 		return
 	}
+	settings, err := p.s.Hotel.PowerSettings(ctx)
+	if err != nil {
+		return
+	}
+	offTypes := map[string]bool{}
+	for _, k := range settings.CheckoutOff {
+		offTypes[k] = true
+	}
 	for _, d := range list {
 		if ctx.Err() != nil {
 			return
 		}
-		probe := device(d, p.s.cfg.TuyaPort)
-		probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		dps, err := probe.Status(probeCtx)
-		cancel()
-		state, message := "", ""
-		if err != nil {
-			message = err.Error()
-		} else if on, ok := tuya.IsOn(dps, d.SwitchDP); !ok {
-			message = fmt.Sprintf("data point %s is not a switch on this device", d.SwitchDP)
-		} else if on {
-			state = "on"
-		} else {
-			state = "off"
-		}
-		if ctx.Err() != nil {
-			return // shutdown is not a failed device check
-		}
-		if err := p.s.Hotel.ObservePower(ctx, d, state, message); err != nil && ctx.Err() == nil {
+		off := d.RoomID != nil && p.isGoingOff(*d.RoomID)
+		p.opMu.Lock()
+		p.healthDevice(ctx, d.ID, off, offTypes, settings.AutoCorrect != nil && *settings.AutoCorrect)
+		p.opMu.Unlock()
+	}
+}
+
+func (p *power) healthDevice(ctx context.Context, id int64, off bool, offTypes map[string]bool, correct bool) {
+	d, err := p.s.Hotel.PowerDeviceWithKey(ctx, id)
+	if err != nil {
+		return
+	}
+	probe := device(d, p.s.cfg.TuyaPort)
+	probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	dps, err := probe.Status(probeCtx)
+	cancel()
+	state, message := "", ""
+	if err != nil {
+		message = err.Error()
+	} else if on, ok := tuya.IsOn(dps, d.SwitchDP); !ok {
+		message = fmt.Sprintf("data point %s is not a switch on this device", d.SwitchDP)
+	} else if on {
+		state = "on"
+	} else {
+		state = "off"
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if err := p.s.Hotel.ObservePower(ctx, d, state, message); err != nil {
+		if ctx.Err() == nil {
 			p.s.log.Warn("could not save power observation", "device", d.ID, "err", err)
 		}
+		return
 	}
+	if message == "" && d.Auto && d.RoomID != nil {
+		p.reconcileObserved(ctx, id, state, off, offTypes, correct)
+	}
+
 }
 
 // monitorLoop serializes both sweeps; there is never a second background
@@ -54,8 +81,7 @@ func (p *power) monitorLoop(ctx context.Context, fullEvery, healthEvery time.Dur
 		p.sweepLoop(ctx, fullEvery)
 		return
 	}
-	p.endExpiredCleaning(ctx)
-	p.healthSweep(ctx)
+	p.sweep(ctx) // restore state immediately on startup, not at the first full sample
 	full := time.NewTicker(fullEvery)
 	defer full.Stop()
 	fast := time.NewTicker(healthEvery)

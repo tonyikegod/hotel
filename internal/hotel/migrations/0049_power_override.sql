@@ -1,0 +1,3 @@
+ALTER TABLE power_devices ADD COLUMN override_until TEXT NOT NULL DEFAULT '';
+ALTER TABLE power_devices ADD COLUMN override_on INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE power_settings ADD COLUMN auto_correct INTEGER NOT NULL DEFAULT 1;

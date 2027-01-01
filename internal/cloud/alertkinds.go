@@ -32,6 +32,7 @@ var alertKinds = []alertKind{
 	{"message_failed", "A guest couldn't be reached by SMS or email", false, true},
 	{"offline", "Hotel system offline, and back online", true, true},
 	{"power_tamper", "Power on in an empty room", true, true},
+	{"power_override", "Staff manual power overrides", true, true},
 	{"device_unreachable", "Power devices not answering", true, true},
 	{"booking", "New bookings, online and at the desk", false, true},
 	{"payment", "Payments taken at the desk", false, true},
@@ -66,6 +67,7 @@ var eventAlertKind = map[string]string{
 	hotel.EventOutOfOrder:        "housekeeping",
 	hotel.EventStaffLogin:        "staff_login",
 	hotel.EventPowerTamper:       "power_tamper",
+	hotel.EventPowerOverride:     "power_override",
 	hotel.EventDeviceUnreachable: "device_unreachable",
 }
 
