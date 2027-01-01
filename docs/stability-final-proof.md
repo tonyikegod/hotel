@@ -180,6 +180,10 @@ python3 tools/loadtest/monitor.py --pid "$STAGING_PID" --data-dir "$STAGING_DATA
   -searches 20 -signups 8
 ```
 
+Beside a run on one machine, `tools/loadtest/faults.sh <work folder>` cuts
+every hotel's line for a while, copies the databases in use and sends slow
+readers, and writes memory and open files to `res/faults.csv` (T243).
+
 Reject OOM, process changes, swap, sustained saturation, unbounded growth,
 failed business checks and unresolved unknowns. Investigate memory peaks at
 80%. Record cancellation, reconnect, hot tenant and backup windows separately.
