@@ -186,7 +186,6 @@ func TestNearWithoutPositions(t *testing.T) {
 	}
 }
 
-
 // The browser supplies accuracy and age. Inventory must never determine the
 // visitor's neighbourhood: the fallback is a broad, estimated town.
 func TestNearAccuracyUsesTownBeforeStock(t *testing.T) {
