@@ -224,7 +224,8 @@ for(const b of document.querySelectorAll('.n-send')){
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
 function detected(r){
  const a=r.location;if(!a)return '';
- return [...new Set([a.neighbourhood||a.local_admin,a.town,a.lga,a.state].filter(Boolean))].join(', ');
+ const labels=[...new Set([a.neighbourhood||a.local_admin,a.town,a.lga,a.state].filter(Boolean))].join(', ');
+ return a.estimated?'Near '+a.estimated+' (estimated), '+labels:labels;
 }
 function fill(r){
  const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000,area=detected(r);
@@ -255,7 +256,7 @@ function fill(r){
  box.hidden=false;box.classList.remove('waiting');
  showcase(r);
  const off=q('.n-rough');off.hidden=!rough&&!area;
- off.textContent=area?'Mapped location: '+area+' (OpenStreetMap).':rough?'Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.':'';
+ off.textContent=area?'Mapped location: '+area+' ('+(r.location.sources?.join(' / ')||'OpenStreetMap')+').':rough?'Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.':'';
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
