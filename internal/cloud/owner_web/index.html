@@ -186,6 +186,7 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
   <p class="muted small" role="status" x-show="loadingView">Updating…</p>
   <p class="muted small" x-show="!loadingView && !tabErr && tabAt[tab]" x-text="'Updated ' + fmtTime(tabAt[tab])"></p>
   <p class="muted small" x-show="(!st.setup || st.setup.paired) && (st.tenant.mode==='edge' && !st.online)">Figures are from the last time the hotel's system was online. They catch up automatically when it reconnects.</p>
+  <template x-for="p in st.pc_troubles || []" :key="p.kind"><div class="err" role="status"><span x-text="p.text"></span> <span class="small" x-text="'Since ' + fmtTime(p.since) + '.'"></span></div></template>
   <div class="err" x-show="st.help_to_answer && tab!=='help'"><span x-text="st.help_to_answer===1 ? 'A guest is waiting for your answer. ' : st.help_to_answer + ' guests are waiting for your answer. '"></span><a href="#" @click.prevent="show('help')">Answer now</a></div>
   <div class="err" x-show="st.transfers_to_check && tab!=='transfers'"><span x-text="st.transfers_to_check===1 ? 'A guest says they have paid by bank transfer. ' : st.transfers_to_check + ' guests say they have paid by bank transfer. '"></span><a href="#" @click.prevent="show('transfers')">Check now</a></div>
   <div class="err" x-show="refunds().length" x-text="refunds().length + ' online payment(s) need a refund. See Payments.'"></div>

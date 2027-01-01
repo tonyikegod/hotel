@@ -7,8 +7,8 @@ const { test } = require('node:test');
 const source=readFileSync(join(__dirname,'../internal/staffapi/web/notifications.js'),'utf8');
 const defer=()=>{let resolve,reject;const promise=new Promise((ok,no)=>{resolve=ok;reject=no});return {resolve,reject,promise}};
 function page(){
-  const doc={title:''}, loc={hash:''};
-  const p=runInNewContext(source+'\nnotificationsPage()', {document:doc,location:loc,clearInterval(){},setInterval(){return 1}});
+  const doc={title:'',hidden:false,on:{},addEventListener(k,f){(this.on[k]=this.on[k]||[]).push(f)}}, loc={hash:''};
+  const p=runInNewContext(source+'\nnotificationsPage()', {document:doc,location:loc,clearInterval(){},setInterval(f){doc.tick=f;return 1}});
   Object.assign(p,{me:{id:1},token:'session-a',bellSession:'session-a',hotel:'Test Hotel',doc,loc,toast(){}});
   return p;
 }
@@ -50,4 +50,15 @@ test('a new session starts with a clean bell and rejects late data from the old 
   assert.equal(p.bell.items.length,0);assert.equal(p.bellLoading,true);
   next.resolve({unread:1,items:[{id:999}]});await Promise.resolve();await Promise.resolve();
   assert.equal(p.bell.items[0].id,999);assert.equal(p.bell.unread,1);
+});
+test('a hidden tab asks nothing, and asks at once when somebody comes back (T241)',async()=>{
+  const p=page();let calls=0;p.api=async()=>{calls++;return {unread:0,items:[]}};
+  p.startBell();p.startBell();await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  const was=calls;p.doc.hidden=true;p.doc.tick();await Promise.resolve();assert.equal(calls,was);
+  assert.equal(p.doc.on.visibilitychange.length,1);
+  p.doc.hidden=false;p.doc.on.visibilitychange[0]();await Promise.resolve();assert.equal(calls,was+1);
+});
+test('"mark all" covers only what was on the screen (T241)',async()=>{
+  const p=page();let sent;p.bellShow({unread:2,items:[{id:9},{id:4}]});
+  p.api=async(m,u,b)=>{sent=b;return {unread:0,items:[]}};await p.bellReadAll();assert.equal(sent.up_to,9);
 });

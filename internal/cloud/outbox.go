@@ -524,3 +524,24 @@ func (s *Server) messageState(ctx context.Context, tenant int64, booking, purpos
 	}
 	return state
 }
+
+// unreached lists the bookings whose guest no message could reach in the last
+// three days, for the owner's dashboard.
+func (s *Server) unreached(ctx context.Context, tenant int64) []string {
+	refs := []string{}
+	rows, err := s.control.db.QueryContext(ctx, `SELECT DISTINCT booking_ref FROM guest_outbox o WHERE tenant_id=? AND booking_ref!='' AND status='failed' AND purpose!='review' AND updated_at>=?
+		AND NOT EXISTS(SELECT 1 FROM guest_outbox n WHERE n.tenant_id=o.tenant_id AND n.booking_ref=o.booking_ref AND n.id>o.id AND n.status='sent') ORDER BY booking_ref LIMIT 20`,
+		tenant, stamp(s.now().AddDate(0, 0, -3)))
+	if err != nil {
+		s.log.Error("guests not reached", "err", err)
+		return refs
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref string
+		if rows.Scan(&ref) == nil {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
+}

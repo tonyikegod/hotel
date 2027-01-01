@@ -98,10 +98,17 @@ func (s *Server) digest(id, code string) string {
 	fmt.Fprint(h, id, ":", code)
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
-func (s *Server) notifyPlatform(ctx context.Context, msg string) {
-	if b := s.bot(); b.chat != "" && b.enabled() {
-		b.Send(ctx, b.chat, msg)
+func (s *Server) notifyPlatform(_ context.Context, msg string) { s.tellPlatformOnce("", msg) }
+
+// tellPlatformOnce queues a message to the platform's own chat, like an owner's
+// alert: Telegram being slow or down neither holds up a page nor loses it
+// (T241). One with a name is only ever queued once.
+func (s *Server) tellPlatformOnce(name, msg string) error {
+	b := s.bot()
+	if b.chat == "" || !b.enabled() {
+		return nil
 	}
+	return s.alerts.put(ownerNote{chat: b.chat, dedupe: name, text: msg})
 }
 
 // otpVia is how sign-up codes go out: the configured sender, else Termii

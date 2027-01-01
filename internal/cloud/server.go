@@ -168,7 +168,6 @@ type Server struct {
 	errs         *keptErrors  // for the admin console (health.go)
 	billedAt     atomic.Int64 // when subscriptions were last checked
 	startedAt    time.Time
-	told         map[string]time.Time // health warnings already sent
 	indexNow     indexNow
 	siteNow      atomic.Pointer[SiteSettings]
 	siteSave     sync.Mutex
@@ -190,6 +189,7 @@ type Server struct {
 	mapNow      *ownMap   // our own map file, opened when first needed (ownmap.go)
 	mapBad      time.Time // date of a map file found damaged
 	seenMu      sync.Mutex
+	troubled    map[int64]string    // what each hotel PC last said was wrong (T241)
 	seenSaved   map[int64]time.Time // when last_seen_at was last written, per hotel
 	events      eventQueue          // hotels with new events to send (T28)
 	eventsMu    sync.Mutex
@@ -263,7 +263,6 @@ func New(cfg Config) (*Server, error) {
 		crawlerLimit: newRateLimiter(crawlerAllowance, time.Minute),
 		suggestLimit: newRateLimiter(300, time.Minute), // phones often share an address
 		startedAt:    time.Now(),
-		told:         map[string]time.Time{},
 		releaseSlots: make(chan struct{}, releaseDownloads),
 		setup:        setupStore{slots: make(chan struct{}, setupDownloads)},
 		cfg:          cfg,

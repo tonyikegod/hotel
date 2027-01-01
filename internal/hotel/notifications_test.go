@@ -136,7 +136,7 @@ func TestStaffNotificationsByRole(t *testing.T) {
 	}
 
 	// Reading and removing are per person; someone else's ids are ignored.
-	if err := h.MarkNotificationsRead(ctx, staff["bisi"], []int64{amaka.Items[0].ID, bisi.Items[0].ID}); err != nil {
+	if err := h.MarkNotificationsRead(ctx, staff["bisi"], []int64{amaka.Items[0].ID, bisi.Items[0].ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := h.StaffNotifications(ctx, staff["bisi"], 100); n.Unread != 1 || !n.Items[0].Read {
@@ -148,7 +148,7 @@ func TestStaffNotificationsByRole(t *testing.T) {
 	if err := h.RemoveNotification(ctx, staff["bisi"], amaka.Items[0].ID); err != ErrNotFound {
 		t.Fatalf("removed someone else's: %v", err)
 	}
-	h.MarkNotificationsRead(ctx, staff["amaka"], nil)
+	h.MarkNotificationsRead(ctx, staff["amaka"], nil, 0)
 	if err := h.RemoveNotification(ctx, staff["amaka"], amaka.Items[0].ID); err != nil {
 		t.Fatal(err)
 	}
