@@ -96,6 +96,10 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
 .set>summary:focus-visible{outline:3px solid var(--link);outline-offset:-3px}.set>summary>.i:first-child{box-sizing:content-box;width:20px;height:20px;padding:10px;border-radius:12px;background:var(--surface-2);color:var(--link);flex:none}
 .set-t{flex:1;min-width:0}.set-t h3{margin:0;font-size:16px;line-height:1.35}.set-t small{display:block;color:var(--muted);font-size:14px;line-height:1.4}.set .chip{flex:none}
 .set .chev{width:20px;height:20px;flex:none;color:var(--muted);transition:transform .15s}.set[open] .chev{transform:rotate(90deg)}.set[open]>summary{border-bottom:1px solid var(--line)}
+.so-ic{width:22px;height:22px;flex:none;fill:none;stroke:var(--link);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.so-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}.so-row>.so-ic{align-self:end;margin-bottom:12px}.so-row label{display:block;margin:0}.so-row input{width:100%}.so-do{display:flex;gap:8px}.so-do .btn{min-height:46px}
+.so-save{margin-top:16px}.so-h{margin:22px 0 2px;font-size:16px}.so-add{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}.so-add button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}.so-add button:hover{border-color:var(--link);background:var(--surface-2)}
+@media(max-width:700px){.so-row{grid-template-columns:auto minmax(0,1fr)}.so-do{grid-column:2}.so-add{grid-template-columns:1fr 1fr}.so-add button{padding:0 10px}}
 .set-in{padding:18px}.set-in>:first-child{margin-top:0}.set-in>input{margin:0 8px 10px 0}
 @media(max-width:700px){.set>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:12px}.set>summary>.i:first-child,.set .chev{grid-row:1/span 2}.set .chev{grid-column:3}.set>summary>.chip{grid-column:2;justify-self:start}.set-in{padding:16px 14px}.set-t small{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.set .chev{transition:none}}
@@ -807,17 +811,22 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
     </div></details>
   </div></section></template>
   <section class="sets"><h2>Your page and bookings</h2><div class="set-list">
-    <details class="set" x-data="{so:null, f:{}, err:'', take(r){ this.so = r; this.f = Object.fromEntries(r.networks.map(n => [n.key, n.link])); }}" x-init="api('GET','/social').then(r => take(r)).catch(e => err = e.message)"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#door"/></svg><span class="set-t"><h3>Web address and social links</h3><small>Your page’s address, and your Facebook, Instagram and other pages.</small></span><span class="chip" :class="so && so.networks.some(n => n.link) && 'online'" x-text="so ? so.networks.filter(n => n.link).length + ' of ' + so.networks.length : '…'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
+    <details class="set" x-data="{so:null, f:{}, on:[], err:'', take(r){ this.so = r; this.f = Object.fromEntries(r.networks.map(n => [n.key, n.link])); this.on = r.networks.filter(n => n.link).map(n => n.key); }}" x-init="api('GET','/social').then(r => take(r)).catch(e => err = e.message)"><summary><svg class="i" aria-hidden="true"><use href="assets/icons.svg#door"/></svg><span class="set-t"><h3>Web address and social links</h3><small>Your page’s address, and your Facebook, Instagram and other pages.</small></span><span class="chip" :class="so && so.networks.some(n => n.link) && 'online'" x-text="!so ? '…' : so.networks.some(n => n.link) ? so.networks.filter(n => n.link).length + ' added' : 'None yet'"></span><svg class="i chev" aria-hidden="true"><use href="assets/icons.svg#chev"/></svg></summary><div class="set-in">
     <template x-if="so"><div>
       <p>Your page: <a :href="so.url" target="_blank" rel="noopener" x-text="so.url.replace(/^https?:\/\//,'').replace(/\/$/,'')"></a></p>
-      <p class="muted small">Guests see a “Follow us” button on that page for each one you fill in. Type your page's name, or paste its link. Leave the others empty.</p>
-      <form class="page-form" @submit.prevent="busy = true; err = ''; api('POST','/social',{links:f}).then(r => { take(r); toast('Saved. Guests see it now.'); }).catch(e => err = e.message).finally(() => busy = false)">
-        <template x-for="n in so.networks" :key="n.key"><div>
-          <label><span x-text="n.name"></span><input x-model="f[n.key]" :placeholder="n.hint" maxlength="300" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-          <a class="small" x-show="n.link" :href="n.link" target="_blank" rel="noopener" x-text="'Check it: open ' + n.name" style="display:inline-flex;align-items:center;min-height:44px"></a>
+      <form @submit.prevent="busy = true; err = ''; api('POST','/social',{links:f}).then(r => { take(r); toast('Saved. Guests see it now.'); }).catch(e => err = e.message).finally(() => busy = false)">
+        <template x-for="n in so.networks.filter(n => on.includes(n.key))" :key="n.key"><div class="so-row">
+          <svg class="so-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="n.icon"/></svg>
+          <label><span x-text="n.name"></span><input :id="'so-' + n.key" x-model="f[n.key]" :placeholder="n.hint" maxlength="300" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <div class="so-do"><a class="btn sm ghost" x-show="n.link && n.link === f[n.key]" :href="n.link" target="_blank" rel="noopener" :aria-label="'Open ' + n.name + ' to check it'">Check</a>
+          <button type="button" class="btn sm ghost" :aria-label="'Remove ' + n.name" @click="on = on.filter(k => k !== n.key); f[n.key] = ''">Remove</button></div>
         </div></template>
-        <div class="full"><p class="err" role="status" x-show="err" x-text="err"></p><button class="btn" :disabled="busy">Save links</button></div>
+        <p class="err" role="status" x-show="err" x-text="err"></p>
+        <button class="btn so-save" x-show="on.length || so.networks.some(n => n.link)" :disabled="busy">Save links</button>
       </form>
+      <div x-show="on.length < so.networks.length"><h4 class="so-h" x-text="on.length ? 'Add another' : 'Add your social pages'"></h4>
+        <p class="muted small">Guests see only the ones you add.</p>
+        <div class="so-add"><template x-for="n in so.networks.filter(n => !on.includes(n.key))" :key="n.key"><button type="button" @click="on.push(n.key); $nextTick(() => document.getElementById('so-' + n.key)?.focus())"><svg class="so-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="n.icon"/></svg><span x-text="n.name"></span></button></template></div></div>
     </div></template>
     <p class="err" role="status" x-show="!so && err" x-text="err"></p>
   

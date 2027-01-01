@@ -70,14 +70,14 @@ func (n socialSite) link(typed string) (string, error) {
 }
 
 // socialLink is one button on the hotel's page.
-type socialLink struct{ Name, URL string }
+type socialLink struct{ Key, Name, URL string }
 
 // socialLinks is the page's buttons, in our order. Each address is checked
 // again: nothing but the network's own ever reaches a guest.
 func socialLinks(saved map[string]string) (out []socialLink) {
 	for _, n := range socialSites {
 		if u, err := n.link(saved[n.Key]); err == nil && u != "" {
-			out = append(out, socialLink{n.Name, u})
+			out = append(out, socialLink{n.Key, n.Name, u})
 		}
 	}
 	return out
@@ -129,10 +129,11 @@ func (s *Server) ownerSocial(w http.ResponseWriter, r *http.Request, t Tenant) {
 		Name string `json:"name"`
 		Hint string `json:"hint"`
 		Link string `json:"link"`
+		Icon string `json:"icon"`
 	}
 	rows := []row{}
 	for _, n := range socialSites {
-		rows = append(rows, row{n.Key, n.Name, n.Hint, p.Social[n.Key]})
+		rows = append(rows, row{n.Key, n.Name, n.Hint, p.Social[n.Key], pageIcons[n.Key]})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"url": s.HotelURL(t.Slug), "networks": rows})
 }
