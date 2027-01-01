@@ -325,11 +325,13 @@ def check_menu(browser, base, user):
 def check_unreachable(browser, base, user):
     """The hotel PC stops answering: the app must say so (not show Sign in),
     keep the person signed in, and go back to the same screen when it answers."""
-    ctx = browser.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page()
+    # Only Chromium lets a test stop requests once the app's service worker runs.
+    kw = {} if browser.browser_type.name == "chromium" else {"service_workers": "block"}
+    ctx = browser.new_context(viewport={"width": 390, "height": 800}, **kw); pg = ctx.new_page()
     login(pg, base, user)
     pg.goto(base + "/#/rooms"); pg.wait_for_timeout(600)
     pg.route("**/api/v1/**", lambda r: r.abort())
-    pg.reload(); pg.wait_for_timeout(1200)
+    pg.reload(wait_until="domcontentloaded"); pg.wait_for_timeout(2000)
     bad = []
     if pg.locator("input[type=password]").count() and pg.locator("input[type=password]").first.is_visible():
         bad.append("shows Sign in when the hotel PC can't be reached")
@@ -339,7 +341,7 @@ def check_unreachable(browser, base, user):
         bad.append("no Try again button")
     pg.unroute("**/api/v1/**")
     if pg.locator("button:has-text('Try again')").count():
-        pg.click("button:has-text('Try again')"); pg.wait_for_timeout(1200)
+        pg.locator("button:has-text('Try again')").locator("visible=true").first.click(); pg.wait_for_timeout(1200)
     if not pg.url.endswith("#/rooms") or not pg.evaluate("() => !!document.body._x_dataStack[0].me"):
         bad.append("doesn't go back to the same screen, signed in, when the hotel PC answers")
     ctx.close()
