@@ -15,7 +15,6 @@
 <script src="groups.js"></script>
 <script src="expenses.js"></script>
 <script src="company.js"></script>
-<script src="power2.js"></script>
 <script src="housekeeping.js"></script>
 <script src="maintenance.js"></script>
 <script src="notifications.js"></script>
@@ -2785,7 +2784,7 @@
     </template>
 
     <!-- ---------- POWER ---------- (its page is power.html, fetched when it is first opened) -->
-    <template x-if="view==='power' && pwPage"><div x-html="pwPage"></div></template>
+    <template x-if="view==='power' && pwReady"><div x-html="pwPage"></div></template>
 
     <!-- ---------- AUDIT ---------- -->
     <template x-if="view==='audit'">

@@ -123,7 +123,6 @@ const tipX = (n, w, i) => Math.min(Math.max(CH.l + frame(w, n).slot * (i + .5), 
 
 function app() {
   return {
-    ...powerPage(),
     token: localStorage.getItem(KEY) || '',
     me: null, hotel: '', today: '', status: {},
     drawer: false, view: '', param: '', busy: false, error: '', toasts: [],
@@ -204,6 +203,19 @@ function app() {
         if (this.me && this.view === 'guesthelp') return this.loadGuestHelp();
       } catch { this.ghAssetError = 'Guest help could not open. Check the connection to the hotel server, then try again.'; }
       finally { this.ghAssetLoading = false; }
+    },
+    // Room power (#272), the same way: power2.js, power.css and power.html.
+    pwReady: false, pwPage: '', pwTimer: null,
+    async loadPowerAll() {
+      const v = new URL(document.querySelector('script[src*="app.js"]').src).search;
+      const add = (tag, set) => new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), set, { onload: ok, onerror: no }); document.head.append(el); });
+      try {
+        await Promise.all([typeof powerPage === 'function' || add('script', { src: 'power2.js' + v }), add('link', { rel: 'stylesheet', href: 'power.css' + v }),
+          fetch('power.html' + v).then(r => { if (!r.ok) throw r; return r.text(); }).then(t => { this.pwPage = t; })]);
+      } catch { this.toast('Room power could not open. Check the connection to the hotel server, then try again.', true); return; }
+      if (!this.pwReady) Object.assign(this, powerPage()); // its own loadPowerAll replaces this one
+      this.pwReady = true;
+      if (this.view === 'power') return this.loadPowerAll();
     },
     acReady: false, acPage: '',
     async loadAccounts() {
@@ -290,6 +302,7 @@ function app() {
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/auth/login') { this.logout(); throw new Error('Please log in again'); }
       if (res.status === 403 && data.code === 'password_change_required') this.loadMe();
+      if (res.status === 403 && data.code === 'no_permission') this.refreshStatus(); // perhaps just taken away: the screen follows
       // A void or discount over the hotel's limit: ask for a supervisor's
       // PIN on this screen and send the same request again with it.
       if (res.status === 403 && (data.code === 'approval_required' || data.code === 'approval_refused') && method !== 'GET') {
@@ -399,9 +412,20 @@ function app() {
     async refreshStatus() {
       try {
         this.status = await this.api('GET', '/status'); this.lost = false;
+        this.newPerms(this.status.perms);
+        if (this.routeWaits && this.me) this.route();
         try { localStorage.setItem('hms_mode', this.status.mode || ''); } catch (e) { }
       }
       catch (e) { if (e.network) { this.lost = true; setTimeout(() => { if (this.lost && this.me) this.refreshStatus(); }, 10000); } }
+    },
+    // A permission given or taken away shows on a screen that is already open,
+    // without signing in again. The hotel server checks each request anyway.
+    newPerms(now) {
+      if (!this.me || !now || JSON.stringify([...now].sort()) === JSON.stringify([...(this.me.perms || [])].sort())) return;
+      this.me.perms = now;
+      if (this.me.must_change_password) return;
+      this.toast('An admin changed what you can do here');
+      if (!this.mayOpen(this.view)) this.route();
     },
     // can: the screens for a built-in role (a hotel's own role uses the one it
     // is based on). has: one permission, for buttons that do something.
@@ -423,12 +447,20 @@ function app() {
     route() {
       if (!this.me || this.me.must_change_password) return;
       const parts = location.hash.replace(/^#\/?/, '').split('/');
+      this.routeWaits = false;
       this.view = parts[0] || this.home();
       this.param = decodeURIComponent(parts[1] || '');
-      if (!this.mayOpen(this.view)) { location.replace('#/' + this.home()); return; }
+      if (!this.mayOpen(this.view)) {
+        // Some screens also depend on what this hotel has (room power, a hotel
+        // PC). Opened or reloaded right there, wait until that is known.
+        if (!this.statusKnown()) { this.routeWaits = true; return; }
+        location.replace('#/' + this.home()); return;
+      }
       this.tile = null; this.editing = null; this.chg = null; this.ge = null;
       this.load();
     },
+    routeWaits: false,
+    statusKnown() { return 'power_control' in this.status; },
     go(view, param) { location.hash = '#/' + view + (param ? '/' + encodeURIComponent(param) : ''); },
     async load() {
       clearInterval(this.kitchenTimer); clearInterval(this.homeTimer);
@@ -1446,39 +1478,6 @@ function app() {
       } finally { delete this.kPending[l.id]; }
     },
     minutesAgo(s) { return Math.max(0, Math.round((Date.now() - new Date(s)) / 60000)); },
-
-    // ---- power ----
-    async loadPower() {
-      this.devices = (await this.run(() => this.api('GET', '/power'))) || [];
-      if (!this.rooms.length) this.rooms = (await this.run(() => this.api('GET', '/rooms'))) || [];
-    },
-    newDevice() { this.pd = { id: 0, name: '', room_id: '', device_id: '', local_key: '', ip: '', version: '3.5', switch_dp: '1', auto: true }; },
-    editDevice(d) { this.pd = { ...d, room_id: d.room_id || '', local_key: '' }; },
-    async saveDevice() {
-      const d = this.pd;
-      const ok = await this.run(() => this.api('POST', '/power', { ...d, room_id: d.room_id ? Number(d.room_id) : null }), 'Device saved');
-      if (ok) { this.pd = null; this.loadPower(); }
-    },
-    async switchDevice(d, on) {
-      const reason = await this.powerReason(d.name, on); if (!reason) return;
-      await this.run(() => this.api('POST', `/power/${d.id}/switch`, { on, reason }), d.name + (on ? ' on' : ' off'));
-      this.loadPower();
-    },
-    async checkDevice(d) {
-      const r = await this.run(() => this.api('POST', `/power/${d.id}/check`, {}));
-      if (r) this.toast(d.name + ' is ' + r.state);
-      this.loadPower();
-    },
-    async importDevices(ev) {
-      const file = ev && ev.target.files[0];
-      const text = file ? await file.text() : this.importText;
-      if (!text.trim()) return;
-      const res = await fetch(BASE + '/power/import', { method: 'POST', headers: { Authorization: 'Bearer ' + this.token }, body: text });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { this.toast(data.error || 'Import failed', true); return; }
-      this.toast(data.added + ' added, ' + data.updated + ' updated');
-      this.importText = ''; this.loadPower();
-    },
 
     // ---- stock ----
     stTab: 'items', stFind: '', stLow: false, siOn: false,

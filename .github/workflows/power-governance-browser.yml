@@ -8,6 +8,7 @@ on:
       - 'internal/hotel/power*.go'
       - 'internal/hotel/permissions.go'
       - 'tools/uicheck/power_governance.py'
+      - 'tools/uicheck/fakepower/**'
       - '.github/workflows/power-governance-browser.yml'
 
 permissions:
@@ -33,4 +34,5 @@ jobs:
       - name: Verify power controls at desktop and mobile widths
         run: |
           go build -o /tmp/hms ./cmd/hms
-          python tools/uicheck/power_governance.py --hms /tmp/hms
+          go build -o /tmp/fakepower ./tools/uicheck/fakepower
+          python tools/uicheck/power_governance.py --hms /tmp/hms --fake /tmp/fakepower
