@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,9 +97,11 @@ func TestSiteMapIndexDates(t *testing.T) {
 // (a layout shift of 0.3 to 0.6).
 func TestSearchBarComesWhole(t *testing.T) {
 	s, _ := guideServer(t)
-	b := get(s, "/find?q=lagos&check_in=2027-02-01&check_out=2027-02-03&adults=2&children=1&has=pool").Body.String()
+	// Exercise a future-year label regardless of the calendar year CI runs in.
+	year := strconv.Itoa(s.now().In(lagos()).Year() + 1)
+	b := get(s, "/find?q=lagos&check_in="+year+"-02-01&check_out="+year+"-02-03&adults=2&children=1&has=pool").Body.String()
 	head, _, _ := strings.Cut(b, "</head>")
-	for _, need := range []string{`class="sbar trip-ready asked"`, `>1 Feb 2027 – 3 Feb 2027 · 2 adults, 1 child, 1 room</button>`, `data-has="pool" aria-pressed="true"`, `data-has="wifi" aria-pressed="false"`, `/nojs.css"></noscript>`} {
+	for _, need := range []string{`class="sbar trip-ready asked"`, `>1 Feb ` + year + ` – 3 Feb ` + year + ` · 2 adults, 1 child, 1 room</button>`, `data-has="pool" aria-pressed="true"`, `data-has="wifi" aria-pressed="false"`, `/nojs.css"></noscript>`} {
 		if !strings.Contains(b, need) {
 			t.Errorf("the page lacks %s", need)
 		}
