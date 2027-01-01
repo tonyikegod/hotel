@@ -17,18 +17,18 @@ type boundaryPoint [2]float64
 type boundaryPolygon [][]boundaryPoint
 
 type boundaryFeature struct {
-	name string
-	rank int
-	polygons []boundaryPolygon
+	name                     string
+	rank                     int
+	polygons                 []boundaryPolygon
 	west, south, east, north float64
 }
 
 type boundaryIndex []boundaryFeature
 
 type mappedLocation struct {
-	State string `json:"state,omitempty"`
-	LGA string `json:"lga,omitempty"`
-	Town string `json:"town,omitempty"`
+	State         string `json:"state,omitempty"`
+	LGA           string `json:"lga,omitempty"`
+	Town          string `json:"town,omitempty"`
 	Neighbourhood string `json:"neighbourhood,omitempty"`
 }
 
@@ -63,8 +63,8 @@ func readBoundaries(r io.Reader) (boundaryIndex, error) {
 	for sc.Scan() {
 		var item struct {
 			Properties map[string]json.RawMessage `json:"properties"`
-			Geometry struct {
-				Type string `json:"type"`
+			Geometry   struct {
+				Type        string          `json:"type"`
 				Coordinates json.RawMessage `json:"coordinates"`
 			} `json:"geometry"`
 		}
@@ -176,7 +176,7 @@ func ringAt(r []boundaryPoint, lat, lng, scaleX float64) (bool, float64) {
 		}
 		dx, dy := bx-ax, by-ay
 		t := 0.0
-		if d := dx*dx+dy*dy; d > 0 {
+		if d := dx*dx + dy*dy; d > 0 {
 			t = max(0, min(1, -(ax*dx+ay*dy)/d))
 		}
 		nearest = min(nearest, math.Hypot(ax+t*dx, ay+t*dy))
