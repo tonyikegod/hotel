@@ -27,7 +27,7 @@ func TestContactConcierge(t *testing.T) {
 		t.Fatal("contact must offer concierge and a human support route")
 	}
 	// A person is never further than one tap, whatever was asked, and the
-	// topics work without the script: each is a button of the form (T245).
+	// topics work without the script: each is a button of the form (T246).
 	for _, p := range []string{getPage(t, ts.URL+"/contact"), ask(url.Values{"role": {"guest"}}), ask(url.Values{"role": {"support"}}), ask(url.Values{"role": {"jobs"}})} {
 		if strings.Count(p, `href="#team-message"`) == 0 || strings.Count(p, `id="team-message"`) != 1 || strings.Count(p, "<h1") != 1 {
 			t.Error("no way to a person on the page")

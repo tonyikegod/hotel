@@ -13,7 +13,7 @@
 
 .cc-check{display:flex;align-items:center;gap:9px}.cc-form .cc-check input{width:auto;min-width:auto}.cc-gps[hidden],.cc-gps button[hidden]{display:none}.cc-gps{padding:12px;border:1px solid var(--line);border-radius:12px}.cc-gps p{margin:8px 0;font-size:.85rem}.cc-gps .cc-location{align-items:end}
 
-/* The Contact page (T245) */
+/* The Contact page (T246) */
 .ct{max-width:1180px;margin:0 auto}
 .ct svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ct-top h1{margin:0;font-size:clamp(30px,3.4vw,42px);line-height:1.1}.ct-top .lead{margin:6px 0 0;font-size:17px}

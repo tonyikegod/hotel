@@ -71,6 +71,7 @@ const (
 	PermStockManage    Perm = "stock.manage"
 	PermPowerView      Perm = "power.view"
 	PermPowerSwitch    Perm = "power.switch"
+	PermPowerOverride  Perm = "power.override"
 	PermPowerCleaning  Perm = "power.cleaning"
 	PermPowerManage    Perm = "power.manage"
 	PermShiftOwn       Perm = "shift.own"
@@ -166,7 +167,8 @@ var Permissions = []PermInfo{
 	{PermStockManage, "Bar & restaurant", "Receive, issue and count stock", storeTeam},
 
 	{PermPowerView, "Power", "See room power and schedules", deskTeam},
-	{PermPowerSwitch, "Power", "Switch room power on and off", deskTeam},
+	{PermPowerSwitch, "Power", "Check devices and acknowledge power incidents", deskTeam},
+	{PermPowerOverride, "Power", "Manually override power (reason required; reported to owner)", adminOnly},
 	{PermPowerCleaning, "Power", "Turn power on for cleaning and see power alerts", roomsTeam},
 	{PermPowerManage, "Power", "Set up power devices, schedules and power settings", adminOnly},
 

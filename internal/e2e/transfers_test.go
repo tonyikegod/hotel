@@ -237,7 +237,7 @@ func TestBankTransferFromBookingToReceipt(t *testing.T) {
 	if !strings.Contains(sms, "Paid N90,000") || receipt == "" {
 		t.Fatal(sms)
 	}
-	// Without the address: the test server's port may be 40803 (T245).
+	// Without the address: the test server's port may be 40803 (T246).
 	if p := strings.ReplaceAll(getPage(t, receipt), ts.Listener.Addr().String(), "here"); !strings.Contains(p, "Tolu Bakare") || !strings.Contains(p, "Bank transfer") || !strings.Contains(p, "₦90,000") || !strings.Contains(p, "noindex") || strings.Contains(p, "Left to pay") || strings.Contains(p, "0803") {
 		t.Fatalf("receipt: %s", p)
 	}

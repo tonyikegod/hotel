@@ -73,7 +73,7 @@ func TestAppFilesAreVersionedAndSmall(t *testing.T) {
 	}
 	t.Logf("first visit: %d KB of code, compressed", total>>10)
 	// Accounts brings these when it is opened: they must be there, also offline.
-	for _, name := range []string{"accounts.js", "accounts.css", "accounts.html", "power.html"} {
+	for _, name := range []string{"accounts.js", "accounts.css", "accounts.html", "power2.js", "power.css", "power.html"} {
 		if v := refs[0][2]; !strings.Contains(sw, "'"+name+v+"'") || asset(t, "/"+name+v, nil).Code != 200 {
 			t.Errorf("%s is missing", name)
 		}

@@ -41,6 +41,12 @@ type PowerIncident struct {
 // openIncident opens an incident unless one of that kind is already open for
 // the device. It returns true if it opened one (and then sends the alert).
 func (h *Hotel) openIncident(tx *sql.Tx, now time.Time, kind string, deviceID int64, details string) (bool, error) {
+	return h.openIncidentQuietly(tx, now, false, kind, deviceID, details)
+}
+
+// openIncidentQuietly records the incident; when quiet, nobody is told of it
+// by itself, because they were told of the whole site (siteSilence).
+func (h *Hotel) openIncidentQuietly(tx *sql.Tx, now time.Time, quiet bool, kind string, deviceID int64, details string) (bool, error) {
 	var name, room string
 	var roomID sql.NullInt64
 	if err := tx.QueryRow(`SELECT p.name, p.room_id, COALESCE(r.number, '') FROM power_devices p
@@ -58,6 +64,9 @@ func (h *Hotel) openIncident(tx *sql.Tx, now time.Time, kind string, deviceID in
 	id, _ := res.LastInsertId()
 	if err := logChange(tx, now, "power_incidents", id); err != nil {
 		return false, err
+	}
+	if quiet {
+		return true, nil
 	}
 	switch kind {
 	case "tamper":
@@ -317,7 +326,11 @@ func (h *Hotel) recordHealth(tx *sql.Tx, now time.Time, id int64, state, errMsg 
 			if _, err := tx.Exec(`UPDATE power_devices SET health = 'unreachable' WHERE id = ?`, id); err != nil {
 				return err
 			}
-			_, err := h.openIncident(tx, now, "unreachable", id, "did not answer "+itoa(int64(fails))+" checks in a row: "+errMsg)
+			many, err := h.siteSilence(tx, now)
+			if err != nil {
+				return err
+			}
+			_, err = h.openIncidentQuietly(tx, now, many, "unreachable", id, "did not answer "+itoa(int64(fails))+" checks in a row: "+errMsg)
 			return err
 		}
 		return nil
@@ -328,6 +341,17 @@ func (h *Hotel) recordHealth(tx *sql.Tx, now time.Time, id int64, state, errMsg 
 	if n, err := resolveIncidents(tx, now, "device answered again", "", "kind = 'unreachable' AND device_id = ?", id); err != nil {
 		return err
 	} else if n > 0 {
+		// Hundreds that come back together are told once.
+		var since string
+		if err := tx.QueryRow(`SELECT many_since FROM power_settings WHERE id = 1`).Scan(&since); err != nil {
+			return err
+		}
+		if since != "" {
+			if _, err := h.siteSilence(tx, now); err != nil {
+				return err
+			}
+			return h.afterOff(tx, now, id, state)
+		}
 		var name string
 		if err := tx.QueryRow(`SELECT name FROM power_devices WHERE id = ?`, id).Scan(&name); err != nil {
 			return err
@@ -337,6 +361,11 @@ func (h *Hotel) recordHealth(tx *sql.Tx, now time.Time, id int64, state, errMsg 
 			return err
 		}
 	}
+	return h.afterOff(tx, now, id, state)
+}
+
+// afterOff closes what ends when a device is seen off.
+func (h *Hotel) afterOff(tx *sql.Tx, now time.Time, id int64, state string) error {
 	if state == "off" {
 		if _, err := tx.Exec(`UPDATE power_devices SET tamper_ack = 0 WHERE id = ?`, id); err != nil {
 			return err

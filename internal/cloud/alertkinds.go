@@ -33,6 +33,7 @@ var alertKinds = []alertKind{
 	{"offline", "Hotel system offline, and back online", true, true},
 	{"hotel_pc", "The hotel computer needs care: records not reaching ghms.ng, no backup, disk nearly full", true, true},
 	{"power_tamper", "Power on in an empty room", true, true},
+	{"power_override", "Staff manual power overrides", true, true},
 	{"device_unreachable", "Power devices not answering", true, true},
 	{"booking", "New bookings, online and at the desk", false, true},
 	{"payment", "Payments taken at the desk", false, true},
@@ -67,6 +68,7 @@ var eventAlertKind = map[string]string{
 	hotel.EventOutOfOrder:        "housekeeping",
 	hotel.EventStaffLogin:        "staff_login",
 	hotel.EventPowerTamper:       "power_tamper",
+	hotel.EventPowerOverride:     "power_override",
 	hotel.EventDeviceUnreachable: "device_unreachable",
 }
 

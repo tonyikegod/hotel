@@ -3,6 +3,7 @@ package hotel
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -39,12 +40,20 @@ func guessKind(name string) string {
 // PowerSettings choose which device types switch off at check-out.
 type PowerSettings struct {
 	CheckoutOff []string `json:"checkout_off"`
+	AutoCorrect *bool    `json:"auto_correct,omitempty"`
+	OffAfterMin *int     `json:"off_after_min,omitempty"` // minutes after a guest leaves; 0: the hotel PC's own
+	CleaningMin *int     `json:"cleaning_min,omitempty"`  // minutes of cleaning power; 0: the hotel PC's own
+	PriceKobo   *int64   `json:"price_kobo,omitempty"`    // what a kWh costs the hotel; 0: not given
 }
 
 func (h *Hotel) PowerSettings(ctx context.Context) (PowerSettings, error) {
 	var raw string
-	err := h.db.QueryRowContext(ctx, `SELECT checkout_off FROM power_settings WHERE id = 1`).Scan(&raw)
-	s := PowerSettings{CheckoutOff: []string{}}
+	var correct bool
+	var off, cleaning int
+	var price int64
+	err := h.db.QueryRowContext(ctx, `SELECT checkout_off, auto_correct, off_after_min, cleaning_min, price_kobo FROM power_settings WHERE id = 1`).
+		Scan(&raw, &correct, &off, &cleaning, &price)
+	s := PowerSettings{CheckoutOff: []string{}, AutoCorrect: &correct, OffAfterMin: &off, CleaningMin: &cleaning, PriceKobo: &price}
 	for _, k := range strings.Split(raw, ",") {
 		if validKind(k) {
 			s.CheckoutOff = append(s.CheckoutOff, k)
@@ -65,6 +74,15 @@ func (h *Hotel) SetPowerSettings(ctx context.Context, s PowerSettings, by Actor)
 			kinds = append(kinds, k)
 		}
 	}
+	if s.OffAfterMin != nil && (*s.OffAfterMin < 1 || *s.OffAfterMin > 120) {
+		return s, invalid("power can go off 1 to 120 minutes after a guest leaves")
+	}
+	if s.CleaningMin != nil && (*s.CleaningMin < 10 || *s.CleaningMin > 240) {
+		return s, invalid("cleaning power can last 10 to 240 minutes")
+	}
+	if s.PriceKobo != nil && (*s.PriceKobo < 0 || *s.PriceKobo > 10_000_00) {
+		return s, invalid("give the price of one unit (kWh) in naira, up to ₦10,000")
+	}
 	sort.Strings(kinds)
 	s.CheckoutOff = kinds
 	if s.CheckoutOff == nil {
@@ -72,14 +90,28 @@ func (h *Hotel) SetPowerSettings(ctx context.Context, s PowerSettings, by Actor)
 	}
 	return s, h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
-		if _, err := tx.Exec(`UPDATE power_settings SET checkout_off = ?, updated_at = ? WHERE id = 1`,
-			strings.Join(kinds, ","), ts(now)); err != nil {
+		if _, err := tx.Exec(`UPDATE power_settings SET checkout_off = ?, auto_correct = COALESCE(?, auto_correct), off_after_min = COALESCE(?, off_after_min),
+			cleaning_min = COALESCE(?, cleaning_min), price_kobo = COALESCE(?, price_kobo), updated_at = ? WHERE id = 1`,
+			strings.Join(kinds, ","), s.AutoCorrect, s.OffAfterMin, s.CleaningMin, s.PriceKobo, ts(now)); err != nil {
 			return err
 		}
 		if err := logChange(tx, now, "power_settings", 1); err != nil {
 			return err
 		}
-		return h.auditTx(tx, now, by, "power_settings", "check-out", "switch off: "+strings.Join(kinds, ", "))
+		details := "switch off: " + strings.Join(kinds, ", ")
+		if s.AutoCorrect != nil {
+			details += fmt.Sprintf("; automatic correction: %t", *s.AutoCorrect)
+		}
+		if s.OffAfterMin != nil {
+			details += fmt.Sprintf("; off after %d minutes", *s.OffAfterMin)
+		}
+		if s.CleaningMin != nil {
+			details += fmt.Sprintf("; cleaning power %d minutes", *s.CleaningMin)
+		}
+		if s.PriceKobo != nil {
+			details += fmt.Sprintf("; ₦%d.%02d a unit", *s.PriceKobo/100, *s.PriceKobo%100)
+		}
+		return h.auditTx(tx, now, by, "power_settings", "check-out", details)
 	})
 }
 
@@ -99,7 +131,7 @@ func (h *Hotel) CheckoutPowerForRoom(ctx context.Context, roomID int64) ([]Power
 		marks[i] = "?"
 		args = append(args, k)
 	}
-	return h.powerWhere(ctx, true, "p.room_id = ? AND p.auto = 1 AND p.kind IN ("+strings.Join(marks, ", ")+")", args...)
+	return h.powerWhere(ctx, true, "p.room_id = ? AND p.auto = 1 AND p.must_stay_on = 0 AND p.kind IN ("+strings.Join(marks, ", ")+")", args...)
 }
 
 // RoomPowerDevices lists every device in a room, automatic or not, with keys.
@@ -128,10 +160,14 @@ func (h *Hotel) SavePowerSchedule(ctx context.Context, s PowerSchedule, by Actor
 	}
 	err := h.write(ctx, func(tx *sql.Tx) error {
 		now := h.now()
-		if err := tx.QueryRow(`SELECT name FROM power_devices WHERE id = ?`, s.DeviceID).Scan(&s.DeviceName); err == sql.ErrNoRows {
+		var stays bool
+		if err := tx.QueryRow(`SELECT name, must_stay_on FROM power_devices WHERE id = ?`, s.DeviceID).Scan(&s.DeviceName, &stays); err == sql.ErrNoRows {
 			return invalid("choose a device")
 		} else if err != nil {
 			return err
+		}
+		if stays && s.Enabled {
+			return invalid("%s must always stay on, so it can't have times", s.DeviceName)
 		}
 		if s.ID == 0 {
 			res, err := tx.Exec(`INSERT INTO power_schedules (device_id, on_at, off_at, enabled, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -309,5 +345,6 @@ type PowerResult struct {
 	DeviceID int64  `json:"device_id"`
 	Name     string `json:"name"`
 	OK       bool   `json:"ok"`
+	Kept     bool   `json:"kept,omitempty"` // left on purpose: it must stay on
 	Error    string `json:"error,omitempty"`
 }

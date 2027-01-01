@@ -442,7 +442,7 @@ func (s *Server) concierge(w http.ResponseWriter, r *http.Request) {
 	}
 	v := r.PostForm.Get
 	// Tapping a topic looks nothing up, so it doesn't count: many phones in
-	// Nigeria share one address (T245).
+	// Nigeria share one address (T246).
 	looksUp := false
 	for _, k := range []string{"question", "quick", "state", "location", "lat", "lng", "search"} {
 		looksUp = looksUp || strings.TrimSpace(v(k)) != ""

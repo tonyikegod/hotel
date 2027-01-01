@@ -74,7 +74,7 @@ func TestRoomPower(t *testing.T) {
 			id = strings.TrimPrefix(part, `[{"id":`)
 		}
 	}
-	desk.must("POST", "/api/v1/power/"+id+"/switch", map[string]any{"on": false})
+	desk.must("POST", "/api/v1/power/"+id+"/switch", map[string]any{"on": false, "reason": "maintenance test"})
 	if plug.On("1") {
 		t.Fatal("manual off did not work")
 	}
