@@ -70,6 +70,9 @@ type Store struct {
 	areaAt  map[string]areaSpot
 	areaMap string
 
+	discoveryOnce sync.Once // optional coordinate-free reviewed settlement hints
+	discovery     discoveryIndex
+
 	factsMu  sync.Mutex
 	factsRev int64
 	facts    map[string]Facts
