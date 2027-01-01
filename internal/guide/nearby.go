@@ -197,10 +197,10 @@ func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limi
 	if state == "" || len(key) < 3 || (anywhere[key] && (townKey == "" || townKey == key)) {
 		return nil, nil
 	}
-	match, words := `"`+key+`"`, key
+	match, words := `"` + key + `"`, key
 	if anywhere[key] {
-		match += ` AND "`+townKey+`"`
-		words += " "+townKey
+		match += ` AND "` + townKey + `"`
+		words += " " + townKey
 	}
 	out, err := g.addressed(ctx, state, match, clampLimit(limit))
 	if err != nil || out.Total == 0 {
