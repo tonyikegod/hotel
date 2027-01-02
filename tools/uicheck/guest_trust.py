@@ -109,6 +109,8 @@ with sync_playwright() as p:
         page.locator(".gh-item").first.focus()
         page.keyboard.press("Enter")
         page.locator("#gh-one").wait_for()
+        page.wait_for_function("document.activeElement.id === 'gh-one'", timeout=1000)  # else the keyboard is left behind
+        page.wait_for_timeout(300)
         assert page.evaluate("document.activeElement.id") == "gh-one", "the keyboard is left behind"
         for want, then in (("I’ll take it", "Give it back"), ("Mark urgent", "Remove urgent mark")):
             b = page.get_by_role("button", name=want)
