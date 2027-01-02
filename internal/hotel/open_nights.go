@@ -330,6 +330,24 @@ func (o OpenNights) Next(w StayWanted) (in, out string) {
 	return "", ""
 }
 
+// Before is the closest earlier day, within 14 and not before today, the same
+// stay can start.
+func (o OpenNights) Before(w StayWanted, today string) (in, out string) {
+	a, okA := dayNumber(w.CheckIn)
+	b, okB := dayNumber(w.CheckOut)
+	first, ok := dayNumber(today)
+	if !okA || !okB || !ok || b <= a {
+		return "", ""
+	}
+	for d := uint16(1); d <= 14 && d <= a && a-d >= first; d++ {
+		w.CheckIn, w.CheckOut = dayDate(a-d), dayDate(b-d)
+		if o.Fit(w).State == StayFree {
+			return w.CheckIn, w.CheckOut
+		}
+	}
+	return "", ""
+}
+
 func (t openType) free(in, out uint16) int {
 	n := 0
 	for _, taken := range t.rooms {

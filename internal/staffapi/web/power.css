@@ -1,0 +1,88 @@
+/* ==== Room power (#272) ====
+   The screen is the hotel at night: a place with its power on is a lit
+   window. The warm light is used for nothing else, and the word is always
+   there too. Loaded when Room power is first opened. */
+.pw{--lit:#fff0c2;--lit-line:#e5b94e;--lit-ink:#5c3d00}
+[data-theme=dark] .pw{--lit:#4a3a12;--lit-line:#a9832c;--lit-ink:#ffe3a1}
+.pw [x-cloak]{display:none}
+.pw-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.pw-head h2{margin:0;flex:1 1 220px}
+.pw-head p{margin:2px 0 0}
+.pw-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;align-items:center}
+.pw-bar .chipb{min-height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:99px;background:var(--surface);color:var(--text);font:inherit;font-weight:500;cursor:pointer}
+.pw-bar .chipb[aria-pressed=true]{border-color:var(--accent);background:var(--acc-bg);font-weight:600}
+.pw-bar input[type=search]{flex:1 1 150px;min-width:0}
+.pw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.pw-grid .pager{grid-column:1/-1}
+.pw-tile{position:relative;display:flex;flex-direction:column;gap:3px;min-height:118px;padding:12px;text-align:left;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);cursor:pointer;overflow-wrap:anywhere}
+.pw-tile:hover{border-color:var(--text-2)}
+.pw-tile b{font-size:var(--t-h2);line-height:1.2}
+.pw-tile.named b{font-size:var(--t-body)}
+.pw-tile small{font-size:var(--t-small);color:var(--text-2)}
+.pw-tile .word{display:flex;align-items:center;gap:6px;font-weight:600;margin-top:auto;padding-top:6px}
+.pw-tile .word .i{width:18px;height:18px;flex:none}
+.pw-tile.on,.pw-tile.part{background:var(--lit);border-color:var(--lit-line);color:var(--lit-ink)}
+.pw-tile.on small,.pw-tile.part small{color:inherit}
+.pw-tile.unsure{border-style:dashed}
+.pw-tile.look{border:2px solid var(--bad);padding:11px}
+.pw-tile.look .flag{color:var(--bad);font-weight:600}
+.pw-tile.on.look .flag,.pw-tile.part.look .flag{color:inherit}
+.pw-tile .pick{position:absolute;top:10px;right:10px;width:24px;height:24px;border:2px solid var(--text-2);border-radius:6px;display:grid;place-items:center;background:var(--surface);color:var(--accent-ink)}
+.pw-tile[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:-1px}
+.pw-tile[aria-pressed=true] .pick{background:var(--accent);border-color:var(--accent)}
+.pw-tile .pick .i{width:16px;height:16px}
+.pw-picked{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;margin-bottom:16px;background:var(--surface);border:1px solid var(--accent);border-radius:var(--r-lg);box-shadow:var(--shadow-lg)}
+.pw-picked span{flex:1 1 120px;font-weight:600}
+/* one place */
+.pw-sheet:focus{outline:none}
+.pw-now{display:flex;gap:14px;align-items:flex-start;padding:16px;margin:16px 0;border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--surface-2)}
+.pw-now .i{width:30px;height:30px;flex:none}
+.pw-now strong{display:block;font-size:var(--t-h2);line-height:1.25}
+.pw-now p{margin:4px 0 0}
+.pw-now.on,.pw-now.part{background:var(--lit);border-color:var(--lit-line);color:var(--lit-ink)}
+.pw-now.silent{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.pw-dev{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.pw-dev>div{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
+.pw-dev small{display:block;font-size:var(--t-small);color:var(--text-2)}
+.pw-dev .btn{flex:0 0 auto}
+.pw-acts{display:grid;gap:10px;margin:16px 0}
+.pw-acts .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pw-ask fieldset{border:0;padding:0;margin:18px 0 0;min-width:0}
+.pw-ask legend{font-weight:600;padding:0;margin-bottom:8px}
+.pw-opts{display:flex;flex-wrap:wrap;gap:8px}
+.pw-opts label{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--text);font-size:var(--t-body);font-weight:500;cursor:pointer}
+.pw-opts label:has(:checked){border-color:var(--accent);background:var(--acc-bg);box-shadow:inset 0 0 0 1px var(--accent)}
+.pw-opts label:has(:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.pw-opts input{width:18px;height:18px;min-height:0;margin:0;flex:none}
+.pw-said{display:block;font-size:var(--t-lead);font-weight:600;margin:22px 0 8px}
+.pw-said:focus{outline:none}
+.pw-wait{display:flex;align-items:center;gap:12px;margin:24px 0;font-size:var(--t-lead);font-weight:600}
+.pw-wait i{width:22px;height:22px;border:3px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:pw-turn 1s linear infinite}
+@keyframes pw-turn{to{transform:rotate(1turn)}}
+.pw-steps{margin:8px 0;padding-left:22px}.pw-steps li{margin:6px 0}
+/* electricity */
+.pw-total{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;margin:8px 0 4px}
+.pw-total b{font-size:var(--t-num);line-height:1.2}
+.pw-use{padding:10px 0;border-top:1px solid var(--line)}
+.pw-use .spread{align-items:baseline;gap:12px}
+.pw-use .bar{height:10px;margin-top:6px;border-radius:5px;background:var(--surface-2);overflow:hidden}
+.pw-use .bar i{display:block;height:100%;border-radius:5px;background:var(--chart)}
+/* set up */
+.pw-set>div{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.pw-set>div>p{flex:1 1 240px;margin:0}
+.pw-set .num{display:flex;flex-direction:row;align-items:center;gap:8px}
+.pw-set .num input{width:96px}
+.pw-set .row label{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px}
+.pw-set .row input{width:20px;height:20px;min-height:0}
+.pw details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.pw details>summary::before{content:"";width:8px;height:8px;margin:0 12px 0 4px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg)}
+.pw details[open]>summary::before{transform:rotate(45deg)}
+@media(max-width:600px){
+ .pw .seg.wide button{flex:1 1 auto}
+ .pw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pw .drawer{padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+ .pw-picked{bottom:calc(76px + env(safe-area-inset-bottom))}
+ .pw-opts label{flex:1 1 calc(50% - 8px)}
+}
+@media(prefers-reduced-motion:reduce){.pw-wait i{animation-duration:4s}}
+@media(forced-colors:active){.pw-tile.on,.pw-tile.part{border-width:3px}}

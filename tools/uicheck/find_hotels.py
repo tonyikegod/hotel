@@ -96,6 +96,27 @@ def main():
             pg.keyboard.press("Escape"); check("Escape closes them", pg.locator(".sug").count() == 0)
             pg.keyboard.press("Control+a"); pg.keyboard.type("port harcort", delay=30); pg.wait_for_selector(".sug a"); check("a slip is offered right", "Port Harcourt" in pg.locator(".sug").inner_text(), pg.locator(".sug").inner_text())
             check("no script errors", not pg.errors, pg.errors)
+            # T248: on a phone a hotel's page has one row of buttons at the bottom,
+            # not two, and a Back button that stays and goes back to the list.
+            db = sqlite3.connect(os.path.join(tmp, "guide", "guide.db"), timeout=10)
+            db.execute("UPDATE hotels SET phone='' WHERE name='Binez Hotels'"); db.execute("UPDATE hotels SET phone='+2348031234567' WHERE name='Aba Crystal Park Hotel'"); db.execute("UPDATE meta SET v=v+1 WHERE k='rev'"); db.commit(); db.close()
+            for w, h in ((390, 740), (360, 640), (320, 568), (740, 360)):
+                for name, label in (("Binez Hotels", "Contact the hotel"), ("Aba Crystal Park Hotel", "Call 08031234567")):
+                    m = page(w); m.set_viewport_size({"width": w, "height": h}); t = f"{w}x{h} {label}: "
+                    m.goto(base + "/directory/Abia/Aba"); m.evaluate("scrollTo(0, 120)"); m.locator(".g-card h2 a", has_text=name).click(); m.wait_for_selector(".stick"); m.wait_for_load_state()
+                    shot(f"hotel-{w}-{label.split()[0]}", m)
+                    m.evaluate("scrollTo(0, 400)"); m.wait_for_timeout(150)
+                    check(t + "no footer tabs, top bar scrolled away", not m.locator(".tabs").is_visible() and m.evaluate("document.querySelector('header').getBoundingClientRect().bottom<=0"))
+                    bar = m.locator(".stick").bounding_box(); check(t + "one slim row at the bottom", bar["height"] <= 72 and abs(bar["y"] + bar["height"] - h) < 2, bar)
+                    check(t + "the words", label in m.inner_text(".stick"), m.inner_text(".stick"))
+                    check(t + "nothing cut off", m.evaluate("[...document.querySelectorAll('.stick .btn')].every(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().height>=44)&&document.documentElement.scrollWidth<=innerWidth"))
+                    if name == "Binez Hotels": check(t + "opens Google Maps", m.locator(".stick .btn").last.get_attribute("href").startswith("https://www.google.com/maps/search/"))
+                    k = m.locator(".g-back").bounding_box(); check(t + "Back stays, big enough", k["y"] >= 0 and k["y"] < 30 and k["width"] >= 44, k); shot(f"hotel-{w}-{label.split()[0]}-down", m)
+                    m.locator(".stick .btn").first.click(); m.wait_for_timeout(200); m.locator(".g-back").click(); m.wait_for_url("**/directory/Abia/Aba", timeout=5000)
+                    check(t + "Back leaves the page at once, also after a step inside it", names(m) != [] and m.locator(".tabs").is_visible()); check(t + "no script errors", not m.errors, m.errors)
+                    m.context.close()
+            m = page(390, js=False); m.goto(base + "/directory/Abia/Aba"); m.locator(".g-card h2 a", has_text="Binez").click(); m.wait_for_selector(".g-back"); m.locator(".g-back").click(); m.wait_for_load_state(); check("Back without scripts goes to the list of the place", m.url.endswith("/directory/Abia"), m.url)
+            m = page(1280); m.goto(base + "/directory/Abia/Aba"); m.locator(".g-card h2 a", has_text="Binez").click(); m.wait_for_selector(".hotel"); check("a computer is as it was", not m.locator(".g-back").is_visible() and not m.locator(".stick").is_visible() and m.locator("header").is_visible()); shot("hotel-1280", m)
             # widths, and without scripts
             for w in (320, 360, 390, 412, 768, 1280, 1920):
                 x = page(w)

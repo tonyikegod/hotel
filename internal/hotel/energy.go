@@ -17,6 +17,8 @@ func meter(dps map[string]any, dp string, scale float64) *float64 {
 	return &n
 }
 
+const mostWatts = 30_000
+
 // RecordEnergy uses the previous observed power only over short gaps. Never
 // extrapolate over outages, across a reassignment or onto a closed day.
 func (h *Hotel) RecordEnergy(ctx context.Context, d PowerDevice, dps map[string]any) error {
@@ -24,6 +26,9 @@ func (h *Hotel) RecordEnergy(ctx context.Context, d PowerDevice, dps map[string]
 		return nil
 	}
 	w, v, a := meter(dps, "19", 10), meter(dps, "20", 10), meter(dps, "18", 1000)
+	if w != nil && *w > mostWatts { // no hotel room uses this much: a wrong reading
+		w = nil
+	}
 	if w == nil && v == nil && a == nil {
 		return nil
 	}

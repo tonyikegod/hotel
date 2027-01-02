@@ -87,6 +87,18 @@ pick the one a guest or a cleaner would use, then add it to this list.
 - A bill line always shows its date and time ("Mon 14 Dec, 2:30 pm"), even
   today, because the bill is printed and kept.
 
+## Room power
+
+- A room is **On**, **Off**, **Partly on**, **Not sure** or **Not answering**.
+  Never "offline", "unreachable", "relay", "override", "tamper" or "device".
+- "On" and "Off" only when the switch itself said so in the last minutes.
+  Otherwise "Was on" with the time.
+- **Turn on / Turn off** for a person, **comes on / goes off by itself** for the
+  hotel PC. "Done" only after the switch confirmed.
+- **Switch** for the thing in the wall, **unit** for a kWh, **by hand**,
+  **follows the guest**, **always stays on**, **shared place**.
+- Don't say why a switch is silent: we can't see it. Say what to look at.
+
 ## Messages
 
 - Say what happened and what to do next: "Cannot reach the hotel PC. Check

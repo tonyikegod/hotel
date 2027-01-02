@@ -1071,58 +1071,86 @@ with no internet. Protocols 3.5, 3.4 and 3.3 are supported. The protocol code is
 checked against the open-source tinytuya library in
 `internal/tuya/tuya_test.go`.
 
+**In short.** The power comes on when a guest checks in and goes off after
+they leave. Nobody has to do anything. *Room power* in the staff app shows each
+room as On, Off or Not answering, in words, with the reason.
+
 **Setup**
 
-1. Run `python -m tinytuya wizard` once to get `devices.json`, with each
-   device's ID, local key and IP.
-2. Import that file under Power. Devices whose names contain a room number
-   are linked to that room.
-3. Give each device a fixed IP address in the router.
+1. A qualified electrician fits and labels the switches. Connect them to the
+   hotel Wi-Fi with the Tuya or Smart Life app.
+2. Give each one a fixed address in the router.
+3. In *Room power → Set up*, press **Look for new switches** and choose the room
+   of each. The hotel PC hears switches on UDP ports 6666, 6667 and 7000; allow
+   these on the private network only. New ones need their local key.
+4. The keys come from **Get keys from Tuya cloud** (the region, access ID and
+   secret of the linked Tuya IoT project; the hotel PC keeps the login and asks
+   Tuya only when you press the button) or from **Bring in a device file**: run
+   `python -m tinytuya wizard` once on any computer and choose the
+   `devices.json` it makes. A name with a room number in it goes to that room.
+5. Each switch has a **Test** button. Test it with the room empty, then tick "On
+   when a guest checks in, off after they leave".
 
-**Power → Scan network** lists new devices heard in the last five minutes. The hotel PC listens on UDP ports 6666, 6667 and 7000. Keep devices on its private network and allow these ports on the private network only. Room numbers in advertised names suggest a room. Confirm the room and enter the local key before saving. The PC updates a known device’s address after a successful status check with its saved key. Discovery shows 3.1 devices for information only.
-
-**Electricity each room used** is under Room power → Use for admins and under Rooms for owners. Select a Lagos date or leave it blank for today. For standard Tuya meters (18 in mA, 19 in tenths of watts, 20 in tenths of volts), the last readings are combined by room. Daily kWh estimates use the previous watt reading until the next check, skip gaps longer than 30 minutes and split at midnight. Other device layouts may show different values. Compare with a real meter before relying on estimates. Never use them to bill guests.
-
-**Optional Tuya setup** on the hotel PC. In Room power → Set up → Get keys from Tuya cloud, enter the project region, access ID and secret from the linked Tuya IoT developer project. Save and import devices contacts Tuya over HTTPS on demand. This is the only direct outside service used by the PC during setup. It stores the login locally. New devices start with automatic switching off. Under Power, verify each room, local IP, protocol (3.5 unless detected) and switch before enabling it. Importing again updates only keys on existing devices. Use Delete saved login afterwards. The switches continue to work offline. Protect local backups, which can include prior logins and device keys. Check any Tuya account fees before enabling cloud access.
+Use only suitable AC, light and other approved circuits. Tick **Must always
+stay on** for a fridge, a fire alarm, emergency lights or medical equipment:
+nothing here ever switches those off, whoever asks. Names with such words are
+ticked by themselves, also for switches added before this existed.
 
 **What happens**
 
-- **Check-in and check-out:** power goes on at check-in and off 2 minutes after check-out.
-- **Device types:** each device is an AC, lights, a socket or other. The type
-  is guessed from its name ("Room 101 AC") and can be changed. Under **What
-  switches off at check-out**, an admin chooses which types go off when a
-  guest leaves (all of them by default). Types left on, such as a fridge
-  socket, are not reported when on in an empty room.
-- **Room all-off:** one button per room switches off every device in it.
-- **Several at once:** tick devices on the Power page and switch them on or
-  off together. Devices are always switched one at a time, and any that do
-  not answer are named.
-- **Schedules:** switch a device on and off at the same hotel times every
-  day, for example corridor lights from 18:00 to 06:00. Each switch happens
-  once, so a device switched by hand is left alone until its next time. If
-  the hotel PC was off at that time, the switch is made when it is back, up
-  to 12 hours late. A device on because of its schedule is not reported as
-  tamper.
-- **Checks:** on startup and every 15 seconds by default the hotel PC reads each device in turn, one at a time, with a four-second deadline per fast probe. Unchanged healthy readings are recorded at most once a minute; changes and failures are recorded immediately. The original 10-minute energy and tamper sweep still runs. A large property or multiple devices timing out can extend a full health round; the checks never run in overlapping batches.
-- **Power for cleaning:** housekeeping (and the front desk) can switch an
-  empty room's power on from the Power page. It goes off again by itself
-  after **30 minutes**. While it runs, it is not reported.
-- **Power on in an empty room** (with no cleaning power running) opens a
-  **tamper incident**. The owner gets one alert for it, however long it lasts,
-  and it shows under "Needs attention" on the Power page. It resolves itself
-  when the power goes off or a guest checks into the room, or the front desk
-  can resolve it with a note. If they resolve it while the power is still on
-  (an electrician at work, say), it is not reported again until the power has
-  been off and comes back on.
-- **A device that does not answer 3 checks in a row** is marked "not
-  answering" and the owner gets one alert. It resolves itself when the device
-  answers again; the front desk receives a recovery notification. A device not answering is not proof that mains electricity failed: network, device or credential faults can cause the same symptom. For verified site-wide or mains outages use a separately powered voltage/UPS sensor and keep the hotel computer and network running on backup power. Remote alerts also require connectivity.
-- Incidents are saved, so restarting the hotel PC never sends the same alert
-  twice. Past incidents are listed on the Power page, with how they ended.
-- **Manual control:** the front desk can switch any device on or off, or check it, from the Power page.
+- **Check-in and check-out.** Only a checked-in stay turns a room on; a booking
+  for tomorrow does not. After check-out the chosen kinds (AC, lights, sockets,
+  everything else) go off after 2 minutes, or what the hotel sets (1 to 120). An
+  old check-out never cuts the next guest. Moving a guest moves the power.
+- **Put right by itself.** The hotel PC reads what each switch really does and
+  corrects a room that is on without a guest or off with one, also after a
+  restart or a power cut. This can be turned off under Set up.
+- **By hand.** Needs the permission **Manually override power** (admins have it;
+  give it to a role or a person under Setup → Staff). It asks why and for how
+  long (15 minutes to 4 hours, 30 minutes unless changed), the owner gets a
+  message, and the activity log keeps it. After that time, or at a check-in or
+  check-out, the room follows the guest again. "Let it follow the guest again"
+  ends it at once. The screen says "Done" only when the switch itself has
+  confirmed; otherwise it names which did not, what to look at, and offers to
+  try again.
+- **Permissions reach open screens.** A permission given or taken away counts on
+  the next request, and a screen already open follows within 15 seconds.
+- **Several at once.** "Choose several", tap the rooms, Turn on or Turn off.
+  Each switch answers for itself.
+- **Power for cleaning.** Housekeeping and the front desk tap an empty room and
+  start its power for 30 minutes (the hotel can set 10 to 240), with "More time"
+  and "I have finished". It is not reported while it runs, and its end never
+  cuts a guest who has come in.
+- **Daily times**, for example corridor lights from 6:00 pm to 6:00 am. One
+  switched by hand is left alone until its next time. If the hotel PC was off at
+  that time, the switch is made when it is back, up to 12 hours late.
+- **Power on in an empty room** without cleaning opens an incident. The owner
+  gets one alert, however long it lasts. It ends when the power goes off or a
+  guest checks in, or when somebody marks it "It is sorted" with a note.
+- **A switch that misses 3 checks in a row** is "Not answering", with one alert,
+  and one note when it is back. When many stop together (3 of up to 10
+  switches, 5 of more) the owner gets one message about the whole site, not one
+  for each. **It is not proof that the electricity failed**: the Wi-Fi, the
+  router or the switch itself look the same from here, and the message says so.
+  Only a separately powered meter could tell. The program has a place for one
+  (`internal/edge/mains.go`), but none is supported or switched on.
+- **Checks.** Every 15 seconds the hotel PC asks each switch, six at a time and
+  never two conversations with one. One that hangs holds up nobody else, and one
+  known to be silent is asked every 30 seconds to 2 minutes instead.
+- Incidents are saved, so a restart never sends the same alert twice. They are
+  listed under *Past problems*.
+
+**Electricity used** (admins; owners see each day under Rooms). Today, 7 days,
+30 days or chosen days: each room, each kind of switch, each day, and how much
+was used on days nobody stayed in the room. With the price of one unit (kWh)
+under Set up it is also shown in naira. These are estimates from the switches'
+own meters (Tuya points 18, 19 and 20): gaps over 30 minutes are left out, and
+rooms without readings are listed as not measured, never as zero. Compare with a
+real meter, and never put them on a guest's bill.
 
 **Keys stay at the hotel.** Device local keys never leave the hotel PC: they
-are not copied to the VPS. After restoring a replaced PC, import
+are not copied to the VPS. Only those who set up switches see their address and
+number on the network. After restoring a replaced PC, import
 `devices.json` again.
 
 ## Telegram hotel desk
@@ -2032,10 +2060,14 @@ GET  /quote?room_type_id=&check_in=&check_out=   AF   nightly prices, taxes, tot
 GET  /seasons  /taxes                              POST: A   {…, effective_from}
 GET  /power                          AF   devices (keys never returned)
 GET  /power/discovered  A
-GET  /power/energy?day=YYYY-MM-DD  A  (owner equivalent GET /owner/api/energy)
+GET  /power/energy?day=YYYY-MM-DD  or ?from=&to= (up to 92 days)  A  (owner equivalent GET /owner/api/energy)
 POST /power/project   DELETE /power/project  A  (hotel PC only)
 POST /power   POST /power/import (devices.json body)   A
-POST /power/{id}/switch {on}   POST /power/{id}/check  AF
+GET  /power/rooms                    AFH  each room in words: state, guest, cleaning
+POST /power/{id}/switch {on, reason, minutes?}   POST /power/{id}/automatic   A (power.override)
+POST /power/bulk {ids, on, reason, minutes?}     POST /power/rooms/{id}/off {reason, minutes?}   A (power.override)
+POST /power/{id}/check  AF
+POST /power/rooms/{id}/cleaning   …/cleaning/more   …/cleaning/done   AFH
 ```
 
 **Owner, `/owner/api`** (`Authorization: Bearer <token>`):
@@ -2696,3 +2728,8 @@ Tried only with made-up files, not yet with a real Nigerian bank's.
 Staff with journal-writing and report access can open **Accounts → Accounts → Hotel Bank Account → Check a bank statement**. Select the statement dates first. Enter the two bank balances in naira. Choose a UTF-8 CSV with the exact header `Date,Reference,Amount` or `Date,Reference,Debit,Credit`. Use YYYY-MM-DD dates, plain amounts with up to two decimal places and no quotes or thousands separators. For money out use a negative amount or a positive debit. A reference can be blank. Use only NGN statements for the selected account. Confirm the account and currency yourself.
 
 The file stays in this browser. The check compares against the displayed ledger snapshot. Reload the ledger after new postings. A positive difference means the bank figure is higher. Possible repeats share a day, amount and reference. All rows count. Review individual entries even if both balances agree. No import, match, payment or journal is saved. Next steps require approved formats, persistence and independent review.
+
+### Sold-out stay recovery
+When a listed hotel's rooms cannot accommodate the selected stay, or online booking is paused, its public page can offer up to three bookable nearby hotels within a strict 3.5 km straight-line radius. Alternatives preserve dates, party and room requirements, match every supported advertised facility, requested facility, and affirmative detailed hotel answer (such as in-room Wi-Fi, included breakfast or wheelchair access), and exclude unavailable, offline or unknown inventory. When the original hotel's current inventory supports it, the page also offers the closest complete earlier stay within 14 days (never before today) and the first complete later stay within 60 days. When no nearby hotel has every facility, a guest can choose to search again without them. Distances are not driving distances; prices and availability are checked again when booking. No radius widening or facility substitutions are automatic.
+
+When either map pin is unverified, distance is described as approximate. Missing pins suppress nearby recommendations, never the original hotel's confirmed later stay. Guests can explicitly open a wider dated search without expanding the strict recommendation radius. Search links retain normalized amenity filters; redundant card markup is removed to retain the unchanged dated-results byte budget. Recovery retains only the best three candidates while scanning the catalogue.
