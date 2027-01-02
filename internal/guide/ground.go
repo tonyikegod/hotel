@@ -476,8 +476,13 @@ next:
 	return out, nil
 }
 
-// Airports are the map's airports with "airport" in their name, the
-// international ones first, for "close to the airport": which one?
+// flights are the cities most people fly to, the busiest first. Their airports
+// lead the list, whatever letter they begin with.
+var flights = []string{"Lagos", "Abuja", "Port Harcourt", "Kano", "Enugu", "Owerri", "Benin City", "Asaba", "Warri", "Uyo", "Calabar", "Ibadan", "Ilorin", "Kaduna"}
+
+// Airports are the map's airports with "airport" in their name, those of the
+// busiest cities first, then the international ones, for "close to the
+// airport": which one? Beside is the big town it serves.
 func (g *Store) Airports(ctx context.Context, state string) ([]Ground, error) {
 	l, err := g.land(ctx)
 	if err != nil {
@@ -490,10 +495,20 @@ func (g *Store) Airports(ctx context.Context, state string) ([]Ground, error) {
 			if s.kind != "aerodrome" || !strings.Contains(Key(s.name), "airport") {
 				continue
 			}
-			x := Ground{Name: s.name, Kind: "Airport", Lat: float64(s.lat) / 1e6, Lng: float64(s.lng) / 1e6}
+			name, _, _ := strings.Cut(s.name, ",") // "..., Ilorin, Ilorin, Nigeria"
+			x := Ground{Name: name, Kind: "Airport", Lat: float64(s.lat) / 1e6, Lng: float64(s.lng) / 1e6}
 			x.State = plainState(x.Lat, x.Lng)
 			if state != "" && x.State != state {
 				continue
+			}
+			best := 50.0
+			for _, p := range Places {
+				if d := Km(x.Lat, x.Lng, p.Lat, p.Lng); d < best {
+					best, x.Beside = d, p.City
+				}
+			}
+			if x.Beside == "Ikeja" {
+				x.Beside = "Lagos"
 			}
 			for i, o := range out {
 				if Km(o.Lat, o.Lng, x.Lat, x.Lng) < 5 { // the terminals of one airport
@@ -507,7 +522,16 @@ func (g *Store) Airports(ctx context.Context, state string) ([]Ground, error) {
 		}
 	}
 	big := func(x Ground) bool { return strings.Contains(Key(x.Name), "international") }
+	busy := func(x Ground) int {
+		if n := slices.Index(flights, x.Beside); n >= 0 {
+			return n
+		}
+		return len(flights)
+	}
 	sort.Slice(out, func(i, j int) bool {
+		if a, b := busy(out[i]), busy(out[j]); a != b {
+			return a < b
+		}
 		if big(out[i]) != big(out[j]) {
 			return big(out[i])
 		}
