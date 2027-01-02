@@ -21,13 +21,14 @@ if urlparse(URL).hostname not in ("localhost", "127.0.0.1"):
 ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
-# A device that answers as told: low, high and recent are [ok|err|never, metres or error code, after ms].
+# A device that answers as told: low, high and again (the quick way a second
+# time) are [ok|err|never, metres or error code, after ms].
 DEVICE = """(()=>{const S=%s;window.__calls=[];const st={state:S.perm||'prompt',onchange:null};
-window.__allow=()=>{S.low=['ok',30,20];st.state='granted';st.onchange?.()};
+window.__allow=()=>{S.low=S.again=['ok',30,20];st.state='granted';st.onchange?.()};
 Object.defineProperty(navigator,'permissions',{value:{query:async()=>st}});
 Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(ok,no,o){
- const k=o.maximumAge>1e6?'recent':o.enableHighAccuracy?'high':'low',[what,v,ms]=S[k]||['err',3,20];__calls.push(k);
- if(what!=='never')setTimeout(()=>what==='ok'?ok({coords:{latitude:5.5167,longitude:5.75,accuracy:v}}):no({code:v}),ms)}}})})()"""
+ const k=o.enableHighAccuracy?'high':__calls.includes('low')?'again':'low',[what,v,ms]=S[k]||k==='again'&&S.low||['err',3,20];__calls.push(k);
+ if(what!=='never')setTimeout(()=>what==='ok'?ok({coords:{latitude:5.5167,longitude:5.75,accuracy:v},timestamp:Date.now()}):no({code:v}),ms)}}})})()"""
 
 
 def hotel(name, m, **more):
@@ -82,8 +83,11 @@ def main():
             check(name + ": no script errors", not p.errors, p.errors)
             return p
 
-        near = "Nearest hotel to you"
-        p = tap("a good answer", near, ["low"], low=["ok", 40, 100])
+        near, about = "Nearest hotel to you", "Hotels near you"
+        # what our server answers to a reading too rough to rank hotels by
+        rough = dict(hotels=[], page=1, more=False, total=0, within=0, area_aware=True, location_uncertain=True)
+        tap("a sharp answer", near, ["low"], low=["ok", 15, 100])
+        p = tap("a good answer", about, ["low"], low=["ok", 40, 100])
         rows = [p.inner_text(".n-name")] + [x.inner_text() for x in p.locator(".n-more h2").all()]
         check("closest first, whoever pays", rows == [h["name"] for h in HOTELS], rows)
         check("only the open hotel offers a booking", p.inner_text("#nearest").count("Check availability") == 1)
@@ -91,15 +95,18 @@ def main():
         check("the big picture slides through the same hotels, with distances", len(slides) == 3 and all(h["name"] in x and " away · " in x for x, h in zip(slides, HOTELS)), slides)
         check("the address says nothing of the place", "lat" not in p.url and p.evaluate("!!sessionStorage.getItem('nearby') && !localStorage.getItem('nearby')"))
         tap("rough, then satellites", near, ["low", "high"], low=["ok", 1800, 50], high=["ok", 15, 300])
-        tap("rough only: says so", "shared only a rough position", ["low", "high"], low=["ok", 1800, 50], high=["err", 3, 100])
+        p = tap("rough only: says so", "only knows roughly where you are", ["low", "high"], answer=rough, low=["ok", 1800, 50], high=["err", 3, 100])
+        check("rough only: no hotel, and a way on", not p.is_visible("#nearest") and p.is_visible(".n-help button") and p.locator(".n-slides").count() == 0)
+        p = tap("rough, but surely in one state", "You are in Delta", answer=dict(rough, **{"in": dict(name="Delta", url="/directory/Delta", n=212)}), low=["ok", 9000, 50], high=["err", 3, 100])
+        check("the state's hotels are one tap away", p.locator("#hint a").get_attribute("href") == "/directory/Delta")
         tap("no network position", near, ["low", "high"], low=["err", 2, 50], high=["ok", 12, 100])
-        tap("the place of a moment ago", near, ["low", "high", "recent"], recent=["ok", 80, 50])
+        tap("the quick way a second time", about, ["low", "high", "again"], again=["ok", 80, 50])
         p = tap("refused on Android", "Location is off. Enter a hotel or town", ["low"], low=["err", 1, 50])
         p.evaluate("__allow()")
         p.wait_for_selector(".n-more li", timeout=5000)
         check("carries on once allowed", True)
         tap("refused on an iPhone", "Location is off. Enter a hotel or town", ua=IPHONE, low=["err", 1, 50])
-        tap("location switched off", "Check that Location is switched on", low=["err", 2, 20], high=["err", 2, 20], recent=["err", 2, 20])
+        tap("location switched off", "Check that Location is switched on", low=["err", 2, 20], high=["err", 2, 20], again=["err", 2, 20])
         tap("too slow", "took too long")
         tap("inside another app", "Location is off. Enter a hotel or town", ua=ANDROID + " [FBAN/FB4A]", low=["err", 1, 20])
         tap("the hotels don't load", "We found you, but the hotels didn’t load", answer=None, low=["ok", 30, 20])
@@ -113,11 +120,35 @@ def main():
             p.click(".n-send")
             p.wait_for_timeout(1200)
             check(name, bool(sent) and sent[0].startswith(want), sent)
-        p = tap("sharing a hotel", near, low=["ok", 40, 20])
+        p = tap("sharing a hotel", about, low=["ok", 40, 20])
         links = [parse_qs(urlparse(x.get_attribute("href")).query)["text"][0] for x in p.locator(".n-share, .n-more a.n-show").all()]
         check("each hotel has its own place and page", len(links) == 3 and all(t.startswith("*" + h["name"] + "*") and "Map: https://" in t and "More: http" in t for t, h in zip(links, HOTELS)), links)
         for path in ("/find", "/directory"):
             tap(path + " shows the same answer", near, path=path, low=["ok", 30, 20])
+        # What was asked for besides being near (#278)
+        asked = []
+        p = visit("/find?q=hotel+near+me&has=pool&max=29999", low=["ok", 15, 20])
+        p.route("**/api/nearest", lambda r: (asked.append(parse_qs(r.request.post_data)), r.fulfill(json=NEAR)))
+        p.click("#near")
+        p.wait_for_selector(".n-has button", state="visible", timeout=8000)
+        check("the pool and the price come along", bool(asked) and asked[0].get("has") == ["pool"] and asked[0].get("max") == ["29999"], asked)
+        check("both show as chosen", p.locator('.n-has [aria-pressed="true"]').all_inner_texts() == ["Swimming pool", "Under ₦30,000"], p.locator(".n-has").inner_text())
+        check("neither is in the address with a position", "lat" not in p.url)
+        p.click('.n-has [data-has="pool"]')
+        p.wait_for_timeout(400)
+        check("a tap takes the pool off", len(asked) > 1 and "has" not in asked[-1] and asked[-1].get("max") == ["29999"], asked)
+        p.click('.n-has [data-has="wifi"]')
+        p.wait_for_timeout(400)
+        check("another puts Wi-Fi on", asked[-1].get("has") == ["wifi"], asked)
+        none = dict(hotels=[], page=1, more=False, total=0, within=100, area_aware=True, **{"in": dict(name="Delta", url="/directory/Delta", n=212)})
+        p.unroute("**/api/nearest")
+        p.route("**/api/nearest", lambda r: r.fulfill(json=none))
+        p.click('.n-has [data-has="gym"]') if p.locator('.n-has [data-has="gym"]').count() else p.click('.n-has [data-has="parking"]')
+        p.wait_for_timeout(400)
+        check("nothing like that near: said, and the filters stay", "No hotel near you says it has" in p.inner_text("#nearest") and p.is_visible(".n-has") and p.locator("#nearest .g-card").count() == 0, p.inner_text("#nearest")[:200])
+        for w in (320, 360, 390, 768, 1280):
+            p.set_viewport_size(dict(width=w, height=844))
+            check("%d px: nothing sticks out, chips are big enough" % w, p.evaluate("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.n-has button')].every(b=>b.offsetHeight>=40)"))
         for name, device in {"first visit": {}, "refused before": dict(perm="denied")}.items():
             p = visit(**device)
             p.wait_for_timeout(600)

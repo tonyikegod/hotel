@@ -1,0 +1,280 @@
+# Towns and villages of all 36 states and the FCT, for TestGroundNationwide.
+# From GeoNames (https://www.geonames.org), CC BY 4.0. name,state,latitude,longitude,people
+Mbalano,Abia,5.73432,7.50238,0
+Ebem Ohafia,Abia,5.63108,7.83024,0
+Akwete,Abia,4.88688,7.35686,0
+Nkwoagu Isuochi,Abia,5.99125,7.39445,0
+Isiala Oboro,Abia,5.40632,7.56816,0
+Umuahia,Abia,5.52491,7.49461,370000
+Aba,Abia,5.10658,7.36667,1160000
+Song,Adamawa,9.82675,12.6238,0
+Shelleng,Adamawa,9.89647,12.00572,0
+Michika,Adamawa,10.62042,13.38928,0
+Demsa,Adamawa,9.45566,12.15249,0
+Mayo-Belwa,Adamawa,9.05421,12.05794,6304
+Jimeta,Adamawa,9.27949,12.45819,248148
+Yola,Adamawa,9.20839,12.48146,460000
+Utu Etim Ekpo,Akwa Ibom,5.00485,7.61028,0
+Uquo,Akwa Ibom,4.65832,8.05868,0
+Oron,Akwa Ibom,4.82171,8.23504,0
+Afaha Offiong,Akwa Ibom,4.86226,7.90626,0
+Abat,Akwa Ibom,4.61712,7.86639,0
+Ikot Ekpene,Akwa Ibom,5.18194,7.71481,254806
+Uyo,Akwa Ibom,5.05127,7.9335,436606
+Itu,Akwa Ibom,5.20131,7.98373,36358
+Ukpor,Anambra,5.94211,6.92931,0
+Ukpo,Anambra,6.21407,6.96657,0
+Otuocha,Anambra,6.33908,6.84636,0
+Abagana,Anambra,6.19031,6.99357,0
+Uruobo-Okija,Anambra,5.90016,6.84312,13898
+Atani,Anambra,6.01277,6.74768,230000
+Onitsha,Anambra,6.14978,6.78569,1553000
+Toro,Bauchi,10.05889,9.0691,0
+Tafawa Balewa,Bauchi,9.76017,9.55172,0
+Ningi,Bauchi,11.07837,9.56886,0
+Lame,Bauchi,10.44154,9.23955,6705
+Yamrat,Bauchi,10.11161,9.82604,7098
+Azare,Bauchi,11.67478,10.19069,105687
+Bauchi,Bauchi,10.31032,9.84388,693700
+Gwaram,Bauchi,10.23295,10.28572,6700
+Lere,Bauchi,9.71052,9.34029,14620
+Sagbama,Bayelsa,5.15915,6.19666,0
+Oporoma,Bayelsa,4.80604,6.08016,0
+Nembe,Bayelsa,4.53673,6.40332,0
+Ekeremor,Bayelsa,5.05805,5.78048,0
+Ogbia,Bayelsa,4.68836,6.31525,0
+Amassoma,Bayelsa,4.97032,6.10915,6970
+Yenagoa,Bayelsa,4.92675,6.26764,365000
+Kaiama,Bayelsa,5.1197,6.30101,0
+Wannune,Benue,7.56384,8.88534,0
+Vandeikya,Benue,6.78481,9.06799,0
+Ugba,Benue,7.507,9.34804,0
+Naka,Benue,7.58331,8.2044,0
+Lessel,Benue,7.12729,9.01981,0
+Gboko,Benue,7.32275,9.00108,365000
+Makurdi,Benue,7.73375,8.52139,390000
+Rann,Borno,12.26938,14.46552,0
+Mafa,Borno,11.92417,13.60066,0
+Kwaya Kusar,Borno,10.50296,11.84331,0
+Benisheikh,Borno,11.80919,12.49151,9825
+Uba,Borno,10.45509,13.22233,11648
+Bama,Borno,11.52134,13.68952,118121
+Maiduguri,Borno,11.84692,13.15712,1110000
+Azare,Borno,10.52583,12.29115,0
+Sankwala,Cross River,6.54753,9.22258,0
+Okpoma,Cross River,6.59679,8.63728,0
+Odukpani,Cross River,5.13375,8.33814,0
+Abuochiche,Cross River,6.69132,8.94337,0
+Akankpa,Cross River,5.1264,8.1898,7000
+Ugep,Cross River,5.80865,8.08098,200276
+Calabar,Cross River,4.95893,8.32695,540000
+Ozoro,Delta,5.54692,6.22649,0
+Owa-Oyibu,Delta,6.18267,6.19902,0
+Otu-Jeremi,Delta,5.43818,5.87829,0
+Abraka,Delta,5.79023,6.10473,6940
+Patani,Delta,5.22885,6.19139,7327
+Sapele,Delta,5.89405,5.67666,305000
+Warri,Delta,5.51737,5.75006,910000
+Koko,Delta,6.00084,5.45523,0
+Aboh,Delta,5.54781,6.52588,0
+Nguzu Edda,Ebonyi,5.75543,7.81721,0
+Isu,Ebonyi,6.15002,7.80131,0
+Iboko,Ebonyi,6.40655,8.23329,0
+Isiaka,Ebonyi,5.86265,7.54622,0
+Obiozara,Ebonyi,6.04644,7.77273,0
+Isieke,Ebonyi,6.38186,8.03736,89990
+Abakaliki,Ebonyi,6.32485,8.11368,134102
+Uselu,Edo,6.38429,5.60984,0
+Sabongida-Ora,Edo,6.90231,5.93117,0
+Okada,Edo,6.73488,5.39447,0
+Igueben,Edo,6.60183,6.24276,0
+Illushi,Edo,6.67033,6.62907,7340
+Uromi,Edo,6.7,6.33333,108608
+Benin City,Edo,6.33815,5.62575,1782000
+Oye-Ekiti,Ekiti,7.79976,5.33242,0
+Otun-Ekiti,Ekiti,7.98858,5.12291,0
+Ode-Ekiti,Ekiti,7.64813,5.54948,0
+Igbara-Odo,Ekiti,7.50251,5.06258,74121
+Aramoko-Ekiti,Ekiti,7.70483,5.04054,74491
+Efon-Alaaye,Ekiti,7.65649,4.92235,279319
+Ado-Ekiti,Ekiti,7.62329,5.22087,435000
+Umulona,Enugu,6.50789,7.09743,0
+Oji River,Enugu,6.25563,7.27025,0
+Ogbede,Enugu,6.67295,7.37441,0
+Mberubu,Enugu,6.1731,7.63017,8904
+Amagunze,Enugu,6.33063,7.65247,9598
+Nsukka,Enugu,6.85783,7.39577,111017
+Enugu,Enugu,6.44132,7.49883,950000
+Gwagwalada,FCT,8.94342,7.08165,0
+Bwari,FCT,9.27995,7.38045,0
+Abaji,FCT,8.47581,6.94321,0
+Kwali,FCT,8.88346,7.01858,6229
+Madala,FCT,9.10444,7.21333,11771
+Kuje,FCT,8.87952,7.22756,97367
+Abuja,FCT,9.05785,7.49508,2690000
+Talasse,Gombe,9.96843,11.67945,0
+Mallam Sidi,Gombe,10.4683,11.29294,0
+Billiri,Gombe,9.89024,11.21794,0
+Kaltungo,Gombe,9.81998,11.30871,12357
+Biliri,Gombe,9.86709,11.22594,15976
+Pindiga,Gombe,9.98433,10.95229,106322
+Gombe,Gombe,10.28969,11.16729,560000
+Garko,Gombe,10.17506,11.16458,21141
+Urualla,Imo,5.85397,7.09906,0
+Umuneke-Ngor,Imo,5.33558,7.15187,0
+Umuelemai,Imo,5.68786,7.24334,0
+Umuguma,Imo,5.46783,6.96594,0
+Nwaorieubi,Imo,5.58182,7.01651,0
+Okigwe,Imo,5.82917,7.35056,115499
+Owerri,Imo,5.48363,7.03325,545000
+Itu,Imo,5.46395,7.33078,0
+Aboh,Imo,5.47569,7.27161,0
+Taura,Jigawa,12.22712,9.28306,0
+Sule Tankarkar,Jigawa,12.66686,9.22828,0
+Roni,Jigawa,12.65862,8.26505,0
+Babura,Jigawa,12.77256,9.01525,7267
+Samamiya,Jigawa,11.34873,9.63989,8087
+Hadejia,Jigawa,12.45347,10.04115,110753
+Chakwama,Jigawa,11.55965,9.66407,200000
+Gwaram,Jigawa,11.27727,9.88385,15806
+Zonkwa,Kaduna,9.78453,8.29056,0
+Makera,Kaduna,10.4714,7.41026,0
+Makarfi,Kaduna,11.37734,7.88098,0
+Hunkuyi,Kaduna,11.2668,7.64916,8465
+Igabi,Kaduna,10.80603,7.71443,8840
+Zaria,Kaduna,11.11128,7.7227,980000
+Kaduna,Kaduna,10.52641,7.43879,1850000
+Lere,Kaduna,10.38584,8.57286,93290
+Zakirai,Kano,12.10033,8.88524,0
+Ungogo,Kano,12.09171,8.49531,0
+Tudun Wada,Kano,11.24848,8.40109,0
+Garko,Kano,11.64974,8.80328,0
+Dawakin Tofa,Kano,12.10452,8.32999,0
+Wudil,Kano,11.80937,8.84422,23066
+Kano,Kano,12.00012,8.51672,4910000
+Sandamu,Katsina,12.96163,8.36017,0
+Safana,Katsina,12.41075,7.41456,0
+Sabuwa,Katsina,11.17372,7.12113,0
+Batagarawa,Katsina,12.90611,7.60586,0
+Gora,Katsina,11.91294,7.66531,5867
+Funtua,Katsina,11.52351,7.31174,136811
+Katsina,Katsina,12.99082,7.60177,670000
+Daura,Katsina,13.03299,8.32351,25289
+Yelwa,Kebbi,10.83505,4.74244,0
+Bunza,Kebbi,12.08821,4.0152,0
+Sakaba,Kebbi,11.06513,5.5961,0
+Shanga,Kebbi,11.21374,4.57941,7471
+Wasagu,Kebbi,11.3764,5.79536,8157
+Jega,Kebbi,12.22336,4.37971,73495
+Birnin Kebbi,Kebbi,12.45389,4.1975,108164
+Onyedega,Kogi,6.88209,6.67585,0
+Okpo,Kogi,7.21626,7.56022,0
+Oguma,Kogi,7.89635,7.06229,0
+Adoru,Kogi,6.97694,7.16262,8203
+Bugana,Kogi,7.99917,7.58361,9737
+Ogaminana,Kogi,7.59383,6.21798,84373
+Okene,Kogi,7.55122,6.23589,479178
+Share,Kwara,8.82329,4.97637,0
+Owu-Isin,Kwara,8.2809,5.0194,0
+Oke-Oyi,Kwara,8.58263,4.71622,0
+Ajasse Ipo,Kwara,8.23333,4.81667,12718
+Yashikira,Kwara,9.76794,3.398,14454
+Offa,Kwara,8.14911,4.72074,113830
+Ilorin,Kwara,8.49664,4.54214,1080000
+Kaiama,Kwara,9.6053,3.94101,21897
+Ikotun,Lagos,6.54433,3.26379,0
+Ikorodu,Lagos,6.61526,3.5069,0
+Ebute-Metta,Lagos,6.48799,3.38166,0
+Makoko,Lagos,6.49611,3.38778,85840
+Alasia,Lagos,6.47489,3.16914,100000
+Ajegunle,Lagos,6.45197,3.33115,550000
+Agege,Lagos,6.61563,3.33337,683600
+Toto,Nasarawa,8.3876,7.07751,0
+Obi,Nasarawa,8.36922,8.77383,0
+Nasarawa Egon,Nasarawa,8.71226,8.5406,0
+Buga,Nasarawa,8.4834,7.32612,9913
+Doma,Nasarawa,8.39307,8.35544,15097
+Keffi,Nasarawa,8.84651,7.87354,85911
+Lafia,Nasarawa,8.4939,8.51532,127236
+Wushishi,Niger,9.73035,6.07305,0
+Paiko,Niger,9.43685,6.63357,0
+New Bussa,Niger,9.88644,4.50854,0
+Konkwesso,Niger,10.84686,4.09835,7687
+Duku,Niger,11.2361,4.90727,8014
+Bida,Niger,9.08044,6.0099,400000
+Minna,Niger,9.61524,6.54776,425000
+Ogbere,Ogun,6.73948,4.16102,0
+Odogbolu,Ogun,6.84035,3.76285,0
+Odeda,Ogun,7.2313,3.5246,0
+Idiroko,Ogun,6.63187,2.7472,7487
+Isara,Ogun,6.98896,3.68244,8205
+Ijebu Ode,Ogun,6.81944,3.91731,360000
+Abeokuta,Ogun,7.15571,3.34509,735000
+Atan,Ogun,6.89456,4.00715,0
+Koko,Ogun,6.7185,2.78879,1560
+Oke-Agbe,Ondo,7.64314,5.75943,0
+Oka,Ondo,7.46012,5.80174,0
+Bolorunduro,Ondo,7.16586,4.9637,0
+Igbara-Oke,Ondo,7.41172,5.05805,0
+Ifon,Ondo,6.92973,5.77368,7623
+Ikare,Ondo,7.52591,5.75342,465000
+Akure,Ondo,7.25256,5.19312,730000
+Osu,Osun,7.58538,4.62263,0
+Iragbiji,Osun,7.904,4.68705,0
+Ipetumodu,Osun,7.52152,4.44477,0
+Oke Mesi,Osun,7.81667,4.91667,79563
+Olupona,Osun,7.60039,4.19264,95002
+Ile-Ife,Osun,7.4824,4.56032,560000
+Osogbo,Osun,7.77104,4.55698,645000
+Ifon,Osun,7.86079,4.4795,0
+Tede,Oyo,8.55336,3.44654,0
+Otu,Oyo,8.20639,3.40786,0
+Moniya,Oyo,7.5283,3.91156,0
+Okeho,Oyo,8.03453,3.34759,12964
+Ago-Are,Oyo,8.50498,3.42125,13919
+Oyo,Oyo,7.85367,3.93235,736072
+Ibadan,Oyo,7.37756,3.90591,3649000
+Wase,Plateau,9.09424,9.95605,0
+Shendam,Plateau,8.87866,9.53464,0
+Riyom,Plateau,9.63681,8.75694,0
+Dengi,Plateau,9.36872,9.96223,6276
+Kwolla,Plateau,8.90361,9.29086,8200
+Pankshin,Plateau,9.32541,9.4352,31516
+Jos,Plateau,9.92849,8.89212,1040000
+Yelwa,Plateau,8.83333,9.63333,13234
+Okehi,Rivers,5.13895,7.13915,0
+Ogu,Rivers,4.72247,7.19859,0
+Isiokpo,Rivers,5.00243,6.87262,0
+Nchia,Rivers,4.79309,7.12061,0
+Rumuodomaya,Rivers,4.89333,7.00228,0
+Buguma,Rivers,4.73614,6.86236,135404
+Port Harcourt,Rivers,4.77742,7.0134,2120000
+Yabo,Sokoto,12.72217,5.01329,0
+Wamako,Sokoto,13.03054,5.10433,0
+Tureta,Sokoto,12.59367,5.54391,0
+Bodinga,Sokoto,12.84413,5.15001,0
+Balle,Sokoto,13.47029,4.68119,0
+Gwadabawa,Sokoto,13.35819,5.23812,17486
+Sokoto,Sokoto,13.06269,5.24322,1040000
+Zing,Taraba,8.99064,11.74763,0
+Serti,Taraba,7.50574,11.3631,0
+Pantisawa,Taraba,8.94504,11.51176,0
+Baissa,Taraba,7.23087,10.62444,8911
+Mutum Biyu,Taraba,8.64138,10.77355,11702
+Wukari,Taraba,7.87139,9.77786,92933
+Jalingo,Taraba,8.89367,11.3596,117757
+Jakusko,Yobe,12.37093,10.77373,0
+Jajimaji,Yobe,12.8985,10.80688,0
+Fika,Yobe,11.28674,11.30772,0
+Gujba,Yobe,11.49959,11.93396,11359
+Goniri,Yobe,11.48451,12.31264,11673
+Nguru,Yobe,12.87695,10.45536,111014
+Gashua,Yobe,12.87398,11.04057,125817
+Daura,Yobe,11.5541,11.406,78277
+Zurmi,Zamfara,12.77675,6.78404,0
+Maradun,Zamfara,12.56704,6.24407,0
+Bungudu,Zamfara,12.26848,6.55288,0
+Tsafe,Zamfara,11.95775,6.92083,9367
+Maru,Zamfara,12.3336,6.40372,11496
+Kaura Namoda,Zamfara,12.59371,6.58648,69725
+Gusau,Zamfara,12.17024,6.66412,226857

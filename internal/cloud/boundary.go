@@ -216,6 +216,9 @@ func (b boundaryFeature) at(lat, lng, radius, scaleX float64) (certain, possible
 	return
 }
 
+// lngMetres is how long a degree of longitude is at a latitude.
+func lngMetres(lat float64) float64 { return 110000 * math.Cos(lat*math.Pi/180) }
+
 // Normalise punctuation (for example Trans-Ekulu and Trans Ekulu) without
 // treating unrelated names as aliases.
 func boundaryName(s string) string {
