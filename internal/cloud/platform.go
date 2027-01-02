@@ -325,12 +325,14 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 func (s *Server) downloadsPage(w http.ResponseWriter, r *http.Request) {
 	f, ready := s.setupReady()
 	d := map[string]any{
-		"Title": "Downloads", "Path": "/downloads",
-		"Canonical": strings.TrimRight(s.cfg.PublicURL, "/") + "/downloads",
-		"Desc":      "Download the GHMS Windows installer and set up your hotel computer.",
-		"SetupReady": ready, "SetupVersion": f.Version,
-		"SetupSize": fmt.Sprintf("%.1f MB", float64(f.Size)/(1024*1024)),
-		"SetupURL":  setupAddress,
+		"Title":        "Downloads",
+		"Path":         "/downloads",
+		"Canonical":    strings.TrimRight(s.cfg.PublicURL, "/") + "/downloads",
+		"Desc":         "Download the GHMS Windows installer and set up your hotel computer.",
+		"SetupReady":   ready,
+		"SetupVersion": f.Version,
+		"SetupSize":    fmt.Sprintf("%.1f MB", float64(f.Size)/(1024*1024)),
+		"SetupURL":     setupAddress,
 	}
 	platformPolicy(w)
 	page := pageBuffers.Get().(*bytes.Buffer)
