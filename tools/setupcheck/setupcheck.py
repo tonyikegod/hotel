@@ -254,7 +254,9 @@ def icon(name):
     """One icon on the desktop and in the Start menu, called what the hotel is called."""
     there = lambda d: sorted(p.stem for p in d.glob("*.lnk") if "ghms" in p.read_bytes().replace(b"\0", b"").lower().decode("latin1"))
     need(there(DESKTOP) == [name] and there(MENU) == [name], f"the desktop and the Start menu have one icon, {name}: {there(DESKTOP)} {there(MENU)}")
-    ico, plain = (APP / "hotel.ico").read_bytes(), (APP / "ghms.ico").read_bytes()
+    files = list(APP.glob("hotel-*.ico"))
+    need(len(files) == 1 and files[0].name.lower() in (DESKTOP / f"{name}.lnk").read_bytes().replace(b"\0", b"").lower().decode("latin1"), f"its picture has a file of its own, {[p.name for p in files]}")
+    ico, plain = files[0].read_bytes(), (APP / "ghms.ico").read_bytes()
     need(ico[:4] == b"\0\0\1\0" and len(ico) > 10_000, "it has a picture")
     return ico != plain
 
@@ -650,7 +652,7 @@ def window(f, cloud):
         need(any(w.text(h) == "Palm Court Hotel is ready" for h in w.wins(w.form())), "the last page calls the hotel by its name")
         Desk(password="my-password-1").fill()
         need(True, "admin signs in with the password typed in the window")
-        need(icon("Palm Court Hotel"), "the icon has the hotel's initials")
+        need(icon("Palm Court Hotel") and (APP / "hotel-PC.ico").exists(), "the icon has the hotel's initials")
     finally:
         w.close()
     run("powershell", "-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3")

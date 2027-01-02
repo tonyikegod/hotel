@@ -108,8 +108,8 @@ Source: "licences\WinSW.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 
 [Icons]
 ; Called what the hotel is called, with its initials as the picture.
-Name: "{group}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\hotel.ico"; Comment: "Front desk, bookings and bills"
-Name: "{commondesktop}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\hotel.ico"; Comment: "Front desk, bookings and bills"
+Name: "{group}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\{code:HotelIcon}"; Comment: "Front desk, bookings and bills"
+Name: "{commondesktop}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\{code:HotelIcon}"; Comment: "Front desk, bookings and bills"
 
 [Run]
 Filename: "{code:StaffHere}"; Description: "Open the hotel system now"; Flags: postinstall shellexec nowait skipifsilent; Check: Worked
@@ -117,7 +117,7 @@ Filename: "{code:StaffHere}"; Description: "Open the hotel system now"; Flags: p
 [UninstallDelete]
 Type: files; Name: "{app}\Open hotel system.url"
 Type: files; Name: "{app}\hms-service.xml"
-Type: files; Name: "{app}\hotel.ico"
+Type: files; Name: "{app}\hotel*.ico"
 Type: files; Name: "{app}\hms-service.*.log"
 Type: dirifempty; Name: "{app}"
 

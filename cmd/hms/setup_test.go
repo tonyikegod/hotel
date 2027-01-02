@@ -190,7 +190,7 @@ func TestSetupChecksAndMakesTheIcon(t *testing.T) {
 	}
 	out.Reset()
 	to := filepath.Join(dir, "hotel.ico")
-	if err := icon(ctx, &out, dir, to); err != nil || out.String() != "label=Eko Hotel Annex\n" {
+	if err := icon(ctx, &out, dir, to); err != nil || out.String() != "label=Eko Hotel Annex\ninitials=EH\n" {
 		t.Fatal(out.String(), err)
 	}
 	if b, err := os.ReadFile(to); err != nil || len(b) < 10_000 {
@@ -199,7 +199,7 @@ func TestSetupChecksAndMakesTheIcon(t *testing.T) {
 	// A name that can't be drawn has a label all the same: setup then uses GHMS's own icon.
 	h.SetMeta(ctx, "tenant_name", "酒店")
 	out.Reset()
-	if err := icon(ctx, &out, dir, to); err == nil || out.String() != `label=\xe9\x85\x92\xe5\xba\x97`+"\n" {
+	if err := icon(ctx, &out, dir, to); err == nil || out.String() != `label=\xe9\x85\x92\xe5\xba\x97`+"\ninitials=\n" {
 		t.Fatal(out.String(), err)
 	}
 	if got := plainLetters(`Ọlá's \ 😀`); got != `\xe1\xbb\x8cl\xc3\xa1's \x5c \xf0\x9f\x98\x80` {

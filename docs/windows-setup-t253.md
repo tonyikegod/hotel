@@ -36,6 +36,7 @@ worth having, as nearly all of it is the program itself. The sign-in picture is
 ## Found and put right on the way
 
 - Setup lost the letters of Nigeria's languages: "Ọlá's Inn" had no icon at all.
+- After a change of name, Windows went on showing the old initials.
 - A hotel named like another program on the PC would have taken its icon's place.
 
 ## What stops a release to hotels

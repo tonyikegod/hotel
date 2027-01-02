@@ -224,7 +224,7 @@ func icon(ctx context.Context, out io.Writer, data, to string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "label=%s\n", plainLetters(hotelicon.Label(f.Hotel)))
+	fmt.Fprintf(out, "label=%s\ninitials=%s\n", plainLetters(hotelicon.Label(f.Hotel)), hotelicon.Initials(f.Hotel))
 	if to == "" {
 		return nil
 	}

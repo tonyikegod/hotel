@@ -35,6 +35,7 @@ var
   Busy, Address, AdminName, SafeCopy, Trouble, WifiNames: String;
 
   Shortcut: String;      { what the icon on the desktop is called }
+  IconFile: String;      { and the file with its picture }
 
   { the pages }
   Pc: TInputOptionWizardPage;
@@ -349,6 +350,8 @@ begin
   Shortcut := '';
   if Ask(Hms, 'setup icon -data ' + Quoted(DataDir), Lines, Errors) = 0 then Shortcut := Letters(Value(Lines, 'label'));
   if Shortcut = '' then Shortcut := 'GHMS hotel system';
+  { Windows remembers a picture by the name of its file: other letters, other file. }
+  IconFile := 'hotel-' + Value(Lines, 'initials') + '.ico';
   if not RegQueryStringValue(HKLM, Key, 'Shortcut', Before) then Before := '';
   if (CompareText(Before, Shortcut) <> 0) and (CompareText(Before, Shortcut + ' - GHMS') <> 0) and FileExists(ExpandConstant('{commondesktop}\') + Shortcut + '.lnk') then
     Shortcut := Shortcut + ' - GHMS'
@@ -363,6 +366,12 @@ begin
   Result := Shortcut;
 end;
 
+function HotelIcon(Unused: String): String;
+begin
+  if Shortcut = '' then NameShortcut;
+  Result := IconFile;
+end;
+
 { MakeIcon draws the hotel's initials, or uses GHMS's own icon. }
 procedure MakeIcon;
 var
@@ -370,8 +379,8 @@ var
   Errors, App: String;
 begin
   App := ExpandConstant('{app}');
-  if Ask(Hms, 'setup icon -data ' + Quoted(DataDir) + ' -to ' + Quoted(App + '\hotel.ico'), Lines, Errors) <> 0 then
-    FileCopy(App + '\ghms.ico', App + '\hotel.ico', False);
+  if Ask(Hms, 'setup icon -data ' + Quoted(DataDir) + ' -to ' + Quoted(App + '\' + HotelIcon('')), Lines, Errors) <> 0 then
+    FileCopy(App + '\ghms.ico', App + '\' + IconFile, False);
 end;
 
 procedure DropShortcut(Name: String);
@@ -386,7 +395,16 @@ end;
 procedure OneShortcut(Worked: Boolean);
 var
   Before: String;
+  Rec: TFindRec;
 begin
+  if Worked and FindFirst(ExpandConstant('{app}\hotel-*.ico'), Rec) then
+    try
+      repeat
+        if CompareText(Rec.Name, IconFile) <> 0 then DeleteFile(ExpandConstant('{app}\') + Rec.Name);
+      until not FindNext(Rec);
+    finally
+      FindClose(Rec);
+    end;
   if not RegQueryStringValue(HKLM, Key, 'Shortcut', Before) then Before := FirstLabel;
   if CompareText(Before, Shortcut) <> 0 then begin
     if Worked then DropShortcut(Before)
