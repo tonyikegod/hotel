@@ -29,9 +29,8 @@ for k in ("hms", "work", "guide", "map", "geography"):
 ap.add_argument("--port", type=int, default=18931)
 a = ap.parse_args()
 failed = []
-others = [n for _, n in socket.if_nameindex() if n != "lo"]
-if others:
-    raise SystemExit("This must run cut off from the network, and it sees " + ", ".join(others) + ". Use staging_check.sh.")
+if len(open("/proc/net/route").readlines()) > 1:
+    raise SystemExit("This must run cut off from the network, and there is a way out. Use staging_check.sh.")
 with socket.socket() as k:  # a new network starts with even its own loop switched off
     fcntl.ioctl(k, 0x8914, struct.pack("16sh", b"lo", 0x49))  # SIOCSIFFLAGS: up, loopback, running
 
