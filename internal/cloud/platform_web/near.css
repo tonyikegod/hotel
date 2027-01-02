@@ -128,5 +128,9 @@ form.sbar.trip-ready:has(.stay-place:not([hidden])) .q{padding-right:125px}
 /* #278: what the hotel must have, over the hotels near you */
 .n-has{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}.n-has button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:#fff;color:var(--ink);box-shadow:none;font-size:15px;font-weight:500}
 .n-has [aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-hi,var(--blue));font-weight:600}.n-has [aria-pressed=true]::after{content:"×";margin-left:8px;font-size:18px;line-height:1}
-#nearest[aria-busy=true] :is(.nearest,.n-more,.n-around){opacity:.5}.n-rough small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
+#nearest[aria-busy=true] :is(.nearest,.n-more,.n-around){opacity:.5}.n-rough small{display:block;letter-spacing:0;text-transform:none;font-weight:400;margin-top:4px;color:var(--muted);font-size:13px}
 @media(max-width:600px){.n-has{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px;scrollbar-width:none}.n-has button{flex:none}}
+.ground p+p{margin-top:8px}.ground .ons{margin-top:8px}.ground .ons a{background:#fff;border:1px solid var(--line)}
+.hero #hint a{color:#fff;text-decoration:underline;display:inline-block;padding:4px 0}
+.find .ons small,.ground small,.which small{letter-spacing:0;text-transform:none}
+.n-tell:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}

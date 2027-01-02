@@ -161,7 +161,7 @@ func (l *land) slipped(k string) string {
 // BesidePlace says whether a question asks for what is near somewhere.
 func BesidePlace(q string, p Plan) bool {
 	words, _, beside := asksPlace(q, p)
-	return beside && len(words) > 0
+	return beside && len(words) > 0 && !p.Near
 }
 
 // asksPlace gives the place's words when a question asks for a place: words

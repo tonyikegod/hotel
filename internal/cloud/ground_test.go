@@ -174,6 +174,12 @@ func TestNearAJunction(t *testing.T) {
 	if page := found(t, s, "hotels near Nowhere Junction"); !strings.Contains(page, "We don’t know where that is") || strings.Contains(page, `class="guide"`) {
 		t.Error("an unknown junction was guessed, or blamed on the spelling")
 	}
+	if page := found(t, s, "hotels near Nowhere Junction Warri"); !strings.Contains(page, "We don’t know where that is in Warri") || !strings.Contains(page, "Example Warri Hotel") || strings.Contains(page, "Example Coal Inn") {
+		t.Error("an unknown junction of a known town: not that town's hotels, or not said")
+	}
+	if page := found(t, s, "hotels near Nowhere Road"); strings.Contains(page, `class="guide"`) {
+		t.Error("hotels that only share the word road were shown")
+	}
 	if page := found(t, s, "hotels near Trans-Ekulu"); !strings.Contains(page, "is a neighbourhood") {
 		t.Error("a bus stop came before the neighbourhood it is called after")
 	}

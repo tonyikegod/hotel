@@ -70,7 +70,7 @@ const hotels=n=>n===1?'1 hotel':n.toLocaleString('en-NG')+' hotels';
 const HAS={wifi:'Wi-Fi',pool:'Swimming pool',parking:'Parking',restaurant:'Restaurant',bar:'Bar',gym:'Gym',ac:'Air conditioning',power:'Power backup',events:'Event space'},QUICK=['power','wifi','pool','parking','ac'];
 const wanted=q=>({has:[...new Set(q.getAll('has').join(',').split(','))].filter(k=>HAS[k]),max:/^\d{1,9}$/.test(q.get('max')||'')?q.get('max'):''});
 let want=wanted(new URLSearchParams(location.search));
-const wantWords=()=>{const w=want.has.map(k=>HAS[k]);return w.length>1?w.slice(0,-1).join(', ')+' and '+w.at(-1):w[0]||''};
+const wantWords=()=>{const w=want.has.map(k=>({wifi:'Wi-Fi',pool:'a swimming pool',restaurant:'a restaurant',bar:'a bar',gym:'a gym',events:'an event space'}[k]||HAS[k].toLowerCase()));return w.length>1?w.slice(0,-1).join(', ')+' and '+w.at(-1):w[0]||''};
 const FAR=50000; // metres: past this, "near you" would not be true
 let help,me,list=[],page=1,busy=false,view,chosen=0,hush=false;
 const sample=p=>({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,measuredAt:p.timestamp}); // hush: look again without a sign of it
@@ -267,9 +267,9 @@ function fill(r,changed){
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
  if(!list.length&&!r.around&&(want.has.length||want.max)){ // nothing with that: say so, and keep the filters to tap off
   q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=q('.n-around').hidden=true;q('.n-more').replaceChildren();q('.n-next').hidden=true;
-  q('#nearest-title').textContent='No hotel near you '+(want.has.length?'says it has '+wantWords().toLowerCase().replace('wi-fi','Wi-Fi'):'gives a price that low');
+  q('#nearest-title').textContent='No hotel near you '+(want.has.length?'says it has '+wantWords():'gives a price that low');
   const off=q('.n-rough');off.hidden=false;off.textContent='We only count hotels whose place on the map we have checked'+(want.has.length?' and that say they have it':'')+'. Tap a filter to take it off.';
-  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url+(want.has.length?'?has='+want.has.join(','):'');more.textContent=want.has.length?'See hotels with '+wantWords()+' in '+r.in.name+' →':all(r.in).textContent+' →'}
+  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url+(want.has.length?'?has='+want.has.join(','):'');more.textContent=want.has.length?'See hotels in '+r.in.name+' with '+wantWords()+' →':all(r.in).textContent+' →'}
   box.hidden=false;box.classList.remove('waiting');showcase({hotels:[]});if(!changed&&asked){say('');el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
   return;
  }

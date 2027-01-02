@@ -135,7 +135,15 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 			}
 		}
 	}
-	d["Lost"] = on == nil && guide.BesidePlace(q.Get("q"), p.Plan)
+	if on == nil && d["Total"] == 0 && d["Spot"] == nil && asked.Get("lat") == "" && p.Unsaid == 0 && p.Plan.Vague == "" && (p.Close || p.Total == 0) && guide.BesidePlace(q.Get("q"), p.Plan) {
+		// Nobody knows this place. Hotels that only share the word "junction"
+		// with it are no answer; those of the town said with it are.
+		town := s.townHotels(ctx, p.Plan, f.Has)
+		town.Plan, d["Lost"] = p.Plan, true
+		if p = town; p.Total > 0 {
+			d["LostTown"] = townSaid(cmp.Or(p.Plan.Town, stateSaid(p.Plan.State)), p.Plan.State)
+		}
+	}
 	s.findMap(ctx, d, f, p)
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
 	if p.Total > 0 && !p.Close && d["SpotNear"] == nil { // some of them are shown above
@@ -149,6 +157,19 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 		d["GuideList"], d["GuideCount"], d["Close"] = nil, nil, false // hotels with "airport" somewhere in their address answer nothing
 	}
 	s.sayPlan(d, r.URL.Path, asked, p)
+}
+
+// townHotels is the hotels of the town or state a question names, without its
+// other words.
+func (s *Server) townHotels(ctx context.Context, x guide.Plan, has int) guide.Listing {
+	if x.State == "" {
+		return guide.Listing{}
+	}
+	l, err := s.guide.Numbered(ctx, guide.Find{State: x.State, City: x.Town, Has: has | x.Has, Limit: pageHotels}, 1, pageHotels)
+	if err != nil || l.Close {
+		return guide.Listing{}
+	}
+	return l
 }
 
 // nearSpot puts the hotels closest to a landmark somebody named first, with
@@ -169,8 +190,7 @@ func (s *Server) nearSpot(ctx context.Context, d map[string]any, typed string, f
 		// "near Warri Airport": hotels that only share the word "airport" with
 		// it, in another state, are no help. Those of the town said are.
 		if x := p.Plan; p.Close && x.State != "" {
-			town, err := s.guide.Numbered(ctx, guide.Find{State: x.State, City: x.Town, Has: f.Has, Limit: pageHotels}, 1, pageHotels)
-			if err == nil && town.Total > 0 && !town.Close {
+			if town := s.townHotels(ctx, x, f.Has); town.Total > 0 {
 				p.Hotels, p.Total, p.Close, p.Unsaid = town.Hotels, town.Total, false, 0
 				p.Plan.Words = nil
 				d["SpotTown"] = townSaid(cmp.Or(x.Town, stateSaid(x.State)), x.State)
