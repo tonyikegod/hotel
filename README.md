@@ -157,6 +157,14 @@ python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uic
 python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
 ```
 
+The public pages and the owner's dashboard have the same check, at seven sizes,
+light and dark (T250). `HMS_SHOTS=folder` keeps the pictures, `HMS_AXE=axe.min.js`
+adds the accessibility rules and `HMS_SLOW_ROUNDS=5` times the pages on a slow phone:
+
+```bash
+go test -tags uicheck ./internal/e2e -run '^TestGuestPagesBrowser$' -count=1 -v
+```
+
 It fails (and lists each screen) on console errors, sideways scrolling,
 overlapping text, tap targets under 44 px, text under 14 px, text contrast
 under 4.5:1 (3:1 for large text) in light or dark, a button or field left

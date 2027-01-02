@@ -264,13 +264,14 @@ func TestQuestions(t *testing.T) {
 
 // TestLaterQuestions keeps the second and the third set right. Their first
 // scores, before anything in them was put right, were 53 of 60 (T210) and 115
-// of 124 (T233); the fourth set's was 53 of 67 (T243).
+// of 124 (T233); the fourth set's was 53 of 67 (T243), the
+// fifth's 78 of 89 and the sixth's 38 of 40 (T249).
 func TestLaterQuestions(t *testing.T) {
 	s := questionServer(t, 8000)
 	for _, set := range []struct {
 		name, text string
 		n, least   int
-	}{{"second", made.Fresh, 60, 59}, {"third", made.Third, 124, 123}, {"fourth", made.Fourth, 67, 67}} {
+	}{{"second", made.Fresh, 60, 59}, {"third", made.Third, 124, 123}, {"fourth", made.Fourth, 67, 67}, {"fifth", made.Fifth, 89, 88}, {"sixth", made.Sixth, 40, 40}} {
 		right, n := 0, 0
 		for _, q := range parseQuestions(t, set.text) {
 			wrong, _, at := judge(s, q)

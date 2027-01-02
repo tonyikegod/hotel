@@ -14,7 +14,7 @@
 .support-nav h2{font-size:16px;margin:0 4px 10px;letter-spacing:0}
 .support-nav a{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);font-size:15px;padding:10px;border-radius:8px;min-height:44px}
 .support-nav a:hover{color:var(--blue);background:var(--blue-soft);text-decoration:none}
-.support-nav a span{color:var(--muted);font-size:13px}
+.support-nav a span{color:var(--muted);font-size:14px}
 .support-content{min-width:0;max-width:none}
 .legal.support-content{max-width:none;padding:24px 34px;border:1px solid var(--line);border-radius:20px;background:#fff;line-height:1.75;overflow-wrap:anywhere}
 .legal.support-content>p:first-child{font-size:17px;margin-bottom:26px}

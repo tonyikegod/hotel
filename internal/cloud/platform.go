@@ -24,7 +24,7 @@ import (
 
 //go:embed platform_web
 var platform embed.FS
-var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "guideon": guideOn, "scene": scene, "scenealt": sceneAlt, "has": hasNames, "within": strings.Contains, "under": func(path any, dir string) bool {
+var platformPages = template.Must(template.Must(template.New("").Funcs(template.FuncMap{"naira": Naira, "brand": Brand, "year": func() int { return time.Now().In(lagos()).Year() }, "asset": asset, "dial": func(p string) string { return "0" + strings.TrimPrefix(p, "+234") }, "num": thousands, "place": place, "inc": func(i int) int { return i + 1 }, "dec": func(i int) int { return i - 1 }, "stateurl": stateURL, "townurl": townURL, "css": func() template.CSS { return pageCSS }, "wholecss": func() template.CSS { return wholeCSS }, "nearcss": func() template.CSS { return nearCSS }, "guideon": guideOn, "scene": scene, "scenealt": sceneAlt, "has": hasNames, "within": strings.Contains, "under": func(path any, dir string) bool {
 	p, _ := path.(string)
 	return p == dir || strings.HasPrefix(p, dir+"/")
 }, "night": shortDay, "landmarks": func() []landmark { return landmarks }, "statename": stateName, "sharehotel": shareHotel, "day": day, "rich": rich, "shot": shotSize, "helplinks": helpLinks}).
@@ -131,12 +131,31 @@ var assetBuild = func() string {
 // pageCSS is the home page's part of the stylesheet, without its comments,
 // written into the page itself so a first visit needs one trip to the server
 // before it shows, not two.
-var pageCSS = func() template.CSS {
-	b, _ := platform.ReadFile("platform_web/app.css")
-	b, _, _ = bytes.Cut(b, []byte("/*-- the home page stops here"))
+var pageCSS = smallCSS("app.css", "/*-- the home page stops here")
+
+// wholeCSS and nearCSS are the stylesheets in full, for the first page of a
+// visit (T249). Somebody who comes from Google to a town or a hotel waits for
+// one trip to the server before the page shows, like on the home page; the
+// offline helper then keeps the files, and every later page asks for none.
+var wholeCSS, nearCSS = smallCSS("app.css", ""), smallCSS("near.css", "")
+
+// firstPage says whether the browser itself says that somebody comes from
+// another site, or from no page at all (a link in WhatsApp), without this
+// site's offline helper: then its files aren't here yet. Anybody else gets the
+// page as before.
+func firstPage(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	return r.Header.Get("Sec-Fetch-Mode") == "navigate" && (site == "cross-site" || site == "none") && r.Header.Get("Service-Worker-Navigation-Preload") == ""
+}
+
+func smallCSS(file, until string) template.CSS {
+	b, _ := platform.ReadFile("platform_web/" + file)
+	if until != "" {
+		b, _, _ = bytes.Cut(b, []byte(until))
+	}
 	b = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAll(b, nil)
 	return template.CSS(regexp.MustCompile(`\n\s*`).ReplaceAll(b, nil))
-}()
+}
 
 // scriptBundles keeps one request per map type and ships the stay picker
 // with nearby search without adding another request to the landing page.

@@ -64,13 +64,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [hotel, e2e, guide]
+        package: [hotel, guide]
         only: [""]
         # cloud came within minutes of the limit by itself, and ran over it on
         # 31 December: two halves, one with just what the other leaves out.
         include:
           - { package: cloud, only: "-run ^Test[A-L]" }
           - { package: cloud, only: "-skip ^Test[A-L]" }
+          # e2e took 28 to 30 minutes on 2 January, and ran over once
+          - { package: e2e, only: "-run ^Test[A-N]" }
+          - { package: e2e, only: "-skip ^Test[A-N]" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
