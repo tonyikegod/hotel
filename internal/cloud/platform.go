@@ -67,6 +67,7 @@ func (s *Server) platformRoutes(m *http.ServeMux) {
 	for _, p := range []string{"/for-hotels", "/questions", "/demo", "/find", "/saved", "/contact", "/privacy", "/terms"} {
 		m.HandleFunc("GET "+p, s.landing)
 	}
+	m.HandleFunc("GET /downloads", s.downloadsPage)
 	m.HandleFunc("GET /compare", s.comparePage) // T191
 	m.HandleFunc("GET /help", s.helpPage)       // T158
 	m.HandleFunc("GET /help/{guide}", s.helpPage)
@@ -329,6 +330,30 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dress(w, r, d)
 	s.visited(r, map[string]string{"/": "Home", "/find": "Search", "/for-hotels": "List your hotel", "/questions": "Questions", "/demo": "Demo", "/saved": "Saved hotels", "/contact": "Contact"}[r.URL.Path])
+	page := pageBuffers.Get().(*bytes.Buffer)
+	defer releasePage(page)
+	if e := platformPages.ExecuteTemplate(page, "index.html", d); e != nil {
+		s.writeErr(w, e)
+		return
+	}
+	sendPage(w, r, page.Bytes())
+}
+
+// downloadsPage uses the same verified installer as the owner dashboard. It
+// never contacts the release host synchronously or advertises an unverified file.
+func (s *Server) downloadsPage(w http.ResponseWriter, r *http.Request) {
+	f, ready := s.setupReady()
+	d := map[string]any{
+		"Title":        "Downloads",
+		"Path":         "/downloads",
+		"Canonical":    strings.TrimRight(s.cfg.PublicURL, "/") + "/downloads",
+		"Desc":         "Download the GHMS Windows installer and set up your hotel computer.",
+		"SetupReady":   ready,
+		"SetupVersion": f.Version,
+		"SetupSize":    fmt.Sprintf("%.1f MB", float64(f.Size)/(1024*1024)),
+		"SetupURL":     setupAddress,
+	}
+	platformPolicy(w)
 	page := pageBuffers.Get().(*bytes.Buffer)
 	defer releasePage(page)
 	if e := platformPages.ExecuteTemplate(page, "index.html", d); e != nil {
