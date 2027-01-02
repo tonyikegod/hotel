@@ -1,4 +1,4 @@
-// On first visit, keep the destination field ready. Ask only on Near me.
+// Home starts nearby discovery automatically; permission remains the visitor's choice.
 // ---- finding the device
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
 const permission=()=>Promise.resolve(navigator.permissions?.query({name:'geolocation'})).catch(()=>{});
@@ -114,11 +114,11 @@ async function locate(tapped){
  work('Finding you…');help?.remove();help=null;
  if(tapped&&(await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. Only this browser tab remembers it.');
  else if(tapped)say('');
- try{me=sample(await position({good:tapped?100:500}));sharper()}
+ try{me=sample(await position({good:tapped?100:300}));sharper()}
  catch(e){
   work();if(home)box.hidden=true;
   if(e.why==='denied'){remember(false);forget()}
-  if(!asked)return say(...said); // nobody asked, so there is nothing to explain
+  if(!asked)return say(e.why==='denied'?'Location is off. Allow it in your browser settings, or enter a town.':whyNot(e.why))
   trouble(e.why==='denied'?'Location is off. Enter a hotel or town instead.':whyNot(e.why));
   if(e.why==='denied')permission().then(p=>{if(p)p.onchange=()=>{if(p.state==='granted'&&help)locate(true)}});
   return;
@@ -182,7 +182,7 @@ async function show(changed){
  work();
  if(r.abroad){forget();box.hidden=true;return asked?trouble('You seem to be outside Nigeria, and all our hotels are in Nigeria.'):say(...said)}
  if(r.location_uncertain&&!r.around){forget();box.hidden=true;showcase({hotels:[]});
-  if(!asked)return say(...said);
+  if(!asked)return say('Your device only knows your location roughly. '+(r.in?'Estimated region: '+r.in.name+'. ':'')+'Enter your town or tap Near me to try again.');
   const old=Date.now()-me.measuredAt>12e4;
   trouble(old?'Your location is a few minutes old, so you may have moved.':'This device only knows roughly where you are, to within about '+away(me.accuracy)+'. That is too rough to say which hotels are close.');
   hint.append(r.in?'You are in '+r.in.name+'. ':phone()?'Go outside or near a window and try again, or type your town.':'Type your town, or use a phone.');
@@ -272,14 +272,14 @@ function fill(r,changed){
  if(!list.length&&!r.around&&(want.has.length||want.max)){ // nothing with that: say so, and keep the filters to tap off
   q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=q('.n-around').hidden=true;q('.n-more').replaceChildren();q('.n-next').hidden=true;
   q('#nearest-title').textContent='No hotel near you '+(want.has.length?'says it has '+wantWords():'gives a price that low');
-  const off=q('.n-rough');off.hidden=false;off.textContent='We only count hotels whose place on the map we have checked'+(want.has.length?' and that say they have it':'')+'. Tap a filter to take it off.';
+  const off=q('.n-rough');off.hidden=false;off.textContent=(area?'Your location: '+area+'. ':'')+'We only count hotels whose place on the map we have checked'+(want.has.length?' and that say they have it':'')+'. Tap a filter to take it off.';
   const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url+(want.has.length?'?has='+want.has.join(','):'');more.textContent=want.has.length?'See hotels in '+r.in.name+' with '+wantWords()+' →':all(r.in).textContent+' →'}
   box.hidden=false;box.classList.remove('waiting');showcase({hotels:[]});if(!changed&&asked){say('');el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
   return;
  }
  if(!list.length&&!r.around){
   box.hidden=true;showcase({hotels:[]});
-  if(!asked)return say(...said);
+  if(!asked)return say(area?'Your location: '+area+'. No checked hotel positions here yet.':'No checked hotel positions near you yet. Enter a town or try again.');
   say(...(area?['You are '+area+'. ']:[]),...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
  }
@@ -305,9 +305,10 @@ function fill(r,changed){
  const off=q('.n-rough');off.hidden=!rough&&!area;
  off.textContent=(area?'You are '+area+'. ':'')+(rough?'Your position is right to about '+away(me.accuracy)+(list.length?me.accuracy>500?', so we can’t say which hotel is closest. ':', so each distance can be off by that much. ':'. '):'')+(want.max&&list.some(h=>!h.from_price_kobo)?'Hotels without a price haven’t told us one. ':'');
  if(area){const by=make('small','Map: '+(r.location.sources?.join(', ')||'OpenStreetMap'));off.append(by)}
+ if(!asked&&area)say('Your location: '+area+'.');
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
-  say('');
+  say(area?'Your location: '+area+'.':'');
   el('nearest-title').focus({preventScroll:true});
   // the slides are what they came for: keep them in view, else go to the list
   const show=document.querySelector('.near-show.on');(show||box).scrollIntoView({block:show?'nearest':'start'});
@@ -455,15 +456,33 @@ if(!home)return;
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
 if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};if(sent[4]?.has)want=sent[4];box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
 const had=kept();
-// An expired or missing reading requires a new deliberate tap, even if the
-// browser previously granted permission. Only a fresh session can refine.
-if(!had){box.hidden=true;remember(false);return}
-permission().then(async p=>{
+// Keep the default search available. On the home page only, refresh granted
+// permission automatically; request undecided permission once per tab. A
+// denied permission cannot be reopened by script: the visitor can try again
+// after changing the browser setting. Never scroll on the automatic path.
+permission().then(p=>{
  if(busy||asked)return;
- if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
- me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2],measuredAt:had.p[3]};if(had.want?.has)want=had.want;fill(had.r);
- if(p?.state!=='granted')return;
- moved();
+ if(p?.state==='denied'){
+  forget();remember(false);box.hidden=true;
+  return say('Location is off. Allow it in your browser settings, or enter a town.');
+ }
+ if(had&&(!p||p.state==='granted')){
+  me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2],measuredAt:had.p[3]};if(had.want?.has)want=had.want;fill(had.r);
+  if(p?.state==='granted')moved();
+  return;
+ }
+ box.hidden=true;forget();remember(false);
+ if(!window.isSecureContext||!navigator.geolocation)return;
+ // Don't interrupt someone already entering a destination.
+ if(document.querySelector('input[name=q]')?.value.trim())return;
+ if(p?.state!=='granted'){
+  try{
+   if(sessionStorage.getItem('near-permission-requested'))return;
+   sessionStorage.setItem('near-permission-requested','1');
+  }catch{}
+  say('Allow your browser to share your location to see nearby hotels, or enter a town.');
+ }
+ locate(false);
 });
 })();
 // The saved home page (sw.js) was made for the other answer.

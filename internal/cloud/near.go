@@ -162,7 +162,13 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 			// Never infer a neighbourhood from hotel stock. Use named polygons
 			// when available, or a clearly approximate town suggestion.
 			if indexed := indexedGeographyAt(); indexed != nil {
-				out.Location, _ = indexed.locate(r.Context(), lat, lng, accuracy)
+				var err error
+				out.Location, err = indexed.locate(r.Context(), lat, lng, accuracy)
+				if err != nil {
+					// A temporary index read failure must not discard the
+					// independent, smaller OSM boundary file.
+					out.Location = offlineBoundaries().locate(lat, lng, accuracy)
+				}
 			} else {
 				ix := offlineBoundaries()
 				out.Location = ix.locate(lat, lng, accuracy)
@@ -267,7 +273,7 @@ func (s *Server) hotelsAroundMapped(ctx context.Context, loc *mappedLocation, ha
 	// never determines a visitor's neighbourhood. A wider region is labelled
 	// with its own name, not the visitor's more specific locality.
 	seen := map[string]bool{}
-	for _, name := range []string{loc.Neighbourhood, loc.Town} {
+	for _, name := range []string{loc.Neighbourhood, loc.LocalAdmin, loc.Town} {
 		key := guide.Key(name)
 		if key == "" || seen[key] {
 			continue

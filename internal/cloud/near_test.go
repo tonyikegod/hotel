@@ -230,6 +230,24 @@ func TestNearAccuracyUsesTownBeforeStock(t *testing.T) {
 	}
 }
 
+// An independently detected ward is useful even where the town is
+// only recorded as Enugu. The hotel address does not decide the ward.
+func TestNearUsesMappedWardBeforeBroadTown(t *testing.T) {
+	s, _ := guideServer(t)
+	for i, area := range []string{"Trans Ekulu", "Emene", "New Haven"} {
+		name := fmt.Sprintf("Ward test stay %d", i)
+		if _, err := s.guide.DB.Exec(`INSERT INTO hotels(source_hash,import_id,source,source_id,name,name_key,state,city,address,address_ok,lifecycle,created_at,updated_at) VALUES('h',1,'t',?,?,?,'Enugu','Enugu',?,1,'published','x','x')`, name, name, strings.ToLower(name), area); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ward := range []string{"Trans Ekulu", "Emene"} {
+		out := s.hotelsAroundMapped(context.Background(), &mappedLocation{State: "Enugu", Town: "Enugu", LocalAdmin: ward}, 0)
+		if out == nil || out.Name != ward || out.Total != 1 {
+			t.Fatalf("expected the mapped ward %q, got %+v", ward, out)
+		}
+	}
+}
+
 // The road reaches directory hotels too, but only to an approved position,
 // and only when the road really starts and ends at the two places.
 func TestRoadToDirectoryHotels(t *testing.T) {
@@ -430,11 +448,14 @@ func TestHomePictureWaitsForTheVisitor(t *testing.T) {
 }
 
 // A new visit must not ask for location. Keep the explicit Near me path.
-func TestNearbyWaitsForTap(t *testing.T) {
+func TestNearbyStartsOnHome(t *testing.T) {
 	s, _ := guideServer(t)
 	js := get(s, asset("near.js")).Body.String()
-	if strings.Contains(js, "locate('auto')") || strings.Contains(js, "locate(false)") || !strings.Contains(js, "near.onclick=()=>locate(true)") {
-		t.Error("location needs a deliberate tap")
+	if !strings.Contains(js, "if(!home)return") || !strings.Contains(js, "locate(false)") || !strings.Contains(js, "near.onclick=()=>locate(true)") {
+		t.Error("home must start nearby discovery automatically, with a manual retry")
+	}
+	if !strings.Contains(js, "near-permission-requested") || !strings.Contains(js, "p?.state==='denied'") {
+		t.Error("automatic discovery must respect the browser permission and avoid repeated prompts")
 	}
 	css, err := platform.ReadFile("platform_web/near.css")
 	if err != nil {
