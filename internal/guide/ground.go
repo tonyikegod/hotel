@@ -87,7 +87,7 @@ func (g *Store) land(ctx context.Context) (*land, error) {
 	if g.lands != nil && g.lands.read == read && read != "" {
 		return g.lands, nil
 	}
-	rows, err := g.DB.QueryContext(ctx, `SELECT name,kind,hotel,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,2) ORDER BY rowid`)
+	rows, err := g.DB.QueryContext(ctx, `SELECT name,kind,hotel,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,2,3) ORDER BY rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +158,12 @@ func (l *land) slipped(k string) string {
 	return best
 }
 
+// BesidePlace says whether a question asks for what is near somewhere.
+func BesidePlace(q string, p Plan) bool {
+	words, _, beside := asksPlace(q, p)
+	return beside && len(words) > 0
+}
+
 // asksPlace gives the place's words when a question asks for a place: words
 // after "in", "near" and so on, or nothing but the words themselves. whole has
 // the town or state too, which may be part of the name: "Katsina-Ala".
@@ -223,6 +229,9 @@ func (g *Store) Ground(ctx context.Context, q string, l Listing, which WhichArea
 			break
 		}
 	}
+	if len(land.at[k]) == 0 {
+		k = strings.TrimSuffix(k, "busstop")
+	}
 	if len(k) < 3 || plainKinds[k] {
 		return nil, nil
 	}
@@ -238,7 +247,7 @@ func (g *Store) Ground(ctx context.Context, q string, l Listing, which WhichArea
 			no, ok := f.words[x]
 			known = known && ok && !f.glued[no]
 		}
-		if known || len(land.at[k]) == 0 {
+		if known || len(land.at[k])+len(land.begin[k]) == 0 {
 			return nil, nil
 		}
 	}
@@ -277,7 +286,7 @@ func (g *Store) Ground(ctx context.Context, q string, l Listing, which WhichArea
 	var found []Ground
 next:
 	for _, s := range all[:min(len(all), 60)] {
-		x := Ground{Name: s.name, Kind: cmpOr(Landmarks[s.kind], areaSaid[s.kind], "Place"), Lat: float64(s.lat) / 1e6, Lng: float64(s.lng) / 1e6, Area: s.area, Meant: meant}
+		x := Ground{Name: s.name, Kind: cmpOr(Landmarks[s.kind], stops[s.kind], areaSaid[s.kind], "Place"), Lat: float64(s.lat) / 1e6, Lng: float64(s.lng) / 1e6, Area: s.area, Meant: meant}
 		for _, o := range found { // one place drawn twice, by two maps
 			if Key(o.Name) == Key(x.Name) && Km(o.Lat, o.Lng, x.Lat, x.Lng) < 5 {
 				continue next

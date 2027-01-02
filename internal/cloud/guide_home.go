@@ -135,6 +135,7 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 			}
 		}
 	}
+	d["Lost"] = on == nil && guide.BesidePlace(q.Get("q"), p.Plan)
 	s.findMap(ctx, d, f, p)
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
 	if p.Total > 0 && !p.Close && d["SpotNear"] == nil { // some of them are shown above

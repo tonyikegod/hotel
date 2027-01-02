@@ -3,6 +3,7 @@ package guide
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -115,15 +116,22 @@ func (g *Store) SpotAsked(ctx context.Context, q string, p Plan) (Known, bool) {
 	if like == "" { // "near Ikeja": a town, not a landmark
 		return Known{}, false
 	}
-	list, err := g.rows(ctx, `SELECT name,name_key k,kind,lat_e6,lng_e6 FROM map_places WHERE hotel=0 AND CASE WHEN ?1 THEN kind='aerodrome' ELSE instr(name_key,?2)>0 END LIMIT 2000`, airport, like)
+	list, err := g.rows(ctx, `SELECT name,name_key k,kind,hotel,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,3) AND CASE WHEN ?1 THEN kind='aerodrome' ELSE instr(name_key,?2)>0 END LIMIT 2000`, airport, like)
 	if err != nil {
 		return Known{}, false
 	}
-	var found, whole []Known // whole has every word in its own name
+	var found, whole, stop []Known // whole has every word in its own name
+	said := strings.TrimSuffix(" "+strings.Join(slices.DeleteFunc(slices.Clone(words), func(x string) bool { return placed[x] }), " "), " bus stop") + " "
 	for _, x := range list {
 		k := " " + strings.Join(plain(x["k"].(string)), " ") + " "
 		s := Known{Name: x["name"].(string), Lat: float64(x["lat_e6"].(int64)) / 1e6, Lng: float64(x["lng_e6"].(int64)) / 1e6}
 		if p.State != "" && nearestState(s.Lat, s.Lng) != p.State {
+			continue
+		}
+		if x["hotel"].(int64) == 3 { // hundreds of stops have a town or a street in their name: only its own name will do
+			if strings.TrimSuffix(strings.TrimSuffix(k, " "), " bus stop")+" " == said {
+				stop = append(stop, s)
+			}
 			continue
 		}
 		all, own := true, true
@@ -154,6 +162,9 @@ func (g *Store) SpotAsked(ctx context.Context, q string, p Plan) (Known, bool) {
 		if len(big) > 0 {
 			found = big
 		}
+	}
+	if len(found) == 0 {
+		found = stop
 	}
 	if len(found) == 0 {
 		return Known{}, false
