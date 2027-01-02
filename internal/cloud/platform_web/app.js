@@ -224,8 +224,11 @@ function hearts(node){
 document.querySelectorAll('.cards .stay,.g-card,#seen-here').forEach(hearts);
 document.querySelectorAll('.cards .stay').forEach(node=>{
  // WhatsApp, with the hotel's place on the map too (T110); without this script, the link alone
- const {lat,lng,link}=node.dataset;
- node.querySelector('.share').href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
+ const {lat,lng}=node.dataset,share=node.querySelector('.share');
+ if(!share)return;
+ const link=node.dataset.link||new URL(share.href).searchParams.get('text');
+ if(!link)return;
+ share.href='https://wa.me/?text='+encodeURIComponent('*'+node.querySelector('h3').textContent.replaceAll('*','')+'*\n'+node.querySelector('.where').textContent.split(' · ')[0].trim()+'\nMap: https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'\nMore: '+link);
 });
 
 // The row of days opens on the guest's own day.

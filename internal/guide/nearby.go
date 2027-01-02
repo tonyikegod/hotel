@@ -153,6 +153,63 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 	return nil, nil
 }
 
+// AroundTown is the conservative fallback when the map only has centre pins.
+// It selects a geographically unambiguous town before checking hotel stock;
+// the result is an approximate search suggestion, never a boundary claim.
+func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, accuracy float64, limit int) (*Around, error) {
+	if state == "" || accuracy <= 0 || accuracy > 500 || math.IsNaN(accuracy) || math.IsInf(accuracy, 0) {
+		return nil, nil
+	}
+	type candidate struct {
+		name, key, state string
+		km               float64
+	}
+	var first, second candidate
+	first.km, second.km = math.Inf(1), math.Inf(1)
+	for _, p := range Places {
+		next := candidate{p.City, Key(p.City), p.State, Km(lat, lng, p.Lat, p.Lng)}
+		if next.key == first.key && next.state == first.state {
+			continue
+		}
+		if next.km < first.km {
+			second, first = first, next
+		} else if next.km < second.km {
+			second = next
+		}
+	}
+	// A different candidate could be nearer within the reported uncertainty.
+	// The conservative 25 km limit is not a town boundary.
+	if first.state != state || first.km+accuracy/1000 > 25 || second.km-first.km <= 2*accuracy/1000 || len(first.key) < 3 {
+		return nil, nil
+	}
+	out, err := g.addressed(ctx, first.state, "\""+first.key+"\"", clampLimit(limit))
+	if err != nil || out.Total == 0 {
+		return nil, err
+	}
+	out.Name, out.State, out.Words = first.name, first.state, first.key
+	return &out, nil
+}
+
+// AroundMapped searches only the locality identified by polygon containment.
+// A lack of matching hotels is not evidence for a different locality.
+func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limit int) (*Around, error) {
+	key, townKey := Key(name), Key(town)
+	if state == "" || len(key) < 3 || (anywhere[key] && (townKey == "" || townKey == key)) {
+		return nil, nil
+	}
+	match, words := `"`+key+`"`, key
+	if anywhere[key] {
+		match += ` AND "` + townKey + `"`
+		words += " " + townKey
+	}
+	out, err := g.addressed(ctx, state, match, clampLimit(limit))
+	if err != nil || out.Total == 0 {
+		return nil, err
+	}
+	out.Name, out.State, out.Words = name, state, words
+	return &out, nil
+}
+
 // namedArea is a town or neighbourhood of our map.
 type namedArea struct {
 	name, key, kind string

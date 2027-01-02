@@ -30,10 +30,10 @@ async function position({good=300}={}){
    if(!exact)return closer();
    if(left)return;
    if(best)return end(ok,best);
-   const why=last;ask({enableHighAccuracy:false,timeout:5000,maximumAge:18e5},()=>end(best?ok:no,best||{why}));
+   const why=last;ask({enableHighAccuracy:false,timeout:5000,maximumAge:0},()=>end(best?ok:no,best||{why}));
   };
   const closer=()=>{if(exact)return;exact=true;ask({enableHighAccuracy:true,timeout:20000,maximumAge:60000},done)};
-  ask({enableHighAccuracy:false,timeout:10000,maximumAge:good<300?0:300000},done);
+  ask({enableHighAccuracy:false,timeout:10000,maximumAge:good<300?0:60000},done);
   if(allowed)after(4000,closer);
   else if(may)may.onchange=()=>may.state==='granted'&&after(4000,closer); // not while its question is still open
   after(allowed?40000:90000,()=>end(best?ok:no,best||{why:allowed?'timeout':'unanswered'})); // some browsers never answer at all
@@ -66,7 +66,8 @@ const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<995
 const naira=k=>'₦'+Math.floor(k/100).toLocaleString('en-NG');
 const hotels=n=>n===1?'1 hotel':n.toLocaleString('en-NG')+' hotels';
 const FAR=50000; // metres: past this, "near you" would not be true
-let help,me,list=[],page=1,busy=false,view,chosen=0,hush=false; // hush: look again without a sign of it
+let help,me,list=[],page=1,busy=false,view,chosen=0,hush=false;
+const sample=p=>({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,measuredAt:p.timestamp}); // hush: look again without a sign of it
 
 const say=(...x)=>hint.replaceChildren(...x);
 // asked: somebody tapped. While it looks by itself the button stays as it is,
@@ -103,7 +104,7 @@ async function locate(tapped){
  work('Finding you…');help?.remove();help=null;
  if(tapped&&(await permission())?.state==='prompt')say('Your browser will ask to share your location. Choose Allow. Only this browser tab remembers it.');
  else if(tapped)say('');
- try{me=(await position({good:tapped?300:3000})).coords;sharper()}
+ try{me=sample(await position({good:tapped?100:500}));sharper()}
  catch(e){
   work();if(home)box.hidden=true;
   if(e.why==='denied'){remember(false);forget()}
@@ -118,7 +119,7 @@ async function locate(tapped){
 // Search and the directory show the answer on the home page. The position goes
 // there in this tab's own memory and is wiped as it is read: never an address.
 function hop(){
- try{sessionStorage.setItem('here',JSON.stringify([me.latitude,me.longitude,me.accuracy,Date.now()]));location.assign('/#nearest')}
+ try{sessionStorage.setItem('here',JSON.stringify([me.latitude,me.longitude,me.accuracy,me.measuredAt]));location.assign('/#nearest')}
  catch{location.assign('/find?lat='+me.latitude.toFixed(2)+'&lng='+me.longitude.toFixed(2))}
  setTimeout(work,8000);
 }
@@ -131,10 +132,10 @@ function sharper(){
  const once=n=>{
   if(!me||me.accuracy<=EXACT||n>2||mine!==sharp)return;
   navigator.geolocation.getCurrentPosition(p=>{
-   if(mine!==sharp)return;const c=p.coords;
+   if(mine!==sharp)return;const c=sample(p);
    if(c.accuracy<me.accuracy*.7){
     const moved=Math.hypot((c.latitude-me.latitude)*111320,(c.longitude-me.longitude)*111320*Math.cos(me.latitude*Math.PI/180));
-    const was=me;me=c;if(home&&!busy&&(moved>10||was.accuracy>1000&&c.accuracy<=1000))quietly(show);
+    const was=me;me=c;if(home&&!busy&&(moved>10||was.accuracy>500&&c.accuracy<=500||c.accuracy<was.accuracy*.5))quietly(show);
    }
    once(n+1);
   },()=>once(n+1),{enableHighAccuracy:true,timeout:25000,maximumAge:0});
@@ -148,7 +149,7 @@ async function ask(n){
  const wait=window.AbortSignal?.timeout?{signal:AbortSignal.timeout(20000)}:{};
  for(let i=0;;i++){
   try{
-   const res=await fetch('/api/nearest',{method:'POST',body:new URLSearchParams({...at(),page:n}),...wait});
+   const res=await fetch('/api/nearest',{method:'POST',body:new URLSearchParams({...at(),accuracy:String(me.accuracy),age_ms:String(Math.max(0,Date.now()-me.measuredAt)),page:n}),...wait});
    if(res.ok)return await res.json();
    if(res.status<500)throw {stop:true,busy:res.status===429};
    throw 0;
@@ -173,13 +174,13 @@ async function show(){
 // it at once instead of looking all over again. It is in this tab's own
 // memory only, and gone when the tab is closed. A new look is taken only when
 // the device says it has moved.
-const KEEP=12*36e5,OLD=10*6e4;let looked=0;
-function keep(r){try{sessionStorage.setItem('nearby',JSON.stringify({p:[me.latitude,me.longitude,me.accuracy],at:Date.now(),r}))}catch{}}
+const KEEP=2*6e4;let looked=0;
+function keep(r){try{sessionStorage.setItem('nearby',JSON.stringify({p:[me.latitude,me.longitude,me.accuracy,me.measuredAt],at:Date.now(),r}))}catch{}}
 function forget(){try{sessionStorage.removeItem('nearby')}catch{}}
 function kept(){
  try{
   const k=JSON.parse(sessionStorage.getItem('nearby')),age=Date.now()-k.at;
-  if(age>=0&&age<KEEP&&k.p.every(Number.isFinite)&&Array.isArray(k.r.hotels))return k;
+  if(age>=0&&age<KEEP&&k.p.length===4&&Date.now()-k.p[3]>=0&&Date.now()-k.p[3]<KEEP&&k.p.every(Number.isFinite)&&Array.isArray(k.r.hotels)&&k.r.area_aware)return k;
  }catch{}
  forget();
 }
@@ -190,8 +191,8 @@ const between=(a,b)=>Math.hypot((a.latitude-b.latitude)*111320,(a.longitude-b.lo
 function moved(){
  looked=Date.now();
  navigator.geolocation?.getCurrentPosition(async p=>{
-  const c=p.coords,was=me;if(busy||!was)return;
-  if(between(c,was)<=Math.max(500,c.accuracy+was.accuracy)&&!(was.accuracy>1000&&c.accuracy<was.accuracy/3))return;
+  const c=sample(p),was=me;if(busy||!was)return;
+  if(between(c,was)<=Math.max(100,c.accuracy+was.accuracy)&&!(was.accuracy>500&&c.accuracy<=500)&&Date.now()-was.measuredAt<KEEP)return;
   me=c;const before=list;await quietly(show);
   if(list===before)me=was;else sharper(); // it didn't load: what they see is still for the old place
  },()=>{},{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
@@ -221,17 +222,22 @@ for(const b of document.querySelectorAll('.n-send')){
 
 // ---- the answer
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
+function detected(r){
+ const a=r.location;if(!a)return '';
+ const labels=[...new Set([a.neighbourhood||a.local_admin,a.town,a.lga,a.state].filter(Boolean))].join(', ');
+ return a.estimated?'Near '+a.estimated+' (estimated), '+labels:labels;
+}
 function fill(r){
- const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000;
+ const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>1000,area=detected(r);
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
  if(!list.length&&!r.around){
   box.hidden=true;showcase({hotels:[]});
   if(!asked)return say(...said);
-  say(...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
+  say(...(area?['Mapped location: '+area+'. ']:[]),...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
  }
  q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=!list.length;
- q('#nearest-title').textContent=list.length?'Nearest hotel to you':'Hotels in '+r.around.name;
+ q('#nearest-title').textContent=list.length?'Nearest hotel to you':(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name;
  if(list.length){
   top(list[0]);
   q('.n-more').replaceChildren(...list.slice(1).map(h=>row(h,list.indexOf(h))));
@@ -241,7 +247,7 @@ function fill(r){
  const a=q('.n-around');a.hidden=!r.around;
  if(r.around){
   const n=r.around.name;
-  a.querySelector('h3').textContent=list.length?'Also in '+n:'';a.querySelector('h3').hidden=!list.length;
+  a.querySelector('h3').textContent=list.length?(r.area_aware?'Also around ':'Also in ')+n:'';a.querySelector('h3').hidden=!list.length;
   a.querySelector('p').textContent='We haven’t checked where '+(r.around.total===1?'this hotel is':'these '+hotels(r.around.total)+' are')+' on the map, so we can’t say how far '+(r.around.total===1?'it is.':'they are.')+(list.length?' One may be closer.':' They are listed here by address.');
   a.querySelector('ul').replaceChildren(...r.around.hotels.map(h=>row(h)));
   const m=a.querySelector('a.n-there');m.href=r.around.url;m.textContent='See every hotel in '+n+' →';
@@ -249,12 +255,11 @@ function fill(r){
  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url;more.textContent=all(r.in).textContent+' →'}
  box.hidden=false;box.classList.remove('waiting');
  showcase(r);
- const off=q('.n-rough');off.hidden=!rough;
- if(rough)off.textContent='Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.';
+ const off=q('.n-rough');off.hidden=!rough&&!area;
+ off.textContent=area?'Mapped location: '+area+' ('+(r.location.sources?.join(' / ')||'OpenStreetMap')+').':rough?'Your device shared only a rough position, to within about '+away(me.accuracy)+'. Distances can be wrong by that much.':'';
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
-  if(asked==='auto'){mapWhenSeen();return} // it looked by itself: the slides rise in place, the page doesn't jump
   el('nearest-title').focus({preventScroll:true});
   // the slides are what they came for: keep them in view, else go to the list
   const show=document.querySelector('.near-show.on');(show||box).scrollIntoView({block:show?'nearest':'start'});
@@ -273,7 +278,7 @@ function showcase(r){
  if(!all.length){fig.classList.remove('on');return}
  const wrap=make('div',null,'n-slides'),track=make('ul'),dots=make('p',null,'n-dots');
  wrap.setAttribute('role','region');wrap.setAttribute('aria-roledescription','carousel');
- wrap.setAttribute('aria-label',near.length?'Hotels near you':'Hotels in '+r.around.name);
+ wrap.setAttribute('aria-label',near.length?'Hotels near you':(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name);
  all.forEach((h,i)=>{
   const li=make('li'),a=link('',h.url,'n-slide'),txt=make('span',null,'n-cap'),feats=make('span',null,'n-feats');
   li.setAttribute('aria-label',(i+1)+' of '+all.length);
@@ -287,7 +292,7 @@ function showcase(r){
   a.append(txt);li.append(a);track.append(li);
   const dot=make('button');dot.type='button';dot.setAttribute('aria-label','Show '+h.name);dot.onclick=()=>{stop();go(i)};dots.append(dot);
  });
- const label=make('span',near.length?'Hotels near you':'Hotels in '+r.around.name,'n-label');
+ const label=make('span',near.length?'Hotels near you':(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name,'n-label');
  const prev=make('button','‹','n-prev'),next=make('button','›','n-next2');prev.type=next.type='button';prev.setAttribute('aria-label','Previous hotel');next.setAttribute('aria-label','Next hotel');
  wrap.append(track,label,dots);if(all.length>1)wrap.append(prev,next);else dots.hidden=true;
  fig.append(wrap);fig.classList.add('on');
@@ -399,17 +404,16 @@ near.onclick=()=>locate(true);
 if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
-if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
+if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
 const had=kept();
-// A position deliberately picked in this tab can be reused. A permission
-// setting on its own never starts a new location request.
+// An expired or missing reading requires a new deliberate tap, even if the
+// browser previously granted permission. Only a fresh session can refine.
 if(!had){box.hidden=true;remember(false);return}
 permission().then(async p=>{
  if(busy||asked)return;
  if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
- me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2]};fill(had.r);
+ me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2],measuredAt:had.p[3]};fill(had.r);
  if(p?.state!=='granted')return;
- if(Date.now()-had.at>OLD&&!busy)await quietly(show);
  moved();
 });
 })();

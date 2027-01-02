@@ -186,6 +186,48 @@ func TestNearWithoutPositions(t *testing.T) {
 	}
 }
 
+// The browser supplies accuracy and age. Inventory must never determine the
+// visitor's neighbourhood: the fallback is a broad, estimated town.
+func TestNearAccuracyUsesTownBeforeStock(t *testing.T) {
+	s, _ := guideServer(t)
+	for i, area := range []string{"Trans Ekulu", "New Haven", "New Haven", "New Haven"} {
+		name := fmt.Sprintf("Example Enugu Stay %d", i)
+		if _, err := s.guide.DB.Exec(`INSERT INTO hotels(source_hash,import_id,source,source_id,name,name_key,state,city,address,address_ok,lifecycle,created_at,updated_at) VALUES('h',1,'t',?,?,?,'Enugu','Enugu',?,1,'published','x','x')`, name, name, strings.ToLower(name), area); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Synthetic centre pins deliberately exercise the old inventory-dependent
+	// fall-through. They do not describe real neighbourhood boundaries.
+	if err := s.guide.KeepPlaces(context.Background(), "v", []guide.MapPlace{{Name: "Trans Ekulu", Kind: "neighbourhood", Lat: 6.44132, Lng: 7.49883}, {Name: "New Haven", Kind: "neighbourhood", Lat: 6.442, Lng: 7.499}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		accuracy, age string
+		wantTown      bool
+	}{
+		{"20", "1000", true},
+		{"500", "0", true},
+		{"501", "1000", false},
+		{"20", "120001", false},
+		{"NaN", "0", false},
+		{"0", "0", false},
+		{"20", "invalid", false},
+	} {
+		w := post(s, "/api/nearest", url.Values{"lat": {"6.44132"}, "lng": {"7.49883"}, "accuracy": {tt.accuracy}, "age_ms": {tt.age}})
+		var a nearReply
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &a) != nil || !a.AreaAware {
+			t.Fatalf("accuracy %s age %s: %d %s", tt.accuracy, tt.age, w.Code, w.Body.String())
+		}
+		if tt.wantTown {
+			if a.Around == nil || a.Around.Name != "Enugu" || a.Around.Total != 4 {
+				t.Fatalf("expected broad Enugu suggestion, not another neighbourhood: %+v", a.Around)
+			}
+		} else if a.Around != nil || a.Area != nil {
+			t.Fatalf("invalid or stale reading must not identify a place: %+v", a)
+		}
+	}
+}
+
 // The road reaches directory hotels too, but only to an approved position,
 // and only when the road really starts and ends at the two places.
 func TestRoadToDirectoryHotels(t *testing.T) {

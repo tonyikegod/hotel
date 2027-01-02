@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 
 	"hms/internal/guide"
 )
@@ -55,6 +56,9 @@ type nearReply struct {
 	Around *nearAround `json:"around,omitempty"`
 	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
 	Abroad bool        `json:"abroad,omitempty"`
+	// True for clients that supplied a measured accuracy, even if unknown.
+	AreaAware bool            `json:"area_aware,omitempty"`
+	Location  *mappedLocation `json:"location,omitempty"`
 }
 
 // nearAround is hotels found by their address, because nobody has checked
@@ -90,7 +94,11 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		s.did(r, "Used my location", "", 0)
 	}
 	lat, lng := float64(a)/1e6, float64(b)/1e6
-	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng)}
+	accuracyText := r.PostFormValue("accuracy")
+	accuracy, accuracyErr := strconv.ParseFloat(accuracyText, 64)
+	age, ageErr := strconv.ParseInt(r.PostFormValue("age_ms"), 10, 64)
+	known := accuracyErr == nil && !math.IsNaN(accuracy) && !math.IsInf(accuracy, 0) && accuracy > 0 && ageErr == nil && age >= 0 && age <= 120000
+	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng), AreaAware: accuracyText != ""}
 	if out.Abroad { // the closest hotel to London is no help to anyone
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -101,8 +109,25 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if guideOn() && page == 1 {
-		out.Area = s.areaOf(r.Context(), lat, lng)
-		out.Around = s.hotelsAround(r.Context(), lat, lng)
+		if !out.AreaAware { // older clients: preserve the existing API contract
+			out.Area = s.areaOf(r.Context(), lat, lng)
+			out.Around = s.hotelsAround(r.Context(), lat, lng)
+		} else if known && accuracy <= 500 {
+			// Never infer a neighbourhood from hotel stock. Use named polygons
+			// when available, or a clearly approximate town suggestion.
+			if indexed := indexedGeographyAt(); indexed != nil {
+				out.Location, _ = indexed.locate(r.Context(), lat, lng, accuracy)
+			} else {
+				ix := offlineBoundaries()
+				out.Location = ix.locate(lat, lng, accuracy)
+				if out.Location == nil && len(ix) == 0 {
+					out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy)
+				}
+			}
+			if out.Location != nil {
+				out.Around = s.hotelsAroundMapped(r.Context(), out.Location)
+			}
+		}
 	}
 	for _, h := range out.Hotels {
 		if h.Book {
@@ -118,6 +143,62 @@ func (s *Server) hotelsAround(ctx context.Context, lat, lng float64) *nearAround
 	x, err := s.guide.Around(ctx, lat, lng, s.stateAt(lat, lng), 6)
 	if err != nil {
 		s.log.Error("hotels around", "err", err) // never the position
+	}
+	if err != nil || x == nil {
+		return nil
+	}
+	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+	for _, c := range x.Hotels {
+		out.Hotels = append(out.Hotels, listedNear(c))
+	}
+	return out
+}
+
+// hotelsAroundTown never tries a different neighbourhood just because it has
+// more hotels. The town is an estimate until verified polygons are installed.
+func (s *Server) hotelsAroundTown(ctx context.Context, lat, lng, accuracy float64) *nearAround {
+	x, err := s.guide.AroundTown(ctx, lat, lng, s.stateAt(lat, lng), accuracy, 6)
+	if err != nil {
+		s.log.Error("hotels around town", "err", err)
+	}
+	if err != nil || x == nil {
+		return nil
+	}
+	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+	for _, c := range x.Hotels {
+		out.Hotels = append(out.Hotels, listedNear(c))
+	}
+	return out
+}
+
+// Match the source's state name against the directory's canonical state names.
+func mappedState(name string) string {
+	name = strings.TrimSpace(name)
+	if strings.EqualFold(name, "Federal Capital Territory") || strings.EqualFold(name, "Abuja Federal Capital Territory") {
+		return "FCT"
+	}
+	if strings.HasSuffix(strings.ToLower(name), " state") {
+		name = strings.TrimSpace(name[:len(name)-6])
+	}
+	for _, p := range guide.Places {
+		if strings.EqualFold(p.State, name) {
+			return p.State
+		}
+	}
+	return ""
+}
+
+func (s *Server) hotelsAroundMapped(ctx context.Context, loc *mappedLocation) *nearAround {
+	name := loc.Neighbourhood
+	if name == "" {
+		name = loc.Town
+	}
+	if name == "" {
+		return nil
+	}
+	x, err := s.guide.AroundMapped(ctx, name, loc.Town, mappedState(loc.State), 6)
+	if err != nil {
+		s.log.Error("hotels around mapped area", "err", err)
 	}
 	if err != nil || x == nil {
 		return nil
