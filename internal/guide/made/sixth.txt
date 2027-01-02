@@ -1,0 +1,44 @@
+# A sixth set, written on 2 January 2027 (T249) after the fifth was put right,
+# and scored once: 38 of 40, before the two were put right. See
+# docs/experience-audit-t249.md. Same form as questions.txt. Written by the
+# program that works on search, not by independent people.
+new|I need a room in Ilorin from tomorrow till Saturday|at=Kwara/Ilorin;in=2026-12-31;out=2027-01-02
+new|hotel in Nnewi not more than fifteen thousand|at=Anambra/Nnewi;max=15000
+new|hotels in Gboko with parking under 12k|at=Benue/Gboko;has=parking;max=11999
+new|hotel for 5 people in Warri|at=Delta/Warri;adults=5
+new|hotels in Jos 20k-30k|at=Plateau/Jos;min=20000;max=30000
+new|Katsina hotel with restaurant and wifi|at=Katsina;has=restaurant,wifi
+new|hotel in Yenagoa for 2 nights from 9 January|at=Bayelsa/Yenagoa;in=2027-01-09;out=2027-01-11
+new|abeg where I fit sleep for Onitsha|at=Anambra/Onitsha
+new|hotels in Sokoto that has generator|at=Sokoto;has=power
+new|hotel in Maitama for 1 night tonight|at=FCT/Maitama;in=2026-12-30;out=2026-12-31
+new|family hotel in Abeokuta 2 adults and 3 kids|at=Ogun/Abeokuta;adults=2;children=3
+new|hotels in Uyo around 25k|at=Akwa Ibom/Uyo;max=25000
+new|hotels near University of Nigeria Nsukka|at=Enugu/Nsukka
+new|hotels in Ogbomosho below 10k with bar|at=Oyo/Ogbomosho;has=bar;max=9999
+new|hotel in Port Harcourt GRA phase 2|at=Rivers/Port Harcourt
+new|cheap lodge in Lafia|at=Nasarawa/Lafia
+new|hotels in Gwarinpa with gym and pool|at=FCT/Gwarinpa;has=gym,pool
+new|hotel in Aba for 2 from 3rd to 5th January|at=Abia/Aba;adults=2;in=2027-01-03;out=2027-01-05
+new|hotels in Damaturu|at=Yobe/Damaturu
+new|hotel in Bauchi with a/c|at=Bauchi;has=ac
+new|hotels in Owo Ondo state|at=Ondo/Owo
+new|hotel in Ikorodu minimum 15k|at=Lagos/Ikorodu;min=15000
+new|hotels in Kaduna sunday to tuesday|at=Kaduna;in=2027-01-03;out=2027-01-05
+new|hotel in Eket close to ExxonMobil|at=Akwa Ibom/Eket
+new|hotels in Awka for a wedding on 16 January|at=Anambra/Awka;in=2027-01-16
+new|hotel in Festac with space to park|at=Lagos/Festac;has=parking
+new|hotels in Makurdi 3 rooms|at=Benue/Makurdi;rooms=3
+new|hotel in Enugu wey dey safe|at=Enugu
+new|hotels in Yola less than 20000 per night|at=Adamawa/Yola;max=19999
+new|hotels in Birnin Kebbi tommorow|at=Kebbi/Birnin Kebbi;in=2026-12-31
+new|hotels in Calabar 2 weeks from 10 January|at=Cross River/Calabar;in=2027-01-10;out=2027-01-24
+new|resort in Obudu|at=Cross River/Obudu
+new|hotel in Benin city with light and water|at=Edo/Benin City;has=power
+new|hotels in Lokoja on the 8th|at=Kogi/Lokoja
+new|hotel for 3 adults 1 child in Owerri tonight under N40,000|at=Imo/Owerri;adults=3;children=1;in=2026-12-30;max=39999
+new|hotels in Timbuktu|tell
+new|apartments in Lekki for one week from 5 January|at=Lagos/Lekki;in=2027-01-05;out=2027-01-12
+new|hotels in Zaria with good network|at=Kaduna/Zaria
+new|hotel in Suleja budget 10k to 15k|at=Niger/Suleja;min=10000;max=15000
+new|hotels in Ikeja for 2 adults, 2 rooms, 7 to 9 January, pool, under 60k|at=Lagos/Ikeja;adults=2;rooms=2;in=2027-01-07;out=2027-01-09;has=pool;max=59999

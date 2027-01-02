@@ -55,6 +55,7 @@ type finder struct {
 	towns  []townAt
 	byTown map[string][]int32 // a town's key → towns
 	states map[string]int16
+	land   *land // the map's own places, also those without hotels
 }
 
 // kindWords are words for a kind of place to stay. Asked for with a name they
@@ -150,6 +151,10 @@ func (f *finder) isRoad(w []string, i int) bool {
 
 func newFinder(ctx context.Context, g *Store, rev int64) (*finder, error) {
 	start := time.Now()
+	land, err := g.land(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := g.DB.QueryContext(ctx, `SELECT id,name,state,city,lga,address,facilities FROM hotels WHERE `+live+` ORDER BY thin,name_key,id`)
 	if err != nil {
 		return nil, err
@@ -159,6 +164,7 @@ func newFinder(ctx context.Context, g *Store, rev int64) (*finder, error) {
 	for i, s := range States {
 		f.states[Key(s)] = int16(i + 1)
 	}
+	f.land = land
 	delete(f.states, "fct")
 	f.states["abuja"] = f.stateNo("FCT")
 	type rest struct{ name, city, lga, address []string }

@@ -157,6 +157,14 @@ python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uic
 python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
 ```
 
+The public pages and the owner's dashboard have the same check, at seven sizes,
+light and dark (T250). `HMS_SHOTS=folder` keeps the pictures, `HMS_AXE=axe.min.js`
+adds the accessibility rules and `HMS_SLOW_ROUNDS=5` times the pages on a slow phone:
+
+```bash
+go test -tags uicheck ./internal/e2e -run '^TestGuestPagesBrowser$' -count=1 -v
+```
+
 It fails (and lists each screen) on console errors, sideways scrolling,
 overlapping text, tap targets under 44 px, text under 14 px, text contrast
 under 4.5:1 (3:1 for large text) in light or dark, a button or field left
@@ -2488,6 +2496,11 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
 - **Road routes (optional).** Set `HMS_ROUTE_URL` to an OSRM server to draw the road and show its length and driving time (`POST /api/route`), to registered hotels and to directory hotels with an approved position. A road that starts or ends more than 1 km from the two places is not shown. The guest's position, to about 10 m, is passed on to that server, so use one you run or trust. Without it the page shows the straight-line distance and says so.
 - **Order.** Around a guest's own position, hotels are strictly closest first, with featured ones labelled. City, state and name searches still start with up to three featured hotels.
 - **Search** understands plain words such as "hotels in Lekki". Near me looks within 25 km, then shows the closest there are.
+- **Places without a listed hotel (T249, #278).** Search used to know only places that hotels name. It now also reads the towns, villages, neighbourhoods, landmarks and bus stops of our own map, so "Hotel in Trans-Ekulu" says where Trans-Ekulu is and shows the hotels of the closest town under that town's own name.
+  - A real place is never put right into another one ("Ogui" is not Ogun). A likely slip is only offered: "Did you mean Awka?". Several places with one name are asked about, not guessed.
+  - The state comes from the file of borders when it is installed (`HMS_GEOGRAPHY_DB`, default `/var/lib/hms/geodata/nigeria-geography.db`). Without it the page says "near Benin City", and no state.
+  - *Near me* keeps the facilities and the highest price asked for. They show as buttons that can be tapped off. A reading rougher than 500 m, or older than two minutes, ranks no hotel; the state is said only when the whole circle is inside it.
+  - After the update the server reads the map once more in the background, for the bus stops. Optional files, the trial on the server and how to go back: [tools/geodata/DISCOVERY.md](tools/geodata/DISCOVERY.md).
 - **Pages.** Lists have 24 hotels a page from the server ("25–48 of 86 hotels"). The address holds the search, filters, order and page, so it can be shared. Changing a filter starts at page 1.
 - **Repeat visits.** CSS, scripts and pictures have an address with the build's fingerprint (`/platform_web/v/<build>/…`) and are kept for a year. Pages are checked on every visit and answer 304 when nothing changed, so paused bookings show at once. The service worker keeps public directory pages (25, for 7 days) and public hotel photos (80, for 30 days). It shows a saved page only when offline or after 6 seconds without an answer, under a note with the time it was saved. It never keeps hotel booking pages, sign-up, owner or staff pages, API answers, map tiles or any address with a position.
 

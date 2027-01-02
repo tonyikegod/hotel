@@ -23,6 +23,7 @@ const indexedGeoFile = "/var/lib/hms/geodata/nigeria-geography.db"
 type indexedGeography struct {
 	db    *sql.DB
 	fast  bool
+	names bool // has a table of its points' names
 	mu    sync.Mutex
 	cache map[int64]*list.Element
 	lru   list.List
@@ -61,7 +62,9 @@ func openIndexedGeography(path string) (*indexedGeography, error) {
 	}
 	var fastVersion string
 	fast := db.QueryRow("SELECT v FROM meta WHERE k='fast_geometry_version'").Scan(&fastVersion) == nil && fastVersion == "1"
-	return &indexedGeography{db: db, fast: fast, cache: make(map[int64]*list.Element)}, nil
+	var namesVersion string
+	names := db.QueryRow("SELECT v FROM meta WHERE k='names_version'").Scan(&namesVersion) == nil && namesVersion == "1"
+	return &indexedGeography{db: db, fast: fast, names: names, cache: make(map[int64]*list.Element)}, nil
 }
 
 func indexedGeographyAt() *indexedGeography {

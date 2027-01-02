@@ -1,7 +1,9 @@
 package cloud
 
 import (
+	"cmp"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -75,6 +77,24 @@ func (s *Server) placesLike(r *http.Request, q string) (out []guide.Suggestion) 
 				return []guide.Suggestion{{Name: stateSaid(p.State), Where: "Whole state · " + hotelsN(count[p.State]), URL: stateURL(p.State), Kind: "state"}}
 			}
 			return []guide.Suggestion{{Name: p.Town, Where: "Town in " + stateSaid(p.State), URL: townURL(p.State, p.Town), Kind: "town"}}
+		}
+	}
+	// A place the map knows, where we list no hotel yet: the answer then says
+	// where it is and which towns are close (#278).
+	if len(towns) == 0 && len(out) == 0 {
+		found, err := s.guide.PlacesLike(r.Context(), k, borders, 2)
+		if err != nil {
+			s.log.Error("places for the search box", "err", err)
+		}
+		for _, x := range found {
+			where, look := x.Kind, "hotels in "+x.Name
+			switch {
+			case x.State != "":
+				where, look = where+" in "+stateSaid(x.State), look+" "+cmp.Or(map[string]string{"FCT": "Abuja"}[x.State], x.State)
+			case x.Beside != "":
+				where += " near " + x.Beside
+			}
+			out = append(out, guide.Suggestion{Name: x.Name, Where: where, URL: "/find?" + url.Values{"q": {look}}.Encode(), Kind: "town"})
 		}
 	}
 	return out

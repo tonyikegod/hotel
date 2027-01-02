@@ -274,6 +274,9 @@ func filtersOn(path string, asked url.Values) []filterOn {
 	}
 	money := func(key, words string) {
 		if n, err := priceBound(asked.Get(key)); err == nil && n > 0 {
+			if key == "max" && (n/100+1)%1000 == 0 { // "under ₦30,000" is kept as 29,999
+				words, n = "Under", n+100
+			}
 			add(words+" "+Naira(n), key, "")
 		}
 	}

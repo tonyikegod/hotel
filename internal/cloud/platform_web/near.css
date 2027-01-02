@@ -4,7 +4,7 @@
 .n-slides li{flex:0 0 100%;padding:0;scroll-snap-align:start}.n-slide{position:relative;display:block;width:100%;max-width:none;height:100%;color:#fff;background:#1e3a8a}.n-slide img{position:absolute;width:100%;height:100%;object-fit:cover}
 
 .n-cap{position:absolute;inset:auto 0 0;display:grid;gap:4px;padding:90px 20px 46px;background:linear-gradient(#0f172a00,#0f172acc 45%,#0f172af2);text-shadow:0 1px 3px #0008}
-.n-cap b{font-size:22px;line-height:1.2}.n-cap small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;text-transform:none;letter-spacing:0;font-weight:500;color:inherit}.n-feats{display:flex;flex-wrap:wrap;gap:6px}.n-feats span,.n-label,.n-slide em{padding:3px 10px;border-radius:99px;background:#fff3;font-size:13px;font-weight:600;font-style:normal}
+.n-cap b{font-size:22px;line-height:1.2}.n-cap small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;text-transform:none;letter-spacing:0;font-weight:500;color:inherit}.n-feats{display:flex;flex-wrap:wrap;gap:6px}.n-feats span,.n-label,.n-slide em{padding:3px 10px;border-radius:99px;background:#fff3;font-size:14px;font-weight:600;font-style:normal}
 .n-label,.n-slide em{position:absolute;top:14px;left:14px;background:#fff;color:var(--ink)}.n-slide em{left:auto;right:14px}
 .n-dots{position:absolute;inset:auto 0 12px;display:flex;justify-content:center;margin:0}.n-dots button,.n-prev,.n-next2{width:24px;height:24px;min-height:0;padding:0;border:0;background:none;box-shadow:none}.n-dots button::after{content:"";display:block;width:8px;height:8px;margin:auto;border-radius:9px;background:#fff9}.n-dots [aria-current=true]::after{width:20px;background:#fff}
 .n-prev,.n-next2{position:absolute;top:40%;width:40px;height:40px;border-radius:99px;background:#fffe;color:var(--ink);font-size:26px}.n-prev{left:10px}.n-next2{right:10px}
@@ -14,7 +14,7 @@
 .n-pick b,.n-pick button{grid-column:1/-1}
 .n-pick label{margin:0;min-width:0}
 .n-pin{display:grid;place-items:center}
-.n-pin b{padding:5px 9px;background:#fff;color:var(--ink);border:1.5px solid var(--blue);border-radius:99px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 6px #0003}
+.n-pin b{padding:5px 9px;background:#fff;color:var(--ink);border:1.5px solid var(--blue);border-radius:99px;font-size:14px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 6px #0003}
 .n-pin.on b{background:var(--blue);color:#fff}
 .n-pin::after{content:"";position:absolute;left:50%;top:26px;border:6px solid transparent;border-top:8px solid var(--blue);border-bottom:0;transform:translateX(-50%)}
 .n-name-tag{max-width:170px;overflow:hidden;text-overflow:ellipsis}
@@ -94,8 +94,8 @@ form.sbar.trip-ready:has(.stay-place:not([hidden])) .q{padding-right:125px}
 @media(max-width:370px){
  .stay-body{padding:12px}.stay-dates{gap:5px}
  form.trip-ready .stay-picker input[type=date]{padding:3px;font-size:14px}
- form.trip-ready .stay-quick button{font-size:13px}
- .stay-duration{font-size:13px}
+ form.trip-ready .stay-quick button{font-size:14px}
+ .stay-duration{font-size:14px}
 }
 .n-help:has(>button+button){display:flex;gap:8px;flex-wrap:wrap}
 .stay-retry{white-space:normal;text-align:center}
@@ -124,3 +124,13 @@ form.sbar.trip-ready:has(.stay-place:not([hidden])) .q{padding-right:125px}
 .lite :is(.nearest-map,.g-maps.one):not([data-yes]) #map{display:none}.map-ask{width:100%}
 #map .leaflet-control-zoom a{width:44px;height:44px;line-height:42px;font-size:24px}
 .after:has(>.n-next[hidden]){display:none}#nearest .n-rough{margin:0 0 14px}.nearest .only{align-self:start}
+
+/* #278: what the hotel must have, over the hotels near you */
+.n-has{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}.n-has button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:#fff;color:var(--ink);box-shadow:none;font-size:15px;font-weight:500}
+.n-has [aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-hi,var(--blue));font-weight:600}.n-has [aria-pressed=true]::after{content:"×";margin-left:8px;font-size:18px;line-height:1}
+#nearest[aria-busy=true] :is(.nearest,.n-more,.n-around){opacity:.5}.n-rough small{display:block;letter-spacing:0;text-transform:none;font-weight:400;margin-top:4px;color:var(--muted);font-size:13px}
+@media(max-width:600px){.n-has{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px;scrollbar-width:none}.n-has button{flex:none}}
+.ground p+p{margin-top:8px}.ground .ons{margin-top:8px}.ground .ons a{background:#fff;border:1px solid var(--line)}
+.hero #hint a{color:#fff;text-decoration:underline;display:inline-block;padding:4px 0}
+.find .ons small,.ground small,.which small{letter-spacing:0;text-transform:none}
+.n-tell:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -13,6 +14,9 @@ import (
 // What a search was read as, and what to say about it (T187). The reading is
 // the directory's (guide/plan.go), so the hotels that take bookings and the
 // directory answer the same question.
+
+// nearWhat is the thing somebody wants to be near.
+var nearWhat = regexp.MustCompile(`(?i)\b(?:near|around|close to|beside|opposite|next to|behind) +(?:the +)?(.{3,})$`)
 
 // joinedFits says whether a hotel that takes bookings is what was asked for,
 // and how much of its name was typed.
@@ -95,7 +99,7 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 			notes = append(notes, x.Name+" is a local government area in "+where+". We don’t know which hotels are inside it, so these are from anywhere in "+place(p.State)+". Try the name of a town in it.")
 		}
 	}
-	if p.Vague != "" && p.Said == "" && d["Spot"] == nil {
+	if p.Vague != "" && d["Choices"] == nil && p.Said == "" && d["Spot"] == nil {
 		notes = append(notes, "Which "+p.Vague+"? Add its name or the town.")
 	}
 	if p.Wrong != "" && p.State != "" {
@@ -111,6 +115,8 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 			read += " said to have " + listed(need)
 		}
 		d["Read"] = read
+	} else if x := nearWhat.FindStringSubmatch(asked.Get("q")); x != nil && p.Said == "" && !p.Near && len(p.Words) > 0 && l.Clash == "" && p.Clash == "" {
+		d["Read"] = "Hotels matching “" + clip(strings.TrimSpace(x[1]), 50) + "”" // not "near": nobody measured it
 	}
 	if m := l.Maybe; m != nil {
 		d["Maybe"] = choiceLink{placeSaid(m.Town, m.State), with(map[string]string{"q": cmp.Or(m.Town, place(m.State))}), m.N}

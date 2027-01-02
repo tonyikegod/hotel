@@ -5,6 +5,8 @@
 @font-face{font-family:Outfit;font-weight:400;font-display:swap;src:url(assets/fonts/outfit-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Outfit;font-weight:500;font-display:swap;src:url(assets/fonts/outfit-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:Outfit;font-weight:600;font-display:swap;src:url(assets/fonts/outfit-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:OutfitF;src:local("Arial"),local("Roboto"),local("Liberation Sans");size-adjust:98.3%;font-weight:400 500}
+@font-face{font-family:OutfitF;src:local("Arial Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Liberation Sans Bold");size-adjust:94.5%;font-weight:600 900}
 :root{--blue:#1d4ed8;--btn:#1d4ed8;--btn-on:#1a43bd;--soft:#edf2fe;--ink:#0c1a36;--sub:#55627a;--line:#e7eaf1;--line-2:#cdd5e3;--bg:#f5f6fa;--card:#fff;--fill:#eef1f6;
  --good:#15703c;--good-bg:#e7f6ed;--warn:#8a5206;--warn-bg:#fdf3dd;--bad:#b42323;--bad-bg:#fdeeee;--danger:#b42323;--dot:#c98a1b;
  /* the night: the menu, as in the staff app; brass marks where you are */
@@ -22,7 +24,7 @@ html{background:var(--bg)}
 *{box-sizing:border-box}
 [x-cloak]{display:none!important}[hidden]{display:none!important}
 html{scroll-padding-top:calc(var(--top) + 12px)}
-body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 Outfit,system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 Outfit,OutfitF,system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 h1,h2,h3,p{margin:0}h1,h2,h3,b,strong{font-weight:600;line-height:1.3}
 h1{font-size:26px;letter-spacing:-.022em}h2{font-size:17px;letter-spacing:-.008em}h3{font-size:15px;margin:18px 0 6px}
 p{margin:8px 0;color:var(--sub)}small,.muted{color:var(--sub);font-size:14px;font-weight:400}small{display:block}
@@ -71,7 +73,7 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;
 header .crumb{color:var(--sub);white-space:nowrap;display:flex;align-items:center;gap:6px}header .crumb b{color:var(--ink);font-weight:500}header .crumb .chev,header .crumb .ico{width:14px;height:14px}
 header .day{margin:0 10px 0 14px;font-size:14px}header .onlyphone-flex{display:none}.round.onlyphone{display:none}
 .launch{display:flex;align-items:center;gap:10px;flex:1;max-width:400px;margin-left:auto;padding:0 8px 0 12px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--bg);color:var(--sub);font-weight:400}.launch:hover{border-color:var(--blue);color:var(--ink)}.launch span{flex:1}
-kbd{font:500 13px/1 Outfit,system-ui,sans-serif;padding:4px 7px;border:1px solid var(--line-2);border-radius:6px;background:var(--card);color:var(--sub)}
+kbd{font:500 13px/1 Outfit,OutfitF,system-ui,sans-serif;padding:4px 7px;border:1px solid var(--line-2);border-radius:6px;background:var(--card);color:var(--sub)}
 .round{width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:var(--r);color:var(--sub);flex:none;position:relative}.round:hover{background:var(--fill);color:var(--ink)}.round>span{font-size:24px;line-height:1}
 main{padding:28px 28px 64px;max-width:1520px;margin:0 auto;outline:0}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}.head p{margin:2px 0 0}.head .row{margin:0}

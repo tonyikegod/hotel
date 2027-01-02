@@ -90,7 +90,7 @@ func TestEasySearch(t *testing.T) {
 	g.DB.Exec(`UPDATE hotels SET lat_e6=6600000,lng_e6=3350000,pin_precision='building' WHERE name='Number3 Hotel'`)
 	g.DB.Exec(`UPDATE hotels SET lat_e6=5550000,lng_e6=5790000,pin_precision='building' WHERE name='Golden Tulip Warri Airport Hotel'`)
 	g.DB.Exec(`UPDATE meta SET v=v+1 WHERE k='rev'`)
-	at := Known{"", 6.577, 3.321}
+	at := Known{Name: "", Lat: 6.577, Lng: 3.321}
 	near, n, err := g.NearSpot(ctx, at, Find{}, 24)
 	if err != nil || n != 2 || near[0].Name != "Encore Lagos Hotel" || near[0].Km < .9 || near[0].Km > 1.2 || near[1].Km < 3 || near[1].Km > 5 {
 		t.Errorf("closest first, with how far: %+v %v", near, err)

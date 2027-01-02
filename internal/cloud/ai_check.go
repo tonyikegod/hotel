@@ -148,17 +148,22 @@ func (s *Server) wakeChecks() {
 	}
 }
 
+// mapReading changes when we start to keep other things of the map, so a server
+// reads the file it already has once more. 2: bus stops (#278).
+const mapReading = "/2"
+
 func (s *Server) readLandmarks(ctx context.Context) {
 	m := s.ourMap()
 	if m == nil {
 		return
 	}
-	if v, _, _ := s.guide.MapRead(ctx); v == m.Version {
+	version := m.Version + mapReading
+	if v, _, _ := s.guide.MapRead(ctx); v == version {
 		return
 	}
 	list, err := m.Places(ctx)
 	if err == nil {
-		err = s.guide.KeepPlaces(ctx, m.Version, list)
+		err = s.guide.KeepPlaces(ctx, version, list)
 	}
 	if err != nil && ctx.Err() == nil {
 		s.log.Error("reading the map's landmarks", "err", err)

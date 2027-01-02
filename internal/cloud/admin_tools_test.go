@@ -115,7 +115,7 @@ func TestReadingPlacesFromTheMap(t *testing.T) {
 		t.Error(l, err)
 	}
 	s.readLandmarks(context.Background())
-	if v, n, _ := s.guide.MapRead(context.Background()); v != s.ourMap().Version || n != 0 {
+	if v, n, _ := s.guide.MapRead(context.Background()); v != s.ourMap().Version+mapReading || n != 0 {
 		t.Error(v, n)
 	}
 }
