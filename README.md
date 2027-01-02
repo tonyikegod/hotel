@@ -157,6 +157,14 @@ python3 tools/uicheck/uicheck.py --hms ./hms          # screenshots in tools/uic
 python3 tools/uicheck/uicheck.py --hms ./hms --taps   # tap counts
 ```
 
+The public pages and the owner's dashboard have the same check, at seven sizes,
+light and dark (T250). `HMS_SHOTS=folder` keeps the pictures, `HMS_AXE=axe.min.js`
+adds the accessibility rules and `HMS_SLOW_ROUNDS=5` times the pages on a slow phone:
+
+```bash
+go test -tags uicheck ./internal/e2e -run '^TestGuestPagesBrowser$' -count=1 -v
+```
+
 It fails (and lists each screen) on console errors, sideways scrolling,
 overlapping text, tap targets under 44 px, text under 14 px, text contrast
 under 4.5:1 (3:1 for large text) in light or dark, a button or field left
@@ -2488,7 +2496,7 @@ Leaflet 1.9.4 is served locally with its BSD licence. HMS_MAP_TILE_URL defaults 
 - **Road routes (optional).** Set `HMS_ROUTE_URL` to an OSRM server to draw the road and show its length and driving time (`POST /api/route`), to registered hotels and to directory hotels with an approved position. A road that starts or ends more than 1 km from the two places is not shown. The guest's position, to about 10 m, is passed on to that server, so use one you run or trust. Without it the page shows the straight-line distance and says so.
 - **Order.** Around a guest's own position, hotels are strictly closest first, with featured ones labelled. City, state and name searches still start with up to three featured hotels.
 - **Search** understands plain words such as "hotels in Lekki". Near me looks within 25 km, then shows the closest there are.
-- **Places without a listed hotel (T249, #278).** Search used to know only places that hotels name. It now also reads the towns, villages, neighbourhoods, landmarks and bus stops of our own map, so "Hotel in Trans-Ekulu" says where Trans-Ekulu is and shows the hotels of the closest town under that town's own name.
+- **Places without a listed hotel (T252, #278).** Search used to know only places that hotels name. It now also reads the towns, villages, neighbourhoods, landmarks and bus stops of our own map, so "Hotel in Trans-Ekulu" says where Trans-Ekulu is and shows the hotels of the closest town under that town's own name.
   - A real place is never put right into another one ("Ogui" is not Ogun). A likely slip is only offered: "Did you mean Awka?". Several places with one name are asked about, not guessed.
   - The state comes from the file of borders when it is installed (`HMS_GEOGRAPHY_DB`, default `/var/lib/hms/geodata/nigeria-geography.db`). Without it the page says "near Benin City", and no state.
   - *Near me* keeps the facilities and the highest price asked for. They show as buttons that can be tapped off. A reading rougher than 500 m, or older than two minutes, ranks no hotel; the state is said only when the whole circle is inside it.

@@ -240,7 +240,7 @@ func (s *Server) ownWords(ctx context.Context, path string) PageWords {
 // be drawn. It comes after platformPolicy, whose policy it may widen.
 func (s *Server) dress(w http.ResponseWriter, r *http.Request, d map[string]any) {
 	set, path := s.site(), r.URL.Path
-	d["Lite"] = lite(r)
+	d["Lite"], d["First"] = lite(r), firstPage(r)
 	if own := set.Pages[path]; r.URL.RawQuery == "" || path == "/" {
 		if own.Title != "" {
 			d["Title"] = own.Title
