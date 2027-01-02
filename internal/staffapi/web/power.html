@@ -1,178 +1,206 @@
-<div>
-      <h1>Room power</h1>
-      <div class="card" x-show="openIncidents().length" style="border-color:var(--bad)">
-        <h2>Needs attention</h2>
-        <template x-for="i in openIncidents()" :key="i.id"><div style="padding:8px 0;border-bottom:1px solid var(--line)">
-          <div class="spread"><strong x-text="incidentText(i)"></strong><span class="muted small" x-text="'since ' + fmtTime(i.opened_at)"></span></div>
-          <div class="muted small" x-text="i.details"></div>
-          <form class="row" style="margin-top:6px" x-show="has('power.switch')" @submit.prevent="resolveIncident(i)">
-            <input x-model="incNote[i.id]" placeholder="What happened? (optional)" style="flex:1;min-width:140px" maxlength="300">
-            <button class="btn sm" :disabled="busy">Resolve</button>
-          </form>
-        </div></template>
-        <p class="muted small">Power on in an empty room resolves itself when the power goes off or a guest checks in. A device that answers again resolves itself too.</p>
+<div class="pw">
+  <div class="pagehead"><div><h1>Room power</h1><p>The power comes on when a guest checks in and goes off after they leave.</p></div></div>
+  <div class="seg wide" role="group" aria-label="Room power" x-show="has('power.view')">
+    <button :aria-pressed="pwTab==='rooms'" @click="pwGo('rooms')">Rooms</button>
+    <button :aria-pressed="pwTab==='times'" @click="pwGo('times')">Times</button>
+    <button x-show="has('power.manage')" :aria-pressed="pwTab==='use'" @click="pwGo('use')">Electricity</button>
+    <button x-show="has('power.manage')" :aria-pressed="pwTab==='setup'" @click="pwGo('setup')">Set up</button>
+  </div>
+
+  <!-- ==== rooms ==== -->
+  <section x-show="pwTab==='rooms' || !has('power.view')">
+    <div class="card" x-show="pwRooms && !pwRooms.length"><div class="empty"><p><b>No room is connected yet.</b></p>
+      <p>With a smart breaker in each room, the power goes on when the guest checks in and off after they leave, also without internet.</p>
+      <button class="btn" x-show="has('power.manage')" @click="pwGo('setup')">Connect a room</button><p x-show="!has('power.manage')">Ask an admin to connect the rooms.</p></div></div>
+    <div x-show="!pwRooms" aria-busy="true"><span class="skel" style="height:120px"></span></div>
+    <div x-show="pwRooms && pwRooms.length">
+      <div class="alert bad" role="alert" x-show="pwDark()"><i x-icon="alert"></i><div><strong x-text="pwDark() + ' switches are not answering'"></strong>
+        <div>So many together is usually the Wi-Fi or the electricity, not the switches. We can't tell which from here. Check that the Wi-Fi box has power and its lights are on. The switches stay as they were.</div></div></div>
+      <div class="pw-head"><div style="flex:1 1 220px" aria-live="polite"><h2 x-text="pwHead()"></h2>
+          <p class="muted small" x-text="(pwOld ? 'The hotel computer is not answering. This is from ' : 'Updated ') + fmtTime(pwAt) + (pwOld ? '. Trying again.' : '')"></p></div>
+        <button class="btn ghost" x-show="has('power.override') && !pwPick" @click="pwPick = {}">Choose several</button></div>
+      <p class="muted" x-show="!has('power.view')">Tap the room you are going to clean, then start its power.</p>
+      <div class="pw-bar" role="group" aria-label="Show">
+        <template x-for="[k, t] in [['all', 'All'], ['look', 'Needs a look'], ['on', 'On'], ['off', 'Off']]" :key="k"><button type="button" class="chipb" :aria-pressed="pwShow===k" @click="pwShow = k; pageReset('pwrooms'); pageReset('pwshared')" x-text="t + ' ' + pwCount(k)"></button></template>
+        <input type="search" x-show="pwAll().length > 12" x-model="pwFind" @input="pageReset('pwrooms')" placeholder="Find a room" aria-label="Find a room">
       </div>
-      <div class="seg wide" role="group" aria-label="Room power" x-show="has('power.view')"><button :aria-pressed="pwTab==='rooms'" @click="pwTab='rooms'">Rooms</button><button :aria-pressed="pwTab==='times'" @click="pwTab='times'">Times</button><button :aria-pressed="pwTab==='use'" @click="pwTab='use'; energyDay ||= today; has('power.manage') && loadEnergy()">Use</button><button x-show="has('power.manage')" :aria-pressed="pwTab==='setup'" @click="pwTab='setup'">Set up</button></div>
-      <div x-show="pwTab==='rooms' && has('power.view')">
-      <div class="card tablewrap" x-show="has('power.view')">
-        <div class="empty" x-show="!devices.length"><p><b>No room is connected yet.</b></p><p>With a smart breaker in each room, the power goes on when the guest checks in and off after they leave, also without internet.</p><button class="btn" x-show="has('power.manage')" @click="pwTab='setup'">Connect a room</button><p x-show="!has('power.manage')">Ask an admin to connect the rooms.</p></div>
-        <div class="row" x-show="selectedIDs().length" style="margin-bottom:8px">
-          <span class="small" x-text="selectedIDs().length + ' selected'"></span>
-          <button class="btn sm ok" @click="bulkSwitch(true)" :disabled="busy">Switch selected on</button>
-          <button class="btn sm ghost" @click="bulkSwitch(false)" :disabled="busy">Switch selected off</button>
-        </div>
-        <table x-cards x-show="devices.length"><tr><th></th><th>Device</th><th>Room</th><th>State</th><th>Last contact</th><th></th></tr>
-          <template x-for="d in paged('devices', devices)" :key="d.id"><tr>
-            <td class="tick"><input type="checkbox" x-model="psel[d.id]" :aria-label="'Select ' + d.name" style="width:auto"></td>
-            <td class="title"><a href="#" x-show="has('power.manage')" @click.prevent="editDevice(d)" x-text="d.name"></a><span x-show="!has('power.manage')" x-text="d.name"></span>
-              <div class="muted small" x-text="kindName(d.kind) + ' · ' + d.ip + ' · v' + d.version + (d.auto ? ' · automatic' : ' · manual only')"></div>
-              <div class="small" style="color:var(--bad)" x-show="d.last_error" :title="d.last_error" x-text="deviceError(d)"></div></td>
-            <td x-text="d.room_number || '—'"></td>
-            <td class="sum"><span class="chip" :class="{on:'checked_in',off:'',unknown:'hold'}[d.state]" x-text="{on:'On',off:'Off'}[d.state] || 'Not known'"></span>
-              <span class="chip cancelled" x-show="d.health==='unreachable'">not answering</span></td>
-            <td class="small" x-text="d.last_seen ? fmtTime(d.last_seen) : 'never'"></td>
-            <td class="right"><div class="row" style="justify-content:flex-end">
-              <button class="btn sm ok" @click="switchDevice(d, true)" :disabled="busy">On</button>
-              <button class="btn sm ghost" @click="switchDevice(d, false)" :disabled="busy">Off</button>
-              <button class="btn sm ghost" @click="checkDevice(d)" :disabled="busy">Check</button></div></td>
-          </tr></template>
-        </table><div class="pager" x-pager="['devices', devices]"></div>
-      </div>
-      <div class="card" x-show="deviceRooms().length && has('power.view')">
-        <h2>Room all-off</h2>
-        <p class="muted small">Switches off every device in the room, automatic or not.</p>
-        <div class="row"><template x-for="r in deviceRooms()" :key="r.id">
-          <button class="btn sm ghost" @click="roomAllOff(r)" :disabled="busy" x-text="'Room ' + r.number + ': all off'"></button></template></div>
-      </div>
-      </div>
-      <div x-show="pwTab==='rooms' || !has('power.view')">
-      <div class="card">
-        <h2>Power for cleaning</h2>
-        <p class="muted small">Switches an empty room's power on for 30 minutes, then off again by itself. Switching it on any other way while the room is empty is reported to the owner.</p>
-        <form class="row" @submit.prevent="startCleaning()">
-          <select x-model="cleanRoom" aria-label="Room to clean" required style="flex:1;min-width:140px"><option value="">Choose a room</option>
-            <template x-for="r in emptyRooms()" :key="r.id"><option :value="r.id" x-text="'Room ' + r.number"></option></template></select>
-          <button class="btn" :disabled="busy || !cleanRoom">Power on for cleaning</button>
-        </form>
-        <template x-for="a in pclean" :key="a.id"><p class="small" x-text="'Room ' + a.room_number + ': on for cleaning until ' + fmtTime(a.ends_at) + ' (' + a.started_by + ')'"></p></template>
-      </div>
-      </div>
-      <div x-show="pwTab==='times' && has('power.view')">
-      <div class="card tablewrap" x-show="has('power.view')">
-        <h2>Schedules</h2>
-        <p class="muted small">Switch a device on and off at the same times every day, in hotel time, for example corridor lights from 6:00 pm to 6:00 am. Each switch happens once: if someone switches the device by hand, the schedule leaves it until its next time.</p>
-        <p class="muted small" x-show="!psched.length">No schedules yet.</p>
-        <table x-cards x-show="psched.length"><tr><th>Device</th><th>On</th><th>Off</th><th></th></tr>
-          <template x-for="s in paged('psched', psched)" :key="s.id"><tr :class="!s.enabled && 'muted'">
-            <td x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></td>
-            <td x-text="fmtTime(s.on_at)"></td><td x-text="fmtTime(s.off_at)"></td>
-            <td class="right"><div class="row" style="justify-content:flex-end" x-show="has('power.manage')">
-              <button class="btn sm ghost" @click="toggleSchedule(s)" x-text="s.enabled ? 'Pause' : 'Resume'"></button>
-              <button class="btn sm ghost" @click="removeSchedule(s)">Remove</button></div></td></tr></template>
-        </table><div class="pager" x-pager="['psched', psched]"></div>
-        <form class="row" x-show="has('power.manage')" style="margin-top:8px" @submit.prevent="addSchedule()">
-          <select x-model="pnew.device_id" aria-label="Device" required style="flex:1;min-width:140px"><option value="">Choose a device</option>
-            <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template></select>
-          <label class="small">On <input type="time" x-model="pnew.on_at" required></label>
-          <label class="small">Off <input type="time" x-model="pnew.off_at" required></label>
-          <button class="btn sm" :disabled="busy">Add schedule</button>
-        </form>
-      </div>
-      <div class="card" x-show="pset && has('power.manage')">
-        <h2>What switches off at check-out</h2>
-        <p class="muted small">Automatic devices of these types go off shortly after a guest checks out. Types left unticked stay on (a fridge socket, say), and are not reported when on in an empty room.</p>
-        <template x-if="pset"><form @submit.prevent="savePowerSettings()">
-          <div class="row"><template x-for="k in pset.kinds" :key="k">
-            <label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" x-model="pset.off[k]" style="width:auto"> <span x-text="kindName(k)"></span></label></template></div>
-          <button class="btn sm" :disabled="busy" style="margin-top:8px">Save</button>
-        </form></template>
-      </div>
-      </div>
-      <div x-show="pwTab==='use' && has('power.view')">
-    <template x-if="has('power.manage')"><section class="card">
-      <h2>Electricity each room used</h2>
-      <p class="muted small">Estimated from device checks. Gaps over 30 minutes are skipped. Use a utility meter for billing.</p>
-      <form class="row" @submit.prevent="loadEnergy()"><label>Day<input type="date" x-date x-model="energyDay"></label>
-        <button class="btn sm" :disabled="busy">Show usage</button></form>
-      <p x-show="energyRows && !energyRows.length">No readings for this day.</p>
-      <template x-for="e in paged('energy', energyRows || [])" :key="e.room"><div class="subcard">
-        <div class="spread"><strong x-text="'Room ' + e.room"></strong><strong x-text="e.kwh == null ? 'No power reading' : e.kwh.toFixed(3) + ' kWh'"></strong></div>
-        <span class="small muted" x-text="energyReading(e)"></span>
-      </div></template><div class="pager" x-pager="['energy', energyRows || []]"></div>
-    </section></template>
-      <div class="card tablewrap" x-show="pastInc.length && has('power.view')">
-        <h2>Past incidents</h2>
-        <table x-cards><tr><th>What</th><th>From</th><th>Resolved</th><th>How</th></tr>
-          <template x-for="i in paged('incidents', pastInc, 10)" :key="i.id"><tr>
-            <td x-text="incidentText(i)"></td><td class="small" x-text="fmtTime(i.opened_at)"></td>
-            <td class="small" x-text="fmtTime(i.resolved_at)"></td>
-            <td class="small" x-text="i.resolved_by + (i.note ? ': ' + i.note : '')"></td></tr></template>
-        </table><div class="pager" x-pager="far.incidents || ['incidents', pastInc, 10]"></div>
-      </div>
-      <p class="muted" x-show="!pastInc.length">No room has had its power on without a guest, and no device has stopped answering.</p>
-      </div>
-      <div x-show="pwTab==='setup' && has('power.view')">
-      <div class="card"><div class="spread"><div><h2>Add one device</h2><p class="muted small">When you know its number, key and address.</p></div><button class="btn" x-show="has('power.manage')" @click="newDevice()">Add device</button></div></div>
-      <div class="card" x-show="has('power.manage')">
-        <div class="spread"><h2>Nearby devices</h2>
-          <button class="btn ghost sm" @click="scanPower()" :disabled="busy">Scan network</button>
-        </div>
-        <p class="muted small">Shows new devices heard on the hotel network in the last five minutes. Check the suggested room before saving.</p>
-        <p x-show="discovered && !discovered.length">No new devices heard. Check Wi-Fi and try again in a minute.</p>
-        <template x-for="d in discovered || []" :key="d.device_id">
-          <div class="spread">
-            <div style="overflow-wrap:anywhere"><strong x-text="d.name || d.device_id"></strong>
-              <p class="small" x-text="d.ip + ' · Tuya ' + d.version"></p></div>
-            <button class="btn sm" x-show="['3.3','3.4','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to room</button>
-            <span class="small muted" x-show="!['3.3','3.4','3.5'].includes(d.version)">Discovery only</span>
-          </div>
-        </template>
-      </div>
-      <template x-if="status.power_control && has('power.manage')">
-        <details class="card">
-          <summary>Get keys from Tuya cloud</summary>
-          <p>Optional setup on this hotel PC. Use your linked Tuya IoT project. The PC saves the login locally and contacts Tuya only when you request an import.</p>
-          <form autocomplete="off" @submit.prevent="importProject($event.target)">
-            <label>Project region<select name="region" required>
-              <option value="">Select region</option>
-              <option value="eu">Central Europe</option><option value="eu-w">Western Europe</option>
-              <option value="us">Western America</option><option value="us-e">Eastern America</option>
-              <option value="in">India</option><option value="cn">China</option><option value="sg">Singapore</option>
-            </select></label>
-            <label>Access ID<input name="access_id" autocomplete="off" type="password" required></label>
-            <label>Access secret<input name="secret" type="password" autocomplete="new-password" required></label>
-            <button class="btn" :disabled="busy">Save and import devices</button>
-          </form>
-          <p class="small">Check the room, IP, protocol and switch in Power before enabling automatic switching. Removing the login keeps the device keys on this PC.</p>
-          <div class="row">
-            <button class="btn sm ghost" @click="importProject()" :disabled="busy">Use saved login</button>
-            <button class="btn sm ghost" @click="forgetProject()" :disabled="busy">Delete saved login</button>
-          </div>
-        </details>
-      </template>
-      <div class="card" x-show="has('power.manage')">
-        <h2>Bring in a device file</h2>
-        <p class="muted small">Run <code>python -m tinytuya wizard</code> once on any computer, then choose the devices.json it creates. Devices whose name contains a room number (e.g. "Room 101 breaker") are linked to that room.</p>
-        <input type="file" aria-label="Device file, devices.json" accept=".json,application/json" @change="importDevices($event)">
-      </div>
-      </div>
-      <template x-if="pd">
-      <div class="overlay" @click.self="pd=null"><div class="drawer">
-        <div class="spread"><h1 x-text="pd.id ? pd.name : 'Add device'"></h1><button class="btn ghost sm" @click="pd=null">Close</button></div>
-        <form @submit.prevent="saveDevice()" style="display:flex;flex-direction:column;gap:12px">
-          <label>Name <input x-model="pd.name" required placeholder="Room 101 breaker"></label>
-          <label>Room <select x-model="pd.room_id"><option value="">No room</option>
-            <template x-for="r in rooms" :key="r.id"><option :value="r.id" x-text="r.number + ' · ' + r.type_name"></option></template></select></label>
-          <label>Device ID <input x-model="pd.device_id" required></label>
-          <label>Local key <input type="password" x-model="pd.local_key" :required="!pd.id" :placeholder="pd.id ? 'Leave empty to keep' : '16 characters'"></label>
-          <label>IP address <input x-model="pd.ip" placeholder="192.168.1.50"></label>
-          <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.4">3.4</option><option value="3.3">3.3</option></select></label>
-          <label>Switch data point <input x-model="pd.switch_dp"></label>
-          <label>Type <select x-model="pd.kind"><option value="">Guess from the name</option><option value="ac">AC</option><option value="lights">Lights</option><option value="socket">Socket</option><option value="other">Other</option></select></label>
-          <label class="check"><input type="checkbox" x-model="pd.auto"> On at check-in, off at check-out</label>
-          <p class="muted small">Give the device a fixed IP in the router, so it can always be found.</p>
-          <button class="btn" :disabled="busy">Save</button>
-        </form>
-      </div></div>
-      </template>
+      <p class="empty" x-show="!pwPlaces(false).length && !pwPlaces(true).length" x-text="pwShow==='look' && !pwFind ? 'Nothing needs a look.' : 'Nothing to show here.'"></p>
+      <div class="pw-grid" x-show="pwPlaces(false).length"><template x-for="p in paged('pwrooms', pwPlaces(false), 24)" :key="p.key">
+        <button type="button" class="pw-tile" :class="[pwState(p), pwWrong(p) && 'look']" :aria-pressed="pwPick ? !!pwPick[p.key] : null" @click="pwTap(p, $el)">
+          <span class="pick" x-show="pwPick"><i x-icon="check" x-show="pwPick && pwPick[p.key]"></i></span>
+          <span class="sr">Room</span><b x-text="p.short"></b><small x-text="pwWho(p)"></small>
+          <span class="word"><i x-icon="alert" x-show="pwWrong(p)"></i><i x-icon="power" x-show="!pwWrong(p)"></i><span x-text="pwWord(p)"></span></span>
+          <small :class="pwWrong(p) && 'flag'" x-show="pwNote(p)" x-text="pwNote(p)"></small></button></template>
+        <div class="pager" x-pager="['pwrooms', pwPlaces(false), 24]"></div></div>
+      <div x-show="pwPlaces(true).length"><h2>Shared places</h2>
+        <div class="pw-grid"><template x-for="p in paged('pwshared', pwPlaces(true), 24)" :key="p.key">
+          <button type="button" class="pw-tile named" :class="[pwState(p), pwWrong(p) && 'look']" :aria-pressed="pwPick ? !!pwPick[p.key] : null" @click="pwTap(p, $el)">
+            <span class="pick" x-show="pwPick"><i x-icon="check" x-show="pwPick && pwPick[p.key]"></i></span>
+            <b x-text="p.short" :style="pwPick && 'padding-right:28px'"></b>
+            <span class="word"><i x-icon="alert" x-show="pwWrong(p)"></i><i x-icon="power" x-show="!pwWrong(p)"></i><span x-text="pwWord(p)"></span></span>
+            <small :class="pwWrong(p) && 'flag'" x-show="pwNote(p)" x-text="pwNote(p)"></small></button></template>
+          <div class="pager" x-pager="['pwshared', pwPlaces(true), 24]"></div></div></div>
+      <div class="pw-picked" x-show="pwPick" role="group" aria-label="The places you chose">
+        <span aria-live="polite" x-text="pwPicked().length ? plural(pwPicked().length, 'place', 'places') + ' chosen' : 'Tap the places you want'"></span>
+        <button class="btn" :disabled="!pwPicked().length" @click="pwStart(true, pwPicked())">Turn on</button>
+        <button class="btn ghost" :disabled="!pwPicked().length" @click="pwStart(false, pwPicked())">Turn off</button>
+        <button class="btn quiet" @click="pwPick = null">Cancel</button></div>
+      <details class="card" x-show="has('power.cleaning') && has('power.view')" @toggle="pwPastOpen($el.open)"><summary>Past problems</summary>
+        <p class="muted" x-show="!pastInc.length">None. No room had its power on without a guest, and every switch kept answering.</p>
+        <template x-for="i in paged('incidents', pastInc, 10)" :key="i.id"><div class="pw-dev"><div><strong x-text="pastText(i)"></strong>
+          <small x-text="fmtTime(i.opened_at) + ' to ' + fmtTime(i.resolved_at)"></small><small x-text="i.resolved_by + (i.note ? ': ' + i.note : '')"></small></div></div></template>
+        <div class="pager" x-pager="far.incidents || ['incidents', pastInc, 10]"></div></details>
     </div>
+  </section>
+
+  <!-- ==== daily times ==== -->
+  <section x-show="pwTab==='times' && has('power.view')">
+    <div class="card"><h2>On and off at the same time every day</h2>
+      <p class="muted">Good for corridor, gate and garden lights. If somebody switches one by hand, it stays that way until its next time.</p>
+      <p x-show="!psched.length"><b>No daily times yet.</b></p>
+      <template x-for="s in paged('psched', psched)" :key="s.id"><div class="pw-dev"><div><strong x-text="s.device_name + (s.room_number ? ' (room ' + s.room_number + ')' : '')"></strong>
+        <small x-text="'On at ' + fmtTime(s.on_at) + ', off at ' + fmtTime(s.off_at) + (s.enabled ? '' : '. Paused')"></small></div>
+        <button class="btn sm ghost" x-show="has('power.manage')" @click="toggleSchedule(s)" x-text="s.enabled ? 'Pause' : 'Start again'" :aria-label="(s.enabled ? 'Pause ' : 'Start again ') + s.device_name"></button>
+        <button class="btn sm ghost" x-show="has('power.manage')" @click="removeSchedule(s)" :aria-label="'Remove ' + s.device_name">Remove</button></div></template>
+      <div class="pager" x-pager="['psched', psched]"></div></div>
+    <form class="card" x-show="has('power.manage')" @submit.prevent="addSchedule()"><h2>Add daily times</h2>
+      <div class="row"><label style="flex:2 1 200px">What <select x-model="pnew.device_id" required><option value="">Choose one</option>
+          <template x-for="d in devices.filter(d => !d.must_stay_on)" :key="d.id"><option :value="d.id" x-text="d.name"></option></template></select></label>
+        <label style="flex:1 1 120px">On at <input type="time" x-model="pnew.on_at" required></label>
+        <label style="flex:1 1 120px">Off at <input type="time" x-model="pnew.off_at" required></label></div>
+      <button class="btn" style="margin-top:12px" :disabled="busy">Save</button></form>
+  </section>
+
+  <!-- ==== electricity used ==== -->
+  <template x-if="pwTab==='use' && has('power.manage')"><section>
+    <div class="pw-bar" role="group" aria-label="Days to show">
+      <template x-for="[n, t] in [[1, 'Today'], [7, '7 days'], [30, '30 days'], [0, 'Choose days']]" :key="n"><button type="button" class="chipb" :aria-pressed="pwSpan===n" @click="pwSpan = n; n && pwUseLoad()" x-text="t"></button></template></div>
+    <form class="card row" x-show="!pwSpan" @submit.prevent="pwUseLoad()"><label style="flex:1 1 130px">From <input type="date" x-date x-model="pwFrom" required></label>
+      <label style="flex:1 1 130px">To <input type="date" x-date x-model="pwTo" required></label><button class="btn">Show</button></form>
+    <p class="alert bad" role="alert" x-show="pwUseErr" x-text="pwUseErr"></p>
+    <template x-if="pwUse"><div>
+      <div class="card"><h2>Electricity each room used</h2>
+        <p x-show="!pwUse.rooms.length"><b>No readings for these days.</b> Some switches measure electricity and some do not.</p>
+        <div x-show="pwUse.rooms.length">
+          <div class="pw-total"><b x-text="units(pwUse.total.kwh)"></b><b x-show="pwUse.price_kobo" x-text="'about ' + pwCost(pwUse.total)"></b></div>
+          <p x-show="pwUse.total.empty_kwh >= .01"><strong x-text="units(pwUse.total.empty_kwh)"></strong> of it on days when nobody stayed in the room.</p>
+          <p class="muted small" x-show="!pwUse.price_kobo">To see this in naira, give the price of one unit under Set up.</p>
+          <template x-for="e in paged('pwuse', pwUse.rooms, 10)" :key="e.name"><div class="pw-use"><div class="spread"><strong x-text="'Room ' + e.name"></strong><span x-text="units(e.kwh) + (pwUse.price_kobo ? ', ' + pwCost(e) : '')"></span></div>
+            <div class="bar" aria-hidden="true"><i :style="pwWide(e, pwUse.rooms)"></i></div>
+            <small class="muted" x-show="e.empty_kwh >= .01" x-text="units(e.empty_kwh) + ' with nobody staying'"></small></div></template>
+          <div class="pager" x-pager="['pwuse', pwUse.rooms, 10]"></div></div></div>
+      <div class="card" x-show="pwUse.kinds.length"><h2>What used it</h2>
+        <template x-for="e in pwUse.kinds" :key="e.name"><div class="pw-use"><div class="spread"><strong x-text="kindName(e.name)"></strong><span x-text="units(e.kwh)"></span></div>
+          <div class="bar" aria-hidden="true"><i :style="pwWide(e, pwUse.kinds)"></i></div></div></template></div>
+      <details class="card" x-show="pwUse.days.length > 1"><summary>Each day</summary>
+        <template x-for="e in paged('pwdays', pwUse.days, 10)" :key="e.name"><div class="pw-use"><div class="spread"><strong x-text="fmtDate(e.name)"></strong><span x-text="units(e.kwh)"></span></div>
+          <div class="bar" aria-hidden="true"><i :style="pwWide(e, pwUse.days)"></i></div></div></template>
+        <div class="pager" x-pager="['pwdays', pwUse.days, 10]"></div></details>
+      <p class="muted small" x-show="pwUse.no_reading.length" x-text="'Not measured: ' + (pwUse.no_reading.length > 12 ? plural(pwUse.no_reading.length, 'room', 'rooms') : 'room ' + pwUse.no_reading.join(', ')) + '. That does not mean nothing was used.'"></p>
+      <p class="muted small">These are estimates from the switches. Times when a switch did not answer are left out. A unit is one kWh, as on your electricity bill. Don't charge guests from this.</p>
+    </div></template>
+  </section></template>
+
+  <!-- ==== set up ==== -->
+  <template x-if="pwTab==='setup' && has('power.manage')"><section>
+    <div class="card"><div class="spread"><h2>Nearby devices</h2><button class="btn" @click="scanPower()" :disabled="busy">Look for new switches</button></div>
+      <ol class="pw-steps"><li>Have an electrician fit the smart breaker in the room.</li><li>Connect it to the hotel Wi-Fi with the Tuya or Smart Life app.</li><li>Press "Look for new switches", then choose its room.</li></ol>
+      <p role="status" x-show="discovered && !discovered.length">Nothing new was heard. Check that the switch has power and is on the hotel Wi-Fi, then look again in a minute.</p>
+      <template x-for="d in discovered || []" :key="d.device_id"><div class="pw-dev"><div><strong x-text="d.name || 'A new switch'"></strong><small x-text="d.ip + ', number ' + d.device_id"></small></div>
+        <button class="btn sm" x-show="['3.3','3.4','3.5'].includes(d.version)" @click="adoptDevice(d)">Add to a room</button>
+        <small class="muted" x-show="!['3.3','3.4','3.5'].includes(d.version)">This kind can't be used here</small></div></template></div>
+    <div class="card"><div class="spread"><h2 x-text="'Your switches' + (devices.length ? ' (' + devices.length + ')' : '')"></h2><button class="btn ghost sm" @click="newDevice()">Add one yourself</button></div>
+      <p class="muted" x-show="!devices.length">None yet. They are listed here once added.</p>
+      <template x-for="d in paged('devices', devices)" :key="d.id"><div class="pw-dev"><div><strong x-text="d.name"></strong>
+          <small x-text="(d.room_number ? 'Room ' + d.room_number : 'Shared place') + (d.must_stay_on ? ', always stays on' : d.auto ? ', follows the guest' : ', by hand only') + (d.ip ? ', ' + d.ip : '')"></small>
+          <small style="color:var(--bad)" x-show="d.last_error" x-text="deviceError(d)"></small></div>
+        <button class="btn sm ghost" x-show="has('power.switch')" @click="checkDevice(d)" :aria-label="'Test ' + d.name">Test</button>
+        <button class="btn sm ghost" @click="editDevice(d)" :aria-label="'Change ' + d.name">Change</button></div></template>
+      <div class="pager" x-pager="['devices', devices]"></div></div>
+    <template x-if="pset"><form class="card pw-set" @submit.prevent="savePowerSettings()"><h2>How it works in your hotel</h2>
+      <div><p><b>After a guest leaves, wait</b><br><span class="muted small">Time to carry bags out.</span></p><label class="num"><input type="number" min="1" max="120" x-model="pset.after" required aria-label="Minutes before the power goes off"> minutes</label></div>
+      <div><p><b>Then switch off</b><br><span class="muted small">What you leave out stays on.</span></p><div class="row"><template x-for="k in pset.kinds" :key="k"><label><input type="checkbox" x-model="pset.off[k]"><span x-text="kindName(k)"></span></label></template></div></div>
+      <div><p><b>Put it right by itself</b><br><span class="muted small">If a room is on with no guest, or off with one, correct it. Also after a power cut.</span></p><div class="row"><label><input type="checkbox" x-model="pset.autoCorrect"><span>Yes</span></label></div></div>
+      <div><p><b>Power for cleaning lasts</b></p><label class="num"><input type="number" min="10" max="240" x-model="pset.clean" required aria-label="Minutes of power for cleaning"> minutes</label></div>
+      <div><p><b>Price of one unit (kWh)</b><br><span class="muted small">From your electricity bill. Only for the estimates under Electricity.</span></p><label class="num">₦ <input inputmode="decimal" x-model="pset.price" placeholder="0" aria-label="Price of one unit in naira"></label></div>
+      <button class="btn" :disabled="busy">Save</button></form></template>
+    <template x-if="status.power_control"><details class="card"><summary>Get keys from Tuya cloud</summary>
+      <p>For whoever set up the Tuya IoT project. The login stays on this PC, and Tuya is asked only when you press the button.</p>
+      <form class="form" autocomplete="off" @submit.prevent="importProject($event.target)">
+        <label>Project region<select name="region" required><option value="">Select region</option>
+          <option value="eu">Central Europe</option><option value="eu-w">Western Europe</option><option value="us">Western America</option><option value="us-e">Eastern America</option>
+          <option value="in">India</option><option value="cn">China</option><option value="sg">Singapore</option></select></label>
+        <label>Access ID<input name="access_id" autocomplete="off" type="password" required></label>
+        <label>Access secret<input name="secret" type="password" autocomplete="new-password" required></label>
+        <button class="btn" :disabled="busy">Save and get the switches</button></form>
+      <div class="row" style="margin-top:12px"><button class="btn sm ghost" @click="importProject()" :disabled="busy">Use the saved login</button>
+        <button class="btn sm ghost" @click="forgetProject()" :disabled="busy">Delete the saved login</button></div></details></template>
+    <details class="card"><summary>Bring in a device file</summary>
+      <p>For a technician. Run <code>python -m tinytuya wizard</code> once on any computer, then choose the devices.json it makes. A name with a room number in it ("Room 101 breaker") goes to that room.</p>
+      <input type="file" aria-label="Device file, devices.json" accept=".json,application/json" @change="importDevices($event)"></details>
+  </section></template>
+
+  <!-- ==== one place ==== -->
+  <template x-if="pwPlace() || (pwAsk && pwPick)"><div class="overlay" @click.self="pwAsk ? (pwAsk.step !== 'going' && pwAskEnd()) : pwClose()"><div class="drawer pw-sheet" id="pw-sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pw-name"
+      @keydown.escape.window="!ask && pwAsk?.step !== 'going' && (pwAsk ? pwAskEnd() : pwClose())" @keydown.tab="pwKeep($event)">
+    <template x-if="!pwAsk && pwPlace()"><div x-data="{ get p() { return this.pwPlace() || { devices: [] }; } }">
+      <div class="spread"><h1 id="pw-name" x-text="p.name"></h1><button class="btn ghost sm" @click="pwClose()">Close</button></div>
+      <div class="pw-now" :class="pwState(p)"><i x-icon="power"></i><div aria-live="polite"><strong x-text="{on:'Power is on', off:'Power is off', part:'Some of it is on', unsure:'Not sure', silent:'Not answering'}[pwState(p)]"></strong><p x-text="pwSay(p)"></p></div></div>
+      <template x-if="['silent', 'unsure'].includes(pwState(p))"><div><p><b>What to do</b></p><ol class="pw-steps"><li>Look in the room: is there light?</li><li>If the whole floor is dark, it is the electricity or the main breaker. Call your electrician.</li><li>If the room has light, the switch may have lost the Wi-Fi. Press "Check again" in a few minutes.</li></ol></div></template>
+      <template x-for="i in pwTroubles(p)" :key="i.id"><div class="warnbox"><p style="margin:0 0 8px" x-text="pwTrouble(i)"></p>
+        <form class="row" x-show="has('power.switch')" @submit.prevent="resolveIncident(i)"><input x-model="incNote" aria-label="What happened?" placeholder="What happened?" maxlength="300" style="flex:1 1 150px"><button class="btn sm ghost" :disabled="busy">It is sorted</button></form></div></template>
+
+      <div class="pw-acts" x-show="has('power.cleaning') && p.id && !p.guest">
+        <button class="btn big" x-show="!p.cleaning_until" :disabled="!!pwBusy" @click="pwClean(p)" x-text="pwBusy==='clean' ? 'Asking the switch…' : 'Turn on for cleaning'"></button>
+        <div class="two" x-show="p.cleaning_until"><button class="btn big" :disabled="!!pwBusy" @click="pwClean(p, 'done')">I have finished</button><button class="btn big ghost" :disabled="!!pwBusy" @click="pwClean(p, 'more')">More time</button></div>
+      </div>
+
+      <template x-for="d in p.devices" :key="d.id"><div class="pw-dev"><div><strong x-text="d.name"></strong><small x-text="pwDevice(d).replace(/^o/, 'O') + '. ' + pwAgo(d)"></small>
+          <small x-show="d.must_stay_on">Always stays on</small></div>
+        <button class="btn sm" x-show="has('power.override') && !(d.fresh && d.state==='on')" @click="pwStart(true, [p], d)" :aria-label="'Turn on ' + d.name">Turn on</button>
+        <button class="btn sm ghost" x-show="has('power.override') && !d.must_stay_on && !(d.fresh && d.state==='off')" @click="pwStart(false, [p], d)" :aria-label="'Turn off ' + d.name">Turn off</button></div></template>
+
+      <div class="pw-acts">
+        <button class="btn" x-show="has('power.override') && pwHand(p)" :disabled="!!pwBusy" @click="pwAuto(p)" x-text="p.id ? 'Let it follow the guest again' : 'Stop switching by hand'"></button>
+        <div class="two" x-show="has('power.override') && pwMain(p).length > 1"><button class="btn ghost" @click="pwStart(true, [p])">Turn all on</button><button class="btn ghost" @click="pwStart(false, [p])">Turn all off</button></div>
+        <button class="btn ghost" x-show="has('power.switch')" :disabled="!!pwBusy" @click="pwCheck(p)" x-text="pwBusy==='check' ? 'Asking the switch…' : 'Check again'"></button></div>
+      <p class="muted small" x-show="!has('power.override')">You can look here. To switch power by hand, ask an admin to give you that permission.</p>
+    </div></template>
+
+    <template x-if="pwAsk"><div class="pw-ask">
+      <div class="spread"><h1 id="pw-name" x-text="'Turn ' + (pwAsk.on ? 'on ' : 'off ') + pwAsk.what"></h1></div>
+      <form x-show="pwAsk.step==='ask'" @submit.prevent="pwSend()">
+        <p class="alert bad" role="alert" x-show="pwAsk.guests"><i x-icon="alert"></i><span x-text="pwAsk.guests > 1 ? pwAsk.guests + ' of these rooms have a guest in them. It goes off for them.' : 'A guest is staying in this room. This goes off for them.'"></span></p>
+        <fieldset><legend id="pw-why" tabindex="-1">Why?</legend><div class="pw-opts"><template x-for="w in pwWhy" :key="w"><label><input type="radio" name="pw-why" :value="w" x-model="pwReasonNow"><span x-text="w"></span></label></template></div>
+          <template x-if="pwReasonNow==='Something else'"><label style="margin-top:12px">Reason (required)<input x-model="pwOther" maxlength="300" x-init="$nextTick(() => $el.focus())"></label></template></fieldset>
+        <fieldset x-show="pwAsk.auto"><legend>For how long?</legend><div class="pw-opts"><template x-for="[n, t] in pwLong" :key="n"><label><input type="radio" name="pw-long" :value="n" x-model.number="pwMins"><span x-text="t"></span></label></template></div>
+          <p class="muted small">After that it follows the guest again. A check-in or check-out also ends it.</p></fieldset>
+        <p class="muted small">The owner gets a message with your name and the reason.</p>
+        <div class="pw-acts"><button class="btn big" :class="!pwAsk.on && 'danger solid'" :disabled="!pwReason()" x-text="'Turn ' + (pwAsk.on ? 'on' : 'off') + ' now'"></button><button type="button" class="btn ghost" @click="pwAskEnd()">Cancel</button></div></form>
+      <div x-show="pwAsk.step==='going'" class="pw-wait" role="status"><i></i><span x-text="pwAsk.ids.length > 1 ? 'Asking the switches…' : 'Asking the switch…'"></span></div>
+      <div x-show="['done', 'bad'].includes(pwAsk.step)"><strong class="pw-said" id="pw-said" tabindex="-1" role="status" x-text="pwAsk.msg"></strong>
+        <ul x-show="pwAsk.bad.length"><template x-for="b in pwAsk.bad" :key="b.device_id"><li x-text="b.name"></li></template></ul>
+        <div x-show="pwAsk.step==='bad' && !pwAsk.final"><p><b>What to do</b></p><ol class="pw-steps"><li>Look in the room to see if the power changed.</li><li>Check that the Wi-Fi is working.</li><li>Try again in a minute.</li></ol></div>
+        <div class="pw-acts"><button class="btn big" x-show="pwAsk.step==='bad' && !pwAsk.final" @click="pwAgain()">Try again</button><button class="btn" :class="pwAsk.step==='bad' && 'ghost'" @click="pwAskEnd()" x-text="pwAsk.step==='done' ? 'Done' : 'Back'"></button></div></div>
+    </div></template>
+  </div></div></template>
+
+  <!-- ==== one switch's settings ==== -->
+  <template x-if="pd"><div class="overlay" @click.self="pd=null"><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="pd-name" @keydown.escape.window="pd=null" @keydown.tab="pwKeep($event)">
+    <div class="spread"><h1 id="pd-name" x-text="pd.id ? pd.name : 'Add a switch'"></h1><button class="btn ghost sm" @click="pd=null">Close</button></div>
+    <form @submit.prevent="saveDevice()" style="display:flex;flex-direction:column;gap:14px;margin-top:14px">
+      <label>Name <input x-model="pd.name" required placeholder="Room 101 AC" x-init="$nextTick(() => $el.focus())"></label>
+      <label>Where is it? <select x-model="pd.room_id"><option value="">A shared place</option><template x-for="r in rooms" :key="r.id"><option :value="r.id" :selected="r.id == pd.room_id" x-text="'Room ' + r.number"></option></template></select></label>
+      <label>What does it switch? <select x-model="pd.kind"><option value="">Guess from the name</option><option value="ac">AC</option><option value="lights">Lights</option><option value="socket">Sockets</option><option value="other">Something else, or the whole room</option></select></label>
+      <label class="check"><input type="checkbox" x-model="pd.must_stay_on"> Must always stay on (fridge, fire alarm, medical)</label>
+      <label class="check" x-show="pd.room_id && !pd.must_stay_on"><input type="checkbox" x-model="pd.auto"> On when a guest checks in, off after they leave</label>
+      <details :open="!pd.id && !pd.device_id"><summary>Connection details</summary><div style="display:flex;flex-direction:column;gap:12px">
+        <label>Device ID <input x-model="pd.device_id" required></label>
+        <label>Address on the Wi-Fi <input x-model="pd.ip" placeholder="192.168.1.50"></label>
+        <label>Protocol <select x-model="pd.version"><option value="3.5">3.5</option><option value="3.4">3.4</option><option value="3.3">3.3</option></select></label>
+        <label>Switch number <input x-model="pd.switch_dp"></label>
+        <p class="muted small">Keep its address the same in the router, so it is always found.</p></div></details>
+      <label>Local key <input type="password" autocomplete="off" x-model="pd.local_key" :required="!pd.id" :placeholder="pd.id ? 'Leave empty to keep' : '16 characters'"></label>
+      <button class="btn big" :disabled="busy">Save and test</button></form>
+  </div></div></template>
+</div>

@@ -6,6 +6,7 @@ usage: free_rooms.py BASE CHECK_IN CHECK_OUT [FOLDER FOR PICTURES]
 """
 import os
 import sys
+from urllib.parse import urlparse, parse_qs
 
 from playwright.sync_api import sync_playwright
 
@@ -52,6 +53,10 @@ with sync_playwright() as p:
         look("search-map")
         page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2&has=pool")
         assert cards.count() == 1 and "Swimming pool" in cards.first.inner_text()
+        share = cards.first.locator("a.share").get_attribute("href")
+        message = parse_qs(urlparse(share).query)["text"][0]
+        expected = cards.first.locator("a.pic").get_attribute("href").split("?")[0]
+        assert message.endswith("\nMore: " + expected), message
         page.get_by_role("link", name="Remove filter: Swimming pool").click()
         assert cards.count() == 3
         if device == "phone":
@@ -62,6 +67,25 @@ with sync_playwright() as p:
         look("search-filters")
         page.get_by_role("button", name="Show hotels").click()
         assert cards.count() == 1 and "lagoon" in cards.first.inner_text()
+        page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2")
+        cards.nth(2).get_by_role("link", name="Find nearby hotels").click()
+        recovery = page.locator(".hp-recovery")
+        assert recovery.is_visible()
+        assert recovery.get_by_text("Nearby hotels within 3.5 km").is_visible()
+        assert recovery.get_by_text("Flexible dates? Book ahead here").is_visible()
+        assert recovery.locator(".rec-list article").count() == 1
+        assert recovery.get_by_text("Arrive earlier").is_visible() and recovery.get_by_text("Arrive later").is_visible()
+        small = page.evaluate("[...document.querySelectorAll('.hp-recovery a')].filter(a=>a.offsetHeight<44).map(a=>a.textContent)")
+        assert not small, small
+        assert recovery.get_by_role("link", name="Search more hotels for these dates").is_visible()
+        assert "check_in=" + start in recovery.get_by_role("link", name="Search more hotels for these dates").get_attribute("href")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert "garden" in recovery.locator(".rec-list article").first.inner_text()
+        assert "lagoon" not in recovery.inner_text()
+        look("stay-recovery")
+        recovery.get_by_role("link", name="View rooms at Hotel garden").click()
+        assert "check_in=" + start in page.url and "check_out=" + end in page.url
+        assert page.get_by_text("Book this room").first.is_visible()
         page.goto(f"{base}/find?check_in={start}&check_out={end}&adults=2")
         next_dates = cards.nth(2).get_by_role("link", name="Available from")
         assert "rooms=1" in next_dates.get_attribute("href")

@@ -57,20 +57,20 @@ type nearReply struct {
 	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
 	Abroad bool        `json:"abroad,omitempty"`
 	// True for clients that supplied a measured accuracy, even if unknown.
-	AreaAware bool            `json:"area_aware,omitempty"`
-	LocationUncertain bool `json:"location_uncertain,omitempty"`
-	Location  *mappedLocation `json:"location,omitempty"`
+	AreaAware         bool            `json:"area_aware,omitempty"`
+	LocationUncertain bool            `json:"location_uncertain,omitempty"`
+	Location          *mappedLocation `json:"location,omitempty"`
 }
 
 // nearAround is hotels found by their address, because nobody has checked
 // where they are on the map. They carry no distance.
 type nearAround struct {
-	Name   string      `json:"name"`
-	Total  int         `json:"total"`
-	URL    string      `json:"url"`
-	Hotels []nearHotel `json:"hotels"`
-	BrowseLabel string `json:"browse_label,omitempty"`
-	Evidence bool `json:"evidence,omitempty"`
+	Name        string      `json:"name"`
+	Total       int         `json:"total"`
+	URL         string      `json:"url"`
+	Hotels      []nearHotel `json:"hotels"`
+	BrowseLabel string      `json:"browse_label,omitempty"`
+	Evidence    bool        `json:"evidence,omitempty"`
 }
 
 func listedNear(c guide.Card) nearHotel {

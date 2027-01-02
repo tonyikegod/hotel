@@ -108,9 +108,21 @@ func TestAGenuineReceiptStaysGenuine(t *testing.T) {
 	staff.must("POST", "/api/v1/bookings/"+ref+"/folio/"+id+"/void", map[string]any{"reason": "wrong guest"})
 	check("voided, desk", desk, "₦20,000", "void", moved)
 
-	// Made-up, copied and misplaced codes.
-	for _, bad := range []string{first + "A", first[:len(first)-1] + "_", strings.Replace(first, ref, "AAAA-1111", 1),
-		strings.Replace(desk, "/h/later/", "/h/otherhotel/", 1), desk[:len(desk)-3] + "zzz", ts.URL + "/v/1." + ref, ts.URL + "/v/...", ts.URL + "/v/1." + ref + ".9999.aaaaaaaaaaaaaaaa"} {
+	// Made-up, copied and misplaced codes. Make sure the deliberate
+	// signature mutations actually change the randomly generated codes.
+	guestSuffix := "_"
+	if strings.HasSuffix(first, guestSuffix) {
+		guestSuffix = "A"
+	}
+	deskSuffix := "zzz"
+	if strings.HasSuffix(desk, deskSuffix) {
+		deskSuffix = "aaa"
+	}
+	for _, bad := range []string{first + "A", first[:len(first)-1] + guestSuffix, strings.Replace(first, ref, "AAAA-1111", 1),
+		strings.Replace(desk, "/h/later/", "/h/otherhotel/", 1), desk[:len(desk)-3] + deskSuffix, ts.URL + "/v/1." + ref, ts.URL + "/v/...", ts.URL + "/v/1." + ref + ".9999.aaaaaaaaaaaaaaaa"} {
+		if bad == first || bad == desk {
+			t.Fatal("invalid-code fixture did not change the genuine receipt")
+		}
 		if res, page := send(t, "GET", bad, "", "", "", nil); res.StatusCode != http.StatusNotFound || strings.Contains(page, "20,000") {
 			t.Errorf("%s: %d", bad, res.StatusCode)
 		}

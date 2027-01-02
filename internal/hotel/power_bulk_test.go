@@ -126,6 +126,14 @@ func TestCheckoutSwitchesOffChosenTypes(t *testing.T) {
 		}
 		return out
 	}
+	// A fridge stays on by itself; the rest switches off.
+	if n := names(); len(n) != 2 || n[fridge.Name] {
+		t.Fatalf("by default everything but the fridge switches off: %v", n)
+	}
+	fridge.MustStayOn, fridge.Auto = false, true // an admin says it may
+	if _, err := h.SavePowerDevice(ctx, fridge); err != nil {
+		t.Fatal(err)
+	}
 	if n := names(); len(n) != 3 {
 		t.Fatalf("by default everything switches off: %v", n)
 	}
