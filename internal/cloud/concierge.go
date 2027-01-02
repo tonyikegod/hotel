@@ -436,15 +436,21 @@ func (s *Server) conciergeResults(r *http.Request, c *conciergeView) {
 }
 
 func (s *Server) concierge(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter.allow("concierge|" + s.network(r)) {
-		http.Error(w, "Too many searches. Please try again later.", http.StatusTooManyRequests)
-		return
-	}
 	if !httpSize(w, r) {
 		http.Error(w, "Please enter a short question.", http.StatusBadRequest)
 		return
 	}
 	v := r.PostForm.Get
+	// Tapping a topic looks nothing up, so it doesn't count: many phones in
+	// Nigeria share one address (T246).
+	looksUp := false
+	for _, k := range []string{"question", "quick", "state", "location", "lat", "lng", "search"} {
+		looksUp = looksUp || strings.TrimSpace(v(k)) != ""
+	}
+	if looksUp && !s.limiter.allow("concierge|"+s.network(r)) {
+		http.Error(w, "Too many searches. Please wait a minute and try again.", http.StatusTooManyRequests)
+		return
+	}
 	c := conciergeView{Question: strings.TrimSpace(v("question")), Role: v("role"), State: v("state"),
 		Location: strings.TrimSpace(v("location")), CheckIn: v("check_in"), CheckOut: v("check_out"), Adults: v("adults"), Rooms: v("rooms"), MaxPrice: v("max"), Lat: v("lat"), Lng: v("lng"), Radius: v("radius"), OnlyBookable: v("bookable") == "1"}
 	if c.Radius == "" {
