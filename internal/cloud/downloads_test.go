@@ -13,8 +13,8 @@ import (
 func TestPublicDownloadsUnavailable(t *testing.T) {
 	s := landingServer(t, 0)
 	home := get(s, "/")
-	if home.Code != http.StatusOK || strings.Count(home.Body.String(), `href="/downloads"`) < 2 {
-		t.Fatal("Downloads must be discoverable in the header and footer")
+	if home.Code != http.StatusOK || strings.Count(home.Body.String(), `href="/downloads"`) < 3 {
+		t.Fatal("Downloads must be discoverable in the desktop navigation, mobile menu and footer")
 	}
 	w := get(s, "/downloads")
 	b := w.Body.String()

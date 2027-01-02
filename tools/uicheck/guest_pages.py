@@ -21,7 +21,7 @@ PAGES = {
     "home": "/", "find": "/find", "find-town": "/find?q=hotels+in+Ikeja", "find-dates": f"/find?{stay}&adults=2", "find-sentence": "/find?q=Lekki&has=pool&has=parking&max=30000",
     "find-none": "/find?q=zzqqxx", "directory": "/directory", "state": "/directory/lagos", "town": "/directory/lagos/ikeja", "listed-hotel": "LISTED",
     "hotel": "/h/garden/", "hotel-dates": f"/h/garden/?{stay}", "compare": "/compare?h=garden&h=lagoon", "saved": "/saved", "jobs": "/jobs", "for-hotels": "/for-hotels", "signup": "/signup",
-    "help": "/help", "help-book": "/help/book", "questions": "/questions", "contact": "/contact", "privacy": "/privacy", "terms": "/terms", "booking": "/booking", "missing": "/no-such-page",
+    "downloads": "/downloads", "help": "/help", "help-book": "/help/book", "questions": "/questions", "contact": "/contact", "privacy": "/privacy", "terms": "/terms", "booking": "/booking", "missing": "/no-such-page",
 }
 OWNER = ["overview", "bookings", "rooms", "listing", "payments", "transfers", "billing", "shifts", "activity", "alerts", "jobs", "help", "settings"]
 # 1.6 Mbit/s, 300 ms and a processor six times slower than this one
@@ -75,6 +75,14 @@ with sync_playwright() as p:
             for name, path in PAGES.items():
                 pg.goto(BASE + path, wait_until="load"); pg.wait_for_timeout(120); look(pg, name + " " + theme, width, errors); seen += 1
                 if SHOTS: pg.screenshot(path=f"{SHOTS}/{name}-{width}-{theme}.png", full_page=width < 800)
+                if name == "home":
+                    if width <= 860:
+                        pg.locator("header .menu > summary").click()
+                        pg.locator("header .menu a[href='/downloads']").click()
+                    else:
+                        pg.locator("header .main-nav a[href='/downloads']").click()
+                    pg.wait_for_url(BASE + "/downloads")
+                    assert pg.get_by_role("heading", name="Downloads", exact=True).is_visible()
             pg.goto(BASE + "/owner/garden"); pg.goto(BASE + "/owner/"); pg.wait_for_timeout(300)
             pg.locator("input[type=email]:visible, input[autocomplete=username]:visible").first.fill("garden@example.com"); pg.locator("input[autocomplete=current-password]:visible").first.fill("owner-password"); pg.keyboard.press("Enter")
             pg.wait_for_function("document.body._x_dataStack?.[0]?.ov || Alpine.$data(document.querySelector('[x-data]'))?.ov", timeout=15000)

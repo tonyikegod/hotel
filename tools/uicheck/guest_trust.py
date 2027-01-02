@@ -47,7 +47,7 @@ PAGES = {
     "hotel": f"/h/garden/?{dates}", "questions": "/h/garden/questions", "questions-none": "/h/lagoon/questions",
     "reviews": "/h/garden/reviews", "reviews-topic": "/h/garden/reviews?about=water", "report": "/h/garden/reviews/report?id=1",
     "find-booking": "/h/garden/d", "booking": private, "help": private + "/help",
-    "compare": f"/compare?h=garden&h=lagoon&{dates}", "results": f"/find?{dates}",
+    "compare": f"/compare?h=garden&h=lagoon&{dates}", "results": f"/find?{dates}", "downloads": "/downloads",
 }
 # How a phone at twice the text size, or a computer zoomed to 200%, lays out.
 LARGE = "html{font-size:200%!important}body{font-size:34px!important}"
