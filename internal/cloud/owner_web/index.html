@@ -14,7 +14,7 @@ p a:not(.btn),.note a:not(.btn),.err a{text-decoration:underline}
 /* T128: the app shell */
 .owner-shell .side .place img{width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
 .owner-shell .side .place{display:flex;gap:10px;align-items:center}
-.owner-shell .side .place small{display:block;font-size:13px}
+.owner-shell .side .place small{display:block;font-size:14px}
 .owner-shell .side .foot{display:grid;gap:2px}
 .owner-shell .who>span:last-child{min-width:0;overflow:hidden}.owner-shell .who small{display:block}.owner-shell .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .owner-shell .who .av .i{width:18px;height:18px}
@@ -34,7 +34,7 @@ p a:not(.btn),.note a:not(.btn),.err a{text-decoration:underline}
 .hp-one{margin:0}.hp-one h2{margin:0}.hp-facts{background:var(--surface-2);border-radius:12px;padding:12px 14px}.hp-facts p{margin:0 0 6px}.hp-talk{list-style:none;padding:0;margin:14px 0;display:grid;gap:8px;max-height:60vh;overflow:auto}.hp-talk li{background:var(--surface-2);border-radius:12px;padding:10px 14px;margin-right:10%}.hp-talk li.hotel{background:var(--accent-soft);margin:0 0 0 10%}.hp-talk li.note-line{background:none;border:1px dashed var(--line-2);margin:0}.hp-talk p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:900px){.hp{grid-template-columns:minmax(0,1fr)}.hp:has(.hp-one) .hp-list{display:none}}
 .pwform{display:grid;gap:12px;max-width:420px}.staffpw{flex-wrap:wrap;gap:10px}.staffpw .it small{display:block;color:var(--text-2)}.staffpw form{flex-basis:100%}
-.navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:12px;font-weight:600;line-height:22px;text-align:center}
+.navcount{margin-left:auto;min-width:22px;padding:0 7px;border-radius:99px;background:var(--brass);color:#fff;font-size:14px;font-weight:600;line-height:22px;text-align:center}
 .ownertop .ownerhead h1{margin:0;font-size:26px}
 .ownertop .tools{gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .monthpick{flex-direction:row!important;align-items:center;gap:8px;margin:0}.monthpick input{min-height:40px;width:auto}
@@ -101,7 +101,7 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
 .so-save{margin-top:16px}.so-h{margin:22px 0 2px;font-size:16px}.so-add{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}.so-add button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}.so-add button:hover{border-color:var(--link);background:var(--surface-2)}
 @media(max-width:700px){.so-row{grid-template-columns:auto minmax(0,1fr)}.so-do{grid-column:2}.so-add{grid-template-columns:1fr 1fr}.so-add button{padding:0 10px}}
 .set-in{padding:18px}.set-in>:first-child{margin-top:0}.set-in>input{margin:0 8px 10px 0}
-@media(max-width:700px){.set>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:12px}.set>summary>.i:first-child,.set .chev{grid-row:1/span 2}.set .chev{grid-column:3}.set>summary>.chip{grid-column:2;justify-self:start}.set-in{padding:16px 14px}.set-t small{font-size:13px}}
+@media(max-width:700px){.set>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:12px}.set>summary>.i:first-child,.set .chev{grid-row:1/span 2}.set .chev{grid-column:3}.set>summary>.chip{grid-column:2;justify-self:start}.set-in{padding:16px 14px}.set-t small{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.set .chev{transition:none}}
 @media(max-width:480px){.photo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .stat .l{font-weight:600;margin-top:4px}.stat .s{color:var(--text-2);font-size:14px;margin-top:2px}.stat .s.up{color:var(--good)}.stat .s.down{color:var(--bad)}
@@ -134,10 +134,10 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
 <template x-if="!st && !(token && stErr)">
 <div class="login"><div class="card">
   <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
-  <img class="hotel-logo" style="padding:0" x-show="brand.platform && !brand.hotel" src="/platform_web/logo.svg" width="72" height="72" alt="">
+  <img class="hotel-logo" style="padding:0" x-show="!brand.hotel" src="/platform_web/logo.svg" width="72" height="72" alt="">
   <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
   <h1 x-text="brand.hotel || 'Owner dashboard'">Owner dashboard</h1>
-  <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere · ' + (brand.platform || '')"></p>
+  <p class="muted small" x-text="brand.hotel ? 'Owner and manager login' : 'Your hotel\'s figures from anywhere'"></p>
   <form @submit.prevent="login()">
     <label>Phone or email <input type="text" x-model="email" required autocomplete="username"></label>
     <label>Password <input type="password" x-model="password" required autocomplete="current-password"></label>
