@@ -251,9 +251,35 @@ func TestRoughReadingGivesOnlyACertainState(t *testing.T) {
 	if a := ask("6.5", "7.5", "20000", "0"); a.Area == nil || a.Area.Name != "Enugu" {
 		t.Errorf("20 km in the middle of a state: %+v", a.Area)
 	}
-	for _, x := range [][4]string{{"6.5", "7.05", "20000", "0"}, {"6.5", "7.5", "60000", "0"}, {"6.5", "7.5", "20000", "120001"}, {"6.5", "7.5", "NaN", "0"}, {"6.5", "8.5", "1000", "0"}} {
+	for _, x := range [][4]string{{"6.5", "7.05", "20000", "0"}, {"6.5", "7.5", "60000", "0"}, {"6.5", "7.5", "20000", "120001"}, {"6.5", "7.5", "NaN", "0"}, {"6.5", "8.5", "6000", "0"}} {
 		if a := ask(x[0], x[1], x[2], x[3]); a.Area != nil {
 			t.Errorf("%v: claimed %s", x, a.Area.Name)
+		}
+	}
+}
+
+// Phones indoors and most computers know where they are only to a kilometre or
+// two. On 2 January 2027 they were told to go outside instead of being shown
+// the hotels; they must get the hotels, without a neighbourhood claimed.
+func TestARoughReadingStillFindsHotels(t *testing.T) {
+	s := groundServer(t)
+	withBorders(t, geoFixture(t))
+	if _, err := s.guide.DB.Exec(`UPDATE hotels SET lat_e6=6455000,lng_e6=7500000 WHERE id=501`); err != nil {
+		t.Fatal(err)
+	}
+	s.guide.DB.Exec(`UPDATE meta SET v=v+1 WHERE k='rev'`)
+	for _, accuracy := range []string{"501", "1800", "5000", "5001", "9000"} {
+		w := post(s, "/api/nearest", url.Values{"lat": {"6.4402"}, "lng": {"7.4943"}, "accuracy": {accuracy}, "age_ms": {"60000"}})
+		var a nearReply
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &a) != nil {
+			t.Fatalf("%s: %d %s", accuracy, w.Code, w.Body.String())
+		}
+		measured := len(accuracy) == 3 || accuracy <= "5000"
+		if measured != (len(a.Hotels) == 1) || measured == a.LocationUncertain {
+			t.Errorf("right to %s m: %d measured hotels, uncertain %v", accuracy, len(a.Hotels), a.LocationUncertain)
+		}
+		if a.Around == nil || a.Around.Name != "Enugu" || a.Location != nil {
+			t.Errorf("right to %s m: no hotels of the closest town, or a neighbourhood claimed: %s", accuracy, w.Body.String())
 		}
 	}
 }

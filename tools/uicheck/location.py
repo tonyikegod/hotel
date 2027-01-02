@@ -28,7 +28,7 @@ window.__allow=()=>{S.low=S.again=['ok',30,20];st.state='granted';st.onchange?.(
 Object.defineProperty(navigator,'permissions',{value:{query:async()=>st}});
 Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(ok,no,o){
  const k=o.enableHighAccuracy?'high':__calls.includes('low')?'again':'low',[what,v,ms]=S[k]||k==='again'&&S.low||['err',3,20];__calls.push(k);
- if(what!=='never')setTimeout(()=>what==='ok'?ok({coords:{latitude:5.5167,longitude:5.75,accuracy:v},timestamp:Date.now()}):no({code:v}),ms)}}})})()"""
+ if(what!=='never')setTimeout(()=>what==='ok'?ok({coords:{latitude:5.5167,longitude:5.75,accuracy:v},timestamp:Date.now()+(S.clock||0)}):no({code:v}),ms)}}})})()"""
 
 
 def hotel(name, m, **more):
@@ -95,6 +95,19 @@ def main():
         check("the big picture slides through the same hotels, with distances", len(slides) == 3 and all(h["name"] in x and " away · " in x for x, h in zip(slides, HOTELS)), slides)
         check("the address says nothing of the place", "lat" not in p.url and p.evaluate("!!sessionStorage.getItem('nearby') && !localStorage.getItem('nearby')"))
         tap("rough, then satellites", near, ["low", "high"], low=["ok", 1800, 50], high=["ok", 15, 300])
+        p = tap("indoors, right to 1.8 km: still the hotels", about, ["low", "high"], low=["ok", 1800, 50], high=["err", 3, 100])
+        text = p.inner_text("#nearest")
+        check("no exact distance is claimed", "ess than 2.2 km" in text and "about 400 m" not in text and "can’t say which hotel is closest" in text, text[:400])
+        for name, clock in (("ten minutes slow", 600000), ("ten minutes fast", -600000), ("from 2001", -978307200000)):
+            ages = []
+            p = visit("/", low=["ok", 15, 50], clock=clock)
+            p.route("**/api/nearest", lambda r: (ages.append(int(parse_qs(r.request.post_data)["age_ms"][0])), r.fulfill(json=NEAR)))
+            p.click("#near")
+            p.wait_for_selector("#nearest .n-more li", timeout=8000)
+            check("a phone whose clock is %s: its fresh position isn't called old" % name, bool(ages) and max(ages) <= 70000, ages)
+        town = dict(rough, around=dict(name="Warri", total=158, url="/directory/Delta?q=warri", hotels=[hotel("Addressed Inn", 0, id=9)]))
+        p = tap("right to 8 km: the town's hotels, no distance", "Hotels around Warri", answer=town, low=["ok", 8000, 50], high=["err", 3, 100])
+        check("they have no distance", " away" not in p.inner_text(".n-around") and "158 hotels" in p.inner_text(".n-around"), p.inner_text("#nearest")[:300])
         p = tap("rough only: says so", "only knows roughly where you are", ["low", "high"], answer=rough, low=["ok", 1800, 50], high=["err", 3, 100])
         check("rough only: no hotel, and a way on", not p.is_visible("#nearest") and p.is_visible(".n-help button") and p.locator(".n-slides").count() == 0)
         p = tap("rough, but surely in one state", "You are in Delta", answer=dict(rough, **{"in": dict(name="Delta", url="/directory/Delta", n=212)}), low=["ok", 9000, 50], high=["err", 3, 100])

@@ -207,7 +207,9 @@ func TestNearAccuracyUsesTownBeforeStock(t *testing.T) {
 	}{
 		{"20", "1000", true},
 		{"500", "0", true},
-		{"501", "1000", false},
+		{"501", "1000", true},
+		{"1800", "1000", true},
+		{"12001", "1000", false},
 		{"20", "120001", false},
 		{"NaN", "0", false},
 		{"0", "0", false},
@@ -467,7 +469,7 @@ func TestCompactHomeSearch(t *testing.T) {
 
 func TestDiscoveryLocationUncertaintySuppressesDistances(t *testing.T) {
 	s, _ := guideServer(t)
-	for _, reading := range []struct{ accuracy, age string }{{"501", "0"}, {"10", "120001"}, {"NaN", "0"}} {
+	for _, reading := range []struct{ accuracy, age string }{{"12001", "0"}, {"10", "120001"}, {"NaN", "0"}} {
 		w := post(s, "/api/nearest", url.Values{"lat": {"6.6"}, "lng": {"3.35"}, "accuracy": {reading.accuracy}, "age_ms": {reading.age}})
 		var got nearReply
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || !got.LocationUncertain || len(got.Hotels) != 0 || got.Around != nil || got.Location != nil {
