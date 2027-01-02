@@ -32,12 +32,12 @@ func TestDiscoveryEvidenceDoesNotPublishPins(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HMS_DISCOVERY_DB", path)
-	got, err := g.AroundEvidence(ctx, "Lagos", "Ikeja LGA", "Example Area", 6)
+	got, err := g.AroundEvidence(ctx, "Lagos", "Ikeja LGA", "Example Area", 0, 6)
 	if err != nil || got == nil || got.Total != 1 || len(got.Hotels) != 1 || got.Hotels[0].Lat != 0 || got.Hotels[0].Lng != 0 || got.Hotels[0].Km != 0 {
 		t.Fatalf("unmeasured area result: %+v %v", got, err)
 	}
 	for _, scope := range [][2]string{{"Lagos", "Other"}, {"FCT", "Ikeja"}, {"Lagos", ""}} {
-		got, err := g.AroundEvidence(ctx, scope[0], scope[1], "Example Area", 6)
+		got, err := g.AroundEvidence(ctx, scope[0], scope[1], "Example Area", 0, 6)
 		if err != nil || got != nil {
 			t.Fatalf("unrelated scope: %+v %v", got, err)
 		}
@@ -49,7 +49,7 @@ func TestDiscoveryEvidenceDoesNotPublishPins(t *testing.T) {
 		if _, err := g.DB.Exec(update); err != nil {
 			t.Fatal(err)
 		}
-		got, err := g.AroundEvidence(ctx, "Lagos", "Ikeja", "Example Area", 6)
+		got, err := g.AroundEvidence(ctx, "Lagos", "Ikeja", "Example Area", 0, 6)
 		if err != nil || got != nil {
 			t.Fatalf("stale or private hotel exposed: %+v %v", got, err)
 		}
@@ -66,11 +66,11 @@ func TestMappedAreaRequiresAddressEvidence(t *testing.T) {
 	if _, err := g.DB.Exec("UPDATE hotels SET lifecycle='published' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := g.AroundMapped(ctx, "Palm Court", "", "Lagos", 6)
+	got, err := g.AroundMapped(ctx, "Palm Court", "", "Lagos", 0, 6)
 	if err != nil || got != nil {
 		t.Fatalf("name-only match was treated as an address: %+v %v", got, err)
 	}
-	got, err = g.AroundMapped(ctx, "Ikeja", "", "Lagos", 6)
+	got, err = g.AroundMapped(ctx, "Ikeja", "", "Lagos", 0, 6)
 	if err != nil || got == nil || got.Total != 1 || len(got.Hotels) != 1 {
 		t.Fatalf("address/city match not found: %+v %v", got, err)
 	}

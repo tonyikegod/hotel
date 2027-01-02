@@ -73,6 +73,9 @@ type Store struct {
 	discoveryOnce sync.Once // optional coordinate-free reviewed settlement hints
 	discovery     discoveryIndex
 
+	landMu sync.Mutex // the map's named places (ground.go)
+	lands  *land
+
 	factsMu  sync.Mutex
 	factsRev int64
 	facts    map[string]Facts

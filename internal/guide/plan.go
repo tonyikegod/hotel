@@ -619,7 +619,7 @@ func (f *finder) nearlyPlace(p *Plan, w []string) int {
 		if len(k) > 7 {
 			slips = 2
 		}
-		if !unknown || len(k) < 4 || into[tail[0]] {
+		if !unknown || len(k) < 4 || into[tail[0]] || f.land.town(tail) {
 			continue
 		}
 		best, at, many := "", slips+1, 0

@@ -139,7 +139,7 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 			if len(tries) > 0 && words != x.key {
 				match += ` AND "` + town + `"`
 			}
-			out, err := g.addressed(ctx, state, match, clampLimit(limit))
+			out, err := g.addressed(ctx, state, match, 0, clampLimit(limit))
 			if err != nil {
 				return nil, err
 			}
@@ -156,7 +156,7 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 // AroundTown is the conservative fallback when the map only has centre pins.
 // It selects a geographically unambiguous town before checking hotel stock;
 // the result is an approximate search suggestion, never a boundary claim.
-func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, accuracy float64, limit int) (*Around, error) {
+func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, accuracy float64, has, limit int) (*Around, error) {
 	if state == "" || accuracy <= 0 || accuracy > 500 || math.IsNaN(accuracy) || math.IsInf(accuracy, 0) {
 		return nil, nil
 	}
@@ -182,7 +182,7 @@ func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, 
 	if first.state != state || first.km+accuracy/1000 > 25 || second.km-first.km <= 2*accuracy/1000 || len(first.key) < 3 {
 		return nil, nil
 	}
-	out, err := g.addressed(ctx, first.state, "\""+first.key+"\"", clampLimit(limit))
+	out, err := g.addressed(ctx, first.state, "\""+first.key+"\"", has, clampLimit(limit))
 	if err != nil || out.Total == 0 {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, 
 
 // AroundMapped searches only the locality identified by polygon containment.
 // A lack of matching hotels is not evidence for a different locality.
-func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limit int) (*Around, error) {
+func (g *Store) AroundMapped(ctx context.Context, name, town, state string, has, limit int) (*Around, error) {
 	key, townKey := Key(name), Key(town)
 	if state == "" || len(key) < 3 || (anywhere[key] && (townKey == "" || townKey == key)) {
 		return nil, nil
@@ -206,7 +206,7 @@ func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limi
 	if anywhere[key] {
 		requiredTown = townKey
 	}
-	out, err := g.addressedMapped(ctx, state, match, key, requiredTown, clampLimit(limit))
+	out, err := g.addressedMapped(ctx, state, match, key, requiredTown, has, clampLimit(limit))
 	if err != nil || out.Total == 0 {
 		return nil, err
 	}
@@ -217,12 +217,12 @@ func (g *Store) AroundMapped(ctx context.Context, name, town, state string, limi
 // A hotel name containing a neighbourhood is not address evidence. Use
 // FTS only as a candidate generator, then confirm the phrase in the city
 // or address fields. Keep the exact count and rank complete cards first.
-func (g *Store) addressedMapped(ctx context.Context, state, match, locality, town string, limit int) (Around, error) {
-	return keep(ctx, g, fmt.Sprintf("mapped|%s|%s|%s|%d", state, locality, town, limit), func(ctx context.Context) (Around, error) {
+func (g *Store) addressedMapped(ctx context.Context, state, match, locality, town string, has, limit int) (Around, error) {
+	return keep(ctx, g, fmt.Sprintf("mapped|%s|%s|%s|%d|%d", state, locality, town, has, limit), func(ctx context.Context) (Around, error) {
 		var out Around
-		query := `SELECT ` + cardCols + ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND lng_e6 IS NULL
+		query := `SELECT ` + cardCols + ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND lng_e6 IS NULL AND facilities&?=?
 			AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?) ORDER BY thin,name_key,id`
-		rows, err := g.DB.QueryContext(ctx, query, state, match)
+		rows, err := g.DB.QueryContext(ctx, query, state, has, has, match)
 		if err != nil {
 			return out, err
 		}
@@ -278,14 +278,14 @@ func (g *Store) namedAreas(ctx context.Context) ([]namedArea, error) {
 
 // addressed is the public hotels without a position whose record has some
 // words. What is kept is named by the words, never by where anybody is.
-func (g *Store) addressed(ctx context.Context, state, match string, limit int) (Around, error) {
-	return keep(ctx, g, fmt.Sprintf("addressed|%s|%s|%d", state, match, limit), func(ctx context.Context) (Around, error) {
+func (g *Store) addressed(ctx context.Context, state, match string, has, limit int) (Around, error) {
+	return keep(ctx, g, fmt.Sprintf("addressed|%s|%s|%d|%d", state, match, has, limit), func(ctx context.Context) (Around, error) {
 		var out Around
-		const where = ` FROM hotels WHERE ` + live + ` AND state=? AND lat_e6 IS NULL AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?)`
-		if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+where, state, match).Scan(&out.Total); err != nil || out.Total == 0 {
+		const where = ` FROM hotels WHERE ` + live + ` AND state=? AND facilities&?=? AND lat_e6 IS NULL AND id IN (SELECT rowid FROM hotels_words WHERE hotels_words MATCH ?)`
+		if err := g.DB.QueryRowContext(ctx, `SELECT count(*)`+where, state, has, has, match).Scan(&out.Total); err != nil || out.Total == 0 {
 			return out, err
 		}
-		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+where+` ORDER BY thin,name_key,id LIMIT ?`, state, match, limit)
+		rows, err := g.DB.QueryContext(ctx, `SELECT `+cardCols+where+` ORDER BY thin,name_key,id LIMIT ?`, state, has, has, match, limit)
 		if err != nil {
 			return out, err
 		}

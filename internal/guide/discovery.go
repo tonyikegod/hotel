@@ -90,15 +90,15 @@ func (g *Store) discoveryAreas() discoveryIndex {
 // AroundEvidence lists only hotels with a consistent settlement reference,
 // scoped to an already resolved LGA. It never measures a distance or
 // manufactures a hotel position. An empty place means the wider LGA.
-func (g *Store) AroundEvidence(ctx context.Context, state, lga, place string, limit int) (*Around, error) {
+func (g *Store) AroundEvidence(ctx context.Context, state, lga, place string, has, limit int) (*Around, error) {
 	scope := discoveryScope{State(state), discoveryLGA(lga), Key(place)}
 	if scope.state == "" || scope.lga == "" {
 		return nil, nil
 	}
-	return g.aroundDiscovery(ctx, g.discoveryAreas()[scope], scope.state, limit)
+	return g.aroundDiscovery(ctx, g.discoveryAreas()[scope], scope.state, has, limit)
 }
 
-func (g *Store) aroundDiscovery(ctx context.Context, records []discoveryRecord, state string, limit int) (*Around, error) {
+func (g *Store) aroundDiscovery(ctx context.Context, records []discoveryRecord, state string, has, limit int) (*Around, error) {
 	if len(records) == 0 {
 		return nil, nil
 	}
@@ -106,16 +106,17 @@ func (g *Store) aroundDiscovery(ctx context.Context, records []discoveryRecord, 
 	var cards []Card
 	for start := 0; start < len(records); start += 100 {
 		batch := records[start:min(start+100, len(records))]
-		args := make([]any, 0, len(batch)*6)
+		args := make([]any, 0, len(batch)*6+2)
 		values := make([]string, 0, len(batch))
 		for _, r := range batch {
 			values = append(values, "(?,?,?,?,?,?)")
 			args = append(args, r.id, r.name, r.address, r.city, r.state, r.lga)
 		}
+		args = append(args, has, has)
 		// Compare raw identity fields, not just an ID. Updates, claims, deleted
 		// drafts and approved positions cannot leak through the snapshot.
 		query := `WITH wanted(wid,wname,waddress,wcity,wstate,wlga) AS (VALUES ` + strings.Join(values, ",") + `)
-			SELECT ` + cardCols + ` FROM hotels WHERE ` + live + ` AND lat_e6 IS NULL AND lng_e6 IS NULL
+			SELECT ` + cardCols + ` FROM hotels WHERE ` + live + ` AND lat_e6 IS NULL AND lng_e6 IS NULL AND facilities&?=?
 			AND id IN (SELECT wid FROM wanted) AND EXISTS (SELECT 1 FROM wanted WHERE wid=hotels.id AND wname=hotels.name
 			AND waddress=hotels.address AND wcity=hotels.city AND wstate=hotels.state AND wlga=hotels.lga)`
 		rows, err := g.DB.QueryContext(ctx, query, args...)

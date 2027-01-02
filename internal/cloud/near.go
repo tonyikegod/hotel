@@ -57,9 +57,23 @@ type nearReply struct {
 	Area   *area       `json:"in,omitempty"` // the state they are in, for its whole list
 	Abroad bool        `json:"abroad,omitempty"`
 	// True for clients that supplied a measured accuracy, even if unknown.
-	AreaAware         bool            `json:"area_aware,omitempty"`
-	LocationUncertain bool            `json:"location_uncertain,omitempty"`
-	Location          *mappedLocation `json:"location,omitempty"`
+	AreaAware         bool `json:"area_aware,omitempty"`
+	LocationUncertain bool `json:"location_uncertain,omitempty"`
+	// What was asked for besides being near, kept exactly (#278).
+	want     nearWant
+	Location *mappedLocation `json:"location,omitempty"`
+}
+
+// nearWant is what a hotel near somebody must have. A hotel that never said
+// whether it has a pool is left out; one that never gave a price isn't, and the
+// page says that it doesn't know.
+type nearWant struct {
+	has int
+	max int64 // kobo a night
+}
+
+func (n nearWant) fits(h listing) bool {
+	return h.has&n.has == n.has && (n.max == 0 || h.Price > 0 && h.Price <= n.max)
 }
 
 // nearAround is hotels found by their address, because nobody has checked
@@ -102,12 +116,26 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 	age, ageErr := strconv.ParseInt(r.PostFormValue("age_ms"), 10, 64)
 	known := accuracyErr == nil && !math.IsNaN(accuracy) && !math.IsInf(accuracy, 0) && accuracy > 0 && ageErr == nil && age >= 0 && age <= 120000
 	out := nearReply{Hotels: []nearHotel{}, Page: page, Abroad: !guide.InNigeria(lat, lng), AreaAware: accuracyText != ""}
+	out.want.has, _ = guide.Wanted(r.PostForm["has"])
+	if v := r.PostFormValue("max"); v != "" {
+		n, e := priceBound(v)
+		if e != nil {
+			s.writeErr(w, e)
+			return
+		}
+		out.want.max = n
+	}
 	// A measured reading that is too old or too imprecise must not rank hotels
 	// or expose distances as though the visitor were at this point. Preserve
 	// old clients that do not send accuracy for API compatibility.
 	if out.AreaAware && (!known || accuracy > 500) {
 		out.LocationUncertain = true
 		out.Abroad = false
+		if known && accuracy <= 50_000 && guideOn() { // too rough for a street, not always for a state
+			if x := indexedGeographyAt(); x != nil {
+				out.Area = s.areaForState(r.Context(), x.stateAround(r.Context(), lat, lng, accuracy))
+			}
+		}
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -133,11 +161,11 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 				ix := offlineBoundaries()
 				out.Location = ix.locate(lat, lng, accuracy)
 				if out.Location == nil && len(ix) == 0 {
-					out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy)
+					out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy, out.want.has)
 				}
 			}
 			if out.Location != nil {
-				out.Around = s.hotelsAroundMapped(r.Context(), out.Location)
+				out.Around = s.hotelsAroundMapped(r.Context(), out.Location, out.want.has)
 				out.Area = s.areaForState(r.Context(), mappedState(out.Location.State))
 			}
 		}
@@ -167,17 +195,32 @@ func (s *Server) hotelsAround(ctx context.Context, lat, lng float64) *nearAround
 	return out
 }
 
+// wordsWith is a search with the facilities asked for.
+func wordsWith(words string, has int) string {
+	v := url.Values{"q": {words}}
+	var keys []string
+	for i, f := range guide.Facilities {
+		if has&(1<<i) != 0 {
+			keys = append(keys, f.Key)
+		}
+	}
+	if len(keys) > 0 {
+		v.Set("has", strings.Join(keys, ","))
+	}
+	return v.Encode()
+}
+
 // hotelsAroundTown never tries a different neighbourhood just because it has
 // more hotels. The town is an estimate until verified polygons are installed.
-func (s *Server) hotelsAroundTown(ctx context.Context, lat, lng, accuracy float64) *nearAround {
-	x, err := s.guide.AroundTown(ctx, lat, lng, s.stateAt(lat, lng), accuracy, 6)
+func (s *Server) hotelsAroundTown(ctx context.Context, lat, lng, accuracy float64, has int) *nearAround {
+	x, err := s.guide.AroundTown(ctx, lat, lng, s.stateAt(lat, lng), accuracy, has, 6)
 	if err != nil {
 		s.log.Error("hotels around town", "err", err)
 	}
 	if err != nil || x == nil {
 		return nil
 	}
-	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+	out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + wordsWith(x.Words, has)}
 	for _, c := range x.Hotels {
 		out.Hotels = append(out.Hotels, listedNear(c))
 	}
@@ -201,7 +244,7 @@ func mappedState(name string) string {
 	return ""
 }
 
-func (s *Server) hotelsAroundMapped(ctx context.Context, loc *mappedLocation) *nearAround {
+func (s *Server) hotelsAroundMapped(ctx context.Context, loc *mappedLocation, has int) *nearAround {
 	state := mappedState(loc.State)
 	if state == "" {
 		return nil
@@ -216,31 +259,31 @@ func (s *Server) hotelsAroundMapped(ctx context.Context, loc *mappedLocation) *n
 			continue
 		}
 		seen[key] = true
-		x, err := s.guide.AroundMapped(ctx, name, loc.Town, state, 6)
+		x, err := s.guide.AroundMapped(ctx, name, loc.Town, state, has, 6)
 		if err != nil {
 			s.log.Error("hotels around mapped area", "err", err)
 		}
 		if err == nil && x != nil {
-			out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + url.Values{"q": {x.Words}}.Encode()}
+			out := &nearAround{Name: x.Name, Total: x.Total, URL: stateURL(x.State) + "?" + wordsWith(x.Words, has)}
 			for _, c := range x.Hotels {
 				out.Hotels = append(out.Hotels, listedNear(c))
 			}
 			return out
 		}
 		if loc.LGA != "" {
-			if out := s.hotelsAroundEvidence(ctx, state, loc.LGA, name); out != nil {
+			if out := s.hotelsAroundEvidence(ctx, state, loc.LGA, name, has); out != nil {
 				return out
 			}
 		}
 	}
 	if loc.LGA != "" {
-		return s.hotelsAroundEvidence(ctx, state, loc.LGA, "")
+		return s.hotelsAroundEvidence(ctx, state, loc.LGA, "", has)
 	}
 	return nil
 }
 
-func (s *Server) hotelsAroundEvidence(ctx context.Context, state, lga, name string) *nearAround {
-	x, err := s.guide.AroundEvidence(ctx, state, lga, name, 6)
+func (s *Server) hotelsAroundEvidence(ctx context.Context, state, lga, name string, has int) *nearAround {
+	x, err := s.guide.AroundEvidence(ctx, state, lga, name, has, 6)
 	if err != nil {
 		s.log.Error("hotel discovery evidence", "err", err)
 	}
@@ -263,6 +306,9 @@ func (s *Server) hotelsAroundEvidence(ctx context.Context, state, lga, name stri
 func (s *Server) hotelsNear(ctx context.Context, lat, lng float64, out *nearReply) error {
 	var joined []nearHotel
 	for _, h := range s.current() {
+		if !out.want.fits(h) {
+			continue
+		}
 		joined = append(joined, nearHotel{Slug: h.Slug, Name: h.Name, Where: h.Area + ", " + h.City, Phone: h.Phone, URL: h.Link + "?from=directory", Photo: h.Cover, PhotoBig: h.CoverBig,
 			Book: true, Open: h.Open, Featured: h.Featured, Price: h.Price, Lat: h.Lat, Lng: h.Lng, km: guide.Km(lat, lng, h.Lat, h.Lng), tenant: h.ID})
 	}
@@ -276,7 +322,7 @@ func (s *Server) hotelsNear(ctx context.Context, lat, lng float64, out *nearRepl
 		var spots []guide.Measured
 		if guideOn() {
 			var e error
-			if spots, e = s.guide.Spots(ctx, lat, lng, km); e != nil {
+			if spots, e = s.guide.SpotsWith(ctx, lat, lng, km, out.want.has); e != nil {
 				return e
 			}
 		}

@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -116,15 +117,36 @@ func (s *Server) addGuide(r *http.Request, asked, q url.Values, find bool, d map
 	if asked.Get("lat") == "" {
 		s.nearSpot(ctx, d, q.Get("q"), f, &p)
 	}
+	if need := f.Has | p.Plan.Has; need != 0 && (p.Total == 0 || p.Close) && len(p.Plan.Words) > 0 {
+		// Right place, but none there says it has the pool: say so, and show
+		// neither hotels without it nor hotels somewhere else.
+		loose := f
+		loose.Has = 0
+		if x, err := s.guide.Numbered(ctx, loose, 1, 1); err == nil && x.Total > 0 && !x.Close && x.Plan.Has == 0 {
+			p = guide.Listing{Plan: p.Plan, Unsaid: x.Total}
+		}
+	}
+	var on *guide.Ground
+	if d["Total"] == 0 && d["SpotNear"] == nil && asked.Get("lat") == "" && p.Unsaid == 0 {
+		if on = s.ground(ctx, q.Get("q"), p); on != nil {
+			s.sayGround(ctx, d, r.URL.Path, asked, f, on, &p)
+			if x, ok := d["GroundMore"].(string); ok {
+				more = x
+			}
+		}
+	}
 	s.findMap(ctx, d, f, p)
 	d["GuideList"], d["GuideMore"], d["GuideNext"], d["GuideCalls"] = p.Hotels, more, p.Total > pageHotels, anyPhone(p.Hotels)
 	if p.Total > 0 && !p.Close && d["SpotNear"] == nil { // some of them are shown above
 		d["GuideCount"] = hotelsN(p.Total)
 	}
-	if d["Meant"] == nil && d["Total"] == 0 || p.Meant != "" { // the hotels that take bookings may have been found by another spelling
+	if on == nil && d["Meant"] == nil && d["Total"] == 0 || p.Meant != "" { // the hotels that take bookings may have been found by another spelling
 		d["Meant"] = p.Meant
 	}
 	d["Close"] = p.Close
+	if on == nil && s.sayAirports(ctx, d, asked, r.URL.Path, p.Plan) {
+		d["GuideList"], d["GuideCount"], d["Close"] = nil, nil, false // hotels with "airport" somewhere in their address answer nothing
+	}
 	s.sayPlan(d, r.URL.Path, asked, p)
 }
 
@@ -143,6 +165,16 @@ func (s *Server) nearSpot(ctx context.Context, d map[string]any, typed string, f
 	}
 	d["Spot"] = at
 	if n == 0 {
+		// "near Warri Airport": hotels that only share the word "airport" with
+		// it, in another state, are no help. Those of the town said are.
+		if x := p.Plan; p.Close && x.State != "" {
+			town, err := s.guide.Numbered(ctx, guide.Find{State: x.State, City: x.Town, Has: f.Has, Limit: pageHotels}, 1, pageHotels)
+			if err == nil && town.Total > 0 && !town.Close {
+				p.Hotels, p.Total, p.Close, p.Unsaid = town.Hotels, town.Total, false, 0
+				p.Plan.Words = nil
+				d["SpotTown"] = townSaid(cmp.Or(x.Town, stateSaid(x.State)), x.State)
+			}
+		}
 		return
 	}
 	d["SpotNear"], d["SpotCount"] = list, hotelsN(n)
