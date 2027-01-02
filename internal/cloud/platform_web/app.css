@@ -39,14 +39,14 @@ small{display:inline-block;font-weight:600;font-size:14px;letter-spacing:.08em;t
 li{padding:4px 0}
 
 /* top bar */
-header{position:sticky;top:0;z-index:1000;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;height:74px;padding:0 var(--pad);background:#fff;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:1000;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;height:74px;padding:0 var(--pad);background:#fff;border-bottom:1px solid var(--line)}
 .brand{display:inline-flex;align-items:center;min-height:44px;gap:10px;font-size:23px;font-weight:700;letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
 .brand:hover{text-decoration:none}.brand img{flex:none}
-.main-nav{display:flex;gap:4px}
-.main-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--ink);font-weight:600}
+.main-nav{display:flex;justify-content:center;gap:2px}
+.main-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 clamp(8px,1vw,16px);border-radius:10px;color:var(--ink);font-weight:600}
 .main-nav a:hover{background:var(--soft);text-decoration:none}
 .main-nav [aria-current]{color:var(--blue);background:var(--blue-soft)}
-.top-links{display:flex;justify-content:flex-end;align-items:center;gap:10px}.top-links .btn{min-height:44px;padding:0 18px;font-size:15px}
+.top-links{display:flex;justify-content:flex-end;align-items:center;gap:10px}.top-links .btn{min-height:44px;padding:0 clamp(10px,1vw,18px);font-size:15px}
 .menu{position:relative;display:none;border:0;padding:0}
 .menu>summary{list-style:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;color:var(--ink)}
 .menu>summary::-webkit-details-marker{display:none}
@@ -237,8 +237,8 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 /* phones and small tablets */
 @media(max-width:860px){
   body{--gap:16px;--tabs:calc(64px + env(safe-area-inset-bottom));padding-bottom:var(--tabs)}
-  header{display:flex;height:62px}.brand{font-size:21px}.brand img{width:38px;height:38px}
-  .main-nav,.top-links{display:none}.menu{display:block;margin-left:auto}
+  header{display:flex;height:62px;gap:8px}.brand{font-size:21px}.brand img{width:38px;height:38px}
+  .main-nav{margin-left:auto}.main-nav a:not([href="/downloads"]),.top-links{display:none}.menu{display:block}
   .tabs{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:1500;background:#fff;border-top:1px solid var(--line);padding:4px 4px env(safe-area-inset-bottom)}
   .tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;font-size:14px;line-height:1.15;font-weight:600;color:var(--muted)}
   .tabs a:hover{text-decoration:none}.tabs [aria-current]{color:var(--blue)}.tabs [aria-current] svg{fill:var(--blue-soft)}
@@ -303,20 +303,6 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .hero .trip-dates input{min-width:0;width:100%;padding:0;background:none;font-size:16px;min-height:44px;color:var(--ink);color-scheme:light}
 .hero .trip-dates input:focus-visible{outline:2px solid var(--blue)}
 @media(max-width:370px){.trip-dates label{padding:0 3px}.hero .trip-dates input{font-size:14px}}
-.download-shortcut{display:none}
-@media(min-width:861px) and (max-width:1200px){
-  body>header:not(.focus-top){grid-template-columns:auto 1fr auto;gap:12px;padding:0 16px}
-  body>header>.main-nav{justify-content:center;gap:0}
-  body>header>.main-nav a{padding:0 8px;font-size:14px}
-  body>header>.top-links{gap:6px}
-  body>header>.top-links .btn{padding:0 10px;font-size:14px;white-space:nowrap}
-}
-@media(max-width:860px){
-  body>header:not(.focus-top){gap:12px}
-  body>header>.download-shortcut{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin-left:auto;color:var(--ink);font-weight:600;white-space:nowrap}
-  body>header>.download-shortcut[aria-current]{color:var(--blue)}
-  body>header>.menu{margin-left:0}
-}
 /*-- the home page stops here: it carries the part above inside itself --*/
 #g-maps{scroll-margin-top:72px}#device h2{margin-top:4px} /* T238 */
 /* T150: what only the other pages use, moved out of the home page to keep it light */
