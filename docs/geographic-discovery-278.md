@@ -21,7 +21,7 @@ How to read it:
 - "The two sources disagree" means the list and the border map put the town in different states, so neither is counted as right.
 - "Wrong: 0" holds for these lists. It is no promise for every place.
 - Most of those not found in the second list are names of local government areas such as "Ethiope East", which another part of search answers.
-- Without the borders file search claims far fewer states: 117 of 927 were given one and 808 were said to be "near" a big town. One of 927 "name and state" questions then offered the wrong state (Karu: Abuja instead of Nasarawa). It is fixed, and the FCT is no longer claimed without borders.
+- Without the borders file search claims far fewer states: 116 of 927 were given one and 809 were said to be "near" a big town. Before the last change, one of 927 "name and state" questions offered the wrong state (Karu: Abuja instead of Nasarawa). The FCT is no longer claimed without borders, and the rerun had none wrong.
 
 The 390 questions of the older search test still pass, 390 of 390, none in the wrong place.
 
