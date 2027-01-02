@@ -69,7 +69,8 @@ The setup file passes its tests on GitHub's Windows machine (T240). Only a perso
 - [ ] On a hotel's own router: open the address on the last page from an Android phone and an iPhone. If they can't connect, open the file again and say the Wi-Fi is the hotel's own.
 - [ ] Pull the power plug while the front desk is in use. Start the PC again: the last saved booking is there and the program starts without anyone signing in to Windows.
 - [ ] Remove it in Windows Settings, Apps, without ticking the box. Install it again: no code is asked for and the records are there.
-- [ ] Open **Open hotel system**, then **Hotel PC**. Compare backup age, free space, network addresses and web booking state with the PC. Try the QR and hms.local on staff Wi-Fi. Check Android and iPhone shortcuts.
+- [ ] Look at the setup window on a screen at 100, 125, 150 and 200%: nothing is cut off. The icon on the desktop has the hotel's name and initials.
+- [ ] Open the hotel's icon on the desktop, then **Hotel PC**. Compare backup age, free space, network addresses and web booking state with the PC. Try the QR and hms.local on staff Wi-Fi. Check Android and iPhone shortcuts.
 - [ ] Reboot. Expect the service to start automatically and the same rooms to appear. Check that the old PC is retired before using another pairing code.
 
 | Date | Version | Shortcut, log in and reboot | Phone and QR | Checked by |

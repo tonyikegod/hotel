@@ -32,6 +32,8 @@ KEY = r"HKLM\Software\GHMS"
 APP = pathlib.Path(r"C:\Program Files\GHMS")
 HOME = pathlib.Path(r"C:\ProgramData\GHMS")
 OLDHOME = pathlib.Path(r"C:\HMS")
+DESKTOP = pathlib.Path(r"C:\Users\Public\Desktop")
+MENU = pathlib.Path(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\GHMS")
 net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 rows = []
 
@@ -98,8 +100,8 @@ class Cloud:
         finally:
             c.close()
 
-    def hotel(self, slug):
-        self.db("INSERT INTO tenants (slug, name, phone, city, mode, created_at) VALUES (?, ?, '+2348030000000', 'Lagos', 'edge', '2026-12-31T00:00:00Z')", slug, "Hotel " + slug.title())
+    def hotel(self, slug, name=""):
+        self.db("INSERT INTO tenants (slug, name, phone, city, mode, created_at) VALUES (?, ?, '+2348030000000', 'Lagos', 'edge', '2026-12-31T00:00:00Z')", slug, name or "Hotel " + slug.title())
         return slug
 
     def code(self, slug, hours=24):
@@ -240,11 +242,21 @@ def t1(f, cloud):
     fw = run("netsh", "advfirewall", "firewall", "show", "rule", "name=GHMS hotel system")[1]
     need("8080" in fw and "Private" in fw and "Domain" in fw and "Public" not in fw, "the firewall is open for private and domain networks only")
     need((APP / "Open hotel system.url").read_text().find("localhost:8080") > 0, "the shortcut opens the staff app")
+    icon("Hotel Grand")
     v = run("powershell", "-NoProfile", "-Command", f"(Get-Item '{f.new}').VersionInfo | ForEach-Object {{ $_.ProductName + '|' + $_.CompanyName + '|' + $_.FileVersion }}")[1]
     need("GHMS hotel system" in v and "ghms.ng" in v and "101" in v, "the file says its name, publisher and version: " + v.strip())
     need(hashlib.sha256((APP / "hms.exe").read_bytes()).digest() == hashlib.sha256(f.exe.read_bytes()).digest(), "the program installed is the very file that is signed for updates")
     logs = "".join(p.read_text(errors="replace") for p in (HOME / "logs").glob("*"))
     need(PW not in logs, "no password in the program's own logs")
+
+
+def icon(name):
+    """One icon on the desktop and in the Start menu, called what the hotel is called."""
+    there = lambda d: sorted(p.stem for p in d.glob("*.lnk") if "ghms" in p.read_bytes().replace(b"\0", b"").lower().decode("latin1"))
+    need(there(DESKTOP) == [name] and there(MENU) == [name], f"the desktop and the Start menu have one icon, {name}: {there(DESKTOP)} {there(MENU)}")
+    ico, plain = (APP / "hotel.ico").read_bytes(), (APP / "ghms.ico").read_bytes()
+    need(ico[:4] == b"\0\0\1\0" and len(ico) > 10_000, "it has a picture")
+    return ico != plain
 
 
 def t2(f, cloud):
@@ -315,6 +327,15 @@ def t4(f, cloud):
     need("Public" in kind(), "a public network is left alone without a yes")
     good(f.new, cloud, "", "/PRIVATE=1")
     need("Private" in kind() and "Public" not in kind(), "with a yes it becomes the hotel's own, on a repair too")
+    rules = lambda: run("netsh", "advfirewall", "firewall", "show", "rule", "name=GHMS hotel system")[1]
+    need("8081" in rules() and reg("Phones") == "0x1", "staff phones are let in")
+    wipe()
+    good(f.new, cloud, cloud.code(cloud.hotel("nophones")), "/PHONES=0")
+    need("No rules match" in rules() and reg("Phones") == "0x0", "with a no the firewall is left alone")
+    good(f.new, cloud)
+    need("No rules match" in rules(), "a repair doesn't forget that")
+    good(f.new, cloud, "", "/PHONES=1")
+    need("8080" in rules(), "a yes later opens it")
 
 
 def t5(f, cloud):
@@ -334,6 +355,25 @@ def t5(f, cloud):
     need(c != 0 and "a newer version is here" in text, "the older setup file refused")
     need(http("GET", d.url + "/healthz")["build"] == 101, "the newer version is still running")
     rows.append(("update", took))
+    icon("Hotel Update")
+    # From before the icon had the hotel's name; and a hotel that changed its name.
+    for d in (DESKTOP, MENU):
+        (d / "Hotel Update.lnk").rename(d / "Open hotel system.lnk")
+    run("reg", "delete", KEY, "/v", "Shortcut", "/f", "/reg:64")
+    good(f.new, cloud, "", "/INTERRUPT=1")
+    icon("Hotel Update")
+    run("sc.exe", "stop", "hms-hotel")
+    until("stopped", lambda: state() == "STOPPED")
+    c = sqlite3.connect(HOME / "data" / "hotel.db")
+    c.execute("UPDATE meta SET value = ? WHERE key = 'tenant_name'", ("Ọlá's Inn / Annex: \"Lekki\"",))
+    c.commit()
+    c.close()
+    (DESKTOP / "Ọlá's Inn Annex Lekki.lnk").write_bytes(b"another program's")
+    text, _ = good(f.new, cloud, "", "/INTERRUPT=1")
+    need("icon=Ọlá's Inn Annex Lekki" in text, "letters of Nigeria's languages come through")
+    need(icon("Ọlá's Inn Annex Lekki - GHMS"), "the picture is the hotel's own")
+    need((DESKTOP / "Ọlá's Inn Annex Lekki.lnk").read_bytes() == b"another program's", "another program's icon of that name was left alone")
+    (DESKTOP / "Ọlá's Inn Annex Lekki.lnk").unlink()
 
 
 def t6(f, cloud):
@@ -426,7 +466,7 @@ def t9(f, cloud):
     uninstall()
     need((HOME / "data" / "hotel.db").exists(), "the records are still here")
     need("No rules match" in run("netsh", "advfirewall", "firewall", "show", "rule", "name=GHMS hotel system")[1], "the firewall rules are gone")
-    need(not list(pathlib.Path(r"C:\Users\Public\Desktop").glob("Open hotel*")), "the shortcut is gone")
+    need(not (DESKTOP / "Hotel Remove.lnk").exists() and not MENU.exists(), "the icons are gone")
     need(awake() == before_sleep and reg("SleepAC") is None, "the sleep setting was put back")
     text, _ = good(f.new, cloud)
     need("connect=" not in text, "installing again needed no code")
@@ -487,88 +527,196 @@ def t12(f, cloud):
 
 # ---- the window itself ----
 
-def window(f, cloud):
-    "The window, clicked through as an owner would"
-    from PIL import ImageGrab
-    u = ctypes.windll.user32
-    u.SetProcessDPIAware()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HMS_")}
-    log = work / "window.log"
-    slug = cloud.hotel("window")
-    p = subprocess.Popen([str(f.new), f"/CLOUD={cloud.url}", f"/LOG={log}", "/WAIT=90"], env=env)
-    text = lambda h: (lambda b: (u.SendMessageW(h, 0x000D, 512, b), b.value)[1])(ctypes.create_unicode_buffer(512))
-    kind = lambda h: (lambda b: (u.GetClassNameW(h, b, 200), b.value)[1])(ctypes.create_unicode_buffer(200))
+class Window:
+    """A setup file opened as a person does, and its window."""
 
-    def wins(parent=None):
+    def __init__(self, f, cloud, exe, log, *extra):
+        from PIL import ImageGrab
+        self.grab, self.f = ImageGrab.grab, f
+        self.u = ctypes.windll.user32
+        self.u.SetProcessDPIAware()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HMS_")}
+        self.log = work / log
+        for h in self.wins():  # a message of the build machine's own, in front of everything
+            if self.text(h) == "System Properties":
+                self.u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+        self.p = subprocess.Popen([str(exe), f"/CLOUD={cloud.url}", f"/LOG={self.log}", "/WAIT=90", *extra], env=env)
+        until("the window opens", self.form, 60)
+        time.sleep(4)  # until it is drawn
+
+    def text(self, h):
+        b = ctypes.create_unicode_buffer(512)
+        self.u.SendMessageW(ctypes.c_void_p(h), 0x000D, 512, b)
+        return b.value.replace("&", "")
+
+    def kind(self, h):
+        b = ctypes.create_unicode_buffer(200)
+        self.u.GetClassNameW(ctypes.c_void_p(h), b, 200)
+        return b.value
+
+    def box(self, h):
+        r = (ctypes.c_long * 4)()
+        self.u.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(r))
+        return tuple(r)
+
+    def wins(self, parent=None):
         out = []
         cb = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(lambda h, _: out.append(h) or True)
-        (u.EnumChildWindows(ctypes.c_void_p(parent), cb, 0) if parent else u.EnumWindows(cb, 0))
-        return [h for h in out if u.IsWindowVisible(ctypes.c_void_p(h))]
+        (self.u.EnumChildWindows(ctypes.c_void_p(parent), cb, 0) if parent else self.u.EnumWindows(cb, 0))
+        return [h for h in out if self.u.IsWindowVisible(ctypes.c_void_p(h))]
 
-    def form():
-        return next((h for h in wins() if kind(h) == "TWizardForm"), None)
+    def form(self):
+        return next((h for h in self.wins() if self.kind(h) == "TWizardForm"), None)
 
-    def dialog():
-        return next((h for h in wins() if kind(h) == "#32770"), None)
+    def dialog(self):
+        """A message of setup's own, whatever kind of window it is drawn in."""
+        def whose(h):
+            n = ctypes.c_ulong()
+            self.u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(n))
+            return n.value
+        form = self.form()
+        mine = form and whose(form)
+        return next((h for h in self.wins() if h != form and mine and whose(h) == mine and self.kind(h) != "TApplication" and self.wins(h)), None)
+
+    def button(self, names, inside=None):
+        inside = inside or self.form()
+        return next((h for h in (self.wins(inside) if inside else []) if self.text(h).startswith(names) and "Button" in self.kind(h) and self.u.IsWindowEnabled(ctypes.c_void_p(h))), None)
 
     # A busy computer takes a moment to draw the next page, or this one again
     # after a message: wait for the button, as a person would.
-    def press(*names):
-        for _ in range(60):
-            for h in wins(form()) if form() else []:
-                if text(h).replace("&", "").startswith(names) and "Button" in kind(h) and u.IsWindowEnabled(ctypes.c_void_p(h)):
-                    u.PostMessageW(ctypes.c_void_p(h), 0x00F5, 0, 0)
-                    time.sleep(1.5)
-                    return
+    def press(self, *names, inside=None):
+        for _ in range(120):
+            h = self.button(names, inside)
+            if h:
+                self.u.PostMessageW(ctypes.c_void_p(h), 0x00F5, 0, 0)
+                time.sleep(1.5)
+                return
             time.sleep(.5)
         raise AssertionError("no button " + " or ".join(names))
 
-    def shot(name, h=None):
+    def checked(self):
+        until("the computer was checked", lambda: self.button(("Next", "Install")), 60)
+
+    def shot(self, name):
         r = (ctypes.c_long * 4)()
         time.sleep(.6)
-        u.SetForegroundWindow(ctypes.c_void_p(h or form()))
+        self.u.SetForegroundWindow(ctypes.c_void_p(self.dialog() or self.form()))
         time.sleep(.6)
-        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(form()), 9, ctypes.byref(r), 16)
-        im = ImageGrab.grab(tuple(r))
-        im.save(f.shots / f"{name}.png")
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(self.form()), 9, ctypes.byref(r), 16)
+        self.grab(tuple(r)).save(self.f.shots / f"{name}.png")
 
-    def fill(*values):
+    def fill(self, *values):
+        edits = []
         for _ in range(60):
-            edits = [h for h in wins(form()) if "Edit" in kind(h)] if form() else []
+            edits = [h for h in self.wins(self.form()) if "Edit" in self.kind(h)] if self.form() else []
             if len(edits) >= len(values):
                 break
             time.sleep(.5)
         need(len(edits) >= len(values), f"{len(values)} boxes to fill in")
-        edits.sort(key=lambda h: (lambda r: (u.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(r)), r[1])[1])((ctypes.c_long * 4)()))
-        for h, v in zip(edits, values):
-            u.SendMessageW(ctypes.c_void_p(h), 0x000C, 0, v)
+        for h, v in zip(sorted(edits, key=lambda h: self.box(h)[1]), values):
+            self.u.SendMessageW(ctypes.c_void_p(h), 0x000C, 0, v)
+
+    def last(self):
+        until("the last page", lambda: self.button(("Finish",)), 240)
+
+    def said(self, what):
+        return what in self.log.read_text(encoding="utf-8-sig", errors="replace")
+
+    def close(self):
+        run("taskkill", "/F", "/T", "/PID", self.p.pid)
+
+
+def window(f, cloud):
+    "The window, clicked through as an owner would"
+    slug = cloud.hotel("window", "Palm Court Hotel")
+    w = Window(f, cloud, f.new, "window.log", "/PRIVATE=1")
     try:
-        until("the window opens", form, 60)
-        time.sleep(4)  # until it is drawn
-        shot("1-welcome")
-        press("Next"); shot("2-kind")
-        press("Next"); shot("3-awake")
-        press("Next"); fill("ABCD-2345", "my-password-1", "my-password-1"); shot("4-code")
-        press("Install", "Next")
-        until("a wrong code gets a message with Try again", dialog, 60)
-        shot("5-wrong", dialog())
-        u.PostMessageW(ctypes.c_void_p(dialog()), 0x0466, 7, 0)  # TDM_CLICK_BUTTON, "No": go back and change it
-        time.sleep(1.5)
-        if dialog():
-            u.PostMessageW(ctypes.c_void_p(dialog()), 0x0111, 7, 0)
-            time.sleep(1)
-        fill(cloud.code(slug), "my-password-1", "my-password-1")
-        press("Install", "Next")
+        w.shot("1-welcome")
+        w.press("Next"); w.checked(); w.shot("2-check")
+        need(all(w.said(f"check {n}=1") for n in range(6)), "the system check found nothing wrong here")
+        w.press("Next"); w.fill("ABCD-2345", "my-password-1", "my-password-1"); w.shot("3-code")
+        w.press("Install")
+        until("a wrong code gets a message with Try again", w.dialog, 60)
+        w.shot("4-wrong")
+        w.press("Go back", inside=w.dialog())
+        until("going back closes it", lambda: not w.dialog(), 15)
+        w.fill(cloud.code(slug), "my-password-1", "my-password-1")
+        w.press("Install")
         time.sleep(4)
-        if form():
-            shot("6-installing")
-        until("the last page", lambda: any(text(h).replace("&", "") == "Finish" for h in wins(form())), 240)
-        shot("7-ready")
-        need("result=ok" in log.read_text(encoding="utf-8-sig", errors="replace"), "installed by hand")
-        Desk(password="my-password-1")
+        if w.form():
+            w.shot("5-installing")
+        w.last(); w.shot("6-ready")
+        need(w.said("result=ok"), "installed by hand")
+        need(any(w.text(h) == "Palm Court Hotel is ready" for h in w.wins(w.form())), "the last page calls the hotel by its name")
+        Desk(password="my-password-1").fill()
         need(True, "admin signs in with the password typed in the window")
+        need(icon("Palm Court Hotel"), "the icon has the hotel's initials")
     finally:
-        run("taskkill", "/F", "/T", "/PID", p.pid)
+        w.close()
+    run("powershell", "-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3")
+    w.grab().save(f.shots / "7-desktop.png")
+    # The same file again: a repair, or an update.
+    w = Window(f, cloud, f.new, "again.log")
+    try:
+        w.shot("8-again")
+        w.press("Next"); w.checked(); w.shot("9-again-check")
+        need(w.said("check 5=1 The records of Palm Court Hotel are in good order"), "it says whose records are here, and that they are in order")
+        w.press("Install"); w.last(); w.shot("10-again-ready")
+        need(w.said("result=ok") and not w.said("connect="), "nothing was asked for")
+        Desk(password="my-password-1")
+        need(True, "the login still works")
+    finally:
+        w.close()
+
+
+def trouble(f, cloud):
+    "The window on a computer without internet, and with damaged records"
+    gone = Cloud.__new__(Cloud)
+    gone.url = "http://127.0.0.1:9"
+    w = Window(f, gone, f.new, "trouble.log")
+    try:
+        w.press("Next"); w.checked(); w.shot("11-no-internet")
+        need(w.said("check 3=3 ghms.ng can't be reached"), "no way to the platform is said before a code is asked for")
+        need(w.button(("Check again",)), "there is a button to look again")
+    finally:
+        w.close()
+    nothing_installed()
+    good(f.new, cloud, cloud.code(cloud.hotel("torn")))
+    Desk().fill()
+    run("sc.exe", "stop", "hms-hotel")
+    until("stopped", lambda: state() == "STOPPED")
+    db = HOME / "data" / "hotel.db"
+    whole = db.read_bytes()
+    good_part = len(whole) - 2 * 4096  # what setup reads first is whole; the damage is further on
+    db.write_bytes(whole[:good_part] + b"\x5a" * (2 * 4096))
+    w = Window(f, cloud, f.new, "torn.log")
+    try:
+        w.press("Next")
+        until("it says that the records are damaged", lambda: w.said("check 5=3"), 60)
+        w.shot("12-damaged")
+        need(not w.button(("Next", "Install")), "and does not go on")
+    finally:
+        w.close()
+    need(db.read_bytes() == whole[:good_part] + b"\x5a" * (2 * 4096), "the damaged records were left exactly as they are")
+
+
+def sizes(f, cloud):
+    "The window on screens at 150 and 200%"
+    run("powershell", "-NoProfile", "-Command", "Set-DisplayResolution -Width 1920 -Height 1080 -Force")
+    for letters, name in ((14, "150"), (18, "200")):
+        w = Window(f, cloud, f.dir / f"s{letters}" / "GHMS-Setup.exe", f"size{name}.log", "/PRIVATE=1")
+        try:
+            w.shot(f"at-{name}-1")
+            w.press("Next"); w.checked(); w.shot(f"at-{name}-2")
+            w.press("Next"); w.fill("ABCD-2345", "my-password-1", "my-password-1"); w.shot(f"at-{name}-3")
+            l, t, r, b = w.box(w.form())
+            need(r - l <= 1920 and b - t <= 1040, f"it fits on the screen: {r - l} by {b - t}")
+            for h in w.wins(w.form()):
+                x0, y0, x1, y1 = w.box(h)
+                need(x0 >= l and x1 <= r and y1 <= b, f"inside the window: {w.kind(h)} {w.text(h)[:40]}") if not (x0 >= l and x1 <= r and y1 <= b) else None
+        finally:
+            w.close()
+    nothing_installed()
 
 
 def main():
@@ -584,11 +732,11 @@ def main():
     class f:
         new, old, broken = d / "GHMS-Setup.exe", d / "GHMS-Setup-old.exe", d / "GHMS-Setup-broken.exe"
         exe, oldexe, winsw = d / "hms.exe", d / "hms-old.exe", d / "WinSW-x64.exe"
-        shots, took = d / "shots", 0
+        shots, took, dir = d / "shots", 0, d
     f.shots.mkdir(exist_ok=True)
     work = d / "work"
     work.mkdir(exist_ok=True)
-    tests = [t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, window]
+    tests = [t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, window, trouble, sizes]
     if a.only:
         tests = [t for t in tests if t.__name__.strip("t") in a.only.split(",") or t.__name__ in a.only.split(",")]
     wrong = []

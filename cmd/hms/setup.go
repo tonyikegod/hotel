@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,8 @@ import (
 	"hms/internal/backup"
 	"hms/internal/edge"
 	"hms/internal/hotel"
+	"hms/internal/hotelicon"
+	"hms/internal/qr"
 	"hms/internal/update"
 )
 
@@ -84,11 +87,13 @@ func secretInput(in io.Reader, setup bool, code, password *string) error {
 // on each line. Nothing here changes the hotel's records.
 func runSetup(args []string) error {
 	if len(args) == 0 {
-		return errors.New("used by the Windows setup program: hms setup look|port|wait|backup")
+		return errors.New("used by the Windows setup program: hms setup look|check|port|wait|backup|icon|qr")
 	}
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
 	data := fs.String("data", "", "the hotel's data folder")
-	to := fs.String("to", "", "backup: the file to write")
+	to := fs.String("to", "", "backup, icon, qr: the file to write")
+	cloud := fs.String("cloud", "https://ghms.ng", "check: the platform")
+	text := fs.String("text", "", "qr: the address")
 	port := fs.Int("port", 8080, "port: the one wanted; wait: the one to ask")
 	limit := fs.Duration("for", 90*time.Second, "wait: how long")
 	old := fs.Bool("old", false, "wait: a version from before it could say who it is will do")
@@ -97,6 +102,20 @@ func runSetup(args []string) error {
 	switch args[0] {
 	case "look":
 		return look(ctx, os.Stdout, *data)
+	case "check":
+		return check(ctx, os.Stdout, *data, *cloud, *port)
+	case "icon":
+		return icon(ctx, os.Stdout, *data, *to)
+	case "qr":
+		f, err := os.Create(*to)
+		if err != nil {
+			return err
+		}
+		if err := qr.PNG(f, *text); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
 	case "port":
 		free, by := freePort(*port)
 		if free == 0 {
@@ -149,8 +168,71 @@ func look(ctx context.Context, out io.Writer, data string) error {
 		return r
 	}, f.Hotel)
 	_, err = fmt.Fprintf(out, "exists=%d\nlinked=%d\nrestoring=%d\nstaff=%d\nshift=%d\nnewer=%d\nbuild=%d\nhotel=%s\n",
-		yes(f.Exists), yes(f.Linked), yes(f.Restoring), f.Staff, yes(f.ShiftOpen), yes(f.Newer), build, name)
+		yes(f.Exists), yes(f.Linked), yes(f.Restoring), f.Staff, yes(f.ShiftOpen), yes(f.Newer), build, plainLetters(name))
 	return err
+}
+
+// check looks over the computer before anything is changed (T253). Every
+// answer is one that the setup program has a sentence for.
+func check(ctx context.Context, out io.Writer, data, cloud string, port int) error {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	reached := make(chan string, 1)
+	go func() {
+		err := edge.Reach(ctx, cloud)
+		switch {
+		case err == nil:
+			reached <- "ok"
+		case edge.Why(err) != "":
+			reached <- edge.Why(err)
+		default:
+			reached <- edge.WhyUnreachable
+		}
+	}()
+	records := "none"
+	db := filepath.Join(data, "hotel.db")
+	if st, err := os.Stat(db); err == nil {
+		records = "ok"
+		if err := hotel.Whole(ctx, db); err != nil && ctx.Err() == nil {
+			records = "damaged"
+		}
+		fmt.Fprintf(out, "records_mb=%d\n", st.Size()>>20)
+	}
+	free, by := freePort(port)
+	_, err := fmt.Fprintf(out, "records=%s\nmemory_mb=%d\nport=%d\nbusy=%s\nnet=%s\n", records, memoryMB(), free, by, <-reached)
+	return err
+}
+
+// plainLetters writes a name so that it reaches the setup program whole: what
+// Windows passes between the two loses letters such as Ọ (T253). Setup turns
+// \xe1\xbb\x8c, the letter as a file has it, back into the letter.
+func plainLetters(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		if c := s[i]; c < ' ' || c > '~' || c == '\\' {
+			fmt.Fprintf(&b, `\x%02x`, c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// icon writes the hotel's own icon, and says what to call it on the desktop.
+func icon(ctx context.Context, out io.Writer, data, to string) error {
+	f, err := hotel.Look(ctx, filepath.Join(data, "hotel.db"))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "label=%s\n", plainLetters(hotelicon.Label(f.Hotel)))
+	if to == "" {
+		return nil
+	}
+	var b bytes.Buffer
+	if err := hotelicon.WriteICO(&b, f.Hotel); err != nil {
+		return err
+	}
+	return os.WriteFile(to, b.Bytes(), 0o644)
 }
 
 // freePort is the wanted port, or the next free one after it with the name of

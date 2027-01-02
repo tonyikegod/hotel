@@ -16,7 +16,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Hms,
   [Parameter(Mandatory = $true)][uint64]$Build,
   [string]$Out = "dist",
-  [string]$Cloud = "https://ghms.ng"
+  [string]$Cloud = "https://ghms.ng",
+  [int]$Letters = 0 # tests only: 14 or 18, as large as a screen at 150 or 200% shows it
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -55,7 +56,9 @@ if (-not (Test-Path $iscc)) {
 
 $Hms = (Resolve-Path $Hms).Path
 $Out = (Resolve-Path $Out).Path
-& $iscc /Qp "/DHmsExe=$Hms" "/DWinSW=$winsw" "/DBuild=$Build" "/DCloud=$Cloud" "/O$Out" (Join-Path $PSScriptRoot "GHMS.iss")
+$more = @()
+if ($Letters) { $more += "/DScale=$Letters" }
+& $iscc /Qp @more "/DHmsExe=$Hms" "/DWinSW=$winsw" "/DBuild=$Build" "/DCloud=$Cloud" "/O$Out" (Join-Path $PSScriptRoot "GHMS.iss")
 if ($LASTEXITCODE -ne 0) { throw "the setup file was not made" }
 $setup = Join-Path $Out "GHMS-Setup.exe"
 

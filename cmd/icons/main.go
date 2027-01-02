@@ -150,33 +150,6 @@ func ico(sizes ...int) []byte {
 	return append(head.Bytes(), body.Bytes()...)
 }
 
-// bmp is a picture for the Windows setup program: the mark, side wide, with
-// its middle at (x, y) on a plain ground.
-func bmp(wide, high, side int, x, y int, ground rgb, bleed bool) []byte {
-	mark, err := png.Decode(bytes.NewReader(draw(side, bleed)))
-	if err != nil {
-		panic(err)
-	}
-	row := (wide*3 + 3) / 4 * 4
-	var b bytes.Buffer
-	b.WriteString("BM")
-	for _, v := range []any{uint32(54 + row*high), uint32(0), uint32(54), uint32(40), int32(wide), int32(high), uint16(1), uint16(24), uint32(0), uint32(row * high), int32(3780), int32(3780), uint32(0), uint32(0)} {
-		binary.Write(&b, binary.LittleEndian, v)
-	}
-	for py := high - 1; py >= 0; py-- {
-		line := make([]byte, row)
-		for px := range wide {
-			c := color.NRGBAModel.Convert(mark.At(px-x+side/2, py-y+side/2)).(color.NRGBA)
-			a := float64(c.A) / 255
-			for k, v := range []uint8{c.B, c.G, c.R} {
-				line[px*3+k] = uint8(float64(v)*a + ground[2-k]*(1-a) + .5)
-			}
-		}
-		b.Write(line)
-	}
-	return b.Bytes()
-}
-
 // files is every logo file, by its path from the project root.
 func files() map[string][]byte {
 	const cloud, staff = "internal/cloud/platform_web/", "internal/staffapi/web/"
@@ -188,8 +161,6 @@ func files() map[string][]byte {
 	}
 	const setup = "deploy/windows/"
 	out[setup+"ghms.ico"] = ico(16, 24, 32, 48, 64, 256)
-	out[setup+"side.bmp"] = bmp(328, 628, 260, 164, 250, night, true)
-	out[setup+"top.bmp"] = bmp(110, 116, 104, 55, 58, white, false)
 	return out
 }
 

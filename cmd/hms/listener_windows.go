@@ -69,3 +69,16 @@ func programName(pid uint32) string {
 	}
 	return strings.TrimSuffix(filepath.Base(syscall.UTF16ToString(name[:size])), ".exe")
 }
+
+// memoryMB is the memory of this computer that Windows can use.
+func memoryMB() uint64 {
+	var m struct {
+		size, load                                             uint32
+		all, free, page, pageFree, virtual, virtualFree, extra uint64
+	}
+	m.size = uint32(unsafe.Sizeof(m))
+	if r, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0
+	}
+	return m.all >> 20
+}

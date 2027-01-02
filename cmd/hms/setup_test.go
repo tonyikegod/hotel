@@ -162,3 +162,56 @@ func TestSetupPortAndWaiting(t *testing.T) {
 		t.Error(build, err)
 	}
 }
+
+// T253: what the system check says, for a good computer and for a bad one,
+// and the hotel's icon from its own records.
+func TestSetupChecksAndMakesTheIcon(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
+	defer up.Close()
+	var out bytes.Buffer
+	if err := check(ctx, &out, dir, up.URL, 0); err != nil || !strings.Contains(out.String(), "records=none\n") || !strings.Contains(out.String(), "net=ok\n") {
+		t.Fatal(out.String(), err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "hotel.db")); err == nil {
+		t.Fatal("checking made a database")
+	}
+	h, err := hotel.Open(filepath.Join(dir, "hotel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.SetMeta(ctx, "tenant_name", "Eko Hotel / Annex")
+	gone := httptest.NewServer(nil)
+	gone.Close()
+	out.Reset()
+	if err := check(ctx, &out, dir, gone.URL, 0); err != nil || !strings.Contains(out.String(), "records=ok\n") || !strings.Contains(out.String(), "net=unreachable\n") {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	to := filepath.Join(dir, "hotel.ico")
+	if err := icon(ctx, &out, dir, to); err != nil || out.String() != "label=Eko Hotel Annex\n" {
+		t.Fatal(out.String(), err)
+	}
+	if b, err := os.ReadFile(to); err != nil || len(b) < 10_000 {
+		t.Fatal(len(b), err)
+	}
+	// A name that can't be drawn has a label all the same: setup then uses GHMS's own icon.
+	h.SetMeta(ctx, "tenant_name", "酒店")
+	out.Reset()
+	if err := icon(ctx, &out, dir, to); err == nil || out.String() != `label=\xe9\x85\x92\xe5\xba\x97`+"\n" {
+		t.Fatal(out.String(), err)
+	}
+	if got := plainLetters(`Ọlá's \ 😀`); got != `\xe1\xbb\x8cl\xc3\xa1's \x5c \xf0\x9f\x98\x80` {
+		t.Fatal(got)
+	}
+	bad := t.TempDir()
+	os.WriteFile(filepath.Join(bad, "hotel.db"), bytes.Repeat([]byte("not a database "), 999), 0o600)
+	out.Reset()
+	if check(ctx, &out, bad, up.URL, 0); !strings.Contains(out.String(), "records=damaged\n") {
+		t.Fatal(out.String())
+	}
+	if err := runSetup([]string{"qr", "-text", "http://192.168.1.20:8080/", "-to", filepath.Join(dir, "qr.png")}); err != nil {
+		t.Fatal(err)
+	}
+}

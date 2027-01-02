@@ -69,6 +69,7 @@ jobs:
           & $b -Hms try/hms-100.exe -Build 100 -Out try/a
           & $b -Hms try/hms-broken.exe -Build 102 -Out try/b
           & $b -Hms try/hms.exe -Build 101 -Out try/c
+          foreach ($n in 14, 18) { & $b -Hms try/hms.exe -Build 101 -Out "try/s$n" -Letters $n }
           Move-Item try/a/GHMS-Setup.exe try/GHMS-Setup-old.exe
           Move-Item try/b/GHMS-Setup.exe try/GHMS-Setup-broken.exe
           Move-Item try/c/GHMS-Setup.exe try/GHMS-Setup.exe

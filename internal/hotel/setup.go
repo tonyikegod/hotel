@@ -56,6 +56,24 @@ type Found struct {
 	Newer     bool // written by a newer version of the program than this one
 }
 
+// Whole says whether a hotel's database can be read from end to end. It
+// changes nothing, and the program may be running on it.
+func Whole(ctx context.Context, path string) error {
+	db, err := store.Open(path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var said string
+	if err := db.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&said); err != nil {
+		return err
+	}
+	if said != "ok" {
+		return errors.New("the records are damaged: " + said)
+	}
+	return nil
+}
+
 // Look reads a hotel database without changing it: it may belong to an older
 // or newer version, which may be running.
 func Look(ctx context.Context, path string) (Found, error) {

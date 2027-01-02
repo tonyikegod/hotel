@@ -1441,11 +1441,25 @@ the hotel's Windows 10 or 11 computer (64-bit) and type the code. The same
 file updates and repairs. The guide with pictures is at `/help/hotel-computer`.
 Until there is a release, the pages say that the setup isn't ready yet.
 
-**What it does.** It checks the PC (Windows version, disk, port 8080), pairs,
+**What it does (T240, T253).** It checks the PC and says what to do about a
+problem before anything changes (Windows, disk, memory, internet and clock, port
+8080, and that the hotel's records can be read from end to end), pairs,
 installs a service that starts with Windows and restarts after a crash, opens
 the firewall for private and domain networks only, waits until the program
 answers, and shows the address for staff phones. It asks before switching off
-sleep and before treating a "public" Wi-Fi as the hotel's own.
+sleep, before adding the firewall rules and before treating a "public" Wi-Fi as
+the hotel's own. The icon on the desktop and in the Start menu is called what the
+hotel is called; a new name is taken over by the next setup file that is opened.
+
+**Which Windows.** Tried means by the **Windows setup** workflow; the rest is
+what setup allows or refuses.
+
+| Windows | |
+|---|---|
+| Server 2025 (the same base as Windows 11 24H2), x64 | Tried on every change |
+| 11 and 10, 64-bit (x64): Home, Pro, Enterprise | Allowed; not tried by a machine here. The list for a person is in [docs/pilot-checklist.md](docs/pilot-checklist.md) |
+| ARM64 | Refused with a message: not tried |
+| 32-bit, and before Windows 10 | Refused with a message |
 
 **Where things are**
 
@@ -1472,7 +1486,7 @@ a box and confirms again; installing later finds them and needs no code.
 **Without a window** (for technicians and tests): `GHMS-Setup.exe /VERYSILENT
 /SUPPRESSMSGBOXES /LOG=file`, with the code in the environment variable
 `HMS_SETUP_CODE` and the first password in `HMS_SETUP_PASSWORD`. Options:
-`/RESTORE=1`, `/SLEEP=0`, `/PRIVATE=1` (the public network is the hotel's own),
+`/RESTORE=1`, `/SLEEP=0`, `/PHONES=0` (no firewall rules: staff phones stay out), `/PRIVATE=1` (the public network is the hotel's own),
 `/INTERRUPT=1` (even with an open cash shift), `/CLOUD=https://…`. Exit codes:
 0 done, 30 did not start and was removed, 31 did not start and the old version
 is back, anything else: nothing was changed.
@@ -1485,8 +1499,8 @@ is wrong, 16 the folder has records in it, 17 password too short, 18 connected
 but the records didn't all come (run it again without `-pair`), 19 too many
 tries, 1 anything else. A failed first try leaves nothing behind.
 
-Code: `deploy/windows/GHMS.iss`, `GHMS.pas`, `build-setup.ps1`,
-`cmd/hms/setup.go`, `internal/edge/pairing.go`, `internal/cloud/setupfile.go`.
+Code: `deploy/windows/GHMS.iss`, `GHMS.pas`, `build-setup.ps1`, `art/` (the
+pictures), `cmd/hms/setup.go`, `internal/hotelicon`, `internal/edge/pairing.go`, `internal/cloud/setupfile.go`.
 Tests on a real Windows machine: `tools/setupcheck/setupcheck.py`, run by the
 **Windows setup** workflow on every pull request that touches these. It keeps
 the setup file it made for 30 days, for a person to try. That file is signed
@@ -1510,7 +1524,7 @@ working.
 ### Replacing a dead or stolen hotel PC
 
 1. In the owner dashboard, open Settings → Set up the hotel computer and get a new code.
-2. On the new PC, open `GHMS-Setup.exe` and choose **Replacing a computer that broke**.
+2. On the new PC, open `GHMS-Setup.exe` and tick **Replacing a computer that broke** on the page for the code.
 
 What happens:
 
@@ -2611,7 +2625,7 @@ After the owner approves publishing a tag, download the binaries and SHA256SUMS 
 
 ## Hotel PC
 
-The Windows installer adds **Open hotel system** to the desktop for everyone on that PC. In the staff app choose **Hotel PC**, then **Refresh** to check when this PC last reached the VPS, whether it can take web bookings, backup age and disk space. Staff can also see private network addresses and configured kitchen printers. A printer address means it is configured, even if switched off. The staff endpoint `GET /api/v1/computer` is local only. Admin and front desk have `computer.view` by default.
+The Windows installer adds the hotel's own name, with its initials as the picture, to the desktop for everyone on that PC. In the staff app choose **Hotel PC**, then **Refresh** to check when this PC last reached the VPS, whether it can take web bookings, backup age and disk space. Staff can also see private network addresses and configured kitchen printers. A printer address means it is configured, even if switched off. The staff endpoint `GET /api/v1/computer` is local only. Admin and front desk have `computer.view` by default.
 
 ## Opening the staff app on Wi-Fi
 

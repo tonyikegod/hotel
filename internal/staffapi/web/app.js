@@ -127,7 +127,7 @@ function app() {
     me: null, hotel: '', today: '', status: {},
     drawer: false, view: '', param: '', busy: false, error: '', toasts: [],
     theme: localStorage.getItem('hms_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
-    login: { username: '', password: '' },
+    login: { username: '', password: '' }, signing: '', seePw: false,
     pw: null,
     chg: null, cor: null, corForm: null, cxl: null, profile: null, pf: null,
     dc: null, dcPick: {}, dcSet: { auto: false, time: '02:00', no_show_unpaid: true }, dcToday: null,
@@ -350,9 +350,12 @@ function app() {
       finally { this.busy=false; }
     },
     async doLogin() {
-      this.error = '';
+      if (this.signing) return;
+      this.error = ''; this.signing = 'asking';
       try {
         const r = await this.api('POST', '/auth/login', this.login);
+        this.seePw = false; this.signing = 'in';
+        if (!matchMedia('(prefers-reduced-motion:reduce)').matches) await new Promise(ok => setTimeout(ok, 220)); // the card goes up
         this.token = r.token; localStorage.setItem(KEY, r.token);
         this.login.password = '';
         await this.loadMe();
@@ -361,6 +364,7 @@ function app() {
         this.opened = location.hash;
         this.route();
       } catch (e) { this.error = e.message; }
+      this.signing = '';
     },
     logout() { if (this.ghReady) this.ghReset(); this.drawer = false; this.token = ''; this.me = null; localStorage.removeItem(KEY); },
     async loadMe() {

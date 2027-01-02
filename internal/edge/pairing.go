@@ -60,6 +60,13 @@ const clockSlack = 30 * time.Minute
 // was typed: small letters, spaces, and with or without the hyphen.
 func NormalCode(code string) string { return link.NormalCode(code) }
 
+// Reach says whether this computer can reach the platform now, for the
+// system check of the setup program (T253). Nothing is sent but the question.
+func Reach(ctx context.Context, cloudURL string) error {
+	s := &Server{cfg: Config{CloudURL: cloudURL}, client: &http.Client{Timeout: 12 * time.Second}}
+	return s.reach(ctx)
+}
+
 // reach looks at the platform before a code is spent on it. A code works
 // once, so what can be found wrong first is.
 func (s *Server) reach(ctx context.Context) error {
