@@ -8,6 +8,7 @@ import sqlite3
 import statistics
 import struct
 import time
+import unicodedata
 from pathlib import Path
 
 VERSION = "1"
@@ -62,6 +63,28 @@ def optimize(db):
         db.rollback()
         raise
     print("Lossless named polygons optimized:", count)
+
+def name_key(s):
+    """A name without spaces, marks and capitals: as internal/guide landKey."""
+    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+    return "".join(c for c in s.casefold() if c.isascii() and c.isalnum())
+
+def add_names(db):
+    """Settlements by name, so that a search for a village no hotel names can
+    still say where it is. Names only: no hotel gets a position from this."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        db.execute("DROP TABLE IF EXISTS point_names")
+        db.execute("CREATE TABLE point_names(key TEXT NOT NULL,id INTEGER NOT NULL,PRIMARY KEY(key,id)) WITHOUT ROWID")
+        rows = ((name_key(n), i) for i, n in db.execute("SELECT id,name FROM points"))
+        db.executemany("INSERT INTO point_names VALUES(?,?)", (r for r in rows if 3 <= len(r[0]) <= 80))
+        n = db.execute("SELECT count(*) FROM point_names").fetchone()[0]
+        db.execute("INSERT OR REPLACE INTO meta VALUES('names_version','1')")
+        db.commit()
+        print("Names", n, flush=True)
+    except BaseException:
+        db.rollback()
+        raise
 
 def decode(data):
     """Benchmark binary unpacking, not point-in-polygon or the Go runtime."""
@@ -120,6 +143,7 @@ def benchmark(db):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("database", type=Path)
+    ap.add_argument("--names-only", action="store_true", help="only add the table of names to an index that is optimized already")
     ap.add_argument("--benchmark", action="store_true")
     ap.add_argument("--benchmark-only", action="store_true")
     args = ap.parse_args()
@@ -130,7 +154,9 @@ def main():
     with sqlite3.connect(uri, uri=True) as db:
         db.execute("PRAGMA cache_size=-16000")
         if not args.benchmark_only:
-            optimize(db)
+            if not args.names_only:
+                optimize(db)
+            add_names(db)
             if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise RuntimeError("database integrity check failed")
             print("INTEGRITY OK")

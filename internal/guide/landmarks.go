@@ -25,9 +25,14 @@ var Landmarks = map[string]string{"aerodrome": "Airport", "university": "Univers
 	"bus_station": "Motor park", "station": "Railway station", "townhall": "Town hall", "museum": "Museum", "attraction": "Attraction", "park": "Park", "zoo": "Zoo", "beach": "Beach", "golf_course": "Golf course",
 	"embassy": "Embassy", "courthouse": "Court", "theatre": "Theatre", "cinema": "Cinema"}
 
+// stops are where buses stop. Nigerians find their way by them ("PTI
+// Junction"), so search knows them (#278). They aren't landmarks: a hotel's
+// page doesn't list the bus stops around it.
+var stops = map[string]string{"bus_stop": "Bus stop"}
+
 // Wanted says whether we keep a place of the map.
 func (p MapPlace) Wanted() bool {
-	return Key(p.Name) != "" && (stays[p.Kind] || Landmarks[p.Kind] != "" || areaKinds[p.Kind] > 0) && InNigeria(p.Lat, p.Lng)
+	return Key(p.Name) != "" && (stays[p.Kind] || Landmarks[p.Kind] != "" || stops[p.Kind] != "" || areaKinds[p.Kind] > 0) && InNigeria(p.Lat, p.Lng)
 }
 
 // Stay says whether it is a hotel.
@@ -63,6 +68,8 @@ func (g *Store) KeepPlaces(ctx context.Context, version string, list []MapPlace)
 				what = 1
 			} else if areaKinds[p.Kind] > 0 {
 				what = 2
+			} else if stops[p.Kind] != "" {
+				what = 3
 			}
 			if _, err := add.Exec(clean(p.Name, 120), Key(p.Name), p.Kind, what, int64(math.Round(p.Lat*1e6)), int64(math.Round(p.Lng*1e6)), strings.Join(p.Streets, "\n")); err != nil {
 				return err
