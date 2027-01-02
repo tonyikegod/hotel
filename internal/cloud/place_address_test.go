@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -196,6 +197,44 @@ func TestFirstVisitStaysSmall(t *testing.T) {
 	for _, f := range pics {
 		if i, err := os.Stat(f); err != nil || i.Size() > 70<<10 {
 			t.Errorf("%s is over 70 KB", f)
+		}
+	}
+}
+
+// Somebody who comes from another site gets the styles inside the page (T249):
+// no wait for a second trip, and page and styles together are no more than the
+// two were apart.
+func TestPageFromAnotherSiteCarriesItsStyles(t *testing.T) {
+	s, _ := guideServer(t)
+	open := func(p string, more ...string) string {
+		r := httptest.NewRequest("GET", p, nil)
+		for i := 0; i < len(more); i += 2 {
+			r.Header.Set(more[i], more[i+1])
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w.Body.String()
+	}
+	for _, p := range []string{"/find?q=lagos", "/directory", "/directory/Lagos", "/directory/hotel/1/palm-court-hotel"} {
+		b := open(p, "Sec-Fetch-Mode", "navigate", "Sec-Fetch-Site", "cross-site")
+		if open(p, "Sec-Fetch-Mode", "navigate", "Sec-Fetch-Site", "none") != b {
+			t.Errorf("%s from a link in WhatsApp is another page", p)
+		}
+		if strings.Contains(b, asset("app.css")) || strings.Contains(b, asset("near.css")) || !strings.Contains(b, ".g-card{") {
+			t.Errorf("%s from another site still waits for its styles", p)
+		}
+		var out bytes.Buffer
+		z := gzip.NewWriter(&out)
+		z.Write([]byte(b))
+		z.Close()
+		if out.Len() > 30<<10 {
+			t.Errorf("%s: %d bytes packed, at most 30 KB with its styles", p, out.Len())
+		}
+		t.Logf("%-40s %d packed, styles and all", p, out.Len())
+		for _, more := range [][]string{nil, {"Sec-Fetch-Mode", "navigate", "Sec-Fetch-Site", "same-origin"}, {"Sec-Fetch-Mode", "navigate", "Sec-Fetch-Site", "cross-site", "Service-Worker-Navigation-Preload", "true"}} {
+			if !strings.Contains(open(p, more...), asset("app.css")) {
+				t.Errorf("%s with %v: the styles again, though the browser keeps them", p, more)
+			}
 		}
 	}
 }
