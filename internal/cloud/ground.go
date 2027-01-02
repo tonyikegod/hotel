@@ -189,9 +189,9 @@ func (s *Server) sayAirports(ctx context.Context, d map[string]any, asked url.Va
 		return false
 	}
 	var links []choiceLink
-	for _, x := range list[:min(len(list), 8)] {
+	for _, x := range list[:min(len(list), 12)] {
 		name := x.Name
-		if w := x.Where(); w != "" && !strings.Contains(guide.Key(name), guide.Key(w)) {
+		if w := cmp.Or(x.Beside, x.Where()); w != "" && !strings.Contains(guide.Key(name), guide.Key(w)) {
 			name += ", " + w
 		}
 		v := url.Values{}
