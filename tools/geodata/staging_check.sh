@@ -20,13 +20,12 @@ trap 'rm -rf "$work"' EXIT
 live() { systemctl is-active hms 2>/dev/null || true; }
 before=$(live)
 echo "1. Building $BRANCH beside the live program"
-git clone -q --no-checkout --reference "$SRC" --dissociate "$(git -C "$SRC" remote get-url origin)" "$work/src"
-git -C "$work/src" checkout -q "origin/$BRANCH"
+git clone -q --depth 1 --branch "$BRANCH" "$(git -C "$SRC" remote get-url origin)" "$work/src"
 git -C "$work/src" log -1 --format='   %H %s'
 (cd "$work/src" && GOMAXPROCS=1 CGO_ENABLED=0 GOFLAGS=-trimpath nice -n 19 ionice -c3 "$GO" build -o "$work/hms" ./cmd/hms)
 echo "2. Trying it, cut off from every network"
 set +e
-env -i PATH="$PATH" HOME="$work" nice -n 19 ionice -c3 unshare -n bash -c 'ip link set lo up && exec "$@"' _ \
+env -i PATH="$PATH" HOME="$work" nice -n 19 ionice -c3 unshare -n \
 	python3 "$work/src/tools/geodata/staging_check.py" --hms "$work/hms" --work "$work" --guide "$DATA/guide/guide.db" \
 	--map "$DATA/map/nigeria.pmtiles" --geography "$DATA/geodata/nigeria-geography.db"
 result=$?

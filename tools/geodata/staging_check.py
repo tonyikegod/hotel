@@ -6,6 +6,7 @@ every network. It reads the real files and writes only in --work. What it
 prints has numbers and place names, no guest and no contact of a hotel.
 """
 import argparse
+import fcntl
 import html
 import http.client
 import json
@@ -13,7 +14,9 @@ import os
 import random
 import re
 import secrets
+import socket
 import sqlite3
+import struct
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +29,11 @@ for k in ("hms", "work", "guide", "map", "geography"):
 ap.add_argument("--port", type=int, default=18931)
 a = ap.parse_args()
 failed = []
+others = [n for _, n in socket.if_nameindex() if n != "lo"]
+if others:
+    raise SystemExit("This must run cut off from the network, and it sees " + ", ".join(others) + ". Use staging_check.sh.")
+with socket.socket() as k:  # a new network starts with even its own loop switched off
+    fcntl.ioctl(k, 0x8914, struct.pack("16sh", b"lo", 0x49))  # SIOCSIFFLAGS: up, loopback, running
 
 
 def check(name, ok, info=""):
