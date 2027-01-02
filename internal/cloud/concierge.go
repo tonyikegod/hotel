@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"hms/internal/guide"
@@ -168,36 +168,17 @@ func conciergeDirectoryPlace(location string, h guide.Card) bool {
 	return false
 }
 
-var conciergeBudget = regexp.MustCompile(`(?i)\b(?:under|below|less than|up to|not more than|no more than|budget(?: of| is)?|maximum|max)\s*(?:₦\s*|ngn\s*|n\s*)?\s*([0-9][0-9,]*)(?:\.([0-9]{1,3}))?(?:\s*(k|thousand))?(?:\s|$|[.!?,])`)
-
-var conciergeQuantityTail = regexp.MustCompile(`(?i)^(?:adults?|children|child|guests?|rooms?|people|nights?|days?|km|kilometres?)\b`)
-
-func budgetInQuestion(q string) string {
-	if m := conciergeBudget.FindStringSubmatchIndex(q); m != nil {
-		// Don't turn a request for "up to 3 adults" into a ₦3 budget.
-		tail := strings.TrimSpace(q[m[1]:])
-		if conciergeQuantityTail.MatchString(tail) && m[6] == -1 && !conciergeHas(conciergeWords(q[m[0]:m[1]]), "budget|max|maximum|ngn") && !strings.Contains(q[m[0]:m[1]], "₦") {
-			return ""
-		}
-		n, err := strconv.ParseUint(strings.ReplaceAll(q[m[2]:m[3]], ",", ""), 10, 38)
-		if err != nil {
-			return ""
-		}
-		if m[6] != -1 {
-			n *= 1000
-			if m[4] != -1 {
-				fraction := q[m[4]:m[5]]
-				extra, _ := strconv.ParseUint(fraction+strings.Repeat("0", 3-len(fraction)), 10, 10)
-				n += extra
-			}
-		} else if m[4] != -1 {
-			return "" // a fractional naira ceiling needs explicit confirmation
-		}
-		if n > 0 {
-			return strconv.FormatUint(n, 10)
-		}
+// Use the same Nigerian price grammar as the public search. The concierge
+// currently has only a maximum-price field, so a lower bound is disclosed
+// rather than silently presented as a fully applied range.
+func conciergePrice(t guide.Trip) (max, note string) {
+	if t.Max > 0 {
+		max = strconv.FormatInt(t.Max, 10)
 	}
-	return ""
+	if t.OddPrice != "" || t.Min > 0 {
+		note = " The full price request could not be applied here. Use the full hotel search to set a price range, or enter your maximum nightly rate below."
+	}
+	return
 }
 
 // Infer only an unambiguous place from the directory or a known town. Ask
@@ -491,8 +472,25 @@ func (s *Server) concierge(w http.ResponseWriter, r *http.Request) {
 		if c.NeedsConfirmation {
 			c.Note = "GHMS cannot verify every requested service, room type or excluded amenity. Ask the hotel directly about those details; online booking status only describes rooms in general."
 		}
-		if c.MaxPrice == "" && v("search") != "1" {
-			c.MaxPrice = budgetInQuestion(c.Question)
+		if c.Question != "" {
+			// Protect known hotel names in the same way as the public search.
+			named := make(map[string]bool)
+			for _, h := range s.current() {
+				named[guide.Key(h.Name)] = true
+			}
+			known := func(key string) bool { return named[key] }
+			now := time.Now().In(time.FixedZone("WAT", 3600))
+			trip := guide.ReadTrip(c.Question, now, known)
+			if guideOn() && s.guide != nil {
+				if parsed, err := s.guide.Trip(r.Context(), c.Question, now, known); err == nil {
+					trip = parsed
+				}
+			}
+			max, note := conciergePrice(trip)
+			if c.MaxPrice == "" && v("search") != "1" {
+				c.MaxPrice = max
+			}
+			c.Note += note
 		}
 		s.conciergeInfer(r, &c)
 		if c.Message == "" {
