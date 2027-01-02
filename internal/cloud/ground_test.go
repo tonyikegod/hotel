@@ -146,6 +146,37 @@ func TestWhichAirport(t *testing.T) {
 	}
 }
 
+// The list is short and there are many airports, so the ones most people fly to
+// can't fall off it for the letter they begin with. These are the map's names.
+func TestBusyAirportsComeFirst(t *testing.T) {
+	s := groundServer(t)
+	var list []guide.MapPlace
+	for _, x := range []struct {
+		name     string
+		lat, lng float64
+	}{{"Asaba International Airport", 6.2042, 6.6653}, {"Bayelsa International Airport", 5.0, 6.1}, {"Chinua Achebe International Airport", 6.35, 6.85}, {"Dutse International Airport", 11.796, 9.312},
+		{"Gateway International Airport", 6.95, 3.6}, {"General Tunde Idiagbon International Airport, Ilorin, Ilorin, Nigeria", 8.4402, 4.4939}, {"Gombe Lawanti International Airport", 10.2983, 10.9},
+		{"Maiduguri International Airport", 11.8553, 13.0809}, {"Katsina Airport", 13.0078, 7.6604}, {"Sadiq Abubakar III International Airport", 12.9163, 5.2072}, {"Yola Airport", 9.2576, 12.4304}, {"Jos Airport", 9.6398, 8.869},
+		{"Port Harcourt International Airport", 5.0155, 6.9496}, {"Nnamdi Azikiwe International Airport", 9.0068, 7.2632}, {"Murtala Muhammed International Airport", 6.5774, 3.3212}, {"Mallam Aminu Kano International Airport", 12.0476, 8.5246}} {
+		list = append(list, guide.MapPlace{Name: x.name, Kind: "aerodrome", Lat: x.lat, Lng: x.lng})
+	}
+	if err := s.guide.KeepPlaces(context.Background(), "airports", list); err != nil {
+		t.Fatal(err)
+	}
+	page, at := found(t, s, "Hotels close to the airport"), -1
+	for _, want := range []string{">Murtala Muhammed International Airport, Lagos<", ">Nnamdi Azikiwe International Airport, Abuja<", ">Port Harcourt International Airport<", ">Mallam Aminu Kano International Airport<", ">General Tunde Idiagbon International Airport, Ilorin<"} {
+		i := strings.Index(page, want)
+		if i <= at {
+			t.Errorf("%s is missing or out of its turn", want)
+		}
+		at = max(at, i)
+	}
+	// Each choice leads to its airport, not back to the question.
+	if page := found(t, s, "near General Tunde Idiagbon International Airport"); strings.Contains(page, "Which airport?") || strings.Contains(page, "We don’t know where that is") {
+		t.Error("a chosen airport was not understood")
+	}
+}
+
 // What is asked for is kept. Nobody gets a hotel without the pool.
 func TestFacilitiesAreKept(t *testing.T) {
 	s := groundServer(t)
