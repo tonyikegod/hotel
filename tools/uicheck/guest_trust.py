@@ -110,7 +110,7 @@ with sync_playwright() as p:
         page.keyboard.press("Enter")
         page.locator("#gh-one").wait_for()
         assert page.evaluate("document.activeElement.id") == "gh-one", "the keyboard is left behind"
-        for want, then in (("I’ll take it", "Give it back"), ("Mark urgent", "Not urgent any more")):
+        for want, then in (("I’ll take it", "Give it back"), ("Mark urgent", "Remove urgent mark")):
             b = page.get_by_role("button", name=want)
             b.focus()
             page.keyboard.press("Enter")
@@ -118,7 +118,7 @@ with sync_playwright() as p:
         wide(page, f"staff request at {w}")
         rules(page, f"staff request at {w}")
         picture(page, f"staff-help-{w}")
-        page.get_by_role("button", name="Not urgent any more").click()
+        page.get_by_role("button", name="Remove urgent mark").click()
         page.get_by_role("button", name="Give it back").click()
         page.get_by_role("button", name="I’ll take it").wait_for()
 

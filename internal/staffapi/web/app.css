@@ -1,6 +1,9 @@
-@font-face{font-family:Outfit;font-weight:400;src:url(fonts/outfit-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Outfit;font-weight:500;src:url(fonts/outfit-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Outfit;font-weight:600;src:url(fonts/outfit-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-weight:400;font-display:swap;src:url(fonts/outfit-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-weight:500;font-display:swap;src:url(fonts/outfit-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-weight:600;font-display:swap;src:url(fonts/outfit-latin-600-normal.woff2) format("woff2")}
+/* until Outfit is here: text shows at once, as wide as Outfit, so nothing moves (T249) */
+@font-face{font-family:OutfitF;src:local("Arial"),local("Roboto"),local("Liberation Sans");size-adjust:98.3%;font-weight:400 500}
+@font-face{font-family:OutfitF;src:local("Arial Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Liberation Sans Bold");size-adjust:94.5%;font-weight:600 900}
 
 /* ==== Design tokens (T53, see docs/design.md). Every colour lives here. ==== */
 :root{
@@ -52,7 +55,7 @@
 
 /* ==== base ==== */
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:var(--t-body)/1.5 Outfit,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--text);font:var(--t-body)/1.5 Outfit,OutfitF,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 [x-cloak]{display:none!important}
 a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline}

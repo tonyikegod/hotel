@@ -38,9 +38,11 @@
    name over its cover photo. */
 @font-face{font-family:Outfit;src:url(/fonts/outfit-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Outfit;src:url(/fonts/outfit-latin-600-normal.woff2) format("woff2");font-weight:600 900;font-display:swap}
+@font-face{font-family:OutfitF;src:local("Arial"),local("Roboto"),local("Liberation Sans");size-adjust:98.3%;font-weight:400 500}
+@font-face{font-family:OutfitF;src:local("Arial Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Liberation Sans Bold");size-adjust:94.5%;font-weight:600 900}
 :root{color-scheme:light;--bg:#fff;--soft:#f5f8fc;--panel:#fff;--panel-2:#eef2f7;--line:#e3e8ef;--line-2:#cdd6e2;--ink:#0f1b2d;--muted:#566275;
   --blue:#1d4ed8;--blue-hi:#1e40af;--blue-soft:#eef3ff;--gold:#1d4ed8;--gold-hi:#1d4ed8;--gold-ink:#fff;
-  --warn:#7a4a00;--warn-bg:#fff8e6;--err:#b42318;--err-bg:#fef3f2;--ok:#15803d;--sans:Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  --warn:#7a4a00;--warn-bg:#fff8e6;--err:#b42318;--err-bg:#fef3f2;--ok:#15803d;--sans:Outfit,OutfitF,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;font:17px/1.6 var(--sans);color:var(--ink);background:var(--bg);overflow-x:hidden;-webkit-font-smoothing:antialiased}
@@ -110,7 +112,7 @@ a.btn.wa{background:#16a34a;border-color:#16a34a;color:#fff}
 .hero.plain{min-height:260px;background:linear-gradient(135deg,#1d4ed8 0%,#1e3a8a 100%)}
 .hero.plain::after{content:none}
 .hero-in{position:relative;z-index:1;width:100%;max-width:860px;margin:0 auto;padding:0 20px 32px;color:#fff}
-.eyebrow{margin:0 0 8px;font-size:.8rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#dbe6ff}
+.eyebrow{margin:0 0 8px;font-size:.875rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#dbe6ff}
 .hero h1{color:#fff;font-size:clamp(2.4rem,8vw,4rem);text-shadow:0 2px 20px rgba(0,0,0,.25)}
 .hero .rule{display:none}
 .where{margin:20px 0 0;color:var(--muted)}

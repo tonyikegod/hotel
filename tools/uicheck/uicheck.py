@@ -192,7 +192,7 @@ MEASURE = r"""() => {
   // inside a closed fold (Chrome still reports a size for it), apart from the fold's own header
   const folded = el => !!el.closest('details:not([open])') && !el.closest('details:not([open]) > summary');
   for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, summary')) {
-    if (el.closest('.printonly, .print-doc, .chart') || folded(el)) continue;
+    if (el.closest('.printonly, .print-doc, .chart') || folded(el) || window.notThis?.('control', el)) continue; // notThis: guest_pages.py
     const r = vis(el); if (!r) continue;
     // a link inside running text is fine; a control on its own must be big enough to tap
     if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.parentElement && el.parentElement.innerText.trim() !== el.innerText.trim()) continue;
@@ -207,7 +207,7 @@ MEASURE = r"""() => {
     if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const r = vis(el); if (!r || r.width <= 1 || r.height <= 1) continue; // screen-reader-only text
     if (!el.innerText.trim()) continue; // inside a closed fold: not drawn
-    const ecs = getComputedStyle(el);
+    const ecs = getComputedStyle(el); if (window.notThis?.('text', el)) continue;
     if (parseFloat(ecs.fontSize) < 14) { out.tiny++; if (out.tinyAt.length < 6) out.tinyAt.push(el.innerText.trim().slice(0, 24) + ' ' + ecs.fontSize); }
     const cr = contrast(el, ecs);
     if (cr && cr.ratio < cr.need && out.lowContrast.length < 8) out.lowContrast.push(el.innerText.trim().slice(0, 24) + ' ' + cr.ratio.toFixed(2) + ':1');
