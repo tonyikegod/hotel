@@ -196,12 +196,14 @@ def main():
             if not candidates: continue
             # Duplicate sources at one location are allowed; multiple distinct
             # references in the state remain ambiguous. No coordinate is chosen.
+            candidates.sort(key=lambda p: (p[1],p[2],p[0],p[3],str(p[4])))
             a0=candidates[0]
-            def close(p):
-                dx=(p[2]-a0[2])*110000*math.cos(math.radians(a0[1]))
-                dy=(p[1]-a0[1])*110000
-                return math.hypot(dx,dy)<=150
-            unique=all(close(p) for p in candidates)
+            # Require pairwise proximity, not just proximity to the first point.
+            # A chain of separate locations must remain ambiguous.
+            unique=len(candidates)<=200 and all(
+                math.hypot((p[2]-q[2])*110000*math.cos(math.radians((p[1]+q[1])/2)),
+                           (p[1]-q[1])*110000)<=150
+                for i,p in enumerate(candidates) for q in candidates[:i])
             status=kind+"_reference" if unique else kind+"_ambiguous"
             refcounts[status]+=1
             if unique: refs_hotels.add(hid)
