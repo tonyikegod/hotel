@@ -32,6 +32,10 @@ func TestReadTrip(t *testing.T) {
 		{"uyo 40k to 20k", Trip{Rest: "uyo", OddPrice: "40k to 20k"}},
 		{"uyo ₦15,000 a night", Trip{Rest: "uyo", Max: 15000}},
 		{"uyo at least 50k", Trip{Rest: "uyo", Min: 50000}},
+		{"uyo 50k and above", Trip{Rest: "uyo", Min: 50000}}, {"uyo 30k upwards", Trip{Rest: "uyo", Min: 30000}}, // never the most (T249)
+		{"benin 20k", Trip{Rest: "benin", Max: 20000}}, {"uyo under twenty five thousand", Trip{Rest: "uyo", Max: 24999}}, {"uyo not pass 15000", Trip{Rest: "uyo", Max: 15000}},
+		{"uyo for the weekend", Trip{Rest: "uyo", In: "2027-01-01", Out: "2027-01-03"}}, {"uyo tommorow", Trip{Rest: "uyo", In: "2026-12-31", Out: "2027-01-01"}},
+		{"uyo for 3 of us", Trip{Rest: "uyo", Adults: 3}}, {"uyo for two couples", Trip{Rest: "uyo", Adults: 4}},
 		{"uyo under 25", Trip{Rest: "uyo", OddPrice: "under 25"}},
 		{"2 room apartment lekki", Trip{Rest: "2 room apartment lekki"}}, // a flat, not two rooms
 		{"3 rooms lekki", Trip{Rest: "lekki", Rooms: 3, Adults: 3}},

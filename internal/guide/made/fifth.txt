@@ -1,0 +1,107 @@
+# A fifth set, written on 2 January 2027 (T249) before search was touched
+# again, and scored once before anything was put right: that score is in
+# docs/experience-audit-t249.md. Same form as questions.txt. Written by the
+# program that works on search, not by independent people.
+
+# --- the owner's own examples
+brief|Hotel in Warri under ₦30,000|at=Delta/Warri;max=29999
+brief|Hotel near me with 24-hour electricity|near
+brief|Cheap hotel in Asaba with a swimming pool|at=Delta/Asaba;has=pool
+brief|Hotel close to the airport with free Wi-Fi|tell
+brief|Room for two adults this weekend in Lagos|at=Lagos;adults=2;in=2027-01-01
+brief|Hotel with parking, breakfast and air conditioning|has=parking,ac
+
+# --- money, as people say it
+money|hotel in Uyo wey no pass 20k|at=Akwa Ibom/Uyo;max=20000
+money|hotels in Enugu 15-25k|at=Enugu;min=15000;max=25000
+money|hotel in Ikeja N25k|at=Lagos/Ikeja;max=25000
+money|hotels in Jos below 18,500 naira|at=Plateau/Jos;max=18499
+money|hotels in Aba not pass 15000|at=Abia/Aba;max=15000
+money|hotel in Lekki between 40k and 70k a night|at=Lagos/Lekki;min=40000;max=70000
+money|hotels in Calabar for less than thirty thousand|at=Cross River/Calabar;max=29999
+money|hotel in Kano my budget na 20k|at=Kano;max=20000
+money|hotels in Abuja 50k and above|at=FCT;min=50000
+money|Ibadan hotel 10k max|at=Oyo/Ibadan;max=10000
+money|hotels in Owerri from 20,000 to 35,000|at=Imo/Owerri;min=20000;max=35000
+money|hotel in Akure I get 25k|at=Ondo/Akure
+money|hotels in Benin 20 thousand naira or less|at=Edo/Benin City;max=20000
+money|hotels in Kaduna with budget of ₦25k per night|at=Kaduna;max=25000
+
+# --- days
+days|hotel in Calabar from friday to sunday|at=Cross River/Calabar;in=2027-01-01;out=2027-01-03
+days|hotels in Enugu tomorrow for 2 nights|at=Enugu;in=2026-12-31;out=2027-01-02
+days|hotel in Lagos 31st Dec - 3rd Jan|at=Lagos;in=2026-12-31;out=2027-01-03
+days|hotels in Jos 14th to 16th of February|at=Plateau/Jos;in=2027-02-14;out=2027-02-16
+days|hotel in Abuja 10/1 to 12/1|at=FCT;in=2027-01-10;out=2027-01-12
+days|hotel in Asaba for the weekend|at=Delta/Asaba
+days|Uyo hotel, arriving 5 January, leaving 8 January|at=Akwa Ibom/Uyo;in=2027-01-05;out=2027-01-08
+days|hotel in Warri two nights from tomorrow|at=Delta/Warri;in=2026-12-31;out=2027-01-02
+days|hotels in Ilorin Saturday night|at=Kwara/Ilorin;in=2027-01-02;out=2027-01-03
+days|hotels in Owerri for a week from 4 January|at=Imo/Owerri;in=2027-01-04;out=2027-01-11
+days|hotel in Kano valentine|at=Kano;nodate
+days|Ikeja hotel tonight only|at=Lagos/Ikeja;in=2026-12-30;out=2026-12-31
+days|hotels in Abeokuta for easter|at=Ogun/Abeokuta;nodate
+
+# --- people
+people|hotel in Lekki for a family of 4|at=Lagos/Lekki
+people|hotel in Jos for me and my two kids|at=Plateau/Jos;children=2
+people|hotel in Uyo for 3 of us|at=Akwa Ibom/Uyo;adults=3
+people|hotels in Enugu for a couple and a baby|at=Enugu;adults=2;children=1
+people|hotel in Aba for one person|at=Abia/Aba;adults=1
+people|hotel for my husband and I in Calabar|at=Cross River/Calabar;adults=2
+people|single room in Yaba|at=Lagos/Yaba
+people|3 rooms in Abuja for 6 adults|at=FCT;rooms=3;adults=6
+people|hotel in Ibadan for two couples|at=Oyo/Ibadan;adults=4
+people|hotels in Warri for 2 adults 2 children|at=Delta/Warri;adults=2;children=2
+
+# --- what it must have
+has|hotels in Asaba with steady light|at=Delta/Asaba;has=power
+has|hotel in Jos with solar or gen|at=Plateau/Jos;has=power
+has|hotel in Lagos wey get wifi and parking space|at=Lagos;has=wifi,parking
+has|hotels in Abuja with conference hall|at=FCT;has=events
+has|hotel with swiming pool in Ikeja|at=Lagos/Ikeja;has=pool
+has|hotels in Uyo with wify|at=Akwa Ibom/Uyo;has=wifi
+has|hotels in Enugu with internet|at=Enugu;has=wifi
+has|hotel in Kano with car park and A/C|at=Kano;has=parking,ac
+has|hotels in Owerri with gymnasium|at=Imo/Owerri;has=gym
+has|hotel in Benin where I can eat|at=Edo/Benin City
+has|hotels in Port Harcourt with 24/7 power supply|at=Rivers/Port Harcourt;has=power
+has|hotel in Calabar with kitchenette|at=Cross River/Calabar
+has|hotels in Ibadan with hot water|at=Oyo/Ibadan
+has|hotels in Akure that has pool and bar|at=Ondo/Akure;has=pool,bar
+has|hotel in Lekki with beach|at=Lagos/Lekki
+has|uninterrupted electricity hotel in Aba|at=Abia/Aba;has=power
+
+# --- places
+place|hotels around Allen Avenue|at=Lagos/Ikeja
+place|hotels in PH GRA|at=Rivers/Port Harcourt
+place|hotels in Ikeja GRA|at=Lagos/Ikeja
+place|hotels along Airport Road Benin|at=Edo/Benin City
+place|hotels on Okpanam Road Asaba|at=Delta/Asaba
+place|hotels in Wuse II|at=FCT/Wuse
+place|hotels in Sabo Yaba|at=Lagos/Yaba
+place|hotels in Umuahia town|at=Abia/Umuahia
+place|hotels in Lekki or Victoria Island|at=Lagos
+place|hotels in Lagos Island|at=Lagos
+place|hotels in Lagos mainland|at=Lagos
+place|hotels in Surelere|at=Lagos/Surulere
+place|hotels in Abj|at=FCT
+place|hotels in Calaba|at=Cross River/Calabar
+place|hotels in Asabar|at=Delta/Asaba
+place|hotels in Enugwu|at=Enugu
+place|hotels at Bodija Ibadan|at=Oyo/Ibadan
+place|hotels in New Haven|at=Enugu
+place|hotels in Trans Amadi|at=Rivers/Port Harcourt
+place|somewhere to sleep in Lokoja|at=Kogi/Lokoja
+place|I am travelling to Makurdi|at=Benue/Makurdi
+place|please show me good hotels in Minna|at=Niger/Minna
+place|where can I stay in Gombe|at=Gombe
+place|lodging in Yola|at=Adamawa/Yola
+place|hotels in Jimeta|at=Adamawa/Yola
+
+# --- honest
+honest|cheapest hotel in Lagos|at=Lagos;nodate
+honest|hotels in Enugu with good reviews|at=Enugu
+honest|5 star hotels in Abuja|at=FCT
+honest|hotel in Ikeja that is available now|at=Lagos/Ikeja
+honest|hotels in Atlantis|tell

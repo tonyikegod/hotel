@@ -29,6 +29,15 @@ var Fresh string
 //go:embed third.txt
 var Third string
 
+// Fifth and Sixth were written on 2 January 2027 (T249), before and after
+// search was put right.
+//
+//go:embed fifth.txt
+var Fifth string
+
+//go:embed sixth.txt
+var Sixth string
+
 // towns are real towns with real parts of town, so made-up hotels have
 // the traps real addresses have: "Aba Road" in Port Harcourt, "Abuja" in an
 // address in Suleja, towns called like their state, one name in two states.

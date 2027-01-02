@@ -33,6 +33,7 @@ type Plan struct {
 	Typed  string   // all of it but the place, as Key writes it
 	Said   string   // the place, as typed
 	Meant  string   // the place's right spelling, when it was put right
+	Almost string   // a place with hotels one slip away from a real place that was typed
 	lead   string   // all of it, when the place came first and could be part of a name
 	itself bool     // the town a state is called after, not the state
 	towns  []int32
@@ -57,14 +58,14 @@ const mostWords = 16
 // needWords are the ways people ask for a facility, in Facilities' order. The
 // first are clear by themselves; the others only after "with".
 var needWords = []struct{ clear, with string }{
-	{"wifi,wi fi,free wifi,free internet", "internet"},
+	{"wifi,wi fi,free wifi,free internet,wify,wiffi,wify connection", "internet,wireless"},
 	{"swimming pool", "pool,swimming"},
-	{"car park,parking space,free parking", "parking"},
+	{"car park,parking space,free parking,space to park,where to park,place to park", "parking"},
 	{"", "restaurant,food"},
 	{"", "bar,lounge"},
-	{"", "gym,fitness"},
+	{"gymnasium,fitness centre,fitness center", "gym,fitness"},
 	{"air conditioning,air conditioner,air condition,air conditioned", "ac,a c"},
-	{"24 hours light,24 hour light,24hrs light,constant light,24 hours electricity,constant electricity,steady light,24 hours power,power backup,backup power", "generator,gen,light,electricity,power,inverter,solar,solar power,24 7 light,nepa"},
+	{"24 hours light,24 hour light,24hrs light,constant light,24 hours electricity,constant electricity,steady light,24 hours power,power backup,backup power,uninterrupted light,uninterrupted electricity,uninterrupted power,uninterrupted power supply,stable light,stable electricity,stable power,regular light,24 7 electricity,24 7 power,24 7 power supply,24 hour electricity,24 hour power", "generator,gen,light,electricity,power,inverter,solar,solar power,24 7 light,nepa"},
 	{"conference hall,event hall,meeting room", "conference,event space,event centre,event center,hall"},
 }
 
@@ -636,6 +637,10 @@ func (f *finder) nearlyPlace(p *Plan, w []string) int {
 		}
 		for x, t := range f.byTown {
 			try(x, f.towns[t[0]].n)
+		}
+		if best != "" && f.land.real(tail) { // Gombi is a town, and not Gombe spelt wrong
+			p.Almost = best
+			return 0
 		}
 		if best != "" {
 			p.Meant = best

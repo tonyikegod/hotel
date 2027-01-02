@@ -324,3 +324,13 @@ func TestChangedAvailabilityStaysHiddenDuringRefresh(t *testing.T) {
 		t.Error("fresh snapshot not published")
 	}
 }
+
+// "Under ₦30,000" is looked for as ₦29,999 at most, and said as it was asked.
+func TestPriceFilterSaysWhatWasAsked(t *testing.T) {
+	s, _ := guideServer(t)
+	for q, want := range map[string]string{"max=29999": "Remove filter: Under ₦30,000", "max=30000": "Remove filter: Up to ₦30,000", "max=29500": "Remove filter: Up to ₦29,500", "min=50000": "Remove filter: From ₦50,000"} {
+		if b := get(s, "/find?q=lagos&"+q).Body.String(); !strings.Contains(b, want) {
+			t.Errorf("%s: no %q", q, want)
+		}
+	}
+}
