@@ -49,15 +49,17 @@
 
 <!-- ============ LOGIN ============ -->
 <template x-if="!me && !token">
-<div class="login">
+<div class="login" :class="signing === 'in' && 'leaving'">
+  <img class="night" src="night.svg" alt="">
   <div class="card">
     <img class="login-logo" x-show="welcome.logo" :src="welcome.logo ? BASE + '/welcome/logo' : ''" alt="">
     <div class="brand" style="padding:0 0 16px"><img x-show="!welcome.logo" src="logo.svg" width="44" height="44" alt=""><div><h1 style="font-size:inherit;margin:0" x-text="welcome.hotel || 'Staff login'">Staff login</h1><small x-text="welcome.hotel ? 'Staff login' : 'Hotel management system'">Hotel management system</small></div></div>
-    <form @submit.prevent="doLogin()">
+    <form class="signin" @submit.prevent="doLogin()">
+      <template x-if="error"><div class="err" role="alert" x-text="error"></div></template>
       <label>Username <input x-model="login.username" autocomplete="username" required autofocus></label>
-      <label>Password <input type="password" x-model="login.password" autocomplete="current-password" required></label>
-      <div class="err" x-show="error" x-text="error"></div>
-      <button class="btn">Log in</button>
+      <label>Password <input type="password" :type="seePw ? 'text' : 'password'" x-model="login.password" autocomplete="current-password" required></label>
+      <button class="btn" :disabled="!!signing"><span class="spin" aria-hidden="true" x-show="signing"></span><span x-text="signing ? 'Signing in…' : 'Log in'">Log in</span></button>
+      <button type="button" class="seepw" @click="seePw = !seePw" :aria-label="seePw ? 'Hide the password' : 'Show the password'" x-text="seePw ? 'Hide' : 'Show'">Show</button>
     </form>
     <details class="forgot"><summary>Forgot your password?</summary><p class="muted small">Ask a manager or admin to set a new one for you, in Staff. If no admin can sign in, the hotel's owner can set one from the owner dashboard, under Settings.</p></details>
   </div>

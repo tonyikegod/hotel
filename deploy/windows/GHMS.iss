@@ -41,9 +41,14 @@ OutputDir=out
 SetupIconFile=ghms.ico
 UninstallDisplayIcon={app}\ghms.ico
 UninstallDisplayName=GHMS hotel system
-WizardStyle=modern
-WizardImageFile=side.bmp
-WizardSmallImageFile=top.bmp
+; The look is ours and the same on Windows 10 and 11 (T253). The pictures are
+; drawn by art\draw.py; Setup takes the one that fits the screen.
+WizardStyle=modern windows11 hidebevels
+WizardBackColor=white
+WizardImageFile=art\side-*.png
+WizardSmallImageFile=art\top-*.png
+WizardImageBackColor=white
+WizardSmallImageBackColor=white
 ; 64-bit Windows 10 and 11 only.
 MinVersion=10.0.10240
 ArchitecturesAllowed=x64os
@@ -63,15 +68,30 @@ CloseApplications=no
 RestartIfNeededByRun=no
 SetupMutex=GHMS-Setup
 SetupLogging=yes
-Compression=lzma2/max
+Compression=lzma2/ultra64
 SolidCompression=yes
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+#ifdef Scale
+[LangOptions]
+; Only for tests: as large as on a screen at 150 or 200%.
+DialogFontSize={#Scale}
+WelcomeFontSize={#Int(Scale) * 3 / 2}
+#endif
+
 [Messages]
 SetupWindowTitle=GHMS setup
-WelcomeLabel1=GHMS hotel system
+WelcomeLabel1=Welcome to GHMS
+ButtonInstall=&Install
+WizardPreparing=Getting ready
+PreparingDesc=If this hotel has records on this computer, a copy of them is made first.
+WizardInstalling=Setting up your hotel
+InstallingLabel=This takes a minute or two. Leave the computer on.
+StatusExtractFiles=Copying the program ...
+StatusCreateIcons=Putting your hotel on the desktop ...
+StatusSavingUninstall=Finishing ...
 FinishedHeadingLabel=Your hotel system is ready
 ClickFinish=
 OnlyOnTheseArchitectures=This computer has a 32-bit or ARM version of Windows. GHMS needs 64-bit Windows 10 or 11.%n%nNothing on this computer was changed.
@@ -83,19 +103,21 @@ SetupAppRunningError=GHMS setup is already open. Finish or close that one first.
 [Files]
 Source: "{#HmsExe}"; DestDir: "{app}"; DestName: "hms.exe"; Flags: ignoreversion
 Source: "{#WinSW}"; DestDir: "{app}"; DestName: "hms-service.exe"; Flags: ignoreversion
-Source: "ghms.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "ghms.ico"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: MakeIcon
 Source: "licences\WinSW.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Open hotel system"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\ghms.ico"
-Name: "{commondesktop}\Open hotel system"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\ghms.ico"
+; Called what the hotel is called, with its initials as the picture.
+Name: "{group}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\{code:HotelIcon}"; Comment: "Front desk, bookings and bills"
+Name: "{commondesktop}\{code:HotelLabel}"; Filename: "{app}\Open hotel system.url"; IconFilename: "{app}\{code:HotelIcon}"; Comment: "Front desk, bookings and bills"
 
 [Run]
-Filename: "{code:StaffHere}"; Description: "Open the staff app now"; Flags: postinstall shellexec nowait skipifsilent; Check: Worked
+Filename: "{code:StaffHere}"; Description: "Open the hotel system now"; Flags: postinstall shellexec nowait skipifsilent; Check: Worked
 
 [UninstallDelete]
 Type: files; Name: "{app}\Open hotel system.url"
 Type: files; Name: "{app}\hms-service.xml"
+Type: files; Name: "{app}\hotel*.ico"
 Type: files; Name: "{app}\hms-service.*.log"
 Type: dirifempty; Name: "{app}"
 

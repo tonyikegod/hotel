@@ -132,7 +132,7 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
 </template>
 
 <template x-if="!st && !(token && stErr)">
-<div class="login"><div class="card">
+<div class="login"><img class="night" src="assets/night.svg" alt=""><div class="card">
   <a class="back" href="/" x-text="'← Back to ' + (brand.hotel || brand.platform || 'home')">← Back</a>
   <img class="hotel-logo" style="padding:0" x-show="!brand.hotel" src="/platform_web/logo.svg" width="72" height="72" alt="">
   <img class="hotel-logo" x-show="brand.logo" :src="brand.logo" alt="">
@@ -808,7 +808,7 @@ details.set>summary::before,details.set[open]>summary::before{content:none}.set>
         <li><h4>Open the file on the hotel computer</h4>
           <p>Double-click <strong>GHMS-Setup.exe</strong> and type the code. When it is done, it opens the staff app.</p></li>
       </ol>
-      <p class="muted small">Replacing a computer? Follow the same steps and choose “Replacing a computer that broke”. The old one can’t sell rooms any more once the new one connects. <a :href="st.setup.url.replace('/download/windows','/help/hotel-computer')" target="_blank" rel="noopener">See every step with pictures</a></p>
+      <p class="muted small">Replacing a computer? Follow the same steps and tick “Replacing a computer that broke” under the code. The old one can’t sell rooms any more once the new one connects. <a :href="st.setup.url.replace('/download/windows','/help/hotel-computer')" target="_blank" rel="noopener">See every step with pictures</a></p>
     </div></details>
   </div></section></template>
   <section class="sets"><h2>Your page and bookings</h2><div class="set-list">

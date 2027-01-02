@@ -73,7 +73,11 @@ with sync_playwright() as p:
             pg.add_init_script(CLS + NOT); pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text else None)
             for name, path in PAGES.items():
-                pg.goto(BASE + path, wait_until="load"); pg.wait_for_timeout(120); look(pg, name + " " + theme, width, errors); seen += 1
+                pg.goto(BASE + path, wait_until="load")
+                for _ in range(20):  # its button can be pressed once the offline helper has kept a page
+                    if name != "saved" or pg.locator("#device-clear").is_enabled(): break
+                    pg.wait_for_timeout(300); pg.reload(wait_until="load"); pg.wait_for_timeout(200)
+                pg.wait_for_timeout(120); look(pg, name + " " + theme, width, errors); seen += 1
                 if SHOTS: pg.screenshot(path=f"{SHOTS}/{name}-{width}-{theme}.png", full_page=width < 800)
             pg.goto(BASE + "/owner/garden"); pg.goto(BASE + "/owner/"); pg.wait_for_timeout(300)
             pg.locator("input[type=email]:visible, input[autocomplete=username]:visible").first.fill("garden@example.com"); pg.locator("input[autocomplete=current-password]:visible").first.fill("owner-password"); pg.keyboard.press("Enter")
