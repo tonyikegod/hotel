@@ -303,6 +303,20 @@ body.going:before{content:"";position:fixed;z-index:3000;top:0;left:0;height:4px
 .hero .trip-dates input{min-width:0;width:100%;padding:0;background:none;font-size:16px;min-height:44px;color:var(--ink);color-scheme:light}
 .hero .trip-dates input:focus-visible{outline:2px solid var(--blue)}
 @media(max-width:370px){.trip-dates label{padding:0 3px}.hero .trip-dates input{font-size:14px}}
+.download-shortcut{display:none}
+@media(min-width:861px) and (max-width:1200px){
+  body>header:not(.focus-top){grid-template-columns:auto 1fr auto;gap:12px;padding:0 16px}
+  body>header>.main-nav{justify-content:center;gap:0}
+  body>header>.main-nav a{padding:0 8px;font-size:14px}
+  body>header>.top-links{gap:6px}
+  body>header>.top-links .btn{padding:0 10px;font-size:14px;white-space:nowrap}
+}
+@media(max-width:860px){
+  body>header:not(.focus-top){gap:12px}
+  body>header>.download-shortcut{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin-left:auto;color:var(--ink);font-weight:600;white-space:nowrap}
+  body>header>.download-shortcut[aria-current]{color:var(--blue)}
+  body>header>.menu{margin-left:0}
+}
 /*-- the home page stops here: it carries the part above inside itself --*/
 #g-maps{scroll-margin-top:72px}#device h2{margin-top:4px} /* T238 */
 /* T150: what only the other pages use, moved out of the home page to keep it light */
@@ -815,3 +829,13 @@ header.hb-head{display:block;position:static;border:0;background:none;box-shadow
 /* T244: ask a listed hotel for a room */
 .ask-room{margin:12px 0;scroll-margin-top:90px}.ask-for{margin:0 0 10px;padding:12px 14px;border-radius:12px;background:#f3f6f4}.ask-room form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:10px}.ask-room label{grid-column:span 2;margin:0;min-width:0}.ask-room label:nth-child(-n+2){grid-column:span 3}.ask-room input{width:100%;min-width:0;box-sizing:border-box}.ask-room form button{grid-column:1/-1}.ask-room summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.ask-room details p{overflow-wrap:anywhere}#instead,#others{scroll-margin-top:90px}
 .ask-room details{margin-top:14px}
+
+/* The Windows downloads page uses the existing platform typography and buttons. */
+.downloads-page{max-width:720px;margin:0 auto 48px}
+.downloads-page .download-card{max-width:none;margin:24px 0;background:var(--soft)}
+.download-card h2{margin-top:0}
+.download-card .muted{margin-top:16px}
+.download-steps{padding-left:24px}
+.download-steps li{padding-left:4px;margin:12px 0}
+.downloads-page .note h2{margin-top:0}
+@media(max-width:480px){.download-card .btn{width:100%}}
