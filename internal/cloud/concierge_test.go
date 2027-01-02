@@ -164,9 +164,9 @@ func TestConciergeNigerianEnquiries(t *testing.T) {
 		"hotel not more than ₦25.5k":  "25500",
 		"hotel max NGN 45000":         "45000",
 		"hotel up to 3 adults":        "",
-		"room under 25k for 2 adults": "25000",
+		"room under 25k for 2 adults": "24999",
 	} {
-		if got := budgetInQuestion(q); got != want {
+		if got, _ := conciergePrice(guide.ReadTrip(q, time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC), nil)); got != want {
 			t.Errorf("budget %q = %q, want %q", q, got, want)
 		}
 	}
