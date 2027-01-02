@@ -230,8 +230,11 @@ func (s *Server) hotelsAroundTown(ctx context.Context, lat, lng, accuracy float6
 // Match the source's state name against the directory's canonical state names.
 func mappedState(name string) string {
 	name = strings.TrimSpace(name)
-	if strings.EqualFold(name, "Federal Capital Territory") || strings.EqualFold(name, "Abuja Federal Capital Territory") {
+	switch guide.Key(name) {
+	case "fct", "abuja", "fct abuja", "abuja fct", "federal capital territory", "abuja federal capital territory", "federal capital territory abuja":
 		return "FCT"
+	case "nassarawa", "nassarawa state": // as several maps still write it
+		return "Nasarawa"
 	}
 	if strings.HasSuffix(strings.ToLower(name), " state") {
 		name = strings.TrimSpace(name[:len(name)-6])

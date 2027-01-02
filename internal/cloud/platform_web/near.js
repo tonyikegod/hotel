@@ -65,6 +65,12 @@ const post=(url,v)=>fetch(url,{method:'POST',body:new URLSearchParams(v)});
 const away=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<99500?1:0)+' km';
 const naira=k=>'₦'+Math.floor(k/100).toLocaleString('en-NG');
 const hotels=n=>n===1?'1 hotel':n.toLocaleString('en-NG')+' hotels';
+// ---- what the hotel must have (#278). "Hotels near me with a pool" keeps the
+// pool from the search page to the answer, and each thing can be tapped off.
+const HAS={wifi:'Wi-Fi',pool:'Swimming pool',parking:'Parking',restaurant:'Restaurant',bar:'Bar',gym:'Gym',ac:'Air conditioning',power:'Power backup',events:'Event space'},QUICK=['power','wifi','pool','parking','ac'];
+const wanted=q=>({has:[...new Set(q.getAll('has').join(',').split(','))].filter(k=>HAS[k]),max:/^\d{1,9}$/.test(q.get('max')||'')?q.get('max'):''});
+let want=wanted(new URLSearchParams(location.search));
+const wantWords=()=>{const w=want.has.map(k=>HAS[k]);return w.length>1?w.slice(0,-1).join(', ')+' and '+w.at(-1):w[0]||''};
 const FAR=50000; // metres: past this, "near you" would not be true
 let help,me,list=[],page=1,busy=false,view,chosen=0,hush=false;
 const sample=p=>({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,measuredAt:p.timestamp}); // hush: look again without a sign of it
@@ -119,7 +125,7 @@ async function locate(tapped){
 // Search and the directory show the answer on the home page. The position goes
 // there in this tab's own memory and is wiped as it is read: never an address.
 function hop(){
- try{sessionStorage.setItem('here',JSON.stringify([me.latitude,me.longitude,me.accuracy,me.measuredAt]));location.assign('/#nearest')}
+ try{sessionStorage.setItem('here',JSON.stringify([me.latitude,me.longitude,me.accuracy,me.measuredAt,want]));location.assign('/#nearest')}
  catch{location.assign('/find')}
  setTimeout(work,8000);
 }
@@ -145,30 +151,40 @@ function sharper(){
 // again, but without moving the page or saying anything new
 async function quietly(f){const was=asked;hush=true;asked=false;try{await f()}finally{asked=was;hush=false}}
 const at=()=>({lat:me.latitude.toFixed(5),lng:me.longitude.toFixed(5)});
+let asking; // one question at a time: a newer one ends the older
 async function ask(n){
- const wait=window.AbortSignal?.timeout?{signal:AbortSignal.timeout(20000)}:{};
+ asking?.abort('newer');const mine=asking=new AbortController();
  for(let i=0;;i++){
+  const clock=setTimeout(()=>mine.abort('slow'),20000);
   try{
-   const res=await fetch('/api/nearest',{method:'POST',body:new URLSearchParams({...at(),accuracy:String(me.accuracy),age_ms:String(Math.max(0,Date.now()-me.measuredAt)),page:n}),...wait});
+   const res=await fetch('/api/nearest',{method:'POST',body:new URLSearchParams({...at(),accuracy:String(me.accuracy),age_ms:String(Math.max(0,Date.now()-me.measuredAt)),page:n,...(want.has.length?{has:want.has.join(',')}:{}),...(want.max?{max:want.max}:{})}),signal:mine.signal});
    if(res.ok)return await res.json();
    if(res.status<500)throw {stop:true,busy:res.status===429};
    throw 0;
-  }catch(e){if(i||e?.stop||!navigator.onLine)throw e;await pause(1500)} // a weak signal: once more
+  }catch(e){if(i||e?.stop||!navigator.onLine||mine.signal.aborted)throw mine.signal.reason==='newer'?{newer:true}:e;await pause(1500)} // a weak signal: once more
+  finally{clearTimeout(clock)}
  }
 }
-async function show(){
+async function show(changed){
  work('Finding hotels…');
  let r;
  try{r=await ask(1)}
  catch(e){
+  if(e?.newer)return;
   if(hush)return work();
   work();box.hidden=true;if(!asked)return say(...said);
   return trouble(!navigator.onLine?'We found you, but you’re offline. Connect to the internet, then try again.':e?.busy?'That was a lot of tries. Wait a minute, then try again.':'We found you, but the hotels didn’t load. Your connection may be slow.',()=>{asked=true;show()});
  }
  work();
  if(r.abroad){forget();box.hidden=true;return asked?trouble('You seem to be outside Nigeria, and all our hotels are in Nigeria.'):say(...said)}
- if(r.location_uncertain){forget();box.hidden=true;showcase({hotels:[]});return asked?trouble('Your device has not provided a recent, accurate location. Try again outdoors or choose your town.'):say(...said)}
- fill(r);keep(r);
+ if(r.location_uncertain){forget();box.hidden=true;showcase({hotels:[]});
+  if(!asked)return say(...said);
+  const old=Date.now()-me.measuredAt>12e4;
+  trouble(old?'Your location is a few minutes old, so you may have moved.':'This device only knows roughly where you are, to within about '+away(me.accuracy)+'. That is too rough to say which hotels are close.');
+  hint.append(r.in?'You are in '+r.in.name+'. ':phone()?'Go outside or near a window and try again, or type your town.':'Type your town, or use a phone.');
+  if(r.in)hint.append(all(r.in));
+  return}
+ fill(r,changed);keep(r);
 }
 
 // ---- the answer stays (T147): a refresh, or coming back to the page, shows
@@ -176,7 +192,7 @@ async function show(){
 // memory only, and gone when the tab is closed. A new look is taken only when
 // the device says it has moved.
 const KEEP=2*6e4;let looked=0;
-function keep(r){try{sessionStorage.setItem('nearby',JSON.stringify({p:[me.latitude,me.longitude,me.accuracy,me.measuredAt],at:Date.now(),r}))}catch{}}
+function keep(r){try{sessionStorage.setItem('nearby',JSON.stringify({p:[me.latitude,me.longitude,me.accuracy,me.measuredAt],at:Date.now(),r,want}))}catch{}}
 function forget(){try{sessionStorage.removeItem('nearby')}catch{}}
 function kept(){
  try{
@@ -222,23 +238,49 @@ for(const b of document.querySelectorAll('.n-send')){
 }
 
 // ---- the answer
+const phone=()=>/Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
 const all=p=>link('See '+(p.n===1?'the hotel':'all '+hotels(p.n))+' in '+p.name,p.url);
 function detected(r){
  const a=r.location;if(!a)return '';
  const labels=[...new Set([a.neighbourhood||a.local_admin,a.town,a.lga,a.state].filter(Boolean))].join(', ');
- return a.estimated?'Near '+a.estimated+' (estimated), '+labels:labels;
+ return a.estimated?'near '+a.estimated+', '+labels:'in '+labels;
 }
-function fill(r){
+// The filters over the answer: the ones asked for, then the usual ones.
+function filters(){
+ let p=box.querySelector('.n-has');
+ if(!p){p=make('div',null,'n-has');p.setAttribute('role','group');p.setAttribute('aria-label','Only hotels with');box.querySelector('.n-rough').after(p)}
+ const keys=[...new Set([...want.has,...QUICK])];
+ const at=document.activeElement?.dataset?.has;
+ p.replaceChildren(...keys.map(k=>{
+  const on=want.has.includes(k),b=make('button',HAS[k]);b.type='button';b.dataset.has=k;b.setAttribute('aria-pressed',on);
+  b.onclick=()=>change({...want,has:on?want.has.filter(x=>x!==k):[...want.has,k]});return b;
+ }));
+ if(want.max){
+  const n=+want.max,b=make('button',((n+1)%1000?'Up to ':'Under ')+'₦'+(n+((n+1)%1000?0:1)).toLocaleString('en-NG'));b.type='button';b.dataset.has='max';b.setAttribute('aria-pressed',true);b.onclick=()=>change({...want,max:''});p.append(b);
+ }
+ if(at)p.querySelector('[data-has="'+at+'"]')?.focus({preventScroll:true});
+}
+async function change(w){want=w;filters();box.setAttribute('aria-busy','true');const was=asked;asked=false;try{await show(true)}finally{asked=was;box.removeAttribute('aria-busy')}}
+function fill(r,changed){
+ filters();
  const q=s=>box.querySelector(s),far=r.hotels[0]?.m>FAR,rough=me.accuracy>30,area=detected(r);
  list=far?[]:r.hotels;page=1;chosen=0;view=null;
+ if(!list.length&&!r.around&&(want.has.length||want.max)){ // nothing with that: say so, and keep the filters to tap off
+  q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=q('.n-around').hidden=true;q('.n-more').replaceChildren();q('.n-next').hidden=true;
+  q('#nearest-title').textContent='No hotel near you '+(want.has.length?'says it has '+wantWords().toLowerCase().replace('wi-fi','Wi-Fi'):'gives a price that low');
+  const off=q('.n-rough');off.hidden=false;off.textContent='We only count hotels whose place on the map we have checked'+(want.has.length?' and that say they have it':'')+'. Tap a filter to take it off.';
+  const more=q('.n-all');more.hidden=!r.in;if(r.in){more.href=r.in.url+(want.has.length?'?has='+want.has.join(','):'');more.textContent=want.has.length?'See hotels with '+wantWords()+' in '+r.in.name+' →':all(r.in).textContent+' →'}
+  box.hidden=false;box.classList.remove('waiting');showcase({hotels:[]});if(!changed&&asked){say('');el('nearest-title').focus({preventScroll:true});box.scrollIntoView({block:'start'})}
+  return;
+ }
  if(!list.length&&!r.around){
   box.hidden=true;showcase({hotels:[]});
   if(!asked)return say(...said);
-  say(...(area?['Mapped location: '+area+'. ']:[]),...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
+  say(...(area?['You are '+area+'. ']:[]),...(far?['The closest hotel we can measure is ',link(r.hotels[0].name,r.hotels[0].url),', '+away(r.hotels[0].m)+' away. ']:['We haven’t checked exact map positions near you yet. ']),...(r.in?[all(r.in)]:[]));
   return;
  }
  q('.nearest').hidden=q('.n-sum').hidden=q('.n-tell').hidden=!list.length;
- q('#nearest-title').textContent=list.length?(rough?'Hotels near your approximate location':'Nearest hotel to you'):(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name;
+ q('#nearest-title').textContent=list.length?(rough||want.has.length||want.max?'Hotels near you':'Nearest hotel to you'):(r.area_aware?'Hotels around ':'Hotels in ')+r.around.name;
  if(list.length){
   top(list[0]);
   q('.n-more').replaceChildren(...list.slice(1).map(h=>row(h,list.indexOf(h))));
@@ -249,7 +291,7 @@ function fill(r){
  if(r.around){
   const n=r.around.name;
   a.querySelector('h3').textContent=list.length?(r.area_aware?'Also around ':'Also in ')+n:'';a.querySelector('h3').hidden=!list.length;
-  a.querySelector('p').textContent=r.around.evidence?'These listings match mapped settlement references in this area. Hotel positions are not verified, so distances and directions cannot be calculated.':'We haven’t checked where '+(r.around.total===1?'this hotel is':'these '+hotels(r.around.total)+' are')+' on the map, so we can’t say how far '+(r.around.total===1?'it is.':'they are.')+(list.length?' One may be closer.':' They are listed here by address.');
+  a.querySelector('p').textContent=r.around.evidence?'The addresses of these hotels point to this area. Nobody has checked them on the map, so we can’t say how far they are. Call before you go.':'We haven’t checked where '+(r.around.total===1?'this hotel is':'these '+hotels(r.around.total)+' are')+' on the map, so we can’t say how far '+(r.around.total===1?'it is.':'they are.')+(list.length?' One may be closer.':' They are listed here by address.');
   a.querySelector('ul').replaceChildren(...r.around.hotels.map(h=>row(h)));
   const m=a.querySelector('a.n-there');m.href=r.around.url;m.textContent=(r.around.browse_label||'See every hotel in '+n)+' →';
  }
@@ -257,7 +299,8 @@ function fill(r){
  box.hidden=false;box.classList.remove('waiting');
  showcase(r);
  const off=q('.n-rough');off.hidden=!rough&&!area;
- off.textContent=(area?'Mapped location: '+area+' ('+(r.location.sources?.join(' / ')||'OpenStreetMap')+'). ':'')+(rough?'Device accuracy: about '+away(me.accuracy)+'. Distances are estimates.':'');
+ off.textContent=(area?'You are '+area+'. ':'')+(rough?'Your position is right to about '+away(me.accuracy)+', so each distance can be off by that much. ':'')+(want.max&&list.some(h=>!h.from_price_kobo)?'Hotels without a price haven’t told us one. ':'');
+ if(area){const by=make('small','Map: '+(r.location.sources?.join(', ')||'OpenStreetMap'));off.append(by)}
  if(asked){
   if(me.accuracy>20000){if(list.length)mapWhenSeen();return trouble('This device only knows roughly where you are, to within about '+away(me.accuracy)+'. For the hotels really near you, choose your area.')}
   say('');
@@ -406,7 +449,7 @@ near.onclick=()=>locate(true);
 if(!home)return;
 // Sent here by search or the directory a moment ago?
 let sent;try{sent=JSON.parse(sessionStorage.getItem('here'));sessionStorage.removeItem('here')}catch{}
-if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
+if(sent&&Date.now()-sent[3]<12e4){me={latitude:sent[0],longitude:sent[1],accuracy:sent[2],measuredAt:sent[3]};if(sent[4]?.has)want=sent[4];box.classList.add('waiting');box.hidden=false;asked=true;show();sharper();return}
 const had=kept();
 // An expired or missing reading requires a new deliberate tap, even if the
 // browser previously granted permission. Only a fresh session can refine.
@@ -414,7 +457,7 @@ if(!had){box.hidden=true;remember(false);return}
 permission().then(async p=>{
  if(busy||asked)return;
  if(p&&p.state!=='granted'){forget();remember(false);box.hidden=true;return}
- me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2],measuredAt:had.p[3]};fill(had.r);
+ me={latitude:had.p[0],longitude:had.p[1],accuracy:had.p[2],measuredAt:had.p[3]};if(had.want?.has)want=had.want;fill(had.r);
  if(p?.state!=='granted')return;
  moved();
 });

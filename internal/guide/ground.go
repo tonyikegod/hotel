@@ -123,14 +123,13 @@ func (g *Store) land(ctx context.Context) (*land, error) {
 	return l, nil
 }
 
-// town says whether the map has a town, or a part of one, with this name.
-// Search then doesn't "put right" a real place into another one.
-func (l *land) town(words []string) bool {
+// real says whether the map has a place with this name. Search then doesn't "put right" a real place into another one.
+func (l *land) real(words []string) bool {
 	if l == nil {
 		return false
 	}
 	k := strings.Join(words, "")
-	return len(l.begin[k]) > 0 || slices.ContainsFunc(l.at[k], func(s landSpot) bool { return s.area && s.kind != "village" })
+	return len(l.begin[k]) > 0 || slices.ContainsFunc(l.at[k], func(s landSpot) bool { return s.area })
 }
 
 // slipped is the one name of an area closest to what was typed.
@@ -160,8 +159,9 @@ func (l *land) slipped(k string) string {
 }
 
 // asksPlace gives the place's words when a question asks for a place: words
-// after "in", "near" and so on, or nothing but the words themselves.
-func asksPlace(q string, p Plan) (words []string, beside bool) {
+// after "in", "near" and so on, or nothing but the words themselves. whole has
+// the town or state too, which may be part of the name: "Katsina-Ala".
+func asksPlace(q string, p Plan) (words, whole []string, beside bool) {
 	w := plain(q)
 	at := -1
 	for i, x := range w {
@@ -175,18 +175,23 @@ func asksPlace(q string, p Plan) (words []string, beside bool) {
 	}
 	for i, x := range w {
 		switch {
+		case i > at && at >= 0 && quiet[x] && i > at+1: // "Ago-Are"
+			whole = append(whole, x)
 		case i == at || quiet[x] || x == "close" || chat[x] && at >= 0 && i < at:
 		case i < at: // "Royal Hotel in Ekpoma" asks for a hotel
-			return nil, false
+			return nil, nil, false
 		case placeEnds[x] && i == len(w)-1 && len(words) > 0:
-		case !placed[x]:
-			words = append(words, x)
+		default:
+			whole = append(whole, x)
+			if !placed[x] {
+				words = append(words, x)
+			}
 		}
 	}
 	if at < 0 && slices.ContainsFunc(w, func(x string) bool { return kindWords[x] }) {
-		return nil, false // "Ekulu Lodge" is a name
+		return nil, nil, false // "Ekulu Lodge" is a name
 	}
-	return words, beside
+	return words, whole, beside
 }
 
 // Ground finds the place a question asks for, when search itself found no
@@ -194,20 +199,48 @@ func asksPlace(q string, p Plan) (words []string, beside bool) {
 // closest big town leaves no doubt.
 func (g *Store) Ground(ctx context.Context, q string, l Listing, which WhichArea, more MoreNames, spot func(state, town string) (lat, lng float64, ok bool)) (*Ground, error) {
 	p := l.Plan
-	if p.Near || p.Inside.What != "" || p.Clash != "" || len(l.Choices) > 0 || l.Clash != "" || l.Total > 0 && !l.Close {
+	if p.Near || p.Inside.What != "" && l.Total > 0 || p.Clash != "" || len(l.Choices) > 0 || l.Clash != "" {
 		return nil, nil
 	}
-	words, beside := asksPlace(q, p)
-	if len(words) == 0 || len(words) > 5 {
+	words, whole, beside := asksPlace(q, p)
+	if len(words) == 0 || len(whole) > 6 {
 		return nil, nil
 	}
 	land, err := g.land(ctx)
 	if err != nil {
 		return nil, err
 	}
-	k := strings.Join(words, "")
+	// The longest name the map has: "Nasarawa Egon Nasarawa" is Nasarawa Egon.
+	state, k := p.State, strings.Join(words, "")
+	for n := len(whole); n > 0; n-- {
+		if x := strings.Join(whole[:n], ""); len(land.at[x]) > 0 {
+			if k = x; n == len(whole) {
+				state = ""
+			}
+			break
+		}
+		if !slices.Contains(p.either, whole[n-1]) {
+			break
+		}
+	}
 	if len(k) < 3 || plainKinds[k] {
 		return nil, nil
+	}
+	if l.Total > 0 && !l.Close {
+		// Hotels were found, but only by words that look like it: "Kware" is a
+		// town in Sokoto, not Kwara.
+		f, err := g.finder(ctx)
+		if err != nil {
+			return nil, err
+		}
+		known := true
+		for _, x := range words {
+			no, ok := f.words[x]
+			known = known && ok && !f.glued[no]
+		}
+		if known || len(land.at[k]) == 0 {
+			return nil, nil
+		}
 	}
 	var all []landSpot
 	meant := false
@@ -260,16 +293,16 @@ next:
 		}
 		found = append(found, x)
 	}
-	if p.State != "" {
-		in := slices.DeleteFunc(slices.Clone(found), func(x Ground) bool { return x.State != p.State })
+	if state != "" {
+		in := slices.DeleteFunc(slices.Clone(found), func(x Ground) bool { return x.State != state })
 		if len(in) == 0 {
 			if meant { // neither the spelling nor the state is right: that is a guess too many
 				return nil, nil
 			}
-			return &Ground{Name: found[0].Name, State: p.State, Away: true, Which: found[:min(len(found), 8)]}, nil
+			return &Ground{Name: found[0].Name, State: state, Away: true, Which: found[:min(len(found), 8)]}, nil
 		}
 		if p.Town != "" && spot != nil && len(in) > 1 { // "Sabon Gari, Zaria"
-			if lat, lng, ok := spot(p.State, p.Town); ok {
+			if lat, lng, ok := spot(state, p.Town); ok {
 				if close := slices.DeleteFunc(slices.Clone(in), func(x Ground) bool { return Km(x.Lat, x.Lng, lat, lng) > 25 }); len(close) > 0 {
 					in = close
 				}
@@ -314,7 +347,10 @@ func plainState(lat, lng float64) string {
 			next = d
 		}
 	}
-	if best > 40 || next < 2.5*best || next-best < 15 {
+	if best > 20 || next < 4*best || next-best < 25 {
+		return ""
+	}
+	if in == "FCT" { // Karu and Mararaba touch Abuja, and are in Nasarawa
 		return ""
 	}
 	return in
@@ -380,6 +416,55 @@ func (g *Store) nearTowns(ctx context.Context, x Ground, spot func(state, town s
 		return a.Name < b.Name
 	})
 	return out[:min(len(out), 4)], nil
+}
+
+// PlacesLike is towns and parts of towns of the map whose name begins as
+// typed, for the lines under the search box.
+func (g *Store) PlacesLike(ctx context.Context, q string, which WhichArea, n int) ([]Ground, error) {
+	k := landKey(q)
+	if len(k) < 4 || k[0] < 'a' || k[0] > 'z' {
+		return nil, nil
+	}
+	l, err := g.land(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var list []landSpot
+	for _, x := range l.keys[k[0]-'a'] {
+		if strings.HasPrefix(x, k) {
+			for _, s := range l.at[x] {
+				if s.area {
+					list = append(list, s)
+				}
+			}
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := placeRank[list[i].kind], placeRank[list[j].kind]
+		return a < b || a == b && len(list[i].name) < len(list[j].name)
+	})
+	var out []Ground
+next:
+	for _, s := range list[:min(len(list), 4*n)] {
+		x := Ground{Name: s.name, Kind: cmpOr(areaSaid[s.kind], "Place"), Lat: float64(s.lat) / 1e6, Lng: float64(s.lng) / 1e6, Area: true}
+		if which != nil {
+			x.State, x.LGA, _ = which(ctx, x.Lat, x.Lng)
+		}
+		if x.State == "" {
+			if x.State = plainState(x.Lat, x.Lng); x.State == "" {
+				x.Beside = bigTown(x.Lat, x.Lng)
+			}
+		}
+		for _, o := range out {
+			if Key(o.Name) == Key(x.Name) && o.State == x.State && o.Beside == x.Beside {
+				continue next
+			}
+		}
+		if out = append(out, x); len(out) == n {
+			break
+		}
+	}
+	return out, nil
 }
 
 // Airports are the map's airports with "airport" in their name, the

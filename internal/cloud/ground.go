@@ -78,6 +78,7 @@ func (s *Server) sayGround(ctx context.Context, d map[string]any, path string, a
 		return pageURL(path, v, 1)
 	}
 	// Hotels that only share a word with the place are no answer.
+	meant := p.Meant
 	p.Hotels, p.Total, p.Close, p.Meant, p.Maybe, p.Unsaid = nil, 0, false, "", nil, 0
 	d["NotThere"], d["Meant"], d["Maybe"], d["Close"] = nil, nil, nil, false
 	if len(g.Which) > 0 {
@@ -144,6 +145,11 @@ func (s *Server) sayGround(ctx context.Context, d map[string]any, path string, a
 		said.Towns = append(said.Towns, choiceLink{townSaid(t.Name, t.State) + ", " + far, with(map[string]string{"q": look}), t.N})
 	}
 	d["Ground"] = said
+	if a := cmp.Or(p.Plan.Almost, meant); a != "" { // what was typed is real, and may still be a slip
+		if x, err := s.guide.Numbered(ctx, guide.Find{Q: a, Has: bits, Limit: 1}, 1, 1); err == nil && x.Total > 0 && !x.Close && x.Plan.State != "" {
+			d["Maybe"] = choiceLink{placeSaid(x.Plan.Town, x.Plan.State), with(map[string]string{"q": cmp.Or(x.Plan.Town, place(x.Plan.State))}), x.Total}
+		}
+	}
 	if d["Spot"] == nil { // measured from its middle, and said so
 		at := guide.Known{Name: g.Name, Lat: g.Lat, Lng: g.Lng, Middle: g.Area}
 		f.Has = bits

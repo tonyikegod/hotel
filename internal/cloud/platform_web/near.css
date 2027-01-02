@@ -124,3 +124,9 @@ form.sbar.trip-ready:has(.stay-place:not([hidden])) .q{padding-right:125px}
 .lite :is(.nearest-map,.g-maps.one):not([data-yes]) #map{display:none}.map-ask{width:100%}
 #map .leaflet-control-zoom a{width:44px;height:44px;line-height:42px;font-size:24px}
 .after:has(>.n-next[hidden]){display:none}#nearest .n-rough{margin:0 0 14px}.nearest .only{align-self:start}
+
+/* #278: what the hotel must have, over the hotels near you */
+.n-has{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}.n-has button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:#fff;color:var(--ink);box-shadow:none;font-size:15px;font-weight:500}
+.n-has [aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-hi,var(--blue));font-weight:600}.n-has [aria-pressed=true]::after{content:"×";margin-left:8px;font-size:18px;line-height:1}
+#nearest[aria-busy=true] :is(.nearest,.n-more,.n-around){opacity:.5}.n-rough small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
+@media(max-width:600px){.n-has{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px;scrollbar-width:none}.n-has button{flex:none}}

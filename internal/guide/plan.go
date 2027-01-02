@@ -33,6 +33,7 @@ type Plan struct {
 	Typed  string   // all of it but the place, as Key writes it
 	Said   string   // the place, as typed
 	Meant  string   // the place's right spelling, when it was put right
+	Almost string   // a place with hotels one slip away from a real place that was typed
 	lead   string   // all of it, when the place came first and could be part of a name
 	itself bool     // the town a state is called after, not the state
 	towns  []int32
@@ -619,7 +620,7 @@ func (f *finder) nearlyPlace(p *Plan, w []string) int {
 		if len(k) > 7 {
 			slips = 2
 		}
-		if !unknown || len(k) < 4 || into[tail[0]] || f.land.town(tail) {
+		if !unknown || len(k) < 4 || into[tail[0]] {
 			continue
 		}
 		best, at, many := "", slips+1, 0
@@ -636,6 +637,10 @@ func (f *finder) nearlyPlace(p *Plan, w []string) int {
 		}
 		for x, t := range f.byTown {
 			try(x, f.towns[t[0]].n)
+		}
+		if best != "" && f.land.real(tail) { // Gombi is a town, and not Gombe spelt wrong
+			p.Almost = best
+			return 0
 		}
 		if best != "" {
 			p.Meant = best
