@@ -157,7 +157,7 @@ func (g *Store) Around(ctx context.Context, lat, lng float64, state string, limi
 // It selects a geographically unambiguous town before checking hotel stock;
 // the result is an approximate search suggestion, never a boundary claim.
 func (g *Store) AroundTown(ctx context.Context, lat, lng float64, state string, accuracy float64, has, limit int) (*Around, error) {
-	if state == "" || accuracy <= 0 || accuracy > 500 || math.IsNaN(accuracy) || math.IsInf(accuracy, 0) {
+	if state == "" || accuracy <= 0 || accuracy > 12000 || math.IsNaN(accuracy) || math.IsInf(accuracy, 0) {
 		return nil, nil
 	}
 	type candidate struct {

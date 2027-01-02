@@ -19,8 +19,9 @@ import (
 
 const (
 	nearPage  = 10
-	nearPages = 30 // past 300 hotels, a search helps more than a longer list
-	nearMost  = 50 // km: nobody calls a hotel further than this near
+	roughest  = 5000 // metres: a rougher reading measures no hotel
+	nearPages = 30   // past 300 hotels, a search helps more than a longer list
+	nearMost  = 50   // km: nobody calls a hotel further than this near
 )
 
 // nearHotel is one hotel near a guest. Metres are in a straight line.
@@ -126,15 +127,20 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 		out.want.max = n
 	}
 	// A measured reading that is too old or too imprecise must not rank hotels
-	// or expose distances as though the visitor were at this point. Preserve
+	// or expose distances as though the visitor were at this point. Phones
+	// indoors and most computers are right only to a kilometre or two: they get
+	// the hotels, and the page says how rough it is. Preserve
 	// old clients that do not send accuracy for API compatibility.
-	if out.AreaAware && (!known || accuracy > 500) {
+	if out.AreaAware && (!known || accuracy > roughest) {
 		out.LocationUncertain = true
 		out.Abroad = false
 		if known && accuracy <= 50_000 && guideOn() { // too rough for a street, not always for a state
 			if x := indexedGeographyAt(); x != nil {
 				out.Area = s.areaForState(r.Context(), x.stateAround(r.Context(), lat, lng, accuracy))
 			}
+		}
+		if known && guideOn() && page == 1 { // only when one town is the closest wherever they are in the circle
+			out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy, out.want.has)
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -160,14 +166,19 @@ func (s *Server) nearestHotel(w http.ResponseWriter, r *http.Request) {
 			} else {
 				ix := offlineBoundaries()
 				out.Location = ix.locate(lat, lng, accuracy)
-				if out.Location == nil && len(ix) == 0 {
-					out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy, out.want.has)
-				}
 			}
 			if out.Location != nil {
 				out.Around = s.hotelsAroundMapped(r.Context(), out.Location, out.want.has)
 				out.Area = s.areaForState(r.Context(), mappedState(out.Location.State))
 			}
+			if out.Around == nil { // the map knows the area and no address names it: the closest town, under its own name
+				out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy, out.want.has)
+			}
+		} else if known {
+			if x := indexedGeographyAt(); x != nil {
+				out.Area = s.areaForState(r.Context(), x.stateAround(r.Context(), lat, lng, accuracy))
+			}
+			out.Around = s.hotelsAroundTown(r.Context(), lat, lng, accuracy, out.want.has)
 		}
 	}
 	for _, h := range out.Hotels {
