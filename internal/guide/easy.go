@@ -3,6 +3,7 @@ package guide
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -65,6 +66,7 @@ func (f *finder) maybe(fd Find, p Plan, found int) (out PlaceChoice, ok bool) {
 type Known struct {
 	Name     string
 	Lat, Lng float64
+	Middle   bool // of a town or a part of one
 }
 
 // besideWords come before a place people give directions by.
@@ -114,15 +116,22 @@ func (g *Store) SpotAsked(ctx context.Context, q string, p Plan) (Known, bool) {
 	if like == "" { // "near Ikeja": a town, not a landmark
 		return Known{}, false
 	}
-	list, err := g.rows(ctx, `SELECT name,name_key k,kind,lat_e6,lng_e6 FROM map_places WHERE hotel=0 AND CASE WHEN ?1 THEN kind='aerodrome' ELSE instr(name_key,?2)>0 END LIMIT 2000`, airport, like)
+	list, err := g.rows(ctx, `SELECT name,name_key k,kind,hotel,lat_e6,lng_e6 FROM map_places WHERE hotel IN (0,3) AND CASE WHEN ?1 THEN kind='aerodrome' ELSE instr(name_key,?2)>0 END LIMIT 2000`, airport, like)
 	if err != nil {
 		return Known{}, false
 	}
-	var found, whole []Known // whole has every word in its own name
+	var found, whole, stop []Known // whole has every word in its own name
+	said := strings.TrimSuffix(" "+strings.Join(slices.DeleteFunc(slices.Clone(words), func(x string) bool { return placed[x] }), " "), " bus stop") + " "
 	for _, x := range list {
 		k := " " + strings.Join(plain(x["k"].(string)), " ") + " "
-		s := Known{x["name"].(string), float64(x["lat_e6"].(int64)) / 1e6, float64(x["lng_e6"].(int64)) / 1e6}
+		s := Known{Name: x["name"].(string), Lat: float64(x["lat_e6"].(int64)) / 1e6, Lng: float64(x["lng_e6"].(int64)) / 1e6}
 		if p.State != "" && nearestState(s.Lat, s.Lng) != p.State {
+			continue
+		}
+		if x["hotel"].(int64) == 3 { // hundreds of stops have a town or a street in their name: only its own name will do
+			if strings.TrimSuffix(strings.TrimSuffix(k, " "), " bus stop")+" " == said {
+				stop = append(stop, s)
+			}
 			continue
 		}
 		all, own := true, true
@@ -153,6 +162,9 @@ func (g *Store) SpotAsked(ctx context.Context, q string, p Plan) (Known, bool) {
 		if len(big) > 0 {
 			found = big
 		}
+	}
+	if len(found) == 0 {
+		found = stop
 	}
 	if len(found) == 0 {
 		return Known{}, false
@@ -192,30 +204,54 @@ func (g *Store) NearWithin(ctx context.Context, lat, lng, km float64, has, limit
 }
 
 func (g *Store) nearWithin(ctx context.Context, lat, lng, km float64, has, limit int) ([]Card, int, error) {
-	spots, err := g.Spots(ctx, lat, lng, km)
+	spots, err := g.SpotsWith(ctx, lat, lng, km, has)
 	if err != nil {
 		return nil, 0, err
-	}
-	f, err := g.finder(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	if need := uint16(has); need != 0 {
-		has := map[int64]bool{}
-		for i := range f.list {
-			has[f.list[i].id] = f.list[i].has&need == need
-		}
-		kept := spots[:0]
-		for _, x := range spots {
-			if has[x.ID] {
-				kept = append(kept, x)
-			}
-		}
-		spots = kept
 	}
 	list, err := g.CardsAt(ctx, spots[:min(limit, len(spots))])
 	for i := range list {
 		list[i].Km = math.Round(list[i].Km*10) / 10
 	}
 	return list, len(spots), err
+}
+
+// SpotsWith is Spots with every facility asked for. What nobody told us about
+// a hotel isn't taken for a yes.
+func (g *Store) SpotsWith(ctx context.Context, lat, lng, km float64, has int) ([]Measured, error) {
+	spots, err := g.Spots(ctx, lat, lng, km)
+	if err != nil || has == 0 || len(spots) == 0 {
+		return spots, err
+	}
+	all, err := g.facilities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kept := spots[:0]
+	for _, x := range spots {
+		if int(all[x.ID])&has == has {
+			kept = append(kept, x)
+		}
+	}
+	return kept, nil
+}
+
+// facilities is what each measured hotel is said to have, by its number.
+func (g *Store) facilities(ctx context.Context) (map[int64]uint16, error) {
+	return keep(ctx, g, "spot facilities", func(ctx context.Context) (map[int64]uint16, error) {
+		rows, err := g.DB.QueryContext(ctx, `SELECT id,facilities FROM hotels WHERE `+live+` AND lat_e6 IS NOT NULL AND facilities!=0`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		m := map[int64]uint16{}
+		for rows.Next() {
+			var id int64
+			var has uint16
+			if err := rows.Scan(&id, &has); err != nil {
+				return nil, err
+			}
+			m[id] = has
+		}
+		return m, rows.Err()
+	})
 }

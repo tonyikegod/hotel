@@ -95,7 +95,7 @@ func (s *Server) sayPlan(d map[string]any, path string, asked url.Values, l guid
 			notes = append(notes, x.Name+" is a local government area in "+where+". We don’t know which hotels are inside it, so these are from anywhere in "+place(p.State)+". Try the name of a town in it.")
 		}
 	}
-	if p.Vague != "" && p.Said == "" && d["Spot"] == nil {
+	if p.Vague != "" && d["Choices"] == nil && p.Said == "" && d["Spot"] == nil {
 		notes = append(notes, "Which "+p.Vague+"? Add its name or the town.")
 	}
 	if p.Wrong != "" && p.State != "" {

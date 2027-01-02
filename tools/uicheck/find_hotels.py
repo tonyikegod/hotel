@@ -79,7 +79,7 @@ def main():
             ask("abeg hotel wey get pool for enugu this weekend for 2 under 30k"); u = pg.url
             check("a sentence fills in the form", all(k in u for k in ("max=29999", "adults=2", "check_in=", "check_out=")) and pg.input_value("#f input[name=check_in]") != "", u)
             check("no price known: said so, hotels still shown", "We don’t know these hotels’ prices" in pg.inner_text("#results") and len(names(pg)) == 2, names(pg)); check("each says why", "Said to have a swimming pool" in pg.locator(".why").first.inner_text(), pg.locator(".why").count()); shot("sentence-1280")
-            pg.locator(".ons a", has_text="Up to").click(); pg.wait_for_load_state(); check("a part can be taken off again, the rest stays", "max=" not in pg.url and "adults=2" in pg.url, pg.url)
+            pg.locator(".ons a", has_text="Under").click(); pg.wait_for_load_state(); check("a part can be taken off again, the rest stays", "max=" not in pg.url and "adults=2" in pg.url, pg.url)
             pg.go_back(); check("Back brings it back", "max=29999" in pg.url and pg.input_value("input[name=max]") == "29999", pg.url)
             ask("hotels in aba for 3 nights"); check("no day said: none made up", "check_in=20" not in pg.url and "You said 3 nights" in pg.inner_text("#results"), pg.url)
             check("the words typed stay in the box", pg.input_value("#f input[name=q]") == "hotels in aba for 3 nights", pg.input_value("#f input[name=q]"))
