@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"hms/internal/guide"
 )
@@ -105,12 +106,26 @@ func TestConciergePrecision(t *testing.T) {
 		t.Fatal("invalid radius must not widen the search")
 	}
 	body = post(s, "/contact/concierge", url.Values{"question": {"room in Ikeja under ₦2,500"}}).Body.String()
-	if !strings.Contains(body, "Is this your intended destination") || !strings.Contains(body, `value="Ikeja"`) || !strings.Contains(body, `value="2500"`) || strings.Contains(body, "Inn 001") {
+	if !strings.Contains(body, "Is this your intended destination") || !strings.Contains(body, `value="Ikeja"`) || !strings.Contains(body, `value="2499"`) || strings.Contains(body, "Inn 001") {
 		t.Fatal("inferred town and budget must be shown for confirmation first")
 	}
-	for q, want := range map[string]string{"room under 25k": "25000", "room budget of NGN 40,000": "40000", "rooms for 2 adults": "", "room below ₦20,000": "20000"} {
-		if got := budgetInQuestion(q); got != want {
-			t.Errorf("budget %q = %q, want %q", q, got, want)
+	for _, tc := range []struct {
+		q, max string
+		note   bool
+	}{
+		{"room under 25k", "24999", false},
+		{"room budget of NGN 40,000", "40000", false},
+		{"rooms for 2 adults", "", false},
+		{"room below ₦20,000", "19999", false},
+		{"room no pass 30k", "30000", false},
+		{"room under thirty thousand", "29999", false},
+		{"room between 20k and 40k", "40000", true},
+		{"room above 30k", "", true},
+		{"room under twenty", "", true},
+	} {
+		max, note := conciergePrice(guide.ReadTrip(tc.q, time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC), nil))
+		if max != tc.max || (note != "") != tc.note {
+			t.Errorf("budget %q = %q, %q; want %q, note=%v", tc.q, max, note, tc.max, tc.note)
 		}
 	}
 	if i := classifyConcierge("hotel without a swimming pool"); i.Facility != "" || !i.NeedsConfirmation {
@@ -149,9 +164,9 @@ func TestConciergeNigerianEnquiries(t *testing.T) {
 		"hotel not more than ₦25.5k":  "25500",
 		"hotel max NGN 45000":         "45000",
 		"hotel up to 3 adults":        "",
-		"room under 25k for 2 adults": "25000",
+		"room under 25k for 2 adults": "24999",
 	} {
-		if got := budgetInQuestion(q); got != want {
+		if got, _ := conciergePrice(guide.ReadTrip(q, time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC), nil)); got != want {
 			t.Errorf("budget %q = %q, want %q", q, got, want)
 		}
 	}
